@@ -1,13 +1,37 @@
 ---
 import Icon from "./Icon.jsx";
-import EditorialImage from "./EditorialImage.astro";
 import { programmePillars } from "../content/home.js";
 import "../styles/components/home-programmes.css";
+const { programmes = [] } = Astro.props;
+const fallbackImagery = [
+  { base: "tema-school-audience", alt: "Students participating in a TTNGH mental health education session" },
+  { base: "vision-conversation", alt: "Participants in conversation during a TTNGH community programme" },
+  { base: "tema-school-team", alt: "TTNGH team members leading a school awareness programme" },
+  { base: "vision-reflection", alt: "A participant reflecting during a TTNGH learning session" },
+];
+const entries = programmes.length ? programmes.slice(0, 4).map((programme, index) => ({
+  ...programme,
+  number: String(index + 1).padStart(2, "0"),
+  href: `/programmes/${programme.slug}`,
+  description: programme.summary,
+  cmsImage: programme.image,
+})) : programmePillars.map((programme, index) => ({
+  ...programme,
+  href: "/programmes",
+  localImage: fallbackImagery[index],
+}));
 ---
 <section class="home-programmes home-shell" aria-labelledby="programmes-title" data-reveal>
   <div class="programme-introduction">
-    <h2 id="programmes-title">Support, education and advocacy.</h2>
-    <figure><EditorialImage src="/images/refresh/tema-school-speaker-1600.webp" alt="A speaker holding a microphone in a school hall" sizes="(max-width:780px) 100vw, 35vw" loading="lazy" /></figure>
+    <div><h2 id="programmes-title">Our programmes.</h2><p>Practical, community-focused initiatives that support mental health and well-being.</p></div>
+    <a class="text-link" href="/programmes">View all programmes <Icon name="arrow-right" /></a>
   </div>
-  <div class="programme-list">{programmePillars.map(p=><a href="/programmes" class="programme-row"><span aria-hidden="true">{p.number}</span><h3>{p.title}</h3><p>{p.description}</p><span aria-hidden="true"><Icon name="arrow-right" /></span></a>)}</div>
+  <div class="programme-list">{entries.map(programme => <a href={programme.href} class="programme-card">
+      {programme.cmsImage ? <img src={`${programme.cmsImage.url}?w=960&auto=format`} srcset={`${programme.cmsImage.url}?w=640&auto=format 640w, ${programme.cmsImage.url}?w=960&auto=format 960w, ${programme.cmsImage.url}?w=1400&auto=format 1400w`} sizes="(max-width: 680px) 100vw, (max-width: 1080px) 50vw, 25vw" alt={programme.cmsImage.alt} width={programme.cmsImage.width} height={programme.cmsImage.height} loading="lazy" decoding="async" /> : <picture>
+        <source srcset={`/images/refresh/${programme.localImage.base}-640.webp 640w, /images/refresh/${programme.localImage.base}-960.webp 960w, /images/refresh/${programme.localImage.base}-1600.webp 1600w`} sizes="(max-width: 680px) 100vw, (max-width: 1080px) 50vw, 25vw" type="image/webp" />
+        <img src={`/images/refresh/${programme.localImage.base}-960.webp`} alt={programme.localImage.alt} width="960" height="640" loading="lazy" decoding="async" />
+      </picture>}
+      <span class="programme-card-copy"><span class="programme-number" aria-hidden="true">{programme.number}</span><h3>{programme.title}</h3><p>{programme.description}</p></span>
+      <span class="programme-card-arrow" aria-hidden="true"><Icon name="arrow-right" /></span>
+    </a>)}</div>
 </section>

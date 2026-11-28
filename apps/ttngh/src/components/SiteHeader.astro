@@ -13,7 +13,7 @@ const path = Astro.url.pathname.replace(/\/$/, "") || "/";
     {links.map(([label, href]) => <a href={href} aria-current={path === href ? "page" : undefined}>{label}</a>)}
   </nav>
   <button class="header-search" type="button" data-search-open aria-label="Search the site"><Icon name="search" aria-hidden="true" /></button>
-  <a class="header-donate" href="/get-involved">Collaborate <span aria-hidden="true"><Icon name="external" /></span></a>
+  <a class="header-donate" href="/support-us"><Icon name="heart" /> Donate <span aria-hidden="true"><Icon name="arrow-right" /></span></a>
   <details class="compact-menu">
     <summary aria-label="Navigation menu"><span class="menu-bars" aria-hidden="true"><Icon name="menu" /></span><span>Menu</span></summary>
     <nav class="compact-menu-panel" aria-label="Mobile navigation">
