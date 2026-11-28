@@ -25,6 +25,13 @@ test("approved resource passes both editor and build validation",()=>{assert.dee
 test("drafts, releases and unpublished records are excluded",()=>{assert.equal(validateCmsDocuments([{...resource,_id:"drafts.test"},{...resource,_id:"versions.release.test"},{...resource,publishState:"draft"}]).length,0);});
 test("resources require reviewer, source, review date and relevant urgent notice",()=>{for(const patch of [{reviewer:""},{sources:[]},{lastReviewed:""},{reviewState:"pending"},{urgentSupportRelevant:true}])assert.throws(()=>validateCmsDocuments([{...resource,...patch}]));});
 test("missing image/alt and unsafe links fail publication",()=>{for(const patch of [{image:null},{image:{...image,alt:""}},{image:{...image,url:"https://evil.example/image"}},{actionHref:"javascript:alert(1)"}])assert.throws(()=>validateCmsDocuments([{...base,_type:"newsArticle",...patch}]));});
+test("homepage hero imagery is editable and validated at the publication boundary",()=>{
+ const schema=schemaTypes.find(schema=>schema.name==="homePage");
+ assert.ok(schema.fields.some(field=>field.name==="heroImage"));
+ const page={_id:"home",_type:"homePage",publishState:"published",heroTitle:"Peace Over Everything.",heroSubtitle:"Approved introduction",introduction:"Approved mission copy",heroImage:image};
+ assert.equal(validateCmsDocuments([page]).length,1);
+ assert.throws(()=>validateCmsDocuments([{...page,heroImage:{...image,alt:""}}]));
+});
 test("slug collisions and malformed slugs fail",()=>{assert.throws(()=>validateCmsDocuments([resource,resource]));assert.throws(()=>validateCmsDocuments([{...resource,slug:{current:"../bad"}}]));});
 test("impact statistics must be verified and sourced",()=>{const stat={_type:"impactStat",_id:"stat",publishState:"published",value:"10",label:"Test count",period:"2025",source:"Approved test source",owner:"Owner",verificationStatus:"verified"};assert.equal(validateCmsDocuments([stat]).length,1);for(const patch of [{source:""},{period:""},{verificationStatus:"pending"}])assert.throws(()=>validateCmsDocuments([{...stat,...patch}]));});
 test("team publication requires consent and approved public links",()=>{const member={_id:"person",_type:"teamMember",publishState:"published",name:"Test person",role:"Test role",biography:"Approved biography",image,consentStatus:"approved"};assert.equal(validateCmsDocuments([member]).length,1);assert.throws(()=>validateCmsDocuments([{...member,consentStatus:"withdrawn"}]));assert.throws(()=>validateCmsDocuments([{...member,publicLinks:[{href:"https://example.org"}]}]));});
