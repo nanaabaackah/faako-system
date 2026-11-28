@@ -47,7 +47,7 @@ try {
         if (reducedMotion === "reduce" && await scroll.locator(".scroll-expand__media").count()) assert.equal(await scroll.locator(".scroll-expand__media").first().evaluate(el => getComputedStyle(el).transform), "none");
       }
       if (path === '/') {
-        const row=page.locator('.programme-row').first();
+        const row=page.locator('.programme-card').first();
         await page.keyboard.press('Tab'); // Exercise keyboard :focus-visible, not pointer focus.
         await row.focus();
         await page.waitForTimeout(300);
@@ -56,6 +56,13 @@ try {
         await row.press('Enter');
         await page.waitForURL('**/programmes');
         await page.goBack();
+        if (width >= 768) for (const selector of ['.button','.programme-card','.home-pathway','.home-events-panel']) {
+          const control=page.locator(selector).first();
+          if (await control.count()) {
+            await control.hover();
+            assert.equal(await control.evaluate(el=>getComputedStyle(el).textDecorationLine),'none',selector+' text must not underline on hover');
+          }
+        }
       }
       if (screenshots && reducedMotion==='no-preference' && [390,768,1440].includes(width)) {
         for (const element of await page.locator('[data-reveal]').all()) await element.scrollIntoViewIfNeeded();
