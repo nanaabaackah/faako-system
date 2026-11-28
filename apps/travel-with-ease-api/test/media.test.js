@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import sharp from "sharp";
-import { prepareImage, MAX_UPLOAD_BYTES } from "../src/media/images.js";
+import { prepareImage, prepareImagePreview, MAX_UPLOAD_BYTES } from "../src/media/images.js";
 import { MediaService } from "../src/media/service.js";
 import { readR2Config } from "../src/media/r2.js";
 import { createApp, createLimiter } from "../src/app.js";
@@ -36,6 +36,16 @@ test("transparent mockups retain alpha without enlarging low-resolution images",
   }
 });
 
+test("private Drive previews are bounded metadata-free WebP thumbnails", async () => {
+  const preview = await prepareImagePreview(await fixture(), "image/png");
+  const metadata = await sharp(preview).metadata();
+  assert.equal(metadata.format, "webp");
+  assert.equal(metadata.width, 32);
+  assert.equal(metadata.height, 24);
+  assert.equal(metadata.exif, undefined);
+  await assert.rejects(prepareImagePreview(Buffer.from("invalid"), "image/png"), { status: 400 });
+});
+
 test("R2 is optional, rejects partial configuration and enforces environment bucket isolation", () => {
   assert.equal(readR2Config({}), null);
   assert.throws(() => readR2Config({ TWE_R2_PRIVATE_BUCKET: "twe-development-media" }));
@@ -57,7 +67,7 @@ test("failed media uploads clean up candidate objects and release processing cap
 test("replacement lookups reserve capacity and release it when lookup fails", async () => {
   const lookups = [];
   const service = new MediaService({ query: () => new Promise((resolve) => lookups.push(resolve)) }, "synthetic-org", {});
-  const upload = () => service.upload(null, "image/png", { alt: "Synthetic fixture", rights: "Generated test fixture" }, { organisationId: "synthetic-org" }, "test-request", "synthetic-replacement");
+  const upload = () => service.upload(null, "image/png", { alt: "Synthetic fixture", rights: "Generated test fixture" }, { id: "synthetic-user", organisationId: "synthetic-org" }, "test-request", "synthetic-replacement");
   const first = assert.rejects(upload(), { status: 404 });
   const second = assert.rejects(upload(), { status: 404 });
   assert.equal(service.processing, 2);

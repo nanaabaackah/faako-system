@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { TextField, InlineNotice, SelectField } from "@faako/ui";
 import Button from "./ActionButton.jsx";
+import NavigationIcon from "./NavigationIcon.jsx";
 import { ActivityList } from "./ActivityView.jsx";
 
 const deliveryLabels = {
@@ -28,7 +29,7 @@ export default function Invitations({ api, session, installer = false }) {
     ? { "X-TWE-Session-Init": "1" }
     : { "X-CSRF-Token": session.csrfToken };
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     if (installer) return;
     const response = await api.get("/api/auth/invitations", { responseMode: "data" });
     setItems(response.items);
@@ -39,11 +40,11 @@ export default function Invitations({ api, session, installer = false }) {
     } catch {
       // Auditing remains enforced server-side even when history cannot load.
     }
-  }
+  }, [api, installer]);
 
   useEffect(() => {
     if (!installer) refresh().catch(() => setError("Invitations could not be loaded."));
-  }, [api, installer]);
+  }, [installer, refresh]);
 
   async function mutate(url, json) {
     setBusy(true);
@@ -154,8 +155,8 @@ export default function Invitations({ api, session, installer = false }) {
         />
       )}
       {!installer && (
-        <details>
-          <summary>Staff access audit history</summary>
+        <details className="twe-admin-disclosure">
+          <summary><span>Staff access audit history</span><NavigationIcon name="arrow"/></summary>
           <ActivityList
             title="Staff access audit history" emptyTitle="No staff access changes yet"
             emptyMessage="Role and access changes will appear here." items={events}

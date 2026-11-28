@@ -189,6 +189,10 @@
   color: var(--brand-cream);
 }
 .journal-detail__planning p { color: #f1e9dd; font-size: .94rem; line-height: 1.6; }
+/* This navy card is nested in the light editorial wrapper. Keep its heading
+   and supporting copy on the inverse palette despite global heading rules. */
+body main .journal-detail .journal-detail__planning h2 { color: var(--brand-cream); }
+body main .journal-detail .journal-detail__planning p { color: #f1e9dd; }
 .journal-detail__planning .twe-content-link.button { display: inline-flex; margin-top: 10px; }
 .journal-detail__package-link {
   display: flex;
@@ -211,13 +215,17 @@
 .journal-detail__more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(16px, 2.6vw, 32px); }
 .journal-detail__more-card { min-width: 0; }
 .journal-detail__more-card > a { display: block; text-decoration: none; color: var(--brand-navy); }
-.journal-detail__more-card .placed-image { display: block; width: 100%; }
-.journal-detail__more-card img {
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-  border-radius: var(--twe-radius-media);
+.journal-detail__more-card .placed-image {
   display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--twe-radius-media);
+}
+.journal-detail__more-card img {
+  display: block;
+  width: 100%;
+  height: clamp(170px, 15vw, 220px);
+  object-fit: cover;
 }
 .journal-detail__more-card > a > div { padding: 16px 0; }
 .journal-detail__more-card span { color: #77551b; font-size: .78rem; font-weight: 700; }
@@ -240,5 +248,6 @@
   .journal-detail__more-grid { grid-template-columns: minmax(0, 1fr); }
   .journal-detail__more-card > a { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; }
   .journal-detail__more-card > a > div { padding: 0; }
-  .journal-detail__more-card img { aspect-ratio: 1.1; height: 110px; }
+  .journal-detail__more-card .placed-image,
+  .journal-detail__more-card img { height: 110px; }
 }

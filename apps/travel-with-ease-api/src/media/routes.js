@@ -26,8 +26,9 @@ export function mediaRoutes({ service, auth }) {
         .string()
         .max(2048)
         .parse(req.query.pageToken || "");
+      const folderId = req.query.folderId === undefined ? undefined : driveId.parse(req.query.folderId);
       res.json(
-        createSuccessResponse(await service.listDrive(pageToken), {
+        createSuccessResponse(await service.listDrive(pageToken, folderId), {
           requestId: req.requestId,
         }),
       );
@@ -53,6 +54,17 @@ export function mediaRoutes({ service, auth }) {
             { requestId: req.requestId },
           ),
         );
+    },
+  );
+  router.get(
+    "/drive/:id/preview",
+    auth.requirePermission("media.write"),
+    async (req, res) => {
+      const bytes = await service.previewDrive(driveId.parse(req.params.id));
+      res.setHeader("Content-Type", "image/webp");
+      res.setHeader("Content-Disposition", "inline; filename=drive-preview.webp");
+      res.setHeader("Cache-Control", "private, max-age=300");
+      res.send(bytes);
     },
   );
   router.get("/:id/preview", async (req, res) => {
