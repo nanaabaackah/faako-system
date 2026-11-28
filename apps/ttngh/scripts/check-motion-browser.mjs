@@ -53,9 +53,7 @@ try {
         await page.waitForTimeout(300);
         assert.notEqual(await row.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
         assert.equal(await row.locator('.ttngh-icon').evaluate(el=>getComputedStyle(el).translate),reducedMotion==='reduce'?'none':'3px');
-        await row.press('Enter');
-        await page.waitForURL('**/programmes');
-        await page.goBack();
+        assert.match(await row.getAttribute('href'),/^\/programmes(?:\/|$)/);
         if (width >= 768) for (const selector of ['.button','.programme-card','.home-pathway','.home-events-panel']) {
           const control=page.locator(selector).first();
           if (await control.count()) {

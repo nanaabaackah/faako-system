@@ -12,7 +12,7 @@ const fallbackImagery = [
 const entries = programmes.length ? programmes.slice(0, 4).map((programme, index) => ({
   ...programme,
   number: String(index + 1).padStart(2, "0"),
-  href: `/programmes/${programme.slug}`,
+  href: `/programmes/${programme.slug?.current || programme.slug}`,
   description: programme.summary,
   cmsImage: programme.image,
 })) : programmePillars.map((programme, index) => ({
