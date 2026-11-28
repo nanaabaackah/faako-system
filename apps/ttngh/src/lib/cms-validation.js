@@ -18,6 +18,7 @@ export function contentIssues(doc) {
     if (!meaningful(doc.seo?.description, 160) || doc.seo.description.length < 50) issues.push("SEO description must be 50–160 characters.");
   }
   const image = doc.image || doc.logo;
+  const images = [doc.image, doc.logo, doc.heroImage].filter(Boolean);
   for (const [key, max] of [["socialTitle",120],["socialDescription",320]]) {
     if (doc.seo?.[key] != null && !meaningful(doc.seo[key], max)) issues.push(`Provide ${key} within its length limit.`);
   }
@@ -32,7 +33,7 @@ export function contentIssues(doc) {
     }
   }
   if (["programme", "event", "newsArticle", "teamMember", "partner"].includes(doc._type) && !image) issues.push("An approved image is required.");
-  if (image && (!meaningful(image.alt, 300) || !(image.asset?._ref || image.url))) issues.push("Image asset and descriptive alt text are required.");
+  for (const candidate of images) if (!meaningful(candidate.alt, 300) || !(candidate.asset?._ref || candidate.url)) issues.push("Image asset and descriptive alt text are required.");
   for (const key of ["link", "registrationUrl", "onlineUrl", "actionHref"]) if (doc[key] && !safeLink(doc[key])) issues.push(`${key} must be a safe public URL.`);
   if (doc._type === "siteSettings") { require("organisationName", 120); require("tagline", 120); require("summary", 1000); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(doc.email || "")) issues.push("A public contact email is required."); for (const social of doc.socials || []) if (!safeLink(social.href) || !meaningful(social.label, 50)) issues.push("Provide a valid public social link and label."); }
   if (doc._type === "homePage") {
@@ -73,8 +74,7 @@ export function validateCmsDocuments(documents) {
     if (used.has(key)) issues.push("Duplicate slug or singleton.");
     used.add(key);
     if (issues.length) throw new Error(`CMS publication blocked (${doc._type}): ${issues.join(" ")}`);
-    const image = doc.image || doc.logo;
-    if (image) {
+    for (const image of [doc.image, doc.logo, doc.heroImage].filter(Boolean)) {
       const url = new URL(image.url);
       if (url.protocol !== "https:" || url.hostname !== "cdn.sanity.io" || ![image.width, image.height].every(n => Number.isInteger(n) && n > 0)) throw new Error("CMS image must be a valid Sanity asset with dimensions");
     }
