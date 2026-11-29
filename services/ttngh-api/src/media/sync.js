@@ -38,6 +38,24 @@ export class MediaSync {
     this.fetcher = fetcher;
   }
 
+  async verifyProviders() {
+    if (!this.drive || !this.r2) throw new Error("Drive and R2 providers are required");
+    const schema = await this.pool.query("SELECT to_regclass('ttngh_media.assets') AS assets");
+    if (schema.rows[0]?.assets !== "ttngh_media.assets") throw new Error("TTNGH media registry migration is pending");
+    const root = await this.drive.list("", this.drive.config.folderId);
+    // A missing sentinel is the expected result. The HEAD still proves that the
+    // environment-scoped private prefix can be reached with the configured R2 credentials.
+    await this.r2.exists(`${this.r2.prefix}provider-verification-do-not-create.webp`);
+    return {
+      database: "ready",
+      drive: "ready",
+      r2: "ready",
+      rootImages: root.items.length,
+      rootFolders: root.folders.length,
+      moreDrivePages: Boolean(root.nextPageToken),
+    };
+  }
+
   async sync({ apply = false, maxFiles = 1000 } = {}) {
     if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxFiles > 5000)
       throw new Error("Select a max-files value from 1 to 5000");

@@ -10,13 +10,13 @@ const hasFlag = name => args.includes("--" + name);
 let pool;
 
 try {
-  if (!["plan","sync","status","list","approve","to-sanity"].includes(operation))
-    throw new Error("Use plan, sync, status, list, approve or to-sanity");
+  if (!["plan","verify","sync","status","list","approve","to-sanity"].includes(operation))
+    throw new Error("Use plan, verify, sync, status, list, approve or to-sanity");
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (!databaseUrl || !/^postgres(ql)?:\/\//.test(databaseUrl))
     throw new Error("An approved TTNGH database is required");
-  const needsDrive = ["plan","sync"].includes(operation);
-  const needsR2 = operation === "to-sanity" || operation === "sync" && hasFlag("apply");
+  const needsDrive = ["plan","verify","sync"].includes(operation);
+  const needsR2 = ["verify","to-sanity"].includes(operation) || operation === "sync" && hasFlag("apply");
   const driveConfig = needsDrive ? readDriveConfig(process.env) : null;
   const r2Config = needsR2 ? readR2Config(process.env) : null;
   if (needsDrive && !driveConfig) throw new Error("TTNGH Drive credentials are not configured");
@@ -37,6 +37,8 @@ try {
   if (["plan","sync"].includes(operation)) {
     // "sync" without --apply is deliberately equivalent to a read-only plan.
     result = await service.sync({ apply, maxFiles: Number(option("max-files") || 1000) });
+  } else if (operation === "verify") {
+    result = await service.verifyProviders();
   } else if (operation === "status") {
     result = await service.status();
   } else if (operation === "list") {

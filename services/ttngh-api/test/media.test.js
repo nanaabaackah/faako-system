@@ -51,6 +51,23 @@ test("a read-only media plan never writes to R2 or the registry", async () => {
   assert.deepEqual(result,{mode:"dry-run",discovered:1,alreadyImported:0,pending:1,imported:0,failed:0});
   assert.equal(writes,0);
 });
+test("provider verification is read-only and requires the media registry", async () => {
+  const queries=[];
+  const pool={async query(sql){queries.push(sql);return{rows:[{assets:"ttngh_media.assets"}]}}};
+  const drive={config:{folderId:"rootABCdef12345678"},async list(token,id){
+    assert.equal(token,""); assert.equal(id,this.config.folderId);
+    return{items:[file],folders:[{id:nestedId,name:"Events"}],nextPageToken:"more"};
+  }};
+  let checkedKey;
+  const r2={prefix:"ttngh/staging/media/",async exists(key){checkedKey=key;return false}};
+  const result=await new MediaSync(pool,drive,r2).verifyProviders();
+  assert.deepEqual(result,{database:"ready",drive:"ready",r2:"ready",rootImages:1,rootFolders:1,moreDrivePages:true});
+  assert.equal(checkedKey,"ttngh/staging/media/provider-verification-do-not-create.webp");
+  assert.equal(queries.length,1);
+
+  const missingPool={async query(){return{rows:[{assets:null}]}}};
+  await assert.rejects(new MediaSync(missingPool,drive,r2).verifyProviders(),/migration is pending/);
+});
 test("new media stays private until rights and alt text are approved", async () => {
   let updates=0;
   const pool={async query(sql){if(sql.startsWith("UPDATE")){updates++;return{rowCount:1}}return{rows:[]}}};
