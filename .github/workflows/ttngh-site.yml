@@ -44,7 +44,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.23.4
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -58,6 +58,7 @@ jobs:
           SANITY_PROJECT_ID: fixture
           SANITY_DATASET: production
           TTNGH_CMS_REQUIRED: "true"
+          PUBLIC_TTNGH_API_ORIGIN: https://api.thethrivingnetworkgh.org
           NODE_OPTIONS: --import=${{ github.workspace }}/apps/ttngh/tests/fixture-loader.mjs
         run: pnpm --filter @faako/ttngh build
       - name: Validate built pages
@@ -68,3 +69,13 @@ jobs:
         run: pnpm --filter @faako/ttngh exec playwright install --with-deps chromium
       - name: Check homepage at mobile, tablet and desktop widths
         run: pnpm --filter @faako/ttngh test:home-browser
+      - name: Record mobile performance and CSP trace
+        env:
+          TTNGH_PERFORMANCE_REPORT: ${{ runner.temp }}/ttngh-mobile-performance.json
+        run: pnpm --filter @faako/ttngh test:performance-browser
+      - name: Upload mobile performance trace
+        uses: actions/upload-artifact@v4
+        with:
+          name: ttngh-mobile-performance
+          path: ${{ runner.temp }}/ttngh-mobile-performance.json
+          if-no-files-found: error
