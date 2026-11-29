@@ -48,6 +48,10 @@ test("account appearance reuses the Faako persisted system, light and dark prefe
   assert.match(theme, /prefers-color-scheme: dark/);
   assert.match(theme, /--sys-surface/);
   assert.match(styles, /data-admin-theme="dark"/);
+  assert.match(styles, /--twe-workspace-surface: #0d1628/);
+  assert.match(styles, /\.ui-kpi-card/);
+  assert.match(styles, /\.twe-bottom-nav/);
+  assert.match(styles, /\.twe-admin-disclosure > summary/);
 });
 
 test("authorised staff can record an idempotent external enquiry without sending customer email", () => {

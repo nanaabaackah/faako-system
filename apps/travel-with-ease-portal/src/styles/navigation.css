@@ -30,19 +30,34 @@
   text-align: left;
   cursor: pointer;
 }
+html[data-admin-theme="dark"] .portal-shell .twe-menu-drawer nav button {
+  color: #f4f6fa;
+}
 .twe-menu-drawer nav button[aria-current] {
   background: #f4ede3;
   color: #010c33;
   box-shadow: none;
   font-weight: 700;
 }
+html[data-admin-theme="dark"] .portal-shell .twe-menu-drawer nav button[aria-current] {
+  background: #f0cf87;
+  color: #081020;
+}
 .portal-shell .twe-menu-drawer nav button:is(:hover, :focus-visible) {
   background: #eef2f7;
   color: #010c33;
 }
+html[data-admin-theme="dark"] .portal-shell .twe-menu-drawer nav button:is(:hover, :focus-visible) {
+  background: #24334f;
+  color: #f4f6fa;
+}
 .portal-shell .twe-menu-drawer nav button[aria-current="page"]:is(:hover, :focus-visible) {
   background: #f4ede3;
   color: #010c33;
+}
+html[data-admin-theme="dark"] .portal-shell .twe-menu-drawer nav button[aria-current="page"]:is(:hover, :focus-visible) {
+  background: #f0cf87;
+  color: #081020;
 }
 @media (max-width: 900px) {
   .portal-shell:has(.portal-sidebar.is-collapsed) {

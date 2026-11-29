@@ -18,6 +18,19 @@
   min-width: 160px;
   margin: 0;
 }
+html[data-admin-theme="dark"] .workspace-preview-toolbar {
+  background: #10192b;
+  color: #f4f6fa;
+  border-bottom-color: #d8b56a;
+}
+html[data-admin-theme="dark"] .workspace-preview-toolbar :is(.ui-field__label, p) {
+  color: #b8c1d1;
+}
+html[data-admin-theme="dark"] .workspace-preview-toolbar :is(.ui-dropdown-field__trigger, .ui-button) {
+  background: #182238;
+  color: #f4f6fa;
+  border-color: rgba(237, 241, 248, .32);
+}
 @media (max-width: 600px) {
   .workspace-preview-toolbar {
     flex-wrap: wrap;
