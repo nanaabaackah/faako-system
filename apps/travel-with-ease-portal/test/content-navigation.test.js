@@ -22,6 +22,17 @@ test("CMS exposes cancellation only for stale pending publications, without retr
   assert.match(editor, /Pending publication cancelled\. Your saved drafts are unchanged/);
 });
 
+test("primary publication includes every saved website draft and identifies the scope before confirmation", () => {
+  const editor = readFileSync(new URL("../src/components/WebsiteContent.jsx", import.meta.url), "utf8");
+  assert.match(editor, /Publish all saved website changes\?/);
+  assert.match(editor, /item\.draft_revision_id && item\.draft_revision_id !== item\.published_revision_id/);
+  assert.match(editor, /Included: \$\{scope\}/);
+  assert.match(editor, /onClick=\{requestPublication\}/);
+  assert.match(editor, /Previous section/);
+  assert.match(editor, /Next section/);
+  assert.match(editor, /Resume editing/);
+});
+
 test("How It Works keeps independent editable four-stage examples", () => {
   const editor = readFileSync(new URL("../src/components/WebsiteContent.jsx", import.meta.url), "utf8");
   assert.match(editor, /Worked example stages/);

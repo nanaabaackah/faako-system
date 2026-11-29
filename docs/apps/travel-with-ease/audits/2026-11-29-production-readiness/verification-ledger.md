@@ -7,13 +7,13 @@
 | Ref refresh | `develop` `12f88bc`; `main` `2e30ec8`, both 29 Nov | Audit is based on refreshed remote refs, not the unrelated dirty checkout branch. |
 | Lint | Passed with three existing warnings | Warnings are non-blocking cleanup, not a green-quality blanket. |
 | Typecheck | Passed | Portal/web semantic checks pass; API script is syntax checking only. |
-| API unit tests | 249/249 passed | Strong code-level evidence, including auth, tenancy, Drive, media, enquiry and publication contracts. |
-| Portal tests | 43/43 passed | Component/contract evidence; not hosted UX acceptance. |
+| API unit tests | 252/252 passed | Strong code-level evidence, including new whole-site publication, manual-enquiry, verified-email and mixed-result Drive batch contracts. |
+| Portal tests | 47/47 passed | New publication, identity, theme, enquiry, media and navigation assertions pass; not hosted UX acceptance. |
 | Public web tests | 105/105 passed | Static/build contract evidence; manual UX findings still govern observed behaviour. |
 | Builds | API/CMS, portal and web passed | CMS bundle warning and sitemap warning remain findings. |
 | Isolated PostgreSQL | Did not start | Required absolute PostgreSQL 17 binary (`TWE_TEST_PG_BIN`) is unavailable; no database test was claimed. |
 
-The combined passing test count is 397. The first local attempt hit sandbox listener restrictions; rerunning with localhost permission passed. The TTNGH Node engine warning is unrelated to TWE and was not converted into a TWE defect.
+The combined passing test count is **404**. The first local attempt hit sandbox listener restrictions; rerunning with localhost permission passed. Portal and public semantic checks also passed (Astro: 0 diagnostics), and all three lint commands completed without errors. Three existing portal warnings remain in untouched `EmailTemplates.jsx` and `TermsEditor.jsx`. The TTNGH Node engine warning is unrelated to TWE and was not converted into a TWE defect.
 
 ## Hosted read-only evidence
 
@@ -55,13 +55,13 @@ No critical injection, client-only authorization, permissive CORS, public regist
 
 ## UI/UX and responsive assessment
 
-The platform uses approved fonts, shared Faako controls, accessible dialogs, semantic public content, keyboard fallbacks and reduced-motion branches. Manual UAT is stronger evidence for experienced quality and identifies the current gaps: click-only package flip, taxonomy/filter drift, redundant detail CTA, one-way itinerary reveal, missing STE presentation, inconsistent overlays, page/editor grouping, vague placement labels, long-scroll navigation, generic Contact layout, distant media actions, flat draft list and unclear publication workflow.
+The platform uses approved fonts, shared Faako controls, accessible dialogs, semantic public content, keyboard fallbacks and reduced-motion branches. This remediation resolves the local click-only package flip, redundant detail CTA, one-way itinerary reveal, long-scroll navigation, distant media action, flat draft list and unclear primary publication workflow. Manual UAT remains stronger evidence for experienced quality; taxonomy/filter drift, missing STE presentation, inconsistent overlays, page/editor grouping, vague placement labels and generic Contact layout remain open.
 
 These should be corrected with existing primitives and a page-first information architecture. Do not replace the underlying content model merely to change navigation, and do not remove image fields until every public renderer/reference is traced.
 
 ## Performance and cost assessment
 
-- API/CMS build: portal JS 731.72 kB minified/212.94 kB gzip; CSS 197.31 kB/31.07 kB gzip; logo/navigation PNG assets include 266.60 kB and 1,362.83 kB files.
+- API/CMS build after remediation: portal JS 788.31 kB minified/229.60 kB gzip; CSS 199.41 kB/31.45 kB gzip; logo/navigation PNG assets include 266.60 kB and 1,362.83 kB files. The increase reinforces, rather than closes, the code-splitting finding.
 - Public site produces responsive WebP variants and statically renders 40 pages, but no current Lighthouse/Web Vitals/resource waterfall was captured.
 - Media conversion is inside the API service; raising format/size/concurrency limits could contend with enquiries and portal traffic.
 - Each hosted role currently reports one replica. This is cost-efficient but requires queue/availability monitoring and tested recovery; adding another service is not justified by current evidence.

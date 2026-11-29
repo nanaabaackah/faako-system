@@ -43,8 +43,15 @@ export default function PackageTicketCard({
     if (event.target.closest("a, button")) return;
     setFlipped(next);
   };
+  const hoverFlip = (event, next) => {
+    // Hover is an enhancement for mouse/trackpad users. Touch keeps the
+    // explicit flip control and native package link so a tap is never stolen.
+    if (event.pointerType === "mouse") setFlipped(next);
+  };
   return (
-    <div className="twe-package-ticket" data-ticket-index={index}>
+    <div className="twe-package-ticket" data-ticket-index={index}
+      onPointerEnter={event => hoverFlip(event, true)}
+      onPointerLeave={event => hoverFlip(event, false)}>
       <TiltedCard
         className="twe-package-ticket__tilt"
         imageSrc={imageSrc}

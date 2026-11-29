@@ -405,6 +405,49 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     }
   }
 
+  const switchPage = nextPage => {
+    if (!pages.includes(nextPage) || nextPage === page) return;
+    const run = () => {
+      setState({ loading: true, error: "", message: "" });
+      setPage(nextPage);
+    };
+    if (!dirty) run();
+    else setConfirmAction({
+      kind: "discard",
+      title: "Discard unsaved changes?",
+      message: `Switch to ${sectionLabel(nextPage)} and discard the edits currently in this form?`,
+      label: "Discard and switch",
+      run,
+    });
+  };
+
+  async function requestPublication() {
+    setPublicationBusy(true);
+    setState(current => ({ ...current, error: "", message: "" }));
+    try {
+      const result = await api.get("/api/agent/content", { responseMode: "data" });
+      const included = (result.items || [])
+        .filter(item => item.draft_revision_id && item.draft_revision_id !== item.published_revision_id)
+        .map(item => sectionLabel(item.slug));
+      const scope = recordSlug
+        ? `${sectionLabel(page)}: ${recordSlug}`
+        : included.length
+          ? included.join(", ")
+          : `${sectionLabel(page)} (no other saved drafts)`;
+      setConfirmAction({
+        kind: "publish",
+        title: recordSlug ? "Publish this saved record?" : "Publish all saved website changes?",
+        message: `Included: ${scope}. This requests a build using saved content and currently approved code. The site changes only after deployment is verified.`,
+        label: import.meta.env.MODE === "staging" ? "Publish to staging" : "Publish saved changes",
+        run: () => publication("publish"),
+      });
+    } catch (error) {
+      setState(current => ({ ...current, error: error.message, message: "" }));
+    } finally {
+      setPublicationBusy(false);
+    }
+  }
+
   const openDraft = nextPage => {
     if (!pages.includes(nextPage) && nextPage !== "testimonials") return;
     const target = nextPage === "testimonials" ? "home" : nextPage;
@@ -418,7 +461,12 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     {draftListError && <InlineNotice tone="danger" title="Draft list unavailable" message={draftListError}/>}
     {!draftPages && !draftListError && <AnimatedLoadingState compact title="Loading drafts"/>}
     {draftPages?.length === 0 && <p>No unpublished drafts.</p>}
-    {draftPages?.map(item => <Button key={item.id || item.slug} type="button" onClick={() => openDraft(item.slug)}>{sectionLabel(item.slug)} · Version {item.version}</Button>)}
+    {draftPages?.length > 0 && <ul className="twe-draft-page-list">
+      {draftPages.map(item => <li key={item.id || item.slug}>
+        <div><strong>{sectionLabel(item.slug)}</strong><span>Saved draft · Version {item.version}</span></div>
+        <Button type="button" variant="ghost" onClick={() => openDraft(item.slug)}>Resume editing</Button>
+      </li>)}
+    </ul>}
   </section>;
   return (
     <section
@@ -439,15 +487,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             // Reselecting the active section is a no-op. Otherwise we'd mark
             // the editor loading without a page change to trigger a fresh load.
             if (nextPage === page) return;
-            if (!dirty) {
-              // Close the gap between changing the section and its load effect.
-              // Otherwise stale fields remain editable for one render, and an
-              // approved-copy click can send the new section into the old writer.
-              setState({ loading: true, error: "", message: "" });
-              setPage(nextPage);
-            } else {
-              setConfirmAction({ kind: "discard", title: "Discard unsaved changes?", message: `Switch to ${sectionLabel(nextPage)} and discard the edits currently in this form?`, label: "Discard and switch", run: () => { setState({ loading: true, error: "", message: "" }); setPage(nextPage); } });
-            }
+            switchPage(nextPage);
           }}
         >
           {pages.map((name) => (
@@ -467,16 +507,12 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           <Button icon="save" variant="primary" type="submit" form="twe-content-draft-form"
             disabled={!canWrite || state.loading || publicationBusy || saveState.status === "saving" || editorView === "preview"}>Save draft</Button>
           <Button icon="preview" type="button" disabled={state.loading || !version || dirty || publicationBusy} onClick={showPreview}>Preview saved content</Button>
-          <details className="twe-cms-publication-menu">
-            <summary><NavigationIcon name="arrow"/><span>Publication</span></summary>
-            <div className="twe-cms-publication-menu__body">
-              <p>Review the saved draft and publication status before changing the live website.</p>
-              <Button icon="content" type="button" variant="ghost" disabled={state.loading}
-                onClick={(event) => { event.currentTarget.closest("details").open = false; jumpTo("publication"); }}>
-                Open publication controls
-              </Button>
-            </div>
-          </details>
+          <Button icon="arrow" variant="primary" type="button" loading={publicationBusy}
+            loadingLabel="Checking saved changes…"
+            disabled={!canPublish || state.loading || publicationBusy || Boolean(activePublication) || dirty || !version}
+            onClick={requestPublication}>
+            {import.meta.env.MODE === "staging" ? "Publish to staging" : "Publish saved changes"}
+          </Button>
         </div>
       </div>
       <nav className="twe-cms-outline" aria-label="Current page sections">
@@ -1415,7 +1451,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             loading={publicationBusy}
             loadingLabel="Requesting publication…"
             disabled={!canPublish || state.loading || publicationBusy || Boolean(activePublication) || dirty || !version}
-            onClick={() => setConfirmAction({ kind: "publish", title: "Publish saved changes?", message: "This requests a website build using the saved content and currently approved code. The site changes only after deployment is verified.", label: import.meta.env.MODE === "staging" ? "Publish to staging" : "Publish saved changes", run: () => publication("publish") })}
+            onClick={requestPublication}
           >
             {import.meta.env.MODE === "staging" ? "Publish to staging" : "Publish saved changes"}
           </Button>
@@ -1520,6 +1556,13 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || publicationBusy} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.id) })}>Restore version {revision.version}</Button>}/>
         </HistoryDisclosure>
       </section>
+      <nav className="twe-cms-page-navigation" aria-label="Website section navigation">
+        <Button type="button" variant="ghost" icon="back" disabled={state.loading || page === pages[0]}
+          onClick={() => switchPage(pages[pages.indexOf(page) - 1])}>Previous section</Button>
+        <span>{pages.indexOf(page) + 1} of {pages.length} · {sectionLabel(page)}</span>
+        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || page === pages.at(-1)}
+          onClick={() => switchPage(pages[pages.indexOf(page) + 1])}>Next section</Button>
+      </nav>
       </div>
       {visualPreview && preview && <VisualPreview key={visualPreview.id} job={visualPreview} api={api} body={preview} />}
       </div>

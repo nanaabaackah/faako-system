@@ -46,14 +46,21 @@ export function createStaffAuth({ store, provider, settings, limiter, logger, ad
         // may renew the signed JWT during a valid local session, so bind requests
         // to the freshly verified stable identity rather than immutable JWT bytes.
         // Server-only verified identity context for exceptional two-party flows.
-        // It is never included in the session response or browser storage.
+        // Only the bounded email claim is copied into the minimal session DTO;
+        // issuer, subject, audience and assertion material remain server-only.
         req.staffIdentity = identity;
       } catch {
         await store.recordDenied(req.requestId);
         return reject(req, res, 401, "authentication_error", "Access identity could not be verified. Sign in again.");
       }
     }
-    req.staff = { id: session.id, role: session.role, organisationId: store.organisationId, permissions: ROLE_PERMISSIONS[session.role] };
+    req.staff = {
+      id: session.id,
+      role: session.role,
+      organisationId: store.organisationId,
+      permissions: ROLE_PERMISSIONS[session.role],
+      ...(req.staffIdentity?.email ? { email: req.staffIdentity.email, emailVerified: true } : {}),
+    };
     req.staffSession = { hash: hash(token), csrf: csrfFor(token), csrfHash: session.csrf_hash, expiresAt: session.expires_at };
     next();
   }

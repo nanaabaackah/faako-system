@@ -9,7 +9,7 @@ The current implementation is safe but too narrow:
 - `src/media/drive.js` queries and validates only JPEG, PNG and WebP, up to 8 MiB. Invalid/unsupported/inaccessible/moved files are caught and silently omitted from the returned list.
 - `src/media/images.js` repeats the same MIME allowlist, caps decoded input at 24 million pixels, rejects multi-page/animated input, applies EXIF orientation, prevents enlargement, and emits metadata-free WebP variants at 640/1280/1920, quality 82.
 - The scanner imports at most three candidates per tick, but service-level concurrency protection makes imports effectively serial. Its public status reports imported count, missing descriptions and a generic error only.
-- The portal accepts one direct file or one Drive selection, places the action below the list, and repeats the 8 MiB/JPEG/PNG/WebP policy.
+- The portal accepts one direct file or up to ten Drive selections and repeats the 8 MiB/JPEG/PNG/WebP policy. Selected files use a sticky bounded action bar with per-file alternative text and retry feedback.
 - R2 objects are private and failed candidate objects are cleaned up; immutable source revision checks provide duplicate protection.
 
 ## Decoder evidence
@@ -57,9 +57,9 @@ A candidate limit may be raised only when peak memory remains comfortably below 
 1. Create one server-owned source-format policy used by Drive query/metadata/download, direct upload, preview, scanner and the portal's UX hints.
 2. Separate discovery from acceptance so unsupported/oversize/inaccessible files produce counts and safe per-file reasons instead of disappearing.
 3. Preserve strict ancestry, read-only Drive scope, checksum/version validation, immutable source provenance, private R2 and database uniqueness.
-4. Add batch import with a bounded queue, per-file idempotency, progress, partial failure and individual retry. Never retry unsafe operations without the existing immutable identity/idempotency key.
+4. **Implemented locally:** batch import is bounded to ten files, reuses per-file immutable source/version idempotency, reports partial results and retains only failures for explicit retry. Hosted/DB/resource acceptance remains open.
 5. Keep originals untouched in Drive. Apply orientation, consistent colour handling, metadata/GPS removal, no enlargement and deterministic WebP variants.
-6. Place selection/import actions next to or in a sticky bounded bar for the selected images; keep keyboard focus, mobile safe areas and clear selection indicators.
+6. **Implemented locally:** selection/import actions use a sticky bounded bar with count, alternative text, safe-area offset and per-file failure messages. Hosted keyboard/mobile acceptance remains open.
 
 ## Acceptance
 

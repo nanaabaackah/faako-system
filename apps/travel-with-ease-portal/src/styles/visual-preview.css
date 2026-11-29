@@ -93,6 +93,12 @@
 .twe-cms-command-bar .draft-save-status[data-save-state="error"] { color: var(--sys-danger); }
 .twe-cms-command-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .twe-cms-command-actions button { min-height: 44px; }
+.twe-draft-page-list { display: grid; gap: 10px; padding: 0; list-style: none; }
+.twe-draft-page-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; background: var(--sys-surface); border: 1px solid var(--sys-border); border-radius: var(--twe-radius-card); }
+.twe-draft-page-list li div { display: grid; gap: 3px; }
+.twe-draft-page-list li span { color: var(--sys-muted); font-size: .85rem; }
+.twe-cms-page-navigation { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+.twe-cms-page-navigation > span { color: var(--sys-muted); font-size: .85rem; text-align: center; }
 .twe-cms-publication-menu { position: relative; min-width: 0; }
 .twe-cms-publication-menu > summary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 9px 12px; border: 1px solid transparent; border-radius: var(--twe-radius-control); color: #47556e; font-size: 13px; font-weight: 600; list-style: none; cursor: pointer; }
 .twe-cms-publication-menu > summary::-webkit-details-marker { display: none; }
@@ -135,6 +141,9 @@
   .twe-cms-publication-menu__body { position: static; width: 100%; margin-top: 6px; box-shadow: none; }
   .twe-cms-anchor { scroll-margin-top: 180px; }
   .twe-cms-outline button { flex: 1 1 120px; }
+  .twe-draft-page-list li { align-items: stretch; flex-direction: column; }
+  .twe-cms-page-navigation { display: grid; grid-template-columns: 1fr 1fr; }
+  .twe-cms-page-navigation > span { grid-column: 1 / -1; grid-row: 1; }
 }
 
 .portal-shell .twe-cms-workspace :is(section[aria-label="Packages"],section[aria-label="Journal articles"],section[aria-label="Travel tips"]) { display:grid; gap:12px; min-width:0; }

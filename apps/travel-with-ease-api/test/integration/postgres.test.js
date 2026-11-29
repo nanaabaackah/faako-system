@@ -1025,8 +1025,8 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     status: "sent", provider_id: "synthetic-provider-id", delivery_payload: null,
   });
 
-  // The raw SQL revision fixture above is deliberately not an approved page.
-  // Its unpublished body must never enter a publication artifact.
+  // The raw SQL revision fixture above has no saved draft pointer and must not
+  // enter a publication artifact. Valid saved drafts are included site-wide.
   // Exercise publishing with runtime grants, not the privileged migration owner.
   const publicationClient = await pool.connect();
   await publicationClient.query("SET ROLE twe_test_runtime");
@@ -1041,7 +1041,8 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   assert.equal(await content.get("home", true), null);
   await assert.rejects(publication.enqueue("home", latestHome.version, false, actor, "duplicate-publish"), { status: 409 });
   const build = await publication.claim();
-  assert.equal(build.manifest.pages.some(item => item.slug === "travel-tips"), false, "Never-published sibling drafts must not withdraw the approved baseline");
+  assert.equal(build.manifest.pages.some(item => item.slug === "travel-tips"), true, "Whole-site publication must include valid saved sibling drafts");
+  assert.equal(build.manifest.target.included.some(item => item.slug === "travel-tips"), true);
   assert.equal(await publication.claim(), undefined);
   await assert.rejects(pool.query("UPDATE twe.publication_jobs SET manifest = '{}' WHERE id = $1", [build.id]), /immutable/);
   await assert.rejects(publication.confirm(build.id, randomUUID(), "synthetic-deployment", manifestDigest(build.manifest)));

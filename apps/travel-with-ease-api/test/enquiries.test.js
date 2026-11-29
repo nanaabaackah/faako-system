@@ -27,9 +27,13 @@ test("enquiry inbox uses scoped queries, CSRF, version matching and an atomic au
     async query(sql, values) {
       queries.push({ sql, values });
       if (/^BEGIN|^COMMIT|^ROLLBACK/.test(sql)) return { rows: [] };
+      if (sql.includes("INSERT INTO twe.enquiries")) return { rowCount: 1, rows: [{
+        id: values[0], kind: "personalised", status: "new", contact: values[2], details: values[3],
+        created_at: sample.created_at, updated_at: sample.updated_at, version: "1",
+      }] };
       if (sql.includes("UPDATE twe.enquiries")) return { rows: values[3] === revision
         ? [{ ...sample, status: values[2], version: String(Number(revision) + 1) }] : [] };
-      if (sql.includes("INSERT INTO twe.audit_records")) return { rows: [] };
+      if (sql.includes("INSERT INTO twe.audit_records")) return { rowCount: 1, rows: [] };
       throw new Error("Unexpected transaction query");
     },
     release() {},
@@ -107,6 +111,16 @@ test("enquiry inbox uses scoped queries, CSRF, version matching and an atomic au
     const detailed = await request(`/api/agent/inquiries/${enquiry}`);
     assert.equal(detailed.status, 200);
     assert.match(detailed.text, /private@example|233200000000|Synthetic place|Private itinerary notes/);
+    const manualId = "10000000-0000-4000-8000-000000000004";
+    assert.equal((await request("/api/agent/inquiries", { method: "POST", csrf: "synthetic-csrf",
+      json: { idempotencyKey: manualId, name: "Phone traveller", email: "", phone: "", channel: "telephone", summary: "Requested a call" } })).status, 400);
+    const manual = await request("/api/agent/inquiries", { method: "POST", csrf: "synthetic-csrf",
+      json: { idempotencyKey: manualId, name: "Phone traveller", email: "", phone: "+233200000001", channel: "telephone", summary: "Requested a call" } });
+    assert.equal(manual.status, 201);
+    assert.equal(JSON.parse(manual.text).data.details.source, "manual_telephone");
+    const manualInsert = queries.find(item => item.sql.includes("INSERT INTO twe.enquiries"));
+    assert.equal(manualInsert.values[0], manualId);
+    assert.equal(queries.some(item => item.sql.includes("notification_outbox")), false);
     assert.equal((await request(`/api/agent/inquiries/${enquiry}/status`, { method: "POST",
       json: { status: "contacted", expectedVersion: 10 } })).status, 403);
     assert.equal((await request(`/api/agent/inquiries/${enquiry}/status`, { method: "POST",
@@ -118,7 +132,7 @@ test("enquiry inbox uses scoped queries, CSRF, version matching and an atomic au
       csrf: "synthetic-csrf", json: { status: "contacted", expectedVersion: 10 } });
     assert.equal(updated.status, 200);
     assert.equal(JSON.parse(updated.text).data.status, "contacted");
-    assert.equal(queries.filter(item => item.sql.includes("INSERT INTO twe.audit_records")).length, 1);
+    assert.equal(queries.filter(item => item.sql.includes("INSERT INTO twe.audit_records")).length, 2);
     assert.ok(queries.some(item => item.sql.includes("organisation_id = $1") && item.values[0] === organisation));
   } finally {
     server.closeAllConnections();

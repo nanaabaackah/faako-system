@@ -1,6 +1,7 @@
 import Button from "./ActionButton.jsx";
 import { useEffect, useState } from "react";
-import { IconsaxIcon, InlineNotice, StatusPill, ERPConfirmDialog } from "@faako/ui";
+import { IconsaxIcon, InlineNotice, StatusPill, ERPConfirmDialog, SelectField } from "@faako/ui";
+import { ADMIN_THEME_OPTIONS, readAdminPreferences, writeAdminPreferences } from "@faako/theme/adminPreferences";
 import "../styles/account-settings.css";
 import "../styles/activity.css";
 
@@ -9,6 +10,7 @@ export default function AccountSettings({ api, session, onLogout, onHandoverComp
   const [handoverMessage, setHandoverMessage] = useState("");
   const [handoverBusy, setHandoverBusy] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
+  const [theme, setTheme] = useState(() => readAdminPreferences(session.user.id).theme);
   useEffect(() => {
     let active = true;
     api.get("/api/agent/administration/handover", { responseMode: "data" })
@@ -34,6 +36,7 @@ export default function AccountSettings({ api, session, onLogout, onHandoverComp
         <span className="account-summary__icon"><IconsaxIcon name="ShieldTick" /></span>
         <div>
           <h3>Your staff account</h3>
+          {session.user.email && <p><strong>{session.user.email}</strong> · Verified work identity</p>}
           <p>Session expires: {expiresLabel}</p>
         </div>
         <StatusPill tone="neutral"><span className="account-role">{role}</span></StatusPill>
@@ -58,6 +61,15 @@ export default function AccountSettings({ api, session, onLogout, onHandoverComp
               onClick={() => setConfirmation({ kind: "logout", title: "Sign out all devices?", message: "Every active Travel With Ease portal session for this account will end.", label: "Sign out all devices" })}
             >Sign out all devices</Button>
           </div>
+        </section>
+        <section className="workspace-panel" aria-labelledby="account-appearance-heading">
+          <h3 id="account-appearance-heading">Appearance</h3>
+          <SelectField label="Colour theme" value={theme}
+            options={ADMIN_THEME_OPTIONS.map(option => ({ ...option, label: option.value === "system" ? "Use device setting" : option.label }))}
+            onChangeValue={value => {
+              setTheme(value);
+              writeAdminPreferences(session.user.id, { ...readAdminPreferences(session.user.id), theme: value });
+            }} />
         </section>
       </div>
       {handover && (

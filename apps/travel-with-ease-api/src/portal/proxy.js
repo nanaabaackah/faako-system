@@ -24,6 +24,7 @@ const routes = [
   ["POST", /^\/api\/auth\/(access-session|logout|logout-all)$/],
   ["GET", /^\/api\/agent\/leads$/],
   ["GET", /^\/api\/agent\/inquiries(?:\/(?:summary|[a-fA-F0-9-]{36}))?$/],
+  ["POST", /^\/api\/agent\/inquiries$/],
   ["POST", /^\/api\/agent\/inquiries\/[a-fA-F0-9-]{36}\/status$/],
   ["GET", /^\/api\/agent\/administration\/(diagnostics|security-events|staff|staff-events|activity|security-activity|handover)$/],
   ["POST", /^\/api\/agent\/administration\/(staff|support-grants|handover)$/],
@@ -35,7 +36,7 @@ const routes = [
   ["POST", new RegExp(`^/api/agent/content/${page}/visual-preview$`)],
   ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${id}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${id}))$`)],
   ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],
-  ["POST", new RegExp(`^/api/agent/media/(?:upload|drive/import|${id}/(?:replace|archive))$`)],
+  ["POST", new RegExp(`^/api/agent/media/(?:upload|drive/import(?:-batch)?|${id}/(?:replace|archive))$`)],
 ];
 
 export const isAllowedPortalApiRoute = (method, pathname) =>

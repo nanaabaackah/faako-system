@@ -47,7 +47,6 @@ const enquiry = `?package=${encodeURIComponent(item.slug)}#plan`;
         </dl>
         {item.dates && <p>{item.dates}</p>}
         {item.pricingStatus === "indicative" && <p class="package-price-disclaimer">Indicative price · Per person sharing · Return flights from Accra included.</p>}
-        <ContentLink href="#package-pricing">{copy.detailsCta}</ContentLink>
       </header>
     {
       item.image && (
@@ -68,7 +67,7 @@ const enquiry = `?package=${encodeURIComponent(item.slug)}#plan`;
     </div>
     <nav class="package-section-nav" aria-label="Package sections">
       <a href="#package-overview">Overview</a>
-      <a href="#package-pricing">Prices &amp; stays</a>
+      <a href="#package-pricing">{copy.detailsCta}</a>
       {(item.inclusions?.length || 0) > 0 && <a href="#package-inclusions">What’s included</a>}
       {(item.itinerary?.length || 0) > 0 && <a href="#package-itinerary">Day by day</a>}
     </nav>

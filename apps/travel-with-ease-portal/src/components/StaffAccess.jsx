@@ -126,20 +126,23 @@ export default function StaffAccess({ api, session }) {
       </div>
       {!loading && <ul className="staff-list twe-admin-staff-list">
         {staff.filter(user => (staffStatus === "all" || (staffStatus === "active") === user.active) &&
-          [user.id, user.role === "platform_admin" ? "Superadmin" : user.role].some(value => String(value).toLowerCase().includes(search.trim().toLowerCase()))).map((user) => (
+          [user.email, user.id, user.role === "platform_admin" ? "Superadmin" : user.role].some(value => String(value || "").toLowerCase().includes(search.trim().toLowerCase()))).map((user) => (
           <li key={user.id}>
             <button type="button" className="twe-admin-staff-row" aria-expanded={expandedStaff === user.id}
               onClick={() => setExpandedStaff(current => current === user.id ? null : user.id)}>
               <NavigationIcon name="staff"/>
               <span className="staff-identity">
-                <strong>{user.role === "platform_admin" ? "Superadmin" : user.role.replaceAll("_", " ")}</strong>
-                <small>{user.id === session.user.id ? "Your account" : user.id}</small>
+                <strong>{user.email || (user.id === session.user.id ? "Your account" : "Staff account")}</strong>
+                <small>{user.role === "platform_admin" ? "Superadmin" : user.role.replaceAll("_", " ")}{user.id === session.user.id ? " · Your account" : ""}</small>
               </span>
               <StatusPill tone={user.active ? "success" : "neutral"}>{user.active ? "Active" : "Inactive"}</StatusPill>
               <NavigationIcon name={expandedStaff === user.id ? "down" : "arrow"}/>
             </button>
             {expandedStaff === user.id && <div className="twe-admin-staff-detail">
-              <dl><dt>Account reference</dt><dd><code>{user.id}</code></dd></dl>
+              <dl>
+                {user.email && <><dt>Verified email</dt><dd>{user.email}</dd></>}
+                <dt>Account reference</dt><dd><code>{user.id}</code></dd>
+              </dl>
               {owner && user.role === "platform_admin" && user.active && <TextField label="Approved support ticket reference" maxLength={120} value={reason} onChange={event => setReason(event.target.value)} placeholder="SUP-123"/>}
               <div className="editor-actions">
             {['editor','owner'].includes(user.role) && (user.role === 'editor' || canAssign) && (

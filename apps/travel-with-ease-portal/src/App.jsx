@@ -28,6 +28,8 @@ import TutorialWorkspace from "./components/TutorialWorkspace.jsx";
 import Activation from "./components/Activation.jsx";
 import AccountSettings from "./components/AccountSettings.jsx";
 import Invitations from "./components/Invitations.jsx";
+import { ADMIN_PREFERENCES_CHANGE_EVENT, readAdminPreferences } from "@faako/theme/adminPreferences";
+import { applyPortalPreferences } from "./lib/admin-theme.js";
 
 // Staff authentication is same-origin in both Vite development and hosted mode.
 // Never embed an API origin that bypasses the Access-aware portal server.
@@ -87,6 +89,25 @@ function StaffWorkspace() {
     configured: false,
     error: "",
   });
+  useEffect(() => {
+    const userId = session?.user?.id;
+    const mediaQuery = typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)")
+      : undefined;
+    const sync = () => applyPortalPreferences(userId, readAdminPreferences(userId));
+    const changed = event => {
+      if (String(event?.detail?.userId || "guest") === String(userId || "guest")) {
+        applyPortalPreferences(userId, event.detail.preferences);
+      }
+    };
+    sync();
+    mediaQuery?.addEventListener?.("change", sync);
+    window.addEventListener(ADMIN_PREFERENCES_CHANGE_EVENT, changed);
+    return () => {
+      mediaQuery?.removeEventListener?.("change", sync);
+      window.removeEventListener(ADMIN_PREFERENCES_CHANGE_EVENT, changed);
+    };
+  }, [session?.user?.id]);
   const openDestination = (next, options = {}) => {
     setDestination(options);
     setSection(next);
@@ -258,7 +279,7 @@ function StaffWorkspace() {
   const refreshBlocked = loggingOut || sessionStatus !== "active" || dirty || editorBusy || pendingWrites > 0 || state.loading || Boolean(pendingExit) || transientWorkspace;
   return (
     <div className="portal-shell">
-      <PortalNavigation navigation={navigation} section={section} navigate={navigate} session={session}/>
+      <PortalNavigation navigation={navigation} section={section} navigate={navigate} session={session} onSignOut={() => logout(false)}/>
       <PageShell>
         {session ? (
           <ErpShellTopbar className="session-toolbar twe-workspace-topbar" aria-label="Your session"
@@ -292,7 +313,8 @@ function StaffWorkspace() {
             title="Signing you in…"
           />
         ) : session ? null : activation && activation.status !== "active" ? (
-          <Activation status={activation} api={baseApi} onActivated={load} />
+          <Activation status={activation} api={baseApi} onActivated={load}
+            onSwitchAccount={() => window.location.assign("/cdn-cgi/access/logout")} />
         ) : state.configured && accountLinks.mode === "cloudflare_access" ? (
           <section
             className="signin-panel"

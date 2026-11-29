@@ -97,15 +97,19 @@ export class PublicationRepository {
           "This page changed. Reload before publishing.",
         );
       const pages = [];
+      const wholeWebsite = !unpublish && !recordSlug;
+      const included = [];
       for (const item of rows) {
         // A never-published draft is not an instruction to remove the approved
         // bundled section. Only an explicit prior unpublish carries null.
-        if (item.slug !== page && !item.publication_initialized && !item.published_revision_id) continue;
+        if (!item.draft_revision_id && !item.published_revision_id) continue;
+        if (!wholeWebsite && item.slug !== page && !item.publication_initialized && !item.published_revision_id) continue;
         if (item.slug === page && recordSlug && !item.publication_initialized && !item.published_revision_id) {
           throw new ContentError(409, "conflict", "Publish and verify the approved whole collection once before publishing individual records. Nothing was queued.");
         }
-        const revisionId =
-          item.slug === page
+        const revisionId = wholeWebsite
+          ? item.draft_revision_id || item.published_revision_id
+          : item.slug === page
             ? unpublish && !recordSlug
               ? null
               : item.draft_revision_id
@@ -116,7 +120,8 @@ export class PublicationRepository {
             "SELECT body FROM twe.content_revisions WHERE organisation_id = $1 AND content_id = $2 AND id = $3",
             [this.organisationId, item.id, revisionId],
           );
-          body = contentForPage(item.slug, item.slug !== page && item.published_body ? item.published_body : revision.rows[0]?.body);
+          const usesPublishedRevision = revisionId === item.published_revision_id;
+          body = contentForPage(item.slug, usesPublishedRevision && item.published_body ? item.published_body : revision.rows[0]?.body);
         }
         if (item.slug === page && recordSlug) {
           const key = { packages: "packages", journal: "articles", "travel-tips": "tips" }[page];
@@ -135,10 +140,13 @@ export class PublicationRepository {
           const records = baseline[key].filter(value => value.slug !== recordSlug);
           body = contentForPage(page, { ...baseline, [key]: unpublish ? records : [...records, record] });
         }
+        if (wholeWebsite && item.draft_revision_id && item.draft_revision_id !== item.published_revision_id) {
+          included.push({ slug: item.slug, version: item.version, revisionId: item.draft_revision_id });
+        }
         pages.push({ id: item.id, slug: item.slug, revisionId, body });
       }
       const liveBaseline = await client.query("SELECT manifest FROM twe.publication_jobs WHERE organisation_id=$1 AND environment=$2 AND status='live' ORDER BY completed_at DESC LIMIT 1", [this.organisationId,this.environment]);
-      const manifest = { version: 1, schemaVersion: 2, triggerType: "cms_publication", baseline: liveBaseline.rows[0]?.manifest?.baseline || approvedRelease.pages, pages, target: { page, version: expectedVersion, recordSlug, unpublish } };
+      const manifest = { version: 1, schemaVersion: 2, triggerType: "cms_publication", baseline: liveBaseline.rows[0]?.manifest?.baseline || approvedRelease.pages, pages, target: { page: wholeWebsite ? "website" : page, version: expectedVersion, recordSlug, unpublish, scope: wholeWebsite ? "all_saved_drafts" : recordSlug ? "record" : "page", included } };
       const id = randomUUID();
       await client.query(
         "INSERT INTO twe.publication_jobs (id, organisation_id, environment, manifest, source_sha, requested_by) VALUES ($1, $2, $3, $4, $5, $6)",

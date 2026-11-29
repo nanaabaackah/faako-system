@@ -1,0 +1,44 @@
+# Remediation implementation and rescore
+
+## Outcome
+
+The local candidate advances from **66 to 75 for staging** and **49 to 56 for production**. The release decision remains **NOT READY** because authentication, real email receipt, database recovery, isolated PostgreSQL evidence, production publication/cutover and final hosted acceptance are still open.
+
+No provider configuration, production data, role binding, deployment, migration or holding-page state was changed during this remediation.
+
+## Implemented and locally verified
+
+| Area | Result | Acceptance boundary |
+|---|---|---|
+| Whole-site publication | One publish request snapshots every valid saved draft, uses the published revision as fallback, records the exact included set and keeps record-level publish/unpublish isolated. The portal shows the included sections before confirmation. | Unit/build evidence is green. Isolated PostgreSQL, hosted deploy-marker and rollback acceptance remain open. |
+| Manual enquiries | Authorised staff can record channel, traveller contact and summary through a strict tenant-scoped, CSRF-protected, audited, idempotent mutation. No customer email/outbox job is created. | API/UI tests pass. Real database and hosted role acceptance remain open. |
+| Drive batch import | Staff can select up to ten images, supply per-file alternative text, receive imported/unchanged/failed results and retry only failed files from a sticky safe-area action bar. | Mixed-result unit/UI tests pass. HEIC decoding is not claimed. |
+| Staff identity and account actions | Verified Access/invitation email is presented without exposing raw identity-provider claims; sign-out is in portal navigation; activation supports a fixed-path account switch. | Local auth/privacy tests pass. Provider routing and all real roles remain open. |
+| Appearance | TWE now reuses the shared persisted system/light/dark preference contract with portal token overrides and operating-system change handling. | Build/typecheck pass. Hosted no-flash and full contrast review remain open. |
+| Content workflow | Primary Publish opens validated confirmation; drafts have saved-version cards and resume actions; bottom previous/next uses the existing dirty guard. | Source/behavior tests pass. Hosted long-form editor acceptance remains open. |
+| Package experience | Mouse hover can flip ticket cards without removing touch/keyboard controls; redundant detail action is removed; itinerary entries animate in/out more slowly while reduced-motion, keyboard and server HTML stay visible. | Public build and 105-test suite pass. Hosted visual/device acceptance remains open. |
+
+## Verification evidence
+
+- API: **252/252 tests passed**, build passed, syntax typecheck passed, lint passed.
+- Portal: **47/47 tests passed**, production build passed, semantic TypeScript check passed, lint passed with three pre-existing warnings in untouched files.
+- Public web: **105/105 tests passed**, production build passed, Astro check returned 0 diagnostics, lint passed.
+- Diff hygiene: `git diff --check` passed.
+- Isolated PostgreSQL: not run because an absolute PostgreSQL 17 binary directory was not available through `TWE_TEST_PG_BIN`. No database acceptance is inferred from unit tests.
+- Public build: still warns that no sitemap pages were generated without the approved production site/cutover configuration; SEO acceptance remains open.
+- Portal bundle: current output is approximately 788.31 kB JavaScript (229.60 kB gzip), 199.41 kB CSS (31.45 kB gzip), plus the existing 1.36 MB navigation PNG. Performance remediation remains open.
+
+## Findings intentionally left open
+
+- Production Access policies, approved identities, MFA, invitation binding, renewal, denial, revocation and post-Access routing.
+- Hosted five-minute/email-sign-in session failure reproduction.
+- Staging visitor enquiry through database, portal, Resend and both approved inboxes.
+- Backup schedule, retention, environment isolation and controlled restore drill.
+- Real target-runtime HEVC/HEIC decode support; JPEG, PNG and WebP remain the validated formats.
+- Trusted Cloudflare/Railway proxy-hop and per-client rate-limit proof.
+- Contact redesign, modal convergence, content/placement information architecture, STE reproduction, package taxonomy and staff-template inbox acceptance.
+- Sitemap, Web Vitals, bundle/asset optimisation, production content promotion, holding-page removal, v1.0.0 sign-off and rollback rehearsal.
+
+## Score rationale
+
+The staging increase recognises working local functionality, safer operator workflows, added behavior tests and successful builds. Production receives a smaller increase because the code is more complete but the production application remains behind the holding page and the decisive provider/business journeys have not been observed. Numerical scores do not override any P0 gate.
