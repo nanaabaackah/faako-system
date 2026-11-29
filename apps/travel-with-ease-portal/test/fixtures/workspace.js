@@ -301,6 +301,42 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
           });
         return { id: demoMedia[0].id, unchanged, demo: true };
       }
+      if (path === "/api/agent/media/drive/import-batch") {
+        if (!Array.isArray(json?.items) || !json.items.length || json.items.length > 10)
+          return fail(400, "Choose between one and ten synthetic images.");
+        const results = json.items.map((item) => {
+          if (
+            item?.fileId !== "synthetic_drive_photo" ||
+            item?.version !== "1" ||
+            !item?.alt?.trim()
+          ) {
+            return {
+              fileId: item?.fileId || "unknown",
+              status: "failed",
+              message: "Choose the synthetic image and complete its alt text.",
+            };
+          }
+          const unchanged = demoMedia.length > 0;
+          if (!unchanged)
+            demoMedia.push({
+              id: "20000000-0000-4000-8000-000000000001",
+              alt_text: item.alt,
+              rights: "TWE-owned photography; approved Drive folder.",
+              width: 1280,
+              height: 720,
+              byte_size: 1024,
+              created_at: timestamp,
+            });
+          return {
+            fileId: item.fileId,
+            status: unchanged ? "unchanged" : "imported",
+            id: demoMedia[0].id,
+            unchanged,
+            demo: true,
+          };
+        });
+        return { results };
+      }
       const enquiry = path.match(/^\/api\/agent\/inquiries\/([^/]+)\/status$/);
       if (enquiry) {
         const item = enquiries.find((value) => value.id === enquiry[1]);
