@@ -1,5 +1,7 @@
 # TTNGH codebase cleanup audit — 28 November 2026
 
+> Historical cleanup snapshot. The Node/Astro and CSP follow-ups are resolved in the [29 November follow-up](audit-followup-2026-11-29.md); provider execution and secure-preview approval remain separately gated.
+
 ## Scope
 
 This audit covers `apps/ttngh`, `apps/ttngh/studio`, `services/ttngh-api`, TTNGH-specific workflows, direct dependencies, content/data access, tests, static assets and current operational documentation. It distinguishes safe cleanup completed here from architecture or provider work that needs separate approval.

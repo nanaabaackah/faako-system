@@ -1,5 +1,7 @@
 # TTNGH production-readiness audit — 28 November 2026
 
+> Historical audit snapshot. The implementation and deployment statements below describe 28 November. See the [29 November follow-up](audit-followup-2026-11-29.md) for merged status, the Astro/runtime and CSP resolution, mobile lab evidence and the remaining provider/architecture approvals.
+
 ## Decision
 
 **Overall readiness after the implementation follow-up: 82/100. Launch decision for the complete requested scope: NO-GO.**

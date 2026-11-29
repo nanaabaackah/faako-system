@@ -14,7 +14,7 @@ import galleryStyles from "../styles/pages/gallery.css?url";
       <nav class="gallery-albums" aria-label="Event albums">{albums.map(album => <a class="text-link" href={`#${album.slug}`}>{album.title}</a>)}</nav>
       {albums.map(album => <section class="gallery-album" aria-labelledby={album.slug}>
         <header><h2 id={album.slug}>{album.title}</h2><p>{album.summary}</p></header>
-        <div class="gallery-grid">{album.photos.map(photo => <figure data-reveal style={`--photo-ratio: ${photo.width / photo.height}`}>
+        <div class="gallery-grid">{album.photos.map(photo => <figure data-reveal>
           <a href={photo.src} target="_blank" rel="noopener noreferrer" aria-label={`${photo.alt} — open larger photograph in a new tab`}>
             <img src={photo.src} width={photo.width} height={photo.height} alt={photo.alt} loading="lazy" decoding="async" />
           </a>

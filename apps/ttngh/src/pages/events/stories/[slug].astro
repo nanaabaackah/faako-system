@@ -15,7 +15,7 @@ const photos = story.photos.filter(photo => photo.src !== story.image.src);
       <figure><img src={story.image.src} width={story.image.width} height={story.image.height} alt={story.image.alt} fetchpriority="high" decoding="async" /></figure>
       <div class="press-body">{story.paragraphs.map(paragraph => <p>{paragraph}</p>)}</div>
       <section aria-labelledby="event-photos-title"><h2 id="event-photos-title">Moments from the event</h2>
-        <div class="gallery-grid">{photos.map(photo => <figure data-reveal style={`--photo-ratio: ${photo.width / photo.height}`}><a href={photo.src} target="_blank" rel="noopener" aria-label={`Open full photograph: ${photo.alt}`}><img src={photo.src} width={photo.width} height={photo.height} alt={photo.alt} loading="lazy" decoding="async" /></a></figure>)}</div>
+        <div class="gallery-grid">{photos.map(photo => <figure data-reveal><a href={photo.src} target="_blank" rel="noopener" aria-label={`Open full photograph: ${photo.alt}`}><img src={photo.src} width={photo.width} height={photo.height} alt={photo.alt} loading="lazy" decoding="async" /></a></figure>)}</div>
       </section>
       {story.gallery && <p><a class="text-link" href={`/gallery#${story.gallery}`}>View the full album</a></p>}
       {story.links.length > 0 && <aside class="press-source"><h2>Related coverage</h2>{story.links.map(link => <p><a class="text-link" href={link.href}>{link.label}</a></p>)}</aside>}

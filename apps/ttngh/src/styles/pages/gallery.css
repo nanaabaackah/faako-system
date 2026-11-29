@@ -7,9 +7,8 @@
 .gallery-album, .gallery-empty { padding-block: 2rem 4rem; }
 .gallery-album h2 { scroll-margin-top: 8rem; }
 .gallery-grid { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-top: 2rem; align-items: start; }
-/* Proportional widths give every photograph in a row the same height.
-   Each row fills the album width, including the last row, without cropping. */
-.gallery-grid figure { margin: 0; min-width: 0; flex: calc(var(--photo-ratio, 1) * 10) 1 calc(var(--photo-ratio, 1) * 18rem); }
+/* Equal flexible columns preserve the intrinsic image ratio without inline styles. */
+.gallery-grid figure { margin: 0; min-width: 0; flex: 1 1 18rem; }
 .gallery-grid a { display: block; overflow: hidden; }
 .gallery-grid img { display: block; width: 100%; height: auto; transition: transform 600ms ease; }
 .gallery-grid a:hover img { transform: scale(1.025); }

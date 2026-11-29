@@ -11,6 +11,10 @@ const browser = await chromium.launch({ headless: true, executablePath: process.
 try {
   for (const width of [390, 768, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 1000 }, reducedMotion: "reduce" });
+    const securityMessages = [];
+    page.on("console", message => {
+      if (/content security policy|refused to (?:execute|load|connect|apply)/i.test(message.text())) securityMessages.push(message.text());
+    });
     await page.route("https://**/*", route => route.abort());
     await page.goto(server.origin + "/", { waitUntil: "domcontentloaded" });
     const consent = page.locator("[data-cookie-essential]");
@@ -34,6 +38,7 @@ try {
     assert.equal(await page.locator('a[href="/impact#milestones-title"]').count(), 1, `milestone destination at ${width}px`);
     assert.equal(await page.locator('a[href="/news"]').count() > 0, true, `news destination at ${width}px`);
     assert.equal(await page.locator('a[href="/resources"]').count() > 0, true, `resource destination at ${width}px`);
+    assert.deepEqual(securityMessages, [], `CSP violations at ${width}px`);
 
     if (screenshotDir) await page.screenshot({ path: `${screenshotDir}/home-${width}.png`, fullPage: true, animations: "disabled" });
     await page.close();
