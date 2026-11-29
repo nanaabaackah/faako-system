@@ -1,5 +1,7 @@
 # TTNGH security best-practices review — 28 November 2026
 
+> Historical security snapshot. Astro 7.4.13/Node 22.23.4 and build-hashed CSP without `unsafe-inline` are implemented in the [29 November follow-up](audit-followup-2026-11-29.md). Secure preview remains subject to the proposed ADR and explicit access-owner approval.
+
 Scope: `apps/ttngh`, `apps/ttngh/studio`, `services/ttngh-api`, their direct shared security/contract packages, production response headers and production dependency audit. No destructive test, real enquiry submission, secret readout, migration or deployment was performed.
 
 ## Executive result

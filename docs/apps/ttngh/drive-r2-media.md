@@ -19,23 +19,26 @@ The prior “zero images imported” issue is addressed by recursively listing f
    `pnpm --filter @faako/ttngh-api db:media:deploy`
    Verify it reports applied/current and turn the flag off. Railway's existing pre-deploy `db:deploy` is unchanged, and contact migration is not modified.
 3. Set the Drive/R2 credentials on the **staging TTNGH API** only. Verify both the root folder and its subfolders are accessible to the configured service account.
-4. Inspect the read-only plan:
+4. Run the read-only provider preflight:
+   `pnpm --filter @faako/ttngh-api media:verify`
+   This checks the registry schema, Drive root and environment-scoped private R2 access without writing an object. It reports counts only, never names, paths or credentials.
+5. Inspect the read-only plan:
    `pnpm --filter @faako/ttngh-api media:plan --max-files=1000`
    The result distinguishes discovered, alreadyImported and pending. A zero count is **not** proof of successful sync.
-5. To import privately, set `TTNGH_MEDIA_SYNC_ENABLED=true` and run:
+6. To import privately, set `TTNGH_MEDIA_SYNC_ENABLED=true` and run:
    `pnpm --filter @faako/ttngh-api media:sync --apply --max-files=1000`
    No deletion or automatic publication occurs. Run `media:status` to see inventory counts. When complete, disable the apply flag.
-6. To review source names and paths in a **private operator terminal**, set `TTNGH_MEDIA_APPROVAL_ENABLED=true` then run:
+7. To review source names and paths in a **private operator terminal**, set `TTNGH_MEDIA_APPROVAL_ENABLED=true` then run:
    `pnpm --filter @faako/ttngh-api media:list --status=imported --limit=50`
    Choose an image with appropriate permission and supply accurate alt text and usage evidence:
    `pnpm --filter @faako/ttngh-api media:approve --id=<uuid> --alt="..." --rights="..."`
    Avoid sensitive descriptions in shell history. Do not approve without verified rights and photographic consent.
-7. To transfer an approved derivative into the Sanity asset library, separately configure a restricted **server-only** `SANITY_ASSET_WRITE_TOKEN` and `TTNGH_MEDIA_SANITY_EXPORT_ENABLED=true` and run:
+8. To transfer an approved derivative into the Sanity asset library, separately configure a restricted **server-only** `SANITY_ASSET_WRITE_TOKEN` and `TTNGH_MEDIA_SANITY_EXPORT_ENABLED=true` and run:
    `pnpm --filter @faako/ttngh-api media:to-sanity --id=<uuid>`
    Returns an asset ID, **not** a published event or page. Remove/disable the write token when no longer required.
-8. Editors can select the uploaded asset in Sanity Studio, supply the CMS image-field alt text, review the content and publish using TTNGH's existing approval, webhook and Cloudflare build flow. Record rights and approvals outside public documents.
-9. Re-run the dry-run plan to verify unchanged revisions are skipped. Uploading an updated Drive revision creates a **new** R2 asset; it never alters previously published pages automatically.
-10. Only after staging acceptance, repeat the verified configuration and a small sample in production. Do not copy staging media IDs or credentials into production.
+9. Editors can select the uploaded asset in Sanity Studio, supply the CMS image-field alt text, review the content and publish using TTNGH's existing approval, webhook and Cloudflare build flow. Record rights and approvals outside public documents.
+10. Re-run the dry-run plan to verify unchanged revisions are skipped. Uploading an updated Drive revision creates a **new** R2 asset; it never alters previously published pages automatically.
+11. Only after staging acceptance, repeat the verified configuration and a small sample in production. Do not copy staging media IDs or credentials into production.
 
 ### Troubleshooting “no images imported”
 - **No files discovered:** Confirm the correct folder ID, Google Drive API activation, Viewer sharing, nested folders and whether the folder contains supported images.
