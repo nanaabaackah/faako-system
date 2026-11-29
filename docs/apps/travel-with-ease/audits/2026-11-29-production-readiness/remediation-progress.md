@@ -26,7 +26,7 @@ No provider configuration, production data, role binding, deployment, migration 
 - Diff hygiene: `git diff --check` passed.
 - Isolated PostgreSQL: not run because an absolute PostgreSQL 17 binary directory was not available through `TWE_TEST_PG_BIN`. No database acceptance is inferred from unit tests.
 - Public build: still warns that no sitemap pages were generated without the approved production site/cutover configuration; SEO acceptance remains open.
-- Portal bundle: current output is approximately 788.31 kB JavaScript (229.60 kB gzip), 199.41 kB CSS (31.45 kB gzip), plus the existing 1.36 MB navigation PNG. Performance remediation remains open.
+- Portal bundle in the regular installed workspace is approximately 740.54 kB JavaScript (215.60 kB gzip), 199.41 kB CSS (31.38 kB gzip), plus the existing 1.36 MB navigation PNG. Performance remediation remains open.
 
 ## Findings intentionally left open
 

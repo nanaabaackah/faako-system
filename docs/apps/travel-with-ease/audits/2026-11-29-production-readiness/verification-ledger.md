@@ -61,7 +61,7 @@ These should be corrected with existing primitives and a page-first information 
 
 ## Performance and cost assessment
 
-- API/CMS build after remediation: portal JS 788.31 kB minified/229.60 kB gzip; CSS 199.41 kB/31.45 kB gzip; logo/navigation PNG assets include 266.60 kB and 1,362.83 kB files. The increase reinforces, rather than closes, the code-splitting finding.
+- Regular-worktree API/CMS build after remediation: portal JS 740.54 kB minified/215.60 kB gzip; CSS 199.41 kB/31.38 kB gzip; logo/navigation PNG assets include 266.60 kB and 1,362.83 kB files. The bundle warning remains open.
 - Public site produces responsive WebP variants and statically renders 40 pages, but no current Lighthouse/Web Vitals/resource waterfall was captured.
 - Media conversion is inside the API service; raising format/size/concurrency limits could contend with enquiries and portal traffic.
 - Each hosted role currently reports one replica. This is cost-efficient but requires queue/availability monitoring and tested recovery; adding another service is not justified by current evidence.
