@@ -37,20 +37,19 @@ const faqItems = [
       </div>
     </section>
 
+    <section id="values" aria-labelledby="values-title" data-reveal>
+      <div class="section-heading"><h2 id="values-title">Our values</h2></div>
+      <div class="editorial-values">{values.map((value) => <article class="editorial-item"><h3>{value.title}</h3><p>{value.description}</p></article>)}</div>
+    </section>
+
     <section id="team" class="about-team" aria-labelledby="team-title">
       <div>
         <h2 id="team-title">Meet the people behind the work.</h2>
-        
         <a class="button button-primary" href="/team"><span class="button-label">Meet the team</span><span class="button-icon" aria-hidden="true"><Icon name="arrow-right" focusable="false" /></span></a>
       </div>
       <div class="about-team-portraits" aria-hidden="true">
         {team.slice(0,3).map(person => <img src={person.image} alt="" width="800" height="1000" loading="lazy" decoding="async" />)}
       </div>
-    </section>
-
-    <section id="values" aria-labelledby="values-title" data-reveal>
-      <div class="section-heading"><h2 id="values-title">Our values</h2></div>
-      <div class="editorial-values">{values.map((value) => <article class="editorial-item"><h3>{value.title}</h3><p>{value.description}</p></article>)}</div>
     </section>
 
     <section id="roadmap" class="direction-section" aria-labelledby="roadmap-title">

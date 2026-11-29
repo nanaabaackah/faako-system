@@ -1,0 +1,37 @@
+---
+import Icon from "./Icon.jsx";
+
+const pathways = [
+  {
+    icon: "question",
+    title: "Find support",
+    description: "Access reviewed guidance and routes to mental health support.",
+    href: "/resources",
+  },
+  {
+    icon: "people",
+    title: "Bring TTNGH to your space",
+    description: "Request a school, workplace or community mental health session.",
+    href: "/contact?topic=programmes",
+  },
+  {
+    icon: "heart",
+    title: "Partner with us",
+    description: "Collaborate, volunteer or support our programmes across Ghana.",
+    href: "/contact?topic=partnerships",
+  },
+];
+---
+
+<nav class="home-pathways home-shell" aria-label="Ways to connect with TTNGH">
+  {pathways.map((pathway) => (
+    <a class="home-pathway" href={pathway.href}>
+      <span class="home-pathway-icon" aria-hidden="true"><Icon name={pathway.icon} /></span>
+      <span class="home-pathway-copy">
+        <strong>{pathway.title}</strong>
+        <small>{pathway.description}</small>
+      </span>
+      <span class="home-pathway-arrow" aria-hidden="true"><Icon name="arrow-right" /></span>
+    </a>
+  ))}
+</nav>
