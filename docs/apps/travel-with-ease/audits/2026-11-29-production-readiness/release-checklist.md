@@ -1,6 +1,8 @@
 # Production release, rollback and acceptance checklist
 
 All boxes are intentionally unchecked until evidence from the release candidate exists.
+These unchecked cutover actions are not application-quality defects. Mandatory
+entry gates still block launch until confirmed evidence exists.
 
 ## P0 entry gates
 

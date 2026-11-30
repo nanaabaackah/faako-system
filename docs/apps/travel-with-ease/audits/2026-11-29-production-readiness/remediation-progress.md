@@ -2,7 +2,12 @@
 
 ## Outcome
 
-The local candidate advances from **66 to 75 for staging** and **49 to 56 for production**. The release decision remains **NOT READY** because authentication, real email receipt, database recovery, isolated PostgreSQL evidence, production publication/cutover and final hosted acceptance are still open.
+The former **75 staging / 56 production** rescore is superseded by the
+[independent readiness assessment](./readiness-methodology.md). Application
+quality is now assessed separately from business acceptance, provider evidence
+and production cutover. The release decision remains **NOT READY** because
+mandatory authentication, real email receipt, recovery, hosted publication and
+critical-journey evidence remain open.
 
 No provider configuration, production data, role binding, deployment, migration or holding-page state was changed during this remediation.
 
@@ -24,7 +29,10 @@ No provider configuration, production data, role binding, deployment, migration 
 - Portal: **47/47 tests passed**, production build passed, semantic TypeScript check passed, lint passed with three pre-existing warnings in untouched files.
 - Public web: **105/105 tests passed**, production build passed, Astro check returned 0 diagnostics, lint passed.
 - Diff hygiene: `git diff --check` passed.
-- Isolated PostgreSQL: not run because an absolute PostgreSQL 17 binary directory was not available through `TWE_TEST_PG_BIN`. No database acceptance is inferred from unit tests.
+- Isolated PostgreSQL: the initial local audit run lacked `TWE_TEST_PG_BIN`;
+  the later required PR #275 foundation workflow passed its isolated PostgreSQL
+  integration stage. This is CI database evidence, not provider backup/restore
+  or hosted publication acceptance.
 - Public build: still warns that no sitemap pages were generated without the approved production site/cutover configuration; SEO acceptance remains open.
 - Portal bundle in the regular installed workspace is approximately 740.54 kB JavaScript (215.60 kB gzip), 199.41 kB CSS (31.38 kB gzip), plus the existing 1.36 MB navigation PNG. Performance remediation remains open.
 
@@ -37,8 +45,17 @@ No provider configuration, production data, role binding, deployment, migration 
 - Real target-runtime HEVC/HEIC decode support; JPEG, PNG and WebP remain the validated formats.
 - Trusted Cloudflare/Railway proxy-hop and per-client rate-limit proof.
 - Contact redesign, modal convergence, content/placement information architecture, STE reproduction, package taxonomy and staff-template inbox acceptance.
-- Sitemap, Web Vitals, bundle/asset optimisation, production content promotion, holding-page removal, v1.0.0 sign-off and rollback rehearsal.
+- Sitemap generation, Web Vitals and bundle/asset optimisation remain engineering
+  work or measurement gaps.
+- Approved content promotion, holding-page removal and `v1.0.0` sign-off remain
+  intentional production cutover activities. The recovery rehearsal remains a
+  mandatory operational gate.
 
 ## Score rationale
 
-The staging increase recognises working local functionality, safer operator workflows, added behavior tests and successful builds. Production receives a smaller increase because the code is more complete but the production application remains behind the holding page and the decisive provider/business journeys have not been observed. Numerical scores do not override any P0 gate.
+Working local functionality, safer operator workflows, behaviour tests and
+green required CI contribute to implementation and engineering readiness.
+Unobserved hosted journeys reduce business/UAT or infrastructure evidence; they
+are not automatically labelled implementation failures. The intentional
+holding page, `noindex`, pending content promotion and absent release tag are
+tracked only as cutover activities. Numerical scores do not override a P0 gate.
