@@ -34,28 +34,13 @@ import { serviceSlug } from "../../../travel-with-ease-api/src/content/catalogue
 import { withUpdatedPackageFlow } from "../../../travel-with-ease-api/src/content/process-flow.js";
 import EditorialFields from "./EditorialFields.jsx";
 import { editorialFields } from "../../../travel-with-ease-api/src/content/editorial-fields.js";
+import { websiteSectionOrder } from "../lib/websiteSections.js";
 
 import countryOptions from "../../../travel-with-ease-web/src/lib/footprint-countries.json";
 const countries = [...countryOptions].sort((a, b) =>
   a.name.localeCompare(b.name),
 );
-const pages = [
-  "home",
-  "about",
-  "services",
-  "how-it-works",
-  "faqs",
-  "contact",
-  "journal",
-  "travel-tips",
-  "packages",
-  "travel-footprint",
-  "privacy",
-  "terms",
-  "cookies",
-  'site-appearance',
-  'footer',
-];
+const pages = websiteSectionOrder;
 const sentenceCase = (value = "") => {
   const words = value.replaceAll("_", " ").replaceAll("-", " ");
   return words ? words[0].toUpperCase() + words.slice(1) : words;
@@ -1556,12 +1541,12 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || publicationBusy} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.id) })}>Restore version {revision.version}</Button>}/>
         </HistoryDisclosure>
       </section>
-      <nav className="twe-cms-page-navigation" aria-label="Website section navigation">
+      <nav className="twe-cms-page-navigation" aria-label="Website page navigation">
         <Button type="button" variant="ghost" icon="back" disabled={state.loading || page === pages[0]}
-          onClick={() => switchPage(pages[pages.indexOf(page) - 1])}>Previous section</Button>
+          onClick={() => switchPage(pages[pages.indexOf(page) - 1])}>Previous page</Button>
         <span>{pages.indexOf(page) + 1} of {pages.length} · {sectionLabel(page)}</span>
         <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || page === pages.at(-1)}
-          onClick={() => switchPage(pages[pages.indexOf(page) + 1])}>Next section</Button>
+          onClick={() => switchPage(pages[pages.indexOf(page) + 1])}>Next page</Button>
       </nav>
       </div>
       {visualPreview && preview && <VisualPreview key={visualPreview.id} job={visualPreview} api={api} body={preview} />}

@@ -3,6 +3,7 @@ import { defaultTemplateCopies, defaultCopyForTemplate, emailTemplateOptions, pa
 import { INTAKE_FORM_ID, defaultIntakeDefinition, intakeDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/intake-definition.js";
 import { DETAILED_FORM_ID, defaultDetailedDefinition, detailedDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import { ROLE_PERMISSIONS } from "../../../travel-with-ease-api/src/auth/permissions.js";
+import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
   if(!Object.hasOwn(ROLE_PERMISSIONS,role))role='owner';
   const templates = new Map(Object.entries(defaultTemplateCopies).map(([slug, defaults]) => [slug, { version: 0, draft: { ...defaults }, active: { ...defaults }, active_version: null }]));
@@ -192,7 +193,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         return { items: [] };
       if (url.pathname === "/api/agent/content")
         return {
-          items: ["home", "about", "services"].map((slug) => ({
+          items: websiteSectionOrder.map((slug) => ({
             id: slug,
             slug,
             version: pages.get(slug)?.version || 1,

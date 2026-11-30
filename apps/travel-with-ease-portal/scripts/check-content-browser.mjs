@@ -114,6 +114,25 @@ try {
       const label = value.replaceAll("-", " ");
       await page.getByRole("option", { name: label[0].toUpperCase() + label.slice(1), exact: true }).click();
     };
+    await page.getByRole("button", { name: "Section", exact: true }).click();
+    assert.deepEqual(await page.getByRole("option").allTextContents(), [
+      "Home",
+      "Packages",
+      "Services",
+      "How it works",
+      "Journal",
+      "About",
+      "Faqs",
+      "Contact",
+      "Travel footprint",
+      "Travel tips",
+      "Privacy",
+      "Terms",
+      "Cookies",
+      "Footer",
+      "Brand & appearance",
+    ], "CMS pages follow the public website journey before supporting surfaces");
+    await page.getByRole("option", { name: "Home", exact: true }).click();
     // Travel Tips remain a separately publishable collection while Journal
     // manages its own articles and optional tip series/CTAs.
     await page.getByRole("button", { name: "Section", exact: true }).click();
@@ -280,10 +299,10 @@ try {
     await selectedTemplate.click();
     await expect(templateCatalogue).toHaveCount(0);
     await page.getByLabel(/^Heading/).fill("Synthetic acknowledgement");
+    assert.equal(await page.getByRole("button", { name: "Activate saved template", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "Preview email", exact: true }).click();
     await page.frameLocator('iframe[title="Enquiry acknowledgement preview"]')
       .getByRole("heading", { name: "Synthetic acknowledgement", exact: true }).waitFor();
-    assert.equal(await page.getByRole("button", { name: "Activate saved template", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
     await page.getByRole("button", { name: "Activate saved template", exact: true }).click();
     await page.locator(".ui-erp-dialog-backdrop")

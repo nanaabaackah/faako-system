@@ -28,9 +28,30 @@ test("primary publication includes every saved website draft and identifies the 
   assert.match(editor, /item\.draft_revision_id && item\.draft_revision_id !== item\.published_revision_id/);
   assert.match(editor, /Included: \$\{scope\}/);
   assert.match(editor, /onClick=\{requestPublication\}/);
-  assert.match(editor, /Previous section/);
-  assert.match(editor, /Next section/);
+  assert.match(editor, /Previous page/);
+  assert.match(editor, /Next page/);
   assert.match(editor, /Resume editing/);
+});
+
+test("CMS page flow follows the public website before supporting surfaces", async () => {
+  const { websiteSectionOrder } = await import("../src/lib/websiteSections.js");
+  assert.deepEqual(websiteSectionOrder, [
+    "home",
+    "packages",
+    "services",
+    "how-it-works",
+    "journal",
+    "about",
+    "faqs",
+    "contact",
+    "travel-footprint",
+    "travel-tips",
+    "privacy",
+    "terms",
+    "cookies",
+    "footer",
+    "site-appearance",
+  ]);
 });
 
 test("How It Works keeps independent editable four-stage examples", () => {

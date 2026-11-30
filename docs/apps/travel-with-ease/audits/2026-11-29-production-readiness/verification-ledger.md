@@ -55,7 +55,7 @@ No critical injection, client-only authorization, permissive CORS, public regist
 
 ## UI/UX and responsive assessment
 
-The platform uses approved fonts, shared Faako controls, accessible dialogs, semantic public content, keyboard fallbacks and reduced-motion branches. This remediation resolves the local click-only package flip, redundant detail CTA, one-way itinerary reveal, long-scroll navigation, distant media action, flat draft list and unclear primary publication workflow. Manual UAT remains stronger evidence for experienced quality; taxonomy/filter drift, missing STE presentation, inconsistent overlays, page/editor grouping, vague placement labels and generic Contact layout remain open.
+The platform uses approved fonts, shared Faako controls, accessible dialogs, semantic public content, keyboard fallbacks and reduced-motion branches. This remediation resolves the local click-only package flip, redundant detail CTA, one-way itinerary reveal, long-scroll navigation, distant media action, flat draft list, unclear primary publication workflow and the CMS page-flow mismatch. Manual UAT remains stronger evidence for experienced quality; taxonomy/filter drift, missing STE presentation, inconsistent overlays, field grouping within individual page editors, vague placement labels and generic Contact layout remain open.
 
 These should be corrected with existing primitives and a page-first information architecture. Do not replace the underlying content model merely to change navigation, and do not remove image fields until every public renderer/reference is traced.
 
