@@ -89,18 +89,18 @@ try {
       return Boolean(island && !island.hasAttribute("ssr"));
     }, null, { timeout: 20000 });
     await days.first().evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
-    await expect(days.first()).toHaveAttribute("data-revealed", "true");
+    await expect(days.first()).toHaveAttribute("data-revealed", "");
     assert.equal(await itinerary.evaluate(el => el.scrollHeight <= el.clientHeight + 1), true,
       "All itinerary days occupy normal document flow");
     await days.last().evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
-    await expect(days.last()).toHaveAttribute("data-revealed", "true");
-    await expect(days.first()).toHaveAttribute("data-connected", "true");
-    await expect(days.first()).toHaveAttribute("data-revealed", "true");
+    await expect(days.last()).toHaveAttribute("data-revealed", "");
+    await expect(days.first()).toHaveAttribute("data-connected", "");
+    await expect(days.first()).toHaveAttribute("data-revealed", "");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(days.last().locator(".twe-package-itinerary__entry")).toHaveCSS("animation-name", "none");
     await expect(days.last().locator(".twe-package-itinerary__entry")).toHaveCSS("opacity", "1");
-    await expect(days.first()).not.toHaveAttribute("data-revealed", "true");
-    await expect(days.last()).not.toHaveAttribute("data-revealed", "true");
+    await expect(days.first()).not.toHaveAttribute("data-revealed");
+    await expect(days.last()).not.toHaveAttribute("data-revealed");
     // Keep the remainder of the acceptance suite in its original reduced-motion mode.
     // Masonry hydrates after its island becomes visible; its SSR gallery links
     // remain readable and clickable while the layout and images load.
