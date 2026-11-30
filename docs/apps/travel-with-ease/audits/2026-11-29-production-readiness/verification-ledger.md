@@ -11,9 +11,16 @@
 | Portal tests | 47/47 passed | New publication, identity, theme, enquiry, media and navigation assertions pass; not hosted UX acceptance. |
 | Public web tests | 105/105 passed | Static/build contract evidence; manual UX findings still govern observed behaviour. |
 | Builds | API/CMS, portal and web passed | CMS bundle warning and sitemap warning remain findings. |
-| Isolated PostgreSQL | Did not start | Required absolute PostgreSQL 17 binary (`TWE_TEST_PG_BIN`) is unavailable; no database test was claimed. |
+| Isolated PostgreSQL | Passed in required PR #275 foundation CI | The initial local audit lacked `TWE_TEST_PG_BIN`; the merged candidate later passed the isolated integration stage. This does not prove provider backup/restore or hosted publication. |
 
-The combined passing test count is **404**. The first local attempt hit sandbox listener restrictions; rerunning with localhost permission passed. Portal and public semantic checks also passed (Astro: 0 diagnostics), and all three lint commands completed without errors. Three existing portal warnings remain in untouched `EmailTemplates.jsx` and `TermsEditor.jsx`. The TTNGH Node engine warning is unrelated to TWE and was not converted into a TWE defect.
+The initial remediation's combined passing unit-test count was **404**. The
+merged candidate subsequently passed the required monorepo, TWE foundation,
+browser and isolated PostgreSQL checks in PR #275. The first local attempt hit
+sandbox listener restrictions; rerunning with localhost permission passed.
+Portal and public semantic checks also passed (Astro: 0 diagnostics), and all
+three lint commands completed without errors. Three existing portal warnings
+remain in untouched `EmailTemplates.jsx` and `TermsEditor.jsx`. The TTNGH Node
+engine warning is unrelated to TWE and was not converted into a TWE defect.
 
 ## Hosted read-only evidence
 
@@ -22,7 +29,7 @@ The combined passing test count is **404**. The first local attempt hit sandbox 
 | API | `/healthz` 200; `/readyz` 200 | `/healthz` 200; `/readyz` 200 | Availability does not prove business journeys. |
 | Railway services | API, DB, notification worker and publication worker each report one live replica/latest success; API sourced from `develop` | Same four roles live/latest success; API sourced from `main` | Logs, queue drain and end-to-end delivery were not mutated/tested. |
 | Portal perimeter | Cloudflare Access redirect | Cloudflare Access redirect | No authorised sign-in or post-Access shell/API acceptance. |
-| Public site | Full site responds | Intentional holding page responds with `noindex` | Production application/UI/SEO is not live. |
+| Public site | Full site responds | Intentional holding page responds with `noindex` | Deliberate pre-launch restriction. Track its removal and live SEO verification as cutover work; do not score it as an application defect. |
 | Backups | Bucket/volume names visible | Bucket/volume names visible | Backup API unavailable; schedule, retention and restore not proven. |
 | Staged provider changes | None | None | Audit made no live configuration changes. |
 
@@ -72,7 +79,9 @@ Recommendations: lazy-load portal editors, split large modules, optimise brand a
 
 - Published metadata, canonical/OG, consent-gated analytics and private questionnaire exclusions have extensive automated coverage.
 - The current build warns that the sitemap has no pages and does not create `sitemap-index.xml`; fix and verify against the approved release routes.
-- Production's holding page correctly remains `noindex`; no production discoverability score is awarded until approved cutover.
+- Production's holding page correctly remains `noindex`. This is an intentional
+  pre-launch restriction, not an SEO implementation failure. Live robots,
+  canonical and sitemap acceptance remains a production cutover activity.
 - No enquiry/contact values should enter analytics, logs or URLs. Recheck consent rejection/revocation and production-only Search Console after launch approval.
 
 ## CI/CD and cleanup inventory

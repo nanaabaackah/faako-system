@@ -4,7 +4,7 @@
 
 **NOT READY** for the first production release.
 
-The candidate is materially healthier than the 22–24 November audit baseline and the initial 29 November score. The requested whole-site publication contract, manual enquiry capture, bounded Drive batch import, verified-email presentation, sign-out/account-switch controls, persisted theme preference, draft navigation, and the selected package interactions are now implemented and pass local CI. Those improvements do not clear the launch gates. Current production still serves the intentional holding page; no authorised production staff sign-in has been observed; multiple approved accounts and email sign-in are reported to fail; inbox receipt, production publishing, backup restoration, and the critical end-to-end business journey remain unverified.
+The candidate is materially healthier than the 22–24 November audit baseline and the initial 29 November score. The requested whole-site publication contract, manual enquiry capture, bounded Drive batch import, verified-email presentation, sign-out/account-switch controls, persisted theme preference, draft navigation, and the selected package interactions are now implemented and pass required CI. Those improvements do not clear the launch gates. No authorised production staff sign-in has been observed; multiple approved accounts and email sign-in are reported to fail; inbox receipt, hosted publishing and rollback, backup restoration, and the critical end-to-end business journey remain unverified. The intentional production holding page is a cutover control, not an application-quality failure.
 
 This is an initial audit and remediation plan. It does not authorise a launch, production mutation, role change, account bootstrap, database migration, content promotion, or removal of the holding page.
 
@@ -17,30 +17,31 @@ This is an initial audit and remediation plan. It does not authorise a launch, p
 - Manual UAT: the 28 observations supplied on 29 November are treated as actual user observations requiring investigation even where automated tests pass.
 - Historical scores of staging 84 and production 65 remain historical; they are not carried forward as current evidence.
 
-## Current readiness scores
+## Current readiness assessment
 
-Checklist completion is not used in these scores.
+The former **75 staging / 56 production** score is superseded because it mixed
+application quality, evidence gaps and intentional cutover state. The current
+[scoring methodology and independent assessment](./readiness-methodology.md)
+reports:
 
-| Category | Weight | Staging | Production | Current evidence and principal deduction |
-|---|---:|---:|---:|---|
-| UI/UX and design consistency | 15 | 12 | 7 | Package interaction, draft cards/navigation, account actions and media selection were improved; Contact, modal convergence, CMS grouping and hosted visual acceptance remain open. Production exposes only the holding page. |
-| Responsive design and accessibility | 10 | 8 | 6 | Entry/exit itinerary motion, reduced-motion/keyboard fallbacks, touch-safe ticket controls and a safe-area media action bar are covered locally; STE, overlay and hosted device acceptance remain open. |
-| Functional completeness | 15 | 12 | 7 | Whole-site publication, idempotent manual enquiries, bounded batch media, account switching and theme preference are implemented; hosted critical journeys, HEIC and remaining information-architecture findings are not accepted. |
-| Performance and optimization | 10 | 6 | 5 | Responsive media derivatives exist; CMS JavaScript is now 740.54 kB minified (215.60 kB gzip), a 1.36 MB navigation image ships, and no current production measurements were captured. |
-| Security and access control | 15 | 12 | 9 | New mutations remain permissioned, tenant-scoped, CSRF-protected and audited; verified email is minimised. Production identities/policies/MFA and proxy/IP topology still require hosted proof. |
-| Infrastructure and reliability | 10 | 7 | 7 | Both environments report healthy API and live workers; backup schedule/restore and environment storage isolation could not be verified. |
-| Code quality and maintainability | 10 | 8 | 8 | Focused behavior tests cover the new contracts and all builds/typechecks/lints pass; API “typecheck” remains syntax-only and large portal modules/configuration cleanup remain. |
-| SEO and discoverability | 5 | 3 | 1 | Metadata/robots implementation exists; build reports `No pages found` for sitemap generation. Production is intentionally `noindex` behind a holding page. |
-| Testing and CI/CD | 5 | 4 | 4 | 404/404 package tests pass and all three builds/typechecks pass; isolated PostgreSQL and current hosted/browser acceptance remain incomplete. |
-| Operational and release readiness | 5 | 3 | 2 | Publication scope and inclusion evidence are now explicit locally, but backup restore, inbox receipt, account acceptance, hosted publish and final sign-off are not evidenced. |
-| **Total** | **100** | **75** | **56** | Rescored after local remediation. P0 gates override the numerical score. |
+| Assessment | Score | Evidence confidence |
+|---|---:|---:|
+| Implementation completeness | **84/100** | High (90%) |
+| Engineering and security readiness | **82/100** | High (85%) |
+| Business and UAT readiness | **58/100** | Medium (55%) |
+| Infrastructure and operational readiness | **62/100** | Medium-low (50%) |
+| Production cutover readiness | **25/100** | High (90%) |
 
-Expected post-remediation potential is at least 95 only after every P0/P1 correction is deployed and observed in hosted acceptance. No score increase is pre-awarded.
+These scores are independent and are not averaged into a launch score. The
+holding page, intentional `noindex`, pending approved content promotion and
+absence of the `v1.0.0` tag affect cutover readiness only. Confirmed failures,
+implemented-but-unaccepted capabilities and unverified provider configuration
+are recorded as different evidence states. P0 gates still override every score.
 
 ## Launch-blocking gates
 
 1. **P0 authentication and provisioning:** demonstrate production routing and an authorised Superadmin/Owner/Editor lifecycle, including denial, revocation, renewal, logout and removal of temporary installer authority. Variable presence is not acceptance.
-2. **P0 publication integrity:** the atomic all-saved-drafts contract and visible inclusion list now pass local unit/build checks. Still reproduce the reported version mismatch and prove the exact snapshot, deploy marker and rollback in an isolated database and hosted staging before acceptance.
+2. **P0 publication integrity:** the atomic all-saved-drafts contract, visible inclusion list and required isolated PostgreSQL CI now pass. Still reproduce the reported version mismatch and prove the exact snapshot, deploy marker and rollback in hosted staging before acceptance.
 3. **P0 critical journey:** visitor enquiry → persistent reference → portal visibility → correct acknowledgement and staff notification with actual approved inbox receipt.
 4. **P0 data protection and recovery:** confirm environment isolation, backup policy, retention and a controlled restore drill; provider backup tooling was unavailable to this audit.
 5. **P0 production release control:** safely promote approved content/media/configuration, verify the live release, and remove the holding page only after explicit approval.
@@ -63,6 +64,7 @@ Expected post-remediation potential is at least 95 only after every P0/P1 correc
 - [Verification ledger, infrastructure, performance, security, CI and cleanup](./verification-ledger.md)
 - [Production release, rollback and acceptance checklist](./release-checklist.md)
 - [Remediation implementation and rescore](./remediation-progress.md)
+- [Readiness scoring methodology and independent assessment](./readiness-methodology.md)
 
 ## Approved execution order
 
