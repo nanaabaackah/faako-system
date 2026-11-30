@@ -90,8 +90,8 @@ try {
     }, null, { timeout: 20000 });
     await days.first().evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
     await expect(days.first()).toHaveAttribute("data-revealed", "");
-    assert.equal(await itinerary.evaluate(el => el.scrollHeight <= el.clientHeight + 1), true,
-      "All itinerary days occupy normal document flow");
+    assert.equal(await itinerary.evaluate(el => getComputedStyle(el).overflowY), "visible",
+      "The itinerary uses normal page flow instead of a nested scroll container");
     await days.last().evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
     await expect(days.last()).toHaveAttribute("data-revealed", "");
     await expect(days.first()).toHaveAttribute("data-connected", "");
