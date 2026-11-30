@@ -4,6 +4,28 @@ import express from "express";
 import { once } from "node:events";
 import { administrationRoutes } from "../src/auth/administration-routes.js";
 import { hasPermission } from "../src/auth/permissions.js";
+import { Administration } from "../src/auth/administration.js";
+
+test("staff inventory exposes only a verified invitation email and preserves the current verified session email", async () => {
+  const organisationId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const actor = { id: "owner-id", role: "owner", organisationId, email: "current@example.invalid" };
+  const calls = [];
+  const pool = { query: async (sql, params) => {
+    calls.push({ sql, params });
+    if (sql.includes("SELECT id, role FROM twe.staff_users")) return { rows: [{ id: actor.id, role: "owner" }], rowCount: 1 };
+    return { rows: [
+      { id: actor.id, role: "owner", active: true, created_at: new Date(), email: "old@example.invalid" },
+      { id: "editor-id", role: "editor", active: true, created_at: new Date(), email: "editor@example.invalid" },
+    ], rowCount: 2 };
+  } };
+  const rows = await new Administration(pool, organisationId, {}, "staging").staff(actor);
+  assert.equal(rows[0].email, actor.email);
+  assert.equal(rows[1].email, "editor@example.invalid");
+  const inventory = calls.find(call => call.sql.includes("LEFT JOIN LATERAL"));
+  assert.ok(inventory);
+  assert.match(inventory.sql, /accepted_at IS NOT NULL/);
+  assert.doesNotMatch(JSON.stringify(rows), /subject|issuer|audience/);
+});
 
 test("role endpoint requires CSRF, Superadmin and a strict, versioned role request", async (context) => {
   let role = "owner",

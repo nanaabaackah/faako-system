@@ -126,8 +126,17 @@ export class Administration {
   }
   async staff(actor) {
     await this.actor(this.pool,actor,actor.role === "platform_admin" ? "staff.stage" : "staff.manage");
-    const {rows}=await this.pool.query("SELECT id,role,active,created_at FROM twe.staff_users WHERE organisation_id=$1 ORDER BY created_at DESC LIMIT 100",[this.organisationId]);
-    return rows;
+    const {rows}=await this.pool.query(`SELECT u.id,u.role,u.active,u.created_at,identity.invited_email AS email
+      FROM twe.staff_users u
+      LEFT JOIN LATERAL (
+        SELECT i.invited_email FROM twe.staff_invitations i
+        WHERE i.organisation_id=u.organisation_id AND i.issuer=u.issuer AND i.subject=u.subject
+          AND i.audience IS NOT DISTINCT FROM u.access_audience AND i.accepted_at IS NOT NULL
+          AND i.invited_email IS NOT NULL
+        ORDER BY i.accepted_at DESC LIMIT 1
+      ) identity ON true
+      WHERE u.organisation_id=$1 ORDER BY u.created_at DESC LIMIT 100`,[this.organisationId]);
+    return rows.map(row => row.id === actor.id && actor.email ? { ...row, email: actor.email } : row);
   }
   async diagnostics(actor, requestId) {
     await this.actor(this.pool,actor,"system.read");

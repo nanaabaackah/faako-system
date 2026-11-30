@@ -5,6 +5,8 @@ import {
   manifestDigest,
 } from "../src/content/publication.js";
 import { verifyPublishedMarker } from "../src/content/artifact.js";
+import { approvedEditorCopy } from "../src/content/approved-copy.js";
+import approved from "../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
 
 test("publication digest is stable across PostgreSQL jsonb key ordering", () => {
   assert.equal(
@@ -32,6 +34,51 @@ test("publication serialization is transaction-scoped and tenant/environment-bou
   );
   assert.equal(new Set(calls.map(([, params]) => params[0])).size, 4);
   assert.doesNotMatch(JSON.stringify(calls), /FOR UPDATE|GRANT/);
+});
+
+test("whole-website publication snapshots every saved draft atomically and reports the included sections", async () => {
+  const organisationId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const actor = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", organisationId };
+  const editorPages = Object.fromEntries(["home", "about", "terms"].map(slug => [slug, approvedEditorCopy(approved.pages[slug])]));
+  const rows = [
+    { id: "home-id", slug: "home", version: 2, draft_revision_id: "home-draft", published_revision_id: "home-live", published_body: editorPages.home, publication_initialized: true },
+    { id: "about-id", slug: "about", version: 3, draft_revision_id: "about-draft", published_revision_id: "about-live", published_body: editorPages.about, publication_initialized: true },
+    { id: "terms-id", slug: "terms", version: 1, draft_revision_id: "terms-live", published_revision_id: "terms-live", published_body: editorPages.terms, publication_initialized: true },
+  ];
+  const revisionBodies = {
+    "home-draft": { ...editorPages.home, heading: "Saved home" },
+    "about-draft": { ...editorPages.about, heading: "Saved about" },
+  };
+  let manifest;
+  const client = {
+    async query(sql, params = []) {
+      if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rowCount: 0, rows: [] };
+      if (sql.includes("pg_advisory_xact_lock")) return { rowCount: 1, rows: [{}] };
+      if (sql.includes("status IN ('pending'")) return { rowCount: 0, rows: [] };
+      if (sql.includes("FROM twe.content_items")) return { rowCount: rows.length, rows };
+      if (sql.includes("FROM twe.content_revisions")) return { rowCount: 1, rows: [{ body: revisionBodies[params[2]] }] };
+      if (sql.includes("status='live'")) return { rowCount: 0, rows: [] };
+      if (sql.includes("INSERT INTO twe.publication_jobs")) { manifest = params[3]; return { rowCount: 1, rows: [] }; }
+      if (sql.includes("INSERT INTO twe.audit_records")) return { rowCount: 1, rows: [] };
+      throw new Error(`Unexpected query: ${sql}`);
+    },
+    release() {},
+  };
+  const repository = new PublicationRepository(
+    { connect: async () => client },
+    { organisationId, environment: "staging", sourceSha: "a".repeat(40) },
+  );
+  await repository.enqueue("home", 2, false, actor, "publish-all");
+  assert.equal(manifest.target.page, "website");
+  assert.equal(manifest.target.scope, "all_saved_drafts");
+  assert.deepEqual(manifest.target.included.map(item => item.slug), ["home", "about"]);
+  assert.deepEqual(Object.fromEntries(manifest.pages.map(item => [item.slug, item.revisionId])), {
+    home: "home-draft",
+    about: "about-draft",
+    terms: "terms-live",
+  });
+  assert.equal(manifest.pages.find(item => item.slug === "home").body.heading, "Saved home");
+  assert.equal(manifest.pages.find(item => item.slug === "about").body.heading, "Saved about");
 });
 test("publication acknowledgement verifies exact origin and deployment marker", async () => {
   const marker = {

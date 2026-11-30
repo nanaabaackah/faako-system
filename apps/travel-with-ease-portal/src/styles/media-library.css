@@ -29,6 +29,10 @@
 .twe-drive-file-copy, .twe-asset-copy { display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
 .twe-drive-file small,.twe-asset-copy small { color:var(--sys-muted); }
 .twe-drive-file[aria-pressed="true"] { background:#e8edf5; border-color:var(--twe-navy); }
+.twe-drive-selection-bar { position:sticky; z-index:8; bottom:max(8px,env(safe-area-inset-bottom)); display:grid; gap:10px; margin-top:12px; padding:14px; border:1px solid var(--sys-border-strong); border-radius:12px; background:var(--sys-surface); box-shadow:var(--sys-shadow-md); }
+.twe-drive-selection-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:10px; max-height:min(42vh,360px); overflow:auto; }
+.twe-drive-selection-field { display:grid; gap:.35rem; }
+.twe-drive-import-error { color:var(--sys-danger,#b42318); font-weight:650; }
 .twe-drive-file:disabled,.twe-drive-folder:disabled { opacity:.55; cursor:not-allowed; }
 .twe-drive-file:focus-visible,.twe-drive-folder:focus-visible,.twe-asset-primary:focus-visible,.twe-asset-actions summary:focus-visible { outline:3px solid var(--twe-navy); outline-offset:2px; }
 .portal-shell .media-workspace .twe-asset-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); gap:10px; margin:0; }

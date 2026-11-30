@@ -23,6 +23,7 @@ export default function PortalNavigation({
   section,
   navigate,
   session,
+  onSignOut = () => {},
 }) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useSidebarCollapsedState({ storageKey: "twe.sidebar.collapsed" });
@@ -125,6 +126,10 @@ export default function PortalNavigation({
               onClick={() => navigate("settings")}>
               <NavigationIcon name="staff"/><span>Account</span>
             </button>}
+            <button type="button" className="twe-sidebar-account" aria-label="Sign out"
+              title={collapsed ? "Sign out" : undefined} onClick={onSignOut}>
+              <NavigationIcon name="logout"/><span>Sign out</span>
+            </button>
             <small className="twe-release-label" title={releaseLabel}>{collapsed ? (version === "0.0.0" ? "Pre" : `v${version.split(".")[0]}`) : releaseLabel}</small>
           </div>}
         />
@@ -156,6 +161,9 @@ export default function PortalNavigation({
       >
         <nav aria-label="All workspace modules">
           {navigation.map((item) => button(item))}
+          <button type="button" onClick={() => { close(); onSignOut(); }}>
+            <NavigationIcon name="logout"/><span>Sign out</span>
+          </button>
         </nav>
         <small className="twe-release-label">{releaseLabel}</small>
 

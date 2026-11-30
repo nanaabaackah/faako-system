@@ -22,6 +22,8 @@ test("published package cards retain native links to generated detail routes", (
   assert.match(ticket, /aria-label=\{`Explore \$\{title\} package`\}/);
   assert.match(ticket, /moneySegments\(text\)/);
   assert.match(ticket, /backContent=\{/);
+  assert.match(ticket, /onPointerEnter/);
+  assert.match(ticket, /event\.pointerType === "mouse"/);
   assert.match(detailRoute, /getStaticPaths/);
   assert.match(detailRoute, /params: \{ slug: item.slug \}/);
   for (const item of approved.pages.packages.packages) {
@@ -123,10 +125,10 @@ test("approved package itineraries reveal on page scroll and remain server-rende
   assert.match(island, /<RichText value=\{day\.text\}/);
   assert.match(island, /new IntersectionObserver/);
   assert.match(island, /root: null/);
-  assert.match(island, /observer\.unobserve\(stop\)/);
+  assert.match(island, /toggleAttribute\("data-revealed", entry\.isIntersecting\)/);
   assert.match(island, /observer\?\.disconnect\(\)/);
   assert.match(island, /prefers-reduced-motion: reduce/);
-  assert.match(style, /@keyframes twe-itinerary-reveal/);
+  assert.match(style, /transition: opacity 760ms [^\n]*, transform 760ms/);
   assert.match(style, /data-connected.*route::after/);
   assert.match(style, /@media \(prefers-reduced-motion: reduce\)/);
   assert.doesNotMatch(island + style, /AnimatedList|max-height:|overflow-y: auto|display: none|visibility: hidden/);

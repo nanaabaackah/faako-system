@@ -60,7 +60,11 @@ try {
     await page.unroute("**/api/agent/inquiries/summary");
     await page.getByRole("button", { name: "Open website drafts", exact: true }).click();
     await page.getByRole("heading", { name: "Pages with drafts", exact: true }).waitFor();
-    await page.getByRole("button", { name: /^About · Version/ }).click();
+    await page
+      .locator(".twe-draft-page-list li")
+      .filter({ hasText: "About" })
+      .getByRole("button", { name: "Resume editing", exact: true })
+      .click();
     await expect(page.getByRole("button", { name: "Section", exact: true })).toContainText("About");
     await navigate("Account");
     await page.getByRole("heading", { name: "Account settings", exact: true, level: 2 }).waitFor();
@@ -110,6 +114,25 @@ try {
       const label = value.replaceAll("-", " ");
       await page.getByRole("option", { name: label[0].toUpperCase() + label.slice(1), exact: true }).click();
     };
+    await page.getByRole("button", { name: "Section", exact: true }).click();
+    assert.deepEqual(await page.getByRole("option").allTextContents(), [
+      "Home",
+      "Packages",
+      "Services",
+      "How it works",
+      "Journal",
+      "About",
+      "Faqs",
+      "Contact",
+      "Travel footprint",
+      "Travel tips",
+      "Privacy",
+      "Terms",
+      "Cookies",
+      "Footer",
+      "Brand & appearance",
+    ], "CMS pages follow the public website journey before supporting surfaces");
+    await page.getByRole("option", { name: "Home", exact: true }).click();
     // Travel Tips remain a separately publishable collection while Journal
     // manages its own articles and optional tip series/CTAs.
     await page.getByRole("button", { name: "Section", exact: true }).click();
@@ -192,7 +215,12 @@ try {
       false,
       "Approved Privacy content never writes to the Footprint draft",
     );
-    assert.equal(await page.getByRole("button", { name: "Publish saved changes", exact: true }).isEnabled(), true);
+    assert.equal(
+      await commands
+        .getByRole("button", { name: "Publish saved changes", exact: true })
+        .isEnabled(),
+      true,
+    );
     await page.screenshot({
       path: path.join(output, `policy-${width}.png`),
       fullPage: true,
@@ -212,11 +240,11 @@ try {
       .getByLabel(/^Alternative text/)
       .fill("Drive interface fixture");
     await driveForm
-      .getByRole("button", { name: "Import selected image", exact: true })
+      .getByRole("button", { name: "Import 1 selected image", exact: true })
       .click();
     await page
       .getByText(
-        "Drive image imported into private R2 storage. Select it in a draft, save and request publication. The live website has not changed.",
+        "1 of 1 selected image imported or already available. The live website has not changed.",
         { exact: true },
       )
       .waitFor();
@@ -271,10 +299,10 @@ try {
     await selectedTemplate.click();
     await expect(templateCatalogue).toHaveCount(0);
     await page.getByLabel(/^Heading/).fill("Synthetic acknowledgement");
+    assert.equal(await page.getByRole("button", { name: "Activate saved template", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "Preview email", exact: true }).click();
     await page.frameLocator('iframe[title="Enquiry acknowledgement preview"]')
       .getByRole("heading", { name: "Synthetic acknowledgement", exact: true }).waitFor();
-    assert.equal(await page.getByRole("button", { name: "Activate saved template", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
     await page.getByRole("button", { name: "Activate saved template", exact: true }).click();
     await page.locator(".ui-erp-dialog-backdrop")

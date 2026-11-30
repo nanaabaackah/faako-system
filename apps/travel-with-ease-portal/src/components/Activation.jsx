@@ -4,7 +4,7 @@ import Button from "./ActionButton.jsx";
 import Invitations from "./Invitations.jsx";
 import "../styles/activation.css";
 
-export default function Activation({ status, api, onActivated }) {
+export default function Activation({ status, api, onActivated, onSwitchAccount = () => {} }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,7 +45,10 @@ export default function Activation({ status, api, onActivated }) {
   return (
     <section className="activation-panel" aria-labelledby="activation-heading">
       <h2 id="activation-heading">Activate your account</h2>
-      <p className="activation-identity">Signed in as <strong>{status.email || status.subject}</strong></p>
+      <p className="activation-identity">Signed in as <strong>{status.email || "your work account"}</strong></p>
+      <Button type="button" variant="ghost" disabled={busy} onClick={onSwitchAccount}>
+        Try another account
+      </Button>
       {status.status === "disabled" ? (
         <InlineNotice
           tone="warning"

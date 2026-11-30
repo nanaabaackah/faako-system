@@ -7,6 +7,8 @@ import { MediaService } from "../src/media/service.js";
 import { readR2Config } from "../src/media/r2.js";
 import { createApp, createLimiter } from "../src/app.js";
 import { createStaffAuth } from "../src/auth/routes.js";
+import { importDriveBatch } from "../src/media/routes.js";
+import { ContentError } from "../src/content/schema.js";
 
 const fixture = () => sharp({ create: { width: 32, height: 24, channels: 3, background: "#010c33" } }).png().toBuffer();
 
@@ -44,6 +46,34 @@ test("private Drive previews are bounded metadata-free WebP thumbnails", async (
   assert.equal(metadata.height, 24);
   assert.equal(metadata.exif, undefined);
   await assert.rejects(prepareImagePreview(Buffer.from("invalid"), "image/png"), { status: 400 });
+});
+
+test("Drive batch import reports each item independently and preserves idempotent results", async () => {
+  const calls = [];
+  const service = {
+    async importDrive(item, staff, requestId) {
+      calls.push({ item, staff, requestId });
+      if (item.fileId === "invalid") {
+        throw new ContentError(409, "content_conflict", "The Drive image changed. Refresh and retry.");
+      }
+      if (item.fileId === "unexpected") throw new Error("private provider detail");
+      return { id: `${item.fileId}-asset`, unchanged: item.fileId === "repeat" };
+    },
+  };
+  const staff = { id: "synthetic-staff" };
+  const items = ["new", "repeat", "invalid", "unexpected"].map(fileId => ({ fileId, version: "1", alt: fileId }));
+  const results = await importDriveBatch(service, items, staff, "batch-request");
+  assert.deepEqual(results.map(({ fileId, status }) => ({ fileId, status })), [
+    { fileId: "new", status: "imported" },
+    { fileId: "repeat", status: "unchanged" },
+    { fileId: "invalid", status: "failed" },
+    { fileId: "unexpected", status: "failed" },
+  ]);
+  assert.equal(results[2].message, "The Drive image changed. Refresh and retry.");
+  assert.equal(results[3].message, "This image could not be imported. Refresh the folder and retry.");
+  assert.doesNotMatch(results[3].message, /private provider detail/);
+  assert.equal(calls.length, items.length);
+  assert.ok(calls.every(call => call.staff === staff && call.requestId === "batch-request"));
 });
 
 test("R2 is optional, rejects partial configuration and enforces environment bucket isolation", () => {

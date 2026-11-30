@@ -64,3 +64,6 @@
 
 @media(max-width:900px){.portal-shell .enquiry-workspace-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}.portal-shell .enquiry-workspace-filters > .twe-action-button{grid-column:1/-1;width:100%;}.portal-shell .enquiry-workspace-filters > .enquiry-clear-filters{justify-self:stretch;}}
 @media(max-width:600px){.portal-shell .enquiry-workspace-filters{grid-template-columns:minmax(0,1fr);padding:12px;gap:10px;}.portal-shell .enquiry-row-action{grid-template-columns:minmax(0,1fr);gap:4px;}.portal-shell .enquiry-row-action .enquiry-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}.portal-shell .enquiry-workspace-list .workspace-kpis .ui-kpi-card{padding:10px 6px;}.portal-shell .enquiry-workspace-list .ui-kpi-card__value{font-size:24px;}}
+.manual-enquiry-form { display: grid; gap: 16px; }
+.manual-enquiry-form__contacts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+@media (max-width: 600px) { .manual-enquiry-form__contacts { grid-template-columns: minmax(0,1fr); } }

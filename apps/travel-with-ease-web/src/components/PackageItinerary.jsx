@@ -24,19 +24,16 @@ export default function PackageItinerary({ days = [] }) {
       }
       if (preference.matches) return;
       observer = new IntersectionObserver(entries => {
-        const arriving = entries.filter(entry => entry.isIntersecting)
+        const ordered = [...entries]
           .sort((a, b) => stops.indexOf(a.target) - stops.indexOf(b.target));
-        arriving.forEach((entry, order) => {
+        ordered.forEach((entry, order) => {
           const stop = entry.target;
           const index = stops.indexOf(stop);
-          stop.style.setProperty("--itinerary-delay", `${Math.min(order, 2) * 120}ms`);
-          stop.setAttribute("data-revealed", "true");
-          for (const previous of stops.slice(0, index)) {
-            previous.setAttribute("data-connected", "true");
-          }
-          observer.unobserve(stop);
+          stop.style.setProperty("--itinerary-delay", `${Math.min(order, 2) * 160}ms`);
+          stop.toggleAttribute("data-revealed", entry.isIntersecting);
+          stop.toggleAttribute("data-connected", entry.isIntersecting || stops.slice(index + 1).some(item => item.hasAttribute("data-revealed")));
         });
-      }, { root: null, rootMargin: "0px 0px -8% 0px", threshold: 0 });
+      }, { root: null, rootMargin: "-12% 0px -12% 0px", threshold: 0.2 });
       stops.forEach(stop => observer.observe(stop));
     };
     reset();

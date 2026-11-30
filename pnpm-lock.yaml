@@ -1115,6 +1115,9 @@ importers:
       '@faako/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@faako/theme':
+        specifier: workspace:*
+        version: link:../../packages/theme
       '@faako/ui':
         specifier: workspace:*
         version: link:../../packages/ui

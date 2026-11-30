@@ -10,14 +10,16 @@ Start with [current release preparation — 2026-11-25](./release-preparation-20
 - [Staging operations](./staging-operations.md), [email delivery](./email-test-flow.md) and [Drive/R2 media](./drive-r2-sync.md)
 - [Security](./security.md), [implementation plan](./implementation-plan.md) and [progress log](./progress-log.md)
 
-## Production-readiness audit — 2026-11-22
+## Production-readiness audit — 2026-11-29
 
-The current [provider-first production-readiness audit](./audits/2026-11-22-production-readiness/README.md)
-reconciles the preserved remediation register, cleanup, infrastructure ownership,
-environment variables, verification evidence and release gates. Its current
-decision is **NO-GO** because the latest production deployment failed and the
-production API health endpoint was unavailable; local fixes do not override those
-hosted gates.
+The current [comprehensive production-readiness audit](./audits/2026-11-29-production-readiness/README.md)
+reconciles the recovered API/workers, current provider evidence, manual UAT,
+authentication, publishing, media compatibility, infrastructure, tests and release
+gates. Its decision is **NOT READY**: production health has recovered, but hosted
+authentication, publication integrity, the critical enquiry/email journey, backup
+restoration and production cutover remain unaccepted. The
+[22 November audit](./audits/2026-11-22-production-readiness/README.md) remains the
+historical record for the earlier failed deployment state.
 
 ## Historical implementation records
 

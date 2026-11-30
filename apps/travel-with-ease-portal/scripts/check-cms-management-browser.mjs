@@ -80,9 +80,12 @@ try {
     await page
       .getByRole("heading", { name: "Staff accounts", exact: true })
       .waitFor();
-    const staffRow = page.locator(".twe-admin-staff-row").filter({hasText:"demo-editor"}).first();
+    const staffRow = page.locator(".twe-admin-staff-row").filter({
+      has: page.locator(".staff-identity small", { hasText: "editor" }),
+    }).first();
     await staffRow.click();
     assert.equal(await staffRow.getAttribute("aria-expanded"), "true");
+    await page.getByText("demo-editor", { exact: true }).waitFor();
     await page
       .getByRole("button", { name: "Change role", exact: true })
       .first()
@@ -151,7 +154,7 @@ try {
       })
       .getByLabel(/^Alternative text/)
       .fill("Synthetic placement image");
-    await visible("Import selected image").click();
+    await visible("Import 1 selected image").click();
     await visible("Use Synthetic placement image").click();
     await page.waitForFunction(() =>
       document
