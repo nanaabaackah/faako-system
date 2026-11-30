@@ -95,7 +95,7 @@ try {
     await days.last().evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
     await expect(days.last()).toHaveAttribute("data-revealed", "");
     await expect(days.first()).toHaveAttribute("data-connected", "");
-    await expect(days.first()).toHaveAttribute("data-revealed", "");
+    await expect(days.first()).not.toHaveAttribute("data-revealed");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(days.last().locator(".twe-package-itinerary__entry")).toHaveCSS("animation-name", "none");
     await expect(days.last().locator(".twe-package-itinerary__entry")).toHaveCSS("opacity", "1");
