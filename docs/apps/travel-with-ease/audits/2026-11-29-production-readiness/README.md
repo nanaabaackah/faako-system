@@ -19,18 +19,18 @@ This is an initial audit and remediation plan. It does not authorise a launch, p
 
 ## Current readiness assessment
 
-The former **75 staging / 56 production** score is superseded because it mixed
-application quality, evidence gaps and intentional cutover state. The current
-[scoring methodology and independent assessment](./readiness-methodology.md)
-reports:
+The [30 November evidence refresh](./reassessment-2026-11-30.md) supersedes the
+earlier point-in-time scores. It applies the
+[independent scoring methodology](./readiness-methodology.md) without mixing
+application quality, evidence gaps and intentional cutover state:
 
 | Assessment | Score | Evidence confidence |
 |---|---:|---:|
-| Implementation completeness | **84/100** | High (90%) |
-| Engineering and security readiness | **82/100** | High (85%) |
-| Business and UAT readiness | **58/100** | Medium (55%) |
-| Infrastructure and operational readiness | **62/100** | Medium-low (50%) |
-| Production cutover readiness | **25/100** | High (90%) |
+| Implementation completeness | **82/100** | High (92%) |
+| Engineering and security readiness | **84/100** | High (90%) |
+| Business and UAT readiness | **57/100** | Medium (58%) |
+| Infrastructure and operational readiness | **68/100** | Medium (68%) |
+| Production cutover readiness | **35/100** | High (92%) |
 
 These scores are independent and are not averaged into a launch score. The
 holding page, intentional `noindex`, pending approved content promotion and
@@ -65,6 +65,7 @@ are recorded as different evidence states. P0 gates still override every score.
 - [Production release, rollback and acceptance checklist](./release-checklist.md)
 - [Remediation implementation and rescore](./remediation-progress.md)
 - [Readiness scoring methodology and independent assessment](./readiness-methodology.md)
+- [30 November evidence refresh and remaining issues](./reassessment-2026-11-30.md)
 
 ## Approved execution order
 
