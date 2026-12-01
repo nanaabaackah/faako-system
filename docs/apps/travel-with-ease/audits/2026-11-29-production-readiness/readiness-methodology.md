@@ -1,7 +1,7 @@
 # Readiness scoring methodology and independent assessment
 
-Reassessed 30 November 2026 after PR #275 was merged to `develop` at
-`f57fe5c008fbfa58c9a2668581e1724fe1b73664`.
+Methodology established 30 November 2026. Current scores and evidence are in the
+[30 November reassessment](./reassessment-2026-11-30.md).
 
 ## Purpose
 
@@ -40,21 +40,21 @@ execution.
 
 | Assessment | Score | Evidence confidence | Current assessment |
 |---|---:|---:|---|
-| Implementation completeness | **84/100** | **High (90%)** | Core public, CMS, enquiry, publication, media, account and draft capabilities are implemented. Confirmed gaps include the consolidated page-first CMS architecture, remaining Contact/modal/taxonomy/STE work and target-runtime HEIC support if HEIC remains an approved format. |
-| Engineering and security readiness | **82/100** | **High (85%)** | Required CI, builds, browser suites and isolated PostgreSQL integration are green; strong server-side tenant, permission, session, CSRF, origin and publication controls are present. Confirmed engineering debt includes the large eager CMS bundle/assets, syntax-only API “typecheck” and sitemap generation warning. Proxy topology and production identity-policy values are unverified provider boundaries, not confirmed code failures. |
-| Business and UAT readiness | **58/100** | **Medium (55%)** | Several local workflows have acceptance evidence, but the client-facing page-first editorial journey is a confirmed P1 usability deficiency and critical hosted role, enquiry/inbox, publishing and device journeys are not yet accepted. Unrun cases are unverified, not failed. |
-| Infrastructure and operational readiness | **62/100** | **Medium-low (50%)** | API and workers report healthy and deployment roles exist. Backup schedule/retention/restore, environment isolation, production Access routing/policies, real notification delivery and trusted proxy-hop behaviour remain unverified at provider boundaries. No shared-storage or provider-misconfiguration failure is alleged without evidence. |
-| Production cutover readiness | **25/100** | **High (90%)** | The release is intentionally not cut over. Content promotion, release recording, final backup/restore point, holding-page removal, public `robots`/sitemap verification, sign-off and the `v1.0.0` tag remain scheduled cutover actions. Their pending state does not lower the first two scores. |
+| Implementation completeness | **82/100** | **High (92%)** | Core public, CMS, enquiry, publication, media, account and draft capabilities are implemented. Confirmed product gaps remain in page-first CMS editing, package taxonomy/filter semantics, modal convergence, Contact hierarchy, media workflow and HEIC support if retained in scope. |
+| Engineering and security readiness | **84/100** | **High (90%)** | Required application CI and strong server controls are present. The missing sitemap, large eager CMS bundle/assets, syntax-only API “typecheck” and unresolved trusted-proxy design remain. |
+| Business and UAT readiness | **57/100** | **Medium (58%)** | Local browser acceptance is substantial, but real role access, client editorial UAT, the end-to-end enquiry/inbox journey and hosted publication remain unaccepted. |
+| Infrastructure and operational readiness | **68/100** | **Medium (68%)** | Both environments and all provider services are currently healthy. Authentication policy, database isolation, backups/restore, real email delivery and trusted proxy-hop behaviour remain unverified. |
+| Production cutover readiness | **35/100** | **High (92%)** | The candidate and staging publication are traceable. Production promotion, final restore point, live public verification, sign-off, handover and `v1.0.0` remain intentionally unexecuted. |
 
 ### Score basis
 
 | Assessment | Weighted controls and awarded points |
 |---|---|
-| Implementation completeness | Public journeys and routing 25/25; CMS/editorial coverage 18/25; business workflows 18/20; media/content compatibility 10/15; responsive/accessibility behaviour 13/15. **Total 84/100.** |
-| Engineering and security readiness | Security architecture 23/25; data integrity/publication engineering 19/20; automated verification 18/20; maintainability/type safety 10/15; performance/reliability engineering 12/20. **Total 82/100.** |
-| Business and UAT readiness | Critical-journey acceptance 10/25; staff role/workflow UAT 10/20; client editorial UAT 8/20; public device/accessibility UAT 15/20; approved content/legal/business scope 15/15. **Total 58/100.** |
-| Infrastructure and operational readiness | Service availability/deployment parity 17/20; identity/edge evidence 10/20; database/environment evidence 12/20; notification/worker evidence 13/20; backup/recovery/observability 10/20. **Total 62/100.** |
-| Production cutover readiness | Release planning/rollback documentation 10/15; exact candidate and required CI 10/15; production preflight/restore point 5/20; content/deployment promotion 0/20; live verification 0/20; approval/tag/handover 0/10. **Total 25/100.** |
+| Implementation completeness | Public journeys/routing 24/25; CMS/editorial coverage 15/25; business workflows 18/20; media/content compatibility 11/15; responsive/accessibility behaviour 14/15. **Total 82/100.** |
+| Engineering and security readiness | Security architecture 23/25; data integrity/publication engineering 19/20; automated verification 19/20; maintainability/type safety 10/15; performance/reliability engineering 13/20. **Total 84/100.** |
+| Business and UAT readiness | Critical-journey acceptance 10/25; staff role/workflow UAT 8/20; client editorial UAT 7/20; public device/accessibility UAT 17/20; approved content/legal/business scope 15/15. **Total 57/100.** |
+| Infrastructure and operational readiness | Service availability/deployment parity 20/20; identity/edge evidence 10/20; database/environment evidence 12/20; notification/worker evidence 14/20; backup/recovery/observability 12/20. **Total 68/100.** |
+| Production cutover readiness | Release planning/rollback documentation 12/15; exact candidate and required CI 15/15; production preflight/restore point 8/20; content/deployment promotion 0/20; live verification 0/20; approval/tag/handover 0/10. **Total 35/100.** |
 
 Partial credit represents confirmed lower-bound capability, such as healthy
 services or green code-level controls. It does not convert an unverified
