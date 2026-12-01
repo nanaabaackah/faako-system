@@ -44,6 +44,13 @@ test("About attribution italic styling is scoped to the story page", () => {
   assert.match(css, /\.published-content--story \.published-content__attribution \{\s*font-style: italic;/);
 });
 
+test("Contact heading uses the published display token and a responsive hierarchy", () => {
+  const css = read("../src/styles/components/contact-page.css");
+  assert.match(css, /font-family: var\(--font-display/);
+  assert.match(css, /font-size: clamp\(2\.8rem, 6vw, 5\.8rem\)/);
+  assert.doesNotMatch(css, /--font-heading/);
+});
+
 test("privacy preferences use native modal semantics, Escape support and a single consent preference", () => {
   const notice = read("../src/components/CookieNotice.astro");
   assert.match(notice, /<dialog/);
@@ -55,6 +62,17 @@ test("privacy preferences use native modal semantics, Escape support and a singl
   assert.match(notice, /twe-cookie-consent-v1/);
   assert.doesNotMatch(notice, /twe-demo-cookie/);
   assert.doesNotMatch(read("../src/components/PublicFooter.astro"), /<TravelFootprint/);
+});
+
+test("public dialogs and gallery lightboxes share overlay and focus tokens", () => {
+  const global = read("../src/styles/global.css");
+  const notice = read("../src/styles/components/cookie-notice.css");
+  const masonry = read("../src/components/reactbits/Masonry.css");
+  for (const token of ["--twe-dialog-backdrop", "--twe-dialog-control-size", "--twe-dialog-focus"])
+    assert.match(global, new RegExp(token));
+  assert.match(notice, /var\(--twe-dialog-backdrop\)/);
+  assert.match(masonry, /var\(--twe-dialog-backdrop/);
+  assert.match(masonry, /var\(--twe-dialog-focus/);
 });
 
 test("public mobile menu uses an accessible icon and a borderless vertical layout", () => {

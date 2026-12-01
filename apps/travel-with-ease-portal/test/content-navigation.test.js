@@ -8,7 +8,7 @@ test("collections remain inside Content rather than becoming top-level portal mo
   const navigation = app.slice(start,app.indexOf("  return (",start));
   for (const id of ["packages", "journal", "travel-tips", "travel-footprint"]) assert.doesNotMatch(navigation, new RegExp(`\\["${id}",`));
   const editor = readFileSync(new URL("../src/components/WebsiteContent.jsx", import.meta.url), "utf8");
-  for (const id of ["packages", "journal", "travel-tips", "travel-footprint"]) assert.ok(editor.includes(`"${id}"`));
+  for (const id of ["packages", "journal", "travel-footprint"]) assert.ok(editor.includes(`"${id}"`));
   assert.doesNotMatch(editor, /initialPage === "travel-tips" \? "journal"/);
 });
 
@@ -31,6 +31,9 @@ test("primary publication includes every saved website draft and identifies the 
   assert.match(editor, /Previous page/);
   assert.match(editor, /Next page/);
   assert.match(editor, /Resume editing/);
+  assert.equal((editor.match(/className="twe-cms-page-navigation"/g) || []).length, 1);
+  assert.match(editor, /void saveAndSwitchPage/);
+  assert.doesNotMatch(editor, /aria-label="Page image"/);
 });
 
 test("CMS page flow follows the public website before supporting surfaces", async () => {
@@ -45,7 +48,6 @@ test("CMS page flow follows the public website before supporting surfaces", asyn
     "faqs",
     "contact",
     "travel-footprint",
-    "travel-tips",
     "privacy",
     "terms",
     "cookies",

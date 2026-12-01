@@ -22,7 +22,6 @@ import ExperienceEditor from "./ExperienceEditor.jsx";
 import reviewDrafts from "../../../../docs/apps/travel-with-ease/content-review-drafts.json";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import VisualPreview from "./VisualPreview.jsx";
-import ImagePlacements from './ImagePlacements.jsx';
 import { ActivityList } from './ActivityView.jsx';
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import ServicesEditor from "./ServicesEditor.jsx";
@@ -35,6 +34,8 @@ import { withUpdatedPackageFlow } from "../../../travel-with-ease-api/src/conten
 import EditorialFields from "./EditorialFields.jsx";
 import { editorialFields } from "../../../travel-with-ease-api/src/content/editorial-fields.js";
 import { websiteSectionOrder } from "../lib/websiteSections.js";
+import { sectionsForPage } from "../lib/pagePresentation.js";
+import PageSectionEditors from "./PageSectionEditors.jsx";
 
 import countryOptions from "../../../travel-with-ease-web/src/lib/footprint-countries.json";
 const countries = [...countryOptions].sort((a, b) =>
@@ -406,6 +407,17 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     });
   };
 
+  const saveAndSwitchPage = async nextPage => {
+    if (!pages.includes(nextPage) || nextPage === page || state.loading || publicationBusy) return;
+    const saved = await writer.current?.flush();
+    if (!saved) {
+      heading.current?.focus();
+      return;
+    }
+    setState({ loading: true, error: "", message: "" });
+    setPage(nextPage);
+  };
+
   async function requestPublication() {
     setPublicationBusy(true);
     setState(current => ({ ...current, error: "", message: "" }));
@@ -501,8 +513,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </div>
       </div>
       <nav className="twe-cms-outline" aria-label="Current page sections">
-        {(page === "site-appearance" ? [["images","Images & brand"],["copy","Content"]] :
-          [["copy","Page content"],["images","Images & layout"],["seo","SEO"]]).concat([["publication","Publication"],["versions","Version history"]]).map(([target,label]) =>
+        {sectionsForPage(page).map(section => [section.id, section.label]).concat([["seo","SEO"],["publication","Publication"],["versions","Version history"]]).map(([target,label]) =>
           <button key={target} type="button" onClick={() => jumpTo(target)} disabled={state.loading}>
             <NavigationIcon name={target === "images" ? "media" : "content"}/><span>{label}</span>
           </button>)}
@@ -556,20 +567,20 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           </Button>
         </section>
       )}
-      <div className="twe-cms-anchor" data-cms-section="images" tabIndex={-1}>
+      <div className="twe-cms-anchor" data-cms-section={page === "site-appearance" ? "brand" : "images"} tabIndex={-1}>
       {!state.loading && page==='site-appearance' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
         disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
       {!state.loading && page==='footer' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
         assetKeys={['footerLogoId']} showFonts={false} disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
-      {!state.loading&&<fieldset className="twe-cms-image-fieldset" disabled={!canWrite || publicationBusy}><ImagePlacements key={page} page={page} body={body} change={change} api={api} session={session}/></fieldset>}
+      {!state.loading&&page==='site-appearance'&&<fieldset className="twe-cms-image-fieldset" disabled={!canWrite || publicationBusy}><PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage}/></fieldset>}
       </div>
-      <div className="twe-cms-anchor" data-cms-section="copy" tabIndex={-1}>
+      <div className="twe-cms-anchor" data-cms-section={sectionsForPage(page)[0]?.id || "copy"} tabIndex={-1}>
       {page==='site-appearance'&&<form id="twe-content-draft-form" onSubmit={save} onInvalidCapture={revealInvalidField}><fieldset disabled={state.loading || !canWrite || publicationBusy}><EditorialFields page={page} body={body} change={change}/></fieldset></form>}
       {page!=='site-appearance'&&<form id="twe-content-draft-form" data-tour="content-draft" onSubmit={save} onInvalidCapture={revealInvalidField}>
         <fieldset className="twe-cms-main-fieldset" disabled={state.loading || !canWrite || publicationBusy}>
           <legend>{sectionLabel(page)} content</legend>
           <fieldset className="cms-editor-group">
-            <legend>Page introduction</legend>
+            <legend>{sectionsForPage(page)[0]?.label || "Page introduction"}</legend>
           <TextField
             label="Heading"
             value={body.heading}
@@ -585,50 +596,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             onChange={(e) => change("body", e.target.value)}
           />
           </fieldset>
-          {page !== "site-appearance" && <EditorialFields page={page} body={body} change={change} />}
-          {page === "home" && (
-            <>
-              <TextField
-                label="Hero · primary button"
-                value={body.ctaLabel}
-                maxLength={60}
-                onChange={(e) => change("ctaLabel", e.target.value)}
-              />
-              <SelectField
-                label="Hero · primary destination"
-                value={body.ctaPath}
-                onChange={(e) => change("ctaPath", e.target.value)}
-              >
-                <option value="/#plan">Plan a trip</option>
-                <option value="/about">About</option>
-                <option value="/services">Services</option>
-                <option value="/destinations">Destinations</option>
-                <option value="/packages">Packages</option>
-                <option value="/journal">Journal</option>
-                <option value="/travel-tips">Travel tips</option>
-                <option value="/contact">Contact</option>
-                <option value="/how-it-works">How it works</option>
-                <option value="/travel-footprint">Travel footprint</option>
-              </SelectField>
-            </>
-          )}
-          {page === "contact" && (
-            <>
-              <TextField
-                label="Official email"
-                type="email"
-                value={body.contactEmail}
-                onChange={(e) => change("contactEmail", e.target.value)}
-              />
-              <TextField
-                label="Official phone"
-                type="tel"
-                value={body.contactPhone}
-                maxLength={40}
-                onChange={(e) => change("contactPhone", e.target.value)}
-              />
-            </>
-          )}
+          {page !== "site-appearance" && <PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage} />}
           {page === "footer" && (
             <>
               <h3>Contact information</h3>
@@ -1346,32 +1314,31 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </fieldset>
       </form>}
       </div>
-      <section className="workspace-panel twe-cms-legacy-image" aria-label="Page image">
-      <h3>Page image</h3>
-      <p>
-        {body.imageId ? "Image selected" : "No image selected"}
-      </p>
-      <Button
-        type="button"
-        disabled={state.loading || !canWrite || publicationBusy}
-        onClick={() => {
-          setTipImage(null);
-          setCollectionImage(null);
-          setChooseImage((current) => !current);
-        }}
-      >
-        {chooseImage ? "Close image library" : "Choose image"}
-      </Button>
-      {body.imageId && (
-        <Button
-          type="button"
-          disabled={state.loading || !canWrite || publicationBusy}
-          onClick={() => change("imageId", null)}
-        >
-          Remove image from draft
-        </Button>
-      )}
       {chooseImage && (
+        <section className="workspace-panel twe-cms-image-picker" aria-label="Choose an image">
+          <div className="workspace-panel__heading">
+            <div>
+              <h3>
+                {collectionImage?.gallery
+                  ? "Add a gallery image"
+                  : collectionImage?.collection === "packages"
+                    ? "Choose a package image"
+                    : collectionImage?.collection === "articles"
+                      ? "Choose an article image"
+                      : tipImage !== null
+                        ? "Choose a travel tip image"
+                        : "Choose an image"}
+              </h3>
+              <p>Select an approved image from the media library.</p>
+            </div>
+            <Button type="button" variant="ghost" onClick={() => {
+              setChooseImage(false);
+              setTipImage(null);
+              setCollectionImage(null);
+            }}>
+              Close image library
+            </Button>
+          </div>
         <MediaLibrary
           api={api}
           session={session}
@@ -1413,8 +1380,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             heading.current?.focus();
           }}
         />
+        </section>
       )}
-      </section>
       <section className="workspace-panel twe-cms-anchor" data-cms-section="publication" data-tour="content-publication" ref={publicationPanel} tabIndex={-1}>
         <h3>Publication</h3>
         {["packages", "journal", "travel-tips"].includes(page) && <SelectField
@@ -1542,11 +1509,11 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </HistoryDisclosure>
       </section>
       <nav className="twe-cms-page-navigation" aria-label="Website page navigation">
-        <Button type="button" variant="ghost" icon="back" disabled={state.loading || page === pages[0]}
-          onClick={() => switchPage(pages[pages.indexOf(page) - 1])}>Previous page</Button>
+        <Button type="button" variant="ghost" icon="back" disabled={state.loading || publicationBusy || page === pages[0]}
+          onClick={() => void saveAndSwitchPage(pages[pages.indexOf(page) - 1])}>Previous page</Button>
         <span>{pages.indexOf(page) + 1} of {pages.length} · {sectionLabel(page)}</span>
-        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || page === pages.at(-1)}
-          onClick={() => switchPage(pages[pages.indexOf(page) + 1])}>Next page</Button>
+        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || publicationBusy || page === pages.at(-1)}
+          onClick={() => void saveAndSwitchPage(pages[pages.indexOf(page) + 1])}>Next page</Button>
       </nav>
       </div>
       {visualPreview && preview && <VisualPreview key={visualPreview.id} job={visualPreview} api={api} body={preview} />}

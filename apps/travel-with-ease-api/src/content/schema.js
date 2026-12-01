@@ -37,6 +37,9 @@ const packageSchema = z
     slug,
     title: text(120).min(1),
     destination: text(100).min(1),
+    // Read-only compatibility for drafts created before destination, occasion
+    // and group-friendly became the approved package filter axes. The CMS no
+    // longer exposes this ambiguous field and the public filter never reads it.
     category: text(60).default(""),
     tagline: text(200).default(""),
     occasions: z.array(z.enum(packageOccasions.map(item => item.value))).max(5).default([]).refine(items => new Set(items).size === items.length, "Choose each occasion once."),

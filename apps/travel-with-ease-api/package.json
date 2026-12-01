@@ -11,7 +11,7 @@
     "railway:build": "pnpm run build",
     "build": "node scripts/build-cms.mjs && node --check src/server.js && node --check src/app.js && node --check src/portal/inline.js",
     "lint": "eslint src test scripts",
-    "typecheck": "node --check src/server.js && node --check src/app.js && node --check src/portal/inline.js && node --check scripts/build-cms.mjs",
+    "typecheck": "node --check src/server.js && node --check src/app.js && node --check src/portal/inline.js && node --check scripts/build-cms.mjs && tsc -p tsconfig.contracts.json",
     "test": "node --test test/*.test.js",
     "test:db": "node --test test/integration/*.test.js",
     "test:db:isolated": "node scripts/test-isolated-postgres.mjs",

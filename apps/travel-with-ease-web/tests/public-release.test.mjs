@@ -76,6 +76,9 @@ test("production build publishes approved content without preview copy or unpubl
   }
   const contact = readFileSync(path.join(output, "contact", "index.html"), "utf8");
   assert.match(contact, /public-enquiry-form/);
+  assert.match(contact, /contact-page__introduction/);
+  assert.match(contact, /href="#plan"/);
+  assert.match(contact, /mailto:info@travelwitheasegh\.com/);
   assert.doesNotMatch(contact, /Content unavailable|Online enquiry forms are not available/);
   const sitemap = readFileSync(path.join(output, "sitemap-0.xml"), "utf8");
   assert.doesNotMatch(sitemap, /\/(testimonials|destinations)\/?</);
@@ -113,4 +116,8 @@ test("staging ignores obsolete demo flags and builds only approved content", () 
   assert.match(home, /A little further/);
   assert.doesNotMatch(home, /Sample journey · Zanzibar/);
   assert.match(readFileSync(path.join(output, "robots.txt"), "utf8"), /Disallow: \/$/m);
+  const sitemap = readFileSync(path.join(output, "sitemap-0.xml"), "utf8");
+  assert.match(sitemap, /staging\.travelwitheasegh\.com\/contact/);
+  assert.match(sitemap, /staging\.travelwitheasegh\.com\/packages\/zanzibar/);
+  assert.doesNotMatch(sitemap, /\/(testimonials|destinations)\/?</);
 });

@@ -3,6 +3,7 @@ import TravelFootprint from "../components/TravelFootprint.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import PublishedContent from "../components/PublishedContent.astro";
 import JourneyProcess from "../components/JourneyProcess.astro";
+import ContactPage from "../components/ContactPage.astro";
 import { publishedPage } from "../lib/published.js";
 import "../styles/components/published-content.css";
 export function getStaticPaths() {
@@ -29,6 +30,8 @@ const content = publishedPage(Astro.params.contentPage);
   {
     content && Astro.params.contentPage === "how-it-works" ? (
       <JourneyProcess content={content} page />
+    ) : content && Astro.params.contentPage === "contact" ? (
+      <ContactPage content={content} />
     ) : (
       <PublishedContent
         content={content}

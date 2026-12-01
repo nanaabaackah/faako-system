@@ -14,7 +14,7 @@ const defaults = {
   layout: "default",
   alt: "",
 };
-export default function ImagePlacements({ page, body, change, api, session }) {
+export default function ImagePlacements({ page, body, change, api, session, slotIds = null, includeCollections = slotIds === null, title }) {
   const canEditGeometry = session.user.role === "platform_admin";
   const [selection, setSelection] = useState(""),
     [picker, setPicker] = useState(null),
@@ -35,7 +35,7 @@ export default function ImagePlacements({ page, body, change, api, session }) {
       active = false;
     };
   }, [api]);
-  const targets = placementSlots(page).map((slot) => ({
+  const targets = placementSlots(page).filter(slot => !slotIds || slotIds.includes(slot.id)).map((slot) => ({
     ...slot,
     key: `slot:${slot.id}`,
     value: body.imagePlacements?.[slot.id],
@@ -46,7 +46,7 @@ export default function ImagePlacements({ page, body, change, api, session }) {
       change("imagePlacements", next);
     },
   }));
-  const collections =
+  const collections = !includeCollections ? [] :
     page === "services"
       ? ["entries"]
       : ["packages", "articles", "tips"].filter((key) => body[key]?.length);
@@ -80,15 +80,16 @@ export default function ImagePlacements({ page, body, change, api, session }) {
   const target = targets.find((item) => item.key === selection) || targets[0],
     value = { ...defaults, ...target?.value };
   const update = (key, next) => target.update({ ...value, [key]: next });
+  if (!target) return null;
   return (
     <section
       className="workspace-panel image-placements"
       aria-label="Images and layout"
     >
       <h3>
-        {page === "site-appearance"
+        {title || (page === "site-appearance"
           ? "Shared website imagery"
-          : "Images & layout"}
+          : "Section image")}
       </h3>
 
       <SelectField

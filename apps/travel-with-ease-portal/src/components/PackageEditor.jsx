@@ -22,8 +22,7 @@ export default function PackageEditor({ items, onChange, onChooseImage }) {
             ["Card & listing", [
               ["title", "Package title", 120],
               ["slug", "Package URL name", 80],
-              ["destination", "Destination", 100],
-              ["category", "Package category", 60],
+              ["destination", "Destination filter label", 100],
               ["tagline", "Card summary / tagline", 200],
             ]],
             ["Package detail page", [
@@ -310,6 +309,7 @@ export default function PackageEditor({ items, onChange, onChooseImage }) {
               slug: "",
               title: "",
               destination: "",
+              // Retained only for compatibility with older saved drafts.
               category: "",
               duration: "",
               dates: "",

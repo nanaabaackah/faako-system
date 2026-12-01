@@ -1,5 +1,5 @@
 import Button from "./components/ActionButton.jsx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserApiClient } from "@faako/api-client/browser";
 import {
   InlineNotice,
@@ -13,23 +13,26 @@ import {
 } from "@faako/ui";
 import "@faako/ui/twe-feedback.css";
 import appSystem from "../appSystem.js";
-import WebsiteContent from "./components/WebsiteContent.jsx";
-import MediaLibrary from "./components/MediaLibrary.jsx";
-import EmailTemplates from "./components/EmailTemplates.jsx";
-import IntakeFormEditor from "./components/IntakeFormEditor.jsx";
-import SystemAdministration from "./components/SystemAdministration.jsx";
-import StaffAccess from "./components/StaffAccess.jsx";
-import Enquiries from "./components/Enquiries.jsx";
 import { createSessionLoader, checkCurrentSession } from "./lib/session.js";
-import Dashboard from "./components/Dashboard.jsx";
 import PortalNavigation from './components/PortalNavigation.jsx';
-import ActivityView from './components/ActivityView.jsx';
-import TutorialWorkspace from "./components/TutorialWorkspace.jsx";
 import Activation from "./components/Activation.jsx";
-import AccountSettings from "./components/AccountSettings.jsx";
-import Invitations from "./components/Invitations.jsx";
 import { ADMIN_PREFERENCES_CHANGE_EVENT, readAdminPreferences } from "@faako/theme/adminPreferences";
 import { applyPortalPreferences } from "./lib/admin-theme.js";
+
+// Operational modules are loaded only after authorisation and navigation.
+// This keeps the sign-in and shell path small without changing permissions.
+const WebsiteContent = lazy(() => import("./components/WebsiteContent.jsx"));
+const MediaLibrary = lazy(() => import("./components/MediaLibrary.jsx"));
+const EmailTemplates = lazy(() => import("./components/EmailTemplates.jsx"));
+const IntakeFormEditor = lazy(() => import("./components/IntakeFormEditor.jsx"));
+const SystemAdministration = lazy(() => import("./components/SystemAdministration.jsx"));
+const StaffAccess = lazy(() => import("./components/StaffAccess.jsx"));
+const Enquiries = lazy(() => import("./components/Enquiries.jsx"));
+const Dashboard = lazy(() => import("./components/Dashboard.jsx"));
+const ActivityView = lazy(() => import("./components/ActivityView.jsx"));
+const TutorialWorkspace = lazy(() => import("./components/TutorialWorkspace.jsx"));
+const AccountSettings = lazy(() => import("./components/AccountSettings.jsx"));
+const Invitations = lazy(() => import("./components/Invitations.jsx"));
 
 // Staff authentication is same-origin in both Vite development and hosted mode.
 // Never embed an API origin that bypasses the Access-aware portal server.
@@ -412,6 +415,7 @@ function StaffWorkspace() {
               )}
             </section>
           )}
+        <Suspense fallback={<AnimatedLoadingState compact title="Loading workspace" message="Preparing this section…" />}>
         <div data-tour={section} inert={session && sessionStatus !== "active" ? true : undefined} hidden={sessionStatus === "changed"}>
           {!state.loading &&
             session &&
@@ -489,6 +493,7 @@ function StaffWorkspace() {
             section={section}
           />
         )}
+        </Suspense>
         {!state.loading && !session && !dirty && state.error && (
           <Button icon="refresh" variant="ghost" type="button" onClick={load}>
             Retry connection

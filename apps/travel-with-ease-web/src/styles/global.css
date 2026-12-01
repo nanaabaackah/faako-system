@@ -485,3 +485,11 @@ footer div {
     scroll-behavior: auto;
   }
 }
+/* Shared public overlay contract: native consent dialogs and React lightboxes
+   use the same backdrop, control size, focus ring and surface geometry. */
+:root {
+  --twe-dialog-backdrop: rgb(0 10 31 / 78%);
+  --twe-dialog-radius: 8px;
+  --twe-dialog-control-size: 44px;
+  --twe-dialog-focus: #ffffff;
+}

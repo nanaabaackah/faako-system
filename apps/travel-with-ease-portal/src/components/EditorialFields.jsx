@@ -4,8 +4,8 @@ import Button from "./ActionButton.jsx";
 import RichTextField from "./RichTextField.jsx";
 import BuilderDisclosure from "./BuilderDisclosure.jsx";
 
-export default function EditorialFields({ page, body, change }) {
-  const fields = editorialFields[page] || [];
+export default function EditorialFields({ page, body, change, fieldKeys = null, showReviews = fieldKeys === null }) {
+  const fields = (editorialFields[page] || []).filter(field => !fieldKeys || fieldKeys.includes(field[0]));
   const values = editorialValues(page, body.editorialCopy);
   const reviews = body.reviews ?? approvedTravellerReviews;
   const grouped = new Map();
@@ -32,7 +32,7 @@ export default function EditorialFields({ page, body, change }) {
         </BuilderDisclosure>
       ))}
     </section>}
-    {page === "home" && <section className="cms-editor-groups" aria-label="Traveller reviews">
+    {page === "home" && showReviews && <section className="cms-editor-groups" aria-label="Traveller reviews">
       <h3>Traveller reviews</h3>
       {reviews.map((review, index) => <BuilderDisclosure key={index} title={"Review " + (index + 1)} initiallyOpen={!review.preview}>
         <fieldset className="cms-editor-group"><legend className="twe-visually-hidden">Review {index + 1}</legend>

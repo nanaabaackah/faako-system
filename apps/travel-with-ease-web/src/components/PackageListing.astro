@@ -64,7 +64,7 @@ const {
                 data-category={item.destination}
                 data-occasions={(item.occasions || []).join(" ")}
                 data-group-friendly={item.groupFriendly ? "true" : "false"}
-                data-search={`${item.title} ${item.destination} ${item.category || ""}`.toLocaleLowerCase()}
+                data-search={`${item.title} ${item.destination}`.toLocaleLowerCase()}
               >
                 <PackageTicketCard
                   title={item.title}
