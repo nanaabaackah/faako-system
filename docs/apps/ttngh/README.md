@@ -2,6 +2,8 @@
 
 ## Current milestone
 
+30 November 2026: the current [comprehensive website, CMS and production-readiness audit](comprehensive-audit-2026-11-30.md) rechecks the live redesign, both Railway environments, Sanity dataset/Studio reachability, publishing code, media activation, CI and cleanup. The visitor site remains operational, but the complete CMS-managed scope is **NO-GO**: the live website build is not consuming Sanity, the production dataset is empty, major redesigned sections are not modelled, and secure preview/edit-to-live confirmation is absent. The report supersedes earlier readiness scores while preserving the older reports as dated evidence.
+
 29 November 2026: the audit follow-up upgrades the focused TTNGH build to Astro 7.4.13 on Node 22.23.4, replaces broad inline CSP allowances with generated SHA-256 policies, adds a mobile performance/CSP gate and adds a read-only media-provider verification command. See the [follow-up record](audit-followup-2026-11-29.md). Secure draft preview remains a [proposed architecture decision](../../decisions/ttngh-secure-draft-preview.md), and real media migration/sync remains operator-gated.
 
 28 November 2026: the public website and Railway API are operational, published
