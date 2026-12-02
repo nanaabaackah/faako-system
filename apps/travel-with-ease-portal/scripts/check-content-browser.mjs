@@ -92,11 +92,12 @@ try {
     await expect(page.getByLabel("SEO title")).toBeVisible();
     const disclosure = page.locator(".twe-cms-workspace .twe-builder-disclosure").first();
     if (await disclosure.count()) {
-      if (!(await disclosure.evaluate(node => node.open))) await disclosure.locator("summary").click();
+      const disclosureSummary = disclosure.locator(":scope > summary");
+      if (!(await disclosure.evaluate(node => node.open))) await disclosureSummary.click();
       await expect(disclosure).toHaveAttribute("open", "");
-      await disclosure.locator("summary").click();
+      await disclosureSummary.click();
       await expect(disclosure).not.toHaveAttribute("open", "");
-      await disclosure.locator("summary").click();
+      await disclosureSummary.click();
       await expect(disclosure).toHaveAttribute("open", "");
     }
     await page.getByRole("navigation", { name: "Current page sections" }).getByRole("button", { name: "Page content", exact: true }).click();
