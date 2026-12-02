@@ -324,8 +324,12 @@ try {
       "The homepage renders three anonymous traveller testimonials");
     assert.equal(await travellerReviews.locator("img").count(), 0,
       "Reviewer portraits are not included");
-    await travellerReviews.locator("article").nth(1).locator("summary").click();
-    await expect(travellerReviews.locator("article").nth(1)).toContainText("Kenya Airways cancellation");
+    const fullReview = travellerReviews.locator("article").nth(1).locator("blockquote");
+    await expect(fullReview).toContainText("Kenya Airways cancellation");
+    await expect(fullReview).toContainText("One thing I would suggest");
+    await expect(travellerReviews.getByRole("button", { name: /Read more|See full review/i })).toHaveCount(0);
+    await expect(travellerReviews.locator("dialog, details")).toHaveCount(0);
+    assert.equal(await fullReview.locator("p").first().evaluate(el => getComputedStyle(el).webkitLineClamp), "none", "Review copy is not visually truncated");
     if (width <= 900) {
       const dots = travellerReviews.locator("[data-review-jump]");
       assert.equal(await dots.count(), 3);
@@ -336,7 +340,15 @@ try {
     await page.screenshot({ path: path.join(output, `approved-home-${width}.png`), fullPage: true });
     const featuredTickets = page.locator(".featured-journeys__card .twe-package-ticket");
     assert.equal(await featuredTickets.count(), 2, "Homepage shows both published featured package tickets");
-    await featuredTickets.first().locator(".twe-ticket--front h3 a").click();
+    const featuredTicket = featuredTickets.first();
+    await featuredTicket.scrollIntoViewIfNeeded();
+    await page.waitForFunction(element => !element.closest("astro-island")?.hasAttribute("ssr"), await featuredTicket.elementHandle());
+    if (width < 768) await featuredTicket.locator(".twe-ticket--front h3 a").tap();
+    else {
+      await page.mouse.move(0, 0);
+      await expect(featuredTicket.locator(".tilted-card")).not.toHaveAttribute("data-flipped");
+      await featuredTicket.locator(".twe-ticket--front h3 a").press("Enter");
+    }
     await page.waitForURL("**/packages/zanzibar");
     assert.deepEqual(errors, []);
     await context.close();
