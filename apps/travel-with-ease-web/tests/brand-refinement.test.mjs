@@ -98,6 +98,21 @@ test("scrolled header uses the approved dark-mode symbol on brand navy", () => {
   assert.match(nav, /\.site-header:not\(\.is-scrolled\) \.brand__wordmark--gold/);
 });
 
+test("public navigation hides on downward scroll and stays available for menus, search and keyboard focus", () => {
+  const layout = read("../src/layouts/BaseLayout.astro");
+  const nav = read("../src/styles/components/scroll-navigation.css");
+  assert.match(layout, /const activationThreshold = 80/);
+  assert.match(layout, /const directionTolerance = 12/);
+  assert.match(layout, /delta > directionTolerance/);
+  assert.match(layout, /delta < -directionTolerance/);
+  assert.match(layout, /twe-mobile-menu-open/);
+  assert.match(layout, /twe-search-open/);
+  assert.match(layout, /header\.matches\(":focus-within"\)/);
+  assert.match(layout, /window\.addEventListener\("hashchange", revealHeader\)/);
+  assert.match(nav, /transform 330ms/);
+  assert.match(nav, /prefers-reduced-motion: no-preference/);
+});
+
 test("brand color hierarchy and stacked hero actions preserve contrast", () => {
   const typography = read("../src/styles/typography.css");
   const hero = read("../src/styles/components/cinematic-hero.css");
@@ -114,6 +129,15 @@ test("brand color hierarchy and stacked hero actions preserve contrast", () => {
   assert.doesNotMatch(typography, /:is\(p, li\):not\(\.eyebrow\):not\(\.journal-card__metadata\)/);
   assert.match(hero, /@media \(max-width: 600px\)[\s\S]*?flex-direction: column/);
   assert.match(hero, /\.cinematic-hero__actions \.twe-content-link:not\(\.button\)/);
+});
+
+test("public pages use a white canvas without replacing the cream brand accent", () => {
+  const global = read("../src/styles/global.css");
+  assert.match(global, /--brand-canvas: #ffffff/);
+  assert.match(global, /--brand-cream: #f4ede3/);
+  assert.match(global, /body \{[\s\S]*?background: var\(--brand-canvas\)/);
+  assert.match(read("../src/styles/components/traveller-reviews.css"), /background: var\(--brand-canvas\)/);
+  assert.match(read("../src/styles/editorial.css"), /\.cream-footprint \{[\s\S]*?background: var\(--brand-navy\)/);
 });
 
 test("mobile menu matches approved full-screen reference without hiding important pages", () => {

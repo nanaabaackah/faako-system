@@ -574,28 +574,11 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         assetKeys={['footerLogoId']} showFonts={false} disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
       {!state.loading&&page==='site-appearance'&&<fieldset className="twe-cms-image-fieldset" disabled={!canWrite || publicationBusy}><PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage}/></fieldset>}
       </div>
-      <div className="twe-cms-anchor" data-cms-section={sectionsForPage(page)[0]?.id || "copy"} tabIndex={-1}>
+      <div className="twe-cms-editor-form">
       {page==='site-appearance'&&<form id="twe-content-draft-form" onSubmit={save} onInvalidCapture={revealInvalidField}><fieldset disabled={state.loading || !canWrite || publicationBusy}><EditorialFields page={page} body={body} change={change}/></fieldset></form>}
       {page!=='site-appearance'&&<form id="twe-content-draft-form" data-tour="content-draft" onSubmit={save} onInvalidCapture={revealInvalidField}>
         <fieldset className="twe-cms-main-fieldset" disabled={state.loading || !canWrite || publicationBusy}>
-          <legend>{sectionLabel(page)} content</legend>
-          <fieldset className="cms-editor-group">
-            <legend>{sectionsForPage(page)[0]?.label || "Page introduction"}</legend>
-          <TextField
-            label="Heading"
-            value={body.heading}
-            maxLength={120}
-            required
-            onChange={(e) => change("heading", e.target.value)}
-          />
-          <RichTextField
-            label="Body text"
-            value={body.body}
-            maxLength={6000}
-            rows={6}
-            onChange={(e) => change("body", e.target.value)}
-          />
-          </fieldset>
+          <legend className="twe-visually-hidden">{sectionLabel(page)} content</legend>
           {page !== "site-appearance" && <PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage} />}
           {page === "footer" && (
             <>
@@ -1246,54 +1229,6 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             onChange={entries => change("entries", entries)} />}
           {page === "terms" && <TermsEditor entries={body.entries}
             onChange={entries => change("entries", entries)} />}
-          {!["packages", "journal", "travel-tips", "how-it-works", "services", "terms"].includes(
-            page,
-          ) && (
-            <>
-              {body.entries.map((entry, index) => (
-                <fieldset key={index}>
-                  <legend>Entry {index + 1}</legend>
-                  <fieldset className="cms-editor-group">
-                    <legend>Section entry</legend>
-                    {[
-                      ["heading", "Title / question", 160],
-                      ["text", "Text / answer", 2000],
-                      ["attribution", "Attribution (where applicable)", 160],
-                    ].map(([key, label, max]) => {
-                      const Field = key === "text" ? RichTextField : TextareaField;
-                      return <Field key={key} label={label} value={entry[key] || ""} maxLength={max}
-                        required={key !== "attribution"}
-                        onChange={event => change("entries", body.entries.map((item, i) =>
-                          i === index ? { ...item, [key]: event.target.value } : item))} />;
-                    })}
-                  </fieldset>
-                  <Button
-                    type="button"
-                    onClick={() =>
-                      change(
-                        "entries",
-                        body.entries.filter((_, i) => i !== index),
-                      )
-                    }
-                  >
-                    Remove entry {index + 1}
-                  </Button>
-                </fieldset>
-              ))}
-              <Button
-                type="button"
-                disabled={body.entries.length >= 30}
-                onClick={() =>
-                  change("entries", [
-                    ...body.entries,
-                    { heading: "", text: "", attribution: "" },
-                  ])
-                }
-              >
-                Add entry
-              </Button>
-            </>
-          )}
           <fieldset className="cms-editor-group twe-cms-anchor" data-cms-section="seo" tabIndex={-1}>
           <legend>Search engine optimisation</legend>
           <TextField

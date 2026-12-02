@@ -172,7 +172,17 @@ export const contentBodySchema = z
       socialImageId: z.string().uuid().nullable().default(null),
     }).strict().default({}),
     editorialCopy: z.record(text(2000).min(1)).default({}),
-    reviews: z.array(z.object({ preview: text(3000).min(1), more: text(6000) }).strict()).max(30).optional(),
+    reviews: z.array(z.object({
+      fullReview: text(9000).min(1).optional(),
+      preview: text(3000).min(1).optional(),
+      more: text(6000).optional(),
+      rating: z.number().int().min(1).max(5).optional(),
+    }).strict().superRefine((review, context) => {
+      if (!review.fullReview && !review.preview) context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "A full traveller review is required.",
+      });
+    })).max(30).optional(),
     ctaLabel: text(60).default(""),
     ctaPath: z
       .enum(["/#plan", "/about", "/services", "/destinations", "/packages", "/journal", "/travel-tips", "/contact", "/how-it-works", "/travel-footprint"])

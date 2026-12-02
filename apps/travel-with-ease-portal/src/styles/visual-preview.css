@@ -116,6 +116,9 @@
 .twe-cms-anchor:focus-visible { outline: 2px solid var(--sys-accent); outline-offset: 2px; }
 .twe-cms-reference-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .portal-shell .twe-cms-workspace .cms-editing-layout__fields { display: grid; gap: 16px; min-width: 0; }
+.cms-page-sections { display: grid; gap: 10px; min-width: 0; }
+.twe-cms-editor-form { min-width: 0; }
+.twe-cms-entry-editor { display: grid; gap: 10px; min-width: 0; }
 .portal-shell .twe-cms-workspace .twe-cms-main-fieldset { border: 0; padding: 0; background: transparent; min-width: 0; display: grid; gap: 16px; }
 .portal-shell .twe-cms-workspace .twe-cms-image-fieldset { border: 0; padding: 0; margin: 0; background: transparent; min-width: 0; }
 .portal-shell .twe-cms-workspace .twe-cms-section-disclosure { min-width: 0; background: var(--sys-surface); border: 1px solid var(--sys-border); border-radius: 12px; }

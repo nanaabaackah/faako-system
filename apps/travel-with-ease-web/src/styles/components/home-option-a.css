@@ -1,6 +1,6 @@
-/* TWE Option A: deliberately scoped to the four homepage editorial sections.
-   Preserve hero, navigation, featured packages, footprint, and footer as-is.
-   Use existing published content, approved imagery, and brand tokens only. */
+/* TWE homepage editorial refinement. The approved hero, content, section order,
+   enquiry flow and footer remain authoritative; the sections below use a more
+   immersive photography-led composition. */
 
 /* ABOUT — quiet split editorial treatment using the approved About photo. */
 .journey-introduction--option-a .journey-introduction__inner {
@@ -60,16 +60,14 @@
   padding-block: clamp(40px, 6vw, 80px);
 }
 .home-services--option-a .home-services__introduction {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(220px, 0.75fr);
-  gap: clamp(24px, 4vw, 56px);
-  align-items: center;
-  margin-bottom: clamp(24px, 3vw, 36px);
+  display: block;
+  margin-bottom: clamp(28px, 4vw, 48px);
 }
 .home-services--option-a .home-section-heading {
-  align-items: start;
-  flex-direction: column;
-  gap: 14px;
+  align-items: end;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 24px;
   margin: 0;
 }
 .home-services--option-a .home-section-heading h2 {
@@ -79,18 +77,19 @@
 .home-services--option-a .home-section-heading p {
   max-width: 55ch;
 }
-.home-services--option-a .home-services__introduction > .placed-image {
+.home-services--option-a .home-services__layout > .placed-image {
   display: block;
   width: 100%;
   min-width: 0;
-  height: 170px;
+  height: 100%;
+  min-height: 540px;
 }
 .home-services--option-a .home-services__photo,
-.home-services--option-a .home-services__introduction > .placed-image img {
+.home-services--option-a .home-services__layout > .placed-image img {
   display: block;
   width: 100%;
-  height: 170px;
-  min-height: 0;
+  height: 100%;
+  min-height: 540px;
   object-fit: cover;
   border-radius: var(--twe-radius-media);
 }
@@ -108,7 +107,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 218px;
+  min-height: 258px;
   padding: clamp(18px, 2vw, 26px);
   border: 1px solid rgb(1 12 51 / 16%);
   border-radius: var(--twe-radius-card);
@@ -186,12 +185,9 @@
   font-weight: 800;
 }
 
-/* TRAVEL TIPS — an editorial heading beside three existing article cards. */
+/* TRAVEL TIPS — one magazine-scale lead story with two supporting stories. */
 .travel-tips--option-a {
-  display: grid;
-  grid-template-columns: minmax(190px, 0.8fr) minmax(0, 2.2fr);
-  gap: clamp(24px, 4vw, 58px);
-  align-items: start;
+  display: block;
 }
 .travel-tips--option-a > .editorial-heading {
   display: block;
@@ -204,8 +200,10 @@
 }
 .travel-tips--option-a .travel-tips__grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.6fr) minmax(250px, 0.8fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: clamp(12px, 1.7vw, 20px);
+  margin-top: clamp(24px, 3vw, 40px);
 }
 .travel-tips--option-a .travel-tips__grid article {
   min-width: 0;
@@ -218,7 +216,7 @@
   overflow: hidden;
 }
 .travel-tips--option-a .travel-tips__grid .travel-tips__featured {
-  grid-row: auto;
+  grid-row: 1 / span 2;
 }
 .travel-tips--option-a .travel-tips__grid .placed-image {
   display: block;
@@ -226,11 +224,14 @@
 .travel-tips--option-a .travel-tips__grid img {
   display: block;
   width: 100%;
-  height: clamp(135px, 16vw, 205px);
+  height: clamp(150px, 18vw, 220px);
   aspect-ratio: auto;
   object-fit: cover;
   border-radius: 0;
   box-shadow: none;
+}
+.travel-tips--option-a .travel-tips__grid .travel-tips__featured img {
+  height: clamp(360px, 45vw, 620px);
 }
 .travel-tips--option-a .travel-tips__category {
   margin: 12px 14px 0;
@@ -269,9 +270,6 @@ body main .travel-tips--option-a .travel-tips__grid h3 {
   .home-services--option-a .home-services__row:last-child {
     min-height: 218px;
   }
-  .travel-tips--option-a {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 @media (max-width: 760px) {
   .journey-introduction--option-a .journey-introduction__inner {
@@ -286,12 +284,17 @@ body main .travel-tips--option-a .travel-tips__grid h3 {
     height: clamp(280px, 80vw, 440px);
   }
   .home-services--option-a .home-services__introduction {
-    grid-template-columns: minmax(0, 1fr);
+    display: block;
   }
-  .home-services--option-a .home-services__introduction > .placed-image,
+  .home-services--option-a .home-section-heading {
+    align-items: start;
+    flex-direction: column;
+  }
+  .home-services--option-a .home-services__layout > .placed-image,
   .home-services--option-a .home-services__photo,
-  .home-services--option-a .home-services__introduction > .placed-image img {
-    height: clamp(160px, 43vw, 250px);
+  .home-services--option-a .home-services__layout > .placed-image img {
+    height: clamp(260px, 70vw, 430px);
+    min-height: 0;
   }
   .home-journey-chapters .journey-process--option-a {
     grid-template-columns: minmax(0, 1fr);
@@ -302,10 +305,15 @@ body main .travel-tips--option-a .travel-tips__grid h3 {
   }
   .travel-tips--option-a .travel-tips__grid {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
   }
+  .travel-tips--option-a .travel-tips__grid .travel-tips__featured { grid-row: auto; }
   .travel-tips--option-a .travel-tips__grid img {
     height: auto;
     aspect-ratio: 16 / 9;
+  }
+  .travel-tips--option-a .travel-tips__grid .travel-tips__featured img {
+    height: auto;
   }
 }
 @media (max-width: 480px) {

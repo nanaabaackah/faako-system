@@ -37,28 +37,30 @@ const { heading, body, entries, placement } = Astro.props;
       </div>
       <ContentLink href="/services">{siteCopy("home").servicesCta}</ContentLink>
     </div>
+  </div>
+  <div class="home-services__layout">
     <EditorialPhoto
       image={photography.garden}
       placement={placement || entries[0]?.imagePlacement}
       class="home-services__photo"
-      sizes="(max-width: 760px) 90vw, 32vw"
+      sizes="(max-width: 760px) 90vw, 42vw"
     />
+    <ul class="home-services__list">
+      {entries.map((entry) => {
+        const [title, ...priceParts] = entry.heading.split(" · ");
+        const price = priceParts.join(" · ");
+        const summary = entry.cardSummary?.trim() || plainRichText(entry.text).split(/(?<=[.!?])\s+/)[0];
+        return (
+          <li class="home-services__item home-services__row">
+            <div class="home-services__row-heading">
+              <h3><ContentLink href={`/services/${entry.serviceSlug || serviceSlug(entry.heading)}`}>{title}</ContentLink></h3>
+            </div>
+            <p class="home-services__summary">{summary}</p>
+            {price && <p class="home-services__fee"><MoneyText text={price} /></p>}
+          </li>
+        );
+      })}
+    </ul>
   </div>
-  <ul class="home-services__list">
-    {entries.map((entry) => {
-      const [title, ...priceParts] = entry.heading.split(" · ");
-      const price = priceParts.join(" · ");
-      const summary = entry.cardSummary?.trim() || plainRichText(entry.text).split(/(?<=[.!?])\s+/)[0];
-      return (
-        <li class="home-services__item home-services__row">
-          <div class="home-services__row-heading">
-            <h3><ContentLink href={`/services/${entry.serviceSlug || serviceSlug(entry.heading)}`}>{title}</ContentLink></h3>
-          </div>
-          <p class="home-services__summary">{summary}</p>
-          {price && <p class="home-services__fee"><MoneyText text={price} /></p>}
-        </li>
-      );
-    })}
-  </ul>
   <CurrencyAttribution />
 </section>

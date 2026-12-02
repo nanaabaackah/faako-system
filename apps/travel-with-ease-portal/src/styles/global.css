@@ -1687,6 +1687,16 @@ html[data-admin-theme="dark"] .portal-shell :is(
   color: var(--sys-text);
   border-color: var(--sys-border-strong);
 }
+html[data-admin-theme="dark"] .portal-shell .ui-button--primary {
+  background: var(--sys-accent);
+  color: var(--sys-accent-contrast);
+  border-color: var(--sys-accent);
+}
+html[data-admin-theme="dark"] .portal-shell .ui-button--primary:hover:not(:disabled) {
+  background: #e5c987;
+  color: var(--sys-accent-contrast);
+  border-color: #e5c987;
+}
 html[data-admin-theme="dark"] .portal-shell .ui-button--danger {
   color: #ffb4ad;
   border-color: rgba(255, 180, 173, .55);

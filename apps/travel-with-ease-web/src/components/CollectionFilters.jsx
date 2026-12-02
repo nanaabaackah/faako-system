@@ -23,9 +23,28 @@ export default function CollectionFilters({ scope, options, label, occasions = [
     const params = new URLSearchParams(window.location.search);
     const linkedCategory = params.get("category");
     const linkedSeries = params.get("series");
+    const linkedOccasion = params.get("occasion");
+    const linkedGroup = params.get("groupFriendly");
     if (linkedCategory && options.includes(linkedCategory)) setCategory(linkedCategory);
     if (linkedSeries && seriesOptions.includes(linkedSeries)) setSeries(linkedSeries);
+    if (linkedOccasion && occasions.some((item) => item.value === linkedOccasion)) setOccasion(linkedOccasion);
+    if (linkedGroup === "true") setGroupOnly(true);
   }, [scope, options, seriesOptions]);
+  useEffect(() => {
+    function applyPackageFilter(event) {
+      const { occasion: nextOccasion = "", groupOnly: nextGroupOnly = false } = event.detail || {};
+      const url = new URL(window.location.href);
+      if (nextOccasion) url.searchParams.set("occasion", nextOccasion);
+      else url.searchParams.delete("occasion");
+      if (nextGroupOnly) url.searchParams.set("groupFriendly", "true");
+      else url.searchParams.delete("groupFriendly");
+      window.history.replaceState(window.history.state, "", url);
+      setOccasion(nextOccasion);
+      setGroupOnly(Boolean(nextGroupOnly));
+    }
+    window.addEventListener("twe:package-filter", applyPackageFilter);
+    return () => window.removeEventListener("twe:package-filter", applyPackageFilter);
+  }, []);
   function chooseFilter(key, value) {
     const url = new URL(window.location.href);
     if (value) url.searchParams.set(key, value);
@@ -96,7 +115,14 @@ export default function CollectionFilters({ scope, options, label, occasions = [
             fieldClassName="collection-filter"
             label="Occasion"
             value={occasion}
-            onChange={(event) => setOccasion(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value;
+              const url = new URL(window.location.href);
+              if (value) url.searchParams.set("occasion", value);
+              else url.searchParams.delete("occasion");
+              window.history.replaceState(window.history.state, "", url);
+              setOccasion(value);
+            }}
           >
             <option value="">All occasions</option>
             {occasions.map((item) => (
@@ -107,7 +133,14 @@ export default function CollectionFilters({ scope, options, label, occasions = [
             <input
               type="checkbox"
               checked={groupOnly}
-              onChange={(event) => setGroupOnly(event.target.checked)}
+              onChange={(event) => {
+                const checked = event.target.checked;
+                const url = new URL(window.location.href);
+                if (checked) url.searchParams.set("groupFriendly", "true");
+                else url.searchParams.delete("groupFriendly");
+                window.history.replaceState(window.history.state, "", url);
+                setGroupOnly(checked);
+              }}
             />
             Group-friendly only
           </label>

@@ -1,6 +1,6 @@
 /* Homepage testimonials: TWE tokens and typography, without author attribution. */
 .traveller-reviews {
-  background: var(--brand-cream);
+  background: var(--brand-canvas);
   color: var(--brand-navy);
   border-top: 1px solid rgb(1 12 51 / 14%);
 }
@@ -19,16 +19,19 @@
 .traveller-reviews__track {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   gap: clamp(14px, 2vw, 24px);
 }
 .traveller-reviews__card {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  height: 100%;
   padding: clamp(22px, 2.5vw, 34px);
   border: 1px solid rgb(1 12 51 / 15%);
   border-radius: var(--twe-radius-card);
-  background: rgb(255 255 255 / 36%);
+  background: var(--brand-surface);
+  box-shadow: 0 12px 32px rgb(0 10 31 / 7%);
   color: var(--brand-navy);
 }
 .traveller-reviews__quote-mark {
@@ -39,6 +42,13 @@
   line-height: 1;
   color: var(--brand-navy);
 }
+.traveller-reviews__rating {
+  display: flex;
+  gap: 3px;
+  margin: -8px 0 18px;
+  color: #8a6729;
+}
+.traveller-reviews__rating svg { fill: var(--brand-gold); }
 .traveller-reviews__quote {
   margin: 0;
   font-family: var(--font-body);
@@ -46,41 +56,98 @@
   line-height: 1.75;
 }
 .traveller-reviews__quote p {
-  margin: 0 0 1rem;
+  display: -webkit-box;
+  margin: 0;
   color: inherit;
-}
-.traveller-reviews__quote p:last-child {
-  margin-bottom: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
 }
 .traveller-reviews__details {
-  margin-top: auto;
-  padding-top: 24px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
 }
-.traveller-reviews__details summary {
-  display: inline-flex;
-  align-items: center;
+.traveller-reviews__toggle {
+  width: fit-content;
   min-height: 44px;
+  margin-top: auto;
+  padding-top: 16px;
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
   color: var(--brand-navy);
-  cursor: pointer;
   font-family: var(--font-impact);
-  font-size: 0.82rem;
+  font-size: 1rem;
   font-weight: 700;
+  cursor: pointer;
   text-decoration: underline;
-  text-decoration-color: var(--brand-gold);
-  text-underline-offset: 6px;
+  text-underline-offset: 4px;
 }
-.traveller-reviews__details summary:hover {
-  text-decoration-thickness: 2px;
+.traveller-reviews__dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(760px, calc(100dvh - 32px));
+  padding: 0;
+  border: 1px solid rgb(1 12 51 / 18%);
+  border-radius: var(--twe-radius-card);
+  background: var(--brand-canvas);
+  color: var(--brand-navy);
+  box-shadow: 0 28px 80px rgb(0 10 31 / 32%);
 }
-.traveller-reviews__continuation {
-  padding-top: 10px;
-  font-size: 0.95rem;
-  line-height: 1.7;
+.traveller-reviews__dialog::backdrop {
+  background: rgb(1 12 51 / 72%);
+  backdrop-filter: blur(6px);
 }
-.traveller-reviews__continuation p {
-  margin: 0 0 16px;
-  color: inherit;
+.traveller-reviews__dialog-panel {
+  padding: clamp(26px, 5vw, 52px);
 }
+.traveller-reviews__dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 28px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid rgb(1 12 51 / 14%);
+}
+.traveller-reviews__eyebrow {
+  display: block;
+  margin-bottom: 8px;
+  color: #8a6729;
+  font-family: var(--font-impact);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.traveller-reviews__dialog-heading h3 {
+  margin: 0;
+  font-size: clamp(1.7rem, 4vw, 2.5rem);
+  line-height: 1.1;
+}
+.traveller-reviews__dialog-close {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid rgb(1 12 51 / 24%);
+  border-radius: var(--twe-radius-control);
+  background: transparent;
+  color: var(--brand-navy);
+  font: 700 0.9rem var(--font-impact);
+  cursor: pointer;
+}
+.traveller-reviews__dialog-close:hover,
+.traveller-reviews__dialog-close:focus-visible {
+  border-color: var(--brand-gold);
+  background: var(--brand-gold);
+}
+.traveller-reviews__dialog-quote {
+  margin: 0;
+  color: var(--brand-navy);
+  font-size: clamp(1rem, 2vw, 1.12rem);
+  line-height: 1.8;
+}
+.traveller-reviews__dialog-quote p:first-child { margin-top: 0; }
+.traveller-reviews__dialog-quote p:last-child { margin-bottom: 0; }
 .traveller-reviews__pagination {
   display: none;
 }
@@ -93,12 +160,14 @@
     scroll-snap-type: x mandatory;
     scroll-padding-inline: 0;
     scrollbar-width: none;
+    align-items: stretch;
   }
   .traveller-reviews__track::-webkit-scrollbar {
     display: none;
   }
   .traveller-reviews__card {
     flex: 0 0 min(76vw, 440px);
+    height: auto;
     scroll-snap-align: start;
   }
   .traveller-reviews__pagination {

@@ -218,8 +218,7 @@ body .cinematic-enquiry__card :is(label, .ui-field__label) {
   color: var(--twe-label-color);
 }
 
-/* Package tickets are navy photographic surfaces inside otherwise light
-   editorial sections. Target only their visible face, never the reverse. */
+/* Package tickets use the same dark glass palette on both faces. */
 body main :is(.featured-journeys, .package-catalogue) .twe-package-ticket .twe-ticket--front :is(h2, h3, p, a) {
   color: var(--brand-cream);
 }
@@ -229,5 +228,5 @@ body main :is(.featured-journeys, .package-catalogue) .twe-package-ticket .twe-t
   color: var(--brand-gold);
 }
 body main :is(.featured-journeys, .package-catalogue) .twe-package-ticket .twe-ticket--back :is(h2, h3, p, a) {
-  color: var(--brand-navy);
+  color: var(--brand-cream);
 }

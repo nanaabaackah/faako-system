@@ -15,7 +15,7 @@ test("homepage places traveller reviews after its CTA and before the shared enqu
   assert.match(read("../src/components/CinematicEnquiry.astro"), /<PublicFooter cinematic \/>/);
 });
 
-test("review section has exactly three anonymous first-hand testimonials with expanded originals", () => {
+test("review section preserves complete anonymous testimonials in accessible modals without fabricated ratings", () => {
   assert.equal(approved.reviews.length, 3);
   const text = JSON.stringify(approved.reviews);
   assert.match(reviews, /home\.reviews/);
@@ -26,8 +26,18 @@ test("review section has exactly three anonymous first-hand testimonials with ex
   assert.match(text, /One thing I would suggest is having fewer generic activities/);
   assert.match(text, /When I got my visa, I honestly didn't know where to start/);
   assert.match(text, /I will definitely use Travel with Ease again/);
-  assert.match(reviews, /<details class="traveller-reviews__details">/);
-  assert.match(reviews, /<summary>\{copy\.reviewsExpand\}<\/summary>/);
+  assert.match(reviews, /review\.fullReview/);
+  assert.match(reviews, /review\.more/);
+  assert.match(reviews, /review\.rating/);
+  assert.match(reviews, /aria-label=\{`\$\{review\.rating\} out of 5 stars`\}/);
+  assert.match(reviews, /traveller-reviews__details/);
+  assert.match(reviews, /Read more/);
+  assert.match(reviews, /aria-haspopup="dialog"/);
+  assert.match(reviews, /<dialog class="traveller-reviews__dialog"/);
+  assert.match(reviews, /showModal\(\)/);
+  assert.match(reviews, /dialog\.close\(\)/);
+  assert.doesNotMatch(reviews, /copy\.reviewsExpand/);
+  assert.ok(approved.reviews.every(review => review.rating === undefined));
   assert.doesNotMatch(reviews, /Client Love|CLIENT LOVE|Jennifer H|reviewerName|avatar|<img/);
   assert.doesNotMatch(reviews, /<a[^>]+href="\/reviews"/);
 });
@@ -38,10 +48,13 @@ test("review navigation respects mobile scroll snapping and keeps the accessible
   assert.match(reviews, /track\.scrollTo/);
   assert.match(reviews, /aria-current/);
   assert.match(styles, /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /align-items: stretch/);
+  assert.match(styles, /-webkit-line-clamp: 8/);
+  assert.match(styles, /\.traveller-reviews__dialog::backdrop/);
   assert.match(styles, /scroll-snap-type: x mandatory/);
   assert.match(styles, /@media \(max-width: 600px\)/);
-  assert.match(styles, /--brand-cream/);
+  assert.match(styles, /--brand-canvas/);
   assert.match(styles, /--brand-navy/);
   assert.match(styles, /--twe-radius-card/);
-  assert.doesNotMatch(styles, /box-shadow|linear-gradient|\.eyebrow/);
+  assert.doesNotMatch(styles, /linear-gradient|\.eyebrow/);
 });

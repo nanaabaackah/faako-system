@@ -13,7 +13,7 @@ export const pagePresentation = Object.freeze({
     section("travel-footprint", "Travel Footprint", { sharedPage: "travel-footprint" }),
     section("travel-tips", "Before You Go / Travel Tips", { sharedPage: "journal", fieldKeys: ["tipsHeading", "tipsCta"] }),
     section("closing-cta", "Closing CTA", { fieldKeys: ["closingHeading", "closingBody", "closingCta"] }),
-    section("traveller-reviews", "Traveller Reviews", { fieldKeys: ["reviewsHeading", "reviewsExpand"], reviews: true }),
+    section("traveller-reviews", "Traveller Reviews", { fieldKeys: ["reviewsHeading"], reviews: true }),
     section("enquiry", "Enquiry section", { sharedPage: "contact" }),
     section("footer", "Footer", { sharedPage: "footer" }),
   ],

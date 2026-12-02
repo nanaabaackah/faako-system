@@ -19,6 +19,7 @@ const articles = publishedPage("journal")?.articles || [];
 ---
 
 <BaseLayout
+  cinematic
   title={`${item.title} | Travel With Ease`}
   description={plainRichText(item.overview).slice(0, 180)}
 >

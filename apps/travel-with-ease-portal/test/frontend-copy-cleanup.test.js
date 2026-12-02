@@ -110,7 +110,7 @@ test("website removes technical configuration prose while keeping consent and pr
   assert.match(cookie, /Cookie settings in the footer/);
   assert.doesNotMatch(cookie, /Your privacy, your choice/);
   assert.doesNotMatch(service, /Let’s start with your plans|Your approximate budget and the support you need/);
-  assert.match(packageDetail, /per person sharing/i);
+  assert.match(packageDetail, /packageStartingPrice\(item\)/);
   assert.match(packageDetail, /booking/i);
 });
 

@@ -1,13 +1,22 @@
 ---
 import "../styles/components/traveller-reviews.css";
 import RichText from "./RichText.astro";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { StarIcon } from "@hugeicons/core-free-icons";
 
 import { publishedPage } from "../lib/published.js";
 import { siteCopy } from "../lib/editorial-copy.js";
 import { approvedTravellerReviews } from "../../../travel-with-ease-api/src/content/editorial-fields.js";
 const home = publishedPage("home");
 const copy = siteCopy("home");
-const reviews: {preview:string; more:string}[] = home ? (home.reviews ?? approvedTravellerReviews) : [];
+type TravellerReview = {fullReview?:string; preview?:string; more?:string; rating?:number};
+const reviews: TravellerReview[] = home ? (home.reviews ?? approvedTravellerReviews) : [];
+const reviewValue = (review: TravellerReview) => review.fullReview
+  || [review.preview, review.more].filter(Boolean).join("\n\n");
+const reviewPreview = (review: TravellerReview) => reviewValue(review)
+  .replace(/<[^>]*>/g, " ")
+  .replace(/\s+/g, " ")
+  .trim();
 ---
 
 {reviews.length > 0 && <section id="traveller-reviews" class="traveller-reviews" aria-labelledby="traveller-reviews-heading">
@@ -20,15 +29,34 @@ const reviews: {preview:string; more:string}[] = home ? (home.reviews ?? approve
       {reviews.map((review, index) => (
         <article class="traveller-reviews__card" id={`traveller-review-${index + 1}`} aria-label={`Traveller review ${index + 1} of ${reviews.length}`}>
           <span class="traveller-reviews__quote-mark" aria-hidden="true">“</span>
-          <blockquote class="traveller-reviews__quote">
-            <RichText value={review.preview}/>
-          </blockquote>
-          {review.more && <details class="traveller-reviews__details">
-            <summary>{copy.reviewsExpand}</summary>
-            <div class="traveller-reviews__continuation">
-              <RichText value={review.more}/>
+          {review.rating && <div class="traveller-reviews__rating" role="img" aria-label={`${review.rating} out of 5 stars`}>
+            {Array.from({ length: review.rating }, () => <HugeiconsIcon icon={StarIcon} size={20} strokeWidth={1.8} />)}
+          </div>}
+          <div class="traveller-reviews__details">
+            <blockquote class="traveller-reviews__quote">
+              <p>{reviewPreview(review)}</p>
+            </blockquote>
+            <button
+              type="button"
+              class="traveller-reviews__toggle"
+              aria-haspopup="dialog"
+              aria-controls={`traveller-review-dialog-${index + 1}`}
+            >Read more</button>
+          </div>
+          <dialog class="traveller-reviews__dialog" id={`traveller-review-dialog-${index + 1}`} aria-labelledby={`traveller-review-dialog-heading-${index + 1}`}>
+            <div class="traveller-reviews__dialog-panel">
+              <div class="traveller-reviews__dialog-heading">
+                <div>
+                  <span class="traveller-reviews__eyebrow">Traveller story</span>
+                  <h3 id={`traveller-review-dialog-heading-${index + 1}`}>What this traveller said</h3>
+                </div>
+                <button type="button" class="traveller-reviews__dialog-close" aria-label="Close review">Close</button>
+              </div>
+              <blockquote class="traveller-reviews__dialog-quote">
+                <RichText value={reviewValue(review)}/>
+              </blockquote>
             </div>
-          </details>}
+          </dialog>
         </article>
       ))}
     </div>
@@ -80,5 +108,19 @@ const reviews: {preview:string; more:string}[] = home ? (home.reviews ?? approve
       });
     }, { passive: true });
     window.addEventListener("resize", update, { passive: true });
+
+    track.querySelectorAll<HTMLButtonElement>(".traveller-reviews__toggle").forEach((button) => {
+      button.addEventListener("click", () => {
+        const dialogId = button.getAttribute("aria-controls");
+        const dialog = dialogId ? document.getElementById(dialogId) : null;
+        if (dialog instanceof HTMLDialogElement) dialog.showModal();
+      });
+    });
+    track.querySelectorAll<HTMLDialogElement>(".traveller-reviews__dialog").forEach((dialog) => {
+      dialog.querySelector<HTMLButtonElement>(".traveller-reviews__dialog-close")?.addEventListener("click", () => dialog.close());
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+    });
   }
 </script>

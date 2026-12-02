@@ -1,6 +1,9 @@
 :root {
   --brand-navy: #010c33;
   --brand-cream: #f4ede3;
+  --brand-canvas: #ffffff;
+  --brand-surface: #ffffff;
+  --brand-surface-soft: #f8f6f2;
   --brand-gold: #d8b56a;
   --brand-grey: #b6b1a9;
   --brand-sky: #7ab8ff;
@@ -16,7 +19,7 @@
   --shadow: 0 24px 70px rgba(0, 10, 31, 0.12);
   font-family: Inter, Avenir, "Segoe UI", sans-serif;
   color: var(--text);
-  background: var(--brand-cream);
+  background: var(--brand-canvas);
 }
 * {
   box-sizing: border-box;
@@ -26,7 +29,7 @@ html {
 }
 body {
   margin: 0;
-  background: var(--brand-cream);
+  background: var(--brand-canvas);
   line-height: 1.6;
 }
 a {
@@ -250,7 +253,7 @@ button {
 }
 .services-grid article,
 .destination-grid article {
-  background: #f9f5ee;
+  background: var(--brand-surface);
   padding: 2.2rem;
   min-height: 230px;
 }
@@ -299,7 +302,7 @@ textarea {
   width: 100%;
   border: 1px solid #687386;
   border-radius: var(--twe-radius-control);
-  background: #fbf9f5;
+  background: var(--brand-surface);
   padding: 0.82rem;
   font: inherit;
   color: var(--text);
@@ -320,7 +323,7 @@ body .ui-dropdown-field__trigger,
 body .ui-combobox-field__input {
   border: 1px solid #687386;
   min-height: 48px;
-  background: #fffdfa;
+  background: var(--brand-surface);
   color: #010c33;
 }
 body .ui-dropdown-field__popover,
