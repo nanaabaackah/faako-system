@@ -66,12 +66,25 @@ try {
     await page.getByRole("status").filter({ hasText: "4 entries shown" }).waitFor();
     await page.screenshot({ path: path.join(output, `approved-packages-${width}.png`), fullPage: true });
     const firstTicket = tickets.first().locator(".tilted-card");
-    await firstTicket.locator(".twe-ticket--front .twe-ticket__flip").click();
+    await firstTicket.scrollIntoViewIfNeeded();
+    await page.waitForFunction(element => !element.closest("astro-island")?.hasAttribute("ssr"), await firstTicket.elementHandle());
+    const frontToggle = firstTicket.locator(".twe-ticket--front .twe-ticket__flip");
+    const backToggle = firstTicket.locator(".twe-ticket--back .twe-ticket__flip");
+    if (width < 768) await frontToggle.tap();
+    else {
+      await firstTicket.hover();
+      await expect(firstTicket).toHaveAttribute("data-flipped", "");
+      await page.mouse.move(0, 0);
+      await expect(firstTicket).not.toHaveAttribute("data-flipped");
+      await frontToggle.press("Enter");
+    }
     await expect(firstTicket).toHaveAttribute("data-flipped", "");
     await expect(firstTicket.locator(".twe-ticket--back .twe-ticket__description")).toContainText("Zanzibar");
-    await firstTicket.locator(".twe-ticket--back .twe-ticket__flip").click();
+    if (width < 768) await backToggle.tap();
+    else await backToggle.press("Enter");
     await expect(firstTicket).not.toHaveAttribute("data-flipped");
-    await firstTicket.locator(".twe-ticket--front h2 a").click();
+    if (width < 768) await firstTicket.locator(".twe-ticket--front h2 a").tap();
+    else await firstTicket.locator(".twe-ticket--front h2 a").press("Enter");
     await page.waitForURL("**/packages/zanzibar");
     await page.getByRole("heading", { name: "Zanzibar", exact: true }).waitFor();
     // The itinerary uses the page scroll, not a nested scroll window.
