@@ -40,7 +40,8 @@ export default function PageSectionEditors({ page, body, change, api, session, o
   return <section className="cms-page-sections" aria-label="Website sections">
     {sectionsForPage(page).map((section, index) => {
       const hasEntryCollection = genericEntryPages.has(page) && section.collection === "entries";
-      const hasLocalControls = Boolean(index === 0 || section.fieldKeys?.length || section.imageSlots?.length || section.reviews || hasEntryCollection);
+      const hasContactDetails = page === "contact" && section.id === "contact-details";
+      const hasLocalControls = Boolean(index === 0 || section.fieldKeys?.length || section.imageSlots?.length || section.reviews || hasEntryCollection || hasContactDetails);
       if (!hasLocalControls && !section.sharedPage) return null;
       return <div key={section.id} className="twe-cms-anchor" data-cms-section={section.id} tabIndex={-1}>
         <BuilderDisclosure title={section.label} detail={`${index + 1} of ${sectionsForPage(page).length}`} initiallyOpen={index === 0}>
@@ -81,7 +82,7 @@ export default function PageSectionEditors({ page, body, change, api, session, o
               <option value="/how-it-works">How it works</option><option value="/travel-footprint">Travel footprint</option>
             </SelectField>
           </>}
-          {page === "contact" && section.id === "contact-details" && <>
+          {hasContactDetails && <>
             <TextField label="Official email" type="email" value={body.contactEmail}
               onChange={event => change("contactEmail", event.target.value)} />
             <TextField label="Official phone" type="tel" value={body.contactPhone} maxLength={40}
