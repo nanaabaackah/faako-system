@@ -85,7 +85,9 @@ try {
     }).first();
     await staffRow.click();
     assert.equal(await staffRow.getAttribute("aria-expanded"), "true");
-    await page.getByText("demo-editor", { exact: true }).waitFor();
+    await page
+      .getByText("STAFF-100000000002", { exact: true })
+      .waitFor();
     await page
       .getByRole("button", { name: "Change role", exact: true })
       .first()
