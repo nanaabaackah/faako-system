@@ -28,9 +28,12 @@ test("missing image/alt and unsafe links fail publication",()=>{for(const patch 
 test("homepage hero imagery is editable and validated at the publication boundary",()=>{
  const schema=schemaTypes.find(schema=>schema.name==="homePage");
  assert.ok(schema.fields.some(field=>field.name==="heroImage"));
- const page={_id:"home",_type:"homePage",publishState:"published",heroTitle:"Peace Over Everything.",heroSubtitle:"Approved introduction",introduction:"Approved mission copy",heroImage:image};
+ assert.ok(schema.fields.some(field=>field.name==="pathways"));
+ const page={_id:"home",_type:"homePage",publishState:"published",heroTitle:"Peace Over Everything.",heroSubtitle:"Approved introduction",introduction:"Approved mission copy",heroImage:image,actions:[{label:"Donate",href:"/support-us"},{label:"Explore",href:"/programmes"}],pathways:[{title:"Support",description:"Approved support route",icon:"question",href:"/resources"},{title:"Programmes",description:"Approved programme route",icon:"people",href:"/contact?topic=programmes"},{title:"Partners",description:"Approved partner route",icon:"heart",href:"/contact?topic=partnerships"}]};
  assert.equal(validateCmsDocuments([page]).length,1);
  assert.throws(()=>validateCmsDocuments([{...page,heroImage:{...image,alt:""}}]));
+ assert.throws(()=>validateCmsDocuments([{...page,actions:[{label:"Wrong",href:"/about"}]}]));
+ assert.throws(()=>validateCmsDocuments([{...page,pathways:page.pathways.slice(0,2)}]));
 });
 test("slug collisions and malformed slugs fail",()=>{assert.throws(()=>validateCmsDocuments([resource,resource]));assert.throws(()=>validateCmsDocuments([{...resource,slug:{current:"../bad"}}]));});
 test("impact statistics must be verified and sourced",()=>{const stat={_type:"impactStat",_id:"stat",publishState:"published",value:"10",label:"Test count",period:"2025",source:"Approved test source",owner:"Owner",verificationStatus:"verified"};assert.equal(validateCmsDocuments([stat]).length,1);for(const patch of [{source:""},{period:""},{verificationStatus:"pending"}])assert.throws(()=>validateCmsDocuments([{...stat,...patch}]));});

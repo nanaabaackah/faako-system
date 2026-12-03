@@ -26,6 +26,8 @@ test("code-authored fallback copy avoids generic repeated section language", () 
     assert.doesNotMatch(combined, new RegExp(phrase));
   }
   assert.match(source("pages/index.astro"), /based in Tema and working across Ghana/);
+  assert.match(source("pages/index.astro"), /homepage\?\.heroTitle/);
+  assert.match(source("pages/index.astro"), /homepage\?\.actions/);
   assert.match(source("pages/index.astro"), /Milestones since July 2023/);
   assert.match(source("pages/index.astro"), /Latest news from TTNGH/);
   assert.match(source("pages/index.astro"), /Practical mental health resources/);

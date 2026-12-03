@@ -38,7 +38,14 @@ export function contentIssues(doc) {
   if (doc._type === "siteSettings") { require("organisationName", 120); require("tagline", 120); require("summary", 1000); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(doc.email || "")) issues.push("A public contact email is required."); for (const social of doc.socials || []) if (!safeLink(social.href) || !meaningful(social.label, 50)) issues.push("Provide a valid public social link and label."); }
   if (doc._type === "homePage") {
     require("heroTitle", 120); require("heroSubtitle", 320); require("introduction", 2000);
-    for (const cta of doc.actions || []) if (!safeLink(cta.href) || !meaningful(cta.label, 60)) issues.push("CTA label and safe destination are required.");
+    const actions = doc.actions || [];
+    if (actions.length && (actions.length !== 2 || actions[0]?.href !== "/support-us" || actions[1]?.href !== "/programmes")) issues.push("Hero buttons must preserve the approved donation and programme destinations.");
+    for (const cta of actions) if (!safeLink(cta.href) || !meaningful(cta.label, 60)) issues.push("CTA label and safe destination are required.");
+    const pathways = doc.pathways || [];
+    if (pathways.length && pathways.length !== 3) issues.push("Provide all three visitor pathways.");
+    for (const pathway of pathways) {
+      if (!meaningful(pathway.title,80) || !meaningful(pathway.description,220) || !["question","people","heart"].includes(pathway.icon) || !safeLink(pathway.href) || !pathway.href.startsWith("/")) issues.push("Visitor pathways need approved copy, icon and internal destination.");
+    }
   }
   if (doc._type === "programme") { require("body"); require("owner", 160); require("audience", 600); require("format", 200); require("availability", 500); require("category", 120); if (doc.safeguardingState !== "approved") issues.push("Safeguarding approval is required before publication."); }
   if (doc._type === "event") {
