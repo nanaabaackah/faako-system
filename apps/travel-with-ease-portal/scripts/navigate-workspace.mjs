@@ -8,7 +8,7 @@ export async function navigateWorkspace(page, name) {
       "Enquiry forms": ["Enquiries", "Enquiry forms"], "Detailed questionnaire": ["Enquiries", "Detailed questionnaire"],
       Home: ["Overview"] };
     if (name === "Account") {
-      await page.locator(".twe-faako-sidebar").getByRole("button", {name, exact: true}).click();
+      await page.locator(".twe-faako-sidebar").getByRole("button", {name: /^My profile,/}).click();
       return;
     }
     const [module, child] = groups[name] || [name];
