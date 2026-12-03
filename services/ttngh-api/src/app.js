@@ -9,7 +9,7 @@ import { enquirySchema, verifyTurnstile } from "./enquiry.js";
 import { processPendingEnquiries } from "./contact/delivery.js";
 import { mountCalendar } from "./calendar/route.js";
 
-const types = new Set(["siteSettings", "homePage", "programme", "event", "newsArticle", "resource", "teamMember", "impactStat", "partner"]);
+const types = new Set(["siteSettings", "homePage", "pageContent", "programme", "event", "newsArticle", "resource", "teamMember", "impactStat", "partner", "galleryAlbum"]);
 export function createApp(config, { request = fetch, verifySignature = isValidSignature, enquiryStore, contactReady = () => Boolean(enquiryStore) } = {}) {
   const app = express();
   app.disable("x-powered-by");

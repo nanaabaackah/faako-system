@@ -1,9 +1,11 @@
 import { chromium } from "playwright";
 import { readdir, mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { localTestServer } from "./local-test-server.mjs";
 const server = await localTestServer();
-const folder = process.env.TTNGH_AUDIT_DIR || "/private/tmp/ttngh-consistency";
+const folder = process.env.TTNGH_AUDIT_DIR || join(tmpdir(), "ttngh-consistency");
 await mkdir(folder, {recursive:true});
 const browser = await chromium.launch({headless:true, executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH});
 try {
@@ -21,7 +23,12 @@ try {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), path + " overflow");
         for (const cta of await page.locator("scroll-expand-section").all()) {
           assert.equal(await cta.locator(".scroll-expand__media").count(),1,path + " CTA background");
-          assert.equal(await cta.locator(".button-primary").innerText(),"Donate",path + " CTA action");
+          const action = cta.locator(".button-primary");
+          const label = (await action.innerText()).trim();
+          const href = await action.getAttribute("href");
+          assert.ok(label.length > 2,path + " CTA label");
+          assert.ok(href?.startsWith("/")&&!href.startsWith("//"),path + " CTA destination");
+          if(path==="/support-us/")assert.deepEqual({label,href},{label:"Ask about giving",href:"/contact?topic=donations"});
           await cta.scrollIntoViewIfNeeded();
           await cta.locator("img").evaluate(image => image.loading = "eager");
           await page.waitForFunction(() => [...document.querySelectorAll(".scroll-expand__media")].every(image => image.complete && image.naturalWidth > 0));

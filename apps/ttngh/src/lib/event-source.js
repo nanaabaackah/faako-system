@@ -1,11 +1,11 @@
 import { validateEvents } from "./events.js";
 
-const query = `*[_type == "event" && publishState == "published" && !(_id in path("drafts.**")) && !(_id in path("versions.**"))]{
+const query = `*[_type == "event" && !(_id in path("drafts.**")) && !(_id in path("versions.**"))]{
   _id, title, slug, summary, description, start, end, timezone, calendarUid, format, venue, address,
   seo{...,"socialImage":select(defined(socialImage.asset)=>socialImage{"url":asset->url,"width":asset->metadata.dimensions.width,"height":asset->metadata.dimensions.height,alt})}, capacity, capacityApproved,
-  onlineUrl, registrationState, registrationUrl, accessibility, owner, publishState,
-  "relatedProgramme": select(relatedProgramme->publishState == "published" => relatedProgramme->title),
-  "relatedProgrammeSlug": select(relatedProgramme->publishState == "published" => relatedProgramme->slug.current), "seoDescription": seo.description,
+  onlineUrl, registrationState, registrationUrl, accessibility, owner,
+  "relatedProgramme": relatedProgramme->title,
+  "relatedProgrammeSlug": relatedProgramme->slug.current, "seoDescription": seo.description,
   "image": {"url": image.asset->url, "width": image.asset->metadata.dimensions.width,
     "height": image.asset->metadata.dimensions.height, "alt": image.alt}
 }`;

@@ -16,7 +16,7 @@ const folderSchema = z.object({
   parents: z.array(driveId).max(10),
   trashed: z.literal(false),
 });
-const mime = z.enum(["image/jpeg", "image/png", "image/webp"]);
+const mime = z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 const fileSchema = z.object({
   id: driveId,
   name: z.string().min(1).max(1024),
@@ -210,7 +210,7 @@ export class DriveReader {
       throw new ContentError(
         400,
         "validation_error",
-        "Choose a downloadable JPEG, PNG or WebP up to 8 MiB inside the configured media folder or its subfolders.",
+        "Choose a downloadable JPEG, PNG, WebP or AVIF up to 8 MiB inside the configured media folder or its subfolders.",
       );
     return parsed.data;
   }
@@ -244,7 +244,7 @@ export class DriveReader {
   async list(pageToken = "", folderId = this.config.folderId) {
     z.string().max(2048).parse(pageToken);
     await this.assertFolder(folderId);
-    const query = `'${folderId}' in parents and trashed = false and (mimeType = '${folderMime}' or mimeType = 'image/jpeg' or mimeType = 'image/png' or mimeType = 'image/webp')`;
+    const query = `'${folderId}' in parents and trashed = false and (mimeType = '${folderMime}' or mimeType = 'image/jpeg' or mimeType = 'image/png' or mimeType = 'image/webp' or mimeType = 'image/avif')`;
     const response = await this.request({
       q: query,
       fields: `nextPageToken,incompleteSearch,files(${fields})`,

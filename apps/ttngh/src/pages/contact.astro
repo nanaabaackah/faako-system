@@ -7,16 +7,19 @@ import SocialIcon from "../components/SocialIcon.jsx";
 import { organization } from "../content/home.js";
 import contactStyles from "../styles/pages/contact.css?url";
 import contactFormStyles from "../styles/components/contact-form.css?url";
+import { getPageContent, pageHeroProps } from "../lib/page-content.js";
 const channels = [
   { icon:"email", title:"General enquiries", topic:"Other enquiry" },
   { icon:"calendar", title:"Events", topic:"Events" },
   { icon:"people", title:"Partnerships", topic:"Partnerships" },
   { icon:"heart", title:"Donations", topic:"Donations" },
 ];
+const pageContent=await getPageContent("contact");
+const hero=pageHeroProps(pageContent,{title:"Start a conversation.",intro:"Questions about support, volunteering or partnerships? Get in touch.",images:[{src:"/images/refresh/vision-conversation-1600.webp",alt:"Participants listening together around a table"}]});
 ---
-<BaseLayout path="/contact" pageStyles={[contactStyles, contactFormStyles]} title={`Contact us | ${organization.name}`} description="Contact The Thriving Network GH in Tema about support, programmes, volunteering, donations, partnerships, or media." image="/images/refresh/vision-conversation-1600.webp" imageAlt="Participants listening together around a table" breadcrumbs={[{ name:"Home", path:"/" }, { name:"Contact", path:"/contact" }]}>
+<BaseLayout path="/contact" seo={pageContent?.seo} pageStyles={[contactStyles, contactFormStyles]} title={`Contact us | ${organization.name}`} description="Contact The Thriving Network GH in Tema about support, programmes, volunteering, donations, partnerships, or media." image="/images/refresh/vision-conversation-1600.webp" imageAlt="Participants listening together around a table" breadcrumbs={[{ name:"Home", path:"/" }, { name:"Contact", path:"/contact" }]}>
   <main id="main-content" class="editorial-main contact-page">
-    <PageHero variant="conversion" title="Start a conversation." intro="Questions about support, volunteering or partnerships? Get in touch." images={[{src:"/images/refresh/vision-conversation-1600.webp",alt:"Participants listening together around a table"}]} />
+    <PageHero variant="conversion" {...hero} />
     <section class="contact-workspace" id="details" aria-label="Contact TTNGH">
       <div class="contact-workspace-grid">
         <aside class="contact-sidebar" aria-label="Enquiry routes and organisation details">
