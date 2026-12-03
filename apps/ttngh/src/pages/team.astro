@@ -12,7 +12,7 @@ const hero=pageHeroProps(pageContent,{title:"The people behind the work.",intro:
 const cta=pageCtaProps(pageContent,{image:"/images/home/initiative-team.jpg",alt:"The TTNGH team during a school mental health programme in Tema",title:"Help build a stigma-free society.",frameTitle:"Many disciplines. One mission.",id:"team-cta-title"});
 ---
 
-<BaseLayout path="/team" seo={pageContent?.seo} people={[founder, ...team]} pageStyles={[teamStyles]} title={`Our team | ${organization.name}`} description="Meet the founder and leadership core team behind The Thriving Network GH." image={founder.image} imageAlt={`${founder.name}, ${founder.role}`} breadcrumbs={[{ name: "Home", path: "/" }, { name: "About", path: "/about" }, { name: "Our team", path: "/team" }]}>
+<BaseLayout path="/team" seo={pageContent?.seo} people={[founder, ...team]} pageStyles={[teamStyles]} title={`Our team | ${organization.name}`} description="Meet the founder and leadership core team behind The Thriving Network GH." image={founder.image} imageAlt={`${founder.name}, ${founder.role}`} imageWidth={founder.imageWidth} imageHeight={founder.imageHeight} breadcrumbs={[{ name: "Home", path: "/" }, { name: "About", path: "/about" }, { name: "Our team", path: "/team" }]}>
   <main id="main-content" class="team-page editorial-main">
     <PageHero variant="immersive" {...hero} />
 

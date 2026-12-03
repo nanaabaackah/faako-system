@@ -3,6 +3,8 @@ const originalFounder = {
   name: "Anthonia Nonye Tony-Dibie",
   role: "Founder & Executive Director",
   image: "/images/home/founder-anthonia.jpg",
+  imageWidth: 1066,
+  imageHeight: 1600,
   quote:
     "I wanted to create a judgment-free community space where people could simply come, release, breathe, and be heard.",
 };
@@ -18,7 +20,7 @@ const originalTeam = [
   { name: "Vivienne Aklasi", role: "Outreach Coordinator", image: "/images/team/vivienne-aklasi.jpg" },
 ];
 const cmsTeam = cmsConfigured ? await contentOfType("teamMember") : [];
-const present = member=>({...member,image:`${member.image.url}?w=800&auto=format`,alt:member.image.alt});
+const present = member=>({...member,image:`${member.image.url}?w=800&auto=format`,imageWidth:member.image.width,imageHeight:member.image.height,alt:member.image.alt});
 const founderRecord = cmsTeam.find(member=>member.isFounder);
 if (cmsConfigured && !founderRecord) throw new Error("Publish exactly one approved founder profile before deploying TTNGH");
 export const founder = cmsConfigured ? present(founderRecord) : originalFounder;
