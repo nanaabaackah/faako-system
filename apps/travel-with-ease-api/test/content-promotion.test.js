@@ -22,6 +22,9 @@ test("promotion bundle contains all CMS sections and detects content tampering",
   const bundle = createPromotionBundle({ source, pages, media: [] });
   assert.equal(Object.keys(bundle.pages).length, pageNames.length);
   assert.equal(bundle.source.environment, "staging");
+  assert.match(JSON.stringify(bundle.pages.privacy), /Google API Services User Data Policy/);
+  assert.match(JSON.stringify(bundle.pages.privacy), /including the Limited Use requirements/);
+  assert.match(JSON.stringify(bundle.pages.terms), /Google Drive media connection/);
   assert.equal(verifyPromotionBundle(bundle).fingerprint, bundle.fingerprint);
   const changed = structuredClone(bundle);
   changed.pages.home.heading = "Changed after approval";

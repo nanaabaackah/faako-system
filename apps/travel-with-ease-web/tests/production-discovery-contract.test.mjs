@@ -13,6 +13,13 @@ test("production privacy and cookie notices reflect the approved enquiry-enabled
     assert.ok(approved.pages[page], `${page} is included in the approved website release`);
   }
   assert.match(JSON.stringify(approved.pages.privacy), /The enquiry form collects/);
+  assert.match(JSON.stringify(approved.pages.privacy), /read-only Google Drive scope/);
+  assert.match(JSON.stringify(approved.pages.privacy), /Google API Services User Data Policy/);
+  assert.match(JSON.stringify(approved.pages.privacy), /including the Limited Use requirements/);
+  assert.match(JSON.stringify(approved.pages.privacy), /private Cloudflare R2 storage/);
+  assert.match(JSON.stringify(approved.pages.privacy), /does not automatically remove an image already imported/);
+  assert.match(JSON.stringify(approved.pages.terms), /Google Drive media connection/);
+  assert.match(JSON.stringify(approved.pages.terms), /must not be used for confidential, personal or unlicensed material/);
   assert.doesNotMatch(JSON.stringify(approved.pages.privacy), /currently uses contact by WhatsApp, email or telephone/);
 });
 
