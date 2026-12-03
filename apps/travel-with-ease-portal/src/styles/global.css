@@ -55,7 +55,7 @@
   font-size: 22px;
 }
 .workspace-intro p {
-  color: #535966;
+  color: var(--sys-muted);
   margin: 0 0 20px;
 }
 .workspace-kpis {
@@ -132,7 +132,7 @@
   flex-wrap: wrap;
   gap: 16px;
   font-size: 12px;
-  color: #535966;
+  color: var(--sys-muted);
 }
 .staff-provision {
   display: grid;
@@ -156,7 +156,7 @@
 }
 .staff-identity code {
   font-size: 12px;
-  color: #535966;
+  color: var(--sys-muted);
 }
 @media (max-width: 900px) {
   .portal-shell > .portal-sidebar > nav {
@@ -1519,6 +1519,13 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .twe-workspace-topbar h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.1rem); overflow-wrap: anywhere; }
 .twe-workspace-topbar .erp-shell-topbar__actions { flex-wrap: wrap; justify-content: flex-end; }
 .twe-session-role { color: var(--sys-muted); font-size: .8rem; text-transform: capitalize; }
+.twe-topbar-identity { display:flex; align-items:center; gap:9px; min-width:0; min-height:44px; border:0; border-radius:10px; padding:5px 8px; background:transparent; color:var(--sys-text); font:inherit; cursor:pointer; }
+.twe-topbar-identity > span { display:grid; min-width:0; text-align:start; line-height:1.2; }
+.twe-topbar-identity strong,
+.twe-topbar-identity small { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.twe-topbar-identity small { margin-top:3px; color:var(--sys-muted); text-transform:capitalize; }
+.twe-topbar-identity:is(:hover,:focus-visible) { background:var(--sys-surface-strong); }
+.twe-topbar-identity:focus-visible { outline:2px solid var(--sys-accent); outline-offset:2px; }
 .twe-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .portal-shell .twe-faako-sidebar { display: block; padding: .65rem .4rem; min-height: calc(100dvh - 16px); }
 .twe-faako-sidebar .erp-nav-sidebar__panel { height: calc(100dvh - 38px); background: transparent; border: 0; box-shadow: none; backdrop-filter: none; }
@@ -1726,6 +1733,9 @@ html[data-admin-theme="dark"] .portal-shell :is(
 html[data-admin-theme="dark"] .portal-shell :is(input, textarea)::placeholder {
   color: #8f9bb0;
   opacity: 1;
+}
+html[data-admin-theme="dark"] .portal-shell .ui-field__required {
+  color: #ffb4ad;
 }
 html[data-admin-theme="dark"] .portal-shell .workspace-empty {
   color: var(--sys-muted);

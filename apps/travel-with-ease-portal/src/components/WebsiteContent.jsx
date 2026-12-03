@@ -146,8 +146,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     const previous = lastPublicationState.current;
     lastPublicationState.current = latest.status;
     if (!previous) return;
-    if (latest.status === "live") pushToast({ id: `publication-${latest.id}`, tone: "success", title: "Website published", message: "The deployment was verified successfully." });
-    if (latest.status === "failed") pushToast({ id: `publication-${latest.id}`, tone: "error", title: "Publication failed", message: "Open publication history for the failure details and permitted retry action." });
+    if (latest.status === "live") pushToast({ id: `publication-${latest.reference}`, tone: "success", title: "Website published", message: "The deployment was verified successfully." });
+    if (latest.status === "failed") pushToast({ id: `publication-${latest.reference}`, tone: "error", title: "Publication failed", message: "Open publication history for the failure details and permitted retry action." });
   }, [jobs, pushToast]);
   useEffect(() => {
     onDirtyChange(dirty);
@@ -376,7 +376,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     setPublicationBusy(true);
     setState(current => ({ ...current, error: "", message: "" }));
     try {
-      await api.post(`/api/agent/content/publication-jobs/${job.id}/cancel`, {
+      await api.post(`/api/agent/content/publication-jobs/${job.reference}/cancel`, {
         responseMode: "data",
         headers: { "X-CSRF-Token": session.csrfToken },
       });
@@ -1360,16 +1360,13 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           </Button>
         </div>
         <HistoryDisclosure title="Publication history" count={jobs.length} initiallyOpen={initialView === "publication"}>
-          <ActivityList title="Publication history" items={jobs.map(job=>({...job,action:`${job.status === 'failed' && job.last_error === 'cancelled_by_operator' ? 'cancelled' : job.status} · ${job.target?.page||'website'}`,record_id:job.deployment_id||job.id}))}
+          <ActivityList title="Publication history" items={jobs.map(job=>({...job,action:`${job.status === 'failed' && job.last_error === 'cancelled_by_operator' ? 'cancelled' : job.status} · ${job.target?.page||'website'}`}))}
           renderAction={job=><>
             {job.needs_reconciliation && <p>Verification delayed — deployment reconciliation required. New publications remain blocked until the exact release is verified.</p>}
-            {job.environment&&<p>Environment: {job.environment}</p>}
-            {job.trigger_type&&<p>Release trigger: {sentenceCase(job.trigger_type)}</p>}
-            {['superadmin','platform_admin'].includes(session.user.role) && job.source_sha && <p>Code revision: <code>{job.source_sha.slice(0,12)}</code></p>}
-            {job.deployment_id&&<p>Deployment verified: {job.status === 'live' ? 'Yes' : 'No'}</p>}
+            {job.statusMessage&&<p>{job.statusMessage}</p>}
             {job.target&&<p>Saved version: {job.target.version}{job.target.recordSlug&&` · ${job.target.recordSlug}`}</p>}
             {job.status==='pending' && job.can_cancel === true && canPublish && <Button type="button" disabled={state.loading || publicationBusy} onClick={()=>setConfirmAction({ kind: "cancel", title: "Cancel pending publication?", message: "It will not deploy. Saved drafts and publication history will be preserved.", label: "Cancel publication", run: () => cancelStalePublication(job) })}>Cancel stale publication</Button>}
-            {job.status==='failed'&&job.last_error!=='cancelled_by_operator'&&job.id===jobs[0]?.id&&<Button type="button" disabled={!canPublish||state.loading||publicationBusy} onClick={()=>setConfirmAction({ kind: "retry", title: "Retry failed publication?", message: "This retries the existing failed job without creating a duplicate publication request.", label: "Retry publication", run: () => publication('retry',job.id) })}>Retry failed publication</Button>}
+            {job.status==='failed'&&job.last_error!=='cancelled_by_operator'&&job.reference===jobs[0]?.reference&&<Button type="button" disabled={!canPublish||state.loading||publicationBusy} onClick={()=>setConfirmAction({ kind: "retry", title: "Retry failed publication?", message: "This retries the existing failed job without creating a duplicate publication request.", label: "Retry publication", run: () => publication('retry',job.reference) })}>Retry failed publication</Button>}
           </>}/>
         </HistoryDisclosure>
       </section>
@@ -1439,8 +1436,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       )}
       <section className="workspace-panel twe-cms-anchor" data-cms-section="versions" tabIndex={-1}>
         <HistoryDisclosure title="Version history" count={history.length}>
-          <ActivityList title="Content revision history" items={history.map(revision=>({...revision,action:`Saved revision ${revision.version}`,actor_id:revision.editor_id,record_id:revision.id}))}
-          renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || publicationBusy} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.id) })}>Restore version {revision.version}</Button>}/>
+          <ActivityList title="Content revision history" items={history.map(revision=>({...revision,action:`Saved revision ${revision.version}`}))}
+          renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || publicationBusy} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.reference) })}>Restore version {revision.version}</Button>}/>
         </HistoryDisclosure>
       </section>
       <nav className="twe-cms-page-navigation" aria-label="Website page navigation">

@@ -15,6 +15,7 @@ import "@faako/ui/twe-feedback.css";
 import appSystem from "../appSystem.js";
 import { createSessionLoader, checkCurrentSession } from "./lib/session.js";
 import PortalNavigation from './components/PortalNavigation.jsx';
+import ProfileAvatar from './components/ProfileAvatar.jsx';
 import Activation from "./components/Activation.jsx";
 import { ADMIN_PREFERENCES_CHANGE_EVENT, readAdminPreferences } from "@faako/theme/adminPreferences";
 import { applyPortalPreferences } from "./lib/admin-theme.js";
@@ -93,11 +94,16 @@ function StaffWorkspace() {
     error: "",
   });
   useEffect(() => {
-    const userId = session?.user?.id;
+    const userId = session?.user?.reference;
     const mediaQuery = typeof window.matchMedia === "function"
       ? window.matchMedia("(prefers-color-scheme: dark)")
       : undefined;
-    const sync = () => applyPortalPreferences(userId, readAdminPreferences(userId));
+    const sync = () => {
+      const preferences = readAdminPreferences(userId);
+      applyPortalPreferences(userId, session?.user?.appearance
+        ? { ...preferences, theme: session.user.appearance }
+        : preferences);
+    };
     const changed = event => {
       if (String(event?.detail?.userId || "guest") === String(userId || "guest")) {
         applyPortalPreferences(userId, event.detail.preferences);
@@ -110,7 +116,7 @@ function StaffWorkspace() {
       mediaQuery?.removeEventListener?.("change", sync);
       window.removeEventListener(ADMIN_PREFERENCES_CHANGE_EVENT, changed);
     };
-  }, [session?.user?.id]);
+  }, [session?.user?.reference, session?.user?.appearance]);
   const openDestination = (next, options = {}) => {
     setDestination(options);
     setSection(next);
@@ -293,7 +299,10 @@ function StaffWorkspace() {
               activity: "Workspace activity", system: "System administration",
             }[section]}</h1>}
             actions={<>
-              <span className="twe-session-role"><span className="twe-visually-hidden">Signed in as </span><strong>{session.user.role === "platform_admin" ? "Superadmin" : session.user.role.replaceAll("_", " ")}</strong></span>
+              <button type="button" className="twe-topbar-identity" onClick={() => navigate("settings")} aria-label={`Open profile for ${session.user.displayName}`}>
+                <ProfileAvatar user={session.user} size="small"/>
+                <span><strong>{session.user.displayName}</strong><small>{session.user.role === "platform_admin" ? "Superadmin" : session.user.role.replaceAll("_", " ")}</small></span>
+              </button>
             </>}
           />
         ) : <PageHeader title="Staff sign-in" />}
@@ -425,6 +434,7 @@ function StaffWorkspace() {
             <AccountSettings
               api={api}
               session={session}
+              onSessionUpdate={setSession}
               onLogout={logout}
               onHandoverCompleted={() => {
                 setSession(null);
@@ -486,7 +496,7 @@ function StaffWorkspace() {
         </div>
         {!state.loading && session && sessionStatus === "active" && (
           <TutorialWorkspace
-            key={session.user.id}
+            key={session.user.reference}
             api={api}
             session={session}
             navigate={navigate}

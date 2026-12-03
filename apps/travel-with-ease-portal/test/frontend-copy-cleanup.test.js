@@ -31,7 +31,7 @@ test("global portal avoids duplicate success toasts, sign-out buttons and routin
 test("account and staff views present verified email without exposing identity-provider claims", () => {
   const account = source("../src/components/AccountSettings.jsx");
   const staff = source("../src/components/StaffAccess.jsx");
-  assert.match(account, /Verified work identity/);
+  assert.match(account, /Verified email/);
   assert.match(staff, /Verified email/);
   assert.match(staff, /user\.email/);
   assert.doesNotMatch(account + staff, /user\.(?:subject|issuer|audience)|session\.user\.(?:subject|issuer|audience)/);
@@ -42,9 +42,13 @@ test("account appearance reuses the Faako persisted system, light and dark prefe
   const account = source("../src/components/AccountSettings.jsx");
   const theme = source("../src/lib/admin-theme.js");
   const styles = source("../src/styles/global.css");
+  const activityStyles = source("../src/styles/activity.css");
+  const dashboardStyles = source("../src/styles/dashboard-navigation.css");
+  const mediaStyles = source("../src/styles/media-library.css");
+  const templateStyles = source("../src/styles/email-templates.css");
   assert.match(app, /ADMIN_PREFERENCES_CHANGE_EVENT/);
   assert.match(account, /ADMIN_THEME_OPTIONS/);
-  assert.match(account, /writeAdminPreferences\(session\.user\.id/);
+  assert.match(account, /writeAdminPreferences\(user\.reference/);
   assert.match(theme, /prefers-color-scheme: dark/);
   assert.match(theme, /--sys-surface/);
   assert.match(styles, /data-admin-theme="dark"/);
@@ -52,6 +56,11 @@ test("account appearance reuses the Faako persisted system, light and dark prefe
   assert.match(styles, /\.ui-kpi-card/);
   assert.match(styles, /\.twe-bottom-nav/);
   assert.match(styles, /\.twe-admin-disclosure > summary/);
+  assert.match(templateStyles, /\.twe-template-card\[aria-current\][\s\S]*?var\(--sys-accent-soft\)/);
+  assert.match(mediaStyles, /\.twe-drive-file\[aria-pressed="true"\][\s\S]*?var\(--sys-accent-soft\)/);
+  assert.match(activityStyles, /\.activity-mobile article[\s\S]*?var\(--sys-surface\)/);
+  assert.match(dashboardStyles, /\.enquiry-row-action\[aria-current="true"\][\s\S]*?var\(--sys-accent-soft\)/);
+  assert.doesNotMatch(dashboardStyles, /enquiry-row-action\[aria-current="true"\][^{]*\{[^}]*inset\s+3px/);
 });
 
 test("authorised staff can record an idempotent external enquiry without sending customer email", () => {

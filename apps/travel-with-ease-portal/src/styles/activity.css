@@ -13,14 +13,14 @@
 }
 .activity-empty p {
   margin: 6px 0 0;
-  color: #535966;
+  color: var(--sys-muted);
 }
 .activity-details summary {
   cursor: pointer;
   min-height: 44px;
   display: flex;
   align-items: center;
-  color: #010c33;
+  color: var(--sys-text);
   font-weight: 650;
 }
 .activity-details dl {
@@ -35,7 +35,7 @@
 }
 .activity-details dt {
   font-size: 0.85rem;
-  color: #535966;
+  color: var(--sys-muted);
 }
 .activity-pagination {
   display: flex;
@@ -58,14 +58,14 @@
     gap: 12px;
   }
   .activity-mobile article {
-    background: #fff;
-    border: 1px solid #e0e5ed;
+    background: var(--sys-surface);
+    border: 1px solid var(--sys-border);
     border-radius: 12px;
     padding: 16px;
   }
   .activity-mobile time {
     display: block;
-    color: #535966;
+    color: var(--sys-muted);
     margin: 8px 0;
     font-size: 0.9rem;
   }
@@ -79,7 +79,7 @@
 .twe-admin-toolbar h2 { flex:1 1 auto; margin:0; }
 .twe-admin-toolbar > .ui-field,.twe-admin-toolbar > .ui-dropdown-field { flex:1 1 160px; min-width:0; }
 .twe-admin-disclosure { min-width:0; border:1px solid var(--sys-border); border-radius:12px; background:var(--sys-surface); }
-.twe-admin-disclosure > summary { display:flex; align-items:center; justify-content:space-between; min-height:48px; gap:12px; padding:12px; cursor:pointer; list-style:none; overflow-wrap:anywhere; color:var(--twe-navy); font-weight:650; }
+.twe-admin-disclosure > summary { display:flex; align-items:center; justify-content:space-between; min-height:48px; gap:12px; padding:12px; cursor:pointer; list-style:none; overflow-wrap:anywhere; color:var(--sys-text); font-weight:650; }
 .twe-admin-disclosure > summary::-webkit-details-marker { display:none; }
 .twe-admin-disclosure > summary > span { min-width:0; }
 .twe-admin-disclosure > summary > svg,.twe-admin-staff-row > svg { width:20px; height:20px; flex:0 0 20px; }
@@ -88,7 +88,7 @@
 .twe-admin-disclosure-body { border-top:1px solid var(--sys-border); padding:14px; min-width:0; overflow-wrap:anywhere; }
 .portal-shell .twe-admin-staff-list { display:grid; gap:8px; border:0; background:transparent; margin:0; }
 .portal-shell .twe-admin-staff-list > li { display:block; padding:0; border:1px solid var(--sys-border); border-radius:12px; background:var(--sys-surface); min-width:0; }
-.twe-admin-staff-row { display:grid; grid-template-columns:20px minmax(0,1fr) auto 20px; gap:12px; align-items:center; width:100%; min-height:54px; padding:12px; border:0; background:transparent; color:var(--twe-navy); font:inherit; text-align:start; cursor:pointer; }
+.twe-admin-staff-row { display:grid; grid-template-columns:20px minmax(0,1fr) auto 20px; gap:12px; align-items:center; width:100%; min-height:54px; padding:12px; border:0; background:transparent; color:var(--sys-text); font:inherit; text-align:start; cursor:pointer; }
 .twe-admin-staff-row .staff-identity { min-width:0; }
 .twe-admin-staff-row .staff-identity small { font-size:.78rem; color:var(--sys-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .twe-admin-staff-detail { display:grid; gap:12px; border-top:1px solid var(--sys-border); padding:14px; min-width:0; }

@@ -12,6 +12,8 @@ test("portal handover routes require CSRF, explicit approval and independently a
     requirePermission: () => (_req, _res, next) => next(),
   };
   const service = {
+    resolveStaffReference: async (_actor, reference) => reference,
+    resolveHandoverReference: async (_actor, reference) => reference,
     handoverStatus: async (actor) => ({ id: "status", canApprove: actor.role === "editor" }),
     requestHandover: async (actor, session, identity, input) => {
       calls.push({ type: "request", actor, session, identity, input });
@@ -41,7 +43,7 @@ test("portal handover routes require CSRF, explicit approval and independently a
   context.after(() => server.close());
   const origin = `http://127.0.0.1:${server.address().port}`;
   const clientId = "10000000-0000-4000-8000-000000000002";
-  const handoverId = "10000000-0000-4000-8000-000000000003";
+  const handoverId = "HND-100000000000";
   const post = (path, body, headers = {}) => fetch(origin + path, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },

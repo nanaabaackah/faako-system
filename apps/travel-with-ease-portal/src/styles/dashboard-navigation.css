@@ -36,7 +36,10 @@
 .portal-shell .enquiry-workspace-filters > .twe-action-button { align-self: end; }
 .portal-shell .enquiry-workspace-filters > .enquiry-clear-filters { grid-column: 1/-1; justify-self: start; width: auto; }
 .portal-shell .enquiry-workspace-list .enquiry-list { margin: 0; }
-.portal-shell .enquiry-row-action[aria-current="true"] { background: #e8edf5; box-shadow: inset 3px 0 #010c33; }
+.portal-shell .enquiry-row-action[aria-current="true"] {
+  background: var(--sys-accent-soft);
+  color: var(--sys-text);
+}
 .portal-shell .enquiry-workspace-detail .detail-reference { overflow-wrap: anywhere; }
 @media (min-width: 1200px) {
   .enquiry-workspace-split { grid-template-columns: minmax(260px,.8fr) minmax(0,1.35fr); align-items: start; }

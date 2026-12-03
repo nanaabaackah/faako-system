@@ -1,5 +1,12 @@
 # Travel With Ease system architecture
 
+> Profile update, 2026-12-03: the existing React portal and Cloudflare Access
+> session model now include tenant-scoped staff profiles, private database-backed
+> photographs and cross-device appearance preferences. Public media remains a
+> separate boundary. Business-facing API projections use stable references and
+> readable names; technical identifiers are restricted to Superadmin disclosures.
+> This is an additive migration and does not replace authentication or permissions.
+
 > Current review, 2026-11-01: [code-backed status and completion gates](./completion-status-2026-11-01.md)
 > supersedes older current-status claims below. The hosted default is one Railway
 > Express API process serving the built React CMS on its Access-protected hostname;

@@ -32,7 +32,7 @@ test("permission and network failures are not retried or converted into new sess
 });
 
 test("foreground validation never exchanges a session or signs out on connection failure", async () => {
-  const session = { user: { id:"editor", organisationId:"tenant", role:"editor" }, csrfToken:"synthetic" };
+  const session = { user: { reference:"STAFF-111111111111", role:"editor" }, csrfToken:"synthetic" };
   let posts = 0;
   const api = { async get(path, options) { assert.equal(path,"/api/auth/session"); assert.equal(options.cache,"no-store"); assert.equal(options.redirect,"error"); assert.ok(options.signal); return session; }, async post() { posts++; } };
   assert.deepEqual(await checkCurrentSession(api,session), {status:"active"});
@@ -41,7 +41,7 @@ test("foreground validation never exchanges a session or signs out on connection
     assert.equal(result.status,[401,403].includes(status)?"expired":"unavailable");
   }
   assert.deepEqual(await checkCurrentSession({...api, async get() {return {...session,csrfToken:"other"};}},session),{status:"changed"});
-  for (const user of [{...session.user, role:"owner"}, {...session.user, id:"other"}, {...session.user, organisationId:"other"}]) {
+  for (const user of [{...session.user, role:"owner"}, {...session.user, reference:"STAFF-222222222222"}]) {
     assert.deepEqual(await checkCurrentSession({...api, async get() {return {...session,user};}},session),{status:"changed"});
   }
   assert.deepEqual(await checkCurrentSession({...api, async get() {return {user:session.user};}},session),{status:"unavailable"});

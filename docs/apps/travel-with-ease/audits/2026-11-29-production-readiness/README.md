@@ -19,17 +19,17 @@ This is an initial audit and remediation plan. It does not authorise a launch, p
 
 ## Current readiness assessment
 
-The [1 December remediation reassessment](./reassessment-2026-12-01.md) supersedes the
+The [3 December remediation reassessment](./reassessment-2026-12-03.md) supersedes the
 earlier point-in-time scores. It applies the
 [independent scoring methodology](./readiness-methodology.md) without mixing
 application quality, evidence gaps and intentional cutover state:
 
 | Assessment | Score | Evidence confidence |
 |---|---:|---:|
-| Implementation completeness | **94/100** | High (94%) |
-| Engineering and security readiness | **91/100** | High (93%) |
-| Business and UAT readiness | **65/100** | Medium (64%) |
-| Infrastructure and operational readiness | **75/100** | High (82%) |
+| Implementation completeness | **97/100** | High (97%) |
+| Engineering and security readiness | **94/100** | High (96%) |
+| Business and UAT readiness | **72/100** | Medium-high (72%) |
+| Infrastructure and operational readiness | **75/100** | High (85%) |
 | Production cutover readiness | **35/100** | High (94%) |
 
 These scores are independent and are not averaged into a launch score. The
@@ -67,6 +67,7 @@ are recorded as different evidence states. P0 gates still override every score.
 - [Readiness scoring methodology and independent assessment](./readiness-methodology.md)
 - [30 November evidence refresh and remaining issues](./reassessment-2026-11-30.md)
 - [1 December remediation reassessment and remaining gates](./reassessment-2026-12-01.md)
+- [3 December remediation reassessment, scores and remaining gates](./reassessment-2026-12-03.md)
 - [1 December hosted environment-name inventory](./environment-name-inventory-2026-12-01.md)
 
 ## Approved execution order
