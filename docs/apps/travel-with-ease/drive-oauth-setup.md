@@ -34,6 +34,23 @@ This change enables an alternative authentication method, not background sync.
    and production bucket access separately before production import. Provision
    independent production OAuth credentials, if required, after staging acceptance.
 
+## Public disclosure and production verification
+
+Before promoting an External OAuth client or submitting it for Google review,
+publish the approved Privacy and Terms revisions dated 3 December 2026 through
+the staging CMS and include those exact live revisions in the signed promotion
+bundle. The public OAuth application home page must describe the Drive media
+feature and link to the public Privacy and Terms routes on the verified TWE
+domain. The Privacy notice must remain accurate about the read-only scope,
+configured-folder enforcement, imported R2 derivatives, integrity records,
+provider sharing, retention, revocation and Google API Limited Use requirements.
+
+Do not treat the source JSON revision alone as hosted acceptance. Confirm the
+staging publication marker, export the verified live staging snapshot, and only
+then import the replay-safe bundle into production. The production holding page
+may remain active until the separate legal routes and OAuth application home
+page are explicitly approved for public access.
+
 No automatic sync or deletion is enabled. Imported revisions remain stable even
 if a Drive source changes or is deleted; a newer revision is a separate asset.
 A subsequent bounded synchronisation workflow needs explicit review, durable
