@@ -39,8 +39,8 @@ test("Calendar UID is optional, exact and unique among published records", () =>
   assert.equal(validateEvents([{...fixtureEvent, calendarUid:"same"}, {...fixtureEvent, _id:"drafts.other", calendarUid:"same"}]).length, 1);
 });
 
-test("only explicitly published events cross the boundary", () => {
-  assert.equal(validateEvents([fixtureEvent, {...fixtureEvent, _id: "drafts.x"}, {...fixtureEvent, _id: "versions.release.x"}, {...fixtureEvent, publishState: "draft"}]).length, 1);
+test("only native Sanity published records cross the boundary", () => {
+  assert.equal(validateEvents([fixtureEvent, {...fixtureEvent, _id: "drafts.x"}, {...fixtureEvent, _id: "versions.release.x"}]).length, 1);
 });
 test("invalid or colliding slugs stop publication", () => {
   assert.throws(() => validateEvents([fixtureEvent, fixtureEvent]));

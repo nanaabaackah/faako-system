@@ -1,0 +1,23 @@
+---
+import PortableTextInline from "./PortableTextInline.astro";
+const { value = [] } = Astro.props;
+const groups = [];
+for (const block of value) {
+  if (block?._type === "block" && block.listItem) {
+    const previous = groups.at(-1);
+    if (previous?.kind === "list" && previous.listItem === block.listItem) previous.items.push(block);
+    else groups.push({ kind:"list", listItem:block.listItem, items:[block] });
+  } else groups.push({ kind:"block", block });
+}
+const inline = block => block.children || [];
+---
+<div class="portable-text">
+  {groups.map((group) => group.kind === "list" ? (
+    group.listItem === "number" ? <ol>{group.items.map(item=><li>{inline(item).map(child=><PortableTextInline child={child} markDefs={item.markDefs} />)}</li>)}</ol> : <ul>{group.items.map(item=><li>{inline(item).map(child=><PortableTextInline child={child} markDefs={item.markDefs} />)}</li>)}</ul>
+  ) : group.block?._type === "image" ? (
+    <figure><img src={`${group.block.url}?w=1400&auto=format`} width={group.block.width} height={group.block.height} alt={group.block.alt} loading="lazy" decoding="async" />{group.block.caption&&<figcaption>{group.block.caption}</figcaption>}</figure>
+  ) : group.block?.style === "h2" ? <h2>{inline(group.block).map(child=><PortableTextInline child={child} markDefs={group.block.markDefs} />)}</h2>
+  : group.block?.style === "h3" ? <h3>{inline(group.block).map(child=><PortableTextInline child={child} markDefs={group.block.markDefs} />)}</h3>
+  : group.block?.style === "blockquote" ? <blockquote><p>{inline(group.block).map(child=><PortableTextInline child={child} markDefs={group.block.markDefs} />)}</p></blockquote>
+  : <p>{inline(group.block).map(child=><PortableTextInline child={child} markDefs={group.block.markDefs} />)}</p>)}
+</div>

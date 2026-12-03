@@ -7,11 +7,15 @@ import CmsCards from "../components/CmsCards.astro";
 import { contentOfType } from "../lib/cms-source.js";
 import contentHubStyles from "../styles/pages/content-hubs.css?url";
 const resources=await contentOfType("resource");
+import { getPageContent, pageHeroProps, pageCtaProps } from "../lib/page-content.js";
+const pageContent=await getPageContent("resources");
+const hero=pageHeroProps(pageContent,{title:"Learn with",accent:"trusted context.",intro:"Reviewed learning with named authors, reviewers and sources.",images:[{src:"/images/refresh/vision-reflection-1600.webp",alt:"Participants writing together during Vision with Clarity"}]});
+const cta=pageCtaProps(pageContent,{image:"/images/refresh/vision-listening-1600.webp",alt:"Participants listening together around a table",title:"Help keep the conversation open.",frameTitle:"Learning, together.",id:"resources-cta-title"});
 ---
 <BaseLayout path="/resources" pageStyles={[contentHubStyles]} title="Reviewed resources | TTNGH" description="Explore reviewed educational resources from The Thriving Network GH, with named authors, reviewers and sources." breadcrumbs={[{name:"Home",path:"/"},{name:"Resources",path:"/resources"}]}>
   <main id="main-content" class="editorial-main content-hub-page resources-page">
-    <PageHero variant="immersive" title="Learn with" accent="trusted context." intro="Reviewed learning with named authors, reviewers and sources." images={[{src:"/images/refresh/vision-reflection-1600.webp",alt:"Participants writing together during Vision with Clarity"}]} />
+    <PageHero variant="immersive" {...hero} />
     {resources.length ? <CmsCards documents={resources} title="Reviewed resources" intro="Each published resource includes its review information and source context." layout="resources" /> : <section class="resource-empty" aria-labelledby="resource-empty-title"><div><h2 id="resource-empty-title">No resources published yet.</h2><p>Reviewed materials will appear here after editorial approval.</p></div><a class="button button-primary" href="/contact"><span class="button-label">Contact the team</span><span class="button-icon" aria-hidden="true"><Icon name="arrow-right" /></span></a></section>}
-    <ScrollExpandSection image="/images/refresh/vision-listening-1600.webp" alt="Participants listening together around a table" title="Help keep the conversation open." frameTitle="Learning, together." id="resources-cta-title" />
+    <ScrollExpandSection {...cta} />
   </main>
 </BaseLayout>

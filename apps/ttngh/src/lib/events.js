@@ -24,7 +24,7 @@ export function validateEvents(documents) {
   if (!Array.isArray(documents)) throw new Error("Invalid event response");
   const slugs = new Set();
   const calendarUids = new Set();
-  return documents.filter(doc => doc && !doc._id?.startsWith("drafts.") && !doc._id?.startsWith("versions.") && doc.publishState === "published").map(doc => {
+  return documents.filter(doc => doc && !doc._id?.startsWith("drafts.") && !doc._id?.startsWith("versions.")).map(doc => {
     const issues=contentIssues({...doc,_type:"event"});
     if(issues.length)throw new Error(`Event publication blocked: ${issues.join(" ")}`);
     const slug = text(doc.slug?.current ?? doc.slug, "slug", 96);

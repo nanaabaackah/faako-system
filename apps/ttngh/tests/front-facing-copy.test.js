@@ -39,7 +39,7 @@ test("donation prompts stay accurate while donation payment details remain unver
   const donation = source("pages/support-us.astro");
   assert.match(cta, /linkLabel = "Support our work"/);
   assert.doesNotMatch(cta, /linkLabel = "Donate"/);
-  assert.match(donation, /linkLabel="Ask about giving"/);
+  assert.match(donation, /linkLabel:"Ask about giving"/);
   assert.match(donation, /Contact TTNGH before sending funds/);
   for (const name of ["index","about","events","news","resources","programmes","team","impact","get-involved"]) {
     assert.doesNotMatch(source(`pages/${name}.astro`), / text="Donate to support/);

@@ -13,6 +13,7 @@ import EventGalleryRail from "../components/EventGalleryRail.astro";
 import EventStories from "../components/EventStories.astro";
 import { organization } from "../content/home.js";
 import eventStyles from "../styles/pages/events.css?url";
+import { getPageContent, pageHeroProps, pageCtaProps } from "../lib/page-content.js";
 const events = await getPublishedEvents();
 const highlights = selectEventHighlights(events);
 const { past } = groupEvents(events);
@@ -26,13 +27,14 @@ const faqItems = [
   { question: "What events does TTNGH run?", answer: "TTNGH runs monthly virtual and in-person support group sessions, the annual Vision with Clarity programme, and mental health outreach for schools, workplaces, faith groups, and communities." },
   { question: "Where can I find confirmed event dates?", answer: "Confirmed dates and registration details will be published on this page when they are available. You can also contact the TTNGH team directly." },
 ];
+const pageContent=await getPageContent("events");
+const hero=pageHeroProps(pageContent,{title:"Events that bring",accent:"us together.",intro:"Our events create welcoming spaces for mental health education, connection, reflection, and community action.",links:heroLinks,images:[{src:"/images/refresh/vision-facilitator-1600.webp",alt:"A speaker addressing people seated around a table"}]});
+const cta=pageCtaProps(pageContent,{image:"/images/refresh/vision-community-1600.webp",alt:"Participants gathered for TTNGH's Vision with Clarity programme",title:"Help bring people together.",frameTitle:"Come as you are.",id:"dates-title"});
 ---
 
 <BaseLayout path="/events" pageStyles={[eventStyles]} title={`Events | ${organization.name}`} description="Discover The Thriving Network GH community sessions, outreach activities, and annual programmes." image="/images/home/vision-gathering.jpg" imageAlt="Participants gathered for TTNGH's Vision with Clarity programme" breadcrumbs={[{ name: "Home", path: "/" }, { name: "Events", path: "/events" }]} faqItems={faqItems}>
   <main id="main-content" class="editorial-main events-page">
-    <PageHero variant="immersive" links={heroLinks} title="Events that bring" accent="us together." intro="Our events create welcoming spaces for mental health education, connection, reflection, and community action." images={[
-      { src: "/images/refresh/vision-facilitator-1600.webp", alt: "A speaker addressing people seated around a table" },
-    ]} />
+    <PageHero variant="immersive" {...hero} />
     {highlights.next && <EventSpotlight event={highlights.next} />}
     {highlights.upcoming.length > 0 && <EventListings selectedEvents={highlights.upcoming} id="upcoming-events" showEmpty={false} />}
     <LiveUpcomingEvents editorialEvents={events} />
@@ -73,6 +75,6 @@ const faqItems = [
     </section>
     <EventGalleryRail />
     <FaqList items={faqItems} />
-    <div id="upcoming"><ScrollExpandSection image="/images/refresh/vision-community-1600.webp" alt="Participants gathered for TTNGH's Vision with Clarity programme" title="Help bring people together." frameTitle="Come as you are." id="dates-title" /></div>
+    <div id="upcoming"><ScrollExpandSection {...cta} /></div>
   </main>
 </BaseLayout>
