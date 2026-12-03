@@ -3,7 +3,7 @@
 ## Status and boundaries
 The TTNGH API now has a dedicated **operator-only** media pipeline. It does not provide an unauthenticated HTTP sync or proxy, and no imported image automatically becomes a public site asset. Sanity remains authoritative for published pages and image references.
 
-The prior “zero images imported” issue is addressed by recursively listing folders under the configured Drive media root, following each page token, and accepting eligible JPEG, PNG and WebP files even when the Google Drive description is blank. Images remain private in R2 until explicitly reviewed. HEIC, Google-native files, shortcuts, documents, images above 8 MiB, and files that cannot be downloaded are intentionally not imported. Never attempt automatic cross-application fallbacks.
+The prior “zero images imported” issue is addressed by recursively listing folders under the configured Drive media root, following each page token, and accepting eligible JPEG, PNG, WebP and AVIF files even when the Google Drive description is blank. Images remain private in R2 until explicitly reviewed. HEIC/HEIF uploads remain rejected because decoder support varies by deployment; Google-native files, shortcuts, documents, images above 8 MiB, and files that cannot be downloaded are also intentionally not imported. Never attempt automatic cross-application fallbacks.
 
 ### Secrets and separation
 - TTNGH's Railway service, not the website, holds `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_DRIVE_MEDIA_FOLDER_ID` (fallback `GOOGLE_DRIVE_ROOT_FOLDER_ID`), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` and `DATABASE_URL`.

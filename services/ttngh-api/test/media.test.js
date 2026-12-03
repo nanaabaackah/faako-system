@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { enumerateDriveImages, MediaSync } from "../src/media/sync.js";
 import { readR2Config } from "../src/media/r2.js";
 import { readDriveConfig } from "../src/media/drive.js";
+import { prepareImage } from "../src/media/images.js";
+import sharp from "sharp";
 
 const fixtureId = "abcDEFghi123456789";
 const nestedId = "nestedDEFghi1234567";
@@ -20,6 +22,12 @@ test("R2 media keys require an explicit staging or production environment", () =
   const staging = readR2Config({ ...base, NODE_ENV: "production", TTNGH_MEDIA_ENV: "staging" });
   assert.equal(staging.prefix, "ttngh/staging/media/");
   assert.equal(readR2Config({ ...base, TTNGH_MEDIA_ENV: "production" }).prefix, "ttngh/production/media/");
+});
+test("approved AVIF input is decoded under the same bounded image policy",async()=>{
+  const avif=await sharp({create:{width:32,height:24,channels:3,background:"#e93b83"}}).avif().toBuffer();
+  const outputs=await prepareImage(avif,"image/avif");
+  assert.equal(outputs.length,3);
+  assert.ok(outputs.every(output=>output.bytes.length&&output.width===32&&output.height===24));
 });
 test("nested folders and pagination are traversed; external folders are never discovered", async () => {
   const calls = [];

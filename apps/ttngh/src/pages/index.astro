@@ -18,7 +18,8 @@ import { verifiedImpact } from "../lib/verified-impact.js";
 const documents=await getCmsDocuments();
 const publishedEvents = await getPublishedEvents();
 const homepage=documents.find(doc=>doc._type==="homePage");
-const featuredProgrammes=documents.filter(doc=>doc._type==="programme"&&homepage?.featuredProgrammes?.includes(doc._id));
+const programmeOrder=new Map((homepage?.featuredProgrammes||[]).map((id,index)=>[id,index]));
+const featuredProgrammes=documents.filter(doc=>doc._type==="programme"&&programmeOrder.has(doc._id)).sort((a,b)=>programmeOrder.get(a._id)-programmeOrder.get(b._id));
 const featuredUpdateIds=new Set(homepage?.featuredUpdates||[]);
 const selectedUpdate=doc=>!featuredUpdateIds.size||featuredUpdateIds.has(doc._id);
 const byPublishedDate=(a,b)=>Date.parse(b.publishedAt||b.lastReviewed)-Date.parse(a.publishedAt||a.lastReviewed);
@@ -27,14 +28,22 @@ const featuredResources=documents.filter(doc=>doc._type==="resource"&&selectedUp
 const selectedStats=homepage?.impact?.length?impactStats.filter(stat=>homepage.impact.includes(stat._id)):impactStats;
 const verifiedStats=verifiedImpact(selectedStats);
 const heroImage=homepage?.heroImage;
+const heroTitle=(homepage?.heroTitle||"Peace Over Everything.").trim();
+const [heroLead,...heroRestWords]=heroTitle.split(/\s+/);
+const heroRest=heroRestWords.join(" ");
+const defaultActions=[
+  {label:"Donate to our work",href:"/support-us",icon:"heart"},
+  {label:"Explore programmes",href:"/programmes"},
+];
+const heroActions=homepage?.actions?.length?homepage.actions.map((action,index)=>({...defaultActions[index],...action})):defaultActions;
 ---
 <BaseLayout path="/" overlayHeader={true} pageStyles={[homeStyles]} image="/images/refresh/vision-community-1600.webp" imageAlt="People smiling and raising glasses around a table at Vision with Clarity">
 <main id="main-content" class="home-main">
   <section class="home-hero" aria-labelledby="hero-title">
-    <div class="hero-content"><h1 id="hero-title"><span>Peace</span><br />Over Everything.</h1><p class="hero-subtitle">{homepage?.heroSubtitle||"Community education, counselling and advocacy for better mental well-being, based in Tema and working across Ghana."}</p><div class="actions"><a class="button button-primary" href="/support-us"><span class="button-label"><Icon name="heart" /> Donate to our work</span><span class="button-icon" aria-hidden="true"><Icon name="arrow-right" /></span></a><a class="button button-secondary" href="/programmes"><span class="button-label">Explore programmes</span><span class="button-icon" aria-hidden="true"><Icon name="arrow-right" /></span></a></div></div>
+    <div class="hero-content"><h1 id="hero-title"><span>{heroLead}</span>{heroRest&&<><br />{heroRest}</>}</h1><p class="hero-subtitle">{homepage?.heroSubtitle||"Community education, counselling and advocacy for better mental well-being, based in Tema and working across Ghana."}</p><div class="actions">{heroActions.map((action,index)=><a class:list={["button",index===0?"button-primary":"button-secondary"]} href={action.href}><span class="button-label">{action.icon&&<Icon name={action.icon} />} {action.label}</span><span class="button-icon" aria-hidden="true"><Icon name="arrow-right" /></span></a>)}</div></div>
     <figure class="hero-photograph">{heroImage ? <img src={`${heroImage.url}?w=1600&auto=format`} srcset={`${heroImage.url}?w=640&auto=format 640w, ${heroImage.url}?w=960&auto=format 960w, ${heroImage.url}?w=1600&auto=format 1600w`} sizes="100vw" width={heroImage.width} height={heroImage.height} alt={heroImage.alt} fetchpriority="high" decoding="async" /> : <img src="/images/refresh/vision-community-1600.webp" srcset="/images/refresh/vision-community-640.webp 640w, /images/refresh/vision-community-960.webp 960w, /images/refresh/vision-community-1600.webp 1600w" sizes="100vw" width="1600" height="1066" alt="People smiling and raising glasses around a table at Vision with Clarity" fetchpriority="high" decoding="async" />}</figure>
   </section>
-  <HomePathways />
+  <HomePathways pathways={homepage?.pathways} />
   <section class="home-intro home-shell" data-reveal aria-labelledby="intro-title"><h2 id="intro-title">Building a mentally healthier Ghana.</h2><div><p>{homepage?.introduction||"TTNGH promotes mental well-being through education, access to support and community-driven advocacy, with a focus on students, young people and the wider community."}</p><a class="text-link" href="/about">More about us <Icon name="arrow-right" /></a></div></section>
   <HomeProgrammes programmes={featuredProgrammes} />
   <section class:list={["home-activity-panels", "home-shell", { "home-activity-panels-events-only": !verifiedStats.length }]} data-reveal aria-label="Impact and events">

@@ -1,7 +1,7 @@
 ---
 import Icon from "./Icon.jsx";
 
-const pathways = [
+const fallbackPathways = [
   {
     icon: "question",
     title: "Find support",
@@ -21,6 +21,13 @@ const pathways = [
     href: "/contact?topic=partnerships",
   },
 ];
+const approvedIcons = new Set(["question", "people", "heart"]);
+const { pathways: suppliedPathways = [] } = Astro.props;
+const pathways = suppliedPathways.length === 3 ? suppliedPathways.map((pathway, index) => ({
+  ...fallbackPathways[index],
+  ...pathway,
+  icon: approvedIcons.has(pathway.icon) ? pathway.icon : fallbackPathways[index].icon,
+})) : fallbackPathways;
 ---
 
 <nav class="home-pathways home-shell" aria-label="Ways to connect with TTNGH">

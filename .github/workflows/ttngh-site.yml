@@ -69,6 +69,8 @@ jobs:
         run: pnpm --filter @faako/ttngh exec playwright install --with-deps chromium
       - name: Check homepage at mobile, tablet and desktop widths
         run: pnpm --filter @faako/ttngh test:home-browser
+      - name: Check all built routes for responsive overflow and CTA integrity
+        run: pnpm --filter @faako/ttngh test:consistency-browser
       - name: Record mobile performance and CSP trace
         env:
           TTNGH_PERFORMANCE_REPORT: ${{ runner.temp }}/ttngh-mobile-performance.json

@@ -2,11 +2,11 @@ import sharp from "sharp";
 import { ContentError } from "./errors.js";
 
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
-const formats = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp" };
+const formats = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp", "image/avif": "heif" };
 
 export async function prepareImage(bytes, contentType) {
   if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > MAX_UPLOAD_BYTES) throw new ContentError(413, "validation_error", "Choose an image up to 8 MiB.");
-  if (!formats[contentType]) throw new ContentError(400, "validation_error", "Choose a JPEG, PNG or WebP image.");
+  if (!formats[contentType]) throw new ContentError(400, "validation_error", "Choose a JPEG, PNG, WebP or AVIF image.");
   try {
     const options = { limitInputPixels: 24_000_000, failOn: "warning", animated: false };
     const metadata = await sharp(bytes, options).metadata();
