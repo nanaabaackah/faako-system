@@ -3,22 +3,24 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import PageHero from "../components/PageHero.astro";
 import ScrollExpandSection from "../components/ScrollExpandSection.astro";
 import { organization, partnershipGroups, supportPaths } from "../content/home.js";
-import { getPageContent, pageHeroProps, pageCtaProps } from "../lib/page-content.js";
+import { getPageContent, pageHeroProps, pageCtaProps, pageSection } from "../lib/page-content.js";
 const pageContent=await getPageContent("get-involved");
+const pathsSection=pageSection(pageContent,"support-paths",{heading:"Find the path that fits you.",items:supportPaths});
+const partnershipsSection=pageSection(pageContent,"partnerships",{heading:"Partnerships across sectors and communities.",intro:"We design collaborations around shared goals, from one-off engagements to longer-term programmes.",items:partnershipGroups.map(title=>({title,description:title}))});
 const hero=pageHeroProps(pageContent,{title:"Be part of the work.",accent:"Help it reach further.",intro:"A stronger mental health community is built by people and institutions choosing to take part.",links:[["Donate","/support-us"],["Ways to help","#paths-title"],["Partnerships","#partnerships"]],images:[{src:"/images/refresh/tema-school-conversation-1600.webp",alt:"TTNGH team members talking with people seated in a school hall"}]});
 const cta=pageCtaProps(pageContent,{image:"/images/refresh/tema-school-team-1600.webp",alt:"TTNGH team members standing together at a school outreach event",title:"Help the work reach further.",frameTitle:"Bring what you can.",id:"join-title"});
 ---
 
-<BaseLayout path="/get-involved" title={`Get involved | ${organization.name}`} description="Volunteer, partner, advocate, or contribute to The Thriving Network GH." image="/images/home/initiative-team.jpg" imageAlt="The Thriving Network GH team during a school mental health programme in Tema" breadcrumbs={[{ name: "Home", path: "/" }, { name: "Get involved", path: "/get-involved" }]}>
+<BaseLayout path="/get-involved" seo={pageContent?.seo} title={`Get involved | ${organization.name}`} description="Volunteer, partner, advocate, or contribute to The Thriving Network GH." image="/images/home/initiative-team.jpg" imageAlt="The Thriving Network GH team during a school mental health programme in Tema" breadcrumbs={[{ name: "Home", path: "/" }, { name: "Get involved", path: "/get-involved" }]}>
   <main id="main-content" class="editorial-main">
     <PageHero variant="immersive" {...hero} />
     <section class="section-dark" aria-labelledby="paths-title">
-      <div class="section-heading"><h2 id="paths-title">Find the path that fits you.</h2></div>
-      <div class="editorial-paths">{supportPaths.map((path) => <article class="editorial-row"><h3>{path.title}</h3><p>{path.description}</p><a class="text-link" href={path.href}>{path.linkLabel}</a></article>)}</div>
+      <div class="section-heading"><h2 id="paths-title">{pathsSection.heading}</h2>{pathsSection.intro&&<p>{pathsSection.intro}</p>}</div>
+      <div class="editorial-paths">{pathsSection.items.map((path) => <article class="editorial-row"><h3>{path.title}</h3><p>{path.description}</p>{path.href&&path.linkLabel&&<a class="text-link" href={path.href}>{path.linkLabel}</a>}</article>)}</div>
     </section>
     <section id="partnerships" aria-labelledby="partners-title">
-      <div class="section-heading"><h2 id="partners-title">Partnerships across sectors and communities.</h2><p>We design collaborations around shared goals, from one-off engagements to longer-term programmes.</p></div>
-      <ul class="tag-list">{partnershipGroups.map((group) => <li>{group}</li>)}</ul>
+      <div class="section-heading"><h2 id="partners-title">{partnershipsSection.heading}</h2>{partnershipsSection.intro&&<p>{partnershipsSection.intro}</p>}</div>
+      <ul class="tag-list">{partnershipsSection.items.map((group) => <li>{group.title}</li>)}</ul>
     </section>
     <ScrollExpandSection {...cta} />
   </main>

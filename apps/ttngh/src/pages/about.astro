@@ -8,19 +8,22 @@ import ScrollExpandSection from "../components/ScrollExpandSection.astro";
 import { organization, roadmap, values } from "../content/home.js";
 import { founder, team } from "../content/team.js";
 import aboutStyles from "../styles/pages/about.css?url";
-import { getPageContent, pageHeroProps, pageCtaProps } from "../lib/page-content.js";
+import { getPageContent, pageHeroProps, pageCtaProps, pageSection, pageFaqs } from "../lib/page-content.js";
 
-const faqItems = [
+const fallbackFaqItems = [
   { question: "What is The Thriving Network GH?", answer: "The Thriving Network GH is a registered non-governmental organisation based in Tema, Ghana, working in mental health education, support, advocacy, research, and policy engagement." },
   { question: "When was The Thriving Network GH founded?", answer: "The organisation began in July 2023 after an open, judgement-free conversation about mental health grew into a community." },
   { question: "What is TTNGH's mission?", answer: "TTNGH works to eradicate mental health stigma through education, advocacy, and support so people can seek help without fear." },
 ];
 const pageContent = await getPageContent("about");
+const faqItems=pageFaqs(pageContent,fallbackFaqItems);
+const valuesSection=pageSection(pageContent,"values",{heading:"Our values",items:values});
+const roadmapSection=pageSection(pageContent,"roadmap",{heading:"Building from community reach to national presence.",items:roadmap.map(item=>({title:item.period,description:item.description}))});
 const hero = pageHeroProps(pageContent,{title:"Mental wellness is not a privilege.",accent:"It is a right.",intro:"We are a community-centred NGO working to eradicate mental health stigma through education, advocacy, direct support, research, and policy engagement.",links:[["Our story","#story"],["Our people","#founder"],["Our direction","#roadmap"]],images:[{src:"/images/refresh/tema-school-team-1600.webp",alt:"TTNGH team members standing together at a school outreach event"}]});
 const cta = pageCtaProps(pageContent,{image:"/images/refresh/vision-facilitator-1600.webp",alt:"People gathered around a table at Vision with Clarity",title:"Help build a stigma-free society.",frameTitle:"The work grows together.",id:"about-cta-title"});
 ---
 
-<BaseLayout path="/about" pageStyles={[aboutStyles]} title={`About us | ${organization.name}`} description="Learn how The Thriving Network GH began, what guides the organisation, and the future it is working to build." image="/images/home/founder-anthonia.jpg" imageAlt="Anthonia Nonye Tony-Dibie, founder of The Thriving Network GH" breadcrumbs={[{ name: "Home", path: "/" }, { name: "About", path: "/about" }]} faqItems={faqItems}>
+<BaseLayout path="/about" seo={pageContent?.seo} pageStyles={[aboutStyles]} title={`About us | ${organization.name}`} description="Learn how The Thriving Network GH began, what guides the organisation, and the future it is working to build." image="/images/home/founder-anthonia.jpg" imageAlt="Anthonia Nonye Tony-Dibie, founder of The Thriving Network GH" breadcrumbs={[{ name: "Home", path: "/" }, { name: "About", path: "/about" }]} faqItems={faqItems}>
   <main id="main-content" class="editorial-main about-page">
     <PageHero variant="immersive" {...hero} />
 
@@ -40,8 +43,8 @@ const cta = pageCtaProps(pageContent,{image:"/images/refresh/vision-facilitator-
     </section>
 
     <section id="values" aria-labelledby="values-title" data-reveal>
-      <div class="section-heading"><h2 id="values-title">Our values</h2></div>
-      <div class="editorial-values">{values.map((value) => <article class="editorial-item"><h3>{value.title}</h3><p>{value.description}</p></article>)}</div>
+      <div class="section-heading"><h2 id="values-title">{valuesSection.heading}</h2>{valuesSection.intro&&<p>{valuesSection.intro}</p>}</div>
+      <div class="editorial-values">{valuesSection.items.map((value) => <article class="editorial-item"><h3>{value.title}</h3><p>{value.description}</p></article>)}</div>
     </section>
 
     <section id="team" class="about-team" aria-labelledby="team-title">
@@ -55,8 +58,8 @@ const cta = pageCtaProps(pageContent,{image:"/images/refresh/vision-facilitator-
     </section>
 
     <section id="roadmap" class="direction-section" aria-labelledby="roadmap-title">
-      <div class="direction-heading"><h2 id="roadmap-title">Building from community reach to national presence.</h2></div>
-      <ol class="direction-roadmap">{roadmap.map((item, index) => <li class="editorial-item"><span class="direction-index">{String(index + 1).padStart(2, "0")}</span><h3>{item.period}</h3><p>{item.description}</p></li>)}</ol>
+      <div class="direction-heading"><h2 id="roadmap-title">{roadmapSection.heading}</h2>{roadmapSection.intro&&<p>{roadmapSection.intro}</p>}</div>
+      <ol class="direction-roadmap">{roadmapSection.items.map((item, index) => <li class="editorial-item"><span class="direction-index">{String(index + 1).padStart(2, "0")}</span><h3>{item.title}</h3><p>{item.description}</p></li>)}</ol>
     </section>
     <FaqList items={faqItems} />
     <ScrollExpandSection {...cta} />

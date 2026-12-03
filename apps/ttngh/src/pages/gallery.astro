@@ -9,7 +9,7 @@ const pageContent=await getPageContent("gallery");
 const cmsAlbums=await contentOfType("galleryAlbum");
 const albums=cmsConfigured?cmsAlbums.map(album=>({...album,slug:album.slug.current,photos:album.photos.map(photo=>({...photo,src:`${photo.url}?w=1600&auto=format`}))})):fallbackAlbums;
 ---
-<BaseLayout path="/gallery" title={`Event gallery | ${organization.name}`} description="Explore approved photographs from The Thriving Network GH events, outreach and community programmes." pageStyles={[galleryStyles]} breadcrumbs={[{name:"Home",path:"/"},{name:"Gallery",path:"/gallery"}]}>
+<BaseLayout path="/gallery" seo={pageContent?.seo} title={`Event gallery | ${organization.name}`} description="Explore approved photographs from The Thriving Network GH events, outreach and community programmes." pageStyles={[galleryStyles]} breadcrumbs={[{name:"Home",path:"/"},{name:"Gallery",path:"/gallery"}]}>
   <main id="main-content" class="editorial-main gallery-page">
     <header class="gallery-intro">
       <h1>{pageContent?.heroTitle||"Our community,"} <span>{pageContent?.heroAccent||"in moments."}</span></h1>

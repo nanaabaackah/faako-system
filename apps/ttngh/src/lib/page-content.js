@@ -4,6 +4,20 @@ export async function getPageContent(pageKey) {
   return (await contentOfType("pageContent")).find((page) => page.pageKey === pageKey);
 }
 
+export function pageSection(page, sectionKey, fallback) {
+  const section = page?.sections?.find((candidate) => candidate.sectionKey === sectionKey);
+  return section ? {
+    ...fallback,
+    heading: section.heading || fallback.heading,
+    intro: section.intro || fallback.intro,
+    items: section.items?.length ? section.items.map(item=>({...item,...(item.image?{image:imageProps(item.image)}:{})})) : fallback.items,
+  } : fallback;
+}
+
+export function pageFaqs(page, fallback) {
+  return page?.faqs?.length ? page.faqs : fallback;
+}
+
 const imageProps = (image) => image && ({
   src: `${image.url}?w=1600&auto=format`,
   alt: image.alt,

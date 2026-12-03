@@ -19,9 +19,20 @@ const pathways = {
   {title:"Partner with us",description:"Collaborate, volunteer or support our programmes across Ghana.",icon:"heart",href:"/contact?topic=partnerships"},
  ],
 };
+const pageSections = {
+ name:"sections", title:"Page sections", type:"array", description:"Edit and reorder approved editorial sections. Layout, colours and behaviour remain fixed by the website.",
+ validation:Rule=>Rule.max(8),
+ of:[{type:"object",fields:[
+  choice("sectionKey",["values","roadmap","initiatives","support-paths","partnerships","support-purpose","recurring-events","milestones"]),
+  text("heading",160,true),text("intro",600),
+  {name:"items",type:"array",validation:Rule=>Rule.required().min(1).max(12),of:[{type:"object",fields:[text("title",160,true),text("description",1200,true),text("eyebrow",120),text("linkLabel",60),text("href",2048),image()]}]},
+ ]}],
+};
+const pageFaqs = {name:"faqs",title:"Frequently asked questions",type:"array",validation:Rule=>Rule.max(12),of:[{type:"object",fields:[text("question",240,true),text("answer",2000,true)]}]};
 const pageContentFields = [
  choice("pageKey",["about","programmes","events","news","resources","team","get-involved","support-us","contact","gallery","impact"]),
  text("heroTitle",120,true),text("heroAccent",120),text("heroIntro",500,true),image("heroImage"),links("heroLinks"),
+ pageSections,pageFaqs,
  text("scrollTitle",160),text("scrollText",600),text("scrollLabel",60),text("scrollHref",2048),text("scrollFrameTitle",160),image("scrollImage"),seo,
 ];
 const galleryPhoto = {name:"photos",type:"array",of:[{type:"object",fields:[image(),text("caption",240),choice("consentStatus",["pending","approved","withdrawn"],"pending")]}],validation:Rule=>Rule.required().min(1)};

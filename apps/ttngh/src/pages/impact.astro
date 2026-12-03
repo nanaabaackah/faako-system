@@ -5,13 +5,15 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import PageHero from "../components/PageHero.astro";
 import ScrollExpandSection from "../components/ScrollExpandSection.astro";
 import { highlights, impactStats, organization, roadmap } from "../content/home.js";
-import { getPageContent, pageHeroProps, pageCtaProps } from "../lib/page-content.js";
+import { getPageContent, pageHeroProps, pageCtaProps, pageSection } from "../lib/page-content.js";
 const pageContent=await getPageContent("impact");
+const milestonesSection=pageSection(pageContent,"milestones",{heading:"Milestones since July 2023",items:highlights.map(title=>({title,description:title}))});
+const roadmapSection=pageSection(pageContent,"roadmap",{heading:"Our path toward national presence",items:roadmap.map(item=>({title:item.period,description:item.description}))});
 const hero=pageHeroProps(pageContent,{title:"Our work. Our shared impact.",intro:"Since 2023, The Thriving Network GH has grown from one open conversation into an active network delivering support, education, and outreach.",links:[["Our impact","#numbers-title"],["Milestones","#milestones-title"]],images:[{src:"/images/refresh/tema-school-audience-1600.webp",alt:"Students seated in rows during a school outreach event"},{src:"/images/refresh/vision-facilitator-1600.webp",alt:"A facilitator leading a TTNGH session"},{src:"/images/home/programme-team.jpg",alt:"The TTNGH team during a school programme in Tema"}]});
 const cta=pageCtaProps(pageContent,{image:"/images/refresh/closing-community-1600.webp",alt:"Students and TTNGH team members gathered in Tema",title:"Help the work reach further.",frameTitle:"Impact becomes momentum.",id:"impact-cta-title"});
 ---
 
-<BaseLayout path="/impact" title={`Gallery and impact | ${organization.name}`} description="See TTN GH impact figures, programme milestones, outreach highlights, and future direction." image="/images/home/initiative-community.jpg" imageAlt="The Thriving Network GH community at a programme in Tema" breadcrumbs={[{ name: "Home", path: "/" }, { name: "Impact", path: "/impact" }]}>
+<BaseLayout path="/impact" seo={pageContent?.seo} title={`Gallery and impact | ${organization.name}`} description="See TTN GH impact figures, programme milestones, outreach highlights, and future direction." image="/images/home/initiative-community.jpg" imageAlt="The Thriving Network GH community at a programme in Tema" breadcrumbs={[{ name: "Home", path: "/" }, { name: "Impact", path: "/impact" }]}>
   <main id="main-content" class="editorial-main">
     <PageHero {...hero} />
     <section aria-labelledby="numbers-title">
@@ -19,13 +21,13 @@ const cta=pageCtaProps(pageContent,{image:"/images/refresh/closing-community-160
       <ImpactFigures stats={impactStats} />
     </section>
     <section class="section-dark" aria-labelledby="milestones-title">
-      <div class="section-heading"><h2 id="milestones-title">Milestones since July 2023</h2></div>
-      <ul class="check-list large-list">{highlights.map((highlight) => <li>{highlight}</li>)}</ul>
+      <div class="section-heading"><h2 id="milestones-title">{milestonesSection.heading}</h2>{milestonesSection.intro&&<p>{milestonesSection.intro}</p>}</div>
+      <ul class="check-list large-list">{milestonesSection.items.map((item) => <li>{item.title}</li>)}</ul>
     </section>
     <EventGalleryRail id="gallery-title" title="Learning and connection, in practice." />
     <section aria-labelledby="future-title">
-      <div class="section-heading"><h2 id="future-title">Our path toward national presence</h2></div>
-      <ol class="roadmap-list">{roadmap.map((item) => <li class="editorial-item"><h3>{item.period}</h3><p>{item.description}</p></li>)}</ol>
+      <div class="section-heading"><h2 id="future-title">{roadmapSection.heading}</h2>{roadmapSection.intro&&<p>{roadmapSection.intro}</p>}</div>
+      <ol class="roadmap-list">{roadmapSection.items.map((item) => <li class="editorial-item"><h3>{item.title}</h3><p>{item.description}</p></li>)}</ol>
     </section>
     <ScrollExpandSection {...cta} />
   </main>

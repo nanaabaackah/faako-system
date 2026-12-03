@@ -15,7 +15,7 @@ const hero=pageHeroProps(pageContent,{title:"Stories, learning",accent:"and conv
 const cta=pageCtaProps(pageContent,{image:"/images/refresh/vision-conversation-1600.webp",alt:"Participants listening together around a table at Vision with Clarity",title:"Support the work behind the stories.",frameTitle:"Share useful knowledge.",id:"articles-title"});
 ---
 
-<BaseLayout path="/news" pageStyles={[contentHubStyles]} title={`News and resources | ${organization.name}`} description="Mental health resources, programme updates, and stories from The Thriving Network GH." image="/images/home/initiative-speaker.jpg" imageAlt="A TTNGH speaker delivering mental health education in Tema" breadcrumbs={[{ name: "Home", path: "/" }, { name: "News", path: "/news" }]}>
+<BaseLayout path="/news" seo={pageContent?.seo} pageStyles={[contentHubStyles]} title={`News and resources | ${organization.name}`} description="Mental health resources, programme updates, and stories from The Thriving Network GH." image="/images/home/initiative-speaker.jpg" imageAlt="A TTNGH speaker delivering mental health education in Tema" breadcrumbs={[{ name: "Home", path: "/" }, { name: "News", path: "/news" }]}>
   <main id="main-content" class="editorial-main content-hub-page news-page">
     <PageHero variant="immersive" {...hero} />
     <CmsCards documents={articles} title="Latest news" intro="Programme updates, advocacy and stories from TTNGH's work." layout="editorial" />

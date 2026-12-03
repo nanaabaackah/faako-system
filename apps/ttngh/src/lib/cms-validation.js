@@ -69,6 +69,21 @@ export function contentIssues(doc) {
     require("heroTitle",120); require("heroIntro",500);
     for (const link of doc.heroLinks || []) if (!meaningful(link.label,60) || !safeLink(link.href) || !link.href.startsWith("/")) issues.push("Page navigation links must use an approved internal destination.");
     if (doc.scrollHref && (!safeLink(doc.scrollHref) || !doc.scrollHref.startsWith("/"))) issues.push("Page action must use an approved internal destination.");
+    const pageSections={about:["values","roadmap"],programmes:["initiatives"],events:["recurring-events"],"get-involved":["support-paths","partnerships"],"support-us":["support-purpose"],impact:["milestones","roadmap"]};
+    const sectionKeys=new Set();
+    for(const section of doc.sections||[]){
+      if(!(pageSections[doc.pageKey]||[]).includes(section.sectionKey)||sectionKeys.has(section.sectionKey))issues.push("Page sections must use unique types approved for this page.");
+      sectionKeys.add(section.sectionKey);
+      if(!meaningful(section.heading,160)||!Array.isArray(section.items)||!section.items.length||section.items.length>12)issues.push("Page sections need a heading and 1–12 items.");
+      for(const item of section.items||[]){
+        if(!meaningful(item.title,160)||!meaningful(item.description,1200))issues.push("Every page section item needs a title and description.");
+        if((item.href&&!item.linkLabel)||(item.linkLabel&&!item.href)||(item.href&&(!safeLink(item.href)||!item.href.startsWith("/"))))issues.push("Section actions require a label and approved internal destination.");
+        if(item.image&&(!meaningful(item.image.alt,300)||!item.image.url||![item.image.width,item.image.height].every(n=>Number.isInteger(n)&&n>0)))issues.push("Section images require an approved asset, dimensions and alternative text.");
+      }
+    }
+    if((doc.sections||[]).length>8)issues.push("A page can contain no more than eight editable sections.");
+    if((doc.faqs||[]).length>12)issues.push("A page can contain no more than twelve FAQs.");
+    for(const faq of doc.faqs||[])if(!meaningful(faq.question,240)||!meaningful(faq.answer,2000))issues.push("Every FAQ needs a question and answer.");
   }
   if (doc._type === "programme") { require("body"); require("owner", 160); require("audience", 600); require("format", 200); require("availability", 500); require("category", 120); if (doc.safeguardingState !== "approved") issues.push("Safeguarding approval is required before publication."); }
   if (doc._type === "event") {
@@ -116,7 +131,7 @@ export function validateCmsDocuments(documents) {
     if (used.has(key)) issues.push("Duplicate slug or singleton.");
     used.add(key);
     if (issues.length) throw new Error(`CMS publication blocked (${doc._type}): ${issues.join(" ")}`);
-    for (const image of [doc.image, doc.logo, doc.heroImage, doc.scrollImage].filter(Boolean)) {
+    for (const image of [doc.image, doc.logo, doc.heroImage, doc.scrollImage,...(doc.sections||[]).flatMap(section=>(section.items||[]).map(item=>item.image).filter(Boolean))].filter(Boolean)) {
       const url = new URL(image.url);
       if (url.protocol !== "https:" || url.hostname !== "cdn.sanity.io" || ![image.width, image.height].every(n => Number.isInteger(n) && n > 0)) throw new Error("CMS image must be a valid Sanity asset with dimensions");
     }

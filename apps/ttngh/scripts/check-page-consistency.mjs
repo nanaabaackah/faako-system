@@ -21,7 +21,12 @@ try {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), path + " overflow");
         for (const cta of await page.locator("scroll-expand-section").all()) {
           assert.equal(await cta.locator(".scroll-expand__media").count(),1,path + " CTA background");
-          assert.equal(await cta.locator(".button-primary").innerText(),"Donate",path + " CTA action");
+          const action = cta.locator(".button-primary");
+          const label = (await action.innerText()).trim();
+          const href = await action.getAttribute("href");
+          assert.ok(label.length > 2,path + " CTA label");
+          assert.ok(href?.startsWith("/")&&!href.startsWith("//"),path + " CTA destination");
+          if(path==="/support-us/")assert.deepEqual({label,href},{label:"Ask about giving",href:"/contact?topic=donations"});
           await cta.scrollIntoViewIfNeeded();
           await cta.locator("img").evaluate(image => image.loading = "eager");
           await page.waitForFunction(() => [...document.querySelectorAll(".scroll-expand__media")].every(image => image.complete && image.naturalWidth > 0));

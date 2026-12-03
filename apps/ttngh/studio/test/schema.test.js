@@ -37,13 +37,17 @@ test("homepage hero imagery is editable and validated at the publication boundar
  assert.throws(()=>validateCmsDocuments([{...page,pathways:page.pathways.slice(0,2)}]));
 });
 test("inner page presentation is editable without exposing design controls",()=>{
- const page={_id:"about-page",_type:"pageContent",pageKey:"about",heroTitle:"About TTNGH",heroIntro:"Approved page introduction",heroLinks:[{label:"Our story",href:"/about#story"}],scrollHref:"/support-us"};
+ const page={_id:"about-page",_type:"pageContent",pageKey:"about",heroTitle:"About TTNGH",heroIntro:"Approved page introduction",heroLinks:[{label:"Our story",href:"/about#story"}],sections:[{sectionKey:"values",heading:"Our values",items:[{title:"Empathy",description:"Compassion and respect for every person's journey."}]}],faqs:[{question:"What is TTNGH?",answer:"A community-centred mental health organisation in Ghana."}],scrollHref:"/support-us"};
  assert.equal(validateCmsDocuments([page]).length,1);
  assert.throws(()=>validateCmsDocuments([page,{...page,_id:"about-copy"}]));
  assert.throws(()=>validateCmsDocuments([{...page,heroLinks:[{label:"Unsafe",href:"https://outside.example"}]}]));
  const schema=schemaTypes.find(item=>item.name==="pageContent");
  assert.ok(schema.fields.some(field=>field.name==="heroImage"));
+ assert.ok(schema.fields.some(field=>field.name==="sections"));
+ assert.ok(schema.fields.some(field=>field.name==="faqs"));
  assert.ok(!schema.fields.some(field=>["color","font","html","script"].includes(field.name)));
+ assert.throws(()=>validateCmsDocuments([{...page,sections:[{...page.sections[0],sectionKey:"support-purpose"}]}]));
+ assert.throws(()=>validateCmsDocuments([{...page,sections:[{...page.sections[0],items:[{...page.sections[0].items[0],href:"https://outside.example",linkLabel:"Unsafe"}]}]}]));
 });
 test("slug collisions and malformed slugs fail",()=>{assert.throws(()=>validateCmsDocuments([resource,resource]));assert.throws(()=>validateCmsDocuments([{...resource,slug:{current:"../bad"}}]));});
 test("impact statistics must be verified and sourced",()=>{const stat={_type:"impactStat",_id:"stat",publishState:"published",value:"10",label:"Test count",period:"2025",source:"Approved test source",owner:"Owner",verificationStatus:"verified"};assert.equal(validateCmsDocuments([stat]).length,1);for(const patch of [{source:""},{period:""},{verificationStatus:"pending"}])assert.throws(()=>validateCmsDocuments([{...stat,...patch}]));});
