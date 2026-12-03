@@ -1,9 +1,11 @@
 import { chromium } from "playwright";
 import { readdir, mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { localTestServer } from "./local-test-server.mjs";
 const server = await localTestServer();
-const folder = process.env.TTNGH_AUDIT_DIR || "/private/tmp/ttngh-consistency";
+const folder = process.env.TTNGH_AUDIT_DIR || join(tmpdir(), "ttngh-consistency");
 await mkdir(folder, {recursive:true});
 const browser = await chromium.launch({headless:true, executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH});
 try {
