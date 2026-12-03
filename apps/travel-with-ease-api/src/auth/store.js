@@ -50,7 +50,7 @@ export class PostgresAuthStore {
     return transaction(this.pool, async client => {
       const { rows } = await client.query(`INSERT INTO twe.staff_profiles
         (organisation_id,user_id,staff_reference,first_name,last_name,preferred_name,telephone,appearance)
-        VALUES($1,$2,'STAFF-' || upper(substr(replace($2::text,'-',''),1,12)),$3,$4,$5,$6,$7)
+        VALUES($1,$2::uuid,'STAFF-' || upper(substr(replace($2::uuid::text,'-',''),1,12)),$3,$4,$5,$6,$7)
         ON CONFLICT (organisation_id,user_id) DO UPDATE SET first_name=$3,last_name=$4,preferred_name=$5,telephone=$6,appearance=$7,updated_at=now()
         RETURNING user_id,staff_reference,first_name,last_name,preferred_name,telephone,appearance,updated_at,photo_updated_at,(photo_webp IS NOT NULL) AS has_photo`,
       [this.organisationId,userId,input.firstName,input.lastName,input.preferredName,input.telephone,input.appearance]);
@@ -62,7 +62,7 @@ export class PostgresAuthStore {
   async updateProfilePhoto(userId, bytes, requestId, email = "") {
     return transaction(this.pool, async client => {
       const { rows } = await client.query(`INSERT INTO twe.staff_profiles (organisation_id,user_id,staff_reference,photo_webp,photo_updated_at)
-        VALUES($1,$2,'STAFF-' || upper(substr(replace($2::text,'-',''),1,12)),$3,now())
+        VALUES($1,$2::uuid,'STAFF-' || upper(substr(replace($2::uuid::text,'-',''),1,12)),$3,now())
         ON CONFLICT (organisation_id,user_id) DO UPDATE SET photo_webp=$3,photo_updated_at=now(),updated_at=now()
         RETURNING user_id,staff_reference,first_name,last_name,preferred_name,telephone,appearance,updated_at,photo_updated_at,(photo_webp IS NOT NULL) AS has_photo`,[this.organisationId,userId,bytes]);
       await this.audit(client,userId,"staff.profile_photo_updated",requestId);
