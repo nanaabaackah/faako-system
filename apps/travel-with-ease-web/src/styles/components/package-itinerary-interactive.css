@@ -72,17 +72,20 @@
   border-radius: var(--twe-radius-card);
   background: rgba(255, 255, 255, .52);
   overflow-wrap: anywhere;
+  opacity: .58;
+  transform: translateY(18px) scale(.985);
+  transition: opacity 760ms cubic-bezier(.22, .61, .36, 1), transform 760ms cubic-bezier(.22, .61, .36, 1);
 }
 .twe-package-itinerary__item[data-revealed] .twe-package-itinerary__entry {
-  animation: twe-itinerary-reveal 560ms cubic-bezier(.22, .61, .36, 1) var(--itinerary-delay, 0ms) both;
-}
-@keyframes twe-itinerary-reveal {
-  from { opacity: .4; transform: translateY(14px); }
-  to { opacity: 1; transform: translateY(0); }
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition-delay: var(--itinerary-delay, 0ms);
 }
 /* Keyboard access never waits for a decorative entrance. */
 .twe-package-itinerary__item:focus-within .twe-package-itinerary__entry {
-  animation: none;
+  opacity: 1;
+  transform: none;
+  transition: none;
 }
 .twe-package-itinerary__day {
   display: block;
@@ -116,5 +119,6 @@
 @media (prefers-reduced-motion: reduce) {
   .twe-package-itinerary__marker,
   .twe-package-itinerary__route::after { transition: none; }
-  .twe-package-itinerary__item[data-revealed] .twe-package-itinerary__entry { animation: none; }
+  .twe-package-itinerary__entry,
+  .twe-package-itinerary__item[data-revealed] .twe-package-itinerary__entry { opacity: 1; transform: none; transition: none; }
 }

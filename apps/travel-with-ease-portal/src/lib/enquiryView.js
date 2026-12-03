@@ -1,6 +1,7 @@
 const privateMetadata = new Set([
   "submissionId", "submissionFingerprint", "continuationSubmissionId",
-  "continuationSubmissionFingerprint", "source", "intakeVersion", "intakeSnapshot",
+  "continuationSubmissionFingerprint", "source", "sourcePath", "entryType",
+  "manualFingerprint", "recordedBy", "intakeVersion", "intakeSnapshot",
 ]);
 const initialFields = new Set(["enquiryType", "service", "destination", "travelTimeframe", "travellers", "budget", "notes"]);
 

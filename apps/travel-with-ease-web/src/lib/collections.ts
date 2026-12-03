@@ -10,6 +10,14 @@ export interface ImagePlacement {
   focalX?:number; focalY?:number; mobileFocalX?:number; mobileFocalY?:number;
   alt?:string; layout?:'default'|'left'|'right';
 }
+export interface ContentPage {
+  heading: string;
+  body: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  image?: PublicImage | null;
+  imagePlacements?: Record<string, ImagePlacement>;
+}
 export interface TravelPackage {
   imagePlacement?:ImagePlacement;
   id: string;

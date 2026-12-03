@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchCmsDocuments, contentPath } from "./src/lib/cms-source.js";
+import { fetchCmsDocuments, contentPath, assertRequiredCmsContent } from "./src/lib/cms-source.js";
 import { validateCmsDocuments } from "./src/lib/cms-validation.js";
 import { readFileSync } from "node:fs";
 import { pressCoverage } from "./src/content/press.js";
@@ -48,7 +48,8 @@ test("news cards open local illustrated summaries and cite full external reports
     assert.ok(story.paragraphs.join(" ").split(/\s+/).length < 150);
   }
   const gallery=readFileSync(new URL("./src/pages/gallery.astro",import.meta.url),"utf8");
-  assert.doesNotMatch(gallery,/contentOfType|cms-source/);
+  assert.match(gallery,/contentOfType\("galleryAlbum"\)/);
+  assert.match(gallery,/cmsConfigured\?cmsAlbums/);
 });
 test("CMS is optional locally but required/partial configuration fails closed", async () => {
   assert.deepEqual(await fetchCmsDocuments({}), []);
@@ -70,6 +71,9 @@ test("CMS outages and malformed records stop deployment", async () => {
   await assert.rejects(fetchCmsDocuments(env, async()=>({ok:false})));
   await assert.rejects(fetchCmsDocuments(env, async()=>({ok:true,json:async()=>({result:{}})})));
   await assert.rejects(fetchCmsDocuments(env, async()=>({ok:true,json:async()=>({result:[{...settings,email:"invalid"}]})})));
+});
+test("required production content fails closed instead of silently using fallbacks",()=>{
+ assert.throws(()=>assertRequiredCmsContent([settings]));
 });
 test("singleton collisions fail and content paths preserve public route families", () => {
   assert.throws(()=>validateCmsDocuments([settings,{...settings,_id:"duplicate"}]));

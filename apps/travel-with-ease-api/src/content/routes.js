@@ -24,13 +24,13 @@ export function contentRoutes({ repository, publication, preview, auth }) {
     });
     res.send(file.bytes);
   });
-  router.get("/publication-jobs", async (req, res) => send(req, res, { items: await publishing().list() }));
-  router.post("/publication-jobs/:id/retry", auth.requireMutation, auth.requirePermission("content.publish"), async (req, res) => send(req, res, await publishing().retry(z.string().uuid().parse(req.params.id), req.staff, req.requestId)));
-  router.post("/publication-jobs/:id/cancel", auth.requireMutation, auth.requirePermission("content.publish"), async (req, res) => send(req, res, await publishing().cancelPending(z.string().uuid().parse(req.params.id), req.staff, req.requestId)));
+  router.get("/publication-jobs", async (req, res) => send(req, res, { items: await publishing().list(req.staff) }));
+  router.post("/publication-jobs/:id/retry", auth.requireMutation, auth.requirePermission("content.publish"), async (req, res) => send(req, res, await publishing().retry(await publishing().resolveReference(req.params.id,req.staff), req.staff, req.requestId)));
+  router.post("/publication-jobs/:id/cancel", auth.requireMutation, auth.requirePermission("content.publish"), async (req, res) => send(req, res, await publishing().cancelPending(await publishing().resolveReference(req.params.id,req.staff), req.staff, req.requestId)));
   router.get("/", async (req, res) => send(req, res, { items: await repository.list() }));
   router.get("/:page", async (req, res) => send(req, res, found(await repository.get(pageSchema.parse(req.params.page)))));
   router.get("/:page/preview", async (req, res) => send(req, res, found(await repository.get(pageSchema.parse(req.params.page)))));
-  router.get("/:page/revisions", async (req, res) => send(req, res, { items: await repository.history(pageSchema.parse(req.params.page)) }));
+  router.get("/:page/revisions", async (req, res) => send(req, res, { items: await repository.history(pageSchema.parse(req.params.page),req.staff) }));
   router.post("/:page/draft", auth.requireMutation, auth.requirePermission("content.write"), async (req, res) => {
     const { body, expectedVersion } = saveContentSchema.parse(req.body);
     send(req, res, await repository.save(pageSchema.parse(req.params.page), body, expectedVersion, req.staff, req.requestId));
@@ -41,7 +41,8 @@ export function contentRoutes({ repository, publication, preview, auth }) {
   });
   router.post("/:page/revert/:revisionId", auth.requireMutation, auth.requirePermission("content.write"), async (req, res) => {
     const { expectedVersion } = versionSchema.parse(req.body);
-    send(req, res, await repository.revert(pageSchema.parse(req.params.page), z.string().uuid().parse(req.params.revisionId), expectedVersion, req.staff, req.requestId));
+    const page=pageSchema.parse(req.params.page);
+    send(req, res, await repository.revert(page, await repository.resolveRevisionReference(page,req.params.revisionId,req.staff), expectedVersion, req.staff, req.requestId));
   });
   router.use((error, req, res, next) => {
     if (!(error instanceof z.ZodError) && !(error instanceof ContentError)) return next(error);

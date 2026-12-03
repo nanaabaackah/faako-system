@@ -6,11 +6,15 @@ import TeamGrid from "../components/TeamGrid.astro";
 import { organization } from "../content/home.js";
 import { founder, team } from "../content/team.js";
 import teamStyles from "../styles/pages/team.css?url";
+import { getPageContent, pageHeroProps, pageCtaProps } from "../lib/page-content.js";
+const pageContent=await getPageContent("team");
+const hero=pageHeroProps(pageContent,{title:"The people behind the work.",intro:"Meet the people bringing TTNGH's mental health education, support and advocacy work to life.",links:[["Meet the founder","#founder-profile-title"],["Leadership team","#leadership-title"]],images:[{src:"/images/refresh/tema-school-team-1600.webp",alt:"TTNGH team members together at a school outreach event"}]});
+const cta=pageCtaProps(pageContent,{image:"/images/home/initiative-team.jpg",alt:"The TTNGH team during a school mental health programme in Tema",title:"Help build a stigma-free society.",frameTitle:"Many disciplines. One mission.",id:"team-cta-title"});
 ---
 
-<BaseLayout path="/team" people={[founder, ...team]} pageStyles={[teamStyles]} title={`Our team | ${organization.name}`} description="Meet the founder and leadership core team behind The Thriving Network GH." image={founder.image} imageAlt={`${founder.name}, ${founder.role}`} breadcrumbs={[{ name: "Home", path: "/" }, { name: "About", path: "/about" }, { name: "Our team", path: "/team" }]}>
+<BaseLayout path="/team" seo={pageContent?.seo} people={[founder, ...team]} pageStyles={[teamStyles]} title={`Our team | ${organization.name}`} description="Meet the founder and leadership core team behind The Thriving Network GH." image={founder.image} imageAlt={`${founder.name}, ${founder.role}`} imageWidth={founder.imageWidth} imageHeight={founder.imageHeight} breadcrumbs={[{ name: "Home", path: "/" }, { name: "About", path: "/about" }, { name: "Our team", path: "/team" }]}>
   <main id="main-content" class="team-page editorial-main">
-    <PageHero variant="immersive" title="The people behind the work." intro="Meet the people bringing TTNGH's mental health education, support and advocacy work to life." links={[["Meet the founder", "#founder-profile-title"], ["Leadership team", "#leadership-title"]]} images={[{src:"/images/refresh/tema-school-team-1600.webp",alt:"TTNGH team members together at a school outreach event"}]} />
+    <PageHero variant="immersive" {...hero} />
 
     <section class="founder-profile" aria-labelledby="founder-profile-title">
       <figure><img src={founder.image} alt={`${founder.name}, ${founder.role}`} width="1066" height="1600" /></figure>
@@ -28,6 +32,6 @@ import teamStyles from "../styles/pages/team.css?url";
       </div>
       <TeamGrid />
     </section>
-    <ScrollExpandSection image="/images/home/initiative-team.jpg" alt="The TTNGH team during a school mental health programme in Tema" title="Help build a stigma-free society." frameTitle="Many disciplines. One mission." id="team-cta-title" />
+    <ScrollExpandSection {...cta} />
   </main>
 </BaseLayout>

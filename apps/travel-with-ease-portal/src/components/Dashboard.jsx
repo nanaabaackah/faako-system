@@ -130,7 +130,7 @@ export default function Dashboard({
           </div>
           <ResourceState resource={publicationResource}>
             {jobs.length ? <ul className="dashboard-publication-list">
-              {jobs.slice(0, 4).map((job, index) => <li key={job.id || index}>
+              {jobs.slice(0, 4).map((job, index) => <li key={job.reference || index}>
                 <NavigationIcon name="content"/>
                 <span>{index === 0 ? "Latest publication" : "Previous publication"}
                   {job.created_at && <small><time dateTime={job.created_at}>{new Date(job.created_at).toLocaleString("en-GH", { timeZone: "Africa/Accra" })}</time></small>}

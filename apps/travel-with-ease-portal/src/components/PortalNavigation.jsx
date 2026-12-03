@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ERPDrawer, ErpMobileBottomNavFrame, ErpNavSidebar, useSidebarCollapsedState } from "@faako/ui";
 import { getPortalModules } from "../lib/portalModules.js";
 import NavigationIcon from "./NavigationIcon.jsx";
+import ProfileAvatar from "./ProfileAvatar.jsx";
 import logo from "../../../travel-with-ease-web/public/brand/Primary gold.png";
 import brandMark from "../../../travel-with-ease-web/public/brand/navy symbol.png";
 import "../styles/navigation.css";
@@ -10,6 +11,7 @@ import packageManifest from "../../package.json";
 const { version } = packageManifest;
 
 const releaseLabel = version === "0.0.0" ? "Pre-release" : `v${version}`;
+const roleLabel = role => role === "platform_admin" ? "Superadmin" : String(role || "staff").replaceAll("_", " ");
 
 const mobileShortcutIds = [
   "overview",
@@ -23,12 +25,13 @@ export default function PortalNavigation({
   section,
   navigate,
   session,
+  onSignOut = () => {},
 }) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useSidebarCollapsedState({ storageKey: "twe.sidebar.collapsed" });
   const menu = useRef(null);
   const identity = session
-    ? `${session.user.id}:${session.user.role}:${session.user.permissions?.join(",")}`
+    ? `${session.user.reference}:${session.user.role}:${session.user.permissions?.join(",")}`
     : "";
   useEffect(() => {
     setOpen(false);
@@ -120,11 +123,16 @@ export default function PortalNavigation({
           )}
           footer={<div className="twe-sidebar-footer">
             {account && <button type="button" className="twe-sidebar-account"
-              aria-label="Account" title={collapsed ? "Account" : undefined}
+              aria-label={`My profile, ${session.user.displayName}`} title={collapsed ? session.user.displayName : undefined}
               aria-current={section === "settings" ? "page" : undefined}
               onClick={() => navigate("settings")}>
-              <NavigationIcon name="staff"/><span>Account</span>
+              <ProfileAvatar user={session.user} size="small"/>
+              <span className="twe-sidebar-identity"><strong>{session.user.displayName}</strong><small>{roleLabel(session.user.role)}</small></span>
             </button>}
+            <button type="button" className="twe-sidebar-account" aria-label="Sign out"
+              title={collapsed ? "Sign out" : undefined} onClick={onSignOut}>
+              <NavigationIcon name="logout"/><span>Sign out</span>
+            </button>
             <small className="twe-release-label" title={releaseLabel}>{collapsed ? (version === "0.0.0" ? "Pre" : `v${version.split(".")[0]}`) : releaseLabel}</small>
           </div>}
         />
@@ -154,8 +162,14 @@ export default function PortalNavigation({
         closeOnBackdrop
         className="twe-menu-drawer"
       >
+        {session && <div className="twe-drawer-identity">
+          <ProfileAvatar user={session.user}/><span><strong>{session.user.displayName}</strong><small>{roleLabel(session.user.role)}</small></span>
+        </div>}
         <nav aria-label="All workspace modules">
           {navigation.map((item) => button(item))}
+          <button type="button" onClick={() => { close(); onSignOut(); }}>
+            <NavigationIcon name="logout"/><span>Sign out</span>
+          </button>
         </nav>
         <small className="twe-release-label">{releaseLabel}</small>
 

@@ -57,7 +57,9 @@ test("server sessions protect routes, reject replay/CSRF, enforce roles and revo
   const sessionResponse = await request("/api/auth/session", { headers: { cookie: sessionCookie } });
   const payload = (await sessionResponse.json()).data;
   assert.equal(payload.user.role, "editor");
-  assert.equal(payload.user.organisationId, "synthetic-org");
+  assert.equal(payload.user.workspace, "Travel With Ease");
+  assert.equal(payload.user.organisationId, undefined);
+  assert.equal(payload.user.id, undefined);
   assert.equal((await request("/api/agent/leads", { headers: { cookie: sessionCookie } })).status, 200);
   assert.equal((await request("/api/auth/session", { headers: { cookie: sessionCookie, origin: "https://public.example.invalid" } })).status, 403);
   assert.equal((await request("/api/auth/callback?state=test-state", { headers: { cookie: flowCookie } })).status, 401);

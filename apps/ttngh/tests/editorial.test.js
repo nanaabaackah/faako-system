@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { verifiedImpact } from "../src/lib/verified-impact.js";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 test("events lifecycle layout keeps the calendar before recurring context and handles absent highlights", () => {
@@ -17,27 +17,17 @@ test("events lifecycle layout keeps the calendar before recurring context and ha
   assert.match(detail,/!isPast && <>/);
   assert.match(detail,/See more TTNGH events/);
 });
-test("ScrollExpand actions accurately describe support and avoid a support-page self-link", () => {
+test("ScrollExpand actions use CMS-aware page fallbacks without weakening donation safety", () => {
   const component = read("../src/components/ScrollExpandSection.astro");
   assert.match(component, /href = "\/support-us"/);
   assert.match(component, /linkLabel = "Support our work"/);
   assert.match(component, /class="button button-primary"/);
-  const pages = readdirSync(new URL("../src/pages/", import.meta.url), { recursive: true });
-  let count = 0;
-  for (const page of pages.filter(path => path.endsWith(".astro"))) {
-    const source = read(`../src/pages/${page}`);
-    for (const [tag] of source.matchAll(/<ScrollExpandSection\b[^>]*\/>/g)) {
-      count++;
-      if (page === "support-us.astro") {
-        assert.match(tag, /href="\/contact\?topic=donations"/);
-        assert.match(tag, /linkLabel="Ask about giving"/);
-      } else {
-        assert.doesNotMatch(tag, /linkLabel=/, page);
-        assert.doesNotMatch(tag, /href=/, page);
-      }
-    }
-  }
-  assert.equal(count, 10);
+  const support = read("../src/pages/support-us.astro");
+  assert.match(support, /linkLabel:"Ask about giving"/);
+  assert.match(support, /href:"\/contact\?topic=donations"/);
+  assert.match(support, /pageCtaProps/);
+  const pageContent = read("../src/lib/page-content.js");
+  assert.match(pageContent, /scrollHref \|\| fallback\.href/);
 });
 test("empty CMS team shows an explanation without silently republishing repository profiles", () => {
   const grid = read("../src/components/TeamGrid.astro");

@@ -2,8 +2,8 @@
   max-width: 54rem;
   padding: clamp(1rem, 3vw, 2rem);
   border-top: 4px solid #d8b56a;
-  background: #fff;
-  color: #010c33;
+  background: var(--sys-surface);
+  color: var(--sys-text);
 }
 .activation-panel p {
   max-width: 65ch;
@@ -34,8 +34,8 @@
 .invitation-secret {
   border-left: 4px solid #d8b56a;
   padding: 1rem;
-  background: #f4ede3;
-  color: #010c33;
+  background: var(--sys-surface-strong);
+  color: var(--sys-text);
 }
 .account-details dd {
   margin: 0.25rem 0 1rem;

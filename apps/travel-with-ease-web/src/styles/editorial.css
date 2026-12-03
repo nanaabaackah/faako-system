@@ -385,8 +385,9 @@ a:focus .link-arrow {
 }
 
 .cream-footprint {
-  background: var(--brand-cream);
-  border-block: 1px solid var(--brand-grey);
+  background: var(--brand-navy);
+  color: var(--brand-cream);
+  border-block: 1px solid rgb(216 181 106 / 38%);
 }
 .cream-footprint .travel-footprint:not(.compact) {
   display: block;
@@ -409,10 +410,22 @@ a:focus .link-arrow {
   letter-spacing: -0.035em;
 }
 .cream-footprint .footprint-map {
-  width: 100%;
-  background: var(--brand-cream);
+  width: calc(100% - clamp(32px, 7vw, 112px));
+  max-width: 1440px;
+  margin-inline: auto;
+  background: var(--brand-navy);
+  overflow: visible;
 }
-.cream-footprint .travel-footprint > :not(.footprint-heading) {
+body main .cream-footprint .travel-footprint { color: var(--brand-cream); }
+body main .cream-footprint .travel-footprint :is(h2, h3, p, li, strong, small, summary, button) {
+  color: inherit;
+}
+.cream-footprint .footprint-heading p,
+.cream-footprint .footprint-detail { color: #e5dfd5; }
+.cream-footprint path[tabindex]:is(:hover, :focus),
+.cream-footprint circle[tabindex]:is(:hover, :focus) { stroke: var(--brand-gold); }
+.cream-footprint .footprint-countries button { border-color: rgb(244 237 227 / 42%); }
+.cream-footprint .travel-footprint > :not(.footprint-heading, .footprint-map) {
   width: 100%;
 }
 .cream-footprint > .editorial-wrap,

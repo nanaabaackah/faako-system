@@ -24,8 +24,10 @@ The organisation must name a CMS administrator and backup administrator, editori
 | teamMember | /team | Approved biography, name/role, image/alt, publication consent; separately approved public links |
 | impactStat | Homepage and /impact | Verified value/label, measurement period, source and responsible owner |
 | partner | Homepage partner section | Name, logo/alt, safe link; approved context only |
+| pageContent | Inner-page heroes and ScrollExpand calls to action | Approved page copy, images, internal links and SEO; design and technical behaviour remain code-owned |
+| galleryAlbum | /gallery | Album title/summary/order and consent-approved Sanity photographs with contextual alt text |
 
-Both Studio and the build validate content. Studio errors block normal publishing; the build rejects invalid published records even if a token/API bypassed Studio. Draft/version namespaces and publishState other than published are excluded. Duplicate slugs/singletons fail the build. SEO descriptions are 50–160 characters; titles max 120 and slugs max 96. Images must resolve to Sanity CDN assets with dimensions. Text is rendered escaped, not interpreted as CMS HTML.
+Both Studio and the build validate content. Studio errors block normal publishing; the build rejects invalid published records even if a token/API bypassed Studio. Sanity's native draft/publish state is the only publication state; draft and release namespaces are excluded from public builds. Duplicate slugs/singletons fail the build. SEO descriptions are 50–160 characters; titles max 120 and slugs max 96. Images must resolve to Sanity CDN assets with dimensions. News and resource Portable Text is rendered through an allowlisted component without raw HTML.
 
 ## Initial migration
 
@@ -38,15 +40,15 @@ record and was left untouched. Names, roles and portrait mappings came from
 `apps/ttngh/src/content/team.js` and the documented approved image inventory.
 Portrait copies were uploaded to Sanity; originals were unchanged.
 
-All seven records were read back with `drafts.` IDs, `publishState: draft` and
-image references. No profiles were published. Approved biographies were not in
+All seven records were read back with `drafts.` IDs, the legacy custom publication field and
+image references. No profiles were published. The custom field has since been retired in favour of Sanity's native publication state. Approved biographies were not in
 the repository source, so biography fields were deliberately left blank rather
 than invented. Profile consent remains pending editorial confirmation; this does
 not revoke the previously confirmed photography-library permission.
 
 To complete them in Studio: open Team Member, verify names/roles/portraits, supply
-approved biographies, confirm profile publication consent, set publishState to
-published and publish only after approval. Verify the resulting rebuild and team
+approved biographies, confirm profile publication consent, select exactly one founder profile,
+and publish only after approval. Verify the resulting rebuild and team
 page on mobile/desktop. Draft preparation is not an end-to-end publishing test.
 
 Follow-up on 19 October: the user approved concise role-based biography copy.
@@ -58,18 +60,18 @@ publication review remain outstanding. Nothing was published by this update.
 
 Populate approved content from the company profile/proposal and the consent-confirmed Drive library. Preserve source/photo context, never infer diagnoses, participation as a counselling client, names or dates. Use the [image inventory](phase-1-image-inventory.md). Optimised local photography remains available; the Drive originals are unchanged.
 
-Create siteSettings and homePage singletons. Populate and approve programme, team, partner and verified impact entries before switching on CMS mode. An empty live collection is intentionally empty; deleted/withdrawn records must not silently return from local fallbacks. Static mission/vision/history and editorial programme-pillar templates remain developer-managed company-profile content.
+Create the site settings, homepage and fixed page documents. Populate and approve programme, founder/team, partner and verified impact entries before switching on required CMS mode. Required production builds fail when these records are missing rather than silently returning to local fallbacks.
 
 ## Publishing workflow
 
 1. Create a draft and record its responsible owner and approved source.
 2. Check facts, links, dates, alt text, image rights/context, accessibility and review metadata.
 3. For resources, obtain the named reviewer's approval; do not fabricate an urgent-support contact.
-4. Set publishState to published and publish in Studio. Publishing a draft-state document does not make it public.
+4. Resolve all Studio validation errors and use Sanity's native Publish action. There is no second publication-state field.
 5. The signed webhook requests an Astro rebuild. Check build completion and the preview output, not just webhook acceptance.
 6. Review mobile/desktop and links before approving production. Keep preview noindex.
 7. Preserve the slug after launch. A changed public URL needs a developer-reviewed tested redirect.
-8. To withdraw public access, unpublish the record where required, trigger a rebuild, verify website and public API removal and handle assets/cached copies. Changing publishState alone hides website output but does not make a published public-dataset record private. Escalate consent/safeguarding withdrawals promptly. Never store private consent evidence, enquiries or health details in published records.
+8. To withdraw public access, unpublish the record, trigger a rebuild, verify website and public API removal and handle assets/cached copies. Escalate consent/safeguarding withdrawals promptly. Never store private consent evidence, enquiries or health details in published records.
 
 This static site does not provide draft-preview sessions or timed publication scheduling. Date fields describe the publication, not a scheduler. Use approved previews and deliberate publication.
 

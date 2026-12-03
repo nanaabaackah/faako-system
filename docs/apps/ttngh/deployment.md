@@ -61,7 +61,7 @@ host-specific alias/preview controls, not only build-time environment defaults.
 
 Flow: Sanity → Railway `POST /api/webhooks/sanity` → private Cloudflare Pages deploy hook → Astro rebuild → reviewed deployment.
 
-Enable create/update/delete, with drafts and versions disabled. Use the nine types listed in the schema as the filter, excluding draft/version IDs. Do not filter only on the new publishState: withdrawals must rebuild too. Use this projection:
+Enable create/update/delete, with drafts and versions disabled. Use the eleven types listed in the schema as the filter, excluding draft/version IDs. Do not add a custom publication-state filter: native unpublish and delete events must rebuild too. Use this projection:
 
 ```groq
 {

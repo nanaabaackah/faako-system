@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { createErrorResponse, createSuccessResponse } from "@faako/api-contracts";
@@ -11,6 +11,16 @@ const update = z.object({
   status: statuses,
   expectedVersion: z.number().int().min(0).max(4294967295),
 }).strict();
+const manualEnquiry = z.object({
+  idempotencyKey: uuid,
+  name: z.string().trim().min(1).max(120),
+  email: z.string().trim().email().max(254).optional().or(z.literal("")),
+  phone: z.string().trim().max(40).optional().or(z.literal("")),
+  channel: z.enum(["whatsapp", "telephone", "email", "walk_in", "other"]),
+  summary: z.string().trim().min(1).max(4000),
+}).strict().refine(value => Boolean(value.email || value.phone), {
+  message: "Provide an email address or phone number.",
+});
 
 function listRecord(row) {
   return {
@@ -27,17 +37,20 @@ function listRecord(row) {
 }
 
 function detailedRecord(row) {
+  const details = { ...(row.details || {}) };
+  delete details.manualFingerprint;
+  delete details.recordedBy;
   return {
     id: row.id, kind: row.kind, status: row.status,
-    demo: row.source === "staging_demo" || row.details?.source === "staging_demo",
+    demo: row.source === "staging_demo" || details.source === "staging_demo",
     contact: row.contact, created_at: row.created_at,
-    category: row.details?.entryType || (row.kind === "package" ? "package" : "general"),
-    service: row.details?.selectedServiceTitle || null,
-    serviceId: row.details?.selectedServiceId || null,
-    package: row.details?.selectedPackageTitle || null,
-    packageId: row.details?.selectedPackageId || null,
+    category: details.entryType || (row.kind === "package" ? "package" : "general"),
+    service: details.selectedServiceTitle || null,
+    serviceId: details.selectedServiceId || null,
+    package: details.selectedPackageTitle || null,
+    packageId: details.selectedPackageId || null,
     ...(row.version !== undefined ? { version: Number(row.version) } : {}),
-    details: row.details,
+    details,
     updated_at: row.updated_at,
   };
 }
@@ -103,6 +116,49 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
       const counts = { new: 0, contacted: 0, closed: 0 };
       for (const row of rows) if (Object.hasOwn(counts, row.status)) counts[row.status] = Number(row.count);
       return send(req, res, { counts });
+    } catch (cause) { return next(cause); }
+  });
+
+  router.post("/", auth.requireMutation, auth.requirePermission("enquiries.write"), async (req, res, next) => {
+    const payload = manualEnquiry.safeParse(req.body);
+    if (!payload.success) return error(req, res, 400, "validation_error", "Check the traveller, contact method, channel and enquiry summary.");
+    const input = payload.data;
+    const contact = {
+      name: input.name,
+      ...(input.email ? { email: input.email.toLowerCase() } : {}),
+      ...(input.phone ? { phone: input.phone } : {}),
+    };
+    const fingerprint = createHash("sha256").update(JSON.stringify({ ...input, email: input.email?.toLowerCase() || "" })).digest("hex");
+    const details = {
+      entryType: "direct",
+      source: `manual_${input.channel}`,
+      sourcePath: `Staff entry · ${input.channel.replaceAll("_", " ")}`,
+      summary: input.summary,
+      manualFingerprint: fingerprint,
+      recordedBy: req.staff.id,
+    };
+    try {
+      const result = await transaction(pool, async client => {
+        const inserted = await client.query(
+          `INSERT INTO twe.enquiries (id,organisation_id,kind,status,contact,details,notice_at)
+           VALUES ($1,$2,'personalised','new',$3,$4,now()) ON CONFLICT (organisation_id,id) DO NOTHING
+           RETURNING id,kind,status,contact,details,created_at,updated_at,xmin::text AS version`,
+          [input.idempotencyKey, organisationId, contact, details]);
+        if (inserted.rowCount) {
+          await client.query(
+            `INSERT INTO twe.audit_records (id,organisation_id,actor_id,action,record_id,request_id)
+             VALUES ($1,$2,$3,'enquiries.manual_created',$4,$5)`,
+            [randomUUID(), organisationId, req.staff.id, input.idempotencyKey, req.requestId]);
+          return { row: inserted.rows[0], replayed: false };
+        }
+        const existing = await client.query(
+          "SELECT id,kind,status,contact,details,created_at,updated_at,xmin::text AS version FROM twe.enquiries WHERE organisation_id=$1 AND id=$2 FOR SHARE",
+          [organisationId, input.idempotencyKey]);
+        if (existing.rows[0]?.details?.manualFingerprint !== fingerprint) return null;
+        return { row: existing.rows[0], replayed: true };
+      });
+      if (!result) return error(req, res, 409, "conflict", "This enquiry reference was already used for different details. Start a new entry.");
+      return send(req, res, { ...detailedRecord(result.row), replayed: result.replayed }, result.replayed ? 200 : 201);
     } catch (cause) { return next(cause); }
   });
 

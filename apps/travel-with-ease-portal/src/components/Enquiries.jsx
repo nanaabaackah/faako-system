@@ -4,11 +4,13 @@ import "../styles/dashboard-navigation.css";
 import {
   SelectField,
   TextField,
+  TextareaField,
   StatusPill,
   KpiCard,
   InlineNotice,
   AnimatedLoadingState,
   useToast,
+  ERPModal,
 } from "@faako/ui";
 import { enquiryAnswerSections, formatEnquiryAnswer, initialEnquiryFields, legacyEnquiryFields, versionedIntakeFields } from "../lib/enquiryView.js";
 
@@ -42,6 +44,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
   const rowRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manual, setManual] = useState(() => ({ idempotencyKey: crypto.randomUUID(), name: "", email: "", phone: "", channel: "whatsapp", summary: "" }));
   useEffect(() => {
     onRefreshBlockedChange?.(busy || saving);
     return () => onRefreshBlockedChange?.(false);
@@ -108,6 +112,27 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       setSaving(false);
     }
   }
+  async function createManualEnquiry(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const created = await api.post("/api/agent/inquiries", {
+        responseMode: "data",
+        json: manual,
+        headers: { "X-CSRF-Token": session.csrfToken },
+      });
+      setManualOpen(false);
+      setManual({ idempotencyKey: crypto.randomUUID(), name: "", email: "", phone: "", channel: "whatsapp", summary: "" });
+      setSelectedId(created.id);
+      setRevision(value => value + 1);
+      pushToast({ tone: "success", title: "Enquiry recorded", message: "Added to the traveller inbox. No customer email was sent." });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <section
       className="content-editor enquiries-workspace"
@@ -123,6 +148,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       >
         Refresh
       </Button>
+      {session.user.permissions?.includes("enquiries.write") && <Button icon="add" variant="primary" type="button" disabled={busy || saving}
+        onClick={() => setManualOpen(true)}>Record enquiry</Button>}
       </div>
       <div className="workspace-filters enquiry-workspace-filters" data-tour="enquiry-filters">
         <SelectField
@@ -358,6 +385,24 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
           </div>
         </div>
       </div>
+      <ERPModal open={manualOpen} title="Record customer enquiry" description="For enquiries received outside the website. This records the request without emailing the customer."
+        size="md" onClose={() => { if (!saving) setManualOpen(false); }}>
+        <form className="manual-enquiry-form" onSubmit={createManualEnquiry}>
+          <TextField label="Customer name" required maxLength={120} value={manual.name} onChange={event => setManual(value => ({ ...value, name: event.target.value }))}/>
+          <div className="manual-enquiry-form__contacts">
+            <TextField label="Email address" type="email" maxLength={254} value={manual.email} onChange={event => setManual(value => ({ ...value, email: event.target.value }))}/>
+            <TextField label="Phone number" type="tel" maxLength={40} value={manual.phone} onChange={event => setManual(value => ({ ...value, phone: event.target.value }))}/>
+          </div>
+          <SelectField label="Received through" value={manual.channel} onChangeValue={channel => setManual(value => ({ ...value, channel }))}
+            options={[{value:"whatsapp",label:"WhatsApp"},{value:"telephone",label:"Telephone"},{value:"email",label:"Email"},{value:"walk_in",label:"In person"},{value:"other",label:"Other"}]}/>
+          <TextareaField label="Enquiry summary" required maxLength={4000} value={manual.summary} onChange={event => setManual(value => ({ ...value, summary: event.target.value }))}/>
+          <div className="editor-actions">
+            <Button type="button" variant="ghost" disabled={saving} onClick={() => setManualOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="primary" loading={saving} loadingLabel="Recording enquiry…"
+              disabled={!manual.name.trim() || (!manual.email.trim() && !manual.phone.trim()) || !manual.summary.trim()}>Record enquiry</Button>
+          </div>
+        </form>
+      </ERPModal>
       {saving && <AnimatedLoadingState compact title="Saving status"/>}
     </section>
   );

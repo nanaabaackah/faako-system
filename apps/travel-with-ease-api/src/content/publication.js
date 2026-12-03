@@ -27,6 +27,12 @@ export const manifestDigest = (manifest) => {
     .digest("hex");
 };
 
+const publicationReference = (row) => `PUB-${new Date(row.created_at).toISOString().slice(0, 10).replaceAll("-", "")}-${String(row.id).replaceAll("-", "").slice(0, 12).toUpperCase()}`;
+const publicationMessage = (row) => row.status === "live" ? "Published and verified."
+  : row.status === "failed" ? (row.last_error === "cancelled_by_operator" ? "Publication cancelled." : "Publication did not complete. Review the saved version and retry when ready.")
+    : row.needs_reconciliation ? "Verification is delayed. Publishing remains paused until the release is confirmed."
+      : "Publication is in progress.";
+
 export class PublicationRepository {
   constructor(pool, { organisationId, environment, sourceSha }) {
     validateEnvironment(environment);
@@ -35,7 +41,7 @@ export class PublicationRepository {
     this.environment = environment;
     this.sourceSha = sourceSha;
   }
-  async list() {
+  async list(actor) {
     const { rows } = await this.pool.query(
       `SELECT id, status, attempts, source_sha, deployment_id, created_at, completed_at, last_error,
       environment, requested_by, recovery_deployment_id, manifest->'target' AS target,
@@ -46,7 +52,30 @@ export class PublicationRepository {
       FROM twe.publication_jobs WHERE organisation_id = $1 AND environment = $2 ORDER BY created_at DESC LIMIT 50`,
       [this.organisationId, this.environment],
     );
-    return rows;
+    const technical = actor?.role === "platform_admin";
+    return rows.map(row => ({
+      reference: publicationReference(row), status: row.status,
+      created_at: row.created_at, completed_at: row.completed_at,
+      last_error: row.last_error, target: row.target,
+      can_cancel: row.can_cancel, needs_reconciliation: row.needs_reconciliation,
+      statusMessage: publicationMessage(row),
+      ...(technical ? { technicalDetails: {
+        jobId: row.id, sourceSha: row.source_sha, deploymentId: row.deployment_id,
+        recoveryDeploymentId: row.recovery_deployment_id, requestedBy: row.requested_by,
+        environment: row.environment, triggerType: row.trigger_type, schemaVersion: row.schema_version,
+        attempts: row.attempts,
+      } } : {}),
+    }));
+  }
+  async resolveReference(reference, actor) {
+    if (actor?.role === "platform_admin" && /^[a-f0-9-]{36}$/i.test(reference)) return reference;
+    if (!/^PUB-\d{8}-[A-F0-9]{12}$/.test(reference)) throw new ContentError(404, "not_found", "Publication not found.");
+    const { rows } = await this.pool.query(`SELECT id,created_at FROM twe.publication_jobs
+      WHERE organisation_id=$1 AND environment=$2
+      AND 'PUB-' || to_char(created_at AT TIME ZONE 'UTC','YYYYMMDD') || '-' || upper(substr(replace(id::text,'-',''),1,12))=$3
+      LIMIT 2`, [this.organisationId, this.environment, reference]);
+    if (rows.length !== 1) throw new ContentError(404, "not_found", "Publication not found.");
+    return rows[0].id;
   }
   async lockOrganisation(client) {
     // Runtime may read organisations, never update its identity/business fields.
@@ -97,15 +126,19 @@ export class PublicationRepository {
           "This page changed. Reload before publishing.",
         );
       const pages = [];
+      const wholeWebsite = !unpublish && !recordSlug;
+      const included = [];
       for (const item of rows) {
         // A never-published draft is not an instruction to remove the approved
         // bundled section. Only an explicit prior unpublish carries null.
-        if (item.slug !== page && !item.publication_initialized && !item.published_revision_id) continue;
+        if (!item.draft_revision_id && !item.published_revision_id) continue;
+        if (!wholeWebsite && item.slug !== page && !item.publication_initialized && !item.published_revision_id) continue;
         if (item.slug === page && recordSlug && !item.publication_initialized && !item.published_revision_id) {
           throw new ContentError(409, "conflict", "Publish and verify the approved whole collection once before publishing individual records. Nothing was queued.");
         }
-        const revisionId =
-          item.slug === page
+        const revisionId = wholeWebsite
+          ? item.draft_revision_id || item.published_revision_id
+          : item.slug === page
             ? unpublish && !recordSlug
               ? null
               : item.draft_revision_id
@@ -116,7 +149,8 @@ export class PublicationRepository {
             "SELECT body FROM twe.content_revisions WHERE organisation_id = $1 AND content_id = $2 AND id = $3",
             [this.organisationId, item.id, revisionId],
           );
-          body = contentForPage(item.slug, item.slug !== page && item.published_body ? item.published_body : revision.rows[0]?.body);
+          const usesPublishedRevision = revisionId === item.published_revision_id;
+          body = contentForPage(item.slug, usesPublishedRevision && item.published_body ? item.published_body : revision.rows[0]?.body);
         }
         if (item.slug === page && recordSlug) {
           const key = { packages: "packages", journal: "articles", "travel-tips": "tips" }[page];
@@ -135,10 +169,13 @@ export class PublicationRepository {
           const records = baseline[key].filter(value => value.slug !== recordSlug);
           body = contentForPage(page, { ...baseline, [key]: unpublish ? records : [...records, record] });
         }
+        if (wholeWebsite && item.draft_revision_id && item.draft_revision_id !== item.published_revision_id) {
+          included.push({ slug: item.slug, version: item.version, revisionId: item.draft_revision_id });
+        }
         pages.push({ id: item.id, slug: item.slug, revisionId, body });
       }
       const liveBaseline = await client.query("SELECT manifest FROM twe.publication_jobs WHERE organisation_id=$1 AND environment=$2 AND status='live' ORDER BY completed_at DESC LIMIT 1", [this.organisationId,this.environment]);
-      const manifest = { version: 1, schemaVersion: 2, triggerType: "cms_publication", baseline: liveBaseline.rows[0]?.manifest?.baseline || approvedRelease.pages, pages, target: { page, version: expectedVersion, recordSlug, unpublish } };
+      const manifest = { version: 1, schemaVersion: 2, triggerType: "cms_publication", baseline: liveBaseline.rows[0]?.manifest?.baseline || approvedRelease.pages, pages, target: { page: wholeWebsite ? "website" : page, version: expectedVersion, recordSlug, unpublish, scope: wholeWebsite ? "all_saved_drafts" : recordSlug ? "record" : "page", included } };
       const id = randomUUID();
       await client.query(
         "INSERT INTO twe.publication_jobs (id, organisation_id, environment, manifest, source_sha, requested_by) VALUES ($1, $2, $3, $4, $5, $6)",

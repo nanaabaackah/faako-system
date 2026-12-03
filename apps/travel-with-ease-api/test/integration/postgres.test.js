@@ -640,6 +640,37 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   await assert.rejects(pool.query("INSERT INTO twe.publication_jobs (id, organisation_id, environment, manifest, status) VALUES ($1, $2, 'test', '{}', 'live')", [randomUUID(), organisationId]));
 
   const auth = new PostgresAuthStore(pool, organisationId);
+  await context.test("staff profile updates persist through the restricted runtime role and remain audited", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("SET ROLE twe_test_runtime");
+      const query = (...args) => client.query(...args);
+      const runtime = { query, connect: async () => ({ query, release() {} }) };
+      const store = new PostgresAuthStore(runtime, organisationId);
+      const profile = await store.updateProfile(userId, {
+        firstName: "Synthetic",
+        lastName: "Owner",
+        preferredName: "Profile Test",
+        telephone: "+233 20 000 0000",
+        appearance: "dark",
+      }, "profile-update-integration", "profile@example.invalid");
+
+      assert.equal(profile.displayName, "Profile Test");
+      assert.equal(profile.appearance, "dark");
+      assert.equal(profile.telephone, "+233 20 000 0000");
+      assert.deepEqual(await store.profile(userId, "profile@example.invalid"), profile);
+      assert.equal((await query(
+        "SELECT count(*)::int AS count FROM twe.audit_records WHERE organisation_id=$1 AND actor_id=$2 AND action='staff.profile_updated' AND request_id=$3",
+        [organisationId, userId, "profile-update-integration"],
+      )).rows[0].count, 1);
+
+      const withPhoto = await store.updateProfilePhoto(userId, Buffer.from("private-profile-photo"), "profile-photo-integration", "profile@example.invalid");
+      assert.equal(withPhoto.hasPhoto, true);
+      assert.deepEqual(await store.profilePhoto(userId), Buffer.from("private-profile-photo"));
+    } finally {
+      try { await client.query("RESET ROLE"); } finally { client.release(); }
+    }
+  });
   const accessSettings={issuer:"https://synthetic.cloudflareaccess.com",audience:"a".repeat(64)};
   const platformId=randomUUID();
   await context.test("portal-session handover is expiring, two-party, atomic, audited and single-use",async()=>{
@@ -732,7 +763,7 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     const page=await readActivity(admin,owner,{});
     assert.equal(page.items.length,50);assert.ok(page.nextCursor);
     const next=await readActivity(admin,owner,{cursor:page.nextCursor});
-    assert.ok(next.items.length);assert.equal(next.items.some(row=>page.items.some(first=>first.id===row.id)),false);
+    assert.ok(next.items.length);assert.equal(next.items.some(row=>page.items.some(first=>first.reference===row.reference)),false);
     assert.equal([...page.items,...next.items].some(row=>row.action.startsWith('auth.')||row.action.startsWith('staff.bootstrap.')),false);
     assert.equal((await admin.staffEvents(owner)).some(row=>row.action.startsWith('staff.bootstrap.')),false);
     await assert.rejects(readActivity(admin,owner,{},true),{status:403});
@@ -1025,8 +1056,8 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     status: "sent", provider_id: "synthetic-provider-id", delivery_payload: null,
   });
 
-  // The raw SQL revision fixture above is deliberately not an approved page.
-  // Its unpublished body must never enter a publication artifact.
+  // The raw SQL revision fixture above has no saved draft pointer and must not
+  // enter a publication artifact. Valid saved drafts are included site-wide.
   // Exercise publishing with runtime grants, not the privileged migration owner.
   const publicationClient = await pool.connect();
   await publicationClient.query("SET ROLE twe_test_runtime");
@@ -1041,7 +1072,8 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   assert.equal(await content.get("home", true), null);
   await assert.rejects(publication.enqueue("home", latestHome.version, false, actor, "duplicate-publish"), { status: 409 });
   const build = await publication.claim();
-  assert.equal(build.manifest.pages.some(item => item.slug === "travel-tips"), false, "Never-published sibling drafts must not withdraw the approved baseline");
+  assert.equal(build.manifest.pages.some(item => item.slug === "travel-tips"), true, "Whole-site publication must include valid saved sibling drafts");
+  assert.equal(build.manifest.target.included.some(item => item.slug === "travel-tips"), true);
   assert.equal(await publication.claim(), undefined);
   await assert.rejects(pool.query("UPDATE twe.publication_jobs SET manifest = '{}' WHERE id = $1", [build.id]), /immutable/);
   await assert.rejects(publication.confirm(build.id, randomUUID(), "synthetic-deployment", manifestDigest(build.manifest)));

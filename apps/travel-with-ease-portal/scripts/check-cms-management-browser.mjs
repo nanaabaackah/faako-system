@@ -80,9 +80,14 @@ try {
     await page
       .getByRole("heading", { name: "Staff accounts", exact: true })
       .waitFor();
-    const staffRow = page.locator(".twe-admin-staff-row").filter({hasText:"demo-editor"}).first();
+    const staffRow = page.locator(".twe-admin-staff-row").filter({
+      has: page.locator(".staff-identity small", { hasText: "editor" }),
+    }).first();
     await staffRow.click();
     assert.equal(await staffRow.getAttribute("aria-expanded"), "true");
+    await page
+      .getByText("STAFF-100000000002", { exact: true })
+      .waitFor();
     await page
       .getByRole("button", { name: "Change role", exact: true })
       .first()
@@ -137,11 +142,8 @@ try {
       path: path.join(output, `activity-${width}.png`),
       fullPage: true,
     });
-    await navigate("Content");
-    await page
-      .getByRole("heading", { name: "Images & layout", exact: true })
-      .waitFor();
-    await visible("Choose desktop image").click();
+    // Import in Media management; section pickers are selection-only.
+    await navigate("Media");
     await visible("Refresh Drive folder").click();
     await page.getByRole("button", { name: /^Demo photo — no Drive connection/ }).click();
     await page
@@ -151,17 +153,23 @@ try {
       })
       .getByLabel(/^Alternative text/)
       .fill("Synthetic placement image");
-    await visible("Import selected image").click();
-    await visible("Use Synthetic placement image").click();
+    await visible("Import 1 selected image").click();
+    await visible("Preview Synthetic placement image").waitFor();
+    await navigate("Content");
+    const hero = page.locator('[data-cms-section="hero"]');
+    await hero.getByRole("heading", { name: "Hero image", exact: true }).waitFor();
+    await hero.getByRole("button", { name: "Choose desktop image", exact: true }).click();
+    assert.equal(await hero.getByRole("button", { name: "Refresh Drive folder", exact: true }).count(), 0);
+    await hero.getByRole("button", { name: "Use Synthetic placement image", exact: true }).click();
     await page.waitForFunction(() =>
       document
         .querySelector(".draft-save-status")
         ?.textContent.includes("Saved · version 2"),
     );
-    await page.getByLabel("Desktop vertical focus").fill("25");
+    await hero.getByLabel("Desktop vertical focus").fill("25");
     await visible("Save draft").click();
     await visible("Preview saved content").click();
-    await visible("Reset to approved image").click();
+    await hero.getByRole("button", { name: "Reset to approved image", exact: true }).click();
     await visible("Save draft").click();
     await navigate("System");
     await page

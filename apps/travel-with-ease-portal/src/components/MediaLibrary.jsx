@@ -47,13 +47,16 @@ export default function MediaLibrary({ api, session, onSelect }) {
   const [driveSearch, setDriveSearch] = useState("");
   const [layout, setLayout] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 600px)").matches ? "list" : "grid");
   const canWrite = session.user.permissions?.includes("media.write") === true;
+  const pickerMode = typeof onSelect === "function";
   const [configured, setConfigured] = useState(false);
   const [driveConfigured, setDriveConfigured] = useState(false);
   const [sync, setSync] = useState(null);
   const [driveItems, setDriveItems] = useState([]);
   const [driveFolders, setDriveFolders] = useState([]);
   const [drivePath, setDrivePath] = useState([]);
-  const [driveSelection, setDriveSelection] = useState("");
+  const [driveSelection, setDriveSelection] = useState([]);
+  const [driveAlt, setDriveAlt] = useState({});
+  const [driveFailures, setDriveFailures] = useState({});
   const [driveNext, setDriveNext] = useState("");
   const [driveLoaded, setDriveLoaded] = useState(false);
   const [state, setState] = useState({ loading: true, error: "", message: "" });
@@ -107,7 +110,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
     ) {
       setState({
         loading: false,
-        error: "Choose a JPEG, PNG or WebP image up to 8 MiB.",
+        error: "Choose a JPEG, PNG or WebP image up to 8 MiB. HEIC and HEIF are not accepted; export them as JPEG first.",
         message: "",
       });
       return;
@@ -180,7 +183,12 @@ export default function MediaLibrary({ api, session, onSelect }) {
       setDrivePath(path);
       setDriveNext(result.nextPageToken || "");
       setDriveLoaded(true);
-      if (!append) { setDriveSelection(""); setDriveSearch(""); }
+      if (!append) {
+        setDriveSelection([]);
+        setDriveAlt({});
+        setDriveFailures({});
+        setDriveSearch("");
+      }
       setState({
         loading: false,
         error: "",
@@ -194,25 +202,26 @@ export default function MediaLibrary({ api, session, onSelect }) {
   }
   async function importDrive(event) {
     event.preventDefault();
-    const item = driveItems.find((value) => value.id === driveSelection);
-    if (!item || !canWrite || item.archived) return;
-    const fields = new FormData(event.currentTarget);
+    const selected = driveItems.filter(item => driveSelection.includes(item.id) && !item.archived);
+    if (!selected.length || !canWrite || selected.some(item => !String(driveAlt[item.id] || "").trim())) return;
     setState({ loading: true, error: "", message: "" });
     try {
-      const result = await api.post("/api/agent/media/drive/import", {
+      const result = await api.post("/api/agent/media/drive/import-batch", {
         responseMode: "data",
         headers: { "X-CSRF-Token": session.csrfToken },
-        json: {
-          fileId: item.id,
-          version: item.version,
-          alt: String(fields.get("alt")).trim(),
-        },
+        json: { items: selected.map(item => ({ fileId: item.id, version: item.version, alt: String(driveAlt[item.id]).trim() })) },
       });
+      const byId = new Map(result.results.map(value => [value.fileId, value]));
       setDriveItems((current) =>
-        current.map((value) =>
-          value.id === item.id ? { ...value, importedId: result.id } : value,
-        ),
+        current.map(value => byId.get(value.id)?.id ? { ...value, importedId: byId.get(value.id).id } : value),
       );
+      const failed = result.results.filter(value => value.status === "failed");
+      setDriveSelection(failed.map(value => value.fileId));
+      setDriveAlt(current => Object.fromEntries(failed.map(value => [value.fileId, current[value.fileId] || ""])));
+      setDriveFailures(Object.fromEntries(failed.map(value => [
+        value.fileId,
+        value.message || "This image could not be imported. Refresh the folder and retry.",
+      ])));
       try {
         await load();
       } catch {
@@ -226,10 +235,8 @@ export default function MediaLibrary({ api, session, onSelect }) {
       }
       setState({
         loading: false,
-        error: "",
-        message: result.unchanged
-            ? "This Drive revision is already in the private library. Select it in a draft to use it."
-            : "Drive image imported into private R2 storage. Select it in a draft, save and request publication. The live website has not changed.",
+        error: failed.length ? `${failed.length} image${failed.length === 1 ? "" : "s"} could not be imported. Review the selected items and retry.` : "",
+        message: `${result.results.length - failed.length} of ${result.results.length} selected image${result.results.length === 1 ? "" : "s"} imported or already available. The live website has not changed.`,
       });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
@@ -310,7 +317,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
           message="Photo storage is not connected for this workspace. Ask Faako for help; your existing content is unchanged."
         />
       )}
-      {canWrite && <section
+      {!pickerMode && canWrite && <section
         className="workspace-panel twe-drive-browser"
         aria-labelledby="drive-media-heading"
       >
@@ -357,36 +364,52 @@ export default function MediaLibrary({ api, session, onSelect }) {
               <div className="twe-drive-files" role="group" aria-label="Drive images">
                 {driveItems.filter(item => item.name.toLowerCase().includes(driveSearch.trim().toLowerCase())).map(item => (
                   <button type="button" className="twe-drive-file" key={item.id}
-                    aria-pressed={driveSelection === item.id} disabled={state.loading || item.archived}
-                    onClick={() => setDriveSelection(item.id)}>
+                    aria-pressed={driveSelection.includes(item.id)} disabled={state.loading || item.archived}
+                    onClick={() => {
+                      setDriveSelection(current => current.includes(item.id) ? current.filter(id => id !== item.id) : current.length < 10 ? [...current, item.id] : current);
+                      setDriveFailures(current => {
+                        const next = { ...current };
+                        delete next[item.id];
+                        return next;
+                      });
+                    }}>
                     <AssetThumbnail api={api} id={item.id} configured={driveConfigured} drive/>
                     <span className="twe-drive-file-copy"><strong>{item.name}</strong><small>{item.archived ? "Archived revision" : item.importedId ? "Imported" : item.syncEligible === false ? "Needs alternative text" : "Not imported"}</small></span>
-                    <NavigationIcon name={driveSelection === item.id ? "check" : "arrow"}/>
+                    <NavigationIcon name={driveSelection.includes(item.id) ? "check" : "arrow"}/>
                   </button>
                 ))}
               </div>
               {driveSearch && !driveItems.some(item => item.name.toLowerCase().includes(driveSearch.trim().toLowerCase())) && <p>No matching images on this page.</p>}
-              {driveSelection && <>
-              <TextField
-                label="Alternative text"
-                name="alt"
-                maxLength={500}
-                required
-              />
+              {driveSelection.length > 0 && <div className="twe-drive-selection-bar">
+              <strong>{driveSelection.length} selected</strong>
+              <div className="twe-drive-selection-fields">
+                {driveSelection.map(id => {
+                  const item = driveItems.find(value => value.id === id);
+                  return <div className="twe-drive-selection-field" key={id}>
+                    <TextField label={`Alternative text · ${item?.name || "Selected image"}`}
+                      maxLength={500} required value={driveAlt[id] || ""}
+                      onChange={event => {
+                        setDriveAlt(current => ({ ...current, [id]: event.target.value }));
+                        setDriveFailures(current => {
+                          const next = { ...current };
+                          delete next[id];
+                          return next;
+                        });
+                      }}/>
+                    {driveFailures[id] && <small className="twe-drive-import-error" role="alert">{driveFailures[id]}</small>}
+                  </div>;
+                })}
+              </div>
               <p>
-                JPG, PNG or WebP · Maximum 8 MB. Use only photos you have permission to publish.
+                JPG, PNG or WebP · Maximum 8 MiB. HEIC/HEIF must be exported as JPEG first. Use only photos you have permission to publish.
               </p>
               <Button
                 type="submit"
-                disabled={
-                  !driveSelection ||
-                  driveItems.find((item) => item.id === driveSelection)
-                    ?.archived
-                }
+                disabled={driveSelection.some(id => !String(driveAlt[id] || "").trim())}
               >
-                Import selected image
+                Import {driveSelection.length} selected image{driveSelection.length === 1 ? "" : "s"}
               </Button>
-              </>}
+              </div>}
             </fieldset>
           </form>
         )}
@@ -403,7 +426,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
           </Button>
         )}
       </section>}
-      {canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
+      {!pickerMode && canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
         <fieldset disabled={state.loading || !configured}>
           <legend>
             {replacement
@@ -426,7 +449,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
             required
           />
           <p>
-            JPG, PNG or WebP · Maximum 8 MB. Do not upload identity documents.
+            JPG, PNG or WebP · Maximum 8 MiB. HEIC/HEIF must be exported as JPEG first. Do not upload identity documents.
           </p>
           <Button type="submit">
             {replacement ? "Save replacement" : "Upload image"}
@@ -439,7 +462,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
         </fieldset>
       </form>}
       <div className="twe-media-toolbar">
-        <h3>Active library <span className="library-count">{items.length}</span></h3>
+        <h3>{pickerMode ? "Choose from the library" : "Active library"} <span className="library-count">{items.length}</span></h3>
         <div className="twe-media-view-options" role="group" aria-label="Library view">
           <Button type="button" icon="media" aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>Grid</Button>
           <Button type="button" icon="content" aria-pressed={layout === "list"} onClick={() => setLayout("list")}>List</Button>
@@ -456,10 +479,9 @@ export default function MediaLibrary({ api, session, onSelect }) {
               <span className="twe-asset-copy"><strong>{item.alt_text}</strong><small>{item.width && item.height ? `${item.width} × ${item.height}px` : "Image"}</small></span>
               <NavigationIcon name="arrow"/>
             </button>
-            {(onSelect || canWrite) && <details className="twe-asset-actions">
+            {!pickerMode && canWrite && <details className="twe-asset-actions">
               <summary><span>More actions</span><NavigationIcon name="arrow"/></summary>
               <div className="editor-actions">
-              {onSelect && <Button type="button" disabled={state.loading || !configured} onClick={() => showPreview(item)}>Preview {item.alt_text}</Button>}
               {canWrite && <>
               <Button
                 type="button"

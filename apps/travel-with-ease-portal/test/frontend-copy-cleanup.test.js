@@ -11,6 +11,8 @@ test("activation presents a clear invitation action without revealing identity i
   assert.match(activation, /invitation\.expiresAt/);
   assert.match(activation, /invitation\.role/);
   assert.match(activation, /Check account status/);
+  assert.match(activation, /Try another account/);
+  assert.doesNotMatch(activation, /status\.subject/);
   assert.match(activation, /\(error \|\| status\.status === "disabled"\)/);
   assert.doesNotMatch(activation, /Your identity has passed Cloudflare|Your role is determined by the invitation|Activate your approved account/);
 });
@@ -18,10 +20,56 @@ test("activation presents a clear invitation action without revealing identity i
 test("global portal avoids duplicate success toasts, sign-out buttons and routine connection checks", () => {
   const app = source("../src/App.jsx");
   const account = source("../src/components/AccountSettings.jsx");
+  const navigation = source("../src/components/PortalNavigation.jsx");
   assert.doesNotMatch(app, /The server confirmed the action|pushToast|updateToast/);
   assert.match(app, /!dirty && state\.error/);
   assert.doesNotMatch(app, /Sign out all devices/);
   assert.match(account, /Sign out all devices/);
+  assert.match(navigation, /aria-label="Sign out"/);
+});
+
+test("account and staff views present verified email without exposing identity-provider claims", () => {
+  const account = source("../src/components/AccountSettings.jsx");
+  const staff = source("../src/components/StaffAccess.jsx");
+  assert.match(account, /Verified email/);
+  assert.match(staff, /Verified email/);
+  assert.match(staff, /user\.email/);
+  assert.doesNotMatch(account + staff, /user\.(?:subject|issuer|audience)|session\.user\.(?:subject|issuer|audience)/);
+});
+
+test("account appearance reuses the Faako persisted system, light and dark preference contract", () => {
+  const app = source("../src/App.jsx");
+  const account = source("../src/components/AccountSettings.jsx");
+  const theme = source("../src/lib/admin-theme.js");
+  const styles = source("../src/styles/global.css");
+  const activityStyles = source("../src/styles/activity.css");
+  const dashboardStyles = source("../src/styles/dashboard-navigation.css");
+  const mediaStyles = source("../src/styles/media-library.css");
+  const templateStyles = source("../src/styles/email-templates.css");
+  assert.match(app, /ADMIN_PREFERENCES_CHANGE_EVENT/);
+  assert.match(account, /ADMIN_THEME_OPTIONS/);
+  assert.match(account, /writeAdminPreferences\(user\.reference/);
+  assert.match(theme, /prefers-color-scheme: dark/);
+  assert.match(theme, /--sys-surface/);
+  assert.match(styles, /data-admin-theme="dark"/);
+  assert.match(styles, /--twe-workspace-surface: #0d1628/);
+  assert.match(styles, /\.ui-kpi-card/);
+  assert.match(styles, /\.twe-bottom-nav/);
+  assert.match(styles, /\.twe-admin-disclosure > summary/);
+  assert.match(templateStyles, /\.twe-template-card\[aria-current\][\s\S]*?var\(--sys-accent-soft\)/);
+  assert.match(mediaStyles, /\.twe-drive-file\[aria-pressed="true"\][\s\S]*?var\(--sys-accent-soft\)/);
+  assert.match(activityStyles, /\.activity-mobile article[\s\S]*?var\(--sys-surface\)/);
+  assert.match(dashboardStyles, /\.enquiry-row-action\[aria-current="true"\][\s\S]*?var\(--sys-accent-soft\)/);
+  assert.doesNotMatch(dashboardStyles, /enquiry-row-action\[aria-current="true"\][^{]*\{[^}]*inset\s+3px/);
+});
+
+test("authorised staff can record an idempotent external enquiry without sending customer email", () => {
+  const enquiries = source("../src/components/Enquiries.jsx");
+  assert.match(enquiries, /Record customer enquiry/);
+  assert.match(enquiries, /WhatsApp/);
+  assert.match(enquiries, /idempotencyKey: crypto\.randomUUID\(\)/);
+  assert.match(enquiries, /No customer email was sent/);
+  assert.match(enquiries, /permissions\?\.includes\("enquiries\.write"\)/);
 });
 
 test("media and CMS copy do not expose developer or infrastructure setup details", () => {
@@ -32,6 +80,10 @@ test("media and CMS copy do not expose developer or infrastructure setup details
   assert.match(media, /Media uploads are unavailable/);
   assert.match(media, /\/api\/agent\/media\/drive\/\$\{id\}\/preview/);
   assert.match(media, /twe-drive-image/);
+  assert.match(media, /\/api\/agent\/media\/drive\/import-batch/);
+  assert.match(media, /current\.length < 10/);
+  assert.match(media, /driveFailures\[id\]/);
+  assert.match(mediaStyles, /\.twe-drive-selection-bar \{ position:sticky/);
   assert.match(mediaStyles, /\.twe-drive-file \.twe-drive-image[\s\S]*?aspect-ratio:4\/3/);
   assert.match(mediaStyles, /\.twe-drive-files \{ grid-template-columns:repeat\(2,minmax\(0,1fr\)\); \}/);
   assert.doesNotMatch(contentEditor, /November 16 two-path process|Re-select managed R2 images|free-checklist offers/);
@@ -67,7 +119,7 @@ test("website removes technical configuration prose while keeping consent and pr
   assert.match(cookie, /Cookie settings in the footer/);
   assert.doesNotMatch(cookie, /Your privacy, your choice/);
   assert.doesNotMatch(service, /Let’s start with your plans|Your approximate budget and the support you need/);
-  assert.match(packageDetail, /per person sharing/i);
+  assert.match(packageDetail, /packageStartingPrice\(item\)/);
   assert.match(packageDetail, /booking/i);
 });
 

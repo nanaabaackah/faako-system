@@ -25,6 +25,25 @@ Staging API startup is conditional on the checked PostgreSQL/Access preflight
 and adapter binding. Production and background workers remain blocked pending
 separate live acceptance.
 
+## Staff profile and technical-information boundary — 2026-12-03
+
+Authenticated staff profile data is stored in tenant-scoped
+`twe.staff_profiles`. Verified email, assigned role and workspace membership
+remain authoritative and read-only. Profile photographs are decoded and
+re-encoded as bounded 512 × 512 WebP bytes in the private profile table; they
+never enter the public media library and may be read only by the same active
+staff session.
+
+Owner and Editor session, staff, activity, publication and revision responses
+use readable names and stable business references. They omit internal user,
+organisation, audit, revision, publication and provider identifiers.
+Superadmin may receive those identifiers only within a `technicalDetails`
+object that is collapsed by default in the portal. No role receives secrets,
+tokens, credentials or unredacted provider errors. These restrictions are
+enforced by API DTOs and tenant/permission checks, not only by hidden controls.
+Migration `023_staff_profiles.sql` is backward-compatible and must be deployed
+before code that reads the new table.
+
 Current authentication changes and threat decisions are in the [Cloudflare Access
 and platform administration record](./access-platform-admin-2026-10-23.md).
 The executable uses Access, not the historical OIDC adapter described below.

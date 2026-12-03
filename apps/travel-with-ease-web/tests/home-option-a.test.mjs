@@ -77,7 +77,8 @@ test("travel tips use approved articles and original non-homepage behavior", () 
   assert.match(tips, /"travel-tips--option-a": homepage/);
   assert.ok(tips.includes("href={`/journal/${tip.slug}`}"));
   assert.match(tips, /\{tip\.excerpt\}/);
-  assert.match(css, /\.travel-tips--option-a \.travel-tips__grid[\s\S]*?repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.travel-tips--option-a \.travel-tips__grid[\s\S]*?minmax\(0, 1\.6fr\) minmax\(250px, 0\.8fr\)/);
+  assert.match(css, /\.travel-tips__featured[\s\S]*?grid-row: 1 \/ span 2/);
   assert.match(css, /font-family: var\(--font-journal\) !important/);
 });
 
@@ -143,7 +144,9 @@ test("package tickets reuse the React Bits ticket with visible headings, currenc
   assert.match(ticketSkin, /twe-ticket__barcode/);
   assert.match(ticketSkin, /-webkit-mask: none/);
   assert.match(ticketSkin, /background-color: var\(--brand-navy\)/);
-  assert.match(ticketSkin, /background-color: var\(--brand-cream\)/);
+  assert.doesNotMatch(ticketSkin, /background-color: var\(--brand-cream\)/);
+  assert.match(ticketSkin, /backdrop-filter: blur\(20px\) saturate\(115%\)/);
+  assert.match(ticketSkin, /--tc-rim-color: var\(--twe-ticket-glass-border\)/);
   assert.match(ticketSkin, /twe-package-ticket/);
   assert.match(reactBitsTilt, /const TiltedCard =/);
 });

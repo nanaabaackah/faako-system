@@ -8,7 +8,7 @@ test("collections remain inside Content rather than becoming top-level portal mo
   const navigation = app.slice(start,app.indexOf("  return (",start));
   for (const id of ["packages", "journal", "travel-tips", "travel-footprint"]) assert.doesNotMatch(navigation, new RegExp(`\\["${id}",`));
   const editor = readFileSync(new URL("../src/components/WebsiteContent.jsx", import.meta.url), "utf8");
-  for (const id of ["packages", "journal", "travel-tips", "travel-footprint"]) assert.ok(editor.includes(`"${id}"`));
+  for (const id of ["packages", "journal", "travel-footprint"]) assert.ok(editor.includes(`"${id}"`));
   assert.doesNotMatch(editor, /initialPage === "travel-tips" \? "journal"/);
 });
 
@@ -16,10 +16,44 @@ test("CMS exposes cancellation only for stale pending publications, without retr
   const editor = readFileSync(new URL("../src/components/WebsiteContent.jsx", import.meta.url), "utf8");
   assert.match(editor, /job\.status==='pending' && job\.can_cancel === true && canPublish/);
   assert.match(editor, /Cancel stale publication/);
-  assert.match(editor, /publication-jobs\/\$\{job\.id\}\/cancel/);
+  assert.match(editor, /publication-jobs\/\$\{job\.reference\}\/cancel/);
   assert.match(editor, /X-CSRF-Token/);
   assert.match(editor, /job\.last_error!=='cancelled_by_operator'/);
   assert.match(editor, /Pending publication cancelled\. Your saved drafts are unchanged/);
+});
+
+test("primary publication includes every saved website draft and identifies the scope before confirmation", () => {
+  const editor = readFileSync(new URL("../src/components/WebsiteContent.jsx", import.meta.url), "utf8");
+  assert.match(editor, /Publish all saved website changes\?/);
+  assert.match(editor, /item\.draft_revision_id && item\.draft_revision_id !== item\.published_revision_id/);
+  assert.match(editor, /Included: \$\{scope\}/);
+  assert.match(editor, /onClick=\{requestPublication\}/);
+  assert.match(editor, /Previous page/);
+  assert.match(editor, /Next page/);
+  assert.match(editor, /Resume editing/);
+  assert.equal((editor.match(/className="twe-cms-page-navigation"/g) || []).length, 1);
+  assert.match(editor, /void saveAndSwitchPage/);
+  assert.doesNotMatch(editor, /aria-label="Page image"/);
+});
+
+test("CMS page flow follows the public website before supporting surfaces", async () => {
+  const { websiteSectionOrder } = await import("../src/lib/websiteSections.js");
+  assert.deepEqual(websiteSectionOrder, [
+    "home",
+    "packages",
+    "services",
+    "how-it-works",
+    "journal",
+    "about",
+    "faqs",
+    "contact",
+    "travel-footprint",
+    "privacy",
+    "terms",
+    "cookies",
+    "footer",
+    "site-appearance",
+  ]);
 });
 
 test("How It Works keeps independent editable four-stage examples", () => {

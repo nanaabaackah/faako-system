@@ -4,6 +4,10 @@ import { createErrorResponse, errorCodeForStatus, resolveRequestId } from "@faak
 import { buildSecurityHeaders } from "@faako/security";
 
 const id = "[a-fA-F0-9-]{36}";
+const staffReference = "STAFF-[A-F0-9]{12}";
+const handoverReference = "HND-[A-F0-9]{12}";
+const publicationReference = "PUB-[0-9]{8}-[A-F0-9]{12}";
+const revisionReference = "REV-[0-9]{8}-[A-F0-9]{12}";
 const driveFileId = "[A-Za-z0-9_-]{10,200}";
 const page = `(?:${pageNames.join("|")})`;
 const template = "(?:enquiry-acknowledgement|staff-invitation|enquiry-(?:gift|group|celebration|package|service-(?:readiness|full-planning|premium|group))|enquiry-package-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})";
@@ -20,22 +24,23 @@ const routes = [
   ["POST", new RegExp(`^/api/auth/(?:invitations|activation/owner-invitation)/${id}/revoke$`)],
   ["GET", /^\/api\/auth\/tutorials$/],
   ["POST", /^\/api\/auth\/tutorials$/],
-  ["GET", /^\/api\/auth\/(status|session)$/],
-  ["POST", /^\/api\/auth\/(access-session|logout|logout-all)$/],
+  ["GET", /^\/api\/auth\/(status|session|profile|profile\/photo)$/],
+  ["POST", /^\/api\/auth\/(access-session|logout|logout-all|profile|profile\/photo|profile\/photo\/remove)$/],
   ["GET", /^\/api\/agent\/leads$/],
   ["GET", /^\/api\/agent\/inquiries(?:\/(?:summary|[a-fA-F0-9-]{36}))?$/],
+  ["POST", /^\/api\/agent\/inquiries$/],
   ["POST", /^\/api\/agent\/inquiries\/[a-fA-F0-9-]{36}\/status$/],
   ["GET", /^\/api\/agent\/administration\/(diagnostics|security-events|staff|staff-events|activity|security-activity|handover)$/],
   ["POST", /^\/api\/agent\/administration\/(staff|support-grants|handover)$/],
-  ["POST", new RegExp(`^/api/agent/administration/handover/${id}/approve$`)],
-  ["POST", new RegExp(`^/api/agent/administration/staff/${id}/(?:status|role|revoke-sessions)$`)],
+  ["POST", new RegExp(`^/api/agent/administration/handover/${handoverReference}/approve$`)],
+  ["POST", new RegExp(`^/api/agent/administration/staff/${staffReference}/(?:status|role|revoke-sessions)$`)],
   ["POST", new RegExp(`^/api/agent/administration/support-grants/${id}/revoke$`)],
   ["GET", new RegExp(`^/api/agent/content(?:/publication-jobs|/${page}(?:/(?:preview|revisions))?)?/?$`)],
   ["GET", new RegExp(`^/api/agent/content/previews/${id}(?:/files/(?!.*(?:\\.\\.|//))(?:[a-zA-Z0-9_./-]|%20){1,500})?$`)],
   ["POST", new RegExp(`^/api/agent/content/${page}/visual-preview$`)],
-  ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${id}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${id}))$`)],
+  ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${publicationReference}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${revisionReference}))$`)],
   ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],
-  ["POST", new RegExp(`^/api/agent/media/(?:upload|drive/import|${id}/(?:replace|archive))$`)],
+  ["POST", new RegExp(`^/api/agent/media/(?:upload|drive/import(?:-batch)?|${id}/(?:replace|archive))$`)],
 ];
 
 export const isAllowedPortalApiRoute = (method, pathname) =>
@@ -83,8 +88,9 @@ export function createPortalApp({ settings, upstream, distDirectory, verifier, l
     if (!isAllowedPortalApiRoute(req.method, pathname)) return fail(req, res, 404);
     if (req.url.length > 4096 || /[\\#]/.test(req.url)) return fail(req, res, 400);
     if (req.method === "POST" && req.headers.origin !== settings.portalOrigin) return fail(req, res, 403);
-    const upload = /\/media\/(?:upload|[a-fA-F0-9-]{36}\/replace)$/.test(pathname);
-    express.raw({ type: () => true, limit: upload ? "8mb" : "32kb", inflate: false })(req, res, next);
+    const mediaUpload = /\/media\/(?:upload|[a-fA-F0-9-]{36}\/replace)$/.test(pathname);
+    const profileUpload = pathname === "/api/auth/profile/photo";
+    express.raw({ type: () => true, limit: mediaUpload ? "8mb" : profileUpload ? "3mb" : "32kb", inflate: false })(req, res, next);
   });
   app.use(async (req, res, next) => {
     if (!req.url.startsWith("/api")) return next();

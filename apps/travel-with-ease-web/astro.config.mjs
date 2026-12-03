@@ -12,6 +12,10 @@ if (["production", "staging"].includes(process.env.PUBLIC_APP_ENV)) {
   publishedPage("home");
 }
 const indexable = process.env.PUBLIC_APP_ENV === "production" && process.env.PUBLIC_SITE_INDEXABLE === "true" && !site.endsWith(".example");
+// Staging remains noindex/Disallow, but it still needs the exact sitemap that
+// will be promoted so discovery output can be accepted before launch. Local
+// example builds intentionally omit it.
+const publishSitemap = (process.env.PUBLIC_APP_ENV === "staging" && !site.endsWith(".example")) || indexable;
 
 export default defineConfig({
   site,
@@ -19,7 +23,7 @@ export default defineConfig({
   ...(process.env.TWE_BUILD_PUBLIC_DIR ? { publicDir: process.env.TWE_BUILD_PUBLIC_DIR } : {}),
   ...(process.env.TWE_BUILD_OUT_DIR ? { outDir: process.env.TWE_BUILD_OUT_DIR } : {}),
   trailingSlash: "never",
-  integrations: [react(), sitemap({ filter: (url) => indexable && Boolean(publishedPage(new URL(url).pathname.replace(/^\/|\/$/g, "") || "home")) })],
+  integrations: [react(), sitemap({ filter: (url) => publishSitemap && Boolean(publishedPage(new URL(url).pathname.replace(/^\/|\/$/g, "") || "home")) })],
   vite: {
     resolve: {
       alias: {

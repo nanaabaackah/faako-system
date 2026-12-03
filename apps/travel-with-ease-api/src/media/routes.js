@@ -9,6 +9,30 @@ import { MAX_UPLOAD_BYTES } from "./images.js";
 import { driveId } from "./drive.js";
 import { mediaMetadataSchema } from "./service.js";
 
+export async function importDriveBatch(service, items, staff, requestId) {
+  const results = [];
+  for (const item of items) {
+    try {
+      const imported = await service.importDrive(item, staff, requestId);
+      results.push({
+        fileId: item.fileId,
+        status: imported.unchanged ? "unchanged" : "imported",
+        ...imported,
+      });
+    } catch (cause) {
+      results.push({
+        fileId: item.fileId,
+        status: "failed",
+        message:
+          cause instanceof ContentError
+            ? cause.message
+            : "This image could not be imported. Refresh the folder and retry.",
+      });
+    }
+  }
+  return results;
+}
+
 export function mediaRoutes({ service, auth }) {
   const router = Router();
   router.use(auth.requirePermission("media.read"));
@@ -54,6 +78,25 @@ export function mediaRoutes({ service, auth }) {
             { requestId: req.requestId },
           ),
         );
+    },
+  );
+  router.post(
+    "/drive/import-batch",
+    auth.requireMutation,
+    auth.requirePermission("media.write"),
+    async (req, res) => {
+      const itemSchema = mediaMetadataSchema.extend({
+        fileId: driveId,
+        version: z.string().regex(/^\d{1,30}$/),
+      }).strict();
+      const input = z.object({ items: z.array(itemSchema).min(1).max(10) }).strict().parse(req.body);
+      const results = await importDriveBatch(
+        service,
+        input.items,
+        req.staff,
+        req.requestId,
+      );
+      res.status(200).json(createSuccessResponse({ results }, { requestId: req.requestId }));
     },
   );
   router.get(

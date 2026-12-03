@@ -1,12 +1,21 @@
 import Button from "./ActionButton.jsx";
+import ProfileAvatar from "./ProfileAvatar.jsx";
 import { useEffect, useState } from "react";
-import { IconsaxIcon, InlineNotice, StatusPill, ERPConfirmDialog } from "@faako/ui";
+import { InlineNotice, StatusPill, ERPConfirmDialog, SelectField, TextField } from "@faako/ui";
+import { ADMIN_THEME_OPTIONS, readAdminPreferences, writeAdminPreferences } from "@faako/theme/adminPreferences";
 import "../styles/account-settings.css";
-import "../styles/activity.css";
 
-export default function AccountSettings({ api, session, onLogout, onHandoverCompleted }) {
+const roleLabel = role => role === "platform_admin" ? "Superadmin" : String(role || "staff").replaceAll("_", " ");
+const panes = [
+  ["profile", "My profile"], ["account", "Account settings"], ["appearance", "Appearance"], ["security", "Sign-in and security"],
+];
+
+export default function AccountSettings({ api, session, onLogout, onHandoverCompleted, onSessionUpdate }) {
+  const user = session.user;
+  const [pane,setPane]=useState("profile");
+  const [form,setForm]=useState({ firstName:user.firstName||"",lastName:user.lastName||"",preferredName:user.preferredName||"",telephone:user.telephone||"",appearance:user.appearance||"system" });
+  const [state,setState]=useState({busy:false,message:"",error:""});
   const [handover, setHandover] = useState(null);
-  const [handoverMessage, setHandoverMessage] = useState("");
   const [handoverBusy, setHandoverBusy] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   useEffect(() => {
@@ -16,95 +25,68 @@ export default function AccountSettings({ api, session, onLogout, onHandoverComp
       .catch(() => { if (active) setHandover(null); });
     return () => { active = false; };
   }, [api]);
-  const role = session.user.role === "platform_admin" ? "Superadmin" : session.user.role.replaceAll("_", " ");
+  const applyProfile = profile => {
+    setForm({firstName:profile.firstName,lastName:profile.lastName,preferredName:profile.preferredName,telephone:profile.telephone,appearance:profile.appearance});
+    writeAdminPreferences(user.reference,{...readAdminPreferences(user.reference),theme:profile.appearance});
+    onSessionUpdate?.({...session,user:{...user,...profile}});
+  };
+  const saveProfile=async next=>{
+    setState({busy:true,message:"",error:""});
+    try {
+      const result=await api.post("/api/auth/profile",{json:next,responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});
+      applyProfile(result.profile); setState({busy:false,message:"Profile saved.",error:""}); return true;
+    } catch(error) { setState({busy:false,message:"",error:error.message||"Your profile could not be saved."}); return false; }
+  };
   const expires = session.expiresAt ? new Date(session.expiresAt) : null;
-  const expiresLabel = expires && !Number.isNaN(expires.getTime())
-    ? expires.toLocaleString()
-    : "Check your session status";
-  return (
-    <section
-      className="account-workspace"
-      aria-labelledby="account-settings-heading"
-      data-tour="account-settings"
-    >
-      <header className="workspace-intro">
-        <h2 id="account-settings-heading">Account settings</h2>
-      </header>
-      <div className="account-summary">
-        <span className="account-summary__icon"><IconsaxIcon name="ShieldTick" /></span>
-        <div>
-          <h3>Your staff account</h3>
-          <p>Session expires: {expiresLabel}</p>
+  const expiresLabel = expires && !Number.isNaN(expires.getTime()) ? expires.toLocaleString() : "Check your session status";
+  return <section className="account-workspace" aria-labelledby="profile-settings-heading" data-tour="account-settings">
+    <header className="workspace-intro"><h2 id="profile-settings-heading">Profile &amp; settings</h2></header>
+    <div className="account-summary">
+      <ProfileAvatar user={user} size="large" />
+      <div><h3>{user.displayName}</h3><p>{user.email} · {roleLabel(user.role)}</p></div>
+      <StatusPill tone="success">Verified</StatusPill>
+    </div>
+    <nav className="account-settings-nav" aria-label="Profile and settings sections">
+      {panes.map(([id,label])=><button key={id} type="button" aria-current={pane===id?"page":undefined} onClick={()=>setPane(id)}>{label}</button>)}
+      <button type="button" onClick={()=>onLogout(false)}>Sign out</button>
+    </nav>
+    {state.error && (
+      <InlineNotice tone="danger" title="Profile not saved" message={state.error}/>
+    )}
+    {state.message && (
+      <InlineNotice tone="success" title="Profile updated" message={state.message}/>
+    )}
+    {pane==="profile" && <section className="workspace-panel profile-editor" aria-labelledby="my-profile-heading">
+      <div className="profile-photo-editor">
+        <ProfileAvatar user={user} size="large" />
+        <div><h3 id="my-profile-heading">My profile</h3><p>Your photograph is private to the staff workspace.</p>
+          <div className="editor-actions"><label className="ui-button profile-photo-button">Choose photograph<input type="file" accept="image/jpeg,image/png,image/webp" onChange={async event=>{
+            const file=event.target.files?.[0]; if(!file)return;
+            if(file.size>3*1024*1024){setState({busy:false,message:"",error:"Choose a photograph up to 3 MiB."});return;}
+            setState({busy:true,message:"",error:""});
+            try{const result=await api.post("/api/auth/profile/photo",{body:file,responseMode:"data",headers:{"Content-Type":file.type,"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);setState({busy:false,message:"Profile photograph updated.",error:""});}
+            catch(error){setState({busy:false,message:"",error:error.message||"The photograph could not be saved."});}
+            event.target.value="";
+          }}/></label>
+          {user.hasPhoto&&<Button type="button" variant="ghost" disabled={state.busy} onClick={async()=>{setState({busy:true,message:"",error:""});try{const result=await api.post("/api/auth/profile/photo/remove",{json:{},responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);setState({busy:false,message:"Profile photograph removed.",error:""});}catch(error){setState({busy:false,message:"",error:error.message||"The photograph could not be removed."});}}}>Remove photograph</Button>}</div>
         </div>
-        <StatusPill tone="neutral"><span className="account-role">{role}</span></StatusPill>
       </div>
-      <div className="account-grid">
-        <section className="workspace-panel" aria-labelledby="account-access-heading">
-          <h3 id="account-access-heading">Workspace access</h3>
-          <details className="twe-admin-disclosure">
-            <summary><span>Workspace reference</span><IconsaxIcon name="ArrowRight4"/></summary>
-            <div className="twe-admin-disclosure-body"><code>{session.user.organisationId || "Unavailable"}</code></div>
-          </details>
-        </section>
-        <section className="workspace-panel account-security" aria-labelledby="account-security-heading">
-          <h3 id="account-security-heading">Sign-in and security</h3>
-          <p>Password recovery and sign-in settings are managed by your work account.</p>
-          <div className="editor-actions">
-            <Button type="button" icon="logout" onClick={() => onLogout(false)}>Sign out this device</Button>
-            <Button
-              type="button"
-              variant="danger"
-              icon="logout"
-              onClick={() => setConfirmation({ kind: "logout", title: "Sign out all devices?", message: "Every active Travel With Ease portal session for this account will end.", label: "Sign out all devices" })}
-            >Sign out all devices</Button>
-          </div>
-        </section>
-      </div>
-      {handover && (
-        <section className="workspace-panel account-security" aria-labelledby="handover-approval-heading">
-          <h3 id="handover-approval-heading">Staging developer handover</h3>
-          <p>Approval reference: <strong>{handover.approval_reference}</strong></p>
-          <p>You become Owner; the developer becomes Superadmin. Both sessions end.</p>
-          <p>Expires {new Date(handover.expires_at).toLocaleString()}.</p>
-          {handoverMessage && <InlineNotice tone="danger" title="Handover not completed" message={handoverMessage} />}
-          {handover.can_approve ? (
-            <Button
-              type="button"
-              variant="primary"
-              disabled={handoverBusy}
-              loading={handoverBusy}
-              loadingLabel="Approving handover…"
-              onClick={() => setConfirmation({ kind: "handover", title: "Approve staging handover?", message: "You will become Owner, the developer will become Superadmin, and both application sessions will end.", label: "Approve and sign out" })}
-            >
-              Approve handover and sign out
-            </Button>
-          ) : (
-            <p>Awaiting approval from the selected client. Do not share sign-in codes.</p>
-          )}
-        </section>
-      )}
-      <ERPConfirmDialog open={Boolean(confirmation)} title={confirmation?.title} message={confirmation?.message} confirmLabel={confirmation?.label} loading={handoverBusy}
-        onCancel={() => setConfirmation(null)} onConfirm={async () => {
-          const kind = confirmation?.kind;
-          setConfirmation(null);
-          if (kind === "logout") { onLogout(true); return; }
-          if (kind === "handover") {
-                setHandoverBusy(true);
-                setHandoverMessage("");
-                try {
-                  await api.post(`/api/agent/administration/handover/${handover.id}/approve`, {
-                    json: { approved: true },
-                    responseMode: "data",
-                    headers: { "X-CSRF-Token": session.csrfToken },
-                  });
-                  onHandoverCompleted();
-                } catch (error) {
-                  setHandoverMessage(error.message || "The approval was not completed. Refresh and verify both sessions before trying again.");
-                } finally {
-                  setHandoverBusy(false);
-                }
-          }
-        }} />
-    </section>
-  );
+      <form className="profile-fields" onSubmit={async event=>{event.preventDefault();await saveProfile(form);}}>
+        <TextField label="First name" maxLength={80} value={form.firstName} onChange={event=>setForm({...form,firstName:event.target.value})}/>
+        <TextField label="Last name" maxLength={80} value={form.lastName} onChange={event=>setForm({...form,lastName:event.target.value})}/>
+        <TextField label="Preferred display name" maxLength={120} value={form.preferredName} onChange={event=>setForm({...form,preferredName:event.target.value})}/>
+        <TextField label="Telephone number (optional)" type="tel" maxLength={32} value={form.telephone} onChange={event=>setForm({...form,telephone:event.target.value})}/>
+        <div className="editor-actions"><Button type="submit" variant="primary" disabled={state.busy} loading={state.busy}>Save profile</Button></div>
+      </form>
+    </section>}
+    {pane==="account" && <section className="workspace-panel" aria-labelledby="account-details-heading"><h3 id="account-details-heading">Account settings</h3><dl className="account-details">
+      <div><dt>Verified email</dt><dd>{user.email}</dd></div><div><dt>Assigned role</dt><dd>{roleLabel(user.role)}</dd></div><div><dt>Workspace</dt><dd>Travel With Ease</dd></div>
+    </dl></section>}
+    {pane==="appearance" && <section className="workspace-panel" aria-labelledby="appearance-heading"><h3 id="appearance-heading">Appearance</h3>
+      <SelectField label="Colour theme" value={form.appearance} options={ADMIN_THEME_OPTIONS.map(option=>({...option,label:option.value==="system"?"Use device setting":option.label}))} onChangeValue={async value=>{const next={...form,appearance:value};setForm(next);await saveProfile(next);}}/>
+    </section>}
+    {pane==="security" && <section className="workspace-panel account-security" aria-labelledby="security-heading"><h3 id="security-heading">Sign-in and security</h3><p>Your verified identity and sign-in controls are managed through your approved work account.</p><p>Current session expires: {expiresLabel}</p><div className="editor-actions"><Button type="button" icon="logout" onClick={()=>onLogout(false)}>Sign out this device</Button><Button type="button" variant="danger" icon="logout" onClick={()=>setConfirmation({kind:"logout",title:"Sign out all devices?",message:"Every active Travel With Ease portal session for this account will end.",label:"Sign out all devices"})}>Sign out all devices</Button></div></section>}
+    {handover && <section className="workspace-panel account-security" aria-labelledby="handover-approval-heading"><h3 id="handover-approval-heading">Staging developer handover</h3><p>Approval reference: <strong>{handover.approval_reference}</strong></p><p>You become Owner; the developer becomes Superadmin. Both sessions end.</p><p>Expires {new Date(handover.expires_at).toLocaleString()}.</p>{handover.can_approve?<Button type="button" variant="primary" disabled={handoverBusy} loading={handoverBusy} onClick={()=>setConfirmation({kind:"handover",title:"Approve staging handover?",message:"You will become Owner, the developer will become Superadmin, and both application sessions will end.",label:"Approve and sign out"})}>Approve handover and sign out</Button>:<p>Awaiting approval from the selected client. Do not share sign-in codes.</p>}</section>}
+    <ERPConfirmDialog open={Boolean(confirmation)} title={confirmation?.title} message={confirmation?.message} confirmLabel={confirmation?.label} loading={handoverBusy} onCancel={()=>setConfirmation(null)} onConfirm={async()=>{const kind=confirmation?.kind;setConfirmation(null);if(kind==="logout"){onLogout(true);return;}if(kind==="handover"){setHandoverBusy(true);try{await api.post(`/api/agent/administration/handover/${handover.reference}/approve`,{json:{approved:true},responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});onHandoverCompleted();}catch(error){setState({busy:false,message:"",error:error.message||"The approval was not completed."});}finally{setHandoverBusy(false);}}}}/>
+  </section>;
 }

@@ -4,11 +4,11 @@ import { plainRichText } from "../../../travel-with-ease-api/src/content/rich-te
 import PlacedImage from './PlacedImage.astro';
 import PackageTicketCard from './PackageTicketCard.jsx';
 import ContentLink from "./ContentLink.astro";
-import { siteCopy } from "../lib/editorial-copy.js";
 import { publishedPage } from "../lib/published.js";
 import CurrencyAttribution from "./CurrencyAttribution.astro";
 import CollectionFilters from "./CollectionFilters.jsx";
 import { packageStartingPrice } from "../lib/package-pricing.js";
+import { siteCopy } from "../lib/editorial-copy.js";
 import { packageOccasions } from "../../../travel-with-ease-api/src/content/catalogue-constants.js";
 import type { TravelPackage } from "../lib/collections";
 import "../styles/components/collections.css";
@@ -25,20 +25,34 @@ const {
   heading = publishedPage("packages")?.heading || "Find your next journey.",
   headerPlacement,
 } = Astro.props;
+const packagePage = publishedPage("packages");
+const copy = siteCopy("packages");
+const listingHeroImage = headerPlacement?.image || items[0]?.image || null;
+const listingHeroPlacement = headerPlacement?.image ? headerPlacement : items[0]?.imagePlacement;
 ---
 
-<section class="editorial-wrap collection-page package-catalogue" id="package-collection">
-  <header class="collection-introduction package-catalogue__introduction">
-    <div><h1>{heading}</h1></div>
-    <div><RichText value={publishedPage("packages")?.body || ""}/>
-      <ContentLink href="#plan">{siteCopy("packages").listingCta}</ContentLink>
+<section class="collection-page package-catalogue" id="package-collection">
+  <header class:list={["package-catalogue__hero", { "package-catalogue__hero--without-image": !listingHeroImage }]}>
+    <PlacedImage image={listingHeroImage} placement={listingHeroPlacement} class="collection-header-photo" sizes="(max-width: 760px) 100vw, 92vw" eager/>
+    <div class="package-catalogue__hero-shade" aria-hidden="true"></div>
+    <div class="editorial-wrap package-catalogue__hero-copy">
+      <p class="package-section-label">Curated journeys</p>
+      <h1>{heading}</h1>
+      <RichText value={packagePage?.body || ""}/>
+      <ContentLink button href="#package-results">Explore packages</ContentLink>
     </div>
   </header>
-  <PlacedImage placement={headerPlacement} class="collection-header-photo" sizes="90vw"/>
 
   {
     items.length > 0 ? (
-      <>
+      <div id="package-results" class="editorial-wrap package-catalogue__results">
+        <header class="package-catalogue__results-heading">
+          <div>
+            <p class="package-section-label">Find your fit</p>
+            <h2>Journeys designed around you</h2>
+          </div>
+          <p>Use the filters to narrow the published packages by destination, occasion or group suitability.</p>
+        </header>
         <CollectionFilters
           client:load
           scope="package-collection"
@@ -64,7 +78,7 @@ const {
                 data-category={item.destination}
                 data-occasions={(item.occasions || []).join(" ")}
                 data-group-friendly={item.groupFriendly ? "true" : "false"}
-                data-search={`${item.title} ${item.destination} ${item.category || ""}`.toLocaleLowerCase()}
+                data-search={`${item.title} ${item.destination}`.toLocaleLowerCase()}
               >
                 <PackageTicketCard
                   title={item.title}
@@ -89,18 +103,16 @@ const {
           })}
         </div>
         <CurrencyAttribution />
-      </>
+      </div>
     ) : (
-      <div class="review-empty">
+      <div class="editorial-wrap review-empty">
         <>
           <h2>No packages are currently published.</h2>
           <p>
             Approved destinations, dates and package details will appear here.
             We do not display illustrative offers as real packages.
           </p>
-          <ContentLink href="/contact">
-            Personalised travel enquiries
-          </ContentLink>
+          <ContentLink href="/contact">{copy.listingCta}</ContentLink>
         </>
       </div>
     )

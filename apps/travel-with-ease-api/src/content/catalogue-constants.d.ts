@@ -5,3 +5,4 @@ export interface PublicCatalogueOption {
 
 export const packageOccasions: readonly PublicCatalogueOption[];
 export const enquiryTypes: readonly PublicCatalogueOption[];
+export function serviceSlug(heading: string): string;

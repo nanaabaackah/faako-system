@@ -32,19 +32,39 @@ export default function PackageTicketCard({
   const [flipped, setFlipped] = useState(false);
   const frontToggleRef = useRef(null);
   const backToggleRef = useRef(null);
-  const initializedRef = useRef(false);
+  const ticketRef = useRef(null);
+  const hoveringRef = useRef(false);
+  const restoreFocusRef = useRef(false);
   useEffect(() => {
-    if (!initializedRef.current) { initializedRef.current = true; return; }
+    if (!restoreFocusRef.current) return;
+    restoreFocusRef.current = false;
     (flipped ? backToggleRef : frontToggleRef).current?.focus({ preventScroll: true });
   }, [flipped]);
+  const flip = (next, explicit = false) => {
+    if (next === flipped) return;
+    restoreFocusRef.current = explicit || Boolean(ticketRef.current?.contains(document.activeElement));
+    setFlipped(next);
+  };
   // Like the ticket demo, the blank ticket surface also flips when clicked;
   // package links and explicit flip buttons retain their own actions.
   const flipSurface = (event, next) => {
     if (event.target.closest("a, button")) return;
-    setFlipped(next);
+    flip(next, true);
+  };
+  const hoverFlip = (event, next) => {
+    // Pointer movement also covers a cursor already inside at hydration or
+    // after scrolling. Only flip once per visit; the back button can still
+    // return to the front while the mouse remains over the ticket.
+    if (event.pointerType === "mouse" && hoveringRef.current !== next) {
+      hoveringRef.current = next;
+      flip(next);
+    }
   };
   return (
-    <div className="twe-package-ticket" data-ticket-index={index}>
+    <div ref={ticketRef} className="twe-package-ticket" data-ticket-index={index}
+      onPointerEnter={event => hoverFlip(event, true)}
+      onPointerMove={event => hoverFlip(event, true)}
+      onPointerLeave={event => hoverFlip(event, false)}>
       <TiltedCard
         className="twe-package-ticket__tilt"
         imageSrc={imageSrc}
@@ -88,7 +108,7 @@ export default function PackageTicketCard({
                   className="twe-ticket__flip twe-ticket__flip--back"
                   aria-label={`Back to ${title} ticket`}
                   title="Back to ticket"
-                  onClick={() => setFlipped(false)}
+                  onClick={() => flip(false, true)}
                 >
                   <IconsaxIcon name="ArrowLeft4" width={20} height={20} aria-hidden="true" focusable="false" />
                 </button>
@@ -124,7 +144,7 @@ export default function PackageTicketCard({
                 className="twe-ticket__flip"
                 aria-label={`View ${title} details`}
                 title="View details"
-                onClick={() => setFlipped(true)}
+                onClick={() => flip(true, true)}
               >
                 <ArrowRight4 size={20} aria-hidden="true" focusable="false" />
               </button>

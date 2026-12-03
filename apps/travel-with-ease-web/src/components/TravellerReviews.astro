@@ -1,13 +1,18 @@
 ---
 import "../styles/components/traveller-reviews.css";
 import RichText from "./RichText.astro";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { StarIcon } from "@hugeicons/core-free-icons";
 
 import { publishedPage } from "../lib/published.js";
 import { siteCopy } from "../lib/editorial-copy.js";
 import { approvedTravellerReviews } from "../../../travel-with-ease-api/src/content/editorial-fields.js";
 const home = publishedPage("home");
 const copy = siteCopy("home");
-const reviews: {preview:string; more:string}[] = home ? (home.reviews ?? approvedTravellerReviews) : [];
+type TravellerReview = {fullReview?:string; preview?:string; more?:string; rating?:number};
+const reviews: TravellerReview[] = home ? (home.reviews ?? approvedTravellerReviews) : [];
+const reviewValue = (review: TravellerReview) => review.fullReview
+  || [review.preview, review.more].filter(Boolean).join("\n\n");
 ---
 
 {reviews.length > 0 && <section id="traveller-reviews" class="traveller-reviews" aria-labelledby="traveller-reviews-heading">
@@ -16,19 +21,22 @@ const reviews: {preview:string; more:string}[] = home ? (home.reviews ?? approve
       <h2 id="traveller-reviews-heading">{copy.reviewsHeading}</h2>
     </header>
 
-    <div class="traveller-reviews__track" data-traveller-reviews-track>
+    <div
+      class="traveller-reviews__track"
+      data-traveller-reviews-track
+      role="region"
+      aria-label="Traveller reviews"
+      tabindex="0"
+    >
       {reviews.map((review, index) => (
         <article class="traveller-reviews__card" id={`traveller-review-${index + 1}`} aria-label={`Traveller review ${index + 1} of ${reviews.length}`}>
           <span class="traveller-reviews__quote-mark" aria-hidden="true">“</span>
+          {review.rating && <div class="traveller-reviews__rating" role="img" aria-label={`${review.rating} out of 5 stars`}>
+            {Array.from({ length: review.rating }, () => <HugeiconsIcon icon={StarIcon} size={20} strokeWidth={1.8} />)}
+          </div>}
           <blockquote class="traveller-reviews__quote">
-            <RichText value={review.preview}/>
+            <RichText value={reviewValue(review)}/>
           </blockquote>
-          {review.more && <details class="traveller-reviews__details">
-            <summary>{copy.reviewsExpand}</summary>
-            <div class="traveller-reviews__continuation">
-              <RichText value={review.more}/>
-            </div>
-          </details>}
         </article>
       ))}
     </div>
@@ -80,5 +88,6 @@ const reviews: {preview:string; more:string}[] = home ? (home.reviews ?? approve
       });
     }, { passive: true });
     window.addEventListener("resize", update, { passive: true });
+
   }
 </script>

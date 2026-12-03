@@ -7,15 +7,24 @@ export const ROLE_PERMISSIONS = Object.freeze({
   editor: Object.freeze(["content.read", "content.write", "media.read", "media.write", "enquiries.read", "enquiries.write", "templates.draft"]),
 });
 
+/**
+ * @typedef {keyof typeof ROLE_PERMISSIONS} StaffRole
+ * @typedef {{ id?: string, organisationId?: string, role?: StaffRole }} PermissionActor
+ * @typedef {{ created_at?: string, expires_at?: string, permission?: string, organisation_id?: string, user_id?: string, approved_by?: string, reason_reference?: string, revoked_at?: string | null }} SupportGrant
+ */
+
+/** @param {PermissionActor | null | undefined} actor @param {string} permission @param {string} organisationId */
 export function hasPermission(actor, permission, organisationId) {
+  const role = actor?.role;
   return Boolean(actor?.id && organisationId && actor.organisationId === organisationId &&
-    Object.hasOwn(ROLE_PERMISSIONS, actor.role) && ROLE_PERMISSIONS[actor.role].includes(permission));
+    role && Object.hasOwn(ROLE_PERMISSIONS, role) && ROLE_PERMISSIONS[role].includes(permission));
 }
 
+/** @param {SupportGrant | null | undefined} grant @param {PermissionActor} actor @param {string} permission @param {string} organisationId @param {number} [now] */
 export function validSupportGrant(grant, actor, permission, organisationId, now = Date.now()) {
   // Initial support scope is read-only enquiries. No publishing, exports,
   // impersonation, role changes or arbitrary maintenance through elevation.
-  const start = Date.parse(grant?.created_at), end = Date.parse(grant?.expires_at);
+  const start = Date.parse(grant?.created_at || ""), end = Date.parse(grant?.expires_at || "");
   return Boolean(actor?.role === "platform_admin" && actor.organisationId === organisationId &&
     permission === "enquiries.read" && grant?.permission === permission &&
     grant.organisation_id === organisationId && grant.user_id === actor.id &&

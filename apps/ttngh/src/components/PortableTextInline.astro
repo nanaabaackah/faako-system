@@ -1,0 +1,9 @@
+---
+const { child, markDefs = [] } = Astro.props;
+const marks = Array.isArray(child?.marks) ? child.marks : [];
+const link = markDefs.find((mark) => marks.includes(mark._key) && mark._type === "link");
+const text = child?.text || "";
+const strong = marks.includes("strong");
+const emphasis = marks.includes("em");
+---
+{link ? <a href={link.href} rel={link.href.startsWith("/") ? undefined : "noopener noreferrer"} target={link.href.startsWith("/") ? undefined : "_blank"}>{strong?<strong>{emphasis?<em>{text}</em>:text}</strong>:emphasis?<em>{text}</em>:text}</a> : strong?<strong>{emphasis?<em>{text}</em>:text}</strong>:emphasis?<em>{text}</em>:text}
