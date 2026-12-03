@@ -6,7 +6,7 @@ import TopographyBackground from "./TopographyBackground.jsx";
 import AnimatedContent from "./react-bits/AnimatedContent.jsx";
 const copy = siteCopy("home");
 const { variant = "midnight" } = Astro.props;
-const topographyColor = variant === "midnight" ? "#D8B56A" : "#15234B";
+const topographyColor = variant === "sand" ? "#15234B" : "#D8B56A";
 ---
 
 <scroll-expand-cta class:list={["closing-expand", `closing-expand--${variant}`]} data-closing-expand>

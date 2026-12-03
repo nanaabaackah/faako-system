@@ -21,13 +21,14 @@ test("homepage services keep a single approved editorial image and native non-ti
   assert.match(ticket, /aria-label=\{`Explore \$\{title\} package`\}/);
 });
 
-test("all detail families share semantic, wrapping breadcrumbs with decorative Iconsax separators", () => {
+test("editorial detail families use semantic breadcrumbs while packages keep the approved immersive hero", () => {
   const component = source("components/Breadcrumbs.astro");
   assert.match(component, /<nav[^>]+aria-label="Breadcrumb"/);
   assert.match(component, /<ol>/);
   assert.match(component, /aria-current="page"/);
   assert.match(component, /ArrowRight4 aria-hidden="true" focusable="false"/);
   assert.doesNotMatch(component, /ContentLink/);
-  for (const file of ["components/PackageDetail.astro", "components/JournalArticle.astro", "pages/services/[slug].astro"]) assert.match(source(file), /<Breadcrumbs /);
+  for (const file of ["components/JournalArticle.astro", "pages/services/[slug].astro"]) assert.match(source(file), /<Breadcrumbs /);
+  assert.doesNotMatch(source("components/PackageDetail.astro"), /<Breadcrumbs /);
   assert.match(source("styles/components/breadcrumbs.css"), /overflow-wrap: anywhere/);
 });

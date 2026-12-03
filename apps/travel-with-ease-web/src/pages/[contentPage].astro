@@ -3,6 +3,7 @@ import TravelFootprint from "../components/TravelFootprint.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import PublishedContent from "../components/PublishedContent.astro";
 import JourneyProcess from "../components/JourneyProcess.astro";
+import ContactPage from "../components/ContactPage.astro";
 import { publishedPage } from "../lib/published.js";
 import "../styles/components/published-content.css";
 export function getStaticPaths() {
@@ -27,8 +28,11 @@ const content = publishedPage(Astro.params.contentPage);
   noIndex={!content}
 >
   {
-    content && Astro.params.contentPage === "how-it-works" ? (
+    content && Astro.params.contentPage === "travel-footprint" ? null
+    : content && Astro.params.contentPage === "how-it-works" ? (
       <JourneyProcess content={content} page />
+    ) : content && Astro.params.contentPage === "contact" ? (
+      <ContactPage content={content} />
     ) : (
       <PublishedContent
         content={content}
@@ -37,9 +41,17 @@ const content = publishedPage(Astro.params.contentPage);
     )
   }
   {
-    Astro.params.contentPage === "travel-footprint" && (
-      <section class="editorial-wrap footprint-full-width">
-        <TravelFootprint />
+    content && Astro.params.contentPage === "travel-footprint" && (
+      <section class="cream-footprint">
+        <div class="editorial-wrap footprint-full-width">
+        <TravelFootprint heading={content.heading} description={content.body}>
+          {content.entries?.length > 0 && <ul class="footprint-totals">
+            {content.entries.map((entry: { heading: string; text: string }) => (
+              <li><strong>{entry.heading}</strong><span>{entry.text}</span></li>
+            ))}
+          </ul>}
+        </TravelFootprint>
+        </div>
       </section>
     )
   }

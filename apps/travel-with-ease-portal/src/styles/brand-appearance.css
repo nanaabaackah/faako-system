@@ -4,7 +4,7 @@
 .brand-appearance__fonts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(14px,2vw,24px); }
 .brand-appearance__asset { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px 24px; padding:16px 0; border-top:1px solid var(--brand-grey, #b6b1a9); }
 .brand-appearance__asset > div:first-child { flex:1 1 240px; }
-.brand-appearance__asset strong { display:block; color:var(--brand-navy,#010c33); font-weight:700; }
+.brand-appearance__asset strong { display:block; color:var(--sys-text); font-weight:700; }
 .brand-appearance__asset p { margin:3px 0 6px; color:var(--twe-muted,#566070); }
 .brand-appearance__asset span { font-size:.82rem; color:var(--twe-muted,#566070); }
 .brand-appearance__asset .editor-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }

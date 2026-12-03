@@ -11,17 +11,22 @@ test("portal upstream allows only fixed HTTPS origins outside local tests", () =
     assert.throws(() => readPortalUpstream(url, "production"));
   }
   assert.equal(readPortalUpstream("http://127.0.0.1:3090", "test"), "http://127.0.0.1:3090");
-  const handoverId = "10000000-0000-4000-8000-000000000003";
+  const handoverId = "HND-100000000000";
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/administration/handover"), true);
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/administration/handover"), true);
   assert.equal(isAllowedPortalApiRoute("POST", `/api/agent/administration/handover/${handoverId}/approve`), true);
   assert.equal(isAllowedPortalApiRoute("GET", `/api/agent/administration/handover/${handoverId}/approve`), false);
-  const publicationId = "134c845f-49e7-4566-8752-a23a3ad0185c";
+  const publicationId = "PUB-20261203-134C845F49E7";
   assert.equal(isAllowedPortalApiRoute("POST", `/api/agent/content/publication-jobs/${publicationId}/cancel`), true);
   assert.equal(isAllowedPortalApiRoute("POST", `/api/agent/content/publication-jobs/${publicationId}/retry`), true);
   assert.equal(isAllowedPortalApiRoute("GET", `/api/agent/content/publication-jobs/${publicationId}/cancel`), false);
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/content/publication-jobs/bad/cancel"), false);
   assert.equal(isAllowedPortalApiRoute("POST", `/api/agent/content/publication-jobs/${publicationId}/delete`), false);
+  assert.equal(isAllowedPortalApiRoute("GET", "/api/auth/profile"), true);
+  assert.equal(isAllowedPortalApiRoute("GET", "/api/auth/profile/photo"), true);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/auth/profile/photo"), true);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/administration/staff/STAFF-134C845F49E7/status"), true);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/content/home/revert/REV-20261203-134C845F49E7"), true);
   const mediaId = "234c845f-49e7-4566-8752-a23a3ad0185c";
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/media/drive"), true);
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/media/drive/synthetic_image_123/preview"), true);
@@ -88,7 +93,7 @@ test("portal verifies Access, restricts proxy routes and preserves only scoped c
     assert.equal(calls[0].options.headers.authorization, undefined);
     assert.equal(calls[0].options.headers["x-forwarded-for"], undefined);
     assert.equal(calls[0].options.redirect, "manual");
-    const publicationId = "134c845f-49e7-4566-8752-a23a3ad0185c";
+    const publicationId = "PUB-20261203-134C845F49E7";
     const cancelPath = `/api/agent/content/publication-jobs/${publicationId}/cancel`;
     const cancel = await request(cancelPath, { method: "POST", body: "{}", headers: {
       origin: settings.portalOrigin, "content-type": "application/json", "x-csrf-token": "fixture-csrf",

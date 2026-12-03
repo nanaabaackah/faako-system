@@ -4,6 +4,8 @@ import { ContentError, contentForPage, pageSchema, contentMediaIds } from "./sch
 import { appendAudit } from "../audit.js";
 import { assertImageLayoutAuthority } from "./image-layout-authority.js";
 
+const revisionReference = row => `REV-${new Date(row.created_at).toISOString().slice(0,10).replaceAll("-","")}-${String(row.id).replaceAll("-","").slice(0,12).toUpperCase()}`;
+
 export class ContentRepository {
   constructor(pool, organisationId) { this.pool = pool; this.organisationId = organisationId; }
 
@@ -25,11 +27,29 @@ export class ContentRepository {
     return rows[0] || null;
   }
 
-  async history(page) {
-    const { rows } = await this.pool.query(`SELECT r.id, r.version, r.editor_id, r.created_at
+  async history(page, actor) {
+    const { rows } = await this.pool.query(`SELECT r.id, r.version, r.editor_id, r.created_at,
+      p.preferred_name,p.first_name,p.last_name
       FROM twe.content_revisions r JOIN twe.content_items c ON c.id = r.content_id AND c.organisation_id = r.organisation_id
+      LEFT JOIN twe.staff_profiles p ON p.organisation_id=r.organisation_id AND p.user_id=r.editor_id
       WHERE c.organisation_id = $1 AND c.kind = 'page' AND c.slug = $2 ORDER BY r.version DESC LIMIT 100`, [this.organisationId, page]);
-    return rows;
+    return rows.map(row => ({
+      reference: revisionReference(row), version: row.version, created_at: row.created_at,
+      actorName: row.preferred_name || [row.first_name,row.last_name].filter(Boolean).join(" ") || (row.editor_id ? "Staff member" : "System"),
+      ...(actor?.role === "platform_admin" ? { technicalDetails: { revisionId:row.id, editorId:row.editor_id } } : {}),
+    }));
+  }
+
+  async resolveRevisionReference(page, reference, actor) {
+    if (actor?.role === "platform_admin" && /^[a-f0-9-]{36}$/i.test(reference)) return reference;
+    if (!/^REV-\d{8}-[A-F0-9]{12}$/.test(reference)) throw new ContentError(404,"not_found","Revision not found.");
+    const {rows}=await this.pool.query(`SELECT r.id,r.created_at FROM twe.content_revisions r
+      JOIN twe.content_items c ON c.id=r.content_id AND c.organisation_id=r.organisation_id
+      WHERE c.organisation_id=$1 AND c.kind='page' AND c.slug=$2
+      AND 'REV-' || to_char(r.created_at AT TIME ZONE 'UTC','YYYYMMDD') || '-' || upper(substr(replace(r.id::text,'-',''),1,12))=$3 LIMIT 2`,
+    [this.organisationId,page,reference]);
+    if(rows.length!==1) throw new ContentError(404,"not_found","Revision not found.");
+    return rows[0].id;
   }
 
   async save(page, body, expectedVersion, actor, requestId) {

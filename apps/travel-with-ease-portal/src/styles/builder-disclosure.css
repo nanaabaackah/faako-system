@@ -1,0 +1,49 @@
+.twe-builder-disclosure {
+  min-width: 0;
+  border: 1px solid var(--sys-border);
+  border-radius: var(--twe-radius-card);
+  background: var(--sys-surface);
+  overflow: clip;
+}
+
+.twe-builder-disclosure > summary {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  color: var(--sys-text);
+  cursor: pointer;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.twe-builder-disclosure > summary::-webkit-details-marker { display: none; }
+.twe-builder-disclosure > summary > span { min-width: 0; display: grid; gap: 3px; }
+.twe-builder-disclosure > summary strong { font-weight: 700; }
+.twe-builder-disclosure > summary small { color: var(--sys-muted); font-size: .78rem; }
+.twe-builder-disclosure > summary svg { flex: 0 0 20px; width: 20px; height: 20px; transition: transform 160ms ease; }
+.twe-builder-disclosure[open] > summary svg { transform: rotate(90deg); }
+.twe-builder-disclosure > summary:focus-visible { outline: 2px solid var(--sys-accent); outline-offset: -2px; }
+
+.twe-builder-body {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px;
+  border-top: 1px solid var(--sys-border);
+}
+
+.portal-shell .twe-builder-body > .cms-editor-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+@media (max-width: 600px) {
+  .twe-builder-disclosure > summary { padding: 10px 12px; }
+  .twe-builder-body { padding: 12px; }
+}

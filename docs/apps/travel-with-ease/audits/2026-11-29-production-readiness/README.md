@@ -19,18 +19,18 @@ This is an initial audit and remediation plan. It does not authorise a launch, p
 
 ## Current readiness assessment
 
-The [30 November evidence refresh](./reassessment-2026-11-30.md) supersedes the
+The [3 December remediation reassessment](./reassessment-2026-12-03.md) supersedes the
 earlier point-in-time scores. It applies the
 [independent scoring methodology](./readiness-methodology.md) without mixing
 application quality, evidence gaps and intentional cutover state:
 
 | Assessment | Score | Evidence confidence |
 |---|---:|---:|
-| Implementation completeness | **82/100** | High (92%) |
-| Engineering and security readiness | **84/100** | High (90%) |
-| Business and UAT readiness | **57/100** | Medium (58%) |
-| Infrastructure and operational readiness | **68/100** | Medium (68%) |
-| Production cutover readiness | **35/100** | High (92%) |
+| Implementation completeness | **97/100** | High (97%) |
+| Engineering and security readiness | **94/100** | High (96%) |
+| Business and UAT readiness | **72/100** | Medium-high (72%) |
+| Infrastructure and operational readiness | **75/100** | High (85%) |
+| Production cutover readiness | **35/100** | High (94%) |
 
 These scores are independent and are not averaged into a launch score. The
 holding page, intentional `noindex`, pending approved content promotion and
@@ -43,9 +43,9 @@ are recorded as different evidence states. P0 gates still override every score.
 1. **P0 authentication and provisioning:** demonstrate production routing and an authorised Superadmin/Owner/Editor lifecycle, including denial, revocation, renewal, logout and removal of temporary installer authority. Variable presence is not acceptance.
 2. **P0 publication integrity:** the atomic all-saved-drafts contract, visible inclusion list and required isolated PostgreSQL CI now pass. Still reproduce the reported version mismatch and prove the exact snapshot, deploy marker and rollback in hosted staging before acceptance.
 3. **P0 critical journey:** visitor enquiry → persistent reference → portal visibility → correct acknowledgement and staff notification with actual approved inbox receipt.
-4. **P0 data protection and recovery:** confirm environment isolation, backup policy, retention and a controlled restore drill; provider backup tooling was unavailable to this audit.
+4. **P0 data protection and recovery:** distinct environment volumes and current schedules are confirmed; approve RPO/RTO and complete a controlled restore drill.
 5. **P0 production release control:** safely promote approved content/media/configuration, verify the live release, and remove the holding page only after explicit approval.
-6. **P1 media reliability:** implement a single validated format policy, actual target-runtime HEIC decoding, bounded resources, visible skip/failure reasons, retry and batch import before calling mobile-photo support complete.
+6. **P1 media reliability:** JPEG/PNG/WebP is the explicit bounded v1 policy; retain visible failure/retry behaviour and do not claim HEIC/HEIF support.
 
 ## Key conclusions
 
@@ -66,6 +66,9 @@ are recorded as different evidence states. P0 gates still override every score.
 - [Remediation implementation and rescore](./remediation-progress.md)
 - [Readiness scoring methodology and independent assessment](./readiness-methodology.md)
 - [30 November evidence refresh and remaining issues](./reassessment-2026-11-30.md)
+- [1 December remediation reassessment and remaining gates](./reassessment-2026-12-01.md)
+- [3 December remediation reassessment, scores and remaining gates](./reassessment-2026-12-03.md)
+- [1 December hosted environment-name inventory](./environment-name-inventory-2026-12-01.md)
 
 ## Approved execution order
 

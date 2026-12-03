@@ -174,4 +174,14 @@ html[data-admin-theme="dark"] .portal-shell .twe-menu-drawer nav button[aria-cur
 
 /* Software release, not CMS content revision. */
 .twe-sidebar-footer { display: grid; gap: 6px; min-width: 0; }
+.twe-sidebar-account:has(.twe-profile-avatar) { min-height: 52px; }
+.twe-sidebar-identity { display:grid; min-width:0; text-align:start; line-height:1.25; }
+.twe-sidebar-identity strong,
+.twe-sidebar-identity small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.twe-sidebar-identity small { margin-top:2px; opacity:.72; text-transform:capitalize; }
+.twe-drawer-identity { display:flex; align-items:center; gap:12px; margin:0 0 14px; padding:12px; border:1px solid var(--sys-border); border-radius:var(--twe-radius-card); background:var(--sys-surface); color:var(--sys-text); }
+.twe-drawer-identity > span { display:grid; min-width:0; }
+.twe-drawer-identity strong,
+.twe-drawer-identity small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.twe-drawer-identity small { margin-top:3px; color:var(--sys-muted); text-transform:capitalize; }
 .twe-release-label { display: block; padding: 4px 8px; color: inherit; opacity: .75; font-size: .72rem; line-height: 1.4; overflow-wrap: anywhere; text-align: center; }

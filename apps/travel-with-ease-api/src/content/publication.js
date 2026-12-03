@@ -27,6 +27,12 @@ export const manifestDigest = (manifest) => {
     .digest("hex");
 };
 
+const publicationReference = (row) => `PUB-${new Date(row.created_at).toISOString().slice(0, 10).replaceAll("-", "")}-${String(row.id).replaceAll("-", "").slice(0, 12).toUpperCase()}`;
+const publicationMessage = (row) => row.status === "live" ? "Published and verified."
+  : row.status === "failed" ? (row.last_error === "cancelled_by_operator" ? "Publication cancelled." : "Publication did not complete. Review the saved version and retry when ready.")
+    : row.needs_reconciliation ? "Verification is delayed. Publishing remains paused until the release is confirmed."
+      : "Publication is in progress.";
+
 export class PublicationRepository {
   constructor(pool, { organisationId, environment, sourceSha }) {
     validateEnvironment(environment);
@@ -35,7 +41,7 @@ export class PublicationRepository {
     this.environment = environment;
     this.sourceSha = sourceSha;
   }
-  async list() {
+  async list(actor) {
     const { rows } = await this.pool.query(
       `SELECT id, status, attempts, source_sha, deployment_id, created_at, completed_at, last_error,
       environment, requested_by, recovery_deployment_id, manifest->'target' AS target,
@@ -46,7 +52,30 @@ export class PublicationRepository {
       FROM twe.publication_jobs WHERE organisation_id = $1 AND environment = $2 ORDER BY created_at DESC LIMIT 50`,
       [this.organisationId, this.environment],
     );
-    return rows;
+    const technical = actor?.role === "platform_admin";
+    return rows.map(row => ({
+      reference: publicationReference(row), status: row.status,
+      created_at: row.created_at, completed_at: row.completed_at,
+      last_error: row.last_error, target: row.target,
+      can_cancel: row.can_cancel, needs_reconciliation: row.needs_reconciliation,
+      statusMessage: publicationMessage(row),
+      ...(technical ? { technicalDetails: {
+        jobId: row.id, sourceSha: row.source_sha, deploymentId: row.deployment_id,
+        recoveryDeploymentId: row.recovery_deployment_id, requestedBy: row.requested_by,
+        environment: row.environment, triggerType: row.trigger_type, schemaVersion: row.schema_version,
+        attempts: row.attempts,
+      } } : {}),
+    }));
+  }
+  async resolveReference(reference, actor) {
+    if (actor?.role === "platform_admin" && /^[a-f0-9-]{36}$/i.test(reference)) return reference;
+    if (!/^PUB-\d{8}-[A-F0-9]{12}$/.test(reference)) throw new ContentError(404, "not_found", "Publication not found.");
+    const { rows } = await this.pool.query(`SELECT id,created_at FROM twe.publication_jobs
+      WHERE organisation_id=$1 AND environment=$2
+      AND 'PUB-' || to_char(created_at AT TIME ZONE 'UTC','YYYYMMDD') || '-' || upper(substr(replace(id::text,'-',''),1,12))=$3
+      LIMIT 2`, [this.organisationId, this.environment, reference]);
+    if (rows.length !== 1) throw new ContentError(404, "not_found", "Publication not found.");
+    return rows[0].id;
   }
   async lockOrganisation(client) {
     // Runtime may read organisations, never update its identity/business fields.

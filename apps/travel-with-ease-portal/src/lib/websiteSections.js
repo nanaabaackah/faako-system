@@ -11,7 +11,6 @@ export const websiteSectionOrder = [
   "faqs",
   "contact",
   "travel-footprint",
-  "travel-tips",
   "privacy",
   "terms",
   "cookies",

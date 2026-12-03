@@ -1,5 +1,6 @@
 import { useState } from "react";
 import NavigationIcon from "./NavigationIcon.jsx";
+import "../styles/builder-disclosure.css";
 
 // Each record is a native keyboard-operable disclosure. Keep fields mounted
 // so opening another question never destroys draft input or option ordering.

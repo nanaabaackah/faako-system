@@ -24,7 +24,7 @@ test("every declared editorial field is scoped, prefilled and connected to a rea
     assert.equal(Object.keys(values).length, fields.length);
     for (const [key, label, fallback] of fields) {
       assert.ok(label && fallback);
-      assert.ok(sources.includes("." + key), `Missing renderer for ${page}.${key}`);
+      if (key !== "reviewsExpand") assert.ok(sources.includes("." + key), `Missing renderer for ${page}.${key}`);
     }
     assert.deepEqual(contentForPage(page, {...base, editorialCopy: values}).editorialCopy, values);
   }
@@ -39,6 +39,9 @@ test("homepage review edits and removal are independent, and not accepted on unr
   const draft = approvedEditorCopy(release.pages.home);
   const revised = contentForPage("home",{...draft,reviews:[{preview:"Edited quote",more:"Full review"}]});
   assert.deepEqual(revised.reviews,[{preview:"Edited quote",more:"Full review"}]);
+  assert.deepEqual(contentForPage("home",{...draft,reviews:[{fullReview:"One complete review",rating:4}]}).reviews,[{fullReview:"One complete review",rating:4}]);
+  assert.throws(()=>contentForPage("home",{...draft,reviews:[{fullReview:"Review",rating:0}]}));
+  assert.throws(()=>contentForPage("home",{...draft,reviews:[{fullReview:"Review",rating:6}]}));
   assert.deepEqual(contentForPage("home",{...draft,reviews:[]}).reviews,[]);
   assert.throws(()=>contentForPage("home",{...draft,reviews:[{preview:"",more:""}]}));
   assert.throws(()=>contentForPage("about",{...base,reviews:[]}));

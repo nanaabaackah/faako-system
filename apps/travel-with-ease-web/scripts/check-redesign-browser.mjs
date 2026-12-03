@@ -221,6 +221,7 @@ try {
         priceColor:fee && getComputedStyle(fee).color,
         priceValueColor:fee && getComputedStyle(fee.querySelector("[data-money-value]") ?? fee).color,
         backTitleColor:backTitle && getComputedStyle(backTitle).color,
+        backSurface:backTitle && getComputedStyle(backTitle.closest(".twe-ticket--back")).backgroundColor,
         titleWidth:titleBox?.width ?? 0, titleHeight:titleBox?.height ?? 0
       };
     }));
@@ -232,7 +233,8 @@ try {
       assert.equal(ticket.titleColor, "rgb(244, 237, 227)", "Package title must contrast with navy");
       assert.equal(ticket.priceColor, "rgb(216, 181, 106)", "Price must be TWE gold");
       assert.equal(ticket.priceValueColor, "rgb(216, 181, 106)", "Currency text must also be gold");
-      assert.equal(ticket.backTitleColor, "rgb(1, 12, 51)", "Reverse title must contrast with cream");
+      assert.equal(ticket.backTitleColor, "rgb(244, 237, 227)", "Reverse title must contrast with navy");
+      assert.ok(["rgba(1, 12, 51, 0.88)", "rgb(1, 12, 51)"].includes(ticket.backSurface), "Reverse uses dark glass or opaque navy fallback");
       assert.ok(ticket.titleWidth > 20 && ticket.titleHeight > 12, "Package heading must paint");
     }
     const firstTicket = featured.first().locator(".twe-package-ticket .tilted-card");
@@ -242,11 +244,19 @@ try {
     const front = firstTicket.locator(".twe-ticket--front");
     assert.equal((await front.locator("h3 a").textContent()).trim(), "Zanzibar");
     assert.equal(await front.locator(".twe-ticket__flip svg").count(), 1);
-    await front.locator(".twe-ticket__flip").click();
+    if (width < 768) await front.locator(".twe-ticket__flip").tap();
+    else {
+      await firstTicket.hover();
+      await page.waitForFunction(element => element.hasAttribute("data-flipped"), await firstTicket.elementHandle());
+      await page.mouse.move(0, 0);
+      await page.waitForFunction(element => !element.hasAttribute("data-flipped"), await firstTicket.elementHandle());
+      await front.locator(".twe-ticket__flip").press("Enter");
+    }
     await page.waitForFunction(element => element.hasAttribute("data-flipped"), await firstTicket.elementHandle());
     assert.equal(await firstTicket.getAttribute("data-flipped"), "");
     assert.equal(await firstTicket.locator(".twe-ticket--back .twe-ticket__description").count(), 1);
-    await firstTicket.locator(".twe-ticket--back .twe-ticket__flip").click();
+    if (width < 768) await firstTicket.locator(".twe-ticket--back .twe-ticket__flip").tap();
+    else await firstTicket.locator(".twe-ticket--back .twe-ticket__flip").press("Enter");
     await page.waitForFunction(element => !element.hasAttribute("data-flipped"), await firstTicket.elementHandle());
     assert.equal(await firstTicket.getAttribute("data-flipped"), null);
     assert.equal(await front.locator("h3 a").getAttribute("href"), "/packages/zanzibar");
@@ -320,8 +330,15 @@ try {
     assert.equal(await page.locator("footer.twe-public-footer").count(),1);
     assert.equal(await page.locator('[href^="/demo"],[data-demo-personalised]').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.evaluate(() => { document.activeElement?.blur(); scrollTo(0, 0); });
+    await page.waitForFunction(() => scrollY === 0 && !document.querySelector(".site-header")?.classList.contains("is-scrolled"));
     await page.evaluate(()=>scrollTo(0,600));
-    await page.waitForFunction(()=>document.querySelector(".site-header")?.classList.contains("is-scrolled"));
+    await page.waitForFunction(()=>document.querySelector(".site-header")?.classList.contains("is-hidden"));
+    await page.evaluate(()=>scrollTo(0,450));
+    await page.waitForFunction(()=>{
+      const header = document.querySelector(".site-header");
+      return header?.classList.contains("is-scrolled") && !header.classList.contains("is-hidden");
+    });
     assert.equal(await header.evaluate(el=>getComputedStyle(el).backgroundColor), "rgb(1, 12, 51)",
       "Scrolled navbar uses brand navy");
     assert.equal(await scrollSymbol.isVisible(), true, "Scrolled navbar shows approved dark-mode symbol");

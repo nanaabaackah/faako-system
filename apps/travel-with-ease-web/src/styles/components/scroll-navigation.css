@@ -20,10 +20,26 @@ body .site-header-shell .site-header {
   background: var(--brand-navy);
   color: var(--brand-cream);
   border-radius: 0;
-  will-change: top, width, min-height, padding, border-radius, background-color;
+  will-change: transform, top, width, min-height, padding, border-radius, background-color;
+}
+body .site-header-shell .site-header.is-hidden {
+  transform: translate(-50%, calc(-100% - 24px));
+  pointer-events: none;
 }
 body.cinematic-page .site-header-shell .site-header:not(.is-scrolled) {
   background: transparent;
+}
+@media (min-width: 901px) {
+  body.cinematic-page .site-header-shell .site-header:not(.is-scrolled) .nav-cta {
+    background: transparent;
+    color: var(--brand-cream);
+    border-color: var(--brand-cream);
+  }
+  body.cinematic-page .site-header-shell .site-header:not(.is-scrolled) .nav-cta:is(:hover, :focus-visible) {
+    background: var(--brand-cream);
+    color: var(--brand-navy);
+    border-color: var(--brand-cream);
+  }
 }
 /* Full approved gold wordmark at the top; dark-mode symbol on scroll. */
 body .site-header-shell .site-header .brand__wordmark--gold {
@@ -170,6 +186,9 @@ body .site-header-shell .site-header .menu-toggle:is(:hover, :active) {
     transform: none;
     min-height: 90px;
     gap: 8px;
+  }
+  body .site-header-shell .site-header.is-hidden {
+    transform: translateY(calc(-100% - 24px));
   }
   body .site-header-shell .site-header > .brand {
     position: relative;
@@ -326,6 +345,7 @@ body .site-header-shell .site-header .menu-toggle:is(:hover, :active) {
 @media (prefers-reduced-motion: no-preference) {
   .site-header-shell .site-header {
     transition:
+      transform 330ms cubic-bezier(0.22, 1, 0.36, 1),
       top 420ms cubic-bezier(0.22, 1, 0.36, 1),
       width 420ms cubic-bezier(0.22, 1, 0.36, 1),
       min-height 420ms cubic-bezier(0.22, 1, 0.36, 1),

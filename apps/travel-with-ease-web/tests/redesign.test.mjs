@@ -88,6 +88,6 @@ test("cinematic layout retains a no-JS and reduced-motion fallback without fixed
   assert.match(source("components/PublicFooter.astro"), /TRAVEL WITH EASE/);
   assert.match(
     source("styles/editorial.css"),
-    /\.cream-footprint\s*\{\s*background: var\(--brand-cream\)/,
+    /\.cream-footprint\s*\{\s*background: var\(--brand-navy\)/,
   );
 });

@@ -1,7 +1,7 @@
 # Readiness scoring methodology and independent assessment
 
 Methodology established 30 November 2026. Current scores and evidence are in the
-[30 November reassessment](./reassessment-2026-11-30.md).
+[3 December reassessment](./reassessment-2026-12-03.md).
 
 ## Purpose
 

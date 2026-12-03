@@ -22,7 +22,6 @@ import ExperienceEditor from "./ExperienceEditor.jsx";
 import reviewDrafts from "../../../../docs/apps/travel-with-ease/content-review-drafts.json";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import VisualPreview from "./VisualPreview.jsx";
-import ImagePlacements from './ImagePlacements.jsx';
 import { ActivityList } from './ActivityView.jsx';
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import ServicesEditor from "./ServicesEditor.jsx";
@@ -35,6 +34,8 @@ import { withUpdatedPackageFlow } from "../../../travel-with-ease-api/src/conten
 import EditorialFields from "./EditorialFields.jsx";
 import { editorialFields } from "../../../travel-with-ease-api/src/content/editorial-fields.js";
 import { websiteSectionOrder } from "../lib/websiteSections.js";
+import { sectionsForPage } from "../lib/pagePresentation.js";
+import PageSectionEditors from "./PageSectionEditors.jsx";
 
 import countryOptions from "../../../travel-with-ease-web/src/lib/footprint-countries.json";
 const countries = [...countryOptions].sort((a, b) =>
@@ -145,8 +146,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     const previous = lastPublicationState.current;
     lastPublicationState.current = latest.status;
     if (!previous) return;
-    if (latest.status === "live") pushToast({ id: `publication-${latest.id}`, tone: "success", title: "Website published", message: "The deployment was verified successfully." });
-    if (latest.status === "failed") pushToast({ id: `publication-${latest.id}`, tone: "error", title: "Publication failed", message: "Open publication history for the failure details and permitted retry action." });
+    if (latest.status === "live") pushToast({ id: `publication-${latest.reference}`, tone: "success", title: "Website published", message: "The deployment was verified successfully." });
+    if (latest.status === "failed") pushToast({ id: `publication-${latest.reference}`, tone: "error", title: "Publication failed", message: "Open publication history for the failure details and permitted retry action." });
   }, [jobs, pushToast]);
   useEffect(() => {
     onDirtyChange(dirty);
@@ -375,7 +376,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     setPublicationBusy(true);
     setState(current => ({ ...current, error: "", message: "" }));
     try {
-      await api.post(`/api/agent/content/publication-jobs/${job.id}/cancel`, {
+      await api.post(`/api/agent/content/publication-jobs/${job.reference}/cancel`, {
         responseMode: "data",
         headers: { "X-CSRF-Token": session.csrfToken },
       });
@@ -404,6 +405,17 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       label: "Discard and switch",
       run,
     });
+  };
+
+  const saveAndSwitchPage = async nextPage => {
+    if (!pages.includes(nextPage) || nextPage === page || state.loading || publicationBusy) return;
+    const saved = await writer.current?.flush();
+    if (!saved) {
+      heading.current?.focus();
+      return;
+    }
+    setState({ loading: true, error: "", message: "" });
+    setPage(nextPage);
   };
 
   async function requestPublication() {
@@ -501,8 +513,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </div>
       </div>
       <nav className="twe-cms-outline" aria-label="Current page sections">
-        {(page === "site-appearance" ? [["images","Images & brand"],["copy","Content"]] :
-          [["copy","Page content"],["images","Images & layout"],["seo","SEO"]]).concat([["publication","Publication"],["versions","Version history"]]).map(([target,label]) =>
+        {sectionsForPage(page).map(section => [section.id, section.label]).concat([["seo","SEO"],["publication","Publication"],["versions","Version history"]]).map(([target,label]) =>
           <button key={target} type="button" onClick={() => jumpTo(target)} disabled={state.loading}>
             <NavigationIcon name={target === "images" ? "media" : "content"}/><span>{label}</span>
           </button>)}
@@ -556,79 +567,19 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           </Button>
         </section>
       )}
-      <div className="twe-cms-anchor" data-cms-section="images" tabIndex={-1}>
+      <div className="twe-cms-anchor" data-cms-section={page === "site-appearance" ? "brand" : "images"} tabIndex={-1}>
       {!state.loading && page==='site-appearance' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
         disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
       {!state.loading && page==='footer' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
         assetKeys={['footerLogoId']} showFonts={false} disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
-      {!state.loading&&<fieldset className="twe-cms-image-fieldset" disabled={!canWrite || publicationBusy}><ImagePlacements key={page} page={page} body={body} change={change} api={api} session={session}/></fieldset>}
+      {!state.loading&&page==='site-appearance'&&<fieldset className="twe-cms-image-fieldset" disabled={!canWrite || publicationBusy}><PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage}/></fieldset>}
       </div>
-      <div className="twe-cms-anchor" data-cms-section="copy" tabIndex={-1}>
+      <div className="twe-cms-editor-form">
       {page==='site-appearance'&&<form id="twe-content-draft-form" onSubmit={save} onInvalidCapture={revealInvalidField}><fieldset disabled={state.loading || !canWrite || publicationBusy}><EditorialFields page={page} body={body} change={change}/></fieldset></form>}
       {page!=='site-appearance'&&<form id="twe-content-draft-form" data-tour="content-draft" onSubmit={save} onInvalidCapture={revealInvalidField}>
         <fieldset className="twe-cms-main-fieldset" disabled={state.loading || !canWrite || publicationBusy}>
-          <legend>{sectionLabel(page)} content</legend>
-          <fieldset className="cms-editor-group">
-            <legend>Page introduction</legend>
-          <TextField
-            label="Heading"
-            value={body.heading}
-            maxLength={120}
-            required
-            onChange={(e) => change("heading", e.target.value)}
-          />
-          <RichTextField
-            label="Body text"
-            value={body.body}
-            maxLength={6000}
-            rows={6}
-            onChange={(e) => change("body", e.target.value)}
-          />
-          </fieldset>
-          {page !== "site-appearance" && <EditorialFields page={page} body={body} change={change} />}
-          {page === "home" && (
-            <>
-              <TextField
-                label="Hero · primary button"
-                value={body.ctaLabel}
-                maxLength={60}
-                onChange={(e) => change("ctaLabel", e.target.value)}
-              />
-              <SelectField
-                label="Hero · primary destination"
-                value={body.ctaPath}
-                onChange={(e) => change("ctaPath", e.target.value)}
-              >
-                <option value="/#plan">Plan a trip</option>
-                <option value="/about">About</option>
-                <option value="/services">Services</option>
-                <option value="/destinations">Destinations</option>
-                <option value="/packages">Packages</option>
-                <option value="/journal">Journal</option>
-                <option value="/travel-tips">Travel tips</option>
-                <option value="/contact">Contact</option>
-                <option value="/how-it-works">How it works</option>
-                <option value="/travel-footprint">Travel footprint</option>
-              </SelectField>
-            </>
-          )}
-          {page === "contact" && (
-            <>
-              <TextField
-                label="Official email"
-                type="email"
-                value={body.contactEmail}
-                onChange={(e) => change("contactEmail", e.target.value)}
-              />
-              <TextField
-                label="Official phone"
-                type="tel"
-                value={body.contactPhone}
-                maxLength={40}
-                onChange={(e) => change("contactPhone", e.target.value)}
-              />
-            </>
-          )}
+          <legend className="twe-visually-hidden">{sectionLabel(page)} content</legend>
+          {page !== "site-appearance" && <PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage} />}
           {page === "footer" && (
             <>
               <h3>Contact information</h3>
@@ -1278,54 +1229,6 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             onChange={entries => change("entries", entries)} />}
           {page === "terms" && <TermsEditor entries={body.entries}
             onChange={entries => change("entries", entries)} />}
-          {!["packages", "journal", "travel-tips", "how-it-works", "services", "terms"].includes(
-            page,
-          ) && (
-            <>
-              {body.entries.map((entry, index) => (
-                <fieldset key={index}>
-                  <legend>Entry {index + 1}</legend>
-                  <fieldset className="cms-editor-group">
-                    <legend>Section entry</legend>
-                    {[
-                      ["heading", "Title / question", 160],
-                      ["text", "Text / answer", 2000],
-                      ["attribution", "Attribution (where applicable)", 160],
-                    ].map(([key, label, max]) => {
-                      const Field = key === "text" ? RichTextField : TextareaField;
-                      return <Field key={key} label={label} value={entry[key] || ""} maxLength={max}
-                        required={key !== "attribution"}
-                        onChange={event => change("entries", body.entries.map((item, i) =>
-                          i === index ? { ...item, [key]: event.target.value } : item))} />;
-                    })}
-                  </fieldset>
-                  <Button
-                    type="button"
-                    onClick={() =>
-                      change(
-                        "entries",
-                        body.entries.filter((_, i) => i !== index),
-                      )
-                    }
-                  >
-                    Remove entry {index + 1}
-                  </Button>
-                </fieldset>
-              ))}
-              <Button
-                type="button"
-                disabled={body.entries.length >= 30}
-                onClick={() =>
-                  change("entries", [
-                    ...body.entries,
-                    { heading: "", text: "", attribution: "" },
-                  ])
-                }
-              >
-                Add entry
-              </Button>
-            </>
-          )}
           <fieldset className="cms-editor-group twe-cms-anchor" data-cms-section="seo" tabIndex={-1}>
           <legend>Search engine optimisation</legend>
           <TextField
@@ -1346,32 +1249,31 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </fieldset>
       </form>}
       </div>
-      <section className="workspace-panel twe-cms-legacy-image" aria-label="Page image">
-      <h3>Page image</h3>
-      <p>
-        {body.imageId ? "Image selected" : "No image selected"}
-      </p>
-      <Button
-        type="button"
-        disabled={state.loading || !canWrite || publicationBusy}
-        onClick={() => {
-          setTipImage(null);
-          setCollectionImage(null);
-          setChooseImage((current) => !current);
-        }}
-      >
-        {chooseImage ? "Close image library" : "Choose image"}
-      </Button>
-      {body.imageId && (
-        <Button
-          type="button"
-          disabled={state.loading || !canWrite || publicationBusy}
-          onClick={() => change("imageId", null)}
-        >
-          Remove image from draft
-        </Button>
-      )}
       {chooseImage && (
+        <section className="workspace-panel twe-cms-image-picker" aria-label="Choose an image">
+          <div className="workspace-panel__heading">
+            <div>
+              <h3>
+                {collectionImage?.gallery
+                  ? "Add a gallery image"
+                  : collectionImage?.collection === "packages"
+                    ? "Choose a package image"
+                    : collectionImage?.collection === "articles"
+                      ? "Choose an article image"
+                      : tipImage !== null
+                        ? "Choose a travel tip image"
+                        : "Choose an image"}
+              </h3>
+              <p>Select an approved image from the media library.</p>
+            </div>
+            <Button type="button" variant="ghost" onClick={() => {
+              setChooseImage(false);
+              setTipImage(null);
+              setCollectionImage(null);
+            }}>
+              Close image library
+            </Button>
+          </div>
         <MediaLibrary
           api={api}
           session={session}
@@ -1413,8 +1315,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             heading.current?.focus();
           }}
         />
+        </section>
       )}
-      </section>
       <section className="workspace-panel twe-cms-anchor" data-cms-section="publication" data-tour="content-publication" ref={publicationPanel} tabIndex={-1}>
         <h3>Publication</h3>
         {["packages", "journal", "travel-tips"].includes(page) && <SelectField
@@ -1458,16 +1360,13 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           </Button>
         </div>
         <HistoryDisclosure title="Publication history" count={jobs.length} initiallyOpen={initialView === "publication"}>
-          <ActivityList title="Publication history" items={jobs.map(job=>({...job,action:`${job.status === 'failed' && job.last_error === 'cancelled_by_operator' ? 'cancelled' : job.status} · ${job.target?.page||'website'}`,record_id:job.deployment_id||job.id}))}
+          <ActivityList title="Publication history" items={jobs.map(job=>({...job,action:`${job.status === 'failed' && job.last_error === 'cancelled_by_operator' ? 'cancelled' : job.status} · ${job.target?.page||'website'}`}))}
           renderAction={job=><>
             {job.needs_reconciliation && <p>Verification delayed — deployment reconciliation required. New publications remain blocked until the exact release is verified.</p>}
-            {job.environment&&<p>Environment: {job.environment}</p>}
-            {job.trigger_type&&<p>Release trigger: {sentenceCase(job.trigger_type)}</p>}
-            {['superadmin','platform_admin'].includes(session.user.role) && job.source_sha && <p>Code revision: <code>{job.source_sha.slice(0,12)}</code></p>}
-            {job.deployment_id&&<p>Deployment verified: {job.status === 'live' ? 'Yes' : 'No'}</p>}
+            {job.statusMessage&&<p>{job.statusMessage}</p>}
             {job.target&&<p>Saved version: {job.target.version}{job.target.recordSlug&&` · ${job.target.recordSlug}`}</p>}
             {job.status==='pending' && job.can_cancel === true && canPublish && <Button type="button" disabled={state.loading || publicationBusy} onClick={()=>setConfirmAction({ kind: "cancel", title: "Cancel pending publication?", message: "It will not deploy. Saved drafts and publication history will be preserved.", label: "Cancel publication", run: () => cancelStalePublication(job) })}>Cancel stale publication</Button>}
-            {job.status==='failed'&&job.last_error!=='cancelled_by_operator'&&job.id===jobs[0]?.id&&<Button type="button" disabled={!canPublish||state.loading||publicationBusy} onClick={()=>setConfirmAction({ kind: "retry", title: "Retry failed publication?", message: "This retries the existing failed job without creating a duplicate publication request.", label: "Retry publication", run: () => publication('retry',job.id) })}>Retry failed publication</Button>}
+            {job.status==='failed'&&job.last_error!=='cancelled_by_operator'&&job.reference===jobs[0]?.reference&&<Button type="button" disabled={!canPublish||state.loading||publicationBusy} onClick={()=>setConfirmAction({ kind: "retry", title: "Retry failed publication?", message: "This retries the existing failed job without creating a duplicate publication request.", label: "Retry publication", run: () => publication('retry',job.reference) })}>Retry failed publication</Button>}
           </>}/>
         </HistoryDisclosure>
       </section>
@@ -1537,16 +1436,16 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       )}
       <section className="workspace-panel twe-cms-anchor" data-cms-section="versions" tabIndex={-1}>
         <HistoryDisclosure title="Version history" count={history.length}>
-          <ActivityList title="Content revision history" items={history.map(revision=>({...revision,action:`Saved revision ${revision.version}`,actor_id:revision.editor_id,record_id:revision.id}))}
-          renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || publicationBusy} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.id) })}>Restore version {revision.version}</Button>}/>
+          <ActivityList title="Content revision history" items={history.map(revision=>({...revision,action:`Saved revision ${revision.version}`}))}
+          renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || publicationBusy} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.reference) })}>Restore version {revision.version}</Button>}/>
         </HistoryDisclosure>
       </section>
       <nav className="twe-cms-page-navigation" aria-label="Website page navigation">
-        <Button type="button" variant="ghost" icon="back" disabled={state.loading || page === pages[0]}
-          onClick={() => switchPage(pages[pages.indexOf(page) - 1])}>Previous page</Button>
+        <Button type="button" variant="ghost" icon="back" disabled={state.loading || publicationBusy || page === pages[0]}
+          onClick={() => void saveAndSwitchPage(pages[pages.indexOf(page) - 1])}>Previous page</Button>
         <span>{pages.indexOf(page) + 1} of {pages.length} · {sectionLabel(page)}</span>
-        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || page === pages.at(-1)}
-          onClick={() => switchPage(pages[pages.indexOf(page) + 1])}>Next page</Button>
+        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || publicationBusy || page === pages.at(-1)}
+          onClick={() => void saveAndSwitchPage(pages[pages.indexOf(page) + 1])}>Next page</Button>
       </nav>
       </div>
       {visualPreview && preview && <VisualPreview key={visualPreview.id} job={visualPreview} api={api} body={preview} />}
