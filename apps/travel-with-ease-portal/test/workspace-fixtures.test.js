@@ -67,7 +67,7 @@ test("role fixtures expose the approved matrix and keep role changes synthetic",
   assert.equal((await owner.get('/api/auth/session')).user.permissions.includes('staff.roles.manage'),false);
   assert.equal((await admin.get('/api/auth/session')).user.permissions.includes('staff.roles.manage'),true);
   assert.equal((await editor.get('/api/auth/session')).user.permissions.includes('audit.business.read'),false);
-  const path='/api/agent/administration/staff/demo-editor/role',json={role:'owner',expectedRole:'editor',approvalReference:'DEMO-TEST'};
+  const path='/api/agent/administration/staff/STAFF-100000000002/role',json={role:'owner',expectedRole:'editor',approvalReference:'DEMO-TEST'};
   await assert.rejects(owner.post(path,{json}),{status:403});
   await admin.post(path,{json});
   assert.equal((await admin.get('/api/agent/administration/staff')).items[0].role,'owner');

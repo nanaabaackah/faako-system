@@ -174,11 +174,11 @@ try {
     await services.screenshot({
       path: path.join(output, `services-${width}.png`),
     });
-    for (const url of [
-      "/packages/nairobi",
-      "/services/full-trip-planning",
-      "/journal/six-documents-every-ghanaian-traveller-needs",
-      "/journal/a-few-things-i-wish-id-known-before-kenya",
+    for (const [url, immersivePackage] of [
+      ["/packages/nairobi", true],
+      ["/services/full-trip-planning", false],
+      ["/journal/six-documents-every-ghanaian-traveller-needs", false],
+      ["/journal/a-few-things-i-wish-id-known-before-kenya", false],
     ]) {
       const response = await page.goto(web + url, {
         waitUntil: "domcontentloaded",
@@ -188,19 +188,26 @@ try {
         name: "Breadcrumb",
         exact: true,
       });
-      assert.equal(await breadcrumb.locator("li").count(), 3);
-      assert.equal(
-        await breadcrumb.locator("[aria-current=page] a").count(),
-        0,
-      );
-      assert.equal(await breadcrumb.getByRole("link").count(), 2);
-      await breadcrumb.getByRole("link", { name: "Home", exact: true }).focus();
-      assert.notEqual(
-        await breadcrumb
-          .getByRole("link", { name: "Home", exact: true })
-          .evaluate((node) => getComputedStyle(node).outlineStyle),
-        "none",
-      );
+      if (immersivePackage) {
+        assert.equal(await breadcrumb.count(), 0,
+          "Package details retain the approved full-bleed hero instead of an editorial breadcrumb");
+        assert.equal(await page.locator(".package-experience__hero").isVisible(), true);
+        assert.equal(await page.getByRole("link", { name: "All packages", exact: true }).isVisible(), true);
+      } else {
+        assert.equal(await breadcrumb.locator("li").count(), 3);
+        assert.equal(
+          await breadcrumb.locator("[aria-current=page] a").count(),
+          0,
+        );
+        assert.equal(await breadcrumb.getByRole("link").count(), 2);
+        await breadcrumb.getByRole("link", { name: "Home", exact: true }).focus();
+        assert.notEqual(
+          await breadcrumb
+            .getByRole("link", { name: "Home", exact: true })
+            .evaluate((node) => getComputedStyle(node).outlineStyle),
+          "none",
+        );
+      }
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

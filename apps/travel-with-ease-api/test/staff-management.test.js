@@ -49,6 +49,7 @@ test("role endpoint requires CSRF, Superadmin and a strict, versioned role reque
   app.use(
     administrationRoutes(
       {
+        resolveStaffReference: async (_actor, reference) => reference,
         changeRole: async () => {
           calls++;
           return { role: "owner" };

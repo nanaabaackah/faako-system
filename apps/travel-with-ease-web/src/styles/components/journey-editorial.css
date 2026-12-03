@@ -55,7 +55,7 @@
 .service-panel__label {
   padding: 16px clamp(24px, 4vw, 56px) 22px;
   color: var(--brand-navy);
-  background: var(--brand-cream);
+  background: var(--brand-surface);
 }
 .service-panel__label h2 {
   margin: 0 0 8px;

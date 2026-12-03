@@ -59,7 +59,7 @@ export default function StaffAccess({ api, session }) {
   useEffect(() => {
     if (!handoverClient) {
       const client = staff.find((user) => user.active && user.role === "editor");
-      if (client) setHandoverClient(client.id);
+      if (client) setHandoverClient(client.reference);
     }
   }, [staff, handoverClient]);
   if (!allowed) return null;
@@ -126,23 +126,24 @@ export default function StaffAccess({ api, session }) {
       </div>
       {!loading && <ul className="staff-list twe-admin-staff-list">
         {staff.filter(user => (staffStatus === "all" || (staffStatus === "active") === user.active) &&
-          [user.email, user.id, user.role === "platform_admin" ? "Superadmin" : user.role].some(value => String(value || "").toLowerCase().includes(search.trim().toLowerCase()))).map((user) => (
-          <li key={user.id}>
-            <button type="button" className="twe-admin-staff-row" aria-expanded={expandedStaff === user.id}
-              onClick={() => setExpandedStaff(current => current === user.id ? null : user.id)}>
+          [user.email, user.displayName, user.role === "platform_admin" ? "Superadmin" : user.role].some(value => String(value || "").toLowerCase().includes(search.trim().toLowerCase()))).map((user) => (
+          <li key={user.reference}>
+            <button type="button" className="twe-admin-staff-row" aria-expanded={expandedStaff === user.reference}
+              onClick={() => setExpandedStaff(current => current === user.reference ? null : user.reference)}>
               <NavigationIcon name="staff"/>
               <span className="staff-identity">
-                <strong>{user.email || (user.id === session.user.id ? "Your account" : "Staff account")}</strong>
-                <small>{user.role === "platform_admin" ? "Superadmin" : user.role.replaceAll("_", " ")}{user.id === session.user.id ? " · Your account" : ""}</small>
+                <strong>{user.displayName}</strong>
+                <small>{user.email ? `${user.email} · ` : ""}{user.role === "platform_admin" ? "Superadmin" : user.role.replaceAll("_", " ")}{user.displayName === session.user.displayName ? " · Your account" : ""}</small>
               </span>
               <StatusPill tone={user.active ? "success" : "neutral"}>{user.active ? "Active" : "Inactive"}</StatusPill>
-              <NavigationIcon name={expandedStaff === user.id ? "down" : "arrow"}/>
+              <NavigationIcon name={expandedStaff === user.reference ? "down" : "arrow"}/>
             </button>
-            {expandedStaff === user.id && <div className="twe-admin-staff-detail">
+            {expandedStaff === user.reference && <div className="twe-admin-staff-detail">
               <dl>
                 {user.email && <><dt>Verified email</dt><dd>{user.email}</dd></>}
-                <dt>Account reference</dt><dd><code>{user.id}</code></dd>
+                <dt>Account reference</dt><dd>{user.reference}</dd>
               </dl>
+              {user.technicalDetails && <details className="twe-admin-disclosure"><summary>Technical details</summary><div className="twe-admin-disclosure-body"><code>{user.technicalDetails.userId}</code></div></details>}
               {owner && user.role === "platform_admin" && user.active && <TextField label="Approved support ticket reference" maxLength={120} value={reason} onChange={event => setReason(event.target.value)} placeholder="SUP-123"/>}
               <div className="editor-actions">
             {['editor','owner'].includes(user.role) && (user.role === 'editor' || canAssign) && (
@@ -150,7 +151,7 @@ export default function StaffAccess({ api, session }) {
                 variant={user.active ? "danger" : "primary"}
                 type="button"
                 disabled={busy}
-                onClick={() => setAccessConfirmation({ title: `${user.active ? "Revoke" : "Activate"} ${user.role} access?`, message: "Existing sessions will be revoked.", label: user.active ? "Revoke access" : "Activate", run: () => mutate(`staff/${user.id}/status`, { active: !user.active }) })}
+                onClick={() => setAccessConfirmation({ title: `${user.active ? "Revoke" : "Activate"} ${user.role} access?`, message: "Existing sessions will be revoked.", label: user.active ? "Revoke access" : "Activate", run: () => mutate(`staff/${user.reference}/status`, { active: !user.active }) })}
               >
                 {user.active ? "Revoke access" : "Activate"}
               </Button>
@@ -162,7 +163,7 @@ export default function StaffAccess({ api, session }) {
               <Button
                 type="button"
                 disabled={busy}
-                onClick={() => setAccessConfirmation({ title: "Revoke staff sessions?", message: "This ends the staff member’s local sessions and support grants.", label: "Revoke sessions", run: () => mutate(`staff/${user.id}/revoke-sessions`, {}) })}
+                onClick={() => setAccessConfirmation({ title: "Revoke staff sessions?", message: "This ends the staff member’s local sessions and support grants.", label: "Revoke sessions", run: () => mutate(`staff/${user.reference}/revoke-sessions`, {}) })}
               >
                 Revoke sessions
               </Button>
@@ -174,7 +175,7 @@ export default function StaffAccess({ api, session }) {
                   busy || !/^[A-Za-z0-9][A-Za-z0-9._/-]{2,119}$/.test(reason)
                 }
                 onClick={() => setAccessConfirmation({ title: "Approve temporary support access?", message: "This permits read-only private client-record access for 15 minutes and will be audited.", label: "Approve support access", run: () => mutate("support-grants", {
-                      userId: user.id,
+                      userReference: user.reference,
                       reasonReference: reason,
                       minutes: 15,
                     }) })}
@@ -187,7 +188,7 @@ export default function StaffAccess({ api, session }) {
           </li>
         ))}
         {!staff.some(user => (staffStatus === "all" || (staffStatus === "active") === user.active) &&
-          [user.id, user.role === "platform_admin" ? "Superadmin" : user.role].some(value => String(value).toLowerCase().includes(search.trim().toLowerCase()))) && <li className="twe-admin-empty">No matching staff accounts.</li>}
+          [user.email,user.displayName,user.role === "platform_admin" ? "Superadmin" : user.role].some(value => String(value || "").toLowerCase().includes(search.trim().toLowerCase()))) && <li className="twe-admin-empty">No matching staff accounts.</li>}
       </ul>}
       <details className="twe-admin-disclosure">
         <summary><span>Invitations and access setup</span><NavigationIcon name="arrow"/></summary>
@@ -198,7 +199,7 @@ export default function StaffAccess({ api, session }) {
           className="staff-provision"
           onSubmit={async (event) => {
             event.preventDefault();
-            if (await mutate("handover", { clientId: handoverClient, approvalReference: handoverReference })) {
+            if (await mutate("handover", { clientReference: handoverClient, approvalReference: handoverReference })) {
               setHandoverReference("");
               setMessage("Handover requested. The selected client must approve it in Account settings within 10 minutes.");
             }
@@ -212,7 +213,7 @@ export default function StaffAccess({ api, session }) {
             label="Client approver"
             value={handoverClient}
             onChange={(event) => setHandoverClient(event.target.value)}
-            options={staff.filter((user) => user.active && user.role === "editor").map((user) => ({ value: user.id, label: user.id }))}
+            options={staff.filter((user) => user.active && user.role === "editor").map((user) => ({ value: user.reference, label: user.displayName }))}
           />
           <TextField
             label="Handover approval reference"
@@ -257,8 +258,8 @@ export default function StaffAccess({ api, session }) {
       <ERPConfirmDialog open={Boolean(roleTarget)} title="Change staff role" confirmTone="primary" confirmLabel="Confirm role change" loading={busy}
         disabled={!/^[A-Za-z0-9][A-Za-z0-9._/-]{2,119}$/.test(approval)||nextRole===roleTarget?.role}
         onCancel={()=>setRoleTarget(null)} onClose={()=>{if(!busy)setRoleTarget(null);}}
-        onConfirm={async()=>{if(await mutate(`staff/${roleTarget.id}/role`,{role:nextRole,expectedRole:roleTarget.role,approvalReference:approval}))setRoleTarget(null);}}>
-        <p>Changing {roleTarget?.id} from {roleTarget?.role} ends their active sessions.</p>
+        onConfirm={async()=>{if(await mutate(`staff/${roleTarget.reference}/role`,{role:nextRole,expectedRole:roleTarget.role,approvalReference:approval}))setRoleTarget(null);}}>
+        <p>Changing {roleTarget?.displayName} from {roleTarget?.role} ends their active sessions.</p>
         <SelectField label="New role" value={nextRole} onChange={event=>setNextRole(event.target.value)} options={[{value:'editor',label:'Editor'},{value:'owner',label:'Owner'}]} />
         <p>{nextRole==='owner'?'Owners can publish and manage staff.':'Editors can draft content but cannot publish or manage staff.'}</p>
         <TextField label="Role change approval reference" value={approval} maxLength={120} onChange={event=>setApproval(event.target.value)} />

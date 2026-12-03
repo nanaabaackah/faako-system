@@ -732,7 +732,7 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     const page=await readActivity(admin,owner,{});
     assert.equal(page.items.length,50);assert.ok(page.nextCursor);
     const next=await readActivity(admin,owner,{cursor:page.nextCursor});
-    assert.ok(next.items.length);assert.equal(next.items.some(row=>page.items.some(first=>first.id===row.id)),false);
+    assert.ok(next.items.length);assert.equal(next.items.some(row=>page.items.some(first=>first.reference===row.reference)),false);
     assert.equal([...page.items,...next.items].some(row=>row.action.startsWith('auth.')||row.action.startsWith('staff.bootstrap.')),false);
     assert.equal((await admin.staffEvents(owner)).some(row=>row.action.startsWith('staff.bootstrap.')),false);
     await assert.rejects(readActivity(admin,owner,{},true),{status:403});

@@ -19,22 +19,24 @@ No provider configuration, production data, role binding, deployment, migration 
 | Manual enquiries | Authorised staff can record channel, traveller contact and summary through a strict tenant-scoped, CSRF-protected, audited, idempotent mutation. No customer email/outbox job is created. | API/UI tests pass. Real database and hosted role acceptance remain open. |
 | Drive batch import | Staff can select up to ten images, supply per-file alternative text, receive imported/unchanged/failed results and retry only failed files from a sticky safe-area action bar. | Mixed-result unit/UI tests pass. HEIC decoding is not claimed. |
 | Staff identity and account actions | Verified Access/invitation email is presented without exposing raw identity-provider claims; sign-out is in portal navigation; activation supports a fixed-path account switch. | Local auth/privacy tests pass. Provider routing and all real roles remain open. |
-| Appearance | TWE now reuses the shared persisted system/light/dark preference contract with portal token overrides and operating-system change handling. | Build/typecheck pass. Hosted no-flash and full contrast review remain open. |
+| Appearance | TWE now reuses the shared persisted system/light/dark preference contract with portal token overrides and operating-system change handling. Remaining template, activity, media, publication, enquiry and account surfaces use shared dark tokens; active navigation has no coloured left border. | Build/typecheck pass. Desktop route/state review and 390 px mobile dark-mode surface scan pass. Hosted no-flash and real-device acceptance remain open. |
 | Content workflow | Primary Publish opens validated confirmation; drafts have saved-version cards and resume actions; bottom previous/next uses the existing dirty guard. | Source/behavior tests pass. Hosted long-form editor acceptance remains open. |
 | Package experience | Mouse hover can flip ticket cards without removing touch/keyboard controls; redundant detail action is removed; itinerary entries animate in/out more slowly while reduced-motion, keyboard and server HTML stay visible. | Public build and 105-test suite pass. Hosted visual/device acceptance remains open. |
+| Profile, identity and information visibility | Profile & Settings persists names, preferred display name, telephone, private normalized photograph and appearance. Navigation, staff and activity use readable names and stable references. Owner/Editor API responses omit internal identity, publication, revision and audit identifiers; Superadmin technical details remain collapsed. | Focused API/privacy, full portal unit and isolated PostgreSQL suites pass. Migration deployment, real-role direct-API checks, cross-device persistence and hosted visual acceptance remain open. |
 
 ## Verification evidence
 
-- API: **252/252 tests passed**, build passed, syntax typecheck passed, lint passed.
-- Portal: **47/47 tests passed**, production build passed, semantic TypeScript check passed, lint passed with three pre-existing warnings in untouched files.
-- Public web: **105/105 tests passed**, production build passed, Astro check returned 0 diagnostics, lint passed.
+- API: **257/257 tests passed**, build passed, semantic checked-JS contract typecheck passed, lint passed.
+- Portal: **52/52 tests passed**, production build passed, semantic TypeScript check passed, lint passed with three known warnings.
+- Public web: **109/109 tests passed**, production build passed, Astro check returned 0 diagnostics, lint passed with one known hook warning.
 - Diff hygiene: `git diff --check` passed.
-- Isolated PostgreSQL: the initial local audit run lacked `TWE_TEST_PG_BIN`;
-  the later required PR #275 foundation workflow passed its isolated PostgreSQL
-  integration stage. This is CI database evidence, not provider backup/restore
-  or hosted publication acceptance.
+- Isolated PostgreSQL 17: **16/16 checks passed**, including migration 023,
+  tenant scope, profile/session persistence, publication integrity and a
+  private logical restore. No existing database was modified. This is database
+  engineering evidence, not provider backup/restore or hosted publication
+  acceptance.
 - Public build: still warns that no sitemap pages were generated without the approved production site/cutover configuration; SEO acceptance remains open.
-- Portal bundle in the regular installed workspace is approximately 740.54 kB JavaScript (215.60 kB gzip), 199.41 kB CSS (31.38 kB gzip), plus the existing 1.36 MB navigation PNG. Performance remediation remains open.
+- Portal initial JavaScript is approximately 389.14 kB minified (118.73 kB gzip), plus the existing 266.60 kB and 1.36 MB navigation PNGs. Performance remediation remains open.
 
 ## Findings intentionally left open
 

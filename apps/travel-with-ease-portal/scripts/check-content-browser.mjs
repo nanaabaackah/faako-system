@@ -67,13 +67,14 @@ try {
       .click();
     await expect(page.getByRole("button", { name: "Section", exact: true })).toContainText("About");
     await navigate("Account");
-    await page.getByRole("heading", { name: "Account settings", exact: true, level: 2 }).waitFor();
-    await expect(page.locator(".account-summary")).toContainText("Session expires:");
+    await page.getByRole("heading", { name: "Profile & settings", exact: true, level: 2 }).waitFor();
+    await expect(page.locator(".account-summary")).toContainText("Demo Owner");
     assert.equal(await page.locator(".account-summary").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(1, 12, 51)");
-    const workspaceReference = page.locator(".account-workspace details").filter({ hasText: "Workspace reference" });
-    await expect(workspaceReference.getByText("synthetic-workspace", { exact: true })).toBeHidden();
-    await workspaceReference.locator("summary").click();
-    await expect(workspaceReference.getByText("synthetic-workspace", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Account settings", exact: true }).click();
+    await expect(page.getByText("owner@example.invalid", { exact: true })).toBeVisible();
+    assert.equal(await page.getByText("synthetic-workspace", { exact: true }).count(), 0, "Internal workspace identifiers stay hidden");
+    await page.getByRole("button", { name: "Sign-in and security", exact: true }).click();
+    await expect(page.getByText(/^Current session expires:/)).toBeVisible();
     await page.locator(".account-workspace").getByRole("button", { name: "Sign out all devices", exact: true }).click();
     const signOutDialog = page.locator(".ui-erp-dialog-backdrop");
     await signOutDialog.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -92,17 +93,18 @@ try {
     await expect(page.getByLabel("SEO title")).toBeVisible();
     const disclosure = page.locator(".twe-cms-workspace .twe-builder-disclosure").first();
     if (await disclosure.count()) {
-      if (!(await disclosure.evaluate(node => node.open))) await disclosure.locator("summary").click();
+      const disclosureSummary = disclosure.locator(":scope > summary");
+      if (!(await disclosure.evaluate(node => node.open))) await disclosureSummary.click();
       await expect(disclosure).toHaveAttribute("open", "");
-      await disclosure.locator("summary").click();
+      await disclosureSummary.click();
       await expect(disclosure).not.toHaveAttribute("open", "");
-      await disclosure.locator("summary").click();
+      await disclosureSummary.click();
       await expect(disclosure).toHaveAttribute("open", "");
     }
-    await page.getByRole("navigation", { name: "Current page sections" }).getByRole("button", { name: "Page content", exact: true }).click();
+    await page.getByRole("navigation", { name: "Current page sections" }).getByRole("button", { name: "Hero", exact: true }).click();
     // The outline intentionally moves focus on the next animation frame.
     // Wait for that focus transfer before testing the field's own focus ring.
-    await expect(page.locator('[data-cms-section="copy"]')).toBeFocused();
+    await expect(page.locator('[data-cms-section="hero"]')).toBeFocused();
     const headingInput = page.getByLabel(/^Heading/);
     assert.equal(await headingInput.evaluate(element => getComputedStyle(element).borderTopWidth), "0px", "No nested input border");
     await expect(headingInput).toBeEnabled();
@@ -125,7 +127,6 @@ try {
       "Faqs",
       "Contact",
       "Travel footprint",
-      "Travel tips",
       "Privacy",
       "Terms",
       "Cookies",
@@ -133,11 +134,10 @@ try {
       "Brand & appearance",
     ], "CMS pages follow the public website journey before supporting surfaces");
     await page.getByRole("option", { name: "Home", exact: true }).click();
-    // Travel Tips remain a separately publishable collection while Journal
-    // manages its own articles and optional tip series/CTAs.
+    // Public Travel Tips redirects to Journal; the legacy records are not
+    // exposed as a separate page in the normal editorial journey.
     await page.getByRole("button", { name: "Section", exact: true }).click();
-    assert.equal(await page.getByRole("option", { name: "Travel tips", exact: true }).count(), 1,
-      "Travel Tips remains available as its own CMS collection");
+    await expect(page.getByRole("option", { name: "Travel tips", exact: true })).toHaveCount(0);
     await page.getByRole("option", { name: "Journal", exact: true }).click();
     const articleRecord = page.getByRole("region", {name:"Journal articles",exact:true}).locator(".twe-builder-disclosure").first();
     await articleRecord.waitFor();
@@ -194,6 +194,14 @@ try {
       path: path.join(output, `footprint-${width}.png`),
       fullPage: true,
     });
+    await select("contact");
+    const contactDetails = page.locator('[data-cms-section="contact-details"]');
+    await page.getByRole("navigation", { name: "Current page sections" }).getByRole("button", { name: "Contact details", exact: true }).click();
+    await expect(contactDetails).toBeFocused();
+    const contactDisclosure = contactDetails.locator(":scope > details");
+    if (!(await contactDisclosure.evaluate(node => node.open))) await contactDisclosure.locator(":scope > summary").click();
+    await expect(contactDetails.getByLabel("Official email")).toBeEnabled();
+    await expect(contactDetails.getByLabel("Official phone")).toBeEnabled();
     await select("privacy");
     // The section changes before its async draft is ready: the old draft must
     // be locked and must not be written to the new or previous section.
@@ -280,14 +288,15 @@ try {
     await page.getByLabel(/^Heading/).waitFor();
     await select("home");
     await expect(page.getByLabel(/^Heading/)).toBeEnabled();
-    await page
-      .getByRole("button", { name: "Choose image", exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "Use Drive interface fixture", exact: true })
-      .click();
-    // The editor confirms selection without exposing an internal media UUID.
-    await page.getByText("Image selected", { exact: true }).waitFor();
+    const hero = page.locator('[data-cms-section="hero"]');
+    const heroDisclosure = hero.locator(":scope > details");
+    if (!(await heroDisclosure.evaluate(node => node.open))) await heroDisclosure.locator(":scope > summary").click();
+    await hero.getByRole("button", { name: "Choose desktop image", exact: true }).click();
+    await expect(hero.getByRole("button", { name: "Refresh Drive folder", exact: true })).toHaveCount(0);
+    await hero.getByRole("button", { name: "Use Drive interface fixture", exact: true }).click();
+    // Selection is confirmed by the real section image preview and replace action.
+    await expect(hero.getByRole("img", { name: "Selected draft image", exact: true })).toBeVisible();
+    await expect(hero.getByRole("button", { name: "Replace desktop image", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
     assert.ok(requests.length > 0, "Actual API client exercised against isolated HTTP fixtures");
     await navigate("Templates");

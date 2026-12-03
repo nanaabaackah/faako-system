@@ -11,7 +11,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   const forms = new Map(Object.entries(formSpecs).map(([key,spec]) => [key,{ formId: spec.formId, revision:0, activeVersion:1,draft:spec.defaults(),history:new Map([[1,spec.defaults()]]) }]));
   const publicFormRecord = ({formId,revision,activeVersion,draft}) => ({formId,revision,activeVersion,draft});
   const session = {
-    user: { id: "demo-owner", organisationId: "synthetic-workspace", role, permissions: [...ROLE_PERMISSIONS[role]] },
+    user: { reference: "STAFF-100000000001", role, permissions: [...ROLE_PERMISSIONS[role]], email:"owner@example.invalid", emailVerified:true,
+      firstName:"Demo",lastName:"Owner",preferredName:"",telephone:"",appearance:"system",displayName:"Demo Owner",hasPhoto:false,photoUrl:null,workspace:"Travel With Ease" },
     csrfToken: "synthetic-not-a-credential",
   };
   const timestamp = "2026-10-27T09:00:00.000Z";
@@ -49,8 +50,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   const pages = new Map();
   const history = new Map();
   const demoMedia = [];
-  const staff=[{id:'demo-editor',role:'editor',active:true},{id:'demo-owner',role,active:true}];
-  const events=[{id:'demo-event-1',action:'content.saved',actor_id:'demo-owner',record_id:'demo-home',request_id:'synthetic-request',created_at:timestamp}];
+  const staff=[{reference:'STAFF-100000000002',displayName:'Demo Editor',email:'editor@example.invalid',role:'editor',active:true},{reference:'STAFF-100000000001',displayName:'Demo Owner',email:'owner@example.invalid',role,active:true}];
+  const events=[{reference:'ACT-20261027-DEMO01',action:'content.saved',actorName:'Demo Owner',created_at:timestamp}];
   let signedIn = true;
   const fail = (status, message) => {
     throw Object.assign(new Error(message), { status });
@@ -109,6 +110,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         return signedIn
           ? copy(session)
           : fail(401, "Demo signed out. Reload to start again.");
+      if (url.pathname === "/api/auth/profile") return { profile: copy(session.user) };
       if (!signedIn) return fail(401, "Demo signed out.");
       if (url.pathname === "/api/agent/inquiries/summary") {
         return { counts: Object.fromEntries(["new", "contacted", "closed"].map(status => [status, enquiries.filter(item => item.status === status).length])) };
@@ -227,27 +229,33 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       const restoration = path.match(/^\/api\/agent\/content\/([a-z]+(?:-[a-z]+)*)\/revert\/([^/]+)$/);
       if (interactivePreview && restoration) {
         const page = restoration[1], current = pages.get(page);
-        const revision = history.get(page)?.find(item => item.id === restoration[2]);
+        const revision = history.get(page)?.find(item => item.reference === restoration[2] || item.id === restoration[2]);
         if (!revision?.body) return fail(404, "Synthetic revision not found.");
         if (current?.version !== json.expectedVersion) return fail(409, "Synthetic draft changed. Refresh.");
         const restored = { version: current.version + 1, body: copy(revision.body) };
         const id = `demo-revision-${restored.version}`;
+        const reference = `REV-20261027-${String(restored.version).padStart(12,'0')}`;
         pages.set(page, restored);
-        history.set(page, [{ id, version: restored.version, body: copy(restored.body), created_at: new Date().toISOString() }, ...history.get(page)]);
+        history.set(page, [{ id, reference, version: restored.version, body: copy(restored.body), actorName:session.user.displayName, created_at: new Date().toISOString() }, ...history.get(page)]);
         return copy({ ...restored, revisionId: id });
       }
       const staffAction=path.match(/^\/api\/agent\/administration\/staff\/([^/]+)\/(role|status|revoke-sessions)$/);
       if(staffAction){
-        const target=staff.find(user=>user.id===staffAction[1]);
+        const target=staff.find(user=>user.reference===staffAction[1]);
         if(!target)return fail(404,'Demo account not found.');
         if(staffAction[2]==='role'){
           if(role!=='platform_admin'||!['owner','editor'].includes(json.role))return fail(403,'Role management requires Superadmin.');
           if(target.role!==json.expectedRole)return fail(409,'Refresh the changed demo role.');
           const previous=target.role;target.role=json.role;
-          events.unshift({id:`demo-event-${events.length+1}`,action:'staff.role_changed',actor_id:'demo-owner',record_id:target.id,previous_role:previous,next_role:target.role,approval_reference:json.approvalReference,created_at:new Date().toISOString()});
+          events.unshift({reference:`ACT-20261027-${String(events.length+1).padStart(6,'0')}`,action:'staff.role_changed',actorName:session.user.displayName,affectedName:target.displayName,previous_role:previous,next_role:target.role,approval_reference:json.approvalReference,created_at:new Date().toISOString()});
         }else if(staffAction[2]==='status')target.active=json.active;
         return copy(target);
       }
+      if(path==='/api/auth/profile'){
+        Object.assign(session.user,json,{displayName:json.preferredName||[json.firstName,json.lastName].filter(Boolean).join(' ')||session.user.email});
+        return {profile:copy(session.user)};
+      }
+      if(path==='/api/auth/profile/photo/remove'){session.user.hasPhoto=false;session.user.photoUrl=null;return {profile:copy(session.user)};}
       const formAction = path.match(/^\/api\/agent\/enquiry-forms\/(intake|detailed)\/(draft|activate|restore)$/);
       if (formAction) {
         const form = forms.get(formAction[1]);

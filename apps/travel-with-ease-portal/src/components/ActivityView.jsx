@@ -21,24 +21,15 @@ export function ActivityList({
   emptyMessage = "Try a wider date range or another category.",
   renderAction,
 }) {
-  const [copyError, setCopyError] = useState("");
   const details = (row) => (
     <div className="activity-details">
       <dl>
-        <dt>Record</dt>
-        <dd>
-          <code>{row.record_id || row.id}</code>
-        </dd>
         <dt>Actor</dt>
-        <dd>
-          <code>{row.actor_id || "Not recorded"}</code>
-        </dd>
-        {row.user_id && (
+        <dd>{row.actorName || "System"}</dd>
+        {row.affectedName && (
           <>
             <dt>Affected account</dt>
-            <dd>
-              <code>{row.user_id}</code>
-            </dd>
+            <dd>{row.affectedName}</dd>
           </>
         )}
         {row.previous_role && (
@@ -51,42 +42,17 @@ export function ActivityList({
             <dd>{row.approval_reference}</dd>
           </>
         )}
-        {row.request_id && (
-          <>
-            <dt>Request ID</dt>
-            <dd>
-              <code>{row.request_id}</code>
-              <Button
-                icon="copy"
-                type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(row.request_id);
-                    setCopyError("");
-                  } catch {
-                    setCopyError(
-                      "Copy was unavailable. Select the displayed request ID to copy it manually.",
-                    );
-                  }
-                }}
-              >
-                Copy request ID
-              </Button>
-            </dd>
-          </>
-        )}
+        {row.reference && <><dt>Reference</dt><dd>{row.reference}</dd></>}
       </dl>
+      {row.technicalDetails && <details className="twe-admin-disclosure"><summary><span>Technical details</span><NavigationIcon name="arrow"/></summary><div className="twe-admin-disclosure-body"><dl>{Object.entries(row.technicalDetails).filter(([,value])=>value).map(([key,value])=><div key={key}><dt>{label(key)}</dt><dd><code>{value}</code></dd></div>)}</dl></div></details>}
       {renderAction?.(row)}
     </div>
   );
   return (
     <div className="activity-results">
-      {copyError && (
-        <InlineNotice title="Copy unavailable" message={copyError} />
-      )}
       <div className="twe-activity-list" role="list" aria-label={title}>
         {items.length ? items.map(row => (
-          <details className="twe-admin-disclosure twe-activity-record" role="listitem" key={row.id}>
+          <details className="twe-admin-disclosure twe-activity-record" role="listitem" key={row.reference || row.id}>
             <summary>
               <span className="twe-activity-action"><NavigationIcon name="content"/><strong>{label(row.action)}</strong></span>
               <time dateTime={row.created_at}>{date(row.created_at)}</time>

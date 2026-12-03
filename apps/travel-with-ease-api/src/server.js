@@ -37,7 +37,7 @@ import { createTurnstileVerifier } from "./enquiries/turnstile.js";
 import { createContinuationLinks, readContinuationConfig } from "./enquiries/continuation-links.js";
 
 const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const { environment, deployed, allowedOrigins, port } = readConfig();
+const { environment, deployed, allowedOrigins, port, trustedProxyHops } = readConfig();
 if (deployed) readHostedPrerequisites(process.env);
 else assertLocalFoundation(environment);
 const logger = createLogger("travel-with-ease-api", { environment });
@@ -106,6 +106,7 @@ const previewService = pool && process.env.TWE_CMS_PREVIEW_ENABLED === "true" ? 
 const continuationSettings = readContinuationConfig(process.env);
 const continuationLinks = continuationSettings ? createContinuationLinks(continuationSettings) : null;
 const app = createApp({ repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, allowedOrigins, staffAuth, startupReceipt, environment, logger,
+  trustedProxyHops,
   continuationLinks,
   templateTestSenderFactory: () => {
     if (!["staging", "production"].includes(environment)) return null;

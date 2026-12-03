@@ -1,7 +1,7 @@
 .closing-expand {
   display: block;
   width: 100%;
-  background: #f4ede3;
+  background: #fff;
 }
 
 .closing-expand--sand {
@@ -9,7 +9,7 @@
 }
 
 .closing-expand--mist {
-  background: #eadfcd;
+  background: #fff;
 }
 
 .closing-expand__track {
@@ -38,8 +38,8 @@
 }
 
 .closing-cta--mist {
-  color: #071438;
-  background: #dce5df;
+  color: #f4ede3;
+  background: #010c33;
 }
 
 .closing-topography-fallback,
@@ -57,9 +57,7 @@
 }
 
 .closing-cta--mist .closing-topography-fade {
-  background:
-    linear-gradient(180deg, #dce5df 0%, rgb(220 229 223 / 52%) 28%, rgb(220 229 223 / 12%) 100%),
-    radial-gradient(circle at 50% 38%, rgb(220 229 223 / 58%) 0 20%, rgb(220 229 223 / 18%) 58%, rgb(220 229 223 / 48%) 100%);
+  background: rgb(1 12 51 / 28%);
 }
 
 .closing-topography-fallback {
@@ -136,9 +134,7 @@
 }
 
 .closing-cta.closing-cta--sand :global(.closing-copy__heading),
-.closing-cta.closing-cta--mist :global(.closing-copy__heading),
-.closing-cta.closing-cta--sand :global(.closing-copy__body),
-.closing-cta.closing-cta--mist :global(.closing-copy__body) {
+.closing-cta.closing-cta--sand :global(.closing-copy__body) {
   color: #071438;
 }
 

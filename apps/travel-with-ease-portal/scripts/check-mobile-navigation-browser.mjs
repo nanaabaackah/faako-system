@@ -28,8 +28,9 @@ try {
       await mockWorkspaceApi(page, { role });
       await page.goto(origin);
       await page.locator(".session-toolbar").waitFor();
-      await expect(page.locator(".session-toolbar .twe-session-role")).toContainText(
-        `Signed in as ${role === "platform_admin" ? "Superadmin" : role}`,
+      await expect(page.getByRole("button", { name: "Open profile for Demo Owner" })).toBeVisible();
+      await expect(page.locator(".twe-topbar-identity small")).toHaveText(
+        role === "platform_admin" ? "Superadmin" : role,
       );
       const nav = page.getByRole("navigation", { name: "Workspace shortcuts" });
       if (width > 900) {
@@ -167,6 +168,35 @@ try {
       console.log(`PASS ${role} ${width}px`);
       await context.close();
     }
+  }
+  {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 900 }, hasTouch: true,
+      colorScheme: "dark", reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await mockWorkspaceApi(page, { role: "owner" });
+    await page.goto(origin);
+    await expect(page.locator("html")).toHaveAttribute("data-admin-theme", "dark");
+    const nav = page.getByRole("navigation", { name: "Workspace shortcuts" });
+    for (const label of ["Home", "Enquiries", "Content", "Media", "Account"]) {
+      await nav.getByRole("button", { name: label, exact: true }).click();
+      await expect(nav.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      const brightSurfaces = await page.locator("body *:visible").evaluateAll((nodes) => nodes.filter((node) => {
+        const box = node.getBoundingClientRect();
+        if (box.width * box.height < 1200) return false;
+        const match = getComputedStyle(node).backgroundColor.match(/[\d.]+/g)?.map(Number);
+        return match?.length >= 3 && match[3] !== 0 && match[0] > 235 && match[1] > 235 && match[2] > 235;
+      }).map((node) => `${node.tagName.toLowerCase()}.${node.className}`).slice(0, 8));
+      assert.deepEqual(brightSurfaces, [], `${label} contains light surfaces in dark mode: ${brightSurfaces.join(", ")}`);
+    }
+    await page.screenshot({ path: path.join(output, "owner-dark-390.png"), fullPage: true });
+    assert.deepEqual(errors, []);
+    console.log("PASS owner dark 390px");
+    await context.close();
   }
   for (const signedIn of [true, false]) {
     const page = await browser.newPage({ viewport: { width: 320, height: 800 } });

@@ -1,7 +1,10 @@
-import { Router } from "express";
+import express, { Router } from "express";
+import { z } from "zod";
 import { randomBytes, createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { createErrorResponse, createSuccessResponse } from "@faako/api-contracts";
 import { hasPermission, ROLE_PERMISSIONS, validSupportGrant } from "./permissions.js";
+import { ContentError } from "../content/schema.js";
+import { prepareProfilePhoto, profileDto, profileSchema, sessionUserDto } from "./profile.js";
 
 const accessAdapters = new WeakMap();
 export const accessAdapterDetails = (auth) => accessAdapters.get(auth);
@@ -60,6 +63,7 @@ export function createStaffAuth({ store, provider, settings, limiter, logger, ad
       organisationId: store.organisationId,
       permissions: ROLE_PERMISSIONS[session.role],
       ...(req.staffIdentity?.email ? { email: req.staffIdentity.email, emailVerified: true } : {}),
+      ...profileDto(session, req.staffIdentity?.email),
     };
     req.staffSession = { hash: hash(token), csrf: csrfFor(token), csrfHash: session.csrf_hash, expiresAt: session.expires_at };
     next();
@@ -166,7 +170,27 @@ export function createStaffAuth({ store, provider, settings, limiter, logger, ad
       return reject(req, res, 401, "authentication_error", "Sign-in could not be verified. Start again.");
     }
   });
-  router.get("/session", requireStaff, (req, res) => res.json(createSuccessResponse({ user: req.staff, csrfToken: req.staffSession.csrf, expiresAt: req.staffSession.expiresAt }, { requestId: req.requestId })));
+  router.get("/session", requireStaff, (req, res) => res.json(createSuccessResponse({ user: sessionUserDto(req.staff), csrfToken: req.staffSession.csrf, expiresAt: req.staffSession.expiresAt }, { requestId: req.requestId })));
+  router.get("/profile", requireStaff, async (req, res) => res.json(createSuccessResponse({ profile: await store.profile(req.staff.id, req.staff.email) }, { requestId: req.requestId })));
+  router.post("/profile", requireStaff, requireMutation, async (req, res) => {
+    const profile = profileSchema.parse(req.body);
+    res.json(createSuccessResponse({ profile: await store.updateProfile(req.staff.id, profile, req.requestId, req.staff.email) }, { requestId: req.requestId }));
+  });
+  router.get("/profile/photo", requireStaff, async (req, res) => {
+    const photo = await store.profilePhoto(req.staff.id);
+    if (!photo) return res.sendStatus(404);
+    res.setHeader("Content-Type", "image/webp");
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.setHeader("Content-Disposition", "inline; filename=profile.webp");
+    res.send(photo);
+  });
+  router.post("/profile/photo", requireStaff, requireMutation, express.raw({ type: () => true, limit: "3mb", inflate: false }), async (req, res) => {
+    const photo = await prepareProfilePhoto(req.body, req.get("Content-Type"));
+    res.status(201).json(createSuccessResponse({ profile: await store.updateProfilePhoto(req.staff.id, photo, req.requestId, req.staff.email) }, { requestId: req.requestId }));
+  });
+  router.post("/profile/photo/remove", requireStaff, requireMutation, async (req, res) => {
+    res.json(createSuccessResponse({ profile: await store.removeProfilePhoto(req.staff.id, req.requestId, req.staff.email) }, { requestId: req.requestId }));
+  });
   router.post("/logout", requireStaff, requireMutation, async (req, res) => {
     await store.revoke(req.staffSession.hash, req.requestId);
     res.clearCookie(sessionName, cookie);
@@ -176,6 +200,13 @@ export function createStaffAuth({ store, provider, settings, limiter, logger, ad
     await store.revokeAll(req.staff.id, req.requestId);
     res.clearCookie(sessionName, cookie);
     res.json(createSuccessResponse({ signedOut: true }, { requestId: req.requestId }));
+  });
+  router.use((error, req, res, next) => {
+    if (!(error instanceof z.ZodError) && !(error instanceof ContentError)) return next(error);
+    return res.status(error.status || 400).json(createErrorResponse({
+      code: error.code || "validation_error",
+      message: error instanceof z.ZodError ? "Check your profile details." : error.message,
+    }, { requestId: req.requestId }));
   });
   const adapter = { router, requireStaff, requireMutation, requireOwner, requirePermission, requireAccessIdentity, requireAccessMutation };
   if (configured && accessMode) accessAdapters.set(adapter, { store, settings });

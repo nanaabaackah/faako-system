@@ -6,6 +6,7 @@ const content = publishedPage("packages");
 ---
 
 <BaseLayout
+  cinematic={Boolean(content)}
   title={content?.seoTitle || "Packages | Travel With Ease"}
   description={content?.seoDescription || "Explore journeys and travel package details."}
   noIndex={!content}

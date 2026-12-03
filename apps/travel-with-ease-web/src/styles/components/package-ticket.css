@@ -2,6 +2,9 @@
    Typography, colors and corner radii come from the established brand system. */
 .twe-package-ticket {
   --twe-ticket-stub: clamp(64px, 17%, 88px);
+  --twe-ticket-glass: rgb(1 12 51 / 78%);
+  --twe-ticket-glass-strong: rgb(1 12 51 / 88%);
+  --twe-ticket-glass-border: rgb(244 237 227 / 24%);
   position: relative;
   width: 100%;
   height: clamp(345px, 34vw, 390px);
@@ -21,12 +24,14 @@
    ticket and all its text. The 3-D card always has an opaque fallback. */
 .twe-package-ticket .tilted-card__front,
 .twe-package-ticket .tilted-card__back {
-  border-radius: var(--twe-radius-card);
+  --tc-rim-color: var(--twe-ticket-glass-border);
+  --tc-rim-light: rgb(244 237 227 / 12%);
   -webkit-mask: none;
   mask: none;
 }
+.twe-package-ticket .tilted-card__edge { display: none; }
 .twe-package-ticket .tilted-card__front { background-color: var(--brand-navy); }
-.twe-package-ticket .tilted-card__back { background-color: var(--brand-cream); }
+.twe-package-ticket .tilted-card__back { background-color: transparent; }
 /* The page-coloured semicircles simulate ticket perforations without clipping content. */
 .twe-package-ticket .tilted-card__face::before,
 .twe-package-ticket .tilted-card__face::after {
@@ -36,7 +41,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--brand-cream);
+  background: var(--page-bg, #fff);
   transform: translateX(-50%);
   z-index: 8;
   pointer-events: none;
@@ -58,10 +63,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--twe-ticket-stub);
   color: var(--brand-cream);
+  border-radius: inherit;
 }
 .twe-ticket--front {
   color: var(--brand-cream);
-  background: linear-gradient(115deg, rgb(1 12 51 / 76%), rgb(1 12 51 / 88%) 70%, rgb(1 12 51 / 96%));
+  background: var(--twe-ticket-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(115%);
+  backdrop-filter: blur(18px) saturate(115%);
 }
 .twe-package-ticket .twe-ticket__main {
   position: relative;
@@ -182,26 +190,30 @@
   justify-content: space-around;
   gap: 12px;
   padding: 18px 6px;
-  background: var(--brand-cream);
-  color: var(--brand-navy);
-  border-left: 1px dashed rgb(1 12 51 / 37%);
+  background: rgb(1 12 51 / 62%);
+  color: var(--brand-cream);
+  border-left: 1px dashed rgb(244 237 227 / 38%);
+  -webkit-backdrop-filter: blur(22px) saturate(120%);
+  backdrop-filter: blur(22px) saturate(120%);
 }
-.twe-ticket__barcode { width: 35px; height: 85px; fill: var(--brand-navy); opacity: .9; }
+.twe-ticket__barcode { width: 35px; height: 85px; fill: var(--brand-cream); opacity: .82; }
 .twe-ticket--back {
   grid-template-columns: var(--twe-ticket-stub) minmax(0, 1fr);
-  background: var(--brand-cream);
-  color: var(--brand-navy);
+  background: var(--twe-ticket-glass-strong);
+  color: var(--brand-cream);
+  -webkit-backdrop-filter: blur(20px) saturate(115%);
+  backdrop-filter: blur(20px) saturate(115%);
 }
 .twe-package-ticket .twe-ticket--back .twe-ticket__back-main :is(h2,h3),
 .twe-package-ticket .twe-ticket--back .twe-ticket__back-main p,
 .twe-package-ticket .twe-ticket--back .twe-ticket__link {
-  color: var(--brand-navy);
+  color: var(--brand-cream);
 }
 .twe-package-ticket .twe-ticket__stub--back {
   border: 0;
-  border-right: 1px dashed rgb(1 12 51 / 32%);
-  background: #e1d4c2;
-  color: var(--brand-navy);
+  border-right: 1px dashed rgb(244 237 227 / 38%);
+  background: rgb(1 12 51 / 62%);
+  color: var(--brand-cream);
 }
 .twe-ticket__back-main {
   display: flex;
@@ -216,7 +228,7 @@
   margin: 0;
   max-height: 155px;
   overflow-y: auto;
-  color: var(--brand-navy);
+  color: var(--brand-cream);
   font: 500 .85rem/1.5 var(--font-body, Quicksand, sans-serif);
   scrollbar-width: thin;
   overscroll-behavior: contain;
@@ -229,9 +241,9 @@
   flex-wrap: wrap;
 }
 .twe-ticket__back-main .twe-ticket__flip {
-  color: var(--brand-navy);
-  border-color: rgb(1 12 51 / 45%);
-  background: rgb(1 12 51 / 4%);
+  color: var(--brand-cream);
+  border-color: rgb(244 237 227 / 48%);
+  background: rgb(244 237 227 / 8%);
 }
 .twe-ticket__link {
   display: inline-flex;
@@ -241,14 +253,19 @@
   width: auto;
   min-height: 40px;
   padding: 8px 12px;
-  border: 1px solid rgb(1 12 51 / 45%);
+  border: 1px solid rgb(244 237 227 / 48%);
   border-radius: var(--twe-radius-button);
-  background: rgb(1 12 51 / 4%);
-  color: var(--brand-navy);
+  background: rgb(244 237 227 / 8%);
+  color: var(--brand-cream);
   font: 800 .78rem/1.25 var(--font-impact, Inter, sans-serif);
   text-decoration: none;
 }
-.twe-ticket__link:hover { background: rgb(1 12 51 / 11%); }
+.twe-ticket__link:hover { background: rgb(244 237 227 / 18%); }
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .twe-ticket--front,
+  .twe-ticket--back { background: var(--brand-navy); }
+  .twe-package-ticket .twe-ticket__stub { background: #0b1a45; }
+}
 @media (max-width: 580px) {
   .twe-package-ticket { --twe-ticket-stub: 64px; height: 355px; }
   .twe-package-ticket .twe-ticket__main { padding: 17px; }

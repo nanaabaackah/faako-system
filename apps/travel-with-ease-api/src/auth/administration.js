@@ -5,6 +5,7 @@ import { ContentError } from "../content/schema.js";
 import { hasPermission, validSupportGrant } from "./permissions.js";
 import { lockStaff, protectLastOwner, invalidateStaffAccess, recordRoleChange } from './staff-policy.js';
 import { developerHandoverStatus, handoverDeveloper, requestDeveloperHandover } from "./handover.js";
+import { staffReference } from "./profile.js";
 
 const denied = () => { throw new ContentError(403, "permission_error", "Administrative permission denied."); };
 
@@ -21,6 +22,23 @@ export class Administration {
   }
   audit(client, actor, action, recordId, requestId) {
     return appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action, recordId, requestId });
+  }
+  async resolveStaffReference(actor, reference) {
+    const current = await this.actor(this.pool,actor,actor.role === "platform_admin" ? "staff.stage" : "staff.manage");
+    if (current.role === "platform_admin" && /^[a-f0-9-]{36}$/i.test(reference)) return reference;
+    if (!/^STAFF-[A-F0-9]{12}$/.test(reference)) denied();
+    const {rows}=await this.pool.query("SELECT user_id FROM twe.staff_profiles WHERE organisation_id=$1 AND staff_reference=$2",[this.organisationId,reference]);
+    if (!rows[0]) denied();
+    return rows[0].user_id;
+  }
+  async resolveHandoverReference(actor, reference) {
+    if (!/^HND-[A-F0-9]{12}$/.test(reference)) denied();
+    const {rows}=await this.pool.query(`SELECT id FROM twe.staff_handover_requests
+      WHERE organisation_id=$1 AND (developer_id=$2 OR client_id=$2)
+      AND 'HND-' || upper(substr(replace(id::text,'-',''),1,12))=$3`,
+    [this.organisationId,actor.id,reference]);
+    if (rows.length !== 1) denied();
+    return rows[0].id;
   }
   handoverStatus(actor) {
     return developerHandoverStatus(this.pool, {
@@ -124,10 +142,12 @@ export class Administration {
     if (!validSupportGrant(grant,actor,"enquiries.read",this.organisationId)) denied();
     await this.audit(this.pool,actor,"support.enquiries_read",grant.id,requestId);
   }
-  async staff(actor) {
+  async staff(actor, search = "") {
     await this.actor(this.pool,actor,actor.role === "platform_admin" ? "staff.stage" : "staff.manage");
-    const {rows}=await this.pool.query(`SELECT u.id,u.role,u.active,u.created_at,identity.invited_email AS email
+    const {rows}=await this.pool.query(`SELECT u.id,u.role,u.active,u.created_at,identity.invited_email AS email,
+      p.first_name,p.last_name,p.preferred_name
       FROM twe.staff_users u
+      LEFT JOIN twe.staff_profiles p ON p.organisation_id=u.organisation_id AND p.user_id=u.id
       LEFT JOIN LATERAL (
         SELECT i.invited_email FROM twe.staff_invitations i
         WHERE i.organisation_id=u.organisation_id AND i.issuer=u.issuer AND i.subject=u.subject
@@ -135,8 +155,16 @@ export class Administration {
           AND i.invited_email IS NOT NULL
         ORDER BY i.accepted_at DESC LIMIT 1
       ) identity ON true
-      WHERE u.organisation_id=$1 ORDER BY u.created_at DESC LIMIT 100`,[this.organisationId]);
-    return rows.map(row => row.id === actor.id && actor.email ? { ...row, email: actor.email } : row);
+      WHERE u.organisation_id=$1 AND ($2='' OR lower(coalesce(p.preferred_name,'') || ' ' || coalesce(p.first_name,'') || ' ' || coalesce(p.last_name,'') || ' ' || coalesce(identity.invited_email,'') || ' ' || u.role) LIKE '%' || lower($2) || '%')
+      ORDER BY u.created_at DESC LIMIT 100`,[this.organisationId,search.trim()]);
+    const normalized=search.trim().toLowerCase();
+    return rows.map(row => row.id === actor.id && actor.email ? { ...row, email: actor.email } : row)
+      .map(row => ({
+        reference: staffReference(row.id), role: row.role, active: row.active, createdAt: row.created_at,
+        email: row.email || null, firstName: row.first_name || "", lastName: row.last_name || "", preferredName: row.preferred_name || "",
+        displayName: row.preferred_name || [row.first_name,row.last_name].filter(Boolean).join(" ") || row.email || "Staff account",
+        ...(actor.role === "platform_admin" ? { technicalDetails: { userId: row.id } } : {}),
+      })).filter(row => !normalized || [row.displayName,row.email,row.role].some(value => String(value || "").toLowerCase().includes(normalized)));
   }
   async diagnostics(actor, requestId) {
     await this.actor(this.pool,actor,"system.read");
@@ -157,12 +185,31 @@ export class Administration {
   }
   async securityEvents(actor, requestId) {
     await this.actor(this.pool,actor,"security.read");
-    const {rows}=await this.pool.query("SELECT id,action,actor_id,record_id,request_id,created_at FROM twe.audit_records WHERE organisation_id=$1 AND (action LIKE 'auth.%' OR action LIKE 'staff.%' OR action LIKE 'support.%' OR action LIKE 'system.%') ORDER BY created_at DESC LIMIT 100",[this.organisationId]);
+    const {rows}=await this.pool.query(`SELECT a.id,a.action,a.actor_id,a.record_id,a.request_id,a.created_at,
+      p.preferred_name,p.first_name,p.last_name FROM twe.audit_records a
+      LEFT JOIN twe.staff_profiles p ON p.organisation_id=a.organisation_id AND p.user_id=a.actor_id
+      WHERE a.organisation_id=$1 AND (a.action LIKE 'auth.%' OR a.action LIKE 'staff.%' OR a.action LIKE 'support.%' OR a.action LIKE 'system.%')
+      ORDER BY a.created_at DESC LIMIT 100`,[this.organisationId]);
     await this.audit(this.pool,actor,"system.security_read",null,requestId);
-    return rows;
+    return rows.map(row=>({
+      reference:`ACT-${new Date(row.created_at).toISOString().slice(0,10).replaceAll("-","")}-${String(row.id).slice(0,6).toUpperCase()}`,
+      action:row.action,created_at:row.created_at,
+      actorName:row.preferred_name || [row.first_name,row.last_name].filter(Boolean).join(" ") || (row.actor_id ? "Staff member" : "System"),
+      technicalDetails:{auditId:row.id,actorId:row.actor_id,recordId:row.record_id,requestId:row.request_id},
+    }));
   }
   async staffEvents(actor) {
     const current=await this.actor(this.pool,actor,"staff.manage");
-    return (await this.pool.query("SELECT id,action,record_id,created_at FROM twe.audit_records WHERE organisation_id=$1 AND action LIKE 'staff.%' AND ($2::boolean OR action NOT LIKE 'staff.bootstrap.%') ORDER BY created_at DESC LIMIT 100",[this.organisationId,current.role==='platform_admin'])).rows;
+    const rows=(await this.pool.query(`SELECT a.id,a.action,a.actor_id,a.record_id,a.request_id,a.created_at,
+      p.preferred_name,p.first_name,p.last_name FROM twe.audit_records a
+      LEFT JOIN twe.staff_profiles p ON p.organisation_id=a.organisation_id AND p.user_id=a.actor_id
+      WHERE a.organisation_id=$1 AND a.action LIKE 'staff.%' AND ($2::boolean OR a.action NOT LIKE 'staff.bootstrap.%')
+      ORDER BY a.created_at DESC LIMIT 100`,[this.organisationId,current.role==='platform_admin'])).rows;
+    return rows.map(row=>({
+      reference:`ACT-${new Date(row.created_at).toISOString().slice(0,10).replaceAll("-","")}-${String(row.id).slice(0,6).toUpperCase()}`,
+      action:row.action,created_at:row.created_at,
+      actorName:row.preferred_name || [row.first_name,row.last_name].filter(Boolean).join(" ") || (row.actor_id ? "Staff member" : "System"),
+      ...(current.role==='platform_admin'?{technicalDetails:{auditId:row.id,actorId:row.actor_id,recordId:row.record_id,requestId:row.request_id}}:{}),
+    }));
   }
 }

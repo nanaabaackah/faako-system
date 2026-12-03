@@ -1,5 +1,6 @@
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
+import { profileDto } from "./profile.js";
 
 export class PostgresAuthStore {
   constructor(pool, organisationId) { this.pool = pool; this.organisationId = organisationId; }
@@ -29,11 +30,58 @@ export class PostgresAuthStore {
 
   async getSession(hash) {
     const { rows } = await this.pool.query(`SELECT s.user_id AS id, s.csrf_hash, u.role, s.expires_at,
-      u.issuer, u.subject, u.access_audience, s.access_assertion_hash
+      u.issuer, u.subject, u.access_audience, s.access_assertion_hash,
+      p.staff_reference,p.first_name,p.last_name,p.preferred_name,p.telephone,p.appearance,p.updated_at,p.photo_updated_at,
+      (p.photo_webp IS NOT NULL) AS has_photo
       FROM twe.staff_sessions s JOIN twe.staff_users u ON u.id = s.user_id AND u.organisation_id = s.organisation_id
+      LEFT JOIN twe.staff_profiles p ON p.organisation_id=u.organisation_id AND p.user_id=u.id
       WHERE s.token_hash = $1 AND s.organisation_id = $2 AND s.expires_at > now()
         AND s.revoked_at IS NULL AND u.active = true`, [hash, this.organisationId]);
     return rows[0];
+  }
+
+  async profile(userId, email = "") {
+    const { rows } = await this.pool.query(`SELECT user_id,staff_reference,first_name,last_name,preferred_name,telephone,appearance,updated_at,photo_updated_at,
+      (photo_webp IS NOT NULL) AS has_photo FROM twe.staff_profiles WHERE organisation_id=$1 AND user_id=$2`, [this.organisationId, userId]);
+    return profileDto(rows[0], email);
+  }
+
+  async updateProfile(userId, input, requestId, email = "") {
+    return transaction(this.pool, async client => {
+      const { rows } = await client.query(`INSERT INTO twe.staff_profiles
+        (organisation_id,user_id,staff_reference,first_name,last_name,preferred_name,telephone,appearance)
+        VALUES($1,$2,'STAFF-' || upper(substr(replace($2::text,'-',''),1,12)),$3,$4,$5,$6,$7)
+        ON CONFLICT (organisation_id,user_id) DO UPDATE SET first_name=$3,last_name=$4,preferred_name=$5,telephone=$6,appearance=$7,updated_at=now()
+        RETURNING user_id,staff_reference,first_name,last_name,preferred_name,telephone,appearance,updated_at,photo_updated_at,(photo_webp IS NOT NULL) AS has_photo`,
+      [this.organisationId,userId,input.firstName,input.lastName,input.preferredName,input.telephone,input.appearance]);
+      await this.audit(client,userId,"staff.profile_updated",requestId);
+      return profileDto(rows[0],email);
+    });
+  }
+
+  async updateProfilePhoto(userId, bytes, requestId, email = "") {
+    return transaction(this.pool, async client => {
+      const { rows } = await client.query(`INSERT INTO twe.staff_profiles (organisation_id,user_id,staff_reference,photo_webp,photo_updated_at)
+        VALUES($1,$2,'STAFF-' || upper(substr(replace($2::text,'-',''),1,12)),$3,now())
+        ON CONFLICT (organisation_id,user_id) DO UPDATE SET photo_webp=$3,photo_updated_at=now(),updated_at=now()
+        RETURNING user_id,staff_reference,first_name,last_name,preferred_name,telephone,appearance,updated_at,photo_updated_at,(photo_webp IS NOT NULL) AS has_photo`,[this.organisationId,userId,bytes]);
+      await this.audit(client,userId,"staff.profile_photo_updated",requestId);
+      return profileDto(rows[0],email);
+    });
+  }
+
+  async removeProfilePhoto(userId, requestId, email = "") {
+    return transaction(this.pool, async client => {
+      const { rows } = await client.query(`UPDATE twe.staff_profiles SET photo_webp=NULL,photo_updated_at=now(),updated_at=now()
+        WHERE organisation_id=$1 AND user_id=$2 RETURNING user_id,staff_reference,first_name,last_name,preferred_name,telephone,appearance,updated_at,photo_updated_at,false AS has_photo`,[this.organisationId,userId]);
+      await this.audit(client,userId,"staff.profile_photo_removed",requestId);
+      return profileDto(rows[0],email);
+    });
+  }
+
+  async profilePhoto(userId) {
+    const { rows } = await this.pool.query("SELECT photo_webp FROM twe.staff_profiles WHERE organisation_id=$1 AND user_id=$2",[this.organisationId,userId]);
+    return rows[0]?.photo_webp || null;
   }
 
   async revoke(hash, requestId) {

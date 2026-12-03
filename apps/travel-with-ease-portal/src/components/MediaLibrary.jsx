@@ -47,6 +47,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
   const [driveSearch, setDriveSearch] = useState("");
   const [layout, setLayout] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 600px)").matches ? "list" : "grid");
   const canWrite = session.user.permissions?.includes("media.write") === true;
+  const pickerMode = typeof onSelect === "function";
   const [configured, setConfigured] = useState(false);
   const [driveConfigured, setDriveConfigured] = useState(false);
   const [sync, setSync] = useState(null);
@@ -109,7 +110,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
     ) {
       setState({
         loading: false,
-        error: "Choose a JPEG, PNG or WebP image up to 8 MiB.",
+        error: "Choose a JPEG, PNG or WebP image up to 8 MiB. HEIC and HEIF are not accepted; export them as JPEG first.",
         message: "",
       });
       return;
@@ -316,7 +317,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
           message="Photo storage is not connected for this workspace. Ask Faako for help; your existing content is unchanged."
         />
       )}
-      {canWrite && <section
+      {!pickerMode && canWrite && <section
         className="workspace-panel twe-drive-browser"
         aria-labelledby="drive-media-heading"
       >
@@ -400,7 +401,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
                 })}
               </div>
               <p>
-                JPG, PNG or WebP · Maximum 8 MB. Use only photos you have permission to publish.
+                JPG, PNG or WebP · Maximum 8 MiB. HEIC/HEIF must be exported as JPEG first. Use only photos you have permission to publish.
               </p>
               <Button
                 type="submit"
@@ -425,7 +426,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
           </Button>
         )}
       </section>}
-      {canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
+      {!pickerMode && canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
         <fieldset disabled={state.loading || !configured}>
           <legend>
             {replacement
@@ -448,7 +449,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
             required
           />
           <p>
-            JPG, PNG or WebP · Maximum 8 MB. Do not upload identity documents.
+            JPG, PNG or WebP · Maximum 8 MiB. HEIC/HEIF must be exported as JPEG first. Do not upload identity documents.
           </p>
           <Button type="submit">
             {replacement ? "Save replacement" : "Upload image"}
@@ -461,7 +462,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
         </fieldset>
       </form>}
       <div className="twe-media-toolbar">
-        <h3>Active library <span className="library-count">{items.length}</span></h3>
+        <h3>{pickerMode ? "Choose from the library" : "Active library"} <span className="library-count">{items.length}</span></h3>
         <div className="twe-media-view-options" role="group" aria-label="Library view">
           <Button type="button" icon="media" aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>Grid</Button>
           <Button type="button" icon="content" aria-pressed={layout === "list"} onClick={() => setLayout("list")}>List</Button>
@@ -478,10 +479,9 @@ export default function MediaLibrary({ api, session, onSelect }) {
               <span className="twe-asset-copy"><strong>{item.alt_text}</strong><small>{item.width && item.height ? `${item.width} × ${item.height}px` : "Image"}</small></span>
               <NavigationIcon name="arrow"/>
             </button>
-            {(onSelect || canWrite) && <details className="twe-asset-actions">
+            {!pickerMode && canWrite && <details className="twe-asset-actions">
               <summary><span>More actions</span><NavigationIcon name="arrow"/></summary>
               <div className="editor-actions">
-              {onSelect && <Button type="button" disabled={state.loading || !configured} onClick={() => showPreview(item)}>Preview {item.alt_text}</Button>}
               {canWrite && <>
               <Button
                 type="button"
