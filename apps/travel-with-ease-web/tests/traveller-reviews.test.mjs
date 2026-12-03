@@ -40,6 +40,9 @@ test("review section displays complete anonymous testimonials inline without fab
 
 test("review navigation respects mobile scroll snapping and keeps the accessible dots functional", () => {
   assert.match(reviews, /aria-labelledby="traveller-reviews-heading"/);
+  assert.match(reviews, /role="region"/);
+  assert.match(reviews, /aria-label="Traveller reviews"/);
+  assert.match(reviews, /tabindex="0"/);
   assert.ok(reviews.includes('aria-label={`Show review ${index + 1}`}'));
   assert.match(reviews, /track\.scrollTo/);
   assert.match(reviews, /aria-current/);

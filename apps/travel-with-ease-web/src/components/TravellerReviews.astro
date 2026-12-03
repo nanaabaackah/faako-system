@@ -21,7 +21,13 @@ const reviewValue = (review: TravellerReview) => review.fullReview
       <h2 id="traveller-reviews-heading">{copy.reviewsHeading}</h2>
     </header>
 
-    <div class="traveller-reviews__track" data-traveller-reviews-track>
+    <div
+      class="traveller-reviews__track"
+      data-traveller-reviews-track
+      role="region"
+      aria-label="Traveller reviews"
+      tabindex="0"
+    >
       {reviews.map((review, index) => (
         <article class="traveller-reviews__card" id={`traveller-review-${index + 1}`} aria-label={`Traveller review ${index + 1} of ${reviews.length}`}>
           <span class="traveller-reviews__quote-mark" aria-hidden="true">“</span>
