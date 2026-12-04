@@ -324,12 +324,20 @@ try {
       "The homepage renders three anonymous traveller testimonials");
     assert.equal(await travellerReviews.locator("img").count(), 0,
       "Reviewer portraits are not included");
-    const fullReview = travellerReviews.locator("article").nth(1).locator("blockquote");
-    await expect(fullReview).toContainText("Kenya Airways cancellation");
-    await expect(fullReview).toContainText("One thing I would suggest");
-    await expect(travellerReviews.getByRole("button", { name: /Read more|See full review/i })).toHaveCount(0);
-    await expect(travellerReviews.locator("dialog, details")).toHaveCount(0);
-    assert.equal(await fullReview.locator("p").first().evaluate(el => getComputedStyle(el).webkitLineClamp), "none", "Review copy is not visually truncated");
+    const reviewPreview = travellerReviews.locator("article").nth(1).locator("blockquote");
+    await expect(reviewPreview).toContainText("Kenya Airways cancellation");
+    const readMoreButtons = travellerReviews.getByRole("button", { name: "Read more", exact: true });
+    await expect(readMoreButtons).toHaveCount(3);
+    await expect(travellerReviews.locator("dialog")).toHaveCount(3);
+    assert.equal(await reviewPreview.evaluate(el => getComputedStyle(el).webkitLineClamp), "6",
+      "Review previews use a consistent ellipsis clamp");
+    await readMoreButtons.nth(1).click();
+    const reviewDialog = travellerReviews.locator("dialog").nth(1);
+    await expect(reviewDialog).toBeVisible();
+    await expect(reviewDialog).toContainText("One thing I would suggest");
+    await reviewDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(reviewDialog).not.toBeVisible();
+    await expect(readMoreButtons.nth(1)).toBeFocused();
     if (width <= 900) {
       const dots = travellerReviews.locator("[data-review-jump]");
       assert.equal(await dots.count(), 3);
