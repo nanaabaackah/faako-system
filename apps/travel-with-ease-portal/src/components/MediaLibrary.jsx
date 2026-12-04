@@ -63,6 +63,8 @@ export default function MediaLibrary({ api, session, onSelect }) {
   const [uploadStage, setUploadStage] = useState("");
   const [uploadProgress, setUploadProgress] = useState(0);
   const [driveStage, setDriveStage] = useState("");
+  const [previewBusy, setPreviewBusy] = useState("");
+  const [archiveBusy, setArchiveBusy] = useState(false);
   const [replacement, setReplacement] = useState("");
   const [preview, setPreview] = useState(null);
   const [archiveTarget, setArchiveTarget] = useState(null);
@@ -259,7 +261,8 @@ export default function MediaLibrary({ api, session, onSelect }) {
     }
   }
   async function showPreview(item) {
-    setState({ loading: true, error: "", message: "" });
+    setPreviewBusy(item.id);
+    setState({ loading: false, error: "", message: "" });
     try {
       const blob = await api.get(`/api/agent/media/${item.id}/preview`, {
         responseMode: "blob",
@@ -279,10 +282,13 @@ export default function MediaLibrary({ api, session, onSelect }) {
       });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
+    } finally {
+      setPreviewBusy("");
     }
   }
   async function archive(item) {
-    setState({ loading: true, error: "", message: "" });
+    setArchiveBusy(true);
+    setState({ loading: false, error: "", message: "" });
     try {
       await api.post(`/api/agent/media/${item.id}/archive`, {
         responseMode: "data",
@@ -299,6 +305,8 @@ export default function MediaLibrary({ api, session, onSelect }) {
       pushToast({ tone: "success", title: "Image archived", message: "Stored files were retained; nothing was permanently deleted." });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
+    } finally {
+      setArchiveBusy(false);
     }
   }
 
@@ -502,12 +510,12 @@ export default function MediaLibrary({ api, session, onSelect }) {
       <ul className={`media-list twe-asset-list twe-asset-list--${layout}`}>
         {items.filter(item => (item.alt_text || "").toLowerCase().includes(librarySearch.trim().toLowerCase())).map((item) => (
           <li key={item.id}>
-            <button type="button" className="twe-asset-primary" disabled={state.loading || (!onSelect && !configured)}
+            <button type="button" className="twe-asset-primary" disabled={previewBusy === item.id || (!onSelect && !configured)} aria-busy={previewBusy === item.id || undefined}
               aria-label={onSelect ? `Use ${item.alt_text}` : `Preview ${item.alt_text}`}
               onClick={() => onSelect ? onSelect(item) : showPreview(item)}>
               <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured}/>
               <span className="twe-asset-copy"><strong>{item.alt_text}</strong><small>{item.width && item.height ? `${item.width} × ${item.height}px` : "Image"}</small></span>
-              <NavigationIcon name="arrow"/>
+              {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name="arrow"/>}
             </button>
             {!pickerMode && canWrite && <details className="twe-asset-actions">
               <summary><span>More actions</span><NavigationIcon name="arrow"/></summary>
@@ -515,7 +523,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
               {canWrite && <>
               <Button
                 type="button"
-                disabled={state.loading || !configured}
+                disabled={archiveBusy || !configured}
                 onClick={() => {
                   setReplacement(item.id);
                   form.current?.querySelector("input")?.focus();
@@ -525,7 +533,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
               </Button>
               <Button
                 type="button"
-                disabled={state.loading}
+                disabled={archiveBusy}
                 onClick={() => setArchiveTarget(item)}
               >
                 Archive {item.alt_text}
@@ -560,7 +568,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
           </Button>
         </figure>
       )}
-      <ERPConfirmDialog open={Boolean(archiveTarget)} title="Archive this image?" message="Images referenced by content history cannot be archived. Stored files are retained; nothing is permanently deleted." confirmLabel="Archive image" loading={state.loading}
+      <ERPConfirmDialog open={Boolean(archiveTarget)} title="Archive this image?" message="Images referenced by content history cannot be archived. Stored files are retained; nothing is permanently deleted." confirmLabel="Archive image" loading={archiveBusy}
         onCancel={() => setArchiveTarget(null)} onConfirm={async () => { const item = archiveTarget; setArchiveTarget(null); await archive(item); }} />
     </section>
   );

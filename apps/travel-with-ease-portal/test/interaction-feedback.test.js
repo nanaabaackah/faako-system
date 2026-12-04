@@ -33,6 +33,8 @@ test("media uploads report measurable transfer progress before indeterminate pro
   assert.match(media, /setDriveStage\("browsing"\)/);
   assert.match(media, /setDriveStage\("importing"\)/);
   assert.match(media, /The library remains available/);
+  assert.match(media, /setPreviewBusy\(item\.id\)/);
+  assert.match(media, /setArchiveBusy\(true\)/);
 });
 
 test("routine portal mutations use the shared toast system", () => {
