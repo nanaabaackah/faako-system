@@ -1,0 +1,81 @@
+---
+import { plainRichText } from "../../../travel-with-ease-api/src/content/rich-text.js";
+import { publishedPage } from "../lib/published.js";
+import { publishedServices } from "../lib/services.js";
+import "../styles/components/site-search.css";
+
+type SearchItem = { title: string; summary: string; href: string; section: string };
+const pageDefinitions = [
+  ["home", "Home", "/"], ["packages", "Packages", "/packages"],
+  ["services", "Services", "/services"], ["how-it-works", "How It Works", "/how-it-works"],
+  ["journal", "Journal", "/journal"], ["about", "About", "/about"],
+  ["faqs", "FAQs", "/faqs"], ["contact", "Contact", "/contact"],
+] as const;
+const summary = (value: unknown) => plainRichText(String(value || "")).replace(/\s+/g, " ").trim().slice(0, 180);
+const items: SearchItem[] = pageDefinitions.flatMap(([slug, fallback, href]) => {
+  const page = publishedPage(slug);
+  return page ? [{ title: page.heading || fallback, summary: summary(page.body || page.seoDescription), href, section: "Page" }] : [];
+});
+const packages = publishedPage("packages")?.packages || [];
+for (const item of packages) items.push({ title: item.title, summary: summary(item.tagline || item.overview), href: `/packages/${item.slug}`, section: "Package" });
+const servicesPage = publishedPage("services");
+for (const item of publishedServices(servicesPage)) items.push({ title: item.title, summary: summary(item.summary || item.body), href: `/services/${item.slug}`, section: "Service" });
+const articles = publishedPage("journal")?.articles || [];
+for (const item of articles) items.push({ title: item.title, summary: summary(item.excerpt || item.body), href: `/journal/${item.slug}`, section: "Journal" });
+---
+
+<button type="button" class="site-search__trigger" data-site-search-open aria-haspopup="dialog" aria-label="Search the website">
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>
+  </svg>
+  <span>Search</span>
+</button>
+<dialog class="site-search" data-site-search aria-labelledby="site-search-title">
+  <div class="site-search__header">
+    <div><p>Published content</p><h2 id="site-search-title">Search Travel With Ease</h2></div>
+    <button type="button" data-site-search-close>Close</button>
+  </div>
+  <label class="site-search__field">
+    <span>Search</span>
+    <input type="search" inputmode="search" autocomplete="off" placeholder="Try a destination, service or travel guide" data-site-search-input />
+  </label>
+  <p class="site-search__status" role="status" aria-live="polite" data-site-search-status>Enter at least two characters.</p>
+  <ul class="site-search__results" data-site-search-results>
+    {items.map(item => (
+      <li data-site-search-item data-search={`${item.title} ${item.summary} ${item.section}`.toLocaleLowerCase()} hidden>
+        <a href={item.href}><span>{item.section}</span><strong>{item.title}</strong>{item.summary && <small>{item.summary}</small>}</a>
+      </li>
+    ))}
+  </ul>
+</dialog>
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>("[data-site-search]");
+  const trigger = document.querySelector<HTMLButtonElement>("[data-site-search-open]");
+  const input = dialog?.querySelector<HTMLInputElement>("[data-site-search-input]");
+  const status = dialog?.querySelector<HTMLElement>("[data-site-search-status]");
+  const results = [...(dialog?.querySelectorAll<HTMLElement>("[data-site-search-item]") || [])];
+  const filter = () => {
+    const query = input?.value.trim().toLocaleLowerCase() || "";
+    let count = 0;
+    results.forEach(item => {
+      const match = query.length >= 2 && (item.dataset.search || "").includes(query);
+      item.hidden = !match;
+      if (match) count += 1;
+    });
+    if (status) status.textContent = query.length < 2 ? "Enter at least two characters." : count ? `${count} published result${count === 1 ? "" : "s"}.` : "No published results found.";
+  };
+  trigger?.addEventListener("click", () => {
+    if (!dialog?.showModal) return;
+    dialog.showModal();
+    document.body.classList.add("twe-search-open");
+    requestAnimationFrame(() => input?.focus());
+  });
+  dialog?.querySelector("[data-site-search-close]")?.addEventListener("click", () => dialog.close());
+  dialog?.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+  dialog?.addEventListener("close", () => {
+    document.body.classList.remove("twe-search-open");
+    trigger?.focus();
+  });
+  input?.addEventListener("input", filter);
+</script>

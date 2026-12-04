@@ -24,7 +24,15 @@ export function readNotificationConfig(env = process.env) {
     env.NODE_ENV,
   );
   const from = readSender(env.TWE_EMAIL_FROM);
-  return Object.freeze({ environment, apiKey: env.TWE_RESEND_API_KEY, from });
+  const portalOrigin = env.TWE_PORTAL_ORIGIN || (["development", "test"].includes(environment) ? "http://localhost:5188" : "");
+  let portal;
+  try { portal = new URL(portalOrigin); } catch { throw new Error("TWE_PORTAL_ORIGIN must be an exact portal origin."); }
+  const local = ["development", "test"].includes(environment) && ["localhost", "127.0.0.1"].includes(portal.hostname);
+  if (portal.origin !== portalOrigin || (portal.protocol !== "https:" && !(local && portal.protocol === "http:")) || portal.username || portal.password) {
+    throw new Error("TWE_PORTAL_ORIGIN must be an exact HTTPS portal origin.");
+  }
+  const publicOrigin = environment === "production" ? "https://travelwitheasegh.com" : "https://staging.travelwitheasegh.com";
+  return Object.freeze({ environment, apiKey: env.TWE_RESEND_API_KEY, from, portalOrigin: portal.origin, publicOrigin });
 }
 
 // Internal notice contains only an enquiry reference, not contact details,
@@ -32,12 +40,13 @@ export function readNotificationConfig(env = process.env) {
 function staffNotification(config, enquiryId) {
   const reference = uuid.parse(enquiryId).slice(0, 8).toUpperCase();
   const subject = "Travel With Ease — new enquiry " + reference;
-  const message = "A new enquiry has been received. Reference: " + reference + ". Sign in to the Travel With Ease staff workspace and open Enquiries to review it.";
+  const enquiryUrl = new URL(`/?section=enquiries&enquiryId=${encodeURIComponent(enquiryId)}`, config.portalOrigin).href;
+  const message = "A new enquiry has been received. Reference: " + reference + ". Sign in to the Travel With Ease staff workspace to review it.\n\nView enquiry: " + enquiryUrl;
   return {
     from: config.from,
     to: [config.environment === "production" ? staffMailbox : testMailbox],
     subject, text: message,
-    html: '<!doctype html><html lang="en"><body style="font-family:Arial,sans-serif;color:#010c33"><h1 style="font-size:22px">New enquiry</h1><p>' + message + '</p></body></html>',
+    html: '<!doctype html><html lang="en"><body style="margin:0;background:#f4ede3;color:#010c33;font-family:Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#fff"><tr><td style="padding:24px;background:#010c33"><img src="' + config.publicOrigin + '/brand/Primary%20gold.png" width="208" alt="Travel With Ease" style="display:block;max-width:100%;height:auto;border:0"></td></tr><tr><td style="padding:32px 24px;border-top:4px solid #d8b56a"><h1 style="margin:0 0 18px;font-size:24px">New enquiry</h1><p style="font-size:16px;line-height:1.65">A new enquiry has been received. Reference: <strong>' + reference + '</strong>.</p><p style="margin:28px 0 0"><a href="' + enquiryUrl + '" style="display:inline-block;padding:14px 20px;background:#010c33;color:#fff;text-decoration:none;font-weight:bold">View enquiry</a></p><p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:#656874">Sign in with your approved staff identity. This link does not bypass workspace access controls.</p></td></tr></table></td></tr></table></body></html>',
   };
 }
 

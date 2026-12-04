@@ -47,7 +47,7 @@ const content = publishedPage(Astro.params.contentPage);
         <TravelFootprint heading={content.heading} description={content.body}>
           {content.entries?.length > 0 && <ul class="footprint-totals">
             {content.entries.map((entry: { heading: string; text: string }) => (
-              <li><strong>{entry.heading}</strong><span>{entry.text}</span></li>
+              <li><strong data-footprint-stat>{entry.heading}</strong><span>{entry.text}</span></li>
             ))}
           </ul>}
         </TravelFootprint>

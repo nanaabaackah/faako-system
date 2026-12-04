@@ -12,6 +12,7 @@ const env = {
   APP_ENV: "staging",
   TWE_RESEND_API_KEY: "synthetic-only",
   TWE_EMAIL_FROM: "Travel With Ease <sender@example.invalid>",
+  TWE_PORTAL_ORIGIN: "https://portal-staging.example.invalid",
 };
 test("configuration supports display-name senders and rejects incomplete or unsafe settings", () => {
   assert.equal(readNotificationConfig({}), null);
@@ -86,6 +87,8 @@ test("production sends separately pinned customer and staff messages with stable
   assert.equal(payload.cc, undefined);
   assert.deepEqual(payload.staff.to, ["notifications@travelwitheasegh.com"]);
   assert.doesNotMatch(payload.staff.html + payload.staff.text, /private itinerary|customer@example|continue=v1/);
+  assert.match(payload.staff.html, /View enquiry/);
+  assert.match(payload.staff.html, /portal-staging\.example\.invalid/);
   const job = { id: "synthetic-job", enquiry_id: enquiryId, delivery_payload: payload };
   await sender.send(job);
   await sender.send(job);

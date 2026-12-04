@@ -317,7 +317,7 @@ test("proposal send idempotency replays success without sending again", async ()
     proposal: { findFirst: async () => ({ id: 5, organizationId: 2 }) },
     proposalVersion: { findFirst: async () => ({
       id: 8, proposalId: 5, status: "PUBLISHED", customerEmail: "client@example.com",
-      validUntil: new Date("2026-12-01T00:00:00Z"), items: [], billingSchedule: [], accessLinks: [],
+      validUntil: new Date(Date.now() + 86400000), items: [], billingSchedule: [], accessLinks: [],
     }) },
     proposalAccessLink: { findFirst: async () => existing },
   };

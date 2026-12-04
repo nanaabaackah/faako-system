@@ -158,15 +158,15 @@ try {
       .getByRole("button", { name: "Skip for now" })
       .click();
     await page
-      .getByRole("button", { name: "Tutorial Mode: On", exact: true })
+      .getByRole("button", { name: "Tutorial mode on", exact: true })
       .click();
     await page
-      .getByRole("button", { name: "Tutorial Mode: Off", exact: true })
+      .getByRole("button", { name: "Tutorial mode off", exact: true })
       .waitFor();
     await page.reload();
     await page.getByText("Help & tutorials", { exact: true }).click();
     await page
-      .getByRole("button", { name: "Tutorial Mode: Off", exact: true })
+      .getByRole("button", { name: "Tutorial mode off", exact: true })
       .waitFor();
     assert.equal(await page.getByRole("dialog").count(), 0);
     const completion = page.waitForResponse(response =>
@@ -181,20 +181,17 @@ try {
     role = "editor";
     await page.reload();
     await page.getByText("Help & tutorials", { exact: true }).click();
-    await page
-      .getByRole("button", { name: "View available tutorials" })
-      .click();
     assert.equal(
       await page
         .locator(".tutorial-list")
-        .getByRole("button", { name: "Staff access", exact: true })
+        .getByRole("button", { name: /^Staff access/ })
         .count(),
       0,
     );
     assert.equal(
       await page
         .locator(".tutorial-list")
-        .getByRole("button", { name: "Publishing", exact: true })
+        .getByRole("button", { name: /^Publishing/ })
         .count(),
       0,
     );

@@ -15,7 +15,7 @@ test("homepage places traveller reviews after its CTA and before the shared enqu
   assert.match(read("../src/components/CinematicEnquiry.astro"), /<PublicFooter cinematic \/>/);
 });
 
-test("review section displays complete anonymous testimonials inline without fabricated ratings", () => {
+test("review section keeps complete anonymous testimonials available in an accessible modal without fabricated ratings", () => {
   assert.equal(approved.reviews.length, 3);
   const text = JSON.stringify(approved.reviews);
   assert.match(reviews, /home\.reviews/);
@@ -31,7 +31,11 @@ test("review section displays complete anonymous testimonials inline without fab
   assert.match(reviews, /review\.rating/);
   assert.match(reviews, /aria-label=\{`\$\{review\.rating\} out of 5 stars`\}/);
   assert.match(reviews, /<RichText value=\{reviewValue\(review\)\}\/>/);
-  assert.doesNotMatch(reviews, /Read more|<dialog|showModal\(\)|reviewPreview/);
+  assert.match(reviews, /Read more/);
+  assert.match(reviews, /<dialog/);
+  assert.match(reviews, /showModal\(\)/);
+  assert.match(reviews, /dialog\.addEventListener\("close", \(\) => button\.focus\(\)\)/);
+  assert.doesNotMatch(reviews, /reviewPreview/);
   assert.doesNotMatch(reviews, /copy\.reviewsExpand/);
   assert.ok(approved.reviews.every(review => review.rating === undefined));
   assert.doesNotMatch(reviews, /Client Love|CLIENT LOVE|Jennifer H|reviewerName|avatar|<img/);
@@ -48,7 +52,9 @@ test("review navigation respects mobile scroll snapping and keeps the accessible
   assert.match(reviews, /aria-current/);
   assert.match(styles, /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(styles, /align-items: stretch/);
-  assert.doesNotMatch(styles, /line-clamp|traveller-reviews__dialog|traveller-reviews__toggle/);
+  assert.match(styles, /-webkit-line-clamp: 6/);
+  assert.match(styles, /traveller-reviews__dialog/);
+  assert.doesNotMatch(styles, /traveller-reviews__toggle/);
   assert.match(styles, /scroll-snap-type: x mandatory/);
   assert.match(styles, /@media \(max-width: 600px\)/);
   assert.match(styles, /--brand-canvas/);

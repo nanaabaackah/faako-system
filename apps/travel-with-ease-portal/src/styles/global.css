@@ -649,7 +649,7 @@ select:focus-visible {
     padding: 10px;
   }
   .portal-shell > .ui-page-shell {
-    padding: 20px 16px calc(132px + env(safe-area-inset-bottom));
+    padding: 20px 16px calc(104px + env(safe-area-inset-bottom));
   }
   .dashboard-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1515,6 +1515,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   background: var(--twe-workspace-shell);
 }
 .portal-shell > .ui-page-shell { min-width: 0; max-width: none; background: var(--twe-workspace-surface); }
+.twe-portal-footer { margin: 0; padding: 0; }
+.twe-portal-footer .ui-app-bottom-bar { color: var(--sys-text); }
 .portal-shell .twe-workspace-topbar { min-height: 64px; padding: 0 0 12px; margin: 0; align-items: center; border-bottom: 1px solid var(--erp-border); }
 .twe-workspace-topbar h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.1rem); overflow-wrap: anywhere; }
 .twe-workspace-topbar .erp-shell-topbar__actions { flex-wrap: wrap; justify-content: flex-end; }

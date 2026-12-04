@@ -4257,7 +4257,6 @@
 
   .ui-erp-modal {
     max-height: calc(100dvh - 1.3rem);
-    padding-bottom: 7rem;
   }
 
   .ui-erp-drawer,
