@@ -80,7 +80,10 @@ try {
       const menuCta = primaryNav.locator(".nav-cta");
       assert.equal(await menuCta.evaluate(el=>getComputedStyle(el).backgroundColor), "rgb(216, 181, 106)");
       assert.equal(await menuCta.evaluate(el=>getComputedStyle(el).fontWeight), "800");
-      assert.ok((await menuCta.boundingBox()).width >= width - 72, "Gold CTA fills the menu width");
+      assert.ok((await primaryNav.locator(".nav-actions").boundingBox()).width >= width - 72,
+        "CTA and reserved search slot fill the menu width");
+      assert.ok((await menuCta.boundingBox()).width >= width - 144,
+        "Gold CTA remains generous beside the reserved search slot");
       const menuLinks = primaryNav.locator("a:visible");
       const boxes = await Promise.all((await menuLinks.all()).map(link=>link.boundingBox()));
       for (let i = 1; i < boxes.length; i++) {
@@ -99,8 +102,16 @@ try {
     const header = page.locator(".site-header");
     const goldLogo = header.locator(".brand__wordmark--gold");
     const scrollSymbol = header.locator(".brand__symbol--scrolled");
+    // The trigger is intentionally removed from the accessibility tree while
+    // hidden, so address its stable data hook until the scrolled state exposes it.
+    const searchTrigger = header.locator("[data-site-search-open]");
     assert.equal(await goldLogo.isVisible(), true, "Unscrolled header uses the gold wordmark");
     assert.equal(await scrollSymbol.isVisible(), false, "Dark-mode symbol is reserved for the scrolled state");
+    assert.equal(await searchTrigger.isVisible(), false, "Search stays hidden in the initial transparent navbar");
+    const reservedSearchWidth = await searchTrigger.evaluate(el =>
+      el.offsetWidth || Number.parseFloat(getComputedStyle(el).width),
+    );
+    assert.ok(reservedSearchWidth >= 44, "Hidden search retains a stable navbar slot");
     if (width <= 900) {
       assert.ok((await goldLogo.boundingBox()).width <= 118, "Mobile gold logo is compact");
     }
@@ -366,8 +377,24 @@ try {
       await menu.click();
       assert.equal(await primaryNav.evaluate(el=>getComputedStyle(el).backgroundColor),
         "rgb(1, 12, 51)", "Expanded scrolled nav remains navy");
-      await menu.click();
     }
+    assert.equal(await searchTrigger.isVisible(), true, "Scrolled navbar reveals the search action");
+    assert.equal(await searchTrigger.innerText(), "", "Search is an accessible icon-only action");
+    assert.equal(await searchTrigger.locator("svg[aria-hidden='true']").count(), 1,
+      "Search uses the approved icon component");
+    assert.equal(await searchTrigger.evaluate(el => el.offsetWidth), reservedSearchWidth,
+      "Search visibility does not change its reserved width");
+    const actionAlignment = await header.locator(".nav-actions").evaluate(el => {
+      const search = el.querySelector(".site-search__trigger").getBoundingClientRect();
+      const cta = el.querySelector(".nav-cta").getBoundingClientRect();
+      return { gap: cta.left - search.right, searchCenter: search.top + search.height / 2,
+        ctaCenter: cta.top + cta.height / 2 };
+    });
+    assert.ok(actionAlignment.gap >= 8 && actionAlignment.gap <= 12,
+      "Search sits immediately beside the primary CTA");
+    assert.ok(Math.abs(actionAlignment.searchCenter - actionAlignment.ctaCenter) <= 1,
+      "Search and primary CTA are vertically aligned");
+    if (width <= 900) await menu.click();
     assert.equal(await page.locator(".closing-scene__image").evaluate(node=>getComputedStyle(node).objectPosition),
       width<=760?"50% 50%":"50% 60%");
     // Ticket fronts must maintain their gold duration and cream summary/title

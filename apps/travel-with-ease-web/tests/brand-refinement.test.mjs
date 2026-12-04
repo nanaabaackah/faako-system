@@ -153,6 +153,13 @@ test("mobile menu matches approved full-screen reference without hiding importan
   assert.match(css, /position: fixed;[\s\S]*?height: 100dvh/);
   assert.match(css, /border-bottom: 1px solid rgb\(244 237 227 \/ 18%\)/);
   assert.match(css, /\.nav-cta \{[\s\S]*?background: var\(--brand-gold\)/);
+  assert.match(layout, /<div class="nav-actions">[\s\S]*?<SiteSearch \/>[\s\S]*?<ContentLink button class="nav-cta"/);
+  const search = read("../src/components/SiteSearch.astro");
+  const searchCss = read("../src/styles/components/site-search.css");
+  assert.match(search, /Search01Icon/);
+  assert.doesNotMatch(search, /<svg/);
+  assert.match(searchCss, /\.site-header\.is-scrolled \.site-search__trigger/);
+  assert.match(searchCss, /visibility: hidden/);
   assert.match(hero, /--font-impact: "Inter"/);
   assert.match(hero, /font-size: clamp\(2\.65rem, 13vw, 15rem\)/);
   assert.match(hero, /body \.site-header-shell \.site-header nav a \{[\s\S]*?font-weight: 800/);

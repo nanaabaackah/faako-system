@@ -235,18 +235,12 @@ const navigation = [
               ))
           }
         </div>
-        <SiteSearch />
-        {
-          (
-            <ContentLink
-              button
-              class="nav-cta"
-              href={planningHref}
-            >
-              {copy.navCta}
-            </ContentLink>
-          )
-        }
+        <div class="nav-actions">
+          <SiteSearch />
+          <ContentLink button class="nav-cta" href={planningHref}>
+            {copy.navCta}
+          </ContentLink>
+        </div>
       </nav>
     </header>
     </div>
