@@ -81,7 +81,8 @@ test("media and CMS copy do not expose developer or infrastructure setup details
   assert.match(media, /Media uploads are unavailable/);
   assert.match(media, /\/api\/agent\/media\/drive\/\$\{id\}\/preview/);
   assert.match(media, /twe-drive-image/);
-  assert.match(media, /\/api\/agent\/media\/drive\/import-batch/);
+  assert.match(media, /\/api\/agent\/media\/drive\/import/);
+  assert.match(media, /driveProgress\.completed/);
   assert.match(media, /current\.length < 10/);
   assert.match(media, /driveFailures\[id\]/);
   assert.match(mediaStyles, /\.twe-drive-selection-bar \{ position:sticky/);

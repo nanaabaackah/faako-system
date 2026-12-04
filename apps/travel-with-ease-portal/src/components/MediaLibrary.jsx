@@ -63,6 +63,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
   const [uploadStage, setUploadStage] = useState("");
   const [uploadProgress, setUploadProgress] = useState(0);
   const [driveStage, setDriveStage] = useState("");
+  const [driveProgress, setDriveProgress] = useState(null);
   const [previewBusy, setPreviewBusy] = useState("");
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [replacement, setReplacement] = useState("");
@@ -220,18 +221,30 @@ export default function MediaLibrary({ api, session, onSelect }) {
     const selected = driveItems.filter(item => driveSelection.includes(item.id) && !item.archived);
     if (!selected.length || !canWrite || selected.some(item => !String(driveAlt[item.id] || "").trim())) return;
     setDriveStage("importing");
+    setDriveProgress({ total: selected.length, completed: 0, current: "", statuses: {} });
     setState({ loading: false, error: "", message: "" });
     try {
-      const result = await api.post("/api/agent/media/drive/import-batch", {
-        responseMode: "data",
-        headers: { "X-CSRF-Token": session.csrfToken },
-        json: { items: selected.map(item => ({ fileId: item.id, version: item.version, alt: String(driveAlt[item.id]).trim() })) },
-      });
-      const byId = new Map(result.results.map(value => [value.fileId, value]));
+      const results = [];
+      for (const item of selected) {
+        setDriveProgress(current => ({ ...current, current: item.id, statuses: { ...current.statuses, [item.id]: "importing" } }));
+        try {
+          const imported = await api.post("/api/agent/media/drive/import", {
+            responseMode: "data",
+            headers: { "X-CSRF-Token": session.csrfToken },
+            json: { fileId: item.id, version: item.version, alt: String(driveAlt[item.id]).trim() },
+          });
+          results.push({ fileId: item.id, status: imported.unchanged ? "unchanged" : "imported", ...imported });
+          setDriveProgress(current => ({ ...current, completed: current.completed + 1, statuses: { ...current.statuses, [item.id]: imported.unchanged ? "already available" : "imported" } }));
+        } catch (error) {
+          results.push({ fileId: item.id, status: "failed", message: error.message || "This image could not be imported. Refresh the folder and retry." });
+          setDriveProgress(current => ({ ...current, completed: current.completed + 1, statuses: { ...current.statuses, [item.id]: "failed" } }));
+        }
+      }
+      const byId = new Map(results.map(value => [value.fileId, value]));
       setDriveItems((current) =>
         current.map(value => byId.get(value.id)?.id ? { ...value, importedId: byId.get(value.id).id } : value),
       );
-      const failed = result.results.filter(value => value.status === "failed");
+      const failed = results.filter(value => value.status === "failed");
       setDriveSelection(failed.map(value => value.fileId));
       setDriveAlt(current => Object.fromEntries(failed.map(value => [value.fileId, current[value.fileId] || ""])));
       setDriveFailures(Object.fromEntries(failed.map(value => [
@@ -252,12 +265,13 @@ export default function MediaLibrary({ api, session, onSelect }) {
       setState({
         loading: false,
         error: failed.length ? `${failed.length} image${failed.length === 1 ? "" : "s"} could not be imported. Review the selected items and retry.` : "",
-        message: `${result.results.length - failed.length} of ${result.results.length} selected image${result.results.length === 1 ? "" : "s"} imported or already available. The live website has not changed.`,
+        message: `${results.length - failed.length} of ${results.length} selected image${results.length === 1 ? "" : "s"} imported or already available. The live website has not changed.`,
       });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
     } finally {
       setDriveStage("");
+      setDriveProgress(null);
     }
   }
   async function showPreview(item) {
@@ -360,10 +374,14 @@ export default function MediaLibrary({ api, session, onSelect }) {
           Refresh Drive folder
         </Button>
         </div>
-        {driveStage && <p className="twe-drive-operation" role="status">
+        {driveStage && <div className="twe-drive-operation" role="status">
           <span className="twe-action-spinner" aria-hidden="true"/>
           {driveStage === "importing" ? "Importing selected images. The library remains available." : "Reading the selected Drive folder…"}
-        </p>}
+          {driveStage === "importing" && driveProgress && <>
+            <progress max={driveProgress.total} value={driveProgress.completed}>{driveProgress.completed} of {driveProgress.total}</progress>
+            <strong>{driveProgress.completed} of {driveProgress.total}</strong>
+          </>}
+        </div>}
         {sync && <div className="twe-drive-sync-status" role="status">
           <span>{sync.enabled ? "Automatic sync enabled" : "Manual import"}</span>
           {sync.enabled && <span>{sync.running ? "Syncing" : sync.lastError ? "Sync needs attention" : sync.lastScanAt ? "Last scan " + new Date(sync.lastScanAt).toLocaleString("en-GH", { timeZone: "Africa/Accra" }) : "Waiting for first scan"}</span>}
@@ -426,6 +444,10 @@ export default function MediaLibrary({ api, session, onSelect }) {
                         });
                       }}/>
                     {driveFailures[id] && <small className="twe-drive-import-error" role="alert">{driveFailures[id]}</small>}
+                    {driveStage === "importing" && driveProgress?.statuses[id] && <small className={`twe-drive-item-progress is-${driveProgress.statuses[id].replaceAll(" ", "-")}`} role="status">
+                      {driveProgress.current === id && driveProgress.statuses[id] === "importing" && <span className="twe-action-spinner" aria-hidden="true"/>}
+                      {driveProgress.statuses[id] === "importing" ? "Importing…" : driveProgress.statuses[id] === "failed" ? "Import failed" : driveProgress.statuses[id] === "already available" ? "Already available" : "Imported"}
+                    </small>}
                   </div>;
                 })}
               </div>
