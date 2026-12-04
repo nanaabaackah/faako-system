@@ -394,6 +394,25 @@ try {
       "Search sits immediately beside the primary CTA");
     assert.ok(Math.abs(actionAlignment.searchCenter - actionAlignment.ctaCenter) <= 1,
       "Search and primary CTA are vertically aligned");
+    if (width === 390) {
+      await searchTrigger.click();
+      const searchDialog = page.locator("[data-site-search]");
+      const searchInput = searchDialog.locator("[data-site-search-input]");
+      await searchInput.fill("zanzbar");
+      assert.ok(await searchDialog.locator("[data-site-search-item]:visible").count() > 0,
+        "Public search tolerates a one-character spelling error");
+      assert.equal(await searchDialog.locator("[data-site-search-group]:visible").first().innerText(), "PACKAGES",
+        "Public search groups matching results");
+      await searchDialog.locator("[data-site-search-filter]").selectOption("journal");
+      assert.equal(await searchDialog.locator("[data-site-search-item]:visible").count(), 0,
+        "Public search filters results by content type");
+      await page.evaluate(() => sessionStorage.setItem("twe.site-search.recent", JSON.stringify(["Zanzibar"])));
+      await searchDialog.locator("[data-site-search-close]").click();
+      await searchTrigger.click();
+      assert.equal(await searchDialog.locator("[data-site-search-recent] button").filter({hasText:"Zanzibar"}).count(), 1,
+        "Public search restores session-scoped recent searches");
+      await searchDialog.locator("[data-site-search-close]").click();
+    }
     if (width <= 900) await menu.click();
     assert.equal(await page.locator(".closing-scene__image").evaluate(node=>getComputedStyle(node).objectPosition),
       width<=760?"50% 50%":"50% 60%");
