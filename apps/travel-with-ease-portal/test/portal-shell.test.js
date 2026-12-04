@@ -26,3 +26,12 @@ test("portal spacing does not apply legacy label margins to shared fields", () =
   assert.doesNotMatch(css, /\.content-editor label\s*\{/);
   for (const token of ["--twe-space-section", "--twe-space-grid"]) assert.ok(css.includes(token));
 });
+test("global search is predictive, grouped and uses server-authoritative results", () => {
+  const source = path => readFileSync(new URL(path, import.meta.url), "utf8");
+  const search = source("../src/components/PortalSearch.jsx");
+  assert.match(search, /Search records, pages and settings/);
+  assert.match(search, /\/api\/agent\/search\?q=/);
+  assert.match(search, /const groups = \["Pages", "Records", "Settings"\]/);
+  assert.match(search, /sessionStorage/);
+  assert.doesNotMatch(search, /permissions\.includes/);
+});
