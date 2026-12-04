@@ -25,8 +25,6 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
   const [catalogueError, setCatalogueError] = useState("");
   const [catalogueReload, setCatalogueReload] = useState(0);
   const [previewWidth, setPreviewWidth] = useState("desktop");
-  const [catalogueSearch, setCatalogueSearch] = useState("");
-  const [catalogueOpen, setCatalogueOpen] = useState(false);
   useEffect(() => {
     let current = true;
     setCatalogueError("");
@@ -151,7 +149,6 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
     setRecord(null);
     setCopy(null);
     setSlug(nextSlug);
-    setCatalogueOpen(false);
   }
   function edit(field, value) {
     if (busy || !copyRef.current) return;
@@ -203,14 +200,6 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
       setBusy(false);
     }
   }
-  const available = catalogue.filter(option => option.automated || canActivate);
-  const categories = [
-    ["General acknowledgements", option => option.automated && !["service", "package"].includes(option.context)],
-    ["Service templates", option => option.context === "service"],
-    ["Package templates", option => option.context === "package"],
-    ["Staff invitations", option => !option.automated],
-  ];
-  const matches = available.filter(option => option.label.toLowerCase().includes(catalogueSearch.trim().toLowerCase()));
   return (
     <div className="email-templates twe-communications-workspace">
       <section className="template-intro">
@@ -226,25 +215,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
             </option>
           ))}
         </SelectField>
-        <Button type="button" icon={catalogueOpen ? "up" : "down"} aria-expanded={catalogueOpen}
-          onClick={() => setCatalogueOpen(value => !value)}>{catalogueOpen ? "Close template catalogue" : "Browse templates"}</Button>
       </section>
-      {catalogueOpen && <section className="twe-template-catalogue" aria-label="Template catalogue">
-        <TextField label="Search templates" value={catalogueSearch} onChange={event => setCatalogueSearch(event.target.value)}/>
-        {categories.map(([label, predicate]) => {
-          const items = matches.filter(predicate);
-          if (!items.length) return null;
-          return <section key={label}><h3>{label}</h3><div className="twe-template-card-grid">
-            {items.map(option => <button type="button" key={option.slug} className="twe-template-card"
-              aria-current={slug === option.slug ? "true" : undefined}
-              disabled={busy || saving || historyLoading || Boolean(confirmation)}
-              onClick={() => { if (slug === option.slug) setCatalogueOpen(false); else chooseTemplate(option.slug); }}>
-              <NavigationIcon name="templates"/><span>{option.label}</span><NavigationIcon name={slug === option.slug ? "check" : "arrow"}/>
-            </button>)}
-          </div></section>;
-        })}
-        {!matches.length && <p>No matching templates.</p>}
-      </section>}
       {catalogueError && <><InlineNotice tone="danger" title="Package templates unavailable" message={catalogueError}/><Button type="button" icon="refresh" onClick={() => setCatalogueReload(value => value + 1)}>Retry catalogue</Button></>}
       {error && (
         <InlineNotice

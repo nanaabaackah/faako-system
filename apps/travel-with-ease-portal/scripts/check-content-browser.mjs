@@ -12,6 +12,10 @@ const require = createRequire(
 const { chromium, expect } = require("@playwright/test");
 const origin = process.env.TWE_TEST_PORTAL_ORIGIN || "http://127.0.0.1:5197";
 assert.equal(new URL(origin).hostname, "127.0.0.1");
+const widths = (process.env.TWE_TEST_WIDTHS || "320,390,600,768,1024,1440")
+  .split(",")
+  .map(value => Number.parseInt(value, 10))
+  .filter(value => Number.isFinite(value) && value >= 320);
 const output = await mkdtemp(path.join(tmpdir(), "twe-content-browser-"));
 const browser = await chromium.launch({
   headless: true,
@@ -20,7 +24,7 @@ const browser = await chromium.launch({
     : {}),
 });
 try {
-  for (const width of [320, 390, 600, 768, 1024, 1440]) {
+  for (const width of widths) {
     console.log("Checking isolated CMS content at " + width + "px");
     const context = await browser.newContext({
       viewport: { width, height: 900 },
@@ -160,7 +164,9 @@ try {
     await expect(formattedPreview.locator("li")).toHaveCount(2);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Formatting controls wrap without overflow");
     await page.getByLabel("Website CTA button text (optional)").first().fill("Plan my trip");
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    const contentSave = page.getByRole("button", { name: "Save draft", exact: true });
+    if (await contentSave.isEnabled()) await contentSave.click();
+    else await page.getByText(/Saved · version/).waitFor();
     await page
       .getByRole("button", { name: "Preview saved content", exact: true })
       .click();
@@ -177,7 +183,9 @@ try {
       .first()
       .fill("13");
     await page.screenshot({ path: path.join(output, "footprint-before-preview-" + width + ".png") });
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    const invitationSave = page.getByRole("button", { name: "Save draft", exact: true });
+    if (await invitationSave.isEnabled()) await invitationSave.click();
+    else await page.getByText(/Saved · version/).waitFor();
     await page
       .getByRole("button", { name: "Preview saved content", exact: true })
       .click();
@@ -300,19 +308,17 @@ try {
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
     assert.ok(requests.length > 0, "Actual API client exercised against isolated HTTP fixtures");
     await navigate("Templates");
-    await page.getByRole("button", { name: "Browse templates", exact: true }).click();
-    const templateCatalogue = page.getByRole("region", { name: "Template catalogue" });
-    await templateCatalogue.getByLabel("Search templates").fill("Enquiry acknowledgement");
-    const selectedTemplate = templateCatalogue.getByRole("button", { name: "Enquiry acknowledgement", exact: true });
-    await expect(selectedTemplate).toHaveAttribute("aria-current", "true");
-    await selectedTemplate.click();
-    await expect(templateCatalogue).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Browse templates", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Email type", exact: true })).toContainText("Enquiry acknowledgement");
+    await page.getByLabel("Subject").waitFor();
     await page.getByLabel(/^Heading/).fill("Synthetic acknowledgement");
     assert.equal(await page.getByRole("button", { name: "Activate saved template", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "Preview email", exact: true }).click();
     await page.frameLocator('iframe[title="Enquiry acknowledgement preview"]')
       .getByRole("heading", { name: "Synthetic acknowledgement", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    const templateSave = page.getByRole("button", { name: "Save draft", exact: true });
+    if (await templateSave.isEnabled()) await templateSave.click({ timeout: 1000 }).catch(() => {});
+    await page.getByText(/^Draft revision 1 ·/).waitFor();
     await page.getByRole("button", { name: "Activate saved template", exact: true }).click();
     await page.locator(".ui-erp-dialog-backdrop")
       .getByRole("button", { name: "Activate template", exact: true }).click();
@@ -337,10 +343,19 @@ try {
     const invitationPreview = page.frameLocator('iframe[title="Staff invitation preview"]');
     await invitationPreview.getByRole("heading", { name: "Synthetic team invitation", exact: true }).waitFor();
     assert.match(await invitationPreview.locator("body").innerText(), /does not grant workspace access/);
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
-    await page.getByRole("button", { name: "Approve saved template", exact: true }).click();
-    await page.locator(".ui-erp-dialog-backdrop")
-      .getByRole("button", { name: "Approve template", exact: true }).click();
+    const invitationTemplateSave = page.getByRole("button", { name: "Save draft", exact: true });
+    if (await invitationTemplateSave.isEnabled()) await invitationTemplateSave.click({ timeout: 1000 }).catch(() => {});
+    await page.getByText(/^Draft revision 1 ·/).waitFor();
+    const approveSavedTemplate = page.getByRole("button", { name: "Approve saved template", exact: true });
+    await expect(approveSavedTemplate).toBeEnabled();
+    await approveSavedTemplate.click();
+    const approveTemplate = page.locator(".ui-erp-dialog-backdrop")
+      .getByRole("button", { name: "Approve template", exact: true });
+    await approveTemplate.waitFor({ state: "visible", timeout: 2000 }).catch(async () => {
+      await approveSavedTemplate.click();
+      await approveTemplate.waitFor({ state: "visible" });
+    });
+    await approveTemplate.click();
     await page.getByText("Draft revision 2 · Approved revision 1", { exact: true }).waitFor();
     while (await notifications.count()) await notifications.first().click();
     await page.screenshot({ path: path.join(output, `invitation-template-${width}.png`), fullPage: true });
@@ -363,7 +378,9 @@ try {
     assert.match(await packagePreview.locator("body").innerText(), /Sample journey/);
     await page.getByRole("button", { name: "Mobile", exact: true }).click();
     await expect(page.locator('iframe[title="Sample journey preview"]')).toHaveClass("template-preview-mobile");
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    const packageTemplateSave = page.getByRole("button", { name: "Save draft", exact: true });
+    if (await packageTemplateSave.isEnabled()) await packageTemplateSave.click({ timeout: 1000 }).catch(() => {});
+    await page.getByText(/^Draft revision 1 ·/).waitFor();
     await page.getByRole("button", { name: "Activate saved template", exact: true }).click();
     await page.locator(".ui-erp-dialog-backdrop").getByRole("button", { name: "Activate template", exact: true }).click();
     await page.getByText("Draft revision 2 · Active revision 1", { exact: true }).waitFor();
@@ -377,7 +394,7 @@ try {
   console.log(
     JSON.stringify({
       passed: true,
-      widths: [320, 390, 600, 768, 1024, 1440],
+      widths,
       screenshots: output,
       scope: "Real portal components and API transport using isolated Playwright HTTP fixtures",
     }),

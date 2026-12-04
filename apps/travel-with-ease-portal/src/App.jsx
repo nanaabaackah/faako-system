@@ -10,6 +10,7 @@ import {
   AnimatedLoadingState,
   ERPConfirmDialog,
   AppUpdateNotice,
+  AppBottomBar,
 } from "@faako/ui";
 import "@faako/ui/twe-feedback.css";
 import appSystem from "../appSystem.js";
@@ -47,6 +48,7 @@ function StaffWorkspace() {
   const [loggingOut, setLoggingOut] = useState(false);
   const sessionGuard = useRef("active");
   const checkSessionRef = useRef(null);
+  const deepLinkHandled = useRef(false);
   const [sessionStatus, setSessionStatus] = useState("active");
   const updateSessionStatus = useCallback(status => {
     // A different identity or CSRF token must never gain access to retained edits.
@@ -191,6 +193,23 @@ function StaffWorkspace() {
     sessionStorage.removeItem("twe-agent-token");
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!session || deepLinkHandled.current) return;
+    deepLinkHandled.current = true;
+    const parameters = new URLSearchParams(window.location.search);
+    const enquiryId = parameters.get("enquiryId");
+    if (parameters.get("section") === "enquiries" &&
+      session.user.permissions?.includes("enquiries.read") &&
+      /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(enquiryId || "")) {
+      setDestination({ enquiryId });
+      setSection("enquiries");
+      setNavigationRevision(value => value + 1);
+    }
+    if (parameters.has("section") || parameters.has("enquiryId")) {
+      window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+    }
+  }, [session]);
 
   // Recheck on return without resetting the workspace or discarding edits.
   // No automatic sign-in exchange: explicit logout/revocation remains final.
@@ -502,6 +521,11 @@ function StaffWorkspace() {
             navigate={navigate}
             section={section}
           />
+        )}
+        {!state.loading && session && (
+          <footer className="twe-portal-footer">
+            <AppBottomBar businessName="Travel With Ease" variant="footer" />
+          </footer>
         )}
         </Suspense>
         {!state.loading && !session && !dirty && state.error && (

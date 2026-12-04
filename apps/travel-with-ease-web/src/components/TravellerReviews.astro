@@ -37,6 +37,9 @@ const reviewValue = (review: TravellerReview) => review.fullReview
           <blockquote class="traveller-reviews__quote">
             <RichText value={reviewValue(review)}/>
           </blockquote>
+          <button type="button" class="traveller-reviews__read-more" data-review-open={index} aria-haspopup="dialog">
+            Read more
+          </button>
         </article>
       ))}
     </div>
@@ -47,6 +50,18 @@ const reviewValue = (review: TravellerReview) => review.fullReview
         </button>
       ))}
     </nav>
+    {reviews.map((review, index) => (
+      <dialog class="traveller-reviews__dialog" data-review-dialog={index} aria-labelledby={`traveller-review-dialog-${index}-title`}>
+        <div class="traveller-reviews__dialog-header">
+          <h3 id={`traveller-review-dialog-${index}-title`}>Traveller review</h3>
+          <button type="button" data-review-close>Close</button>
+        </div>
+        {review.rating && <div class="traveller-reviews__rating" role="img" aria-label={`${review.rating} out of 5 stars`}>
+          {Array.from({ length: review.rating }, () => <HugeiconsIcon icon={StarIcon} size={20} strokeWidth={1.8} />)}
+        </div>}
+        <div class="traveller-reviews__dialog-copy"><RichText value={reviewValue(review)}/></div>
+      </dialog>
+    ))}
   </div>
 </section>}
 
@@ -88,6 +103,15 @@ const reviewValue = (review: TravellerReview) => review.fullReview
       });
     }, { passive: true });
     window.addEventListener("resize", update, { passive: true });
-
   }
+  document.querySelectorAll<HTMLButtonElement>("[data-review-open]").forEach((button) => {
+    const dialog = document.querySelector<HTMLDialogElement>(`[data-review-dialog="${button.dataset.reviewOpen}"]`);
+    if (!dialog?.showModal) return;
+    button.addEventListener("click", () => dialog.showModal());
+    dialog.querySelector<HTMLButtonElement>("[data-review-close]")?.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("close", () => button.focus());
+  });
 </script>
