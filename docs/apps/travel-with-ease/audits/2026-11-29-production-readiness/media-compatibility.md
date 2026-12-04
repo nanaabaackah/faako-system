@@ -16,6 +16,25 @@ The current implementation is safe but too narrow:
 
 Local dependency evidence: Sharp 0.34.5, libvips 8.17.3 and libheif 1.20.2 are present. A representative public HEVC-based `.heic` fixture was recognised as HEIF metadata (1280×854, two pages), but actual conversion failed with `Support for this compression format has not been built in`. The existing application rejected it earlier because `image/heic` is outside the MIME allowlist.
 
+### JPEG remediation evidence — 2026-12-04
+
+The staging JPEG regression was traced to the shared Sharp input policy using
+`failOn: "warning"`. That setting promoted recoverable EXIF/ICC decoder warnings
+from otherwise valid smartphone JPEGs to fatal failures, after which the API
+replaced every decoder reason with the same “invalid, animated or too large”
+message. The direct upload, Drive preview, Drive import and scheduled sync paths
+all use this shared function, so the defect affected every ingestion route.
+
+The shared policy now fails on actual decode errors, continues to enforce the
+8 MiB, 24 MP, MIME/content-match and single-frame limits, applies EXIF
+orientation, converts colour to sRGB and emits metadata-free WebP derivatives.
+Validation failures distinguish byte/pixel limits, unsupported types,
+MIME/content mismatches, animation/multiple pages and decoder failures without
+returning libvips internals. A 3024×4032 EXIF-oriented JPEG regression test
+passes locally and verifies output dimensions, sRGB colour and removal of EXIF
+and ICC data. Exact staging acceptance with the originally failing photograph
+remains required after deployment.
+
 Therefore:
 
 - HEIC/HEIF is **not supported** by the tested build.

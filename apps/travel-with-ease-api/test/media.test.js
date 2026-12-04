@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import sharp from "sharp";
-import { prepareImage, prepareImagePreview, MAX_UPLOAD_BYTES } from "../src/media/images.js";
+import { prepareImage, prepareImagePreview, MAX_INPUT_PIXELS, MAX_UPLOAD_BYTES } from "../src/media/images.js";
 import { MediaService } from "../src/media/service.js";
 import { readR2Config } from "../src/media/r2.js";
 import { createApp, createLimiter } from "../src/app.js";
@@ -36,6 +36,38 @@ test("transparent mockups retain alpha without enlarging low-resolution images",
     assert.equal(meta.hasAlpha,true);assert.equal(meta.width,32);
     assert.equal(meta.exif,undefined);
   }
+});
+
+test("smartphone JPEGs apply EXIF orientation, normalise colour and remove private metadata", async () => {
+  const bytes = await sharp({
+    create: { width: 3024, height: 4032, channels: 3, background: "#c89f62" },
+  })
+    .jpeg({ quality: 88 })
+    .withMetadata({ orientation: 6, density: 72 })
+    .toBuffer();
+  const outputs = await prepareImage(bytes, "IMAGE/JPEG; charset=binary");
+  const metadata = await sharp(outputs.at(-1).bytes).metadata();
+  assert.equal(metadata.width, 1920);
+  assert.equal(metadata.height, 1440);
+  assert.equal(metadata.space, "srgb");
+  assert.equal(metadata.orientation, undefined);
+  assert.equal(metadata.exif, undefined);
+  assert.equal(metadata.icc, undefined);
+});
+
+test("media validation returns specific safe guidance without decoder internals", async () => {
+  const png = await fixture();
+  await assert.rejects(prepareImage(png, "image/jpeg"), {
+    status: 400,
+    message: "The file contents do not match the selected image type.",
+  });
+  await assert.rejects(prepareImage(Buffer.from("not an image"), "image/jpeg"), error => {
+    assert.equal(error.status, 400);
+    assert.match(error.message, /could not be decoded/i);
+    assert.doesNotMatch(error.message, /vips|sharp|buffer|header/i);
+    return true;
+  });
+  assert.equal(MAX_INPUT_PIXELS, 24_000_000);
 });
 
 test("private Drive previews are bounded metadata-free WebP thumbnails", async () => {
