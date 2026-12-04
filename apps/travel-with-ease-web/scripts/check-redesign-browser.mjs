@@ -370,7 +370,7 @@ try {
       assert.ok(alignment.next >= alignment.right, "Desktop navigation does not overlap the left-aligned logo");
     }
     const logoSrc = await scrollSymbol.getAttribute("src");
-    assert.equal(logoSrc, "/brand/dark mode symbol.png");
+    assert.equal(logoSrc, "/brand/dark mode symbol.webp");
     assert.ok((await scrollSymbol.boundingBox()).height <= 48);
     await page.locator(".site-header nav").evaluate(el => el.scrollTop = 0);
     if (width <= 900) {

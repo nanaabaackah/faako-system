@@ -12,7 +12,7 @@ import Button from "./ActionButton.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import RichTextField from "./RichTextField.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
-import logo from "../../../travel-with-ease-web/public/brand/Primary gold.png";
+import logo from "../../../travel-with-ease-web/public/brand/Primary gold.webp";
 import instagram from "../../../travel-with-ease-web/public/brand/social/instagram.png";
 import tiktok from "../../../travel-with-ease-web/public/brand/social/tiktok.png";
 import "../styles/email-templates.css";
