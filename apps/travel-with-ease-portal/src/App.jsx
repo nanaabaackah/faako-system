@@ -15,6 +15,7 @@ import {
 import "@faako/ui/twe-feedback.css";
 import appSystem from "../appSystem.js";
 import { createSessionLoader, checkCurrentSession } from "./lib/session.js";
+import { uploadWithProgress } from "./lib/upload.js";
 import PortalNavigation from './components/PortalNavigation.jsx';
 import ProfileAvatar from './components/ProfileAvatar.jsx';
 import Activation from "./components/Activation.jsx";
@@ -75,6 +76,16 @@ function StaffWorkspace() {
       try { return await baseApi.post(args[0], options); }
       catch (error) {
         if (error.status === 401 && String(args[0]).startsWith("/api/agent/")) updateSessionStatus("expired");
+        throw error;
+      }
+      finally { setPendingWrites(count => count - 1); }
+    },
+    upload: async (path, options) => {
+      if (String(path).startsWith("/api/agent/") && sessionGuard.current !== "active") throw new Error("Check your session before saving. Your edits are retained.");
+      setPendingWrites(count => count + 1);
+      try { return await uploadWithProgress(path, options); }
+      catch (error) {
+        if (error.status === 401 && String(path).startsWith("/api/agent/")) updateSessionStatus("expired");
         throw error;
       }
       finally { setPendingWrites(count => count - 1); }

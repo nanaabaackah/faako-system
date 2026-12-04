@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@faako/api-client": "workspace:*",
+    "@faako/api-contracts": "workspace:*",
     "@faako/theme": "workspace:*",
     "@faako/ui": "workspace:*",
     "react": "^19.1.1",

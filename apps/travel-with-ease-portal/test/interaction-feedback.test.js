@@ -21,6 +21,17 @@ test("TWE actions expose stable loading and reduced-motion states", () => {
   assert.match(styles, /twe-action-spinner/);
 });
 
+test("media uploads report measurable transfer progress before indeterminate processing", () => {
+  const media = source("components/MediaLibrary.jsx");
+  const transport = source("lib/upload.js");
+  assert.match(transport, /request\.upload\.addEventListener\("progress"/);
+  assert.match(transport, /lengthComputable/);
+  assert.match(transport, /withCredentials = true/);
+  assert.match(media, /<progress max="100" value=\{uploadProgress\}/);
+  assert.match(media, /Processing and storing image/);
+  assert.doesNotMatch(media, /setState\(\{ loading: true[^}]*\}\);\s*try \{\s*const path = replacement/);
+});
+
 test("routine portal mutations use the shared toast system", () => {
   for (const file of ["components/WebsiteContent.jsx", "components/Enquiries.jsx", "components/MediaLibrary.jsx", "components/EmailTemplates.jsx"]) {
     assert.match(source(file), /useToast/);

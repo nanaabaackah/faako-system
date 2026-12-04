@@ -60,6 +60,8 @@ export default function MediaLibrary({ api, session, onSelect }) {
   const [driveNext, setDriveNext] = useState("");
   const [driveLoaded, setDriveLoaded] = useState(false);
   const [state, setState] = useState({ loading: true, error: "", message: "" });
+  const [uploadStage, setUploadStage] = useState("");
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [replacement, setReplacement] = useState("");
   const [preview, setPreview] = useState(null);
   const [archiveTarget, setArchiveTarget] = useState(null);
@@ -115,18 +117,23 @@ export default function MediaLibrary({ api, session, onSelect }) {
       });
       return;
     }
-    setState({ loading: true, error: "", message: "" });
+    setUploadProgress(0);
+    setUploadStage("uploading");
+    setState({ loading: false, error: "", message: "" });
     try {
       const path = replacement
         ? `/api/agent/media/${replacement}/replace`
         : "/api/agent/media/upload";
-      await api.post(path, {
+      await api.upload(path, {
         body: file,
-        responseMode: "data",
         headers: {
           "Content-Type": file.type,
           "X-CSRF-Token": session.csrfToken,
           "X-Media-Alt": encodeURIComponent(String(fields.get("alt")).trim()),
+        },
+        onProgress: value => {
+          setUploadProgress(value);
+          if (value >= 100) setUploadStage("processing");
         },
       });
       form.current.reset();
@@ -151,6 +158,8 @@ export default function MediaLibrary({ api, session, onSelect }) {
       });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
+    } finally {
+      setUploadStage("");
     }
   }
   async function browseDrive(append = false, path = drivePath) {
@@ -427,7 +436,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
         )}
       </section>}
       {!pickerMode && canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
-        <fieldset disabled={state.loading || !configured}>
+        <fieldset disabled={Boolean(uploadStage) || !configured} aria-busy={Boolean(uploadStage) || undefined}>
           <legend>
             {replacement
               ? "Upload replacement as a new asset"
@@ -451,7 +460,14 @@ export default function MediaLibrary({ api, session, onSelect }) {
           <p>
             JPG, PNG or WebP · Maximum 8 MiB. HEIC/HEIF must be exported as JPEG first. Do not upload identity documents.
           </p>
-          <Button type="submit">
+          {uploadStage && <div className="twe-media-upload-progress" role="status" aria-live="polite">
+            {uploadStage === "uploading" ? <>
+              <span>Uploading image</span>
+              <progress max="100" value={uploadProgress}>{uploadProgress}%</progress>
+              <strong>{uploadProgress}%</strong>
+            </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>Processing and storing image…</span></>}
+          </div>}
+          <Button type="submit" loading={Boolean(uploadStage)} loadingLabel={uploadStage === "uploading" ? `Uploading ${uploadProgress}%` : "Processing image…"}>
             {replacement ? "Save replacement" : "Upload image"}
           </Button>
           {replacement && (
