@@ -30,6 +30,9 @@ test("media uploads report measurable transfer progress before indeterminate pro
   assert.match(media, /<progress max="100" value=\{uploadProgress\}/);
   assert.match(media, /Processing and storing image/);
   assert.doesNotMatch(media, /setState\(\{ loading: true[^}]*\}\);\s*try \{\s*const path = replacement/);
+  assert.match(media, /setDriveStage\("browsing"\)/);
+  assert.match(media, /setDriveStage\("importing"\)/);
+  assert.match(media, /The library remains available/);
 });
 
 test("routine portal mutations use the shared toast system", () => {

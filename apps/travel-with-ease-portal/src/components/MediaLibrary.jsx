@@ -62,6 +62,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
   const [state, setState] = useState({ loading: true, error: "", message: "" });
   const [uploadStage, setUploadStage] = useState("");
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [driveStage, setDriveStage] = useState("");
   const [replacement, setReplacement] = useState("");
   const [preview, setPreview] = useState(null);
   const [archiveTarget, setArchiveTarget] = useState(null);
@@ -163,7 +164,8 @@ export default function MediaLibrary({ api, session, onSelect }) {
     }
   }
   async function browseDrive(append = false, path = drivePath) {
-    setState({ loading: true, error: "", message: "" });
+    setDriveStage("browsing");
+    setState({ loading: false, error: "", message: "" });
     try {
       const token = append ? driveNext : "";
       const params = new URLSearchParams();
@@ -207,13 +209,16 @@ export default function MediaLibrary({ api, session, onSelect }) {
       });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
+    } finally {
+      setDriveStage("");
     }
   }
   async function importDrive(event) {
     event.preventDefault();
     const selected = driveItems.filter(item => driveSelection.includes(item.id) && !item.archived);
     if (!selected.length || !canWrite || selected.some(item => !String(driveAlt[item.id] || "").trim())) return;
-    setState({ loading: true, error: "", message: "" });
+    setDriveStage("importing");
+    setState({ loading: false, error: "", message: "" });
     try {
       const result = await api.post("/api/agent/media/drive/import-batch", {
         responseMode: "data",
@@ -249,6 +254,8 @@ export default function MediaLibrary({ api, session, onSelect }) {
       });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
+    } finally {
+      setDriveStage("");
     }
   }
   async function showPreview(item) {
@@ -337,43 +344,48 @@ export default function MediaLibrary({ api, session, onSelect }) {
             Drive import is unavailable. {configured ? "You can upload a JPG, PNG or WebP directly." : "Private image storage must be connected first."}
           </p>
         )}
-        <Button icon="refresh"
+        <Button icon="refresh" loading={driveStage === "browsing"} loadingLabel="Reading Drive…"
           type="button"
-          disabled={state.loading || !driveConfigured}
+          disabled={Boolean(driveStage) || !driveConfigured}
           onClick={() => browseDrive(false)}
         >
           Refresh Drive folder
         </Button>
         </div>
+        {driveStage && <p className="twe-drive-operation" role="status">
+          <span className="twe-action-spinner" aria-hidden="true"/>
+          {driveStage === "importing" ? "Importing selected images. The library remains available." : "Reading the selected Drive folder…"}
+        </p>}
         {sync && <div className="twe-drive-sync-status" role="status">
           <span>{sync.enabled ? "Automatic sync enabled" : "Manual import"}</span>
           {sync.enabled && <span>{sync.running ? "Syncing" : sync.lastError ? "Sync needs attention" : sync.lastScanAt ? "Last scan " + new Date(sync.lastScanAt).toLocaleString("en-GH", { timeZone: "Africa/Accra" }) : "Waiting for first scan"}</span>}
-          {sync.enabled && <Button type="button" variant="ghost" icon="refresh" disabled={state.loading} onClick={() => load().catch(() => setState({ loading: false, error: "Library could not refresh.", message: "" }))}>Refresh library</Button>}
+          {sync.enabled && sync.notEligible > 0 && <span>{sync.notEligible} image{sync.notEligible === 1 ? "" : "s"} need review</span>}
+          {sync.enabled && <Button type="button" variant="ghost" icon="refresh" disabled={Boolean(driveStage)} onClick={() => load().catch(() => setState({ loading: false, error: "Library could not refresh.", message: "" }))}>Refresh library</Button>}
         </div>}
         {driveLoaded && drivePath.length > 0 && (
           <div className="editor-actions">
-            <Button type="button" disabled={state.loading} onClick={() => browseDrive(false, [])}>Drive root</Button>
-            <Button type="button" disabled={state.loading} onClick={() => browseDrive(false, drivePath.slice(0, -1))}>Back</Button>
+            <Button type="button" disabled={Boolean(driveStage)} onClick={() => browseDrive(false, [])}>Drive root</Button>
+            <Button type="button" disabled={Boolean(driveStage)} onClick={() => browseDrive(false, drivePath.slice(0, -1))}>Back</Button>
             <span>{drivePath.map((folder) => folder.name).join(" / ")}</span>
           </div>
         )}
         {driveLoaded && driveFolders.length > 0 && (
           <div className="twe-drive-folders" aria-label="Drive subfolders">
             {driveFolders.map((folder) => (
-              <button className="twe-drive-folder" key={folder.id} type="button" disabled={state.loading}
+              <button className="twe-drive-folder" key={folder.id} type="button" disabled={Boolean(driveStage)}
                 onClick={() => browseDrive(false, [...drivePath, folder])}><NavigationIcon name="content"/><span>{folder.name}</span><NavigationIcon name="arrow"/></button>
             ))}
           </div>
         )}
         {driveLoaded && driveItems.length > 0 && (
           <form onSubmit={importDrive}>
-            <fieldset disabled={state.loading || !driveConfigured}>
+            <fieldset disabled={Boolean(driveStage) || !driveConfigured}>
               <legend>Import from the approved folder</legend>
               <TextField label="Search this folder" value={driveSearch} onChange={event => setDriveSearch(event.target.value)}/>
               <div className="twe-drive-files" role="group" aria-label="Drive images">
                 {driveItems.filter(item => item.name.toLowerCase().includes(driveSearch.trim().toLowerCase())).map(item => (
                   <button type="button" className="twe-drive-file" key={item.id}
-                    aria-pressed={driveSelection.includes(item.id)} disabled={state.loading || item.archived}
+                    aria-pressed={driveSelection.includes(item.id)} disabled={Boolean(driveStage) || item.archived || item.eligible === false}
                     onClick={() => {
                       setDriveSelection(current => current.includes(item.id) ? current.filter(id => id !== item.id) : current.length < 10 ? [...current, item.id] : current);
                       setDriveFailures(current => {
@@ -383,7 +395,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
                       });
                     }}>
                     <AssetThumbnail api={api} id={item.id} configured={driveConfigured} drive/>
-                    <span className="twe-drive-file-copy"><strong>{item.name}</strong><small>{item.archived ? "Archived revision" : item.importedId ? "Imported" : item.syncEligible === false ? "Needs alternative text" : "Not imported"}</small></span>
+                    <span className="twe-drive-file-copy"><strong>{item.name}</strong><small>{item.eligible === false ? item.reason : item.archived ? "Archived revision" : item.importedId ? "Imported" : item.syncEligible === false ? "Needs alternative text" : "Not imported"}</small></span>
                     <NavigationIcon name={driveSelection.includes(item.id) ? "check" : "arrow"}/>
                   </button>
                 ))}
@@ -414,6 +426,8 @@ export default function MediaLibrary({ api, session, onSelect }) {
               </p>
               <Button
                 type="submit"
+                loading={driveStage === "importing"}
+                loadingLabel={`Importing ${driveSelection.length} image${driveSelection.length === 1 ? "" : "s"}…`}
                 disabled={driveSelection.some(id => !String(driveAlt[id] || "").trim())}
               >
                 Import {driveSelection.length} selected image{driveSelection.length === 1 ? "" : "s"}
@@ -428,7 +442,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
         {driveNext && (
           <Button
             type="button"
-            disabled={state.loading}
+            disabled={Boolean(driveStage)}
             onClick={() => browseDrive(true)}
           >
             Load more

@@ -110,10 +110,11 @@ test("service-account token uses read-only scope, fixed Google audience, short a
   assert.equal(calls, 2);
 });
 
-test("folder listing is bounded, paginated, direct-parent scoped and filters unsupported or blocked files", async () => {
+test("folder listing is bounded, paginated and reports ineligible images without leaking foreign files", async () => {
   const drive = reader(async (url, options) => {
     assert.equal(url.origin, "https://www.googleapis.com");
     assert.match(url.searchParams.get("q"), new RegExp(folderId));
+    assert.match(url.searchParams.get("q"), /mimeType contains 'image\/'/);
     assert.equal(url.searchParams.get("pageSize"), "100");
     assert.equal(url.searchParams.get("pageToken"), "next+page==");
     assert.equal(options.redirect, "error");
@@ -131,8 +132,14 @@ test("folder listing is bounded, paginated, direct-parent scoped and filters uns
     });
   });
   const result = await drive.list("next+page==");
-  assert.equal(result.items.length, 1);
+  assert.equal(result.items.length, 4);
   assert.equal(result.items[0].id, fileId);
+  assert.equal(result.items[0].eligible, true);
+  assert.deepEqual(result.items.slice(1).map(item => ({ eligible: item.eligible, reason: item.reason })), [
+    { eligible: false, reason: "This image format is not supported." },
+    { eligible: false, reason: "Google Drive does not allow this file to be downloaded." },
+    { eligible: false, reason: "This image is larger than the 8 MiB limit." },
+  ]);
   assert.equal(result.nextPageToken, "more");
   assert.equal(
     result.items[0].parents,

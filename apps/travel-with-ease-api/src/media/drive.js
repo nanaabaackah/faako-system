@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { importPKCS8, SignJWT } from "jose";
 import { z } from "zod";
 import { ContentError } from "../content/schema.js";
-import { MAX_UPLOAD_BYTES } from "./images.js";
+import { MAX_UPLOAD_BYTES, SUPPORTED_IMAGE_MIME_TYPES } from "./images.js";
 
 const tokenEndpoint = "https://oauth2.googleapis.com/token";
 const scope = "https://www.googleapis.com/auth/drive.readonly";
@@ -31,6 +31,18 @@ const fileSchema = z.object({
   parents: z.array(driveId).max(10),
   trashed: z.literal(false),
   capabilities: z.object({ canDownload: z.literal(true) }),
+  description: z.string().max(32768).optional(),
+});
+const discoverySchema = z.object({
+  id: driveId,
+  name: z.string().min(1).max(1024),
+  mimeType: z.string().min(1).max(255),
+  size: z.string().regex(/^\d+$/).optional(),
+  version: z.string().regex(/^\d{1,30}$/).optional(),
+  md5Checksum: z.string().regex(/^[a-f0-9]{32}$/).optional(),
+  parents: z.array(driveId).max(10),
+  trashed: z.literal(false),
+  capabilities: z.object({ canDownload: z.boolean() }),
   description: z.string().max(32768).optional(),
 });
 const fields =
@@ -244,7 +256,9 @@ export class DriveReader {
   async list(pageToken = "", folderId = this.config.folderId) {
     z.string().max(2048).parse(pageToken);
     await this.assertFolder(folderId);
-    const query = `'${folderId}' in parents and trashed = false and (mimeType = '${folderMime}' or mimeType = 'image/jpeg' or mimeType = 'image/png' or mimeType = 'image/webp')`;
+    // Discover every image first. Eligibility is assessed below so unsupported
+    // or oversized files are visible to editors instead of silently omitted.
+    const query = `'${folderId}' in parents and trashed = false and (mimeType = '${folderMime}' or mimeType contains 'image/')`;
     const response = await this.request({
       q: query,
       fields: `nextPageToken,incompleteSearch,files(${fields})`,
@@ -278,19 +292,41 @@ export class DriveReader {
         folders.push({ id: folder.data.id, name: folder.data.name });
         continue;
       }
-      try {
-        const item = this.validateFile(file, folderId);
+      const discovered = discoverySchema.safeParse(file);
+      if (!discovered.success || !discovered.data.parents.includes(folderId)) continue;
+      const candidate = discovered.data;
+      const item = fileSchema.safeParse(file);
+      if (item.success) {
         items.push({
-          id: item.id,
-          name: item.name,
-          mimeType: item.mimeType,
-          size: item.size,
-          version: item.version,
-          syncEligible: Boolean(item.description?.trim() && item.description.trim().length <= 500),
+          id: item.data.id,
+          name: item.data.name,
+          mimeType: item.data.mimeType,
+          size: item.data.size,
+          version: item.data.version,
+          eligible: true,
+          syncEligible: Boolean(item.data.description?.trim() && item.data.description.trim().length <= 500),
         });
-      } catch {
-        /* Unsupported, inaccessible or moved files are never offered. */
+        continue;
       }
+      const numericSize = /^\d+$/.test(candidate.size || "") ? Number(candidate.size) : null;
+      const reason = !SUPPORTED_IMAGE_MIME_TYPES.includes(candidate.mimeType)
+        ? "This image format is not supported."
+        : !candidate.capabilities.canDownload
+          ? "Google Drive does not allow this file to be downloaded."
+          : numericSize === null
+            ? "The file size could not be verified."
+            : numericSize <= 0 || numericSize > MAX_UPLOAD_BYTES
+              ? "This image is larger than the 8 MiB limit."
+              : "Google Drive could not verify this file revision.";
+      items.push({
+        id: candidate.id,
+        name: candidate.name,
+        mimeType: candidate.mimeType,
+        size: numericSize,
+        eligible: false,
+        syncEligible: false,
+        reason,
+      });
     }
     return {
       items,

@@ -4,6 +4,7 @@ import { ContentError } from "../content/schema.js";
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 export const MAX_INPUT_PIXELS = 24_000_000;
 const formats = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp" };
+export const SUPPORTED_IMAGE_MIME_TYPES = Object.freeze(Object.keys(formats));
 
 const imageOptions = {
   limitInputPixels: MAX_INPUT_PIXELS,
