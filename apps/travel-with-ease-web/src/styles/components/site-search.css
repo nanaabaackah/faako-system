@@ -48,10 +48,13 @@
   min-width: 44px; min-height: 44px; padding: 8px 13px; border: 1px solid rgb(1 12 51 / 25%);
   border-radius: 999px; background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
-.site-search__controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 180px); gap: 12px; align-items: end; margin-top: 26px; }
-.site-search__field,.site-search__filter { display: grid; gap: 8px; color: inherit; font-weight: 700; }
+.site-search__controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: end; margin-top: 26px; }
+.site-search__field { display: grid; gap: 8px; color: inherit; font-weight: 700; }
 .site-search__field input { width: 100%; min-height: 52px; padding: 12px 14px; border: 1px solid rgb(1 12 51 / 30%); border-radius: var(--twe-radius-button); background: #fff; color: var(--brand-navy); font: inherit; font-size: 1rem; }
-.site-search__filter select { width:100%; min-height:52px; padding:12px 36px 12px 12px; border:1px solid rgb(1 12 51 / 30%); border-radius:var(--twe-radius-button); background:#fff; color:var(--brand-navy); font:inherit; }
+.site-search__suggestions,.site-search__refinements,.site-search__alternatives { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+.site-search__suggestions[hidden],.site-search__refinements[hidden],.site-search__alternatives[hidden] { display:none; }
+.site-search__suggestions button,.site-search__refinements button,.site-search__alternatives a { min-height:44px; display:inline-flex; align-items:center; padding:7px 12px; border:1px solid rgb(1 12 51 / 25%); border-radius:var(--twe-radius-button); background:transparent; color:inherit; font:inherit; cursor:pointer; text-decoration:none; }
+.site-search__refinements button[aria-pressed="true"] { background:var(--brand-navy); color:#fff; }
 .site-search__recent { margin-top:18px; }
 .site-search__recent > div { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .site-search__recent h3,.site-search__group { margin:0; color:#655f56; font:700 .75rem/1.35 var(--font-body); letter-spacing:.08em; text-transform:uppercase; }
@@ -79,6 +82,5 @@
     padding: 14px;
     color: var(--brand-cream);
   }
-  .site-search__controls { grid-template-columns:minmax(0,1fr); }
 }
 @media (scripting: none) { .site-search__trigger, .site-search { display: none; } }

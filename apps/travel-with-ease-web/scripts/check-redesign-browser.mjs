@@ -401,11 +401,16 @@ try {
       await searchInput.fill("zanzbar");
       assert.ok(await searchDialog.locator("[data-site-search-item]:visible").count() > 0,
         "Public search tolerates a one-character spelling error");
-      assert.equal(await searchDialog.locator("[data-site-search-group]:visible").first().innerText(), "PACKAGES",
+      assert.ok((await searchDialog.locator("[data-site-search-group]:visible").allTextContents()).some(label => label.toLowerCase() === "packages"),
         "Public search groups matching results");
-      await searchDialog.locator("[data-site-search-filter]").selectOption("journal");
-      assert.equal(await searchDialog.locator("[data-site-search-item]:visible").count(), 0,
-        "Public search filters results by content type");
+      assert.equal(await searchDialog.locator("select").count(), 0, "Search does not require a category selection");
+      await searchInput.fill("GiFt");
+      const gift = searchDialog.getByRole("link", { name: /^Gift enquiry/ });
+      assert.equal(await gift.isVisible(), true, "Mixed-case gift search discovers the enquiry form");
+      assert.equal(await gift.getAttribute("href"), "/?enquiry=gift#plan");
+      await searchInput.fill("zzzznotatraveltermzzzz");
+      assert.equal(await searchDialog.locator("[data-site-search-item]:visible").count(), 0, "Unmatched search shows no results");
+      assert.equal(await searchDialog.locator("[data-site-search-alternatives]").isVisible(), true, "Unmatched search offers real public alternatives");
       await page.evaluate(() => sessionStorage.setItem("twe.site-search.recent", JSON.stringify(["Zanzibar"])));
       await searchDialog.locator("[data-site-search-close]").click();
       await searchTrigger.click();
