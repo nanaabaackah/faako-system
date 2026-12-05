@@ -8,9 +8,9 @@ const querySchema = z.string().trim().min(2).max(80);
 const catalogue = Object.freeze([
   ["Overview", "Workspace summary and recent work", "overview", {}, null, "Pages"],
   ["All enquiries", "Traveller enquiries and follow-up status", "enquiries", {}, "enquiries.read", "Records"],
-  ["Enquiry forms", "Edit the website enquiry form", "forms", {}, "content.write", "Pages"],
+  ["Enquiry forms", "Edit the website enquiry form for trip, gift, group and celebration enquiries", "forms", {}, "content.write", "Pages"],
   ["Detailed questionnaire", "Edit the trip-planning questionnaire", "questionnaire", {}, "content.write", "Pages"],
-  ["Website content", "Edit public website pages and published copy", "content", {}, "content.read", "Pages"],
+  ["Website content", "Edit website pages and their content", "content", {}, "content.read", "Pages"],
   ["Homepage", "Edit homepage content and imagery", "content", { page: "home" }, "content.read", "Pages"],
   ["Packages page", "Edit package listings and package details", "content", { page: "packages" }, "content.read", "Pages"],
   ["Services page", "Edit services and service details", "content", { page: "services" }, "content.read", "Pages"],
@@ -19,7 +19,7 @@ const catalogue = Object.freeze([
   ["Contact page", "Edit contact details and calls to action", "content", { page: "contact" }, "content.read", "Pages"],
   ["Brand & appearance", "Manage website logos, colours and shared imagery", "appearance", {}, "content.read", "Settings"],
   ["Media library", "Upload and manage website images", "media", {}, "media.read", "Records"],
-  ["Email templates", "Edit and test customer email templates", "templates", {}, "templates.draft", "Pages"],
+  ["Email templates", "Edit and test customer email templates for trip, gift, group and celebration enquiries", "templates", {}, "templates.draft", "Pages"],
   ["Staff access", "Search and manage workspace staff", "staff", {}, "staff.manage", "Settings"],
   ["Workspace activity", "Review business activity history", "activity", {}, "audit.business.read", "Records"],
   ["System administration", "Review protected system status", "system", {}, "system.read", "Settings", "platform_admin"],
@@ -47,6 +47,7 @@ const distance = (left, right) => {
 const fuzzyMatch = (query, value) => {
   const term = normalize(query);
   const text = normalize(value);
+  if (term.length < 2) return false;
   if (text.includes(term)) return true;
   const needles = term.split(" ");
   const words = text.split(" ");
@@ -54,11 +55,19 @@ const fuzzyMatch = (query, value) => {
     (needle.length >= 4 && Math.abs(word.length - needle.length) <= 1 && distance(needle, word) <= 1)));
 };
 
-export function searchCatalogue(query, actor, organisationId = actor?.organisationId) {
-  return catalogue.filter(([title, description, , , permission, , role]) =>
-    actor?.organisationId === organisationId && (!permission || hasPermission(actor, permission, organisationId)) && (!role || actor.role === role) &&
-    fuzzyMatch(query, `${title} ${description}`))
+function allowedCatalogue(actor, organisationId) {
+  return catalogue.filter(([, , , , permission, , role]) =>
+    actor?.id && actor.organisationId === organisationId && (!permission || hasPermission(actor, permission, organisationId)) && (!role || actor.role === role))
     .map(([title, description, section, destination, , group]) => ({ title, description, section, destination, group }));
+}
+const score = (query, item) => {
+  const term = normalize(query), title = normalize(item.title);
+  return title === term ? 0 : title.startsWith(term) ? 1 : title.includes(term) ? 2 : fuzzyMatch(query, title) ? 3 : 4;
+};
+export function searchCatalogue(query, actor, organisationId = actor?.organisationId) {
+  return allowedCatalogue(actor, organisationId)
+    .filter(item => fuzzyMatch(query, `${item.title} ${item.description}`))
+    .sort((left, right) => score(query, left) - score(query, right));
 }
 
 export function portalSearchRoutes({ pool, organisationId }) {
@@ -74,31 +83,35 @@ export function portalSearchRoutes({ pool, organisationId }) {
       const results = searchCatalogue(query, req.staff, organisationId);
       if (hasPermission(req.staff, "enquiries.read", organisationId)) {
         const { rows } = await pool.query(
-          `SELECT id, status, contact->>'name' AS contact_name
-           FROM twe.enquiries
-           WHERE organisation_id=$1 AND (contact->>'name' ILIKE $2 OR id::text ILIKE $2)
-           ORDER BY updated_at DESC, id DESC LIMIT 6`,
-          [organisationId, `%${query}%`],
+          `SELECT id, status, contact->>'name' AS contact_name,
+                  details->>'enquiryType' AS enquiry_type
+           FROM twe.enquiries WHERE organisation_id=$1
+           ORDER BY (strpos(lower(coalesce(contact->>'name','') || ' ' || id::text || ' ' || coalesce(details->>'enquiryType','')),lower($2)) > 0) DESC,
+                    updated_at DESC, id DESC LIMIT 100`,
+          [organisationId, query],
         );
-        results.push(...rows.map(row => ({
+        results.push(...rows.filter(row => fuzzyMatch(query, `${row.contact_name || ""} ${row.id} ${row.enquiry_type || ""}`)).slice(0, 6).map(row => ({
           title: row.contact_name || "Traveller enquiry",
-          description: `${String(row.status || "new").replaceAll("_", " ")} enquiry`,
+          description: `${String(row.status || "new").replaceAll("_", " ")} ${row.enquiry_type ? `${row.enquiry_type} ` : ""}enquiry`,
           section: "enquiries", destination: { enquiryId: row.id }, group: "Records",
         })));
       }
       if (hasPermission(req.staff, "media.read", organisationId)) {
         const { rows } = await pool.query(
           `SELECT id, alt_text FROM twe.media
-           WHERE organisation_id=$1 AND archived_at IS NULL AND alt_text ILIKE $2
-           ORDER BY created_at DESC, id DESC LIMIT 6`,
-          [organisationId, `%${query}%`],
+           WHERE organisation_id=$1 AND archived_at IS NULL
+           ORDER BY (strpos(lower(alt_text),lower($2)) > 0) DESC, created_at DESC, id DESC LIMIT 100`,
+          [organisationId, query],
         );
-        results.push(...rows.map(row => ({
+        results.push(...rows.filter(row => fuzzyMatch(query, row.alt_text)).slice(0, 6).map(row => ({
           title: row.alt_text, description: "Image in the private media library",
-          section: "media", destination: { mediaId: row.id }, group: "Records",
+          section: "media", destination: { mediaId: row.id, mediaTitle: row.alt_text }, group: "Records",
         })));
       }
-      return res.json(createSuccessResponse({ items: results.slice(0, 18) }, { requestId: req.requestId }));
+      const items = results.sort((left, right) => score(query, left) - score(query, right)).slice(0, 18);
+      const alternatives = items.length ? [] : allowedCatalogue(req.staff, organisationId)
+        .filter(item => ["All enquiries", "Website content", "Media library", "Account settings"].includes(item.title)).slice(0, 4);
+      return res.json(createSuccessResponse({ items, alternatives }, { requestId: req.requestId }));
     } catch (error) { return next(error); }
   });
   return router;

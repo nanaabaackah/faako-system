@@ -27,6 +27,7 @@ const routes = [
   ["GET", /^\/api\/auth\/(status|session|profile|profile\/photo)$/],
   ["POST", /^\/api\/auth\/(access-session|logout|logout-all|profile|profile\/photo|profile\/photo\/remove)$/],
   ["GET", /^\/api\/agent\/leads$/],
+  ["GET", /^\/api\/agent\/search$/],
   ["GET", /^\/api\/agent\/inquiries(?:\/(?:summary|[a-fA-F0-9-]{36}))?$/],
   ["POST", /^\/api\/agent\/inquiries$/],
   ["POST", /^\/api\/agent\/inquiries\/[a-fA-F0-9-]{36}\/status$/],
