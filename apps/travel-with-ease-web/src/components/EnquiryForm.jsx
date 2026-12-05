@@ -3,6 +3,7 @@ import { createBrowserApiClient } from "@faako/api-client/browser";
 import { Button, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal } from "@faako/ui";
 import { defaultIntakeDefinition, intakeDefinitionSchema, INTAKE_FORM_ID, INTAKE_BASELINE_VERSION } from "../../../travel-with-ease-api/src/enquiries/intake-definition.js";
 import IntakeQuestionFields from "./IntakeQuestionFields.jsx";
+import { enquiryTypes } from "../../../travel-with-ease-api/src/content/catalogue-constants.js";
 import TurnstileChallenge from "./TurnstileChallenge.jsx";
 import "../styles/components/enquiry-form.css";
 
@@ -28,7 +29,9 @@ function resolveEntry(catalogue) {
       ? { entryType: "service", context: { serviceId: item.id, serviceTitle: item.title }, preset: { service: item.id }, warning: "" }
       : { entryType: "general", context: {}, preset: {}, warning: "That service link is unavailable, so we opened a general enquiry instead." };
   }
-  return { entryType: "general", context: {}, preset: {}, warning: "" };
+  const enquiryType = params.get("enquiry");
+  const preset = enquiryTypes.some(type => type.value === enquiryType) ? { enquiryType } : {};
+  return { entryType: "general", context: {}, preset, warning: "" };
 }
 
 export default function EnquiryForm({ catalogue = { services: [], packages: [] }, copy = {} }) {

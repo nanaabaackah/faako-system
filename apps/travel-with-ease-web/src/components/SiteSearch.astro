@@ -2,16 +2,18 @@
 import { plainRichText } from "../../../travel-with-ease-api/src/content/rich-text.js";
 import { publishedPage } from "../lib/published.js";
 import { publishedServices } from "../lib/services.js";
+import { enquiryTypes, packageOccasions } from "../../../travel-with-ease-api/src/content/catalogue-constants.js";
 import "../styles/components/site-search.css";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Search01Icon } from "@hugeicons/core-free-icons";
 
-type SearchItem = { title: string; summary: string; href: string; section: string };
+type SearchItem = { title: string; summary: string; href: string; section: string; searchText: string };
 const pageDefinitions = [
   ["home", "Home", "/"], ["packages", "Packages", "/packages"],
   ["services", "Services", "/services"], ["how-it-works", "How It Works", "/how-it-works"],
   ["journal", "Journal", "/journal"], ["about", "About", "/about"],
   ["faqs", "FAQs", "/faqs"], ["contact", "Contact", "/contact"],
+  ["travel-footprint", "Travel Footprint", "/travel-footprint"],
 ] as const;
 const summary = (value: unknown) => {
   const normalised = plainRichText(String(value || "")).replace(/\s+/g, " ").trim();
@@ -20,17 +22,27 @@ const summary = (value: unknown) => {
   const clipped = firstSentence.slice(0, 109).replace(/\s+\S*$/, "").trim();
   return `${clipped || firstSentence.slice(0, 109).trim()}…`;
 };
+const searchText = (...values: unknown[]) => values.filter(value => typeof value === "string").map(value => plainRichText(String(value))).join(" ");
 const items: SearchItem[] = pageDefinitions.flatMap(([slug, fallback, href]) => {
   const page = publishedPage(slug);
-  return page ? [{ title: page.heading || fallback, summary: summary(page.body || page.seoDescription), href, section: "Page" }] : [];
+  return page ? [{ title: page.heading || fallback, summary: summary(page.body || page.seoDescription), href, section: "Page", searchText: searchText(fallback, page.heading, page.body, ...(page.entries || []).flatMap((entry: {heading?: string; text?: string}) => [entry.heading, entry.text])) }] : [];
 });
 const packages = publishedPage("packages")?.packages || [];
-for (const item of packages) items.push({ title: item.title, summary: summary(item.tagline || item.overview), href: `/packages/${item.slug}`, section: "Package" });
+for (const item of packages) items.push({ title: item.title, summary: summary(item.tagline || item.overview), href: `/packages/${item.slug}`, section: "Package", searchText: searchText(item.title, item.destination, item.slug, item.tagline, item.overview, ...(item.inclusions || []), ...packageOccasions.filter(occasion => (item.occasions || []).includes(occasion.value)).map(occasion => occasion.label)) });
 const servicesPage = publishedPage("services");
-for (const item of publishedServices(servicesPage)) items.push({ title: item.title, summary: summary(item.summary || item.body), href: `/services/${item.slug}`, section: "Service" });
+for (const item of publishedServices(servicesPage)) items.push({ title: item.title, summary: summary(item.summary || item.body), href: `/services/${item.slug}`, section: "Service", searchText: searchText(item.title, item.slug, item.summary, item.body, item.text) });
 const articles = publishedPage("journal")?.articles || [];
-for (const item of articles) items.push({ title: item.title, summary: summary(item.excerpt || item.body), href: `/journal/${item.slug}`, section: "Journal" });
-const sections = ["Page", "Package", "Service", "Journal"].filter(section => items.some(item => item.section === section));
+for (const item of articles) items.push({ title: item.title, summary: summary(item.excerpt || item.body), href: `/journal/${item.slug}`, section: "Journal", searchText: searchText(item.title, item.excerpt, item.body, item.category) });
+if (publishedPage("home") && publishedPage("contact")) {
+  for (const type of enquiryTypes) items.push({
+    title: `${type.label} enquiry`, summary: "Start an enquiry with Travel With Ease.",
+    href: `/?enquiry=${type.value}#plan`, section: "Enquiry",
+    searchText: searchText(type.label, type.value, "enquiry"),
+  });
+}
+const sections = ["Page", "Package", "Service", "Journal", "Enquiry"].filter(section => items.some(item => item.section === section));
+const sectionLabel = (section: string) => section === "Enquiry" ? "Enquiries" : `${section}s`;
+const fallbackLinks = items.filter(item => ["/packages", "/services", "/contact"].includes(item.href));
 ---
 
 <button type="button" class="site-search__trigger" data-site-search-open aria-haspopup="dialog" aria-label="Search the website">
@@ -42,18 +54,22 @@ const sections = ["Page", "Package", "Service", "Journal"].filter(section => ite
     <button type="button" data-site-search-close>Close</button>
   </div>
   <div class="site-search__controls">
-    <label class="site-search__field"><span>Search</span><input type="search" inputmode="search" autocomplete="off" placeholder="Try a destination, service or travel guide" data-site-search-input /></label>
-    <label class="site-search__filter"><span>Show</span><select data-site-search-filter><option value="">Everything</option>{sections.map(section => <option value={section.toLocaleLowerCase()}>{section === "Page" ? "Pages" : `${section}s`}</option>)}</select></label>
+    <label class="site-search__field"><span>Search</span><input type="search" inputmode="search" autocomplete="off" placeholder="Where would you like to go?" maxlength="80" data-site-search-input /></label>
   </div>
   <section class="site-search__recent" data-site-search-recent hidden>
     <div><h3>Recent searches</h3><button type="button" data-site-search-recent-clear>Clear</button></div>
     <ul data-site-search-recent-list></ul>
   </section>
   <p class="site-search__status" role="status" aria-live="polite" data-site-search-status>Enter at least two characters.</p>
+  <div class="site-search__suggestions" data-site-search-suggestions hidden></div>
+  <div class="site-search__refinements" data-site-search-refinements role="group" aria-label="Refine results" hidden></div>
+  <div class="site-search__alternatives" data-site-search-alternatives hidden>
+    {fallbackLinks.map(item => <a href={item.href}>{item.href === "/packages" ? "Explore packages" : item.href === "/services" ? "Explore services" : "Contact us"}</a>)}
+  </div>
   <ul class="site-search__results" data-site-search-results>
     {sections.map(section => <>
-      <li class="site-search__group" data-site-search-group={section.toLocaleLowerCase()} hidden>{section === "Page" ? "Pages" : `${section}s`}</li>
-      {items.filter(item => item.section === section).map(item => <li data-site-search-item data-section={item.section.toLocaleLowerCase()} data-search={`${item.title} ${item.summary} ${item.section}`.toLocaleLowerCase()} hidden><a href={item.href}><strong>{item.title}</strong>{item.summary && <small>{item.summary}</small>}</a></li>)}
+      <li class="site-search__group" data-site-search-group={section.toLocaleLowerCase()} hidden>{sectionLabel(section)}</li>
+      {items.filter(item => item.section === section).map(item => <li data-site-search-item data-section={item.section.toLocaleLowerCase()} data-title={item.title} data-search={`${item.title} ${item.summary} ${item.searchText} ${item.section}`.toLocaleLowerCase()} hidden><a href={item.href}><strong>{item.title}</strong>{item.summary && <small>{item.summary}</small>}</a></li>)}
     </>)}
   </ul>
 </dialog>
@@ -62,7 +78,10 @@ const sections = ["Page", "Package", "Service", "Journal"].filter(section => ite
   const dialog = document.querySelector<HTMLDialogElement>("[data-site-search]");
   const trigger = document.querySelector<HTMLButtonElement>("[data-site-search-open]");
   const input = dialog?.querySelector<HTMLInputElement>("[data-site-search-input]");
-  const typeFilter = dialog?.querySelector<HTMLSelectElement>("[data-site-search-filter]");
+  const suggestions = dialog?.querySelector<HTMLElement>("[data-site-search-suggestions]");
+  const refinements = dialog?.querySelector<HTMLElement>("[data-site-search-refinements]");
+  const alternatives = dialog?.querySelector<HTMLElement>("[data-site-search-alternatives]");
+  let selected = "";
   const status = dialog?.querySelector<HTMLElement>("[data-site-search-status]");
   const results = [...(dialog?.querySelectorAll<HTMLElement>("[data-site-search-item]") || [])];
   const groupLabels = [...(dialog?.querySelectorAll<HTMLElement>("[data-site-search-group]") || [])];
@@ -84,6 +103,7 @@ const sections = ["Page", "Package", "Service", "Journal"].filter(section => ite
   };
   const matches = (query: string, value: string) => {
     const needle = normalise(query); const haystack = normalise(value);
+    if (needle.length < 2) return false;
     if (haystack.includes(needle)) return true;
     const words = haystack.split(" ");
     return needle.split(" ").every(token => words.some(word => word.startsWith(token) || (token.length >= 4 && Math.abs(word.length - token.length) <= 1 && editDistance(token, word) <= 1)));
@@ -92,21 +112,39 @@ const sections = ["Page", "Package", "Service", "Journal"].filter(section => ite
   const renderRecent = () => {
     const values = readRecent();
     if (recent) recent.hidden = Boolean(input?.value.trim()) || values.length === 0;
-    if (recentList) recentList.replaceChildren(...values.map(value => { const item = document.createElement("li"); const button = document.createElement("button"); button.type = "button"; button.textContent = value; button.addEventListener("click", () => { if (input) input.value = value; filter(); input?.focus(); }); item.append(button); return item; }));
+    if (recentList) recentList.replaceChildren(...values.map(value => { const item = document.createElement("li"); const button = document.createElement("button"); button.type = "button"; button.textContent = value; button.addEventListener("click", () => { if (input) input.value = value; selected = ""; filter(); input?.focus(); }); item.append(button); return item; }));
   };
   const remember = (value: string) => { const term = value.trim(); if (!term) return; const values = [term, ...readRecent().filter(item => item !== term)].slice(0, 5); try { sessionStorage.setItem(recentKey, JSON.stringify(values)); } catch { /* Recent search is optional. */ } };
   const filter = () => {
     const query = input?.value.trim() || "";
-    const selected = typeFilter?.value || "";
-    let count = 0;
-    results.forEach(item => {
-      const match = query.length >= 2 && (!selected || item.dataset.section === selected) && matches(query, item.dataset.search || "");
-      item.hidden = !match;
-      if (match) count += 1;
-    });
+    const term = normalise(query);
+    const matching = term.length >= 2 ? results.filter(item => matches(query, item.dataset.search || "")) : [];
+    const matchedGroups = groupLabels.filter(label => matching.some(item => item.dataset.section === label.dataset.siteSearchGroup));
+    const canRefine = matching.length > 6 && matchedGroups.length > 1;
+    if (!canRefine || !matchedGroups.some(label => label.dataset.siteSearchGroup === selected)) selected = "";
+    results.forEach(item => { item.hidden = !matching.includes(item) || Boolean(selected && item.dataset.section !== selected); });
     groupLabels.forEach(label => { label.hidden = !results.some(item => !item.hidden && item.dataset.section === label.dataset.siteSearchGroup); });
+    if (refinements) {
+      refinements.hidden = !canRefine;
+      refinements.replaceChildren(...(canRefine ? [["", "All"], ...matchedGroups.map(label => [label.dataset.siteSearchGroup || "", label.textContent || ""])].map(([value, label]) => {
+        const button = document.createElement("button"); button.type = "button"; button.textContent = label; button.setAttribute("aria-pressed", String(selected === value));
+        button.addEventListener("click", () => { selected = value; filter(); [...refinements.querySelectorAll("button")].find(node => node.getAttribute("aria-pressed") === "true")?.focus(); });
+        return button;
+      }) : []));
+    }
+    if (suggestions) {
+      const titles = [...new Set(matching.map(item => item.dataset.title || "").filter(title => normalise(title) !== term && normalise(title).startsWith(term)))].slice(0, 3);
+      suggestions.hidden = !titles.length;
+      suggestions.replaceChildren(...titles.map(title => {
+        const button = document.createElement("button"); button.type = "button"; button.textContent = title; button.setAttribute("aria-label", "Search for " + title);
+        button.addEventListener("click", () => { if (input) input.value = title; selected = ""; filter(); input?.focus(); });
+        return button;
+      }));
+    }
+    if (alternatives) alternatives.hidden = term.length < 2 || matching.length > 0;
     renderRecent();
-    if (status) status.textContent = query.length < 2 ? "Enter at least two characters." : count ? `${count} result${count === 1 ? "" : "s"}.` : "No results found. Try a broader search.";
+    const count = results.filter(item => !item.hidden).length;
+    if (status) status.textContent = term.length < 2 ? "Enter at least two characters." : count ? `${count} result${count === 1 ? "" : "s"}.` : "No matches. Explore these instead.";
   };
   trigger?.addEventListener("click", () => {
     if (!dialog?.showModal) return;
@@ -120,12 +158,11 @@ const sections = ["Page", "Package", "Service", "Journal"].filter(section => ite
   dialog?.addEventListener("close", () => {
     document.body.classList.remove("twe-search-open");
     if (input) input.value = "";
-    if (typeFilter) typeFilter.value = "";
+    selected = "";
     filter();
     trigger?.focus();
   });
-  input?.addEventListener("input", filter);
-  typeFilter?.addEventListener("change", filter);
-  results.forEach(item => item.querySelector("a")?.addEventListener("click", () => remember(input?.value || "")));
+  input?.addEventListener("input", () => { selected = ""; filter(); });
+  results.forEach(item => item.querySelector("a")?.addEventListener("click", () => { remember(input?.value || ""); dialog?.close(); }));
   dialog?.querySelector("[data-site-search-recent-clear]")?.addEventListener("click", () => { try { sessionStorage.removeItem(recentKey); } catch { /* Storage is optional. */ } renderRecent(); input?.focus(); });
 </script>
