@@ -2,6 +2,7 @@
 import { plainRichText } from "../../../travel-with-ease-api/src/content/rich-text.js";
 import { publishedPage } from "../lib/published.js";
 import { publishedServices } from "../lib/services.js";
+import { normaliseSearchText } from "../lib/search-text.js";
 import { enquiryTypes, packageOccasions } from "../../../travel-with-ease-api/src/content/catalogue-constants.js";
 import "../styles/components/site-search.css";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -69,12 +70,13 @@ const fallbackLinks = items.filter(item => ["/packages", "/services", "/contact"
   <ul class="site-search__results" data-site-search-results>
     {sections.map(section => <>
       <li class="site-search__group" data-site-search-group={section.toLocaleLowerCase()} hidden>{sectionLabel(section)}</li>
-      {items.filter(item => item.section === section).map(item => <li data-site-search-item data-section={item.section.toLocaleLowerCase()} data-title={item.title} data-search={`${item.title} ${item.summary} ${item.searchText} ${item.section}`.toLocaleLowerCase()} hidden><a href={item.href}><strong>{item.title}</strong>{item.summary && <small>{item.summary}</small>}</a></li>)}
+      {items.filter(item => item.section === section).map(item => <li data-site-search-item data-section={item.section.toLocaleLowerCase()} data-search={normaliseSearchText(`${item.title} ${item.summary} ${item.searchText} ${item.section}`)} hidden><a href={item.href}><strong>{item.title}</strong>{item.summary && <small>{item.summary}</small>}</a></li>)}
     </>)}
   </ul>
 </dialog>
 
 <script>
+  import { normaliseSearchText as normalise } from "../lib/search-text.js";
   const dialog = document.querySelector<HTMLDialogElement>("[data-site-search]");
   const trigger = document.querySelector<HTMLButtonElement>("[data-site-search-open]");
   const input = dialog?.querySelector<HTMLInputElement>("[data-site-search-input]");
@@ -88,7 +90,6 @@ const fallbackLinks = items.filter(item => ["/packages", "/services", "/contact"
   const recent = dialog?.querySelector<HTMLElement>("[data-site-search-recent]");
   const recentList = dialog?.querySelector<HTMLElement>("[data-site-search-recent-list]");
   const recentKey = "twe.site-search.recent";
-  const normalise = (value: string) => value.toLocaleLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, " ").trim();
   const editDistance = (left: string, right: string) => {
     const row = Array.from({ length: right.length + 1 }, (_, index) => index);
     for (let i = 1; i <= left.length; i += 1) {
@@ -133,7 +134,7 @@ const fallbackLinks = items.filter(item => ["/packages", "/services", "/contact"
       }) : []));
     }
     if (suggestions) {
-      const titles = [...new Set(matching.map(item => item.dataset.title || "").filter(title => normalise(title) !== term && normalise(title).startsWith(term)))].slice(0, 3);
+      const titles = [...new Set(matching.map(item => item.querySelector("strong")?.textContent || "").filter(title => normalise(title) !== term && normalise(title).startsWith(term)))].slice(0, 3);
       suggestions.hidden = !titles.length;
       suggestions.replaceChildren(...titles.map(title => {
         const button = document.createElement("button"); button.type = "button"; button.textContent = title; button.setAttribute("aria-label", "Search for " + title);
