@@ -55,7 +55,7 @@ function AssetThumbnail({ api, id, configured, drive = false }) {
   return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}`}><NavigationIcon name="media"/>{src && <img src={src} alt="" onError={() => setSrc("")}/>}</span>;
 }
 
-export default function MediaLibrary({ api, session, onSelect, logoMode = false }) {
+export default function MediaLibrary({ api, session, onSelect, logoMode = false, initialMediaId, initialMediaTitle }) {
   const { pushToast } = useToast();
   const [items, setItems] = useState([]);
   const [librarySearch, setLibrarySearch] = useState("");
@@ -88,6 +88,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false 
   const [logoResult, setLogoResult] = useState(null);
   const form = useRef(null);
   const notice = useRef(null);
+  const openedSearchAsset = useRef(null);
   const load = useCallback(async () => {
     const result = await api.get("/api/agent/media", { responseMode: "data" });
     if (!Array.isArray(result?.items) || typeof result.configured !== "boolean")
@@ -311,7 +312,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false 
       setDriveProgress(null);
     }
   }
-  async function showPreview(item) {
+  const showPreview = useCallback(async (item) => {
     setPreviewBusy(item.id);
     setState({ loading: false, error: "", message: "" });
     try {
@@ -336,7 +337,13 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false 
     } finally {
       setPreviewBusy("");
     }
-  }
+  }, [api]);
+  useEffect(() => {
+    if (!initialMediaId || !configured || state.loading || openedSearchAsset.current === initialMediaId) return;
+    openedSearchAsset.current = initialMediaId;
+    const item = items.find(asset => asset.id === initialMediaId) || { id: initialMediaId, alt_text: initialMediaTitle || "Selected image" };
+    void showPreview(item);
+  }, [initialMediaId, initialMediaTitle, configured, state.loading, items, showPreview]);
   async function archive(item) {
     setArchiveBusy(true);
     setState({ loading: false, error: "", message: "" });

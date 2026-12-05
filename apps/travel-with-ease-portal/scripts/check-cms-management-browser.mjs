@@ -76,6 +76,24 @@ try {
       await visible("Expand navigation").waitFor();
       await visible("Expand navigation").click();
     }
+    if (width === 390) {
+      await page.route("**/api/agent/search?*", async route => {
+        const q = new URL(route.request().url()).searchParams.get("q");
+        const item = { title: "Enquiry forms", description: "Trip and gift enquiries", section: "forms", group: "Pages", destination: {} };
+        await route.fulfill({ json: { ok: true, data: q === "zzzz" ? { items: [], alternatives: [item] } : { items: [item], alternatives: [] }, meta: { requestId: "isolated-search" } } });
+      });
+      await page.getByRole("button", { name: "Search records, pages and settings", exact: true }).click();
+      const search = page.getByRole("dialog", { name: "Search workspace" });
+      const input = search.getByRole("searchbox");
+      await input.fill("Enq");
+      await search.getByRole("button", { name: "Search for Enquiry forms", exact: true }).waitFor();
+      assert.equal(await search.locator("select").count(), 0);
+      await input.fill("zzzz");
+      await search.getByText("No matches. Try these instead.", { exact: true }).waitFor();
+      await search.getByRole("button", { name: "Enquiry forms", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await search.waitFor({ state: "hidden" });
+    }
     await navigate("Staff");
     await page
       .getByRole("heading", { name: "Staff accounts", exact: true })

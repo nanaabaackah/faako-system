@@ -507,7 +507,7 @@ function StaffWorkspace() {
           )}
           {!state.loading &&
             session?.user.permissions?.includes("media.read") &&
-            section === "media" && <MediaLibrary api={api} session={session} />}
+            section === "media" && <MediaLibrary key={`media-${navigationRevision}`} api={api} session={session} initialMediaId={destination.mediaId} initialMediaTitle={destination.mediaTitle} />}
           {!state.loading &&
             session?.user.permissions?.includes("enquiries.read") &&
             section === "enquiries" && (
