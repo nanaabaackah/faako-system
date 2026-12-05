@@ -107,7 +107,13 @@ test("prerendered Journal tips, homepage links and legacy redirects expose no ot
   // The same published article remains searchable, but raw markup must never
   // be copied to the global search attributes on any public page.
   for (const html of [home, listing, article]) {
-    const indexValues = [...html.matchAll(/data-search="([^"]*)"/g)].map(match => match[1]);
+    const searchItems = [...html.matchAll(/<li\b[^>]*\bdata-site-search-item(?=[\s=>])[^>]*>/g)].map(match => match[0]);
+    assert.ok(searchItems.length > 0, "Global search index is present");
+    const indexValues = searchItems.map(tag => {
+      const attribute = tag.match(/\bdata-search="([^"]*)"/);
+      assert.ok(attribute, "Every global search item includes its index text");
+      return attribute[1];
+    });
     assert.ok(indexValues.some(value => value.includes("fixture tip") && value.includes("entry rules change")));
     assert.ok(indexValues.every(value => /^[a-z0-9 ]*$/.test(value)), "Search metadata contains only normalised tokens");
     assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
