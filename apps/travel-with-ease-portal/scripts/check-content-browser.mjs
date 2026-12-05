@@ -35,6 +35,21 @@ try {
     const requests = [];
     const writes = [];
     const navigate = name => navigateWorkspace(page, name);
+    // Match the responsive CMS controls rather than clicking a hidden desktop outline.
+    const jumpToSection = async label => {
+      const outline = page.getByRole("navigation", { name: "Current page sections" });
+      const picker = page.getByRole("button", { name: "Jump to section", exact: true });
+      if (width <= 600) {
+        await expect(outline).toBeHidden();
+        await expect(picker).toBeVisible();
+        await picker.click();
+        await page.getByRole("option", { name: label, exact: true }).click();
+      } else {
+        await expect(picker).toBeHidden();
+        await expect(outline).toBeVisible();
+        await outline.getByRole("button", { name: label, exact: true }).click();
+      }
+    };
     await mockWorkspaceApi(page, {role: "owner", requests, writes, templateDelay: 100, contentDelay: 200});
     await page.goto(origin, { waitUntil: "domcontentloaded" });
     await page.locator(".session-toolbar").waitFor();
@@ -92,7 +107,7 @@ try {
     const commands = page.locator(".twe-cms-command-bar");
     await expect(commands.getByRole("button", { name: "Save draft", exact: true })).toBeVisible();
     assert.equal(await commands.evaluate(node => getComputedStyle(node).position), "sticky");
-    await page.getByRole("navigation", { name: "Current page sections" }).getByRole("button", { name: "SEO", exact: true }).click();
+    await jumpToSection("SEO");
     await expect(page.locator('[data-cms-section="seo"]')).toBeFocused();
     await expect(page.getByLabel("SEO title")).toBeVisible();
     const disclosure = page.locator(".twe-cms-workspace .twe-builder-disclosure").first();
@@ -105,7 +120,7 @@ try {
       await disclosureSummary.click();
       await expect(disclosure).toHaveAttribute("open", "");
     }
-    await page.getByRole("navigation", { name: "Current page sections" }).getByRole("button", { name: "Hero", exact: true }).click();
+    await jumpToSection("Hero");
     // The outline intentionally moves focus on the next animation frame.
     // Wait for that focus transfer before testing the field's own focus ring.
     await expect(page.locator('[data-cms-section="hero"]')).toBeFocused();
@@ -204,7 +219,7 @@ try {
     });
     await select("contact");
     const contactDetails = page.locator('[data-cms-section="contact-details"]');
-    await page.getByRole("navigation", { name: "Current page sections" }).getByRole("button", { name: "Contact details", exact: true }).click();
+    await jumpToSection("Contact details");
     await expect(contactDetails).toBeFocused();
     const contactDisclosure = contactDetails.locator(":scope > details");
     if (!(await contactDisclosure.evaluate(node => node.open))) await contactDisclosure.locator(":scope > summary").click();

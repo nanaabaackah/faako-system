@@ -6,6 +6,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   ERPActionBar,
   ERPDangerAction,
@@ -16,6 +17,9 @@ import {
 
 const joinClasses = (...values: Array<string | false | null | undefined>) =>
   values.filter(Boolean).join(" ");
+
+const renderDialogLayer = (content: ReactNode) =>
+  typeof document === "undefined" ? content : createPortal(content, document.body);
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -198,7 +202,7 @@ export function ERPModal({
     onClose?.();
   };
 
-  return (
+  return renderDialogLayer(
     <div className="ui-erp-dialog-backdrop" onMouseDown={handleBackdropMouseDown}>
       <div
         ref={dialogRef}
@@ -231,7 +235,7 @@ export function ERPModal({
         <div className="ui-erp-dialog__body">{children}</div>
         {footer ? <footer className="ui-erp-dialog__footer">{footer}</footer> : null}
       </div>
-    </div>
+    </div>,
   );
 }
 
@@ -268,7 +272,7 @@ export function ERPDrawer({
     onClose?.();
   };
 
-  return (
+  return renderDialogLayer(
     <div
       className={joinClasses("ui-erp-dialog-backdrop", `ui-erp-dialog-backdrop--drawer-${side}`)}
       onMouseDown={handleBackdropMouseDown}
@@ -304,7 +308,7 @@ export function ERPDrawer({
         <div className="ui-erp-dialog__body">{children}</div>
         {footer ? <footer className="ui-erp-dialog__footer">{footer}</footer> : null}
       </aside>
-    </div>
+    </div>,
   );
 }
 

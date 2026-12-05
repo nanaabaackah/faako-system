@@ -1,9 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 import { siteBranding } from "../src/lib/branding.js";
 import approved from "../content/approved-public-release.json" with { type: "json" };
 const read = name => readFileSync(new URL("../src/" + name, import.meta.url), "utf8");
+
+test("navigation brand derivatives preserve visible pixels within transfer budgets", async () => {
+  const assets = [
+    ["Primary gold", .7], ["navy symbol", .2], ["dark mode symbol", .2], ["midnight primary", .2],
+  ];
+  for (const [name, ratio] of assets) {
+    const png = fileURLToPath(new URL(`../public/brand/${name}.png`, import.meta.url));
+    const webp = fileURLToPath(new URL(`../public/brand/${name}.webp`, import.meta.url));
+    assert.ok(statSync(webp).size < statSync(png).size * ratio, `${name} derivative exceeds its transfer budget`);
+    const [pngMeta, webpMeta] = await Promise.all([sharp(png).metadata(), sharp(webp).metadata()]);
+    assert.deepEqual([webpMeta.width, webpMeta.height], [pngMeta.width, pngMeta.height]);
+    const [left, right] = await Promise.all([sharp(png).ensureAlpha().raw().toBuffer(), sharp(webp).ensureAlpha().raw().toBuffer()]);
+    for (let index = 0; index < left.length; index += 4) {
+      if (!left[index + 3] && !right[index + 3]) continue;
+      if (!left.subarray(index, index + 4).equals(right.subarray(index, index + 4))) assert.fail(`${name} changed a visible pixel`);
+    }
+  }
+});
 
 test("Journal listing follows chosen contemporary editorial design and uses every published story", () => {
   const source = read("components/JournalListing.astro");
@@ -33,9 +53,9 @@ test("branding defaults remain TWE Poiret/Quicksand and approved logos", () => {
   const actual = siteBranding(null);
   assert.match(actual.cssVariables, /Poiret One/);
   assert.match(actual.cssVariables, /Quicksand/);
-  assert.equal(actual.headerLogo, "/brand/Primary gold.png");
-  assert.equal(actual.scrolledLogo, "/brand/dark mode symbol.png");
-  assert.equal(actual.footerLogo, "/brand/midnight primary.png");
+  assert.equal(actual.headerLogo, "/brand/Primary gold.webp");
+  assert.equal(actual.scrolledLogo, "/brand/dark mode symbol.webp");
+  assert.equal(actual.footerLogo, "/brand/midnight primary.webp");
   assert.equal(actual.favicon, null);
   assert.equal(actual.socialImage, null);
 });
@@ -53,8 +73,8 @@ test("branding accepts only approved fonts and local published logo references",
   assert.match(brand.cssVariables, /Outfit/);
   assert.match(brand.cssVariables, /Inter/);
   assert.equal(brand.headerLogo, "/media/" + id + ".webp");
-  assert.equal(brand.scrolledLogo, "/brand/dark mode symbol.png");
-  assert.equal(brand.footerLogo, "/brand/midnight primary.png");
+  assert.equal(brand.scrolledLogo, "/brand/dark mode symbol.webp");
+  assert.equal(brand.footerLogo, "/brand/midnight primary.webp");
   assert.equal(brand.favicon, "/media/" + id + ".webp");
   assert.equal(brand.socialImage.src, "/media/" + id + "-social.jpg");
   const blocked = siteBranding({branding: {headingFont:"url(https://bad.invalid)",bodyFont:"serif"}});

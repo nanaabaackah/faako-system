@@ -10,9 +10,9 @@ const panes = [
   ["profile", "My profile"], ["account", "Account settings"], ["appearance", "Appearance"], ["security", "Sign-in and security"],
 ];
 
-export default function AccountSettings({ api, session, onLogout, onHandoverCompleted, onSessionUpdate }) {
+export default function AccountSettings({ api, session, initialPane, onLogout, onHandoverCompleted, onSessionUpdate }) {
   const user = session.user;
-  const [pane,setPane]=useState("profile");
+  const [pane,setPane]=useState(panes.some(([id]) => id === initialPane) ? initialPane : "profile");
   const [form,setForm]=useState({ firstName:user.firstName||"",lastName:user.lastName||"",preferredName:user.preferredName||"",telephone:user.telephone||"",appearance:user.appearance||"system" });
   const [state,setState]=useState({busy:false,message:"",error:""});
   const [handover, setHandover] = useState(null);

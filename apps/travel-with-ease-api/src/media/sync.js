@@ -12,11 +12,11 @@ const MAX_IMPORTS = 3;
 export function createDriveScanner(service, { now = Date.now, logger } = {}) {
   const root = service.drive.config.folderId;
   let queue = [], seen = new Set(), candidates = [], pages = 0, nextScan = 0;
-  const status = { enabled: true, running: false, lastScanAt: null, lastError: false, imported: 0, needsDescription: 0 };
+  const status = { enabled: true, running: false, lastScanAt: null, lastError: false, imported: 0, needsDescription: 0, notEligible: 0 };
   function reset() {
     queue = [{ id: root, token: "", tokens: new Set() }];
     seen = new Set([root]); candidates = []; pages = 0;
-    status.imported = 0; status.needsDescription = 0; status.lastError = false;
+    status.imported = 0; status.needsDescription = 0; status.notEligible = 0; status.lastError = false;
   }
   async function step(signal) {
     if (signal?.aborted || now() < nextScan) return;
@@ -39,6 +39,7 @@ export function createDriveScanner(service, { now = Date.now, logger } = {}) {
           folder.token = result.nextPageToken;
         } else queue.shift();
         for (const item of result.items) {
+          if (item.eligible === false) { status.notEligible++; continue; }
           if (item.importedId || item.archived) continue;
           if (!item.syncEligible) { status.needsDescription++; continue; }
           candidates.push(item);
@@ -60,7 +61,7 @@ export function createDriveScanner(service, { now = Date.now, logger } = {}) {
       if (!queue.length && !candidates.length) {
         status.lastScanAt = new Date(now()).toISOString();
         nextScan = now() + REST;
-        logger?.info({ eventName: "media.drive_sync_scan_completed", imported: status.imported, needsDescription: status.needsDescription, partial: status.lastError }, "Drive scan completed.");
+        logger?.info({ eventName: "media.drive_sync_scan_completed", imported: status.imported, needsDescription: status.needsDescription, notEligible: status.notEligible, partial: status.lastError }, "Drive scan completed.");
       }
     } catch {
       status.lastError = true;

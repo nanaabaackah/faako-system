@@ -4,6 +4,7 @@ import { createErrorResponse, resolveRequestId, createSuccessResponse } from "@f
 import { createLogger } from "@faako/logger";
 import { assertApiStartup } from "./staging-startup.js";
 import { createInlinePortal } from "./portal/inline.js";
+import { portalSearchRoutes } from "./portal/search.js";
 import { contentRoutes } from "./content/routes.js";
 import { enquiriesRoutes } from "./enquiries/routes.js";
 import { configuredSmartEnquirySchema, configuredQuestionnaireSnapshot } from "./enquiries/questionnaire-validation.js";
@@ -84,6 +85,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
   if (contentRepository) app.use("/api/agent/content", contentRoutes({ repository: contentRepository, publication: publicationRepository, preview: previewService, auth: staffAuth }));
   if (mediaService) app.use("/api/agent/media", mediaRoutes({ service: mediaService, auth: staffAuth }));
   if (repository?.pool && staffAuth) app.use("/api/agent/templates", emailTemplateRoutes(new EmailTemplates(repository.pool, repository.organisationId, templateTestSenderFactory), staffAuth));
+  if (repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/search", portalSearchRoutes({ pool: repository.pool, organisationId: repository.organisationId }));
 
   const intakeConfiguration = repository?.pool && repository?.organisationId
     ? new IntakeConfiguration(repository.pool, repository.organisationId) : null;

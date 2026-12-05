@@ -15,8 +15,10 @@ import {
 import "@faako/ui/twe-feedback.css";
 import appSystem from "../appSystem.js";
 import { createSessionLoader, checkCurrentSession } from "./lib/session.js";
+import { uploadWithProgress } from "./lib/upload.js";
 import PortalNavigation from './components/PortalNavigation.jsx';
 import ProfileAvatar from './components/ProfileAvatar.jsx';
+import PortalSearch from './components/PortalSearch.jsx';
 import Activation from "./components/Activation.jsx";
 import { ADMIN_PREFERENCES_CHANGE_EVENT, readAdminPreferences } from "@faako/theme/adminPreferences";
 import { applyPortalPreferences } from "./lib/admin-theme.js";
@@ -75,6 +77,16 @@ function StaffWorkspace() {
       try { return await baseApi.post(args[0], options); }
       catch (error) {
         if (error.status === 401 && String(args[0]).startsWith("/api/agent/")) updateSessionStatus("expired");
+        throw error;
+      }
+      finally { setPendingWrites(count => count - 1); }
+    },
+    upload: async (path, options) => {
+      if (String(path).startsWith("/api/agent/") && sessionGuard.current !== "active") throw new Error("Check your session before saving. Your edits are retained.");
+      setPendingWrites(count => count + 1);
+      try { return await uploadWithProgress(path, options); }
+      catch (error) {
+        if (error.status === 401 && String(path).startsWith("/api/agent/")) updateSessionStatus("expired");
         throw error;
       }
       finally { setPendingWrites(count => count - 1); }
@@ -318,6 +330,7 @@ function StaffWorkspace() {
               activity: "Workspace activity", system: "System administration",
             }[section]}</h1>}
             actions={<>
+              <PortalSearch api={api} navigate={navigate} userReference={session.user.reference}/>
               <button type="button" className="twe-topbar-identity" onClick={() => navigate("settings")} aria-label={`Open profile for ${session.user.displayName}`}>
                 <ProfileAvatar user={session.user} size="small"/>
                 <span><strong>{session.user.displayName}</strong><small>{session.user.role === "platform_admin" ? "Superadmin" : session.user.role.replaceAll("_", " ")}</small></span>
@@ -450,9 +463,10 @@ function StaffWorkspace() {
             activation?.canIssueOwner &&
             section === "overview" && <Invitations api={api} installer />}
           {!state.loading && session && section === "settings" && (
-            <AccountSettings
+            <AccountSettings key={`settings-${navigationRevision}`}
               api={api}
               session={session}
+              initialPane={destination.pane}
               onSessionUpdate={setSession}
               onLogout={logout}
               onHandoverCompleted={() => {

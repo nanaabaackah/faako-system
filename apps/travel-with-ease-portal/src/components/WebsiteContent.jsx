@@ -106,21 +106,29 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   const [publicationBusy, setPublicationBusy] = useState(false);
   const [publicationProgressOpen, setPublicationProgressOpen] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
+  const [sectionTarget, setSectionTarget] = useState("");
   const lastPublicationState = useRef("");
   const writer = useRef(null);
   const bodyRef = useRef(body);
   const heading = useRef(null);
   const workspace = useRef(null);
   const canWrite = session.user.permissions?.includes("content.write") === true;
+  const sectionTargets = sectionsForPage(page)
+    .map(section => [section.id, section.label])
+    .concat([["seo", "SEO"], ["publication", "Publication"], ["versions", "Version history"]]);
   const jumpTo = target => {
+    setSectionTarget(target);
     setEditorView("editor");
     requestAnimationFrame(() => {
       const region = workspace.current?.querySelector('[data-cms-section="' + target + '"]');
       if (!region) return;
+      const disclosure = region.matches("details") ? region : region.querySelector("details");
+      if (disclosure) disclosure.open = true;
       region.focus({ preventScroll: true });
       region.scrollIntoView({ block: "start", behavior: "instant" });
     });
   };
+  useEffect(() => setSectionTarget(""), [page]);
   // Open any collapsed editor group before native form validation tries to focus it.
   const revealInvalidField = event => {
     let node = event.target;
@@ -513,11 +521,18 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </div>
       </div>
       <nav className="twe-cms-outline" aria-label="Current page sections">
-        {sectionsForPage(page).map(section => [section.id, section.label]).concat([["seo","SEO"],["publication","Publication"],["versions","Version history"]]).map(([target,label]) =>
+        {sectionTargets.map(([target,label]) =>
           <button key={target} type="button" onClick={() => jumpTo(target)} disabled={state.loading}>
             <NavigationIcon name={target === "images" ? "media" : "content"}/><span>{label}</span>
           </button>)}
       </nav>
+      <div className="twe-cms-outline-picker">
+        <SelectField label="Jump to section" value={sectionTarget} disabled={state.loading}
+          onChange={event => jumpTo(event.target.value)}>
+          <option value="">Choose a section</option>
+          {sectionTargets.map(([target, label]) => <option key={target} value={target}>{label}</option>)}
+        </SelectField>
+      </div>
       {visualPreview && <div className="cms-editor-view-switch" aria-label="Editing view">
         <Button type="button" aria-pressed={editorView === "editor"} onClick={() => setEditorView("editor")}>Editor</Button>
         <Button type="button" aria-pressed={editorView === "preview"} onClick={() => setEditorView("preview")}>Website preview</Button>

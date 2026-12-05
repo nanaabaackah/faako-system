@@ -61,4 +61,16 @@
 }
 
 .twe-drive-sync-status { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; font-size:.82rem; color:var(--sys-muted); }
+.twe-drive-operation { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:8px 10px; margin:0; color:var(--sys-muted); }
+.twe-drive-operation .twe-action-spinner { width:18px; height:18px; flex:0 0 18px; }
+.twe-drive-operation progress { grid-column:2; width:100%; height:8px; accent-color:var(--sys-accent); }
+.twe-drive-operation strong { grid-column:3; grid-row:2; color:var(--sys-text); font-size:.8rem; }
+.twe-drive-item-progress { display:flex; align-items:center; gap:6px; color:var(--sys-muted); font-size:.78rem; }
+.twe-drive-item-progress .twe-action-spinner { width:15px; height:15px; }
+.twe-drive-item-progress.is-failed { color:var(--sys-danger,#b42318); }
+.twe-drive-item-progress.is-imported,.twe-drive-item-progress.is-already-available { color:var(--sys-success,#16794b); }
+.twe-media-upload-progress { display:grid; grid-template-columns:auto minmax(120px,1fr) auto; align-items:center; gap:10px; color:var(--sys-text); font-size:.85rem; }
+.twe-media-upload-progress progress { width:100%; height:8px; accent-color:var(--sys-accent); }
+.twe-media-upload-progress .twe-action-spinner { width:18px; height:18px; }
+@media(max-width:480px){.twe-media-upload-progress{grid-template-columns:minmax(0,1fr) auto}.twe-media-upload-progress progress{grid-column:1/-1;grid-row:2}.twe-media-upload-progress .twe-action-spinner+span{grid-column:2}}
 @media(max-width:600px){.portal-shell .media-workspace .twe-asset-list--grid{grid-template-columns:repeat(2,minmax(0,1fr));}.twe-asset-list--grid .twe-asset-primary{grid-template-columns:minmax(0,1fr) 16px;}.twe-asset-list--grid .twe-asset-image{grid-column:1/-1;}.twe-asset-list--grid .twe-asset-copy small{display:none;}.twe-asset-list--grid .twe-asset-primary > svg{width:16px;}.twe-asset-list--grid .twe-asset-actions summary{padding:8px;}}

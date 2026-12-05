@@ -3,8 +3,8 @@ import { ERPDrawer, ErpMobileBottomNavFrame, ErpNavSidebar, useSidebarCollapsedS
 import { getPortalModules } from "../lib/portalModules.js";
 import NavigationIcon from "./NavigationIcon.jsx";
 import ProfileAvatar from "./ProfileAvatar.jsx";
-import logo from "../../../travel-with-ease-web/public/brand/Primary gold.png";
-import brandMark from "../../../travel-with-ease-web/public/brand/navy symbol.png";
+import logo from "../../../travel-with-ease-web/public/brand/Primary gold.webp";
+import brandMark from "../../../travel-with-ease-web/public/brand/navy symbol.webp";
 import "../styles/navigation.css";
 import packageManifest from "../../package.json";
 

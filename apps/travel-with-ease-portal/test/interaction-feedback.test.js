@@ -21,6 +21,29 @@ test("TWE actions expose stable loading and reduced-motion states", () => {
   assert.match(styles, /twe-action-spinner/);
 });
 
+test("media uploads report measurable transfer progress before indeterminate processing", () => {
+  const media = source("components/MediaLibrary.jsx");
+  const transport = source("lib/upload.js");
+  assert.match(transport, /request\.upload\.addEventListener\("progress"/);
+  assert.match(transport, /lengthComputable/);
+  assert.match(transport, /withCredentials = true/);
+  assert.match(media, /<progress max="100" value=\{uploadProgress\}/);
+  assert.match(media, /Processing and storing image/);
+  assert.doesNotMatch(media, /setState\(\{ loading: true[^}]*\}\);\s*try \{\s*const path = replacement/);
+  assert.match(media, /setDriveStage\("browsing"\)/);
+  assert.match(media, /setDriveStage\("importing"\)/);
+  assert.match(media, /The library remains available/);
+  assert.match(media, /setPreviewBusy\(item\.id\)/);
+  assert.match(media, /setArchiveBusy\(true\)/);
+  assert.match(media, /session\.user\.role === "platform_admin"/);
+  assert.match(media, /technical\?\.provider === "google_drive"/);
+  assert.match(media, /<summary>Technical details<\/summary>/);
+  assert.match(media, /\/api\/agent\/media\/logo\/upload/);
+  assert.match(media, /Choose the logo version/);
+  assert.match(media, /Use original/);
+  assert.match(media, /Use transparent/);
+});
+
 test("routine portal mutations use the shared toast system", () => {
   for (const file of ["components/WebsiteContent.jsx", "components/Enquiries.jsx", "components/MediaLibrary.jsx", "components/EmailTemplates.jsx"]) {
     assert.match(source(file), /useToast/);

@@ -19,7 +19,7 @@ summary::-webkit-details-marker {
   display: none;
 }
 summary:hover {
-  background: #eee4d5;
+  background: rgb(1 12 51 / 5%);
 }
 summary:focus-visible {
   outline: 3px solid #010c33;
@@ -46,7 +46,7 @@ summary :global(.accordion-indicator) {
   transition: transform 200ms ease;
 }
 details[open] {
-  background: #fffaf3;
+  background: transparent;
 }
 details[open] .accordion-toggle {
   background: #d8b56a;

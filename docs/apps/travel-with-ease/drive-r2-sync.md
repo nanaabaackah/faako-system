@@ -131,3 +131,16 @@ isolated PostgreSQL CI gate before promotion.
 
 ## Automatic synchronisation (phase 4B)
 The earlier manual-only description above is historical. The opt-in scheduler uses the existing TWE API service and credentials, including the OAuth option in drive-oauth-setup.md. After migration 022 and a successful staging manual import, set TWE_DRIVE_SYNC_ENABLED=true on the staging API. Only approved-folder JPEG/PNG/WebP revisions with a meaningful Drive Description (1–500 characters, used as alt text) are imported automatically. Staff can still import images without descriptions manually. The folder includes supported nested folders; no shortcuts are followed. New immutable private assets never replace or publish existing content. Turn the flag off to disable future scheduled imports. No new Railway service, public bucket or webhooks. Scanner progress is per process and restarts from root safely; status shows the local scanner, not a durable cross-replica history. System imports are audited separately with no fictitious staff identity. The schedule processes one listing page and at most three imports per tick, with a one-minute interval and one-hour rest after a scan; large libraries may take multiple ticks. Limits on total folders/pages fail closed and require review. Staging live verification is required before production activation.
+
+### Discovery and eligibility remediation — 2026-12-04
+
+Drive listing now discovers all image MIME types within each verified folder,
+then assesses import eligibility separately. Supported JPEG/PNG/WebP files retain
+the same strict size, download, checksum, revision and ancestry validation.
+Unsupported, oversized, non-downloadable or unverifiable images are returned as
+disabled entries with a safe reason instead of disappearing from the scan. The
+automatic scanner counts these entries for review and never queues them for
+download. Incomplete listings still fail closed, preserve all R2/database assets
+and never claim a completed scan. Focused pagination, nested-folder, mixed-file,
+idempotency and partial-scan tests pass locally; staging OAuth, full-library and
+scheduled-run acceptance remain required.

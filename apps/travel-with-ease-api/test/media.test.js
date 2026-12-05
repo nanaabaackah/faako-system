@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import sharp from "sharp";
-import { prepareImage, prepareImagePreview, MAX_UPLOAD_BYTES } from "../src/media/images.js";
+import { prepareImage, prepareImagePreview, prepareLogoBackground, MAX_INPUT_PIXELS, MAX_UPLOAD_BYTES } from "../src/media/images.js";
 import { MediaService } from "../src/media/service.js";
 import { readR2Config } from "../src/media/r2.js";
 import { createApp, createLimiter } from "../src/app.js";
@@ -36,6 +36,88 @@ test("transparent mockups retain alpha without enlarging low-resolution images",
     assert.equal(meta.hasAlpha,true);assert.equal(meta.width,32);
     assert.equal(meta.exif,undefined);
   }
+});
+
+test("logo cleanup removes only a uniform edge-connected background", async () => {
+  const mark = await sharp({ create: { width: 120, height: 80, channels: 3, background: "white" } })
+    .composite([
+      { input: await sharp({ create: { width: 60, height: 40, channels: 3, background: "#010c33" } }).png().toBuffer(), left: 30, top: 20 },
+      { input: await sharp({ create: { width: 16, height: 16, channels: 3, background: "white" } }).png().toBuffer(), left: 52, top: 32 },
+    ])
+    .png()
+    .toBuffer();
+  const result = await prepareLogoBackground(mark, "image/png");
+  assert.equal(result.changed, true);
+  const { data, info } = await sharp(result.bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const alpha = (x, y) => data[(y * info.width + x) * info.channels + 3];
+  assert.equal(alpha(0, 0), 0);
+  assert.equal(alpha(60, 40), 255, "enclosed white logo detail must be preserved");
+});
+
+test("logo cleanup preserves existing transparency and non-uniform photography", async () => {
+  const transparent = await sharp({ create: { width: 40, height: 40, channels: 4, background: { r: 1, g: 12, b: 51, alpha: 0.5 } } }).png().toBuffer();
+  assert.deepEqual(await prepareLogoBackground(transparent, "image/png"), {
+    changed: false,
+    reason: "already_transparent",
+  });
+  const photo = await sharp({ create: { width: 40, height: 40, channels: 3, background: "#010c33" } })
+    .composite([{ input: await sharp({ create: { width: 40, height: 20, channels: 3, background: "#dfb65b" } }).png().toBuffer(), top: 20, left: 0 }])
+    .png().toBuffer();
+  assert.deepEqual(await prepareLogoBackground(photo, "image/png"), {
+    changed: false,
+    reason: "background_not_uniform",
+  });
+});
+
+test("logo upload retains the original and offers a separate safe processed asset", async () => {
+  const service = new MediaService(null, "synthetic-org", {});
+  const uploads = [];
+  service.upload = async (bytes, type, metadata) => {
+    uploads.push({ bytes, type, metadata });
+    return { id: `asset-${uploads.length}`, alt_text: metadata.alt, width: 120, height: 80 };
+  };
+  const mark = await sharp({ create: { width: 120, height: 80, channels: 3, background: "white" } })
+    .composite([{ input: await sharp({ create: { width: 60, height: 40, channels: 3, background: "#010c33" } }).png().toBuffer(), left: 30, top: 20 }])
+    .png().toBuffer();
+  const result = await service.uploadLogo(mark, "image/png", { alt: "TWE logo" }, { id: "staff" }, "request");
+  assert.equal(result.original.id, "asset-1");
+  assert.equal(result.processed.id, "asset-2");
+  assert.equal(result.background, "uniform_background_removed");
+  assert.equal(uploads[0].type, "image/png");
+  assert.equal(uploads[1].type, "image/webp");
+  assert.match(uploads[1].metadata.alt, /transparent background/);
+});
+
+test("smartphone JPEGs apply EXIF orientation, normalise colour and remove private metadata", async () => {
+  const bytes = await sharp({
+    create: { width: 3024, height: 4032, channels: 3, background: "#c89f62" },
+  })
+    .jpeg({ quality: 88 })
+    .withMetadata({ orientation: 6, density: 72 })
+    .toBuffer();
+  const outputs = await prepareImage(bytes, "IMAGE/JPEG; charset=binary");
+  const metadata = await sharp(outputs.at(-1).bytes).metadata();
+  assert.equal(metadata.width, 1920);
+  assert.equal(metadata.height, 1440);
+  assert.equal(metadata.space, "srgb");
+  assert.equal(metadata.orientation, undefined);
+  assert.equal(metadata.exif, undefined);
+  assert.equal(metadata.icc, undefined);
+});
+
+test("media validation returns specific safe guidance without decoder internals", async () => {
+  const png = await fixture();
+  await assert.rejects(prepareImage(png, "image/jpeg"), {
+    status: 400,
+    message: "The file contents do not match the selected image type.",
+  });
+  await assert.rejects(prepareImage(Buffer.from("not an image"), "image/jpeg"), error => {
+    assert.equal(error.status, 400);
+    assert.match(error.message, /could not be decoded/i);
+    assert.doesNotMatch(error.message, /vips|sharp|buffer|header/i);
+    return true;
+  });
+  assert.equal(MAX_INPUT_PIXELS, 24_000_000);
 });
 
 test("private Drive previews are bounded metadata-free WebP thumbnails", async () => {

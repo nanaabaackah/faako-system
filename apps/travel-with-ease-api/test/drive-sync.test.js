@@ -9,7 +9,7 @@ test("recursive automatic sync follows folders/pages, skips archived and importe
     drive: { config: { folderId: "root" } },
     async listDrive(token, id) {
       calls.push([token, id]);
-      if (id === "root" && !token) return { folders: [{ id: "child" }], items: [item("a"), item("b"), item("c"), item("d"), item("no-alt", { syncEligible: false }), item("old", { importedId: "asset" }), item("archived", { archived: true })], nextPageToken: "next" };
+      if (id === "root" && !token) return { folders: [{ id: "child" }], items: [item("a"), item("b"), item("c"), item("d"), item("no-alt", { syncEligible: false }), item("unsupported", { eligible: false, reason: "This image format is not supported." }), item("old", { importedId: "asset" }), item("archived", { archived: true })], nextPageToken: "next" };
       if (id === "root") return { items: [item("e")], folders: [], nextPageToken: "" };
       return { items: [item("f")], folders: [{ id: "root" }], nextPageToken: "" };
     },
@@ -23,6 +23,7 @@ test("recursive automatic sync follows folders/pages, skips archived and importe
   assert.deepEqual(calls, [["","root"],["next","root"],["","child"]]);
   assert.deepEqual(imports.map(x => x.fileId), ["a","b","c","d","e","f"]);
   assert.equal(scanner.status().needsDescription, 1);
+  assert.equal(scanner.status().notEligible, 1);
   assert.equal(scanner.status().imported, 6);
   assert.ok(scanner.status().lastScanAt);
   await scanner.step(); assert.equal(calls.length, 3);

@@ -40,7 +40,7 @@ const routes = [
   ["POST", new RegExp(`^/api/agent/content/${page}/visual-preview$`)],
   ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${publicationReference}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${revisionReference}))$`)],
   ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],
-  ["POST", new RegExp(`^/api/agent/media/(?:upload|drive/import(?:-batch)?|${id}/(?:replace|archive))$`)],
+  ["POST", new RegExp(`^/api/agent/media/(?:upload|logo/upload|drive/import(?:-batch)?|${id}/(?:replace|archive))$`)],
 ];
 
 export const isAllowedPortalApiRoute = (method, pathname) =>
@@ -88,7 +88,7 @@ export function createPortalApp({ settings, upstream, distDirectory, verifier, l
     if (!isAllowedPortalApiRoute(req.method, pathname)) return fail(req, res, 404);
     if (req.url.length > 4096 || /[\\#]/.test(req.url)) return fail(req, res, 400);
     if (req.method === "POST" && req.headers.origin !== settings.portalOrigin) return fail(req, res, 403);
-    const mediaUpload = /\/media\/(?:upload|[a-fA-F0-9-]{36}\/replace)$/.test(pathname);
+    const mediaUpload = /\/media\/(?:upload|logo\/upload|[a-fA-F0-9-]{36}\/replace)$/.test(pathname);
     const profileUpload = pathname === "/api/auth/profile/photo";
     express.raw({ type: () => true, limit: mediaUpload ? "8mb" : profileUpload ? "3mb" : "32kb", inflate: false })(req, res, next);
   });

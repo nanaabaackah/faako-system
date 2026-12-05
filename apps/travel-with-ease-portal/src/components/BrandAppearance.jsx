@@ -73,7 +73,9 @@ export default function BrandAppearance({ branding, change, api, session, disabl
           <h4>{picker === "library" ? "Asset library" : "Choose " + slots.find(slot => slot[0] === picker)?.[1]}</h4>
           <Button type="button" icon="close" onClick={() => setPicker("")}>Close</Button>
         </div>
-        <MediaLibrary api={api} session={session} onSelect={picker === "library" ? undefined : item => {
+        <MediaLibrary api={api} session={session}
+          logoMode={["headerLogoId", "scrolledLogoId", "footerLogoId"].includes(picker)}
+          onSelect={picker === "library" ? undefined : item => {
           update(picker, item.id);
           setPicker("");
         }}/>

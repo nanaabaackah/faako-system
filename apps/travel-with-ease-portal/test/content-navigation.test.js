@@ -34,6 +34,9 @@ test("primary publication includes every saved website draft and identifies the 
   assert.equal((editor.match(/className="twe-cms-page-navigation"/g) || []).length, 1);
   assert.match(editor, /void saveAndSwitchPage/);
   assert.doesNotMatch(editor, /aria-label="Page image"/);
+  assert.match(editor, /label="Jump to section"/);
+  assert.match(editor, /const disclosure = region\.matches\("details"\)/);
+  assert.match(editor, /disclosure\.open = true/);
 });
 
 test("CMS page flow follows the public website before supporting surfaces", async () => {
