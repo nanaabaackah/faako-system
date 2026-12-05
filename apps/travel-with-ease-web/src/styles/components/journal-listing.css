@@ -4,7 +4,7 @@
 .journal-landing__intro h1 { margin: 0 0 15px; font-size: clamp(2.6rem,5vw,5rem); text-wrap: balance; }
 .journal-landing__intro p { margin: 0 auto; max-width: 65ch; color: #565d65; font-size: clamp(1rem,1.45vw,1.22rem); }
 .journal-landing__categories { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px; margin:-24px auto 30px; }
-.journal-landing__categories a { padding:8px 15px; border:1px solid #d8c9b5; border-radius:999px; background:#fff9ef; text-decoration:none; color:#010c33; font:.875rem var(--font-body); font-weight:700; }
+.journal-landing__categories a { padding:8px 15px; border:1px solid #d8c9b5; border-radius:999px; background:#fff; text-decoration:none; color:#010c33; font:.875rem var(--font-body); font-weight:700; }
 .journal-landing__categories a:first-child { color:#f7efe0; background:#010c33; border-color:#010c33; }
 .journal-landing__categories a:hover { border-color:#b28932; background:#eddbb6; color:#010c33; }
 .journal-landing__section-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; margin-bottom: 22px; }
@@ -45,7 +45,7 @@ body main .journal-landing__hero p { color:#f5f1e8; }
 .journal-landing__archive { scroll-margin-top:100px; margin-top:clamp(55px,8vw,100px); }
 .journal-landing__archive .collection-filters { margin-top:24px; margin-bottom:26px; }
 .journal-landing__archive-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(16px,2.3vw,30px); }
-.journal-landing__story { min-width:0; overflow:hidden; border:1px solid #ded7ca; border-radius:var(--twe-radius-card,17px); background:#fffaf2; }
+.journal-landing__story { min-width:0; overflow:hidden; border:1px solid #ded7ca; border-radius:var(--twe-radius-card,17px); background:#fff; }
 .journal-landing__story-link { display:block; text-decoration:none; color:#010c33; height:100%; }
 .journal-landing__story-link .placed-image { display:block; width:100%; overflow:hidden; }
 .journal-landing__story-link img { display:block; width:100%; height:auto; aspect-ratio:16/10; object-fit:cover; }

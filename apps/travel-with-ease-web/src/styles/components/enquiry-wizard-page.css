@@ -1,7 +1,7 @@
 .enquiry-wizard-page {
   min-height: 75svh;
   padding: clamp(7rem, 12vw, 10rem) 7% clamp(4rem, 8vw, 7rem);
-  background: var(--brand-cream);
+  background: var(--brand-canvas);
   color: var(--brand-navy);
 }
 .enquiry-wizard-page__intro,

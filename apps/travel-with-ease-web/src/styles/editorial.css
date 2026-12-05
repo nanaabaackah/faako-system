@@ -368,16 +368,18 @@ a:focus .link-arrow {
   min-height: 44px;
   padding: 13px 20px;
   border-radius: var(--twe-radius-button);
-  background: var(--brand-cream);
+  background: var(--brand-gold);
   color: var(--brand-navy);
-  border: 1px solid #010c33;
+  border: 1px solid var(--brand-gold);
   text-decoration: none;
   font-size: 14px;
   font-weight: 600;
   justify-content: center;
 }
 .twe-content-link.button:hover {
-  background: #1b294c;
+  background: #c59b42;
+  color: var(--brand-navy);
+  border-color: #c59b42;
 }
 .twe-content-link.button-secondary {
   background: transparent;
