@@ -35,6 +35,9 @@ test("media uploads report measurable transfer progress before indeterminate pro
   assert.match(media, /The library remains available/);
   assert.match(media, /setPreviewBusy\(item\.id\)/);
   assert.match(media, /setArchiveBusy\(true\)/);
+  assert.match(media, /session\.user\.role === "platform_admin"/);
+  assert.match(media, /technical\?\.provider === "google_drive"/);
+  assert.match(media, /<summary>Technical details<\/summary>/);
 });
 
 test("routine portal mutations use the shared toast system", () => {

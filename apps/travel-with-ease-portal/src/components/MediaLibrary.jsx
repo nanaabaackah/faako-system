@@ -10,6 +10,21 @@ import {
   useToast,
 } from "@faako/ui";
 
+const driveDiagnosticLabels = Object.freeze({
+  oauth_refresh_expired_or_revoked: "OAuth refresh access expired or was revoked",
+  oauth_client_credentials_invalid: "OAuth client credentials were rejected",
+  oauth_scope_insufficient: "OAuth permission scope is insufficient",
+  drive_api_disabled: "Google Drive API is disabled for the OAuth project",
+  drive_folder_inaccessible: "The configured Drive folder is inaccessible",
+  drive_access_token_rejected: "The current Drive access token was rejected",
+  google_oauth_unavailable: "Google OAuth is temporarily unavailable",
+  google_oauth_rejected: "Google OAuth rejected the connection",
+  google_oauth_network_failure: "Google OAuth could not be reached",
+  drive_network_failure: "Google Drive could not be reached",
+  drive_provider_rejected: "Google Drive rejected the request",
+  drive_provider_unavailable: "Google Drive is temporarily unavailable",
+});
+
 // Authenticated API transport, even when the API and portal use different origins.
 function AssetThumbnail({ api, id, configured, drive = false }) {
   const host = useRef(null);
@@ -64,6 +79,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [driveStage, setDriveStage] = useState("");
   const [driveProgress, setDriveProgress] = useState(null);
+  const [driveDiagnostic, setDriveDiagnostic] = useState(null);
   const [previewBusy, setPreviewBusy] = useState("");
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [replacement, setReplacement] = useState("");
@@ -168,6 +184,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
   }
   async function browseDrive(append = false, path = drivePath) {
     setDriveStage("browsing");
+    setDriveDiagnostic(null);
     setState({ loading: false, error: "", message: "" });
     try {
       const token = append ? driveNext : "";
@@ -197,6 +214,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
       setDrivePath(path);
       setDriveNext(result.nextPageToken || "");
       setDriveLoaded(true);
+      setDriveDiagnostic(null);
       if (!append) {
         setDriveSelection([]);
         setDriveAlt({});
@@ -211,6 +229,14 @@ export default function MediaLibrary({ api, session, onSelect }) {
           : "",
       });
     } catch (error) {
+      const technical = error?.details?.technicalDetails;
+      if (session.user.role === "platform_admin" && technical?.provider === "google_drive" && driveDiagnosticLabels[technical.reason]) {
+        setDriveDiagnostic({
+          message: driveDiagnosticLabels[technical.reason],
+          reason: technical.reason,
+          requestId: error.requestId || "",
+        });
+      }
       setState({ loading: false, error: error.message, message: "" });
     } finally {
       setDriveStage("");
@@ -338,6 +364,16 @@ export default function MediaLibrary({ api, session, onSelect }) {
             message={state.error}
           />
         )}
+        {driveDiagnostic && <details className="twe-admin-disclosure">
+          <summary>Technical details</summary>
+          <div className="twe-admin-disclosure-body">
+            <p>{driveDiagnostic.message}</p>
+            <dl>
+              <div><dt>Reason</dt><dd><code>{driveDiagnostic.reason}</code></dd></div>
+              {driveDiagnostic.requestId && <div><dt>Request</dt><dd><code>{driveDiagnostic.requestId}</code></dd></div>}
+            </dl>
+          </div>
+        </details>}
       </div>
       {state.loading ? (
         <AnimatedLoadingState

@@ -9,6 +9,7 @@ import express from "express";
 import { once } from "node:events";
 import { mediaRoutes } from "../src/media/routes.js";
 import { hasPermission } from "../src/auth/permissions.js";
+import { ContentError } from "../src/content/schema.js";
 
 const folderId = "synthetic_folder_123";
 const fileId = "synthetic_image_123";
@@ -288,9 +289,15 @@ test("archived source revisions cannot silently reappear through sync", async ()
 
 test("Drive routes enforce media permissions, CSRF, input validation and platform/business separation", async (context) => {
   let role = "owner",
-    imports = 0;
+    imports = 0,
+    failDrive = false;
   const service = {
     async listDrive() {
+      if (failDrive) {
+        const error = new ContentError(503, "service_unavailable", "Google Drive could not be read.");
+        error.technicalDetails = { provider: "google_drive", reason: "drive_api_disabled" };
+        throw error;
+      }
       return { configured: true, items: [], nextPageToken: "" };
     },
     async importDrive() {
@@ -332,6 +339,17 @@ test("Drive routes enforce media permissions, CSRF, input validation and platfor
       200,
     );
   }
+  failDrive = true;
+  role = "owner";
+  const businessFailure = await (await fetch(origin + "/drive")).json();
+  assert.equal(Object.hasOwn(businessFailure.error, "details"), false);
+  role = "platform_admin";
+  const technicalFailure = await (await fetch(origin + "/drive")).json();
+  assert.deepEqual(technicalFailure.error.details.technicalDetails, {
+    provider: "google_drive",
+    reason: "drive_api_disabled",
+  });
+  failDrive = false;
   const preview = await fetch(origin + `/drive/${fileId}/preview`);
   assert.equal(preview.status, 200);
   assert.equal(preview.headers.get("content-type"), "image/webp");
@@ -441,6 +459,33 @@ test("OAuth refresh is server-only, cached, read-only and redacts upstream error
   await assert.rejects(revoked.accessToken(), error => {
     assert.equal(error.status, 503);
     assert.doesNotMatch(error.message, /sensitive/);
+    return true;
+  });
+});
+
+test("Drive failures use allowlisted diagnostics without upstream response text", async () => {
+  const config = {
+    mode: "oauth", folderId,
+    clientId: "synthetic.apps.googleusercontent.com",
+    clientSecret: "synthetic-client",
+    refreshToken: "synthetic-refresh",
+  };
+  const expired = new DriveReader(config, async () => new Response(JSON.stringify({
+    error: "invalid_grant",
+    error_description: "sensitive refresh token detail",
+  }), { status: 400, headers: { "content-type": "application/json" } }));
+  await assert.rejects(expired.accessToken(), error => {
+    assert.equal(error.technicalDetails.reason, "oauth_refresh_expired_or_revoked");
+    assert.doesNotMatch(JSON.stringify(error), /sensitive refresh token detail/);
+    return true;
+  });
+
+  const disabled = reader(async () => new Response(JSON.stringify({
+    error: { errors: [{ reason: "accessNotConfigured", message: "sensitive project detail" }] },
+  }), { status: 403, headers: { "content-type": "application/json" } }));
+  await assert.rejects(disabled.list(), error => {
+    assert.equal(error.technicalDetails.reason, "drive_api_disabled");
+    assert.doesNotMatch(JSON.stringify(error), /sensitive project detail/);
     return true;
   });
 });

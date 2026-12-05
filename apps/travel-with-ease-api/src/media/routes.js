@@ -180,6 +180,9 @@ export function mediaRoutes({ service, auth }) {
               error instanceof z.ZodError
                 ? "Check the image details."
                 : error.message,
+            ...(req.staff?.role === "platform_admin" && error.technicalDetails
+              ? { details: { technicalDetails: error.technicalDetails } }
+              : {}),
           },
           { requestId: req.requestId },
         ),

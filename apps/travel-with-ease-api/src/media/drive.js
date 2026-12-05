@@ -47,12 +47,68 @@ const discoverySchema = z.object({
 });
 const fields =
   "id,name,mimeType,size,version,md5Checksum,parents,trashed,capabilities(canDownload),description";
-const unavailable = () =>
-  new ContentError(
+const unavailable = (reason = "drive_provider_unavailable") => {
+  const error = new ContentError(
     503,
     "service_unavailable",
     "Google Drive could not be read. Check the media account, folder sharing and Drive API configuration.",
   );
+  error.technicalDetails = { provider: "google_drive", reason };
+  return error;
+};
+
+async function providerErrorPayload(response, maximum = 16_384) {
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > maximum) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return JSON.parse(Buffer.concat(chunks).toString());
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+const googleReasons = (payload) => {
+  const reasons = payload?.error?.errors;
+  return Array.isArray(reasons)
+    ? reasons.map((item) => item?.reason).filter((value) => typeof value === "string")
+    : [];
+};
+
+async function tokenFailure(response) {
+  const payload = await providerErrorPayload(response);
+  const code = typeof payload?.error === "string" ? payload.error : "";
+  if (code === "invalid_grant") return unavailable("oauth_refresh_expired_or_revoked");
+  if (code === "invalid_client" || code === "unauthorized_client")
+    return unavailable("oauth_client_credentials_invalid");
+  return unavailable(response.status >= 500 ? "google_oauth_unavailable" : "google_oauth_rejected");
+}
+
+async function driveFailure(response) {
+  const payload = await providerErrorPayload(response);
+  const reasons = googleReasons(payload);
+  if (response.status === 401) return unavailable("drive_access_token_rejected");
+  if (reasons.some((reason) => ["accessNotConfigured", "serviceDisabled"].includes(reason)))
+    return unavailable("drive_api_disabled");
+  if (reasons.some((reason) => ["insufficientPermissions", "insufficientFilePermissions"].includes(reason)))
+    return unavailable("oauth_scope_insufficient");
+  if (response.status === 404 || reasons.some((reason) => ["notFound", "fileNotFound"].includes(reason)))
+    return unavailable("drive_folder_inaccessible");
+  return unavailable(response.status >= 500 ? "drive_provider_unavailable" : "drive_provider_rejected");
+}
 
 export function readDriveConfig(env = process.env) {
   const raw = env.TWE_GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
@@ -174,6 +230,7 @@ export class DriveReader {
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body,
       });
+      if (!response.ok) throw await tokenFailure(response);
       const token = JSON.parse((await readBytes(response, 16_384)).toString());
       // Google can omit scope on refresh. If supplied, reject anything other
       // than the reviewed read-only grant; provisioning must request only it.
@@ -194,15 +251,16 @@ export class DriveReader {
         expires: Date.now() + token.expires_in * 1000,
       };
       return token.access_token;
-    } catch {
-      throw unavailable();
+    } catch (error) {
+      if (error instanceof ContentError) throw error;
+      throw unavailable("google_oauth_network_failure");
     }
   }
   async request(parameters, suffix = "") {
     const token = await this.accessToken();
     try {
       // The caller supplies IDs/parameters, never an origin or download URL.
-      return await this.fetcher(
+      const response = await this.fetcher(
         new URL(
           `https://www.googleapis.com/drive/v3/files${suffix}?${new URLSearchParams(parameters)}`,
         ),
@@ -212,8 +270,11 @@ export class DriveReader {
           headers: { Authorization: `Bearer ${token}` },
         },
       );
-    } catch {
-      throw unavailable();
+      if (!response.ok) throw await driveFailure(response);
+      return response;
+    } catch (error) {
+      if (error instanceof ContentError) throw error;
+      throw unavailable("drive_network_failure");
     }
   }
   validateFile(input, parentId = this.config.folderId) {
