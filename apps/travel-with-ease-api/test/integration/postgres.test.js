@@ -938,7 +938,7 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
       config: { folderId: "synthetic_folder_123" },
       async metadata() { return { id: "synthetic_image_123", version, md5Checksum: "a".repeat(32), mimeType: "image/png", description }; },
       async download() { downloads++; return image; },
-      async list() { return { items: [{ id: "synthetic_image_123", version, name: "Synthetic fixture" }], nextPageToken: "" }; },
+      async list() { return { items: [{ id: "synthetic_image_123", version, name: "Synthetic fixture", eligible: true, syncEligible: Boolean(description?.trim()) }, { id: "unsupported_image_123", name: "Unsupported fixture", eligible: false, syncEligible: false }], nextPageToken: "" }; },
     };
     try {
       await client.query("SET ROLE twe_test_runtime");
@@ -952,7 +952,11 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
       assert.equal(repeat.id, first.id);
       assert.equal(repeat.unchanged, true);
       assert.equal(downloads, 1);
-      assert.equal((await sync.listDrive()).items[0].importedId, first.id);
+      const listed = (await sync.listDrive()).items;
+      assert.equal(listed[0].importedId, first.id);
+      assert.equal(listed[0].eligible, true);
+      assert.equal(listed[1].eligible, false);
+      assert.equal(listed[1].importedId, undefined, "Unsupported files do not receive imported revision metadata");
       const current = await content.get("home");
       await content.save("home", { ...body, imageId: first.id }, current.version, actor, "drive-selected");
       version = "2";
