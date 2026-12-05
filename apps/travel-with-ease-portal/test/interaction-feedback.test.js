@@ -38,6 +38,10 @@ test("media uploads report measurable transfer progress before indeterminate pro
   assert.match(media, /session\.user\.role === "platform_admin"/);
   assert.match(media, /technical\?\.provider === "google_drive"/);
   assert.match(media, /<summary>Technical details<\/summary>/);
+  assert.match(media, /\/api\/agent\/media\/logo\/upload/);
+  assert.match(media, /Choose the logo version/);
+  assert.match(media, /Use original/);
+  assert.match(media, /Use transparent/);
 });
 
 test("routine portal mutations use the shared toast system", () => {

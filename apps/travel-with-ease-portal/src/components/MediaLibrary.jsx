@@ -55,7 +55,7 @@ function AssetThumbnail({ api, id, configured, drive = false }) {
   return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}`}><NavigationIcon name="media"/>{src && <img src={src} alt="" onError={() => setSrc("")}/>}</span>;
 }
 
-export default function MediaLibrary({ api, session, onSelect }) {
+export default function MediaLibrary({ api, session, onSelect, logoMode = false }) {
   const { pushToast } = useToast();
   const [items, setItems] = useState([]);
   const [librarySearch, setLibrarySearch] = useState("");
@@ -85,6 +85,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
   const [replacement, setReplacement] = useState("");
   const [preview, setPreview] = useState(null);
   const [archiveTarget, setArchiveTarget] = useState(null);
+  const [logoResult, setLogoResult] = useState(null);
   const form = useRef(null);
   const notice = useRef(null);
   const load = useCallback(async () => {
@@ -141,10 +142,12 @@ export default function MediaLibrary({ api, session, onSelect }) {
     setUploadStage("uploading");
     setState({ loading: false, error: "", message: "" });
     try {
-      const path = replacement
+      const path = logoMode
+        ? "/api/agent/media/logo/upload"
+        : replacement
         ? `/api/agent/media/${replacement}/replace`
         : "/api/agent/media/upload";
-      await api.upload(path, {
+      const saved = await api.upload(path, {
         body: file,
         headers: {
           "Content-Type": file.type,
@@ -158,6 +161,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
       });
       form.current.reset();
       setReplacement("");
+      if (logoMode) setLogoResult(saved);
       // A successful mutation is not retried if refreshing the list fails.
       try {
         await load();
@@ -173,8 +177,15 @@ export default function MediaLibrary({ api, session, onSelect }) {
       setState({
         loading: false,
         error: "",
-        message:
-          "Image saved privately. Select it in a content draft; existing revisions are unchanged.",
+        message: logoMode
+          ? saved.processed
+            ? "Logo saved privately. Compare the original and transparent versions, then choose one."
+            : saved.background === "already_transparent"
+              ? "Logo saved privately. It already has transparency, so no additional version was created."
+              : saved.background === "processed_copy_unavailable"
+                ? "The original logo was saved, but a transparent copy could not be stored. You can still use the original."
+                : "Logo saved privately. Its background was not uniform enough to remove safely, so the original was preserved."
+          : "Image saved privately. Select it in a content draft; existing revisions are unchanged.",
       });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
@@ -515,10 +526,12 @@ export default function MediaLibrary({ api, session, onSelect }) {
           </Button>
         )}
       </section>}
-      {!pickerMode && canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
+      {(!pickerMode || logoMode) && canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
         <fieldset disabled={Boolean(uploadStage) || !configured} aria-busy={Boolean(uploadStage) || undefined}>
           <legend>
-            {replacement
+            {logoMode
+              ? "Upload and prepare logo"
+              : replacement
               ? "Upload replacement as a new asset"
               : "Upload a TWE image"}
           </legend>
@@ -548,7 +561,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
             </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>Processing and storing image…</span></>}
           </div>}
           <Button type="submit" loading={Boolean(uploadStage)} loadingLabel={uploadStage === "uploading" ? `Uploading ${uploadProgress}%` : "Processing image…"}>
-            {replacement ? "Save replacement" : "Upload image"}
+            {logoMode ? "Prepare logo" : replacement ? "Save replacement" : "Upload image"}
           </Button>
           {replacement && (
             <Button type="button" onClick={() => setReplacement("")}>
@@ -557,6 +570,26 @@ export default function MediaLibrary({ api, session, onSelect }) {
           )}
         </fieldset>
       </form>}
+      {logoMode && logoResult?.original && <section className="twe-logo-comparison" aria-labelledby="logo-comparison-heading">
+        <div>
+          <h3 id="logo-comparison-heading">Choose the logo version</h3>
+          <p>The original is always retained. A transparent copy is offered only when the outer background can be removed safely.</p>
+        </div>
+        <div className="twe-logo-comparison__options">
+          <article>
+            <AssetThumbnail api={api} id={logoResult.original.id} configured={configured}/>
+            <strong>Original</strong>
+            <span>Background unchanged</span>
+            <Button type="button" onClick={() => onSelect?.(logoResult.original)}>Use original</Button>
+          </article>
+          {logoResult.processed && <article>
+            <AssetThumbnail api={api} id={logoResult.processed.id} configured={configured}/>
+            <strong>Transparent</strong>
+            <span>Uniform outer background removed</span>
+            <Button type="button" onClick={() => onSelect?.(logoResult.processed)}>Use transparent</Button>
+          </article>}
+        </div>
+      </section>}
       <div className="twe-media-toolbar">
         <h3>{pickerMode ? "Choose from the library" : "Active library"} <span className="library-count">{items.length}</span></h3>
         <div className="twe-media-view-options" role="group" aria-label="Library view">

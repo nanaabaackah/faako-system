@@ -150,6 +150,33 @@ export function mediaRoutes({ service, auth }) {
     upload,
   );
   router.post(
+    "/logo/upload",
+    auth.requireMutation,
+    auth.requirePermission("media.write"),
+    express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES, inflate: false }),
+    async (req, res) => {
+      let metadata;
+      try {
+        metadata = {
+          alt: decodeURIComponent(req.get("X-Media-Alt") || ""),
+          rights: req.get("X-Media-Rights")
+            ? decodeURIComponent(req.get("X-Media-Rights"))
+            : undefined,
+        };
+      } catch {
+        throw new ContentError(400, "validation_error", "Image metadata is invalid.");
+      }
+      const result = await service.uploadLogo(
+        req.body,
+        req.get("Content-Type"),
+        metadata,
+        req.staff,
+        req.requestId,
+      );
+      res.status(201).json(createSuccessResponse(result, { requestId: req.requestId }));
+    },
+  );
+  router.post(
     "/:id/replace",
     auth.requireMutation,
     auth.requirePermission("media.write"),

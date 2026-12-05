@@ -3,7 +3,7 @@ import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { ContentError } from "../content/schema.js";
-import { prepareImage, prepareImagePreview } from "./images.js";
+import { prepareImage, prepareImagePreview, prepareLogoBackground } from "./images.js";
 
 export const mediaMetadataSchema = z
   .object({
@@ -149,6 +149,50 @@ export class MediaService {
       throw error;
     } finally {
       this.processing -= 1;
+    }
+  }
+  async uploadLogo(bytes, type, metadata, actor, requestId) {
+    const fields = mediaMetadataSchema.parse(metadata);
+    const prepared = await prepareLogoBackground(bytes, type);
+    const original = await this.upload(
+      bytes,
+      type,
+      fields,
+      actor,
+      requestId,
+      null,
+    );
+    if (!prepared.changed) {
+      return {
+        original,
+        processed: null,
+        background: prepared.reason,
+      };
+    }
+    try {
+      const processed = await this.upload(
+        prepared.bytes,
+        "image/webp",
+        { ...fields, alt: `${fields.alt} — transparent background` },
+        actor,
+        requestId,
+        null,
+      );
+      return {
+        original,
+        processed,
+        background: prepared.reason,
+      };
+    } catch {
+      this.logger?.error(
+        { eventName: "media.logo_processing_store_failed", requestId },
+        "Processed logo could not be stored",
+      );
+      return {
+        original,
+        processed: null,
+        background: "processed_copy_unavailable",
+      };
     }
   }
   async listDrive(pageToken = "", folderId) {

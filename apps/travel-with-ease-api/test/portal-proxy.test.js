@@ -33,6 +33,8 @@ test("portal upstream allows only fixed HTTPS origins outside local tests", () =
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/media/drive/bad/preview"), false);
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/media/drive/import"), true);
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/media/upload"), true);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/media/logo/upload"), true);
+  assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/media/logo/upload"), false);
   assert.equal(isAllowedPortalApiRoute("POST", `/api/agent/media/${mediaId}/replace`), true);
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/media/drive/import"), false);
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/media/drive/delete"), false);
