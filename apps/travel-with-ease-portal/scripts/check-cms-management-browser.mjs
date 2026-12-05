@@ -36,6 +36,11 @@ try {
       page.getByRole("button", { name, exact: true }).filter({ visible: true });
     const navigate = name => navigateWorkspace(page, name);
     await visible(width <= 900 ? "Home" : "Overview").first().waitFor();
+    const globalSearch = visible("Search records, pages and settings");
+    assert.equal(await globalSearch.count(), 1, "Exactly one visible workspace search action");
+    assert.equal(await page.locator(".erp-nav-sidebar__search-input").count(), 0, "Local module search is replaced");
+    assert.equal(await page.locator(".twe-workspace-topbar").getByRole("button", { name: "Search records, pages and settings" }).count(), 0, "No duplicate topbar search");
+    assert.equal(await globalSearch.evaluate((node, selector) => Boolean(node.closest(selector)), width <= 900 ? ".twe-mobile-sidebar" : ".twe-faako-sidebar"), true);
     if (width <= 900) {
       const bottom = page.locator(".twe-bottom-nav");
       assert.deepEqual(await bottom.locator("button").allTextContents(), [
@@ -74,7 +79,17 @@ try {
       await visible("Collapse navigation").click();
       await page.reload();
       await visible("Expand navigation").waitFor();
+      assert.equal(await globalSearch.count(), 1, "Collapsed sidebar keeps its search icon");
+      await globalSearch.click();
+      const collapsedSearch = page.getByRole("dialog", { name: "Search workspace" });
+      await collapsedSearch.waitFor();
+      await page.keyboard.press("Escape");
+      await collapsedSearch.waitFor({ state: "hidden" });
       await visible("Expand navigation").click();
+      await page.keyboard.press("Control+k");
+      await collapsedSearch.waitFor();
+      await page.keyboard.press("Escape");
+      await collapsedSearch.waitFor({ state: "hidden" });
     }
     if (width === 390) {
       await page.route("**/api/agent/search?*", async route => {
@@ -82,7 +97,7 @@ try {
         const item = { title: "Enquiry forms", description: "Trip and gift enquiries", section: "forms", group: "Pages", destination: {} };
         await route.fulfill({ json: { ok: true, data: q === "zzzz" ? { items: [], alternatives: [item] } : { items: [item], alternatives: [] }, meta: { requestId: "isolated-search" } } });
       });
-      await page.getByRole("button", { name: "Search records, pages and settings", exact: true }).click();
+      await globalSearch.click();
       const search = page.getByRole("dialog", { name: "Search workspace" });
       const input = search.getByRole("searchbox");
       await input.fill("Enq");

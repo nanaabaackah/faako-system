@@ -176,6 +176,22 @@
   outline: none;
 }
 
+.erp-nav-sidebar__search--action {
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.erp-nav-sidebar__search-action-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--ui-app-sidebar-search-font-size, 0.98rem);
+}
+
 .erp-nav-sidebar__search-input::placeholder {
   color: var(--erp-search-placeholder, var(--erp-sidebar-muted));
 }
@@ -405,6 +421,16 @@
 .erp-nav-sidebar.is-collapsed .erp-nav-sidebar__brand-copy,
 .erp-nav-sidebar.is-collapsed .erp-nav-sidebar__search,
 .erp-nav-sidebar.is-collapsed .erp-nav-sidebar__copy {
+  display: none;
+}
+
+.erp-nav-sidebar.is-collapsed .erp-nav-sidebar__search--action {
+  display: flex;
+  justify-content: center;
+  padding-inline: 0;
+}
+.erp-nav-sidebar.is-collapsed .erp-nav-sidebar__search--action .erp-nav-sidebar__search-action-label,
+.erp-nav-sidebar.is-collapsed .erp-nav-sidebar__search--action .erp-nav-sidebar__search-hint {
   display: none;
 }
 

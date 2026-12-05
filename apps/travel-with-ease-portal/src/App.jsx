@@ -18,7 +18,6 @@ import { createSessionLoader, checkCurrentSession } from "./lib/session.js";
 import { uploadWithProgress } from "./lib/upload.js";
 import PortalNavigation from './components/PortalNavigation.jsx';
 import ProfileAvatar from './components/ProfileAvatar.jsx';
-import PortalSearch from './components/PortalSearch.jsx';
 import Activation from "./components/Activation.jsx";
 import { ADMIN_PREFERENCES_CHANGE_EVENT, readAdminPreferences } from "@faako/theme/adminPreferences";
 import { applyPortalPreferences } from "./lib/admin-theme.js";
@@ -319,7 +318,7 @@ function StaffWorkspace() {
   const refreshBlocked = loggingOut || sessionStatus !== "active" || dirty || editorBusy || pendingWrites > 0 || state.loading || Boolean(pendingExit) || transientWorkspace;
   return (
     <div className="portal-shell">
-      <PortalNavigation navigation={navigation} section={section} navigate={navigate} session={session} onSignOut={() => logout(false)}/>
+      <PortalNavigation navigation={navigation} section={section} navigate={navigate} session={session} api={api} onSignOut={() => logout(false)}/>
       <PageShell>
         {session ? (
           <ErpShellTopbar className="session-toolbar twe-workspace-topbar" aria-label="Your session"
@@ -330,7 +329,6 @@ function StaffWorkspace() {
               activity: "Workspace activity", system: "System administration",
             }[section]}</h1>}
             actions={<>
-              <PortalSearch api={api} navigate={navigate} userReference={session.user.reference}/>
               <button type="button" className="twe-topbar-identity" onClick={() => navigate("settings")} aria-label={`Open profile for ${session.user.displayName}`}>
                 <ProfileAvatar user={session.user} size="small"/>
                 <span><strong>{session.user.displayName}</strong><small>{session.user.role === "platform_admin" ? "Superadmin" : session.user.role.replaceAll("_", " ")}</small></span>
