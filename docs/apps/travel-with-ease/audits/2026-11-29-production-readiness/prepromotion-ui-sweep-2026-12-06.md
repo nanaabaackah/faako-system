@@ -24,6 +24,12 @@ Baseline: c7a7b098f5a8a3a40bf011ef61d42c1714eeb604 (1.0.0-rc.1). Source review, 
 - Editor/website preview and email viewport toggles use shared selected/unselected button variants. Rich-text preview uses semantic selected-state tokens, and email template cards use the same focus token as media controls.
 - Existing save status text is preserved; display the established spinner during asynchronous autosave for page and email editors. No change to autosave timing or writes. Update existing browser assertions for draft navigation and email preview selection.
 
+## Fifth source-review increment
+
+- Preview generation is an explicit asynchronous operation, not initial page loading. Replace its skeleton with the existing indeterminate activity indicator and live status; do not invent progress percentages. Keep action spinners visible in compact mobile command bars. Publication progress uses the semantic accent token and reduced-motion mode stops decorative spinner and disclosure rotation animations.
+- Profile photograph selection exposes a focus ring on the visible label when its visually hidden file input receives focus. Add browser coverage against the real control, without selecting or uploading a file.
+- While switching website sections, the command bar reports Loading rather than presenting the previous saved version as the current section. Existing save-state and publication behavior is unchanged.
+
 ## Remaining sweep
 
 Review all public pages, actual email rendering, and portal modules/roles with light/dark, responsive, keyboard and reduced-motion states as specified in the release candidate plan. Existing browser tests and earlier visual QA are baseline evidence, not a substitute for new screenshots or real hosted acceptance. Confirm new CI before merge; record actual hosted results separately. Preserve approved visual direction, components, data and business rules. No public dark mode, codec upgrades, feature expansion or production changes.

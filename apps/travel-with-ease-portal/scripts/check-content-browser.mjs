@@ -89,6 +89,10 @@ try {
     await page.getByRole("heading", { name: "Profile & settings", exact: true, level: 2 }).waitFor();
     await expect(page.locator(".account-summary")).toContainText("Demo Owner");
     assert.equal(await page.locator(".account-summary").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(1, 12, 51)");
+    const photoPicker = page.locator(".profile-photo-button");
+    await expect(photoPicker).toBeVisible();
+    await photoPicker.locator('input[type="file"]').focus();
+    await expect(photoPicker).toHaveCSS("outline-width", "3px");
     await page.getByRole("button", { name: "Account settings", exact: true }).click();
     await expect(page.getByText("owner@example.invalid", { exact: true })).toBeVisible();
     assert.equal(await page.getByText("synthetic-workspace", { exact: true }).count(), 0, "Internal workspace identifiers stay hidden");

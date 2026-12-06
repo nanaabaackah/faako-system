@@ -509,7 +509,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       <div className="twe-cms-command-bar">
         <p role="status" aria-live="polite" className="draft-save-status" data-save-state={saveState.status}>
           {saveState.status === "saving" && <span className="twe-action-spinner" aria-hidden="true"/>}
-          {saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Error — unsaved edits retained" : dirty ? "Unsaved" : `Saved · version ${version}`}
+          {state.loading ? "Loading…" : saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Error — unsaved edits retained" : dirty ? "Unsaved" : `Saved · version ${version}`}
         </p>
         <div className="twe-cms-command-actions">
           <Button icon="save" variant="primary" type="submit" form="twe-content-draft-form"

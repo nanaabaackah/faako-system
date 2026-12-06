@@ -76,6 +76,6 @@
  .twe-communication-command-bar{padding:8px;}
  .twe-communication-command-bar .template-actions,.twe-communication-command-bar .editor-actions{flex:1 1 100%;}
  .twe-communication-command-bar button{flex:1 1 90px;min-width:0;font-size:.76rem;min-height:44px;padding:8px;}
- .twe-communication-command-bar .action-icon{display:none;}
+ .twe-communication-command-bar .twe-action-button:not(.is-loading) .action-icon{display:none;}
  .portal-shell .twe-communication-command-bar .editor-actions > .ui-button{width:auto;flex:1 1 90px;}
 }

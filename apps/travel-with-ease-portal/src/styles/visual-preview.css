@@ -1,3 +1,4 @@
+.visual-preview__pending { display:flex; align-items:center; gap:8px; min-height:44px; color:var(--sys-muted); }
 .visual-preview__controls {
   display: flex;
   flex-wrap: wrap;
@@ -143,7 +144,7 @@
   .twe-cms-command-bar { padding: 8px; gap: 6px; }
   .twe-cms-command-actions { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; }
   .twe-cms-command-actions button { min-width: 0; padding: 8px; font-size: .82rem; }
-  .twe-cms-command-actions .action-icon { display: none; }
+  .twe-cms-command-actions .twe-action-button:not(.is-loading) .action-icon { display: none; }
   .twe-cms-publication-menu { grid-column: 1/-1; }
   .twe-cms-publication-menu > summary { width: 100%; border-color: var(--sys-border); background: var(--sys-surface); }
   .twe-cms-publication-menu__body { position: static; width: 100%; margin-top: 6px; box-shadow: none; }

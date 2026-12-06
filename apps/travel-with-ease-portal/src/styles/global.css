@@ -732,10 +732,10 @@ select:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .portal-shell .ui-button { transition-duration: 0.01ms; }
   .portal-shell .ui-button:not(:disabled):is(:hover, :focus-visible, :active) { transform: none; }
-  .twe-action-spinner { animation-duration: 1400ms; }
+  .twe-action-spinner { animation: none; }
 }
 .publication-progress { display: grid; gap: 12px; }
-.publication-progress progress { width: 100%; accent-color: #010c33; }
+.publication-progress progress { width: 100%; accent-color: var(--sys-accent); }
 .action-icon {
   display: inline-flex;
   flex: 0 0 auto;
