@@ -21,11 +21,19 @@ export const createMonitoringRepository = ({ prisma }) => ({
     return persisted;
   },
 
-  listServices({ since } = {}) {
+  listServices({ since, keys } = {}) {
+    if (!(since instanceof Date) || !Number.isFinite(since.getTime())) {
+      throw new TypeError("Monitoring history requires a valid start date.");
+    }
     return prisma.monitoredService.findMany({
+      where: keys ? { key: { in: keys } } : undefined,
       orderBy: [{ category: "asc" }, { name: "asc" }],
       include: {
-        checks: { where: since ? { startedAt: { gte: since } } : undefined, orderBy: { startedAt: "asc" } },
+        checks: {
+          where: { startedAt: { gte: since } },
+          orderBy: [{ startedAt: "asc" }, { id: "asc" }],
+          select: { status: true, latencyMs: true, httpStatus: true, startedAt: true, completedAt: true },
+        },
         incidents: { orderBy: { startedAt: "desc" }, take: 10 },
       },
     });
