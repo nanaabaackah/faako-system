@@ -93,11 +93,14 @@ const GOOGLE_ANALYTICS_MEASUREMENT_ID = import.meta.env.VITE_GA_MEASUREMENT_ID |
 const GOOGLE_ANALYTICS_ENABLED =
   import.meta.env.PROD || import.meta.env.VITE_ENABLE_GA_IN_DEV === "true";
 
-const RouteFallback = () => (
+const RouteFallback = ({ embedded = false }) => (
   <AnimatedLoadingState
     page
+    embedded={embedded}
     variant="dashboard"
     title="Loading Dev ERP"
+    message=""
+    className={embedded ? "dev-erp-page-skeleton" : ""}
     
   />
 );
@@ -612,7 +615,9 @@ const ShellPage = ({ authReady, currentUser, children, theme, onToggleTheme }) =
     <ModuleScopeRoute currentUser={currentUser}>
       <RouteBoundary>
         <AppShell theme={theme} onToggleTheme={onToggleTheme} currentUser={currentUser}>
-          {children}
+          <Suspense fallback={<RouteFallback embedded />}>
+            {children}
+          </Suspense>
         </AppShell>
       </RouteBoundary>
     </ModuleScopeRoute>
