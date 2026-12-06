@@ -187,7 +187,12 @@ try {
       .getByLabel(/^Alternative text/)
       .fill("Synthetic placement image");
     await visible("Import 1 selected image").click();
-    await visible("Preview Synthetic placement image").waitFor();
+    const mediaCard = visible("Preview Synthetic placement image");
+    await mediaCard.waitFor();
+    await page.keyboard.press("Tab");
+    await mediaCard.focus();
+    assert.equal(await mediaCard.evaluate(node => node.matches(":focus-visible")), true);
+    assert.equal(await mediaCard.evaluate(node => { const style=getComputedStyle(node); return style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2; }), true, "Media card retains a visible keyboard focus indicator");
     await navigate("Content");
     const hero = page.locator('[data-cms-section="hero"]');
     await hero.getByRole("heading", { name: "Hero image", exact: true }).waitFor();
