@@ -20,7 +20,7 @@ const routes = [
   ["GET", new RegExp("^/api/agent/enquiry-forms/" + form + "(?:/history)?$")],
   ["POST", new RegExp("^/api/agent/enquiry-forms/" + form + "/(?:draft|activate|restore)$")],
   ["GET", /^\/api\/auth\/(activation|invitations)$/],
-  ["POST", /^\/api\/auth\/(invitations|activation\/preview|activation\/claim|activation\/owner-invitation)$/],
+  ["POST", /^\/api\/auth\/(invitations|activation\/preview|activation\/claim|activation\/initial-superadmin|activation\/owner-invitation)$/],
   ["POST", new RegExp(`^/api/auth/(?:invitations|activation/owner-invitation)/${id}/revoke$`)],
   ["GET", /^\/api\/auth\/tutorials$/],
   ["POST", /^\/api\/auth\/tutorials$/],

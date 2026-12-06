@@ -84,7 +84,7 @@ const staffAuth = createStaffAuth({
 });
 if (administration) staffAuth.administrationRouter = administrationRoutes(administration, staffAuth);
 if (pool && authSettings) staffAuth.router.use(tutorialRoutes(new TutorialService(pool, process.env.TWE_ORGANISATION_ID), staffAuth));
-if (pool && authSettings?.mode === "cloudflare_access") staffAuth.router.use(invitationRoutes(new Invitations(pool, process.env.TWE_ORGANISATION_ID, authSettings, environment, process.env.TWE_SETUP_OPERATOR_SUBJECT, readInvitationDeliveryConfig(process.env)), staffAuth));
+if (pool && authSettings?.mode === "cloudflare_access") staffAuth.router.use(invitationRoutes(new Invitations(pool, process.env.TWE_ORGANISATION_ID, authSettings, environment, process.env.TWE_SETUP_OPERATOR_SUBJECT, readInvitationDeliveryConfig(process.env), { subject: process.env.TWE_INITIAL_SUPERADMIN_SUBJECT, expiresAt: process.env.TWE_INITIAL_SUPERADMIN_EXPIRES_AT, approvalReference: process.env.TWE_INITIAL_SUPERADMIN_APPROVAL_REF }), staffAuth));
 const contentRepository = pool ? new ContentRepository(pool, process.env.TWE_ORGANISATION_ID) : null;
 const publicationRepository = pool ? new PublicationRepository(pool, { organisationId: process.env.TWE_ORGANISATION_ID, environment, sourceSha: railwaySourceSha(process.env) }) : null;
 const mediaSettings = readR2Config();

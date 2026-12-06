@@ -42,6 +42,21 @@ export default function Activation({ status, api, onActivated, onSwitchAccount =
       setBusy(false);
     }
   }
+  async function activateSuperadmin() {
+    setBusy(true);
+    setError("");
+    try {
+      setComplete(await api.post("/api/auth/activation/initial-superadmin", {
+        json: { confirmed: true },
+        responseMode: "data",
+        headers: { "X-TWE-Session-Init": "1" },
+      }));
+    } catch {
+      setError("Initial setup is unavailable. Check account status or contact your administrator.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <section className="activation-panel" aria-labelledby="activation-heading">
       <h2 id="activation-heading">Activate your account</h2>
@@ -57,9 +72,16 @@ export default function Activation({ status, api, onActivated, onSwitchAccount =
         />
       ) : complete ? (
         <div role="status">
-          <h3>Your {complete.role} account is ready</h3>
+          <h3>Your {complete.role === "platform_admin" ? "Superadmin" : complete.role} account is ready</h3>
           <Button type="button" onClick={onActivated}>
             Enter workspace
+          </Button>
+        </div>
+      ) : status.canActivateSuperadmin ? (
+        <div>
+          <p>Your verified account is authorised for one-time initial Superadmin setup.</p>
+          <Button type="button" disabled={busy} onClick={activateSuperadmin}>
+            {busy ? "Activating account…" : "Activate Superadmin account"}
           </Button>
         </div>
       ) : (
@@ -110,7 +132,7 @@ export default function Activation({ status, api, onActivated, onSwitchAccount =
           Check account status
         </Button>
       )}
-      {status.canIssueOwner && !complete && <Invitations api={api} installer />}
+      {status.canIssueOwner && !status.canActivateSuperadmin && !complete && <Invitations api={api} installer />}
     </section>
   );
 }
