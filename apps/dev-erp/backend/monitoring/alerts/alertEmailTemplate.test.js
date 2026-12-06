@@ -31,8 +31,16 @@ test("monitoring recovery email clearly changes tone and remains safe", () => {
     incident: { ...incident, status: "RESOLVED", title: "API <recovered>" },
   });
 
-  assert.equal(content.subject, "[RECOVERED] API <recovered>");
+  assert.equal(content.subject, "[RECOVERED] Dev ERP API");
   assert.match(content.html, /Service recovered/);
   assert.doesNotMatch(content.html, /API <recovered>/);
   assert.match(content.html, /API &lt;recovered&gt;/);
+});
+
+
+test("test template does not imply a live incident or include an incident link", () => {
+  const content = buildMonitoringAlertEmailContent({ event: { eventType: "TEST", safeSummary: "No incident has occurred." }, incident: { severity: "INFO", status: "TEST", title: "Monitoring channel test", service: { name: "Dev ERP Monitoring" } }, appBaseUrl: "https://dev.example.com" });
+  assert.equal(content.subject, "[TEST] Dev ERP notification channel");
+  assert.doesNotMatch(content.html, /system-health\?incident=/);
+  assert.doesNotMatch(content.text, /Incident: #/);
 });
