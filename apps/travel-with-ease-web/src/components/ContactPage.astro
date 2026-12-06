@@ -1,5 +1,6 @@
 ---
 import RichText from "./RichText.astro";
+import { ArrowRight4 } from "@faako/ui";
 import PlacedImage from "./PlacedImage.astro";
 import type { ContentPage } from "../lib/collections";
 import "../styles/components/contact-page.css";
@@ -18,7 +19,7 @@ const telephone = content.contactPhone?.replace(/[^+\d]/g, "");
         {content.contactEmail && <a href={`mailto:${content.contactEmail}`}>{content.contactEmail}</a>}
         {telephone && <a href={`tel:${telephone}`}>{content.contactPhone}</a>}
       </address>
-      <a class="contact-page__enquiry-link" href="#plan">Start your enquiry <span aria-hidden="true">↓</span></a>
+      <a class="contact-page__enquiry-link" href="#plan">Start your enquiry <ArrowRight4 className="contact-page__enquiry-icon" aria-hidden="true" focusable="false" /></a>
     </div>
     {(content.image || content.imagePlacements?.header) && (
       <PlacedImage

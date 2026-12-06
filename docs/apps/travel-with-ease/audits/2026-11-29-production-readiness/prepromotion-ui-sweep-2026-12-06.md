@@ -13,6 +13,11 @@ Baseline: c7a7b098f5a8a3a40bf011ef61d42c1714eeb604 (1.0.0-rc.1). Source review, 
 - Add visible search input focus, a minimum touch target for clearing recent searches, wrapping for long recent terms, and an existing spinner beside the asynchronous status. Extend the existing isolated browser test with a multi-group fixture and selected-filter assertions. No new search endpoint, rules or data access.
 - Staff email HTML is persisted and exact-matched on retry in the notification sender. Do not casually rewrite this template during the visual sweep: any presentation change requires review of pending-job compatibility and real inbox evidence. No changes to notification delivery are made here.
 
+## Third source-review increment
+
+- Public search recent heading was affected by global display-heading typography; explicitly preserve compact UI body typography. Align clear action touch target, result focus contrast and long text wrapping with the existing search controls. Extend the mobile search browser test with an 80-character recent term and computed typography/touch/overflow assertions.
+- Contact enquiry link now uses the existing Faako arrow icon instead of a text glyph, with the same downward direction and destination. Contact details can wrap within the existing layout. No new public routes or theme.
+
 ## Remaining sweep
 
 Review all public pages, actual email rendering, and portal modules/roles with light/dark, responsive, keyboard and reduced-motion states as specified in the release candidate plan. Existing browser tests and earlier visual QA are baseline evidence, not a substitute for new screenshots or real hosted acceptance. Confirm new CI before merge; record actual hosted results separately. Preserve approved visual direction, components, data and business rules. No public dark mode, codec upgrades, feature expansion or production changes.

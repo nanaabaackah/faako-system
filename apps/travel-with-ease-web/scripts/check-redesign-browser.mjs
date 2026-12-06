@@ -411,11 +411,15 @@ try {
       await searchInput.fill("zzzznotatraveltermzzzz");
       assert.equal(await searchDialog.locator("[data-site-search-item]:visible").count(), 0, "Unmatched search shows no results");
       assert.equal(await searchDialog.locator("[data-site-search-alternatives]").isVisible(), true, "Unmatched search offers real public alternatives");
-      await page.evaluate(() => sessionStorage.setItem("twe.site-search.recent", JSON.stringify(["Zanzibar"])));
+      await page.evaluate(() => sessionStorage.setItem("twe.site-search.recent", JSON.stringify(["Zanzibar", "x".repeat(80)])));
       await searchDialog.locator("[data-site-search-close]").click();
       await searchTrigger.click();
       assert.equal(await searchDialog.locator("[data-site-search-recent] button").filter({hasText:"Zanzibar"}).count(), 1,
         "Public search restores session-scoped recent searches");
+      const recent = searchDialog.locator("[data-site-search-recent]");
+      assert.ok(await recent.getByRole("button", { name: "Clear", exact: true }).evaluate(node => node.getBoundingClientRect().height >= 44), "Clear meets the mobile touch target");
+      assert.ok(await recent.locator("h3").evaluate(node => getComputedStyle(node).fontFamily.includes("Quicksand")), "Recent searches use UI typography");
+      assert.ok(await searchDialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1), "Long recent search text does not overflow the dialog");
       await searchDialog.locator("[data-site-search-close]").click();
     }
     if (width <= 900) await menu.click();
