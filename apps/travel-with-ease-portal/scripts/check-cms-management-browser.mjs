@@ -189,20 +189,23 @@ try {
     await visible("Import 1 selected image").click();
     const mediaCard = visible("Preview Synthetic placement image");
     await mediaCard.waitFor();
-    // Enter the library via its real keyboard tab order. Programmatic focus
-    // following a pointer action does not reliably establish :focus-visible.
-    const librarySearch = page.getByRole("textbox", { name: "Search library", exact: true });
-    await librarySearch.fill("Synthetic placement image");
-    await librarySearch.press("Tab");
-    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Preview Synthetic placement image");
-    assert.equal(await mediaCard.evaluate(node => node.matches(":focus-visible")), true, "Tab navigation exposes the media card focus state");
-    assert.equal(await mediaCard.evaluate(node => { const style=getComputedStyle(node); return style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2; }), true, "Media card retains a visible keyboard focus indicator");
+    assert.equal(await mediaCard.isDisabled(), true, "Offline fixture does not allow media preview");
     await navigate("Content");
     const hero = page.locator('[data-cms-section="hero"]');
     await hero.getByRole("heading", { name: "Hero image", exact: true }).waitFor();
     await hero.getByRole("button", { name: "Choose desktop image", exact: true }).click();
     assert.equal(await hero.getByRole("button", { name: "Refresh Drive folder", exact: true }).count(), 0);
-    await hero.getByRole("button", { name: "Use Synthetic placement image", exact: true }).click();
+    // The offline media fixture disables standalone preview, but permits
+    // selecting an imported asset in the existing placement picker.
+    const selectCard = hero.getByRole("button", { name: "Use Synthetic placement image", exact: true });
+    const librarySearch = hero.getByRole("textbox", { name: "Search library", exact: true });
+    await librarySearch.fill("Synthetic placement image");
+    await selectCard.waitFor();
+    assert.equal(await selectCard.isEnabled(), true, "Placement picker permits selection in the isolated fixture");
+    await librarySearch.press("Tab");
+    assert.equal(await selectCard.evaluate(node => node === document.activeElement && node.matches(":focus-visible")), true, "Keyboard navigation exposes the media selection focus state");
+    assert.equal(await selectCard.evaluate(node => { const style = getComputedStyle(node); return style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2; }), true, "Media card retains a visible keyboard focus indicator");
+    await selectCard.press("Enter");
     await page.waitForFunction(() =>
       document
         .querySelector(".draft-save-status")
