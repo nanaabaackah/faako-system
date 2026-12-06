@@ -2327,7 +2327,7 @@ const buildEmailFromHeader = ({ fromEmail, fromName }) => {
   return displayName ? `${displayName} <${email}>` : email;
 };
 
-const sendEmail = async ({ fromEmail, fromName, recipients, subject, text, html, replyTo }) => {
+const sendEmail = async ({ fromEmail, fromName, recipients, subject, text, html, replyTo, idempotencyKey }) => {
   if (!resend) {
     const error = new Error("RESEND_API_KEY is not configured");
     error.code = "EMAIL_PROVIDER_NOT_CONFIGURED";
@@ -2372,7 +2372,7 @@ const sendEmail = async ({ fromEmail, fromName, recipients, subject, text, html,
     emailPayload.replyTo = normalizedReplyTo;
   }
 
-  const result = await resend.emails.send(emailPayload);
+  const result = await resend.emails.send(emailPayload, idempotencyKey ? { idempotencyKey } : undefined);
 
   if (result?.error) {
     const statusCode = Number.isInteger(Number(result.error?.statusCode))
