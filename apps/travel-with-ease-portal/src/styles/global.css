@@ -1528,7 +1528,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .twe-topbar-identity small { margin-top:3px; color:var(--sys-muted); text-transform:capitalize; }
 .twe-topbar-identity:is(:hover,:focus-visible) { background:var(--sys-surface-strong); }
 .twe-topbar-identity:focus-visible { outline:2px solid var(--sys-accent); outline-offset:2px; }
-.twe-mobile-header-actions { display:flex; align-items:center; gap:8px; flex:0 0 auto; }
+.portal-brand > .twe-mobile-header-actions { display:flex; align-items:center; gap:8px; flex:0 0 auto; border:0; padding:0; }
 .twe-mobile-header-actions .portal-menu-button { margin-left:0; }
 .twe-global-search-trigger { display:inline-flex; align-items:center; justify-content:center; width:44px; min-width:44px; min-height:44px; border:0; border-radius:8px; padding:10px; background:transparent; color:#f4ede3; cursor:pointer; }
 .twe-global-search-trigger svg { width:22px; height:22px; flex:0 0 22px; }
