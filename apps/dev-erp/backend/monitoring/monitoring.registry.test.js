@@ -26,3 +26,16 @@ test("registry validation rejects duplicate keys", () => {
 test("dependency traversal identifies circular definitions", () => {
   assert.deepEqual(findDependencyCycles([{ key: "a", dependencies: ["b"] }, { key: "b", dependencies: ["a"] }])[0], ["a", "b", "a"]);
 });
+
+
+test("monitoring frequency preserves critical and worker checks while reducing noncritical polling", () => {
+  const { services, options } = buildMonitoringRegistry({});
+  const byKey = new Map(services.map((service) => [service.key, service]));
+  for (const service of services.filter((entry) => entry.critical)) assert.equal(service.intervalSeconds, 60);
+  assert.equal(byKey.get("faako-api").intervalSeconds, 600);
+  assert.equal(byKey.get("openai").intervalSeconds, 900);
+  assert.equal(byKey.get("cloudflare").intervalSeconds, 900);
+  assert.equal(byKey.get("ssl").intervalSeconds, 43200);
+  assert.equal(byKey.get("email-queue").intervalSeconds, 300);
+  assert.equal(options.retentionDays, 60);
+});

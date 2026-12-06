@@ -21,24 +21,27 @@ export const createMonitoringRepository = ({ prisma }) => ({
     return persisted;
   },
 
-  listServices({ since } = {}) {
+  listServices({ since, keys } = {}) {
+    if (!(since instanceof Date) || !Number.isFinite(since.getTime())) {
+      throw new TypeError("Monitoring history requires a valid start date.");
+    }
     return prisma.monitoredService.findMany({
+      where: keys ? { key: { in: keys } } : undefined,
       orderBy: [{ category: "asc" }, { name: "asc" }],
       include: {
-        checks: { where: since ? { startedAt: { gte: since } } : undefined, orderBy: { startedAt: "asc" } },
+        checks: {
+          where: { startedAt: { gte: since } },
+          orderBy: [{ startedAt: "asc" }, { id: "asc" }],
+          select: { status: true, latencyMs: true, httpStatus: true, startedAt: true, completedAt: true },
+        },
         incidents: { orderBy: { startedAt: "desc" }, take: 10 },
       },
     });
   },
 
-  findServiceById(id, { since } = {}) {
-    return prisma.monitoredService.findUnique({
-      where: { id },
-      include: {
-        checks: { where: since ? { startedAt: { gte: since } } : undefined, orderBy: { startedAt: "asc" } },
-        incidents: { orderBy: { startedAt: "desc" }, take: 20 },
-      },
-    });
+  // Manual checks need only the service identity, never its historical records.
+  findServiceById(id) {
+    return prisma.monitoredService.findUnique({ where: { id }, select: { id: true, key: true } });
   },
 
   findServiceByKey(key) {
@@ -69,7 +72,7 @@ export const createMonitoringRepository = ({ prisma }) => ({
   },
 
   getRecentChecks(serviceId, take = 10) {
-    return prisma.healthCheck.findMany({ where: { serviceId }, orderBy: { startedAt: "desc" }, take });
+    return prisma.healthCheck.findMany({ where: { serviceId }, orderBy: [{ startedAt: "desc" }, { id: "desc" }], take, select: { status: true } });
   },
 
   findActiveIncident(serviceId) {

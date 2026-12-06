@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DocumentDownload, NoteText, ReceiptItem } from "iconsax-react";
@@ -128,6 +129,7 @@ const Accounting = () => {
   const [organizationError, setOrganizationError] = useState("");
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [faakoStatus, setFaakoStatus] = useState("");
@@ -882,6 +884,8 @@ const Accounting = () => {
       </div>
     );
   };
+
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading accounting" message="" className="dev-erp-page-skeleton" />;
 
   return (
     <section className="page">

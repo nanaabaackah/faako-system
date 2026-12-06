@@ -1537,6 +1537,9 @@ function Proposals() {
         {isLoadingProposal ? (
           <AnimatedLoadingState
             page
+            embedded
+            variant="dashboard"
+            message=""
             title="Loading proposal"
             
           />

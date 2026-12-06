@@ -11,6 +11,7 @@ const {
 } = emailKit;
 
 const EVENT_LABELS = {
+  TEST: "Notification channel test",
   TRIGGERED: "Incident detected",
   REPEATED: "Incident update",
   ESCALATED: "Incident escalated",
@@ -32,16 +33,17 @@ export const buildMonitoringAlertEmailContent = ({ event, incident, appBaseUrl =
   const environment = clean(incident?.service?.environment, "Not specified");
   const incidentId = clean(incident?.id, "Unknown");
   const baseUrl = String(appBaseUrl || "").trim().replace(/\/+$/, "");
-  const incidentUrl = baseUrl ? `${baseUrl}/system-health?incident=${encodeURIComponent(incidentId)}` : "";
+  const isTest = event?.eventType === "TEST";
+  const incidentUrl = baseUrl && !isTest && incident?.id ? `${baseUrl}/system-health?incident=${encodeURIComponent(incidentId)}` : "";
   const isRecovery = event?.eventType === "RECOVERED" || status === "RESOLVED" || status === "CLOSED";
-  const subject = `${isRecovery ? "[RECOVERED]" : `[${severity}]`} ${title}`;
+  const subject = isTest ? "[TEST] Dev ERP notification channel" : isRecovery ? `[RECOVERED] ${serviceName}` : `[${severity}] ${title}`;
 
   const text = [
     eventLabel,
     "",
     summary,
     "",
-    `Incident: #${incidentId}`,
+    isTest ? null : `Incident: #${incidentId}`,
     `Service: ${serviceName}`,
     `Environment: ${environment}`,
     `Status: ${status}`,
@@ -49,7 +51,7 @@ export const buildMonitoringAlertEmailContent = ({ event, incident, appBaseUrl =
     incidentUrl ? "" : null,
     incidentUrl ? `Open incident: ${incidentUrl}` : null,
     "",
-    "This notification contains operational metadata only. Open Dev ERP for the full incident timeline.",
+    isTest ? "No action is required." : "This notification contains operational metadata only. Open Dev ERP for the full incident timeline.",
   ].filter((line) => line !== null).join("\n");
 
   const introHtml = [
@@ -64,7 +66,7 @@ export const buildMonitoringAlertEmailContent = ({ event, incident, appBaseUrl =
     eyebrow: eventLabel,
     title,
     bodyHtml: renderKeyValueTable([
-      ["Incident", `#${incidentId}`],
+      ...(isTest ? [] : [["Incident", `#${incidentId}`]]),
       ["Service", serviceName],
       ["Environment", environment],
       ["Status", status],
@@ -74,9 +76,9 @@ export const buildMonitoringAlertEmailContent = ({ event, incident, appBaseUrl =
 
   const safetyNotice = renderNotice({
     theme,
-    tone: isRecovery ? "info" : severity === "CRITICAL" ? "danger" : "warning",
-    title: isRecovery ? "Recovery recorded" : "Recommended next step",
-    lines: isRecovery
+    tone: isTest || isRecovery ? "info" : severity === "CRITICAL" ? "danger" : "warning",
+    title: isTest ? "Test notification" : isRecovery ? "Recovery recorded" : "Recommended next step",
+    lines: isTest ? ["No incident has occurred. No action is required."] : isRecovery
       ? ["Confirm the service remains stable before closing the incident."]
       : ["Review the latest checks and incident timeline before taking action."],
   });

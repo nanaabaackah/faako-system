@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatedLoadingState, SelectField } from "@faako/ui";
 import { apiGet, apiPatch, apiPost } from "../../api/client";
@@ -45,6 +46,7 @@ const Bookings = () => {
   const [bookings, setBookings] = useState([]);
   const [organizationSlug, setOrganizationSlug] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(isLoading);
   const [status, setStatus] = useState({ tone: "", message: "" });
   const [selectedDay, setSelectedDay] = useState(null);
   const [selectedBookingId, setSelectedBookingId] = useState(null);
@@ -147,6 +149,8 @@ const Bookings = () => {
     tentative: bookings.filter((item) => item.status === "TENTATIVE").length,
     waiting: upcoming.filter((item) => !item.meetingLink).length,
   };
+
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading appointments" message="" className="dev-erp-page-skeleton" />;
 
   return (
     <section className="page bookings-page">

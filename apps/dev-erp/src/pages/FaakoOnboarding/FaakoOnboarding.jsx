@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiArchive, FiArrowRight } from "react-icons/fi";
 import { AnimatedLoadingState, DateField, ERPModal, ERPTable, SelectField, TextareaField } from "@faako/ui";
@@ -514,6 +515,7 @@ export default function FaakoOnboarding() {
   const [capabilities, setCapabilities] = useState(DEFAULT_CAPABILITIES);
   const [ownerOptions, setOwnerOptions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [detailLoading, setDetailLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [archivingId, setArchivingId] = useState("");
@@ -724,6 +726,8 @@ export default function FaakoOnboarding() {
   const reviewedCount = Number(summary.byStatus?.REVIEWED || 0) + Number(summary.byStatus?.CONTACTED || 0);
   const convertedCount = Number(summary.byStatus?.CONVERTED || 0);
   const canArchiveSubmissions = Boolean(capabilities.archive);
+
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading form submissions" message="" className="dev-erp-page-skeleton" />;
 
   return (
     <section className="page faako-onboarding-page">

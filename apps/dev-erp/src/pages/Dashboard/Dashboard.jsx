@@ -1239,6 +1239,8 @@ const Dashboard = () => {
     ? `${slotModal.day.dateLabel} • ${slotModal.slot.label}`
     : "";
 
+  if (loading && !kpiData) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading dashboard" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page dashboard dashboard-modernized">
       <div id="dashboard-overview" className="dashboard-overview-header">

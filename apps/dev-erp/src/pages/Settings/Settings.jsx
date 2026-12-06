@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   SYNC_STATES,
@@ -47,6 +48,7 @@ const Settings = () => {
   const [isTestingEmail, setIsTestingEmail] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isLoadingPrefs, setIsLoadingPrefs] = useState(true);
+  const initialPageLoading = useInitialPageLoading(isLoadingPrefs);
   const [hasSession, setHasSession] = useState(true);
   const [isSmsAvailable, setIsSmsAvailable] = useState(false);
   const [storageMode, setStorageMode] = useState("memory");
@@ -226,6 +228,8 @@ const Settings = () => {
       setIsTestingEmail(false);
     }
   };
+
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading settings" message="" className="dev-erp-page-skeleton" />;
 
   return (
     <section className="page">

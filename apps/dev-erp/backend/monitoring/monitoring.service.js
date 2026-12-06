@@ -29,13 +29,10 @@ const serializeIncident = (incident) => ({
 export const createMonitoringService = ({ registry, options, repository, logger, queryFns = {}, fetchImpl = fetch, incidentResponse = null }) => {
   const runtimeByKey = new Map(registry.map((service) => [service.key, service]));
 
-  const runService = async (serviceKey) => {
-    const definition = runtimeByKey.get(serviceKey);
-    if (!definition || !definition.enabled) return null;
-    const persisted = await repository.findServiceByKey(serviceKey);
-    if (!persisted) throw Object.assign(new Error("Monitoring service is not registered."), { code: "SERVICE_NOT_REGISTERED" });
+  // Coalesce only identical HTTP probe policies within one scheduler batch.
+  // Each logical service still persists and evaluates its own check.
+  const runProbe = async (definition) => {
     const checker = CHECKERS[definition.checkType];
-    logger?.checkStarted(definition);
     let result = sanitizeCheckResult({ status: "UNKNOWN", startedAt: new Date().toISOString(), completedAt: new Date().toISOString(), errorCode: "CHECKER_UNAVAILABLE", errorSummary: "The configured checker is unavailable." });
     let attempts = 0;
     if (checker) {
@@ -52,6 +49,29 @@ export const createMonitoringService = ({ registry, options, repository, logger,
         attempts += 1;
       } while (result.status === "DOWN" && attempts <= definition.retryCount);
     }
+    return { result, attempts };
+  };
+
+  const runService = async (serviceKey, { probeCache } = {}) => {
+    const definition = runtimeByKey.get(serviceKey);
+    if (!definition || !definition.enabled) return null;
+    const persisted = await repository.findServiceByKey(serviceKey);
+    if (!persisted) throw Object.assign(new Error("Monitoring service is not registered."), { code: "SERVICE_NOT_REGISTERED" });
+    logger?.checkStarted(definition);
+    const probeKey = probeCache && definition.checkType === "HTTP" && definition.runtimeTarget
+      ? JSON.stringify([definition.runtimeTarget, definition.method || "GET", definition.timeoutMs, definition.retryCount, definition.expectedStatusCodes || [200], options.degradedLatencyMs])
+      : null;
+    let probe;
+    if (probeKey) {
+      probe = probeCache.get(probeKey);
+      if (!probe) {
+        probe = runProbe(definition);
+        probeCache.set(probeKey, probe);
+      }
+    } else {
+      probe = runProbe(definition);
+    }
+    const { result, attempts } = await probe;
     const check = await repository.recordCheck(persisted.id, result);
     const serviceContext = { ...persisted, critical: definition.critical };
     const maintenance = await incidentResponse?.getMaintenanceSuppression(serviceContext);
@@ -69,10 +89,10 @@ export const createMonitoringService = ({ registry, options, repository, logger,
     return check;
   };
 
-  const buildViews = async (range = "24h") => {
+  const buildViews = async (range = "24h", keys) => {
     const definition = TIMELINE_RANGES[range] || TIMELINE_RANGES["24h"];
     const now = new Date();
-    const models = await repository.listServices({ since: new Date(now.getTime() - definition.durationMs) });
+    const models = await repository.listServices({ since: new Date(now.getTime() - definition.durationMs), keys });
     const baseViews = models.map((model) => {
       const runtime = runtimeByKey.get(model.key) || {};
       const latest = model.checks.at(-1) || null;
@@ -108,8 +128,24 @@ export const createMonitoringService = ({ registry, options, repository, logger,
       const counts = services.reduce((result, service) => ({ ...result, [service.effectiveStatus]: (result[service.effectiveStatus] || 0) + 1 }), { HEALTHY: 0, DEGRADED: 0, DOWN: 0, UNKNOWN: 0 });
       return { ...calculatePlatformHealth(services), counts, activeIncidents: services.reduce((sum, service) => sum + service.incidents.filter((incident) => !["RESOLVED", "CLOSED"].includes(incident.status)).length, 0), services };
     },
-    async getService(id, range) { return (await buildViews(range)).find((service) => service.id === id) || null; },
-    async getHistory(id, range) { const service = (await buildViews(range)).find((item) => item.id === id) || null; return service ? { serviceId: id, range, timeline: service.timeline, latencyMetrics: service.latencyMetrics, uptimePercentage: service.uptimePercentage } : null; },
+    async getService(id, range) {
+      const model = await repository.findServiceById(id);
+      if (!model) return null;
+      const keys = new Set();
+      const visit = (key) => {
+        if (keys.has(key)) return;
+        keys.add(key);
+        for (const dependency of runtimeByKey.get(key)?.dependencies || []) visit(dependency);
+      };
+      visit(model.key);
+      return (await buildViews(range, [...keys])).find((service) => service.id === id) || null;
+    },
+    async getHistory(id, range) {
+      const model = await repository.findServiceById(id);
+      if (!model) return null;
+      const service = (await buildViews(range, [model.key])).find((item) => item.id === id);
+      return service ? { serviceId: id, range, timeline: service.timeline, latencyMetrics: service.latencyMetrics, uptimePercentage: service.uptimePercentage } : null;
+    },
     listIncidents: (filters) => repository.listIncidents(filters).then((items) => items.map(serializeIncident)),
     listDependencies: () => repository.listDependencies(),
   };

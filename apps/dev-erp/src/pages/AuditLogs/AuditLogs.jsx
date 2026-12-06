@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatedLoadingState, SelectField } from "@faako/ui";
 import TerminalLogStream from "../../components/TerminalLogStream/TerminalLogStream";
@@ -61,6 +62,7 @@ const AuditLogs = () => {
     actors: 0,
   });
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [analytics, setAnalytics] = useState(null);
@@ -249,6 +251,8 @@ const AuditLogs = () => {
     ];
     downloadCsv(`audit_report_${appliedFilters.range}.csv`, rows);
   };
+
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading audit logs" message="" className="dev-erp-page-skeleton" />;
 
   return (
     <section className="page audit-logs-page">

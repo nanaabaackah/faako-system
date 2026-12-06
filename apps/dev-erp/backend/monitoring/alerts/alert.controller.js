@@ -19,7 +19,7 @@ export const createAlertController = ({ alertService, options, prisma, isGlobalA
   async channels(req, res) { res.json({ channels: await alertService.listChannels(req.user), providerStatus: { whatsapp: options.whatsappEnabled ? "configured" : "disabled", webhook: options.webhookEnabled ? "configured" : "disabled" } }); },
   async createChannel(req, res) { res.status(201).json({ channel: await alertService.createChannel(parseChannelPayload(req.body, options), req.user) }); },
   async updateChannel(req, res) { res.json({ channel: await alertService.updateChannel(parseId(req.params.id, "Notification channel"), parseChannelPayload(req.body, { ...options, partial: true }), req.user) }); },
-  async testChannel(req, res) { const incident = await prisma.monitoringIncident.findFirst({ where: isGlobalAdmin(req.user) ? {} : { organizationId: Number(req.user.organizationId) }, include: { service: true }, orderBy: { startedAt: "desc" } }); res.json(await alertService.testChannel(parseId(req.params.id, "Notification channel"), incident, req.user)); },
+  async testChannel(req, res) { res.json(await alertService.testChannel(parseId(req.params.id, "Notification channel"), req.user)); },
   async policies(req, res) { res.json({ escalationPolicies: await alertService.listPolicies(req.user) }); },
   async createPolicy(req, res) { res.status(201).json({ escalationPolicy: await alertService.createPolicy(parseEscalationPolicyPayload(req.body), req.user) }); },
   async updatePolicy(req, res) { res.json({ escalationPolicy: await alertService.updatePolicy(parseId(req.params.id, "Escalation policy"), parseEscalationPolicyPayload(req.body), req.user) }); },

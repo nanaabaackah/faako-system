@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiArchive, FiArrowLeft, FiArrowRight, FiEdit2, FiPlus, FiRotateCcw } from "react-icons/fi";
@@ -82,6 +83,7 @@ export default function Projects() {
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -400,6 +402,7 @@ export default function Projects() {
   };
 
   if (projectId) {
+    if (detailLoading && !selectedProject) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading project" message="" className="dev-erp-page-skeleton" />;
     const detailProgress = normalizeProjectProgress(selectedProject?.progressPercent);
     return (
       <section className="page projects-page project-detail-page">
@@ -531,6 +534,8 @@ export default function Projects() {
       </section>
     );
   }
+
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading projects" message="" className="dev-erp-page-skeleton" />;
 
   return (
     <section className="page projects-page">

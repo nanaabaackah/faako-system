@@ -41,6 +41,8 @@ const Organizations = () => {
     downloadCsv("organizations_summary.csv", rows);
   };
 
+  if (loading && !kpiData) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading organizations" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page organizations-page">
       <header className="page-header">

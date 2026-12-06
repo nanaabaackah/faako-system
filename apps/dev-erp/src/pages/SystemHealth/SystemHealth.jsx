@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
+import { AnimatedLoadingState } from "@faako/ui";
 import { Refresh2 } from "iconsax-react";
 import { formatDateTime } from "../../utils/formatters";
 import { readStoredSessionUser } from "../../utils/authSession";
@@ -79,6 +80,8 @@ const SystemHealth = () => {
       setCheckingServiceId(null);
     }
   };
+
+  if (loading && !data) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading system health" message="" className="dev-erp-page-skeleton" />;
 
   return (
     <section id="health-overview" className="page system-health-page">

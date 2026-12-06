@@ -93,11 +93,14 @@ const GOOGLE_ANALYTICS_MEASUREMENT_ID = import.meta.env.VITE_GA_MEASUREMENT_ID |
 const GOOGLE_ANALYTICS_ENABLED =
   import.meta.env.PROD || import.meta.env.VITE_ENABLE_GA_IN_DEV === "true";
 
-const RouteFallback = () => (
+const RouteFallback = ({ embedded = false }) => (
   <AnimatedLoadingState
     page
+    embedded={embedded}
     variant="dashboard"
     title="Loading Dev ERP"
+    message=""
+    className={embedded ? "dev-erp-page-skeleton" : ""}
     
   />
 );
@@ -211,12 +214,15 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
     if (isOffline) return undefined;
 
     let isCanceled = false;
+    let inFlight = false;
     const loadNavNotifications = async () => {
       if (!currentUser) {
         if (!isCanceled) setNavNotifications({});
         return;
       }
 
+      if (isCanceled || inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
       try {
         if (isRentScopedUser) {
           const payload = await apiGet("/api/rent/dashboard", {
@@ -264,20 +270,25 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
           });
         }
       } catch {
-        if (!isCanceled) {
-          setNavNotifications({});
-        }
+        // Keep the last successful counts on transient network failures.
+      } finally {
+        inFlight = false;
       }
     };
 
-    loadNavNotifications();
+    void loadNavNotifications();
     const intervalId = window.setInterval(loadNavNotifications, 60_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void loadNavNotifications();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       isCanceled = true;
       window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [currentUser, isOffline, isRentScopedUser, location.pathname]);
+  }, [currentUser, isOffline, isRentScopedUser]);
 
   const handleSignOut = async () => {
     try {
@@ -612,7 +623,9 @@ const ShellPage = ({ authReady, currentUser, children, theme, onToggleTheme }) =
     <ModuleScopeRoute currentUser={currentUser}>
       <RouteBoundary>
         <AppShell theme={theme} onToggleTheme={onToggleTheme} currentUser={currentUser}>
-          {children}
+          <Suspense fallback={<RouteFallback embedded />}>
+            {children}
+          </Suspense>
         </AppShell>
       </RouteBoundary>
     </ModuleScopeRoute>
