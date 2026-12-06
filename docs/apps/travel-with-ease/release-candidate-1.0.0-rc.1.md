@@ -1,6 +1,6 @@
 # TWE 1.0.0-rc.1 — release candidate preparation
 
-Date: 6 December 2026. Status: proposed staging candidate; not approved for production. Freeze feature scope until launch.
+Date: 6 December 2026. Status: proposed staging candidate; not approved for production. Freeze feature scope until launch; existing visual and usability defects remain in scope.
 
 ## Included
 - Public website, package and journal presentation, responsive navigation, consent-controlled analytics and public search.
@@ -16,13 +16,28 @@ Date: 6 December 2026. Status: proposed staging candidate; not approved for prod
 - Shared sidebar/theme/modal/search icon and UI tests require affected-app CI. The DEV ERP difference is a test fixture expiry changed from a fixed date to a relative future date, not a runtime feature.
 - Keep main unchanged during preparation. Recheck branch comparison and mergeability before an authorized production PR; do not rewrite history.
 
+## Pre-promotion UI/UX consistency gate (Phase 1B)
+
+Audit the existing design before making changes; do not redesign approved layouts or add product features. Fix reproducible visual and interaction defects in a focused follow-up PR to develop, then revalidate the exact release candidate before production approval. Prior visual QA is a baseline, not fresh hosted acceptance.
+
+| Area | Acceptance scope |
+| --- | --- |
+| Public website | All public pages and detail routes, approved typography and white canvas, residual off-palette surfaces, headers/scroll navigation, CTAs, ticket cards, galleries, itinerary, reviews, footer, consent, forms, search and responsive layout. |
+| Portal | All existing modules and roles: consistent Faako controls, approved icons (no emojis), theme tokens, light/dark mode, single sidebar search, clickable rows/cards, compact mobile tables, pagination, editor grouping, saved drafts, media selection, Previous/Next, and readable permissions-safe information. |
+| Feedback and accessibility | Skeletons for initial content; progress for uploads; pending/disabled actions and saved/error/empty states; focus, keyboard, labels, contrast, reduced motion, dialog dismissal and no overflow. |
+| Emails | Actual customer and staff templates: approved brand, logo rendering, mobile layout, legible CTA and no broken assets. Delivery itself remains a mandatory functional gate. |
+
+Reuse existing shared components and existing browser checks; preserve approved copy, branding, routing, role boundaries, data and business rules. No arbitrary new fonts, duplicate controls, unnecessary eyebrows/kickers or explanatory clutter. Verify at 320, 375, 390, 428, 768, 1024 and 1440px where applicable, keyboard/reduced motion and portal light/dark themes; use before/after evidence and affected CI. Record any accepted exception rather than silently close it.
+
+Existing critical journeys (authentication, enquiry delivery, draft persistence, publication/recovery, authorization, production isolation and backup/restore) cannot be waived merely because functional feature work is deferred. Fix verified launch-blocking defects; defer non-critical functional enhancements. No new visual features, schema changes or native image codec upgrades as part of this sweep.
+
 ## Deferred after launch
 - Sharp version standardisation, shared media package, HEIC/HEIF/AVIF/TIFF support, advanced background cleaning and padding trimming.
-- Non-critical design refinements and separately scoped features. Existing media/branding functionality remains a launch requirement.
+- New design concepts and separately scoped functional enhancements; existing visual and usability fixes remain pre-promotion scope. Existing media/branding functionality remains a launch requirement.
 - Automated release registration and extended System Health/release-history UX may be deferred only with recorded approval; manual version/tag/deployment evidence remains mandatory.
 
 ## Acceptance gates
-- Affected CI on exact candidate, staging deployment identity and single-search responsive acceptance.
+- Affected CI on exact candidate, staging deployment identity, single-search responsive acceptance and Phase 1B UI/UX consistency gate.
 - Real-role authentication/profile persistence, enquiry persistence and actual customer/staff receipt, hosted publication and rollback, existing media/scheduled sync and client content approval.
 - Production environment/role/migration/worker isolation preflight, tested recovery, approved-content export and offline validation, target conflict check and explicit import authorization.
 - Final synchronized 1.0.0 release build, production smoke and publication marker, explicit holding-page removal approval, then immutable twe-v1.0.0 tag and release notes.
