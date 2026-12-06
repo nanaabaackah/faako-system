@@ -189,9 +189,13 @@ try {
     await visible("Import 1 selected image").click();
     const mediaCard = visible("Preview Synthetic placement image");
     await mediaCard.waitFor();
-    await page.keyboard.press("Tab");
-    await mediaCard.focus();
-    assert.equal(await mediaCard.evaluate(node => node.matches(":focus-visible")), true);
+    // Enter the library via its real keyboard tab order. Programmatic focus
+    // following a pointer action does not reliably establish :focus-visible.
+    const librarySearch = page.getByRole("textbox", { name: "Search library", exact: true });
+    await librarySearch.fill("Synthetic placement image");
+    await librarySearch.press("Tab");
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Preview Synthetic placement image");
+    assert.equal(await mediaCard.evaluate(node => node.matches(":focus-visible")), true, "Tab navigation exposes the media card focus state");
     assert.equal(await mediaCard.evaluate(node => { const style=getComputedStyle(node); return style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2; }), true, "Media card retains a visible keyboard focus indicator");
     await navigate("Content");
     const hero = page.locator('[data-cms-section="hero"]');
