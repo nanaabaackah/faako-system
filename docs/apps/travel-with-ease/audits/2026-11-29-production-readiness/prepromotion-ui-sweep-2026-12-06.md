@@ -30,6 +30,12 @@ Baseline: c7a7b098f5a8a3a40bf011ef61d42c1714eeb604 (1.0.0-rc.1). Source review, 
 - Profile photograph selection exposes a focus ring on the visible label when its visually hidden file input receives focus. Add browser coverage against the real control, without selecting or uploading a file.
 - While switching website sections, the command bar reports Loading rather than presenting the previous saved version as the current section. Existing save-state and publication behavior is unchanged.
 
+## Sixth source-review increment
+
+- Staff notification presentation aligns its header padding, logo sizing/fallback and heading with customer acknowledgement, and adds viewport metadata. Preserve the exact previous HTML as an explicitly allowed legacy version for queued jobs. Recipients, reference, link, plain text, security checks and idempotency keys are unchanged; never rewrite a pinned payload. Add a legacy retry/tamper regression test.
+- Extend existing browser acceptance to render actual generated customer/staff delivery HTML at 320, 390 and 768px using an isolated browser, with external requests blocked. Check viewport, horizontal fit, logo source/alternative text and staff CTA. This does not certify actual inbox rendering or remote asset loading. The approved PNG remains unchanged.
+- Compact activity pagination at narrow widths while preserving previous/next behavior.
+
 ## Remaining sweep
 
 Review all public pages, actual email rendering, and portal modules/roles with light/dark, responsive, keyboard and reduced-motion states as specified in the release candidate plan. Existing browser tests and earlier visual QA are baseline evidence, not a substitute for new screenshots or real hosted acceptance. Confirm new CI before merge; record actual hosted results separately. Preserve approved visual direction, components, data and business rules. No public dark mode, codec upgrades, feature expansion or production changes.
