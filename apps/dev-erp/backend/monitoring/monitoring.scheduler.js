@@ -15,12 +15,13 @@ export const createMonitoringScheduler = ({ services, monitoringService, options
         const lastRun = state.lastRunAt.get(service.key);
         return lastRun === undefined || currentTime - lastRun >= service.intervalSeconds * 1000;
       });
+      const probeCache = new Map();
       await mapWithConcurrency(due, options.maxConcurrency, async (service) => {
         if (state.stopped) return null;
         state.running.add(service.key);
         state.lastRunAt.set(service.key, now());
         try {
-          return await monitoringService.runService(service.key);
+          return await monitoringService.runService(service.key, { probeCache });
         } catch (error) {
           logger?.failure("monitoring.scheduler.check_failed", service, error);
           return null;
