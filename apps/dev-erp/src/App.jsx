@@ -214,12 +214,15 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
     if (isOffline) return undefined;
 
     let isCanceled = false;
+    let inFlight = false;
     const loadNavNotifications = async () => {
       if (!currentUser) {
         if (!isCanceled) setNavNotifications({});
         return;
       }
 
+      if (isCanceled || inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
       try {
         if (isRentScopedUser) {
           const payload = await apiGet("/api/rent/dashboard", {
@@ -267,20 +270,25 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
           });
         }
       } catch {
-        if (!isCanceled) {
-          setNavNotifications({});
-        }
+        // Keep the last successful counts on transient network failures.
+      } finally {
+        inFlight = false;
       }
     };
 
-    loadNavNotifications();
+    void loadNavNotifications();
     const intervalId = window.setInterval(loadNavNotifications, 60_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void loadNavNotifications();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       isCanceled = true;
       window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [currentUser, isOffline, isRentScopedUser, location.pathname]);
+  }, [currentUser, isOffline, isRentScopedUser]);
 
   const handleSignOut = async () => {
     try {
