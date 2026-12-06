@@ -25,6 +25,7 @@ import {
   createVerifyTokenPayload,
 } from "./auth/auth.middleware.js";
 import { createCapabilityAccessMiddleware } from "./auth/capabilities.js";
+import { createNotificationSummary } from "./utils/notificationSummary.js";
 import {
   ACCESS_MODULE_KEYS,
   ACCESS_MODULE_SET,
@@ -6300,7 +6301,7 @@ app.post("/api/webhooks/app-activity", async (req, res) => {
   return res.status(202).json({ ok: true });
 });
 
-const readDashboardHealthSnapshot = async ({ refreshHealth = false } = {}) => {
+const buildDashboardHealthSnapshot = async ({ refreshHealth = false } = {}) => {
   let reebsStatus = reebsPool ? "ok" : "not_configured";
 
   if (reebsPool) {
@@ -6390,6 +6391,63 @@ const readDashboardHealthSnapshot = async ({ refreshHealth = false } = {}) => {
 
   return { reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses, pageSurfaceOverview, systemEntries };
 };
+
+// Share a bounded health snapshot between dashboard reads, alerts and the bell.
+let dashboardHealthSnapshot = null;
+let dashboardHealthSnapshotAt = 0;
+let dashboardHealthInFlight = null;
+const readDashboardHealthSnapshot = async ({ refreshHealth = false } = {}) => {
+  if (dashboardHealthInFlight) return dashboardHealthInFlight;
+  if (!refreshHealth && dashboardHealthSnapshot && Date.now() - dashboardHealthSnapshotAt < 60_000) return dashboardHealthSnapshot;
+  dashboardHealthInFlight = buildDashboardHealthSnapshot({ refreshHealth })
+    .then((snapshot) => {
+      dashboardHealthSnapshot = snapshot;
+      dashboardHealthSnapshotAt = Date.now();
+      return snapshot;
+    })
+    .finally(() => { dashboardHealthInFlight = null; });
+  return dashboardHealthInFlight;
+};
+
+const countRentOutstandingForNotifications = async (where, asOfDate) => {
+  const tenants = await prisma.rentTenant.findMany({
+    where,
+    select: { id: true, monthlyRent: true, openingBalance: true, leaseStartDate: true, leaseEndDate: true },
+  });
+  if (!tenants.length) return 0;
+  const payments = await prisma.rentPayment.groupBy({
+    by: ["tenantId"],
+    where: { tenantId: { in: tenants.map((tenant) => tenant.id) }, paidAt: { lte: asOfDate } },
+    _sum: { amount: true },
+  });
+  const paidByTenant = new Map(payments.map((payment) => [payment.tenantId, roundCurrencyAmount(resolveDecimalAmount(payment._sum.amount))]));
+  return tenants.reduce((count, tenant) => {
+    const expected = roundCurrencyAmount(resolveDecimalAmount(tenant.monthlyRent) * countBillableMonthsInRange({
+      leaseStartDate: tenant.leaseStartDate, leaseEndDate: tenant.leaseEndDate, periodStart: tenant.leaseStartDate, periodEnd: asOfDate,
+    }));
+    const outstanding = roundCurrencyAmount(Math.max(resolveDecimalAmount(tenant.openingBalance) + expected - (paidByTenant.get(tenant.id) || 0), 0));
+    return count + (outstanding > 0 ? 1 : 0);
+  }, 0);
+};
+
+const readNotificationSummary = createNotificationSummary({
+  prisma,
+  resolveOrganizationReadScope,
+  isGlobalAdmin,
+  readHealthSnapshot: readDashboardHealthSnapshot,
+  countRentOutstanding: countRentOutstandingForNotifications,
+});
+
+// Per-module access is enforced within the summary service; rent-only users
+// never invoke financial or operational incident queries outside their scope.
+app.get("/api/notifications/summary", authMiddleware, async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await readNotificationSummary(req.user));
+  } catch (error) {
+    next(error);
+  }
+});
 
 // Legacy status preferences remain supported until alert coverage is reconciled
 // with System Health. Run on the server rather than as a dashboard GET side effect.
