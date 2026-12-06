@@ -6300,15 +6300,7 @@ app.post("/api/webhooks/app-activity", async (req, res) => {
   return res.status(202).json({ ok: true });
 });
 
-app.get("/api/dashboard", authMiddleware, async (req, res) => {
-  const dashboardRange = req.query.range && AUDIT_RANGE_LABELS[req.query.range]
-    ? req.query.range
-    : "7d";
-  const fullOrganizationSummary = await buildOrganizationHierarchySummary();
-  const organizationSummary = scopeOrganizationHierarchySummary(fullOrganizationSummary, req.user, {
-    isGlobalAdmin,
-  });
-
+const readDashboardHealthSnapshot = async ({ refreshHealth = false } = {}) => {
   let reebsStatus = reebsPool ? "ok" : "not_configured";
 
   if (reebsPool) {
@@ -6356,7 +6348,7 @@ app.get("/api/dashboard", authMiddleware, async (req, res) => {
   let siteStatusPayload = null;
   let siteStatusCheckedAt = null;
   try {
-    if (String(req.query.refreshHealth || "").toLowerCase() === "true") {
+    if (refreshHealth) {
       siteStatusCache = { checkedAt: 0, data: null };
     }
     const siteStatus = await getSiteStatus();
@@ -6396,7 +6388,41 @@ app.get("/api/dashboard", authMiddleware, async (req, res) => {
     { id: "stroane", label: "Stroane DB", status: stroaneStatus, note: "Client commerce data" },
   ];
 
-  maybeSendStatusAlerts(systemEntries, pageSurfaceOverview);
+  return { reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses, pageSurfaceOverview, systemEntries };
+};
+
+// Legacy status preferences remain supported until alert coverage is reconciled
+// with System Health. Run on the server rather than as a dashboard GET side effect.
+const startLegacyStatusAlertScheduler = () => {
+  let running = false;
+  const tick = async () => {
+    if (running || (!alertPreferences.emailEnabled && !alertPreferences.smsEnabled)) return;
+    running = true;
+    try {
+      const { systemEntries, pageSurfaceOverview } = await readDashboardHealthSnapshot();
+      maybeSendStatusAlerts(systemEntries, pageSurfaceOverview);
+    } catch (error) {
+      serverLogger.warn({ eventName: "legacy.status_alerts.failed", errorCode: error?.code || "STATUS_ALERT_ERROR" }, "Legacy status alert check failed");
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(() => void tick(), 60_000);
+  timer.unref?.();
+  void tick();
+  return timer;
+};
+
+app.get("/api/dashboard", authMiddleware, async (req, res) => {
+  const dashboardRange = req.query.range && AUDIT_RANGE_LABELS[req.query.range]
+    ? req.query.range
+    : "7d";
+  const fullOrganizationSummary = await buildOrganizationHierarchySummary();
+  const organizationSummary = scopeOrganizationHierarchySummary(fullOrganizationSummary, req.user, {
+    isGlobalAdmin,
+  });
+
+  const { reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses } = await readDashboardHealthSnapshot({ refreshHealth: String(req.query.refreshHealth || "").toLowerCase() === "true" });
 
   const countManagedOrganizationsForSlug = (slug) => {
     const normalizedSlug = normalizeOrganizationSlug(slug);
@@ -13449,6 +13475,7 @@ const initializeBackgroundServices = async () => {
       monitoringLogger.failure("monitoring.initialization_failed", null, error);
     }
     await loadPersistedAlertPreferences();
+    startLegacyStatusAlertScheduler();
     scheduleNightlyGoogleSync();
     scheduleWeeklyReportEmail();
     scheduleRentMonthlyUpdates();
