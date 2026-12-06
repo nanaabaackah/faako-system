@@ -29,13 +29,10 @@ const serializeIncident = (incident) => ({
 export const createMonitoringService = ({ registry, options, repository, logger, queryFns = {}, fetchImpl = fetch, incidentResponse = null }) => {
   const runtimeByKey = new Map(registry.map((service) => [service.key, service]));
 
-  const runService = async (serviceKey) => {
-    const definition = runtimeByKey.get(serviceKey);
-    if (!definition || !definition.enabled) return null;
-    const persisted = await repository.findServiceByKey(serviceKey);
-    if (!persisted) throw Object.assign(new Error("Monitoring service is not registered."), { code: "SERVICE_NOT_REGISTERED" });
+  // Coalesce only identical HTTP probe policies within one scheduler batch.
+  // Each logical service still persists and evaluates its own check.
+  const runProbe = async (definition) => {
     const checker = CHECKERS[definition.checkType];
-    logger?.checkStarted(definition);
     let result = sanitizeCheckResult({ status: "UNKNOWN", startedAt: new Date().toISOString(), completedAt: new Date().toISOString(), errorCode: "CHECKER_UNAVAILABLE", errorSummary: "The configured checker is unavailable." });
     let attempts = 0;
     if (checker) {
@@ -52,6 +49,29 @@ export const createMonitoringService = ({ registry, options, repository, logger,
         attempts += 1;
       } while (result.status === "DOWN" && attempts <= definition.retryCount);
     }
+    return { result, attempts };
+  };
+
+  const runService = async (serviceKey, { probeCache } = {}) => {
+    const definition = runtimeByKey.get(serviceKey);
+    if (!definition || !definition.enabled) return null;
+    const persisted = await repository.findServiceByKey(serviceKey);
+    if (!persisted) throw Object.assign(new Error("Monitoring service is not registered."), { code: "SERVICE_NOT_REGISTERED" });
+    logger?.checkStarted(definition);
+    const probeKey = probeCache && definition.checkType === "HTTP" && definition.runtimeTarget
+      ? JSON.stringify([definition.runtimeTarget, definition.method || "GET", definition.timeoutMs, definition.retryCount, definition.expectedStatusCodes || [200], options.degradedLatencyMs])
+      : null;
+    let probe;
+    if (probeKey) {
+      probe = probeCache.get(probeKey);
+      if (!probe) {
+        probe = runProbe(definition);
+        probeCache.set(probeKey, probe);
+      }
+    } else {
+      probe = runProbe(definition);
+    }
+    const { result, attempts } = await probe;
     const check = await repository.recordCheck(persisted.id, result);
     const serviceContext = { ...persisted, critical: definition.critical };
     const maintenance = await incidentResponse?.getMaintenanceSuppression(serviceContext);
