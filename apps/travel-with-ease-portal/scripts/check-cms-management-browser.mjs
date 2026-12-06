@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 const require = createRequire(
   new URL("../../stroane-web/package.json", import.meta.url),
 );
-const { chromium } = require("@playwright/test");
+const { chromium, expect } = require("@playwright/test");
 const origin = process.env.TWE_TEST_PORTAL_ORIGIN || "http://127.0.0.1:5197";
 assert.equal(new URL(origin).hostname, "127.0.0.1");
 const output = await mkdtemp(path.join(tmpdir(), "twe-cms-management-"));
@@ -67,9 +67,7 @@ try {
       );
       await page.keyboard.press("Escape");
       await drawer.waitFor({ state: "hidden" });
-      await page.waitForFunction(() =>
-        document.activeElement?.textContent?.includes("Menu"),
-      );
+      await expect(menu).toBeFocused();
       await menu.click();
       await page
         .locator(".ui-erp-dialog-backdrop")

@@ -163,10 +163,11 @@ export default function PortalNavigation({
               type="button"
               className="portal-menu-button"
               aria-expanded={open}
+              aria-label="Menu"
               aria-haspopup="dialog"
               onClick={() => setOpen(true)}
             >
-              Menu <NavigationIcon name="content" />
+              <NavigationIcon name="menu" />
             </button>
             </span>
           )}

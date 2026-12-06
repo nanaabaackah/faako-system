@@ -73,11 +73,12 @@ html[data-admin-theme="dark"] .twe-menu-drawer nav button[aria-current="page"]:i
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
     margin-left: auto;
-    border: 1px solid #b6b1a9;
+    border: 0;
     border-radius: 8px;
-    padding: 10px 12px;
+    padding: 10px;
+    width: 44px;
+    min-width: 44px;
     min-height: 44px;
     color: #f4ede3;
     background: transparent;
@@ -113,9 +114,17 @@ html[data-admin-theme="dark"] .twe-menu-drawer nav button[aria-current="page"]:i
     color: #f4ede3;
     z-index: 40;
   }
-  .twe-menu-drawer nav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-top: 0;
+  .portal-menu-button svg {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+  }
+  .portal-menu-button:is(:hover, :focus-visible) {
+    background: rgba(255, 255, 255, .12);
+  }
+  .portal-menu-button:focus-visible {
+    outline: 2px solid #f4ede3;
+    outline-offset: 2px;
   }
   .twe-menu-drawer nav button {
     min-width: 0;
