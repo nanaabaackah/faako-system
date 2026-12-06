@@ -95,7 +95,7 @@ try {
       await page.route("**/api/agent/search?*", async route => {
         const q = new URL(route.request().url()).searchParams.get("q");
         const item = { title: "Enquiry forms", description: "Trip and gift enquiries", section: "forms", group: "Pages", destination: {} };
-        await route.fulfill({ json: { ok: true, data: q === "zzzz" ? { items: [], alternatives: [item] } : { items: [item], alternatives: [] }, meta: { requestId: "isolated-search" } } });
+        await route.fulfill({ json: { ok: true, data: q === "zzzz" ? { items: [], alternatives: [item] } : q === "many" ? { items: Array.from({length:8}, (_, index) => ({...item, title: `Result ${index+1}`, group: index < 4 ? "Pages" : "Settings"})), alternatives: [] } : { items: [item], alternatives: [] }, meta: { requestId: "isolated-search" } } });
       });
       await globalSearch.click();
       const search = page.getByRole("dialog", { name: "Search workspace" });
@@ -103,6 +103,17 @@ try {
       await input.fill("Enq");
       await search.getByRole("button", { name: "Search for Enquiry forms", exact: true }).waitFor();
       assert.equal(await search.locator("select").count(), 0);
+      await input.fill("many");
+      const refine = search.getByRole("group", {name:"Refine results"});
+      const all = refine.getByRole("button", {name:"All",exact:true});
+      const settings = refine.getByRole("button", {name:"Settings",exact:true});
+      await all.waitFor();
+      assert.equal(await all.getAttribute("aria-pressed"), "true");
+      await settings.click();
+      assert.equal(await settings.getAttribute("aria-pressed"), "true");
+      assert.equal(await all.getAttribute("aria-pressed"), "false");
+      assert.equal(await search.getByRole("button", {name:/^Result 1/}).count(), 0);
+      assert.equal(await search.getByRole("button", {name:/^Result 5/}).count(), 1);
       await input.fill("zzzz");
       await search.getByText("No matches. Try these instead.", { exact: true }).waitFor();
       await search.getByRole("button", { name: "Enquiry forms", exact: true }).waitFor();

@@ -91,14 +91,14 @@ export default function PortalSearch({ api, navigate, userReference, open, onOpe
           <ul>{recent.map(item => <li key={item}><button type="button" onClick={() => updateQuery(item)}><NavigationIcon name="refresh"/><span>{item}</span></button></li>)}</ul>
         </section>}
         {query.trim().length < 2 && recent.length === 0 && <p className="twe-global-search-status">Type at least two characters to find an enquiry, page or setting.</p>}
-        {state.loading && <p className="twe-global-search-status">Searching…</p>}
+        {state.loading && <p className="twe-global-search-status twe-global-search-status--loading"><span className="twe-action-spinner" aria-hidden="true"/>Searching…</p>}
         {state.error && <><p className="twe-global-search-status is-error">{state.error}</p><Button type="button" onClick={() => setRetry(value => value + 1)}>Retry</Button></>}
         {!state.loading && !state.error && query.trim().length >= 2 && grouped.length === 0 && <section>
           <p className="twe-global-search-status">No matches. Try these instead.</p>
           <ul>{state.alternatives.map(item => <li key={item.title}><button type="button" onClick={() => choose(item)}>{item.title}<NavigationIcon name="arrow"/></button></li>)}</ul>
         </section>}
         {!state.loading && !state.error && suggestions.length > 0 && <section aria-label="Search suggestions"><ul>{suggestions.map(title => <li key={title}><button type="button" aria-label={`Search for ${title}`} onClick={() => updateQuery(title)}>{title}<NavigationIcon name="search"/></button></li>)}</ul></section>}
-        {canRefine && <section role="group" aria-label="Refine results"><ul>{["", ...grouped.map(entry => entry.group)].map(group => <li key={group}><button type="button" aria-pressed={selected === group} onClick={() => setSelected(group)}>{group || "All"}</button></li>)}</ul></section>}
+        {canRefine && <section className="twe-global-search-refinements" role="group" aria-label="Refine results">{["", ...grouped.map(entry => entry.group)].map(group => <Button key={group} type="button" variant={selected === group ? "primary" : "secondary"} aria-pressed={selected === group} onClick={() => setSelected(group)}>{group || "All"}</Button>)}</section>}
         {!state.loading && grouped.filter(entry => !canRefine || !selected || entry.group === selected).map(({ group, items }) => <section key={group}>
           <header><h3>{group}</h3></header>
           <ul>{items.map((item, index) => <li key={`${item.section}-${item.title}-${index}`}>
