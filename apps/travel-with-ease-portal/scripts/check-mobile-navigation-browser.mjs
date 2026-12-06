@@ -7,6 +7,33 @@ import assert from "node:assert/strict";
 import { mockWorkspaceApi } from "../test/fixtures/browser-api.js";
 const require = createRequire(new URL("../../stroane-web/package.json", import.meta.url));
 const { chromium, expect } = require("@playwright/test");
+async function assertMobileHeader(page) {
+  const header = page.locator(".twe-mobile-header-actions");
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  const search = header.getByRole("button", { name: "Search records, pages and settings" });
+  await expect(header).toHaveCSS("border-top-width", "0px");
+  await expect(header).toHaveCSS("padding-top", "0px");
+  for (const control of [menu, search]) {
+    await expect(control).toBeVisible();
+    await expect(control).toHaveCSS("border-top-width", "0px");
+    await expect(control).toHaveCSS("box-shadow", "none");
+    await expect(control.locator("svg")).toBeVisible();
+    assert.equal((await control.textContent()).trim(), "");
+    const box = await control.boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44);
+  }
+  return menu;
+}
+async function assertStackedMenu(drawer) {
+  const nav = drawer.getByRole("navigation", { name: "All workspace modules" });
+  const boxes = await Promise.all((await nav.getByRole("button").all()).map(button => button.boundingBox()));
+  assert.ok(boxes.length > 1);
+  for (let i = 1; i < boxes.length; i++) {
+    assert.ok(Math.abs(boxes[i].x - boxes[0].x) < 1);
+    assert.ok(Math.abs(boxes[i].width - boxes[0].width) < 1);
+    assert.ok(boxes[i].y >= boxes[i - 1].y + boxes[i - 1].height);
+  }
+}
 const origin = process.env.TWE_TEST_PORTAL_ORIGIN || "http://127.0.0.1:5197";
 assert.equal(new URL(origin).hostname, "127.0.0.1");
 const output = await mkdtemp(path.join(tmpdir(), "twe-mobile-navigation-"));
@@ -91,10 +118,11 @@ try {
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         await expect(enquiries).toBeFocused();
 
-        const menu = page.getByRole("button", { name: /^Menu/ });
+        const menu = await assertMobileHeader(page);
         await menu.click();
         const drawer = page.getByRole("dialog", { name: "Travel With Ease menu" });
         await expect(drawer).toBeVisible();
+        await assertStackedMenu(drawer);
         assert.equal(await nav.evaluate((node) => node.inert), true);
         for (const item of await drawer.getByRole("navigation").getByRole("button").all()) {
           assert.equal(await item.getAttribute("title"), null);
@@ -195,10 +223,11 @@ try {
       }).map((node) => `${node.tagName.toLowerCase()}.${node.className}`).slice(0, 8));
       assert.deepEqual(brightSurfaces, [], `${label} contains light surfaces in dark mode: ${brightSurfaces.join(", ")}`);
     }
-    const menu = page.getByRole("button", { name: /^Menu/ });
+    const menu = await assertMobileHeader(page);
     await menu.click();
     const drawer = page.getByRole("dialog", { name: "Travel With Ease menu" });
     await expect(drawer).toBeVisible();
+    await assertStackedMenu(drawer);
     const current = drawer.locator('nav button[aria-current="page"]');
     const inactive = drawer.locator("nav button:not([aria-current])").first();
     for (const item of await drawer.locator("nav button").all()) {
