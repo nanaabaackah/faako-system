@@ -18,6 +18,12 @@ Baseline: c7a7b098f5a8a3a40bf011ef61d42c1714eeb604 (1.0.0-rc.1). Source review, 
 - Public search recent heading was affected by global display-heading typography; explicitly preserve compact UI body typography. Align clear action touch target, result focus contrast and long text wrapping with the existing search controls. Extend the mobile search browser test with an 80-character recent term and computed typography/touch/overflow assertions.
 - Contact enquiry link now uses the existing Faako arrow icon instead of a text glyph, with the same downward direction and destination. Contact details can wrap within the existing layout. No new public routes or theme.
 
+## Fourth source-review increment
+
+- Draft listing now uses the existing full-row interaction pattern, with page-specific accessible names, a compact revision summary and the established arrow icon. No change to which drafts are listed or opened.
+- Editor/website preview and email viewport toggles use shared selected/unselected button variants. Rich-text preview uses semantic selected-state tokens, and email template cards use the same focus token as media controls.
+- Existing save status text is preserved; display the established spinner during asynchronous autosave for page and email editors. No change to autosave timing or writes. Update existing browser assertions for draft navigation and email preview selection.
+
 ## Remaining sweep
 
 Review all public pages, actual email rendering, and portal modules/roles with light/dark, responsive, keyboard and reduced-motion states as specified in the release candidate plan. Existing browser tests and earlier visual QA are baseline evidence, not a substitute for new screenshots or real hosted acceptance. Confirm new CI before merge; record actual hosted results separately. Preserve approved visual direction, components, data and business rules. No public dark mode, codec upgrades, feature expansion or production changes.

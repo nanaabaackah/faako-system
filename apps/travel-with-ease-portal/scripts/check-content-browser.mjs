@@ -82,7 +82,7 @@ try {
     await page
       .locator(".twe-draft-page-list li")
       .filter({ hasText: "About" })
-      .getByRole("button", { name: "Resume editing", exact: true })
+      .getByRole("button", { name: "Resume editing About", exact: true })
       .click();
     await expect(page.getByRole("button", { name: "Section", exact: true })).toContainText("About");
     await navigate("Account");
@@ -393,6 +393,8 @@ try {
     assert.match(await packagePreview.locator("body").innerText(), /Sample journey/);
     await page.getByRole("button", { name: "Mobile", exact: true }).click();
     await expect(page.locator('iframe[title="Sample journey preview"]')).toHaveClass("template-preview-mobile");
+    await expect(page.getByRole("button", { name: "Mobile", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Desktop", exact: true })).toHaveAttribute("aria-pressed", "false");
     const packageTemplateSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await packageTemplateSave.isEnabled()) await packageTemplateSave.click({ timeout: 1000 }).catch(() => {});
     await page.getByText(/^Draft revision 1 ·/).waitFor();

@@ -67,7 +67,8 @@
 .twe-communication-command-bar { position:sticky; top:0; z-index:12; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border:1px solid var(--sys-border); border-radius:var(--twe-radius-card); background:var(--sys-surface); }
 .twe-communication-command-bar p { margin:0; font-size:.8rem; color:var(--sys-muted); }
 .twe-communication-command-bar .template-actions,.twe-communication-command-bar .editor-actions { display:flex; flex-wrap:wrap; gap:8px; margin:0; }
-.twe-template-card:focus-visible { outline:3px solid var(--twe-navy); outline-offset:2px; }
+.twe-template-save-status { display:flex; align-items:center; gap:8px; }
+.twe-template-card:focus-visible { outline:3px solid var(--sys-info); outline-offset:2px; }
 .portal-shell .twe-communications-workspace .template-workspace > * { border-radius:var(--twe-radius-card); }
 @media(max-width:1199px){.template-workspace { grid-template-columns:minmax(0,1fr); }}
 @media(max-width:600px){
