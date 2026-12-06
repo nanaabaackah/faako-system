@@ -98,6 +98,7 @@ try {
   await mobilePage.goto(`${baseUrl}/contact`, { waitUntil: "domcontentloaded" });
   await waitForIsland(mobilePage, "ContactIsland");
   const contactForm = mobilePage.locator("form.contact-form-card");
+  await mobilePage.waitForFunction(() => document.querySelector("form.contact-form-card")?.dataset.formReady === "true");
   await contactForm.locator('[name="firstName"]').fill("Ama");
   await contactForm.locator('[name="lastName"]').fill("Mensah");
   await contactForm.locator('[name="email"]').fill("ama@example.com");
@@ -105,6 +106,7 @@ try {
   await contactForm.locator('[name="message"]').fill("Please help us plan a system.");
   await contactForm.getByRole("button", { name: "Submit request" }).click();
   await contactForm.getByText("Check the form").waitFor({ state: "visible" });
+  assert.equal(await contactForm.getByText("Email hand-off started").count(), 0, "invalid phone must not start email hand-off");
   await contactForm.locator('[name="phone"]').fill("55 500 0111");
   await contactForm.locator('[name="website"]').evaluate((input) => {
     input.value = "https://bot.invalid";
