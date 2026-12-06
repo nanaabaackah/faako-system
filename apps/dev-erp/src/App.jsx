@@ -51,11 +51,6 @@ import {
 } from "./app/workspaceNavigation";
 import {
   formatNotificationCount,
-  getAlertNotificationCount,
-  getAppointmentsNotificationCount,
-  getOverdueAccountingCount,
-  getOverdueInvoicesCount,
-  getRentOutstandingCount,
   getTitleForPath,
   getTopbarLabel,
   getVisibleMobileTabItems,
@@ -211,6 +206,8 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
   }, []);
 
   useEffect(() => {
+    // Reset counts when the authenticated scope changes, even when offline.
+    setNavNotifications({});
     if (isOffline) return undefined;
 
     let isCanceled = false;
@@ -224,49 +221,17 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
       if (isCanceled || inFlight || document.visibilityState === "hidden") return;
       inFlight = true;
       try {
-        if (isRentScopedUser) {
-          const payload = await apiGet("/api/rent/dashboard", {
-            fallbackMessage: "Unable to load rent dashboard",
-          });
-          if (!isCanceled) {
-            setNavNotifications({
-              "/dashboard": getRentOutstandingCount(payload),
-            });
-          }
-          return;
-        }
-
-        const now = new Date();
-        const end = new Date(now);
-        end.setDate(end.getDate() + 7);
-        const query = new URLSearchParams({
-          from: now.toISOString(),
-          to: end.toISOString(),
+        const payload = await apiGet("/api/notifications/summary", {
+          fallbackMessage: "Unable to refresh notifications",
         });
-        const accountingQuery = new URLSearchParams({
-          range: "all",
-        });
-
-        const [dashboardPayload, bookingsPayload, invoicesPayload, accountingPayload] =
-          await Promise.all([
-            apiGet("/api/dashboard", { fallbackMessage: "Unable to load dashboard" }),
-            apiGet(`/api/bookings?${query.toString()}`, {
-              fallbackMessage: "Unable to load appointments",
-            }),
-            apiGet("/api/invoices?status=OVERDUE", {
-              fallbackMessage: "Unable to load invoices",
-            }),
-            apiGet(`/api/accounting/entries?${accountingQuery.toString()}`, {
-              fallbackMessage: "Unable to load accounting",
-            }),
-          ]);
-
         if (!isCanceled) {
-          setNavNotifications({
-            "/bookings": getAppointmentsNotificationCount(bookingsPayload),
-            "/system-health": getAlertNotificationCount(dashboardPayload),
-            "/invoicing": getOverdueInvoicesCount(invoicesPayload),
-            "/accounting": getOverdueAccountingCount(accountingPayload),
+          setNavNotifications((previous) => {
+            const next = { ...payload.counts };
+            // Partial failures must not look like resolved obligations.
+            for (const path of payload.unavailable || []) {
+              if (path.startsWith("/") && Object.hasOwn(previous, path)) next[path] = previous[path];
+            }
+            return next;
           });
         }
       } catch {
