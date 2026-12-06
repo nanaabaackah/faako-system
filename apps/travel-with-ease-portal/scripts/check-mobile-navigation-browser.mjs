@@ -98,6 +98,8 @@ try {
         assert.equal(await nav.evaluate((node) => node.inert), true);
         for (const item of await drawer.getByRole("navigation").getByRole("button").all()) {
           assert.equal(await item.getAttribute("title"), null);
+          await expect(item).toHaveCSS("font-family", /Inter/);
+          await expect(item).toHaveCSS("font-weight", "800");
           const box = await item.boundingBox();
           assert.ok(box.width >= 120 && box.height >= 44);
         }
@@ -193,6 +195,27 @@ try {
       }).map((node) => `${node.tagName.toLowerCase()}.${node.className}`).slice(0, 8));
       assert.deepEqual(brightSurfaces, [], `${label} contains light surfaces in dark mode: ${brightSurfaces.join(", ")}`);
     }
+    const menu = page.getByRole("button", { name: /^Menu/ });
+    await menu.click();
+    const drawer = page.getByRole("dialog", { name: "Travel With Ease menu" });
+    await expect(drawer).toBeVisible();
+    const current = drawer.locator('nav button[aria-current="page"]');
+    const inactive = drawer.locator("nav button:not([aria-current])").first();
+    for (const item of await drawer.locator("nav button").all()) {
+      await expect(item).toHaveCSS("font-family", /Inter/);
+      await expect(item).toHaveCSS("font-weight", "800");
+    }
+    await expect(current).toHaveCSS("color", "rgb(8, 16, 32)");
+    await expect(current).toHaveCSS("background-color", "rgb(240, 207, 135)");
+    await inactive.hover();
+    await expect(inactive).toHaveCSS("color", "rgb(244, 246, 250)");
+    await expect(inactive).toHaveCSS("background-color", "rgb(36, 51, 79)");
+    await current.hover();
+    await expect(current).toHaveCSS("color", "rgb(8, 16, 32)");
+    await expect(inactive).toHaveCSS("color", "rgb(244, 246, 250)");
+    await page.screenshot({ path: path.join(output, "owner-dark-menu-390.png"), fullPage: true });
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
     await page.screenshot({ path: path.join(output, "owner-dark-390.png"), fullPage: true });
     assert.deepEqual(errors, []);
     console.log("PASS owner dark 390px");
