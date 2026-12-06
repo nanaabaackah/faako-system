@@ -29,3 +29,26 @@ test("detail reads include dependencies and history reads only the selected serv
   assert.equal(await service.getService(99, "24h"), null);
   assert.equal(queries.length, 2);
 });
+
+
+test("identical scheduled HTTP probes share a request but retain separate service records", async () => {
+  let requests = 0;
+  const records = [];
+  const common = { enabled: true, checkType: "HTTP", runtimeTarget: "https://example.test/health", timeoutMs: 1000, retryCount: 0, expectedStatusCodes: [200] };
+  const registry = [{ ...common, id: 1, key: "one" }, { ...common, id: 2, key: "two" }, { ...common, id: 3, key: "other-policy", timeoutMs: 2000 }];
+  const repository = {
+    findServiceByKey: async (key) => registry.find((entry) => entry.key === key),
+    recordCheck: async (id, result) => { records.push(id); return { ...result, serviceId: id }; },
+    getRecentChecks: async () => [{ status: "HEALTHY" }],
+    findActiveIncident: async () => null,
+  };
+  const service = createMonitoringService({ registry, repository, options: { degradedLatencyMs: 1000, incidentFailureThreshold: 2, incidentRecoveryThreshold: 2 }, fetchImpl: async () => { requests += 1; return new Response(null, { status: 200 }); } });
+  const probeCache = new Map();
+  await Promise.all([service.runService("one", { probeCache }), service.runService("two", { probeCache }), service.runService("other-policy", { probeCache })]);
+  assert.equal(requests, 2);
+  assert.deepEqual(records.sort(), [1, 2, 3]);
+  await service.runService("one");
+  assert.equal(requests, 3);
+  await service.runService("two", { probeCache: new Map() });
+  assert.equal(requests, 4);
+});
