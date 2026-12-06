@@ -14,6 +14,9 @@ interface ErpNavSidebarProps {
   footer?: ReactNode;
   fallbackPath?: string;
   searchPlaceholder?: string;
+  /** Optional global search action, replacing the local module filter. */
+  onSearch?: () => void;
+  searchLabel?: string;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
   /** Controlled apps may use their existing guarded navigation instead of Router links. */
@@ -59,6 +62,8 @@ export function ErpNavSidebar({
   footer,
   fallbackPath = "/",
   searchPlaceholder = "Search modules...",
+  onSearch,
+  searchLabel = "Search workspace",
   collapsed = false,
   onToggleCollapsed,
   onNavigate,
@@ -75,17 +80,17 @@ export function ErpNavSidebar({
   const searchShortcutLabel = useMemo(() => getSearchShortcutLabel(), []);
   const filteredItems = useMemo(() => {
     const term = navQuery.trim().toLowerCase();
-    if (!term) return items;
+    if (onSearch || !term) return items;
 
     return items.filter((item) =>
       [item.label, item.description, item.path, item.iconKey]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(term)),
     );
-  }, [items, navQuery]);
+  }, [items, navQuery, onSearch]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return undefined;
+    if (typeof window === "undefined" || onSearch) return undefined;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!matchesDesktop()) return;
@@ -104,7 +109,7 @@ export function ErpNavSidebar({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [collapsed, onToggleCollapsed]);
+  }, [collapsed, onToggleCollapsed, onSearch]);
 
   useEffect(() => {
     if (!pendingSearchFocusRef.current || collapsed) return;
@@ -119,6 +124,14 @@ export function ErpNavSidebar({
     return () => window.cancelAnimationFrame(frame);
   }, [collapsed]);
 
+  const searchIcon = (
+    <span className="erp-nav-sidebar__search-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" focusable="false">
+              <circle cx="9" cy="9" r="5" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M12.5 12.5L16 16" stroke="currentColor" strokeWidth="1.8" />
+            </svg>
+          </span>
+  );
   const brandContent = (
     <>
       <span className="erp-nav-sidebar__brand-mark" aria-hidden="true">
@@ -151,13 +164,17 @@ export function ErpNavSidebar({
           )}
         </div>
 
+        {onSearch ? (
+          <button type="button" className="erp-nav-sidebar__search erp-nav-sidebar__search--action"
+            aria-label={searchLabel} aria-haspopup="dialog" title={collapsed ? searchLabel : undefined}
+            onClick={onSearch}>
+            {searchIcon}
+            <span className="erp-nav-sidebar__search-action-label">{searchPlaceholder}</span>
+            <span className="erp-nav-sidebar__search-hint" aria-hidden="true">{searchShortcutLabel}</span>
+          </button>
+        ) : (
         <label className="erp-nav-sidebar__search" htmlFor={searchFieldId}>
-          <span className="erp-nav-sidebar__search-icon" aria-hidden="true">
-            <svg viewBox="0 0 20 20" fill="none" focusable="false">
-              <circle cx="9" cy="9" r="5" stroke="currentColor" strokeWidth="1.8" />
-              <path d="M12.5 12.5L16 16" stroke="currentColor" strokeWidth="1.8" />
-            </svg>
-          </span>
+          {searchIcon}
           <input
             ref={searchFieldRef}
             className="erp-nav-sidebar__search-input"
@@ -171,6 +188,7 @@ export function ErpNavSidebar({
             {searchShortcutLabel}
           </span>
         </label>
+        )}
 
         <nav className="erp-nav-sidebar__nav" aria-label={navLabel || `${brand.name} navigation`}>
           {filteredItems.length > 0 ? (

@@ -10,10 +10,9 @@ const readRecent = key => {
   } catch { return []; }
 };
 
-export default function PortalSearch({ api, navigate, userReference }) {
+export default function PortalSearch({ api, navigate, userReference, open, onOpenChange }) {
   const storageKey = `twe.portal.search.recent:${userReference}`;
   const input = useRef(null);
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [recent, setRecent] = useState(() => readRecent(storageKey));
   const [state, setState] = useState({ loading: false, error: "", items: [], alternatives: [] });
@@ -25,11 +24,11 @@ export default function PortalSearch({ api, navigate, userReference }) {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      setOpen(true);
+      onOpenChange(true);
     };
     window.addEventListener("keydown", shortcut, true);
     return () => window.removeEventListener("keydown", shortcut, true);
-  }, []);
+  }, [onOpenChange]);
   useEffect(() => {
     if (!open) return;
     const frame = requestAnimationFrame(() => input.current?.focus());
@@ -71,19 +70,16 @@ export default function PortalSearch({ api, navigate, userReference }) {
   const choose = item => {
     if (!navigate(item.section, item.destination || {})) return;
     remember(query || item.title);
-    setOpen(false);
+    onOpenChange(false);
     updateQuery("");
   };
   const clearRecent = () => {
     setRecent([]);
     try { sessionStorage.removeItem(storageKey); } catch { /* Storage is optional. */ }
   };
-  const close = () => { setOpen(false); updateQuery(""); };
+  const close = () => { onOpenChange(false); updateQuery(""); };
 
-  return <>
-    <button type="button" className="twe-global-search-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Search records, pages and settings">
-      <NavigationIcon name="search"/><span>Search records, pages and settings…</span><kbd>⌘ K</kbd>
-    </button>
+  return (
     <ERPModal open={open} onClose={close} title="Search workspace" size="lg" className="twe-global-search-modal">
       <div className="twe-global-search-field">
         <NavigationIcon name="search"/>
@@ -111,5 +107,5 @@ export default function PortalSearch({ api, navigate, userReference }) {
         </section>)}
       </div>
     </ERPModal>
-  </>;
+  );
 }
