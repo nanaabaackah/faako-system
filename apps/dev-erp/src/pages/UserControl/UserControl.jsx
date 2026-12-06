@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiEye, FiEyeOff, FiMail, FiSave, FiTrash2 } from "react-icons/fi";
 import { AnimatedLoadingState, SelectField } from "@faako/ui";
@@ -29,6 +30,7 @@ const UserControl = () => {
   const [createForm, setCreateForm] = useState(DEFAULT_CREATE_FORM);
   const createFormHasPassword = Boolean(String(createForm.password || "").trim());
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -433,6 +435,8 @@ const UserControl = () => {
       </section>
     );
   }
+
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading user control" message="" className="dev-erp-page-skeleton" />;
 
   return (
     <section className="page user-control-page">

@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   SYNC_STATES,
@@ -174,6 +175,7 @@ const Rent = () => {
   const isOnline = useOnlineStatus();
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [tenantForm, setTenantForm] = useState(() => buildDefaultTenantForm());
@@ -836,6 +838,8 @@ const Rent = () => {
   }, [currencyTotals]);
   const singleTenant = tenants.length === 1 ? tenants[0] : null;
   const isSingleTenantView = Boolean(singleTenant);
+
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading rent dashboard" message="" className="dev-erp-page-skeleton" />;
 
   return (
     <section className="page rent-page">

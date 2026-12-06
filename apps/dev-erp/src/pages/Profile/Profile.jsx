@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
@@ -37,6 +38,7 @@ const Profile = () => {
   const [profile, setProfile] = useState(initialLocalUser);
   const [formState, setFormState] = useState(() => buildProfileFormState(initialLocalUser));
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
@@ -211,6 +213,8 @@ const Profile = () => {
       setIsSaving(false);
     }
   };
+
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading profile" message="" className="dev-erp-page-skeleton" />;
 
   return (
     <section className="page">

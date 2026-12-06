@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatedLoadingState, SelectField } from "@faako/ui";
 import { apiGet, apiPatch, apiPost } from "../../api/client";
@@ -77,6 +78,7 @@ const buildDraftFromReport = (report) => ({
 const Reports = () => {
   const [reports, setReports] = useState([]);
   const [reportsLoading, setReportsLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(reportsLoading);
   const [reportsError, setReportsError] = useState("");
   const [status, setStatus] = useState({ tone: "", message: "" });
   const [editingKey, setEditingKey] = useState("");
@@ -238,6 +240,8 @@ const Reports = () => {
       setSendingKey("");
     }
   };
+
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading reports" message="" className="dev-erp-page-skeleton" />;
 
   return (
     <section className="page reports-page">
