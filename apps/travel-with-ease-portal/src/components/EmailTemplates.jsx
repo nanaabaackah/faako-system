@@ -242,7 +242,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
                   : "Default invitation copy"
                 : `${definition.automated ? "Active" : "Approved"} revision ${record.active_version}`}
             </p>
-            <p role="status">{saving ? "Saving draft…" : dirty ? "Unsaved changes" : "Draft saved"}</p></div>
+            <p role="status" className="twe-template-save-status">{saving && <span className="twe-action-spinner" aria-hidden="true"/>}{saving ? "Saving draft…" : dirty ? "Unsaved changes" : "Draft saved"}</p></div>
           <div className="template-actions">
             <Button type="button" icon="preview" disabled={busy || Boolean(confirmation)} onClick={() => action("preview")}>Preview email</Button>
             <Button type="submit" form="twe-email-copy-form" icon="save" disabled={busy || saving || !dirty || Boolean(confirmation)}>Save draft</Button>
@@ -315,8 +315,8 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
               <>
                 <p>Subject: {preview.subject}</p>
                 <div className="template-actions" role="group" aria-label="Preview size">
-                  <Button type="button" aria-pressed={previewWidth === "desktop"} onClick={() => setPreviewWidth("desktop")}>Desktop</Button>
-                  <Button type="button" aria-pressed={previewWidth === "mobile"} onClick={() => setPreviewWidth("mobile")}>Mobile</Button>
+                  <Button type="button" variant={previewWidth === "desktop" ? "primary" : "secondary"} aria-pressed={previewWidth === "desktop"} onClick={() => setPreviewWidth("desktop")}>Desktop</Button>
+                  <Button type="button" variant={previewWidth === "mobile" ? "primary" : "secondary"} aria-pressed={previewWidth === "mobile"} onClick={() => setPreviewWidth("mobile")}>Mobile</Button>
                 </div>
                 <iframe
                   className={previewWidth === "mobile" ? "template-preview-mobile" : "template-preview-desktop"}

@@ -468,8 +468,10 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     {draftPages?.length === 0 && <p>No unpublished drafts.</p>}
     {draftPages?.length > 0 && <ul className="twe-draft-page-list">
       {draftPages.map(item => <li key={item.id || item.slug}>
-        <div><strong>{sectionLabel(item.slug)}</strong><span>Saved draft · Version {item.version}</span></div>
-        <Button type="button" variant="ghost" onClick={() => openDraft(item.slug)}>Resume editing</Button>
+        <button className="twe-draft-page-link" type="button" aria-label={`Resume editing ${sectionLabel(item.slug)}`} onClick={() => openDraft(item.slug)}>
+          <span className="twe-draft-page-copy"><strong>{sectionLabel(item.slug)}</strong><small>Saved draft · Version {item.version}</small></span>
+          <NavigationIcon name="arrow"/>
+        </button>
       </li>)}
     </ul>}
   </section>;
@@ -506,7 +508,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       </div>
       <div className="twe-cms-command-bar">
         <p role="status" aria-live="polite" className="draft-save-status" data-save-state={saveState.status}>
-          {saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Error — unsaved edits retained" : dirty ? "Unsaved" : `Saved · version ${version}`}
+          {saveState.status === "saving" && <span className="twe-action-spinner" aria-hidden="true"/>}
+          {state.loading ? "Loading…" : saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Error — unsaved edits retained" : dirty ? "Unsaved" : `Saved · version ${version}`}
         </p>
         <div className="twe-cms-command-actions">
           <Button icon="save" variant="primary" type="submit" form="twe-content-draft-form"
@@ -534,8 +537,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </SelectField>
       </div>
       {visualPreview && <div className="cms-editor-view-switch" aria-label="Editing view">
-        <Button type="button" aria-pressed={editorView === "editor"} onClick={() => setEditorView("editor")}>Editor</Button>
-        <Button type="button" aria-pressed={editorView === "preview"} onClick={() => setEditorView("preview")}>Website preview</Button>
+        <Button type="button" variant={editorView === "editor" ? "primary" : "secondary"} aria-pressed={editorView === "editor"} onClick={() => setEditorView("editor")}>Editor</Button>
+        <Button type="button" variant={editorView === "preview" ? "primary" : "secondary"} aria-pressed={editorView === "preview"} onClick={() => setEditorView("preview")}>Website preview</Button>
       </div>}
       {state.error && (
         <InlineNotice

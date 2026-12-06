@@ -43,6 +43,10 @@
   background: transparent;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .twe-builder-disclosure > summary svg { transition: none; }
+}
+
 @media (max-width: 600px) {
   .twe-builder-disclosure > summary { padding: 10px 12px; }
   .twe-builder-body { padding: 12px; }

@@ -1,4 +1,5 @@
 import { navigateWorkspace } from "./navigate-workspace.mjs";
+import { readNotificationConfig, ResendSender } from "../../travel-with-ease-api/src/notifications/resend.js";
 // Tests exercise the real API client; fixtures are not application code.
 import { mockWorkspaceApi } from "../test/fixtures/browser-api.js";
 import { createRequire } from "node:module";
@@ -82,13 +83,17 @@ try {
     await page
       .locator(".twe-draft-page-list li")
       .filter({ hasText: "About" })
-      .getByRole("button", { name: "Resume editing", exact: true })
+      .getByRole("button", { name: "Resume editing About", exact: true })
       .click();
     await expect(page.getByRole("button", { name: "Section", exact: true })).toContainText("About");
     await navigate("Account");
     await page.getByRole("heading", { name: "Profile & settings", exact: true, level: 2 }).waitFor();
     await expect(page.locator(".account-summary")).toContainText("Demo Owner");
     assert.equal(await page.locator(".account-summary").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(1, 12, 51)");
+    const photoPicker = page.locator(".profile-photo-button");
+    await expect(photoPicker).toBeVisible();
+    await photoPicker.locator('input[type="file"]').focus();
+    await expect(photoPicker).toHaveCSS("outline-width", "3px");
     await page.getByRole("button", { name: "Account settings", exact: true }).click();
     await expect(page.getByText("owner@example.invalid", { exact: true })).toBeVisible();
     assert.equal(await page.getByText("synthetic-workspace", { exact: true }).count(), 0, "Internal workspace identifiers stay hidden");
@@ -393,6 +398,8 @@ try {
     assert.match(await packagePreview.locator("body").innerText(), /Sample journey/);
     await page.getByRole("button", { name: "Mobile", exact: true }).click();
     await expect(page.locator('iframe[title="Sample journey preview"]')).toHaveClass("template-preview-mobile");
+    await expect(page.getByRole("button", { name: "Mobile", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Desktop", exact: true })).toHaveAttribute("aria-pressed", "false");
     const packageTemplateSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await packageTemplateSave.isEnabled()) await packageTemplateSave.click({ timeout: 1000 }).catch(() => {});
     await page.getByText(/^Draft revision 1 ·/).waitFor();
@@ -404,6 +411,24 @@ try {
     await expect(page.getByLabel(/^Heading/)).toHaveValue("Synthetic acknowledgement");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.ok(requests.length > 0, "Actual API client exercised against isolated HTTP fixtures");
+    await context.close();
+  }
+  // Render actual generated delivery HTML independently of the CMS preview.
+  // No provider request, external navigation or real email is permitted.
+  const sender = new ResendSender(readNotificationConfig({ APP_ENV:"staging", TWE_RESEND_API_KEY:"synthetic-only", TWE_EMAIL_FROM:"Travel With Ease <sender@example.invalid>", TWE_PORTAL_ORIGIN:"https://portal-staging.example.invalid" }), async () => { throw new Error("Email delivery is forbidden in browser QA"); });
+  const payload = sender.payload({ id:"57f9be65-c7aa-4bf8-97ce-e60fdb8e3c33", contact:{ name:"Synthetic Traveller", email:"traveller@example.invalid" } });
+  for (const width of [320,390,768]) {
+    const context = await browser.newContext({ viewport:{width,height:900}, reducedMotion:"reduce", isMobile:width<600, hasTouch:width<600 });
+    await context.route("**/*", route => route.abort());
+    const emailPage = await context.newPage();
+    for (const [kind, html] of [["customer",payload.html],["staff",payload.staff.html]]) {
+      await emailPage.setContent(html);
+      assert.equal(await emailPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${kind} email fits ${width}px`);
+      assert.equal(await emailPage.evaluate(() => innerWidth), width, `${kind} email uses intended viewport`);
+      await expect(emailPage.getByRole("img", {name:"Travel With Ease",exact:true})).toHaveAttribute("src", /Primary%20gold\.png$/);
+      if (kind === "staff") await expect(emailPage.getByRole("link", {name:"View enquiry",exact:true})).toBeVisible();
+      await emailPage.screenshot({path:path.join(output, `delivery-${kind}-${width}.png`),fullPage:true});
+    }
     await context.close();
   }
   console.log(

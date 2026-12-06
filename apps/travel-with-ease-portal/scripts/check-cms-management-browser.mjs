@@ -95,7 +95,7 @@ try {
       await page.route("**/api/agent/search?*", async route => {
         const q = new URL(route.request().url()).searchParams.get("q");
         const item = { title: "Enquiry forms", description: "Trip and gift enquiries", section: "forms", group: "Pages", destination: {} };
-        await route.fulfill({ json: { ok: true, data: q === "zzzz" ? { items: [], alternatives: [item] } : { items: [item], alternatives: [] }, meta: { requestId: "isolated-search" } } });
+        await route.fulfill({ json: { ok: true, data: q === "zzzz" ? { items: [], alternatives: [item] } : q === "many" ? { items: Array.from({length:8}, (_, index) => ({...item, title: `Result ${index+1}`, group: index < 4 ? "Pages" : "Settings"})), alternatives: [] } : { items: [item], alternatives: [] }, meta: { requestId: "isolated-search" } } });
       });
       await globalSearch.click();
       const search = page.getByRole("dialog", { name: "Search workspace" });
@@ -103,6 +103,17 @@ try {
       await input.fill("Enq");
       await search.getByRole("button", { name: "Search for Enquiry forms", exact: true }).waitFor();
       assert.equal(await search.locator("select").count(), 0);
+      await input.fill("many");
+      const refine = search.getByRole("group", {name:"Refine results"});
+      const all = refine.getByRole("button", {name:"All",exact:true});
+      const settings = refine.getByRole("button", {name:"Settings",exact:true});
+      await all.waitFor();
+      assert.equal(await all.getAttribute("aria-pressed"), "true");
+      await settings.click();
+      assert.equal(await settings.getAttribute("aria-pressed"), "true");
+      assert.equal(await all.getAttribute("aria-pressed"), "false");
+      assert.equal(await search.getByRole("button", {name:/^Result 1/}).count(), 0);
+      assert.equal(await search.getByRole("button", {name:/^Result 5/}).count(), 1);
       await input.fill("zzzz");
       await search.getByText("No matches. Try these instead.", { exact: true }).waitFor();
       await search.getByRole("button", { name: "Enquiry forms", exact: true }).waitFor();
@@ -187,13 +198,25 @@ try {
       .getByLabel(/^Alternative text/)
       .fill("Synthetic placement image");
     await visible("Import 1 selected image").click();
-    await visible("Preview Synthetic placement image").waitFor();
+    const mediaCard = visible("Preview Synthetic placement image");
+    await mediaCard.waitFor();
+    assert.equal(await mediaCard.isDisabled(), true, "Offline fixture does not allow media preview");
     await navigate("Content");
     const hero = page.locator('[data-cms-section="hero"]');
     await hero.getByRole("heading", { name: "Hero image", exact: true }).waitFor();
     await hero.getByRole("button", { name: "Choose desktop image", exact: true }).click();
     assert.equal(await hero.getByRole("button", { name: "Refresh Drive folder", exact: true }).count(), 0);
-    await hero.getByRole("button", { name: "Use Synthetic placement image", exact: true }).click();
+    // The offline media fixture disables standalone preview, but permits
+    // selecting an imported asset in the existing placement picker.
+    const selectCard = hero.getByRole("button", { name: "Use Synthetic placement image", exact: true });
+    const librarySearch = hero.getByRole("textbox", { name: "Search library", exact: true });
+    await librarySearch.fill("Synthetic placement image");
+    await selectCard.waitFor();
+    assert.equal(await selectCard.isEnabled(), true, "Placement picker permits selection in the isolated fixture");
+    await librarySearch.press("Tab");
+    assert.equal(await selectCard.evaluate(node => node === document.activeElement && node.matches(":focus-visible")), true, "Keyboard navigation exposes the media selection focus state");
+    assert.equal(await selectCard.evaluate(node => { const style = getComputedStyle(node); return style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2; }), true, "Media card retains a visible keyboard focus indicator");
+    await selectCard.press("Enter");
     await page.waitForFunction(() =>
       document
         .querySelector(".draft-save-status")

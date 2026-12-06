@@ -26,7 +26,7 @@ const driveDiagnosticLabels = Object.freeze({
 });
 
 // Authenticated API transport, even when the API and portal use different origins.
-function AssetThumbnail({ api, id, configured, drive = false }) {
+function AssetThumbnail({ api, id, configured, drive = false, logo = false }) {
   const host = useRef(null);
   const [visible, setVisible] = useState(false);
   const [src, setSrc] = useState("");
@@ -52,7 +52,7 @@ function AssetThumbnail({ api, id, configured, drive = false }) {
     }).catch(() => {});
     return () => { current = false; if (objectUrl) URL.revokeObjectURL(objectUrl); setSrc(""); };
   }, [api, id, configured, drive, visible]);
-  return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}`}><NavigationIcon name="media"/>{src && <img src={src} alt="" onError={() => setSrc("")}/>}</span>;
+  return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}${logo ? " twe-asset-image--logo" : ""}`}><NavigationIcon name="media"/>{src && <img src={src} alt="" onError={() => setSrc("")}/>}</span>;
 }
 
 export default function MediaLibrary({ api, session, onSelect, logoMode = false, initialMediaId, initialMediaTitle }) {
@@ -584,13 +584,13 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         </div>
         <div className="twe-logo-comparison__options">
           <article>
-            <AssetThumbnail api={api} id={logoResult.original.id} configured={configured}/>
+            <AssetThumbnail api={api} id={logoResult.original.id} configured={configured} logo/>
             <strong>Original</strong>
             <span>Background unchanged</span>
             <Button type="button" onClick={() => onSelect?.(logoResult.original)}>Use original</Button>
           </article>
           {logoResult.processed && <article>
-            <AssetThumbnail api={api} id={logoResult.processed.id} configured={configured}/>
+            <AssetThumbnail api={api} id={logoResult.processed.id} configured={configured} logo/>
             <strong>Transparent</strong>
             <span>Uniform outer background removed</span>
             <Button type="button" onClick={() => onSelect?.(logoResult.processed)}>Use transparent</Button>
@@ -611,7 +611,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             <button type="button" className="twe-asset-primary" disabled={previewBusy === item.id || (!onSelect && !configured)} aria-busy={previewBusy === item.id || undefined}
               aria-label={onSelect ? `Use ${item.alt_text}` : `Preview ${item.alt_text}`}
               onClick={() => onSelect ? onSelect(item) : showPreview(item)}>
-              <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured}/>
+              <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured} logo={logoMode}/>
               <span className="twe-asset-copy"><strong>{item.alt_text}</strong><small>{item.width && item.height ? `${item.width} × ${item.height}px` : "Image"}</small></span>
               {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name="arrow"/>}
             </button>
