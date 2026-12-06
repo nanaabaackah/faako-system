@@ -94,7 +94,7 @@ export const createAlertDelivery = ({ prisma, channelCrypto, sendEmail, options 
     },
     async testChannel(channel) {
       if (!channel?.enabled) return { status: "SKIPPED", errorSummary: "Notification channel is disabled." };
-      if (channel.type === "IN_APP") return { status: "SENT", errorSummary: null };
+      if (channel.type === "IN_APP") return { status: "SKIPPED", errorSummary: "In-app channel is enabled. A live incident is required to test inbox delivery." };
       try {
         return await deliver({ channel, event: { eventType: "TEST", safeSummary: "This is a test of your Dev ERP notification channel. No incident has occurred." }, incident: { severity: "INFO", status: "TEST", title: "Monitoring channel test", service: { name: "Dev ERP Monitoring" } } });
       } catch (error) {
