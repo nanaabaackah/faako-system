@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { createDatabase, verifyDatabaseIdentity } from "../src/db/database.js";
-import { ContentPromotionImporter, verifyPromotionBundle } from "../src/content/promotion.js";
+import { ContentPromotionImporter, verifyPromotionBundle, readContentPromotionApproval } from "../src/content/promotion.js";
 import { readR2Config, R2Store } from "../src/media/r2.js";
 import { requireRailwaySourceSha, assertPublicationSource } from "../src/content/source-identity.js";
 
@@ -26,12 +26,13 @@ if (mode === "--dry-run") {
   await assertPublicationSource(publicationSourceSha);
   const organisationId = process.env.TWE_ORGANISATION_ID;
   const actorId = process.env.TWE_PROMOTION_ACTOR_ID;
+  const approval = readContentPromotionApproval(process.env.TWE_CONTENT_PROMOTION_APPROVAL);
   const pool = createDatabase(process.env, "TWE_MIGRATION_DATABASE_URL");
   try {
     await verifyDatabaseIdentity(pool, { environment: "production", organisationId });
     const storage = readR2Config();
     if (!storage) throw new Error("Production R2 is required for promotion import.");
-    const result = await new ContentPromotionImporter(pool, new R2Store(storage), { organisationId, actorId, publicationSourceSha }).apply(bundle);
+    const result = await new ContentPromotionImporter(pool, new R2Store(storage), { organisationId, actorId, publicationSourceSha, approval }).apply(bundle);
     console.log(JSON.stringify(result));
   } finally { await pool.end(); }
 }
