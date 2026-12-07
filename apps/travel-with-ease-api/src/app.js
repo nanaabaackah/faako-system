@@ -74,7 +74,9 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
   const inlinePortal = portal ? createInlinePortal({ ...portal, logger }) : null;
   if (inlinePortal) app.use(inlinePortal.guard);
   app.options(/^\/.*$/, (_req, res) => res.sendStatus(204));
-  app.use(express.json({ limit: "32kb" }));
+  const standardJson = express.json({ limit: "32kb" });
+  const accountImportJson = express.json({ limit: "1mb", inflate: false });
+  app.use((req, res, next) => (req.method === "POST" && req.path === "/api/auth/activation/import-account" ? accountImportJson : standardJson)(req, res, next));
   if (staffAuth) {
     app.use("/api/auth", staffAuth.router);
     app.use("/api/agent", staffAuth.requireStaff);

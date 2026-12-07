@@ -32,6 +32,15 @@ export function invitationRoutes(service, auth) {
     send(req, res, await service.identityStatus(req.accessIdentity)),
   );
   router.post(
+    "/activation/initial-superadmin",
+    auth.requireAccessIdentity,
+    auth.requireAccessMutation,
+    async (req, res) => {
+      z.object({ confirmed: z.literal(true) }).strict().parse(req.body);
+      send(req, res, await service.activateInitialSuperadmin(req.accessIdentity, req.requestId));
+    },
+  );
+  router.post(
     "/activation/preview",
     auth.requireAccessIdentity,
     auth.requireAccessMutation,
