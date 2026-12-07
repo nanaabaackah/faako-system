@@ -42,7 +42,7 @@ try {
   logger.info({ eventName: "publication.worker_completed", status: result.status, jobId: result.id }, "Publication worker completed.");
   // A one-shot diagnostic must still signal that reconciliation is blocked.
   // The continuous worker stays alive and polls safely instead of crashing.
-  if (result.status === "failed" || (!continuous && ["recovery_required", "source_wait"].includes(result.status))) process.exitCode = 1;
+  if (result.status === "failed" || (!continuous && ["recovery_required", "source_wait", "legal_review_required"].includes(result.status))) process.exitCode = 1;
 } catch {
   logger.error({ eventName: "publication.worker_failed" }, "Publication worker needs configuration or recovery review.");
   process.exitCode = 1;
