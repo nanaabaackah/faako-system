@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   PublicationRepository,
   manifestDigest,
+  reconcileApprovedBaseline,
 } from "../src/content/publication.js";
 import { verifyPublishedMarker } from "../src/content/artifact.js";
 import { approvedEditorCopy } from "../src/content/approved-copy.js";
@@ -209,4 +210,55 @@ test("a pending CMS release is rebased onto newly deployed code without losing i
   assert.equal(insert.params[3].triggerType, "coordinated_release");
   assert.deepEqual(insert.params[3].pages, pending.manifest.pages);
   assert.ok(statements.some(({ sql }) => sql.includes("superseded_by_code_release")));
+});
+
+function preDrivePolicyBaseline() {
+  const baseline = structuredClone(approved.pages);
+  baseline.terms.entries = baseline.terms.entries.filter(entry => entry.heading !== "Google Drive media connection");
+  baseline.privacy.entries = baseline.privacy.entries.filter(entry => ![
+    "Google Drive media access", "How Google Drive information is used and stored",
+    "Google Drive retention, deletion and control", "Google API Limited Use",
+  ].includes(entry.heading));
+  baseline.privacy.entries.find(entry => entry.heading === "Providers and communications").text = "Cloudflare and Railway provide hosting, storage or security; Resend handles operational email; Google supports optional analytics, search reporting and approved media-source operations. Production enquiry acknowledgements copy notifications@travelwitheasegh.com so the team can respond. WhatsApp, Instagram and TikTok links open third-party services with their own terms. Provider processing can take place outside Ghana.";
+  baseline.privacy.entries.find(entry => entry.heading === "Effective date").text = "1 November 2026. Material changes to this notice will be reflected here.";
+  return baseline;
+}
+
+test("reviewed Drive policy baseline reconciliation preserves CMS overrides and rejects conflicts", () => {
+  const old = preDrivePolicyBaseline();
+  assert.equal(manifestDigest(old), "2604e3a43f111d8005760b51245c3df219f0b51059301698af90548f786dcd8b");
+  assert.equal(manifestDigest(approved.pages), "ed576c7ddb89514395fc14bb67daba9f28ab71aed37c29de078a4a93f61c3814");
+  const overrides = [{ slug: "home", body: { heading: "Client edit" } },
+    { slug: "privacy", body: { ...approvedEditorCopy(approved.pages.privacy), heading: "Client privacy heading" } }];
+  const before = structuredClone(overrides);
+  assert.deepEqual(reconcileApprovedBaseline(old, overrides), approved.pages);
+  assert.deepEqual(overrides, before);
+  assert.deepEqual(reconcileApprovedBaseline(approved.pages, overrides), approved.pages);
+  const unrelated = structuredClone(old);
+  unrelated.home.heading = "Different historical baseline";
+  assert.deepEqual(reconcileApprovedBaseline(unrelated, overrides), unrelated);
+  assert.throws(() => reconcileApprovedBaseline(old, [{slug:"terms",body:null}]), /Review the published Terms/);
+  assert.throws(() => reconcileApprovedBaseline(old, [{slug:"privacy",body:approvedEditorCopy(old.privacy)}]), /Review the published Terms/);
+});
+
+test("automatic code release queues the reviewed legal baseline without rewriting prior manifests", async () => {
+  const organisationId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const old = preDrivePolicyBaseline();
+  const previous = {id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",source_sha:"a".repeat(40),
+    manifest:{version:1,schemaVersion:2,baseline:old,pages:[{slug:"home",body:{heading:"Published client edit"}}]}};
+  const before = structuredClone(previous);
+  const statements = [];
+  const client = {query:async(sql,params)=>{
+    statements.push({sql,params});
+    if(sql.includes("status IN ('pending','building'")) return {rowCount:0,rows:[]};
+    if(sql.includes("status='live'")) return {rowCount:1,rows:[previous]};
+    if(sql.includes("manifest->>'triggerType'='code_release'")) return {rowCount:0,rows:[]};
+    return {rowCount:1,rows:[]};
+  },release(){}};
+  const repository = new PublicationRepository({connect:async()=>client},{organisationId,environment:"staging",sourceSha:"b".repeat(40)});
+  assert.equal((await repository.coordinateSource()).status,"queued");
+  const insert = statements.find(({sql})=>sql.includes("INSERT INTO twe.publication_jobs"));
+  assert.deepEqual(insert.params[3].baseline,approved.pages);
+  assert.deepEqual(insert.params[3].pages,previous.manifest.pages);
+  assert.deepEqual(previous,before);
 });
