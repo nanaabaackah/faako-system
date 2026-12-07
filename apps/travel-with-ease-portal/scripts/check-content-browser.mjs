@@ -1,4 +1,5 @@
 import { navigateWorkspace } from "./navigate-workspace.mjs";
+import { readNotificationConfig, ResendSender } from "../../travel-with-ease-api/src/notifications/resend.js";
 // Tests exercise the real API client; fixtures are not application code.
 import { mockWorkspaceApi } from "../test/fixtures/browser-api.js";
 import { createRequire } from "node:module";
@@ -12,6 +13,10 @@ const require = createRequire(
 const { chromium, expect } = require("@playwright/test");
 const origin = process.env.TWE_TEST_PORTAL_ORIGIN || "http://127.0.0.1:5197";
 assert.equal(new URL(origin).hostname, "127.0.0.1");
+const widths = (process.env.TWE_TEST_WIDTHS || "320,390,600,768,1024,1440")
+  .split(",")
+  .map(value => Number.parseInt(value, 10))
+  .filter(value => Number.isFinite(value) && value >= 320);
 const output = await mkdtemp(path.join(tmpdir(), "twe-content-browser-"));
 const browser = await chromium.launch({
   headless: true,
@@ -20,7 +25,7 @@ const browser = await chromium.launch({
     : {}),
 });
 try {
-  for (const width of [320, 390, 600, 768, 1024, 1440]) {
+  for (const width of widths) {
     console.log("Checking isolated CMS content at " + width + "px");
     const context = await browser.newContext({
       viewport: { width, height: 900 },
@@ -31,6 +36,21 @@ try {
     const requests = [];
     const writes = [];
     const navigate = name => navigateWorkspace(page, name);
+    // Match the responsive CMS controls rather than clicking a hidden desktop outline.
+    const jumpToSection = async label => {
+      const outline = page.getByRole("navigation", { name: "Current page sections" });
+      const picker = page.getByRole("button", { name: "Jump to section", exact: true });
+      if (width <= 600) {
+        await expect(outline).toBeHidden();
+        await expect(picker).toBeVisible();
+        await picker.click();
+        await page.getByRole("option", { name: label, exact: true }).click();
+      } else {
+        await expect(picker).toBeHidden();
+        await expect(outline).toBeVisible();
+        await outline.getByRole("button", { name: label, exact: true }).click();
+      }
+    };
     await mockWorkspaceApi(page, {role: "owner", requests, writes, templateDelay: 100, contentDelay: 200});
     await page.goto(origin, { waitUntil: "domcontentloaded" });
     await page.locator(".session-toolbar").waitFor();
@@ -63,13 +83,17 @@ try {
     await page
       .locator(".twe-draft-page-list li")
       .filter({ hasText: "About" })
-      .getByRole("button", { name: "Resume editing", exact: true })
+      .getByRole("button", { name: "Resume editing About", exact: true })
       .click();
     await expect(page.getByRole("button", { name: "Section", exact: true })).toContainText("About");
     await navigate("Account");
     await page.getByRole("heading", { name: "Profile & settings", exact: true, level: 2 }).waitFor();
     await expect(page.locator(".account-summary")).toContainText("Demo Owner");
     assert.equal(await page.locator(".account-summary").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(1, 12, 51)");
+    const photoPicker = page.locator(".profile-photo-button");
+    await expect(photoPicker).toBeVisible();
+    await photoPicker.locator('input[type="file"]').focus();
+    await expect(photoPicker).toHaveCSS("outline-width", "3px");
     await page.getByRole("button", { name: "Account settings", exact: true }).click();
     await expect(page.getByText("owner@example.invalid", { exact: true })).toBeVisible();
     assert.equal(await page.getByText("synthetic-workspace", { exact: true }).count(), 0, "Internal workspace identifiers stay hidden");
@@ -88,7 +112,7 @@ try {
     const commands = page.locator(".twe-cms-command-bar");
     await expect(commands.getByRole("button", { name: "Save draft", exact: true })).toBeVisible();
     assert.equal(await commands.evaluate(node => getComputedStyle(node).position), "sticky");
-    await page.getByRole("navigation", { name: "Current page sections" }).getByRole("button", { name: "SEO", exact: true }).click();
+    await jumpToSection("SEO");
     await expect(page.locator('[data-cms-section="seo"]')).toBeFocused();
     await expect(page.getByLabel("SEO title")).toBeVisible();
     const disclosure = page.locator(".twe-cms-workspace .twe-builder-disclosure").first();
@@ -101,7 +125,7 @@ try {
       await disclosureSummary.click();
       await expect(disclosure).toHaveAttribute("open", "");
     }
-    await page.getByRole("navigation", { name: "Current page sections" }).getByRole("button", { name: "Hero", exact: true }).click();
+    await jumpToSection("Hero");
     // The outline intentionally moves focus on the next animation frame.
     // Wait for that focus transfer before testing the field's own focus ring.
     await expect(page.locator('[data-cms-section="hero"]')).toBeFocused();
@@ -160,7 +184,9 @@ try {
     await expect(formattedPreview.locator("li")).toHaveCount(2);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Formatting controls wrap without overflow");
     await page.getByLabel("Website CTA button text (optional)").first().fill("Plan my trip");
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    const contentSave = page.getByRole("button", { name: "Save draft", exact: true });
+    if (await contentSave.isEnabled()) await contentSave.click();
+    else await page.getByText(/Saved · version/).waitFor();
     await page
       .getByRole("button", { name: "Preview saved content", exact: true })
       .click();
@@ -177,7 +203,9 @@ try {
       .first()
       .fill("13");
     await page.screenshot({ path: path.join(output, "footprint-before-preview-" + width + ".png") });
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    const invitationSave = page.getByRole("button", { name: "Save draft", exact: true });
+    if (await invitationSave.isEnabled()) await invitationSave.click();
+    else await page.getByText(/Saved · version/).waitFor();
     await page
       .getByRole("button", { name: "Preview saved content", exact: true })
       .click();
@@ -196,7 +224,7 @@ try {
     });
     await select("contact");
     const contactDetails = page.locator('[data-cms-section="contact-details"]');
-    await page.getByRole("navigation", { name: "Current page sections" }).getByRole("button", { name: "Contact details", exact: true }).click();
+    await jumpToSection("Contact details");
     await expect(contactDetails).toBeFocused();
     const contactDisclosure = contactDetails.locator(":scope > details");
     if (!(await contactDisclosure.evaluate(node => node.open))) await contactDisclosure.locator(":scope > summary").click();
@@ -300,19 +328,17 @@ try {
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
     assert.ok(requests.length > 0, "Actual API client exercised against isolated HTTP fixtures");
     await navigate("Templates");
-    await page.getByRole("button", { name: "Browse templates", exact: true }).click();
-    const templateCatalogue = page.getByRole("region", { name: "Template catalogue" });
-    await templateCatalogue.getByLabel("Search templates").fill("Enquiry acknowledgement");
-    const selectedTemplate = templateCatalogue.getByRole("button", { name: "Enquiry acknowledgement", exact: true });
-    await expect(selectedTemplate).toHaveAttribute("aria-current", "true");
-    await selectedTemplate.click();
-    await expect(templateCatalogue).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Browse templates", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Email type", exact: true })).toContainText("Enquiry acknowledgement");
+    await page.getByLabel("Subject").waitFor();
     await page.getByLabel(/^Heading/).fill("Synthetic acknowledgement");
     assert.equal(await page.getByRole("button", { name: "Activate saved template", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "Preview email", exact: true }).click();
     await page.frameLocator('iframe[title="Enquiry acknowledgement preview"]')
       .getByRole("heading", { name: "Synthetic acknowledgement", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    const templateSave = page.getByRole("button", { name: "Save draft", exact: true });
+    if (await templateSave.isEnabled()) await templateSave.click({ timeout: 1000 }).catch(() => {});
+    await page.getByText(/^Draft revision 1 ·/).waitFor();
     await page.getByRole("button", { name: "Activate saved template", exact: true }).click();
     await page.locator(".ui-erp-dialog-backdrop")
       .getByRole("button", { name: "Activate template", exact: true }).click();
@@ -337,10 +363,19 @@ try {
     const invitationPreview = page.frameLocator('iframe[title="Staff invitation preview"]');
     await invitationPreview.getByRole("heading", { name: "Synthetic team invitation", exact: true }).waitFor();
     assert.match(await invitationPreview.locator("body").innerText(), /does not grant workspace access/);
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
-    await page.getByRole("button", { name: "Approve saved template", exact: true }).click();
-    await page.locator(".ui-erp-dialog-backdrop")
-      .getByRole("button", { name: "Approve template", exact: true }).click();
+    const invitationTemplateSave = page.getByRole("button", { name: "Save draft", exact: true });
+    if (await invitationTemplateSave.isEnabled()) await invitationTemplateSave.click({ timeout: 1000 }).catch(() => {});
+    await page.getByText(/^Draft revision 1 ·/).waitFor();
+    const approveSavedTemplate = page.getByRole("button", { name: "Approve saved template", exact: true });
+    await expect(approveSavedTemplate).toBeEnabled();
+    await approveSavedTemplate.click();
+    const approveTemplate = page.locator(".ui-erp-dialog-backdrop")
+      .getByRole("button", { name: "Approve template", exact: true });
+    await approveTemplate.waitFor({ state: "visible", timeout: 2000 }).catch(async () => {
+      await approveSavedTemplate.click();
+      await approveTemplate.waitFor({ state: "visible" });
+    });
+    await approveTemplate.click();
     await page.getByText("Draft revision 2 · Approved revision 1", { exact: true }).waitFor();
     while (await notifications.count()) await notifications.first().click();
     await page.screenshot({ path: path.join(output, `invitation-template-${width}.png`), fullPage: true });
@@ -363,7 +398,11 @@ try {
     assert.match(await packagePreview.locator("body").innerText(), /Sample journey/);
     await page.getByRole("button", { name: "Mobile", exact: true }).click();
     await expect(page.locator('iframe[title="Sample journey preview"]')).toHaveClass("template-preview-mobile");
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Mobile", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Desktop", exact: true })).toHaveAttribute("aria-pressed", "false");
+    const packageTemplateSave = page.getByRole("button", { name: "Save draft", exact: true });
+    if (await packageTemplateSave.isEnabled()) await packageTemplateSave.click({ timeout: 1000 }).catch(() => {});
+    await page.getByText(/^Draft revision 1 ·/).waitFor();
     await page.getByRole("button", { name: "Activate saved template", exact: true }).click();
     await page.locator(".ui-erp-dialog-backdrop").getByRole("button", { name: "Activate template", exact: true }).click();
     await page.getByText("Draft revision 2 · Active revision 1", { exact: true }).waitFor();
@@ -374,10 +413,28 @@ try {
     assert.ok(requests.length > 0, "Actual API client exercised against isolated HTTP fixtures");
     await context.close();
   }
+  // Render actual generated delivery HTML independently of the CMS preview.
+  // No provider request, external navigation or real email is permitted.
+  const sender = new ResendSender(readNotificationConfig({ APP_ENV:"staging", TWE_RESEND_API_KEY:"synthetic-only", TWE_EMAIL_FROM:"Travel With Ease <sender@example.invalid>", TWE_PORTAL_ORIGIN:"https://portal-staging.example.invalid" }), async () => { throw new Error("Email delivery is forbidden in browser QA"); });
+  const payload = sender.payload({ id:"57f9be65-c7aa-4bf8-97ce-e60fdb8e3c33", contact:{ name:"Synthetic Traveller", email:"traveller@example.invalid" } });
+  for (const width of [320,390,768]) {
+    const context = await browser.newContext({ viewport:{width,height:900}, reducedMotion:"reduce", isMobile:width<600, hasTouch:width<600 });
+    await context.route("**/*", route => route.abort());
+    const emailPage = await context.newPage();
+    for (const [kind, html] of [["customer",payload.html],["staff",payload.staff.html]]) {
+      await emailPage.setContent(html);
+      assert.equal(await emailPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${kind} email fits ${width}px`);
+      assert.equal(await emailPage.evaluate(() => innerWidth), width, `${kind} email uses intended viewport`);
+      await expect(emailPage.getByRole("img", {name:"Travel With Ease",exact:true})).toHaveAttribute("src", /Primary%20gold\.png$/);
+      if (kind === "staff") await expect(emailPage.getByRole("link", {name:"View enquiry",exact:true})).toBeVisible();
+      await emailPage.screenshot({path:path.join(output, `delivery-${kind}-${width}.png`),fullPage:true});
+    }
+    await context.close();
+  }
   console.log(
     JSON.stringify({
       passed: true,
-      widths: [320, 390, 600, 768, 1024, 1440],
+      widths,
       screenshots: output,
       scope: "Real portal components and API transport using isolated Playwright HTTP fixtures",
     }),

@@ -24,9 +24,9 @@ export function siteBranding(appearance) {
       ? branding[key].src : fallback;
   return {
     cssVariables: `--font-display: ${headingFont}; --font-body: ${bodyFont}; --font-display-weight: ${headingKey === "poiret-one" ? 400 : 700}; --font-display-stroke: ${headingKey === "poiret-one" ? "0.024em" : "0"}; --font-hero-stroke: ${headingKey === "poiret-one" ? "0.03em" : "0"};`,
-    headerLogo: logo("headerLogo", "/brand/Primary gold.png"),
-    scrolledLogo: logo("scrolledLogo", "/brand/dark mode symbol.png"),
-    footerLogo: logo("footerLogo", "/brand/midnight primary.png"),
+    headerLogo: logo("headerLogo", "/brand/Primary gold.webp"),
+    scrolledLogo: logo("scrolledLogo", "/brand/dark mode symbol.webp"),
+    footerLogo: logo("footerLogo", "/brand/midnight primary.webp"),
     favicon: logo("favicon", null),
     socialImage: typeof branding.socialImage?.src === "string" && socialImagePattern.test(branding.socialImage.src) ? branding.socialImage : null,
     fonts: { heading: headingKey, body: bodyKey },

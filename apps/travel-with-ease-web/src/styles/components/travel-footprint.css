@@ -13,8 +13,9 @@ p {
 }
 .footprint-map {
   display: block;
-  width: 80%;
+  width: 100%;
   height: auto;
+  margin-inline: auto;
 }
 path[tabindex] {
   cursor: pointer;
@@ -78,7 +79,7 @@ small {
   font-size: 12px;
 }
 .compact .footprint-map {
-  width: 80%;
+  width: 100%;
   max-height: none;
 }
 .compact path[tabindex]:focus,

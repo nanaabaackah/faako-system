@@ -6,7 +6,7 @@
   overflow-y: auto;
   border: 1px solid var(--brand-gold);
   border-radius: var(--twe-dialog-radius);
-  background: var(--brand-cream);
+  background: var(--brand-surface);
   color: var(--brand-navy);
 }
 .cookie-notice:not([open]) {
@@ -44,7 +44,7 @@
   color: var(--brand-navy);
 }
 .cookie-notice .secondary:hover {
-  background: #e8ddcb;
+  background: rgb(1 12 51 / 6%);
 }
 .cookie-notice [data-cookie-preferences] {
   border-top: 1px solid var(--brand-grey);

@@ -24,20 +24,37 @@ export function readNotificationConfig(env = process.env) {
     env.NODE_ENV,
   );
   const from = readSender(env.TWE_EMAIL_FROM);
-  return Object.freeze({ environment, apiKey: env.TWE_RESEND_API_KEY, from });
+  const portalOrigin = env.TWE_PORTAL_ORIGIN || (["development", "test"].includes(environment) ? "http://localhost:5188" : "");
+  let portal;
+  try { portal = new URL(portalOrigin); } catch { throw new Error("TWE_PORTAL_ORIGIN must be an exact portal origin."); }
+  const local = ["development", "test"].includes(environment) && ["localhost", "127.0.0.1"].includes(portal.hostname);
+  if (portal.origin !== portalOrigin || (portal.protocol !== "https:" && !(local && portal.protocol === "http:")) || portal.username || portal.password) {
+    throw new Error("TWE_PORTAL_ORIGIN must be an exact HTTPS portal origin.");
+  }
+  const publicOrigin = environment === "production" ? "https://travelwitheasegh.com" : "https://staging.travelwitheasegh.com";
+  return Object.freeze({ environment, apiKey: env.TWE_RESEND_API_KEY, from, portalOrigin: portal.origin, publicOrigin });
 }
 
 // Internal notice contains only an enquiry reference, not contact details,
 // itinerary answers, or the customer's private questionnaire capability.
-function staffNotification(config, enquiryId) {
+function staffNotification(config, enquiryId, { legacy = false } = {}) {
   const reference = uuid.parse(enquiryId).slice(0, 8).toUpperCase();
   const subject = "Travel With Ease — new enquiry " + reference;
-  const message = "A new enquiry has been received. Reference: " + reference + ". Sign in to the Travel With Ease staff workspace and open Enquiries to review it.";
+  const enquiryUrl = new URL(`/?section=enquiries&enquiryId=${encodeURIComponent(enquiryId)}`, config.portalOrigin).href;
+  const message = "A new enquiry has been received. Reference: " + reference + ". Sign in to the Travel With Ease staff workspace to review it.\n\nView enquiry: " + enquiryUrl;
+  // Keep the original markup as an exact legacy allowlist entry for pinned
+  // outbox jobs. Never rewrite a provider payload under its existing key.
+  const originalHtml = '<!doctype html><html lang="en"><body style="margin:0;background:#f4ede3;color:#010c33;font-family:Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#fff"><tr><td style="padding:24px;background:#010c33"><img src="' + config.publicOrigin + '/brand/Primary%20gold.png" width="208" alt="Travel With Ease" style="display:block;max-width:100%;height:auto;border:0"></td></tr><tr><td style="padding:32px 24px;border-top:4px solid #d8b56a"><h1 style="margin:0 0 18px;font-size:24px">New enquiry</h1><p style="font-size:16px;line-height:1.65">A new enquiry has been received. Reference: <strong>' + reference + '</strong>.</p><p style="margin:28px 0 0"><a href="' + enquiryUrl + '" style="display:inline-block;padding:14px 20px;background:#010c33;color:#fff;text-decoration:none;font-weight:bold">View enquiry</a></p><p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:#656874">Sign in with your approved staff identity. This link does not bypass workspace access controls.</p></td></tr></table></td></tr></table></body></html>';
+  const html = legacy ? originalHtml : originalHtml
+    .replace('<html lang="en"><body', '<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>New enquiry</title></head><body')
+    .replace('padding:24px;background:#010c33', 'padding:28px;background:#010c33')
+    .replace('display:block;max-width:100%;height:auto;border:0', 'display:block;width:208px;max-width:100%;height:auto;border:0;color:#d8b56a')
+    .replace('font-size:24px">New enquiry', 'font-size:26px;line-height:1.3">New enquiry');
   return {
     from: config.from,
     to: [config.environment === "production" ? staffMailbox : testMailbox],
     subject, text: message,
-    html: '<!doctype html><html lang="en"><body style="font-family:Arial,sans-serif;color:#010c33"><h1 style="font-size:22px">New enquiry</h1><p>' + message + '</p></body></html>',
+    html,
   };
 }
 
@@ -131,8 +148,9 @@ export class ResendSender {
       if (!uuid.safeParse(job.enquiry_id).success || !validMessage(staff, this.config.from))
         throw new Error("delivery_configuration_changed");
       const expected = staffNotification(this.config, job.enquiry_id);
+      const legacy = staffNotification(this.config, job.enquiry_id, { legacy: true });
       if (staff.to[0] !== expected.to[0] || staff.subject !== expected.subject ||
-        staff.text !== expected.text || staff.html !== expected.html)
+        staff.text !== expected.text || (staff.html !== expected.html && staff.html !== legacy.html))
         throw new Error("delivery_configuration_changed");
     }
     // Both messages are pinned in the existing durable outbox. Preserve the

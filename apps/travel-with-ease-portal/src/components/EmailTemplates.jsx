@@ -12,7 +12,7 @@ import Button from "./ActionButton.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import RichTextField from "./RichTextField.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
-import logo from "../../../travel-with-ease-web/public/brand/Primary gold.png";
+import logo from "../../../travel-with-ease-web/public/brand/Primary gold.webp";
 import instagram from "../../../travel-with-ease-web/public/brand/social/instagram.png";
 import tiktok from "../../../travel-with-ease-web/public/brand/social/tiktok.png";
 import "../styles/email-templates.css";
@@ -25,8 +25,6 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
   const [catalogueError, setCatalogueError] = useState("");
   const [catalogueReload, setCatalogueReload] = useState(0);
   const [previewWidth, setPreviewWidth] = useState("desktop");
-  const [catalogueSearch, setCatalogueSearch] = useState("");
-  const [catalogueOpen, setCatalogueOpen] = useState(false);
   useEffect(() => {
     let current = true;
     setCatalogueError("");
@@ -151,7 +149,6 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
     setRecord(null);
     setCopy(null);
     setSlug(nextSlug);
-    setCatalogueOpen(false);
   }
   function edit(field, value) {
     if (busy || !copyRef.current) return;
@@ -203,14 +200,6 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
       setBusy(false);
     }
   }
-  const available = catalogue.filter(option => option.automated || canActivate);
-  const categories = [
-    ["General acknowledgements", option => option.automated && !["service", "package"].includes(option.context)],
-    ["Service templates", option => option.context === "service"],
-    ["Package templates", option => option.context === "package"],
-    ["Staff invitations", option => !option.automated],
-  ];
-  const matches = available.filter(option => option.label.toLowerCase().includes(catalogueSearch.trim().toLowerCase()));
   return (
     <div className="email-templates twe-communications-workspace">
       <section className="template-intro">
@@ -226,25 +215,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
             </option>
           ))}
         </SelectField>
-        <Button type="button" icon={catalogueOpen ? "up" : "down"} aria-expanded={catalogueOpen}
-          onClick={() => setCatalogueOpen(value => !value)}>{catalogueOpen ? "Close template catalogue" : "Browse templates"}</Button>
       </section>
-      {catalogueOpen && <section className="twe-template-catalogue" aria-label="Template catalogue">
-        <TextField label="Search templates" value={catalogueSearch} onChange={event => setCatalogueSearch(event.target.value)}/>
-        {categories.map(([label, predicate]) => {
-          const items = matches.filter(predicate);
-          if (!items.length) return null;
-          return <section key={label}><h3>{label}</h3><div className="twe-template-card-grid">
-            {items.map(option => <button type="button" key={option.slug} className="twe-template-card"
-              aria-current={slug === option.slug ? "true" : undefined}
-              disabled={busy || saving || historyLoading || Boolean(confirmation)}
-              onClick={() => { if (slug === option.slug) setCatalogueOpen(false); else chooseTemplate(option.slug); }}>
-              <NavigationIcon name="templates"/><span>{option.label}</span><NavigationIcon name={slug === option.slug ? "check" : "arrow"}/>
-            </button>)}
-          </div></section>;
-        })}
-        {!matches.length && <p>No matching templates.</p>}
-      </section>}
       {catalogueError && <><InlineNotice tone="danger" title="Package templates unavailable" message={catalogueError}/><Button type="button" icon="refresh" onClick={() => setCatalogueReload(value => value + 1)}>Retry catalogue</Button></>}
       {error && (
         <InlineNotice
@@ -271,7 +242,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
                   : "Default invitation copy"
                 : `${definition.automated ? "Active" : "Approved"} revision ${record.active_version}`}
             </p>
-            <p role="status">{saving ? "Saving draft…" : dirty ? "Unsaved changes" : "Draft saved"}</p></div>
+            <p role="status" className="twe-template-save-status">{saving && <span className="twe-action-spinner" aria-hidden="true"/>}{saving ? "Saving draft…" : dirty ? "Unsaved changes" : "Draft saved"}</p></div>
           <div className="template-actions">
             <Button type="button" icon="preview" disabled={busy || Boolean(confirmation)} onClick={() => action("preview")}>Preview email</Button>
             <Button type="submit" form="twe-email-copy-form" icon="save" disabled={busy || saving || !dirty || Boolean(confirmation)}>Save draft</Button>
@@ -344,8 +315,8 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
               <>
                 <p>Subject: {preview.subject}</p>
                 <div className="template-actions" role="group" aria-label="Preview size">
-                  <Button type="button" aria-pressed={previewWidth === "desktop"} onClick={() => setPreviewWidth("desktop")}>Desktop</Button>
-                  <Button type="button" aria-pressed={previewWidth === "mobile"} onClick={() => setPreviewWidth("mobile")}>Mobile</Button>
+                  <Button type="button" variant={previewWidth === "desktop" ? "primary" : "secondary"} aria-pressed={previewWidth === "desktop"} onClick={() => setPreviewWidth("desktop")}>Desktop</Button>
+                  <Button type="button" variant={previewWidth === "mobile" ? "primary" : "secondary"} aria-pressed={previewWidth === "mobile"} onClick={() => setPreviewWidth("mobile")}>Mobile</Button>
                 </div>
                 <iframe
                   className={previewWidth === "mobile" ? "template-preview-mobile" : "template-preview-desktop"}

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 const require = createRequire(
   new URL("../../stroane-web/package.json", import.meta.url),
 );
-const { chromium } = require("@playwright/test");
+const { chromium, expect } = require("@playwright/test");
 const origin = process.env.TWE_TEST_PORTAL_ORIGIN || "http://127.0.0.1:5197";
 assert.equal(new URL(origin).hostname, "127.0.0.1");
 const output = await mkdtemp(path.join(tmpdir(), "twe-cms-management-"));
@@ -36,6 +36,11 @@ try {
       page.getByRole("button", { name, exact: true }).filter({ visible: true });
     const navigate = name => navigateWorkspace(page, name);
     await visible(width <= 900 ? "Home" : "Overview").first().waitFor();
+    const globalSearch = visible("Search records, pages and settings");
+    assert.equal(await globalSearch.count(), 1, "Exactly one visible workspace search action");
+    assert.equal(await page.locator(".erp-nav-sidebar__search-input").count(), 0, "Local module search is replaced");
+    assert.equal(await page.locator(".twe-workspace-topbar").getByRole("button", { name: "Search records, pages and settings" }).count(), 0, "No duplicate topbar search");
+    assert.equal(await globalSearch.evaluate((node, selector) => Boolean(node.closest(selector)), width <= 900 ? ".twe-mobile-sidebar" : ".twe-faako-sidebar"), true);
     if (width <= 900) {
       const bottom = page.locator(".twe-bottom-nav");
       assert.deepEqual(await bottom.locator("button").allTextContents(), [
@@ -62,9 +67,7 @@ try {
       );
       await page.keyboard.press("Escape");
       await drawer.waitFor({ state: "hidden" });
-      await page.waitForFunction(() =>
-        document.activeElement?.textContent?.includes("Menu"),
-      );
+      await expect(menu).toBeFocused();
       await menu.click();
       await page
         .locator(".ui-erp-dialog-backdrop")
@@ -74,7 +77,46 @@ try {
       await visible("Collapse navigation").click();
       await page.reload();
       await visible("Expand navigation").waitFor();
+      assert.equal(await globalSearch.count(), 1, "Collapsed sidebar keeps its search icon");
+      await globalSearch.click();
+      const collapsedSearch = page.getByRole("dialog", { name: "Search workspace" });
+      await collapsedSearch.waitFor();
+      await page.keyboard.press("Escape");
+      await collapsedSearch.waitFor({ state: "hidden" });
       await visible("Expand navigation").click();
+      await page.keyboard.press("Control+k");
+      await collapsedSearch.waitFor();
+      await page.keyboard.press("Escape");
+      await collapsedSearch.waitFor({ state: "hidden" });
+    }
+    if (width === 390) {
+      await page.route("**/api/agent/search?*", async route => {
+        const q = new URL(route.request().url()).searchParams.get("q");
+        const item = { title: "Enquiry forms", description: "Trip and gift enquiries", section: "forms", group: "Pages", destination: {} };
+        await route.fulfill({ json: { ok: true, data: q === "zzzz" ? { items: [], alternatives: [item] } : q === "many" ? { items: Array.from({length:8}, (_, index) => ({...item, title: `Result ${index+1}`, group: index < 4 ? "Pages" : "Settings"})), alternatives: [] } : { items: [item], alternatives: [] }, meta: { requestId: "isolated-search" } } });
+      });
+      await globalSearch.click();
+      const search = page.getByRole("dialog", { name: "Search workspace" });
+      const input = search.getByRole("searchbox");
+      await input.fill("Enq");
+      await search.getByRole("button", { name: "Search for Enquiry forms", exact: true }).waitFor();
+      assert.equal(await search.locator("select").count(), 0);
+      await input.fill("many");
+      const refine = search.getByRole("group", {name:"Refine results"});
+      const all = refine.getByRole("button", {name:"All",exact:true});
+      const settings = refine.getByRole("button", {name:"Settings",exact:true});
+      await all.waitFor();
+      assert.equal(await all.getAttribute("aria-pressed"), "true");
+      await settings.click();
+      assert.equal(await settings.getAttribute("aria-pressed"), "true");
+      assert.equal(await all.getAttribute("aria-pressed"), "false");
+      assert.equal(await search.getByRole("button", {name:/^Result 1/}).count(), 0);
+      assert.equal(await search.getByRole("button", {name:/^Result 5/}).count(), 1);
+      await input.fill("zzzz");
+      await search.getByText("No matches. Try these instead.", { exact: true }).waitFor();
+      await search.getByRole("button", { name: "Enquiry forms", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await search.waitFor({ state: "hidden" });
     }
     await navigate("Staff");
     await page
@@ -154,13 +196,25 @@ try {
       .getByLabel(/^Alternative text/)
       .fill("Synthetic placement image");
     await visible("Import 1 selected image").click();
-    await visible("Preview Synthetic placement image").waitFor();
+    const mediaCard = visible("Preview Synthetic placement image");
+    await mediaCard.waitFor();
+    assert.equal(await mediaCard.isDisabled(), true, "Offline fixture does not allow media preview");
     await navigate("Content");
     const hero = page.locator('[data-cms-section="hero"]');
     await hero.getByRole("heading", { name: "Hero image", exact: true }).waitFor();
     await hero.getByRole("button", { name: "Choose desktop image", exact: true }).click();
     assert.equal(await hero.getByRole("button", { name: "Refresh Drive folder", exact: true }).count(), 0);
-    await hero.getByRole("button", { name: "Use Synthetic placement image", exact: true }).click();
+    // The offline media fixture disables standalone preview, but permits
+    // selecting an imported asset in the existing placement picker.
+    const selectCard = hero.getByRole("button", { name: "Use Synthetic placement image", exact: true });
+    const librarySearch = hero.getByRole("textbox", { name: "Search library", exact: true });
+    await librarySearch.fill("Synthetic placement image");
+    await selectCard.waitFor();
+    assert.equal(await selectCard.isEnabled(), true, "Placement picker permits selection in the isolated fixture");
+    await librarySearch.press("Tab");
+    assert.equal(await selectCard.evaluate(node => node === document.activeElement && node.matches(":focus-visible")), true, "Keyboard navigation exposes the media selection focus state");
+    assert.equal(await selectCard.evaluate(node => { const style = getComputedStyle(node); return style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2; }), true, "Media card retains a visible keyboard focus indicator");
+    await selectCard.press("Enter");
     await page.waitForFunction(() =>
       document
         .querySelector(".draft-save-status")

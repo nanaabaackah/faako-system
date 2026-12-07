@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { transaction } from "../db/database.js";
+import { transaction, verifyDatabaseIdentity } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { ContentError } from "../content/schema.js";
 import { invitationEmailCode } from "./invitation-email.js";
@@ -32,6 +32,8 @@ export class Invitations {
     environment,
     installerSubject = "",
     deliveryConfig = null,
+    initialSuperadmin = null,
+    accountPromotion = null,
   ) {
     if (
       typeof installerSubject !== "string" ||
@@ -48,6 +50,8 @@ export class Invitations {
       environment,
       installerSubject,
       deliveryConfig,
+      initialSuperadmin,
+      accountPromotion,
     });
   }
   matches(identity) {
@@ -81,6 +85,49 @@ export class Invitations {
       ).rowCount > 0
     );
   }
+  // No normal invitation can grant platform_admin. This one-time initial
+  // activation requires a separately reviewed, expiring operator authorization.
+  superadminAuthorized(identity, now = Date.now()) {
+    const setup = this.initialSuperadmin;
+    const expires = Date.parse(setup?.expiresAt || "");
+    return this.environment === "production" &&
+      Boolean(identity) && this.matches(identity) &&
+      typeof setup?.subject === "string" && setup.subject.length > 0 &&
+      setup.subject.length <= 255 && identity.subject === setup.subject &&
+      normalisedEmail(identity.email) === "dev.nanaabaackah@gmail.com" &&
+      /^[A-Za-z0-9][A-Za-z0-9._/-]{2,119}$/.test(setup.approvalReference || "") &&
+      Number.isFinite(expires) && expires > now && expires <= now + 60 * 60_000;
+  }
+  async initialSetupUnused(client) {
+    const { rows } = await client.query(
+      "SELECT EXISTS (SELECT 1 FROM twe.staff_users WHERE organisation_id=$1) OR EXISTS (SELECT 1 FROM twe.audit_records WHERE organisation_id=$1 AND action='staff.bootstrap.platform_admin') AS used",
+      [this.organisationId],
+    );
+    return rows[0]?.used === false;
+  }
+  async activateInitialSuperadmin(identity, requestId) {
+    if (!this.superadminAuthorized(identity)) deny();
+    await this.limitAttempts(identity);
+    return transaction(this.pool, async (client) => {
+      await this.lock(client);
+      await verifyDatabaseIdentity(client, {
+        environment: this.environment, organisationId: this.organisationId,
+      });
+      if (!this.superadminAuthorized(identity) || !(await this.initialSetupUnused(client))) deny();
+      const id = randomUUID();
+      await client.query(
+        "INSERT INTO twe.staff_users(id,organisation_id,issuer,subject,access_audience,role,active) VALUES($1,$2,$3,$4,$5,'platform_admin',true)",
+        [id, this.organisationId, identity.issuer, identity.subject, identity.audience],
+      );
+      await client.query(
+        "INSERT INTO twe.tutorial_progress(organisation_id,user_id) VALUES($1,$2)",
+        [this.organisationId, id],
+      );
+      await this.audit(client, id, "staff.bootstrap.platform_admin", id, this.initialSuperadmin.approvalReference);
+      await this.audit(client, id, "staff.bootstrap.portal_confirmed", id, requestId);
+      return { activated: true, role: "platform_admin" };
+    });
+  }
   async identityStatus(identity) {
     if (!this.matches(identity)) deny();
     const {
@@ -112,6 +159,8 @@ export class Invitations {
       role: user?.role,
       canIssueOwner:
         this.installer(identity) && !(await this.ownerExists(this.pool)),
+      canImportAccount: !user && Boolean(this.accountPromotion?.canImport(identity)),
+      canActivateSuperadmin: !user && this.superadminAuthorized(identity) && await this.initialSetupUnused(this.pool),
     };
   }
   async checkOwner(client, actor, role = 'editor') {

@@ -10,10 +10,12 @@ import {
   AnimatedLoadingState,
   ERPConfirmDialog,
   AppUpdateNotice,
+  AppBottomBar,
 } from "@faako/ui";
 import "@faako/ui/twe-feedback.css";
 import appSystem from "../appSystem.js";
 import { createSessionLoader, checkCurrentSession } from "./lib/session.js";
+import { uploadWithProgress } from "./lib/upload.js";
 import PortalNavigation from './components/PortalNavigation.jsx';
 import ProfileAvatar from './components/ProfileAvatar.jsx';
 import Activation from "./components/Activation.jsx";
@@ -47,6 +49,7 @@ function StaffWorkspace() {
   const [loggingOut, setLoggingOut] = useState(false);
   const sessionGuard = useRef("active");
   const checkSessionRef = useRef(null);
+  const deepLinkHandled = useRef(false);
   const [sessionStatus, setSessionStatus] = useState("active");
   const updateSessionStatus = useCallback(status => {
     // A different identity or CSRF token must never gain access to retained edits.
@@ -73,6 +76,16 @@ function StaffWorkspace() {
       try { return await baseApi.post(args[0], options); }
       catch (error) {
         if (error.status === 401 && String(args[0]).startsWith("/api/agent/")) updateSessionStatus("expired");
+        throw error;
+      }
+      finally { setPendingWrites(count => count - 1); }
+    },
+    upload: async (path, options) => {
+      if (String(path).startsWith("/api/agent/") && sessionGuard.current !== "active") throw new Error("Check your session before saving. Your edits are retained.");
+      setPendingWrites(count => count + 1);
+      try { return await uploadWithProgress(path, options); }
+      catch (error) {
+        if (error.status === 401 && String(path).startsWith("/api/agent/")) updateSessionStatus("expired");
         throw error;
       }
       finally { setPendingWrites(count => count - 1); }
@@ -192,6 +205,23 @@ function StaffWorkspace() {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (!session || deepLinkHandled.current) return;
+    deepLinkHandled.current = true;
+    const parameters = new URLSearchParams(window.location.search);
+    const enquiryId = parameters.get("enquiryId");
+    if (parameters.get("section") === "enquiries" &&
+      session.user.permissions?.includes("enquiries.read") &&
+      /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(enquiryId || "")) {
+      setDestination({ enquiryId });
+      setSection("enquiries");
+      setNavigationRevision(value => value + 1);
+    }
+    if (parameters.has("section") || parameters.has("enquiryId")) {
+      window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+    }
+  }, [session]);
+
   // Recheck on return without resetting the workspace or discarding edits.
   // No automatic sign-in exchange: explicit logout/revocation remains final.
   useEffect(() => {
@@ -288,7 +318,7 @@ function StaffWorkspace() {
   const refreshBlocked = loggingOut || sessionStatus !== "active" || dirty || editorBusy || pendingWrites > 0 || state.loading || Boolean(pendingExit) || transientWorkspace;
   return (
     <div className="portal-shell">
-      <PortalNavigation navigation={navigation} section={section} navigate={navigate} session={session} onSignOut={() => logout(false)}/>
+      <PortalNavigation navigation={navigation} section={section} navigate={navigate} session={session} api={api} onSignOut={() => logout(false)}/>
       <PageShell>
         {session ? (
           <ErpShellTopbar className="session-toolbar twe-workspace-topbar" aria-label="Your session"
@@ -431,9 +461,10 @@ function StaffWorkspace() {
             activation?.canIssueOwner &&
             section === "overview" && <Invitations api={api} installer />}
           {!state.loading && session && section === "settings" && (
-            <AccountSettings
+            <AccountSettings key={`settings-${navigationRevision}`}
               api={api}
               session={session}
+              initialPane={destination.pane}
               onSessionUpdate={setSession}
               onLogout={logout}
               onHandoverCompleted={() => {
@@ -474,7 +505,7 @@ function StaffWorkspace() {
           )}
           {!state.loading &&
             session?.user.permissions?.includes("media.read") &&
-            section === "media" && <MediaLibrary api={api} session={session} />}
+            section === "media" && <MediaLibrary key={`media-${navigationRevision}`} api={api} session={session} initialMediaId={destination.mediaId} initialMediaTitle={destination.mediaTitle} />}
           {!state.loading &&
             session?.user.permissions?.includes("enquiries.read") &&
             section === "enquiries" && (
@@ -502,6 +533,11 @@ function StaffWorkspace() {
             navigate={navigate}
             section={section}
           />
+        )}
+        {!state.loading && session && (
+          <footer className="twe-portal-footer">
+            <AppBottomBar businessName="Travel With Ease" variant="footer" />
+          </footer>
         )}
         </Suspense>
         {!state.loading && !session && !dirty && state.error && (

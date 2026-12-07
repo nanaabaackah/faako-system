@@ -178,6 +178,32 @@ const id = compact ? "footer-footprint" : "travel-footprint";
             }
           });
         });
+      root.querySelectorAll<HTMLElement>("[data-footprint-stat]").forEach((stat) => {
+        const original = stat.textContent?.trim() || "";
+        const match = original.match(/([0-9][0-9,]*)/);
+        if (!match) return;
+        const target = Number(match[1].replaceAll(",", ""));
+        if (!Number.isFinite(target) || target < 1) return;
+        const numberIndex = match.index ?? 0;
+        const prefix = original.slice(0, numberIndex);
+        const suffix = original.slice(numberIndex + match[1].length);
+        const render = (value: number) => { stat.textContent = `${prefix}${Math.round(value).toLocaleString()}${suffix}`; };
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
+        const observer = new IntersectionObserver(([entry]) => {
+          if (!entry.isIntersecting) return;
+          observer.disconnect();
+          const started = performance.now();
+          const duration = 900;
+          const tick = (now: number) => {
+            const progress = Math.min(1, (now - started) / duration);
+            render(target * (1 - Math.pow(1 - progress, 3)));
+            if (progress < 1) requestAnimationFrame(tick);
+          };
+          render(0);
+          requestAnimationFrame(tick);
+        }, { threshold: 0.35 });
+        observer.observe(stat);
+      });
     });
 </script>
 <style>

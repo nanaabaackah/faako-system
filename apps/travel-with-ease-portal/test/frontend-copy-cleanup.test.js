@@ -26,6 +26,7 @@ test("global portal avoids duplicate success toasts, sign-out buttons and routin
   assert.doesNotMatch(app, /Sign out all devices/);
   assert.match(account, /Sign out all devices/);
   assert.match(navigation, /aria-label="Sign out"/);
+  assert.match(app, /AppBottomBar businessName="Travel With Ease" variant="footer"/);
 });
 
 test("account and staff views present verified email without exposing identity-provider claims", () => {
@@ -80,7 +81,8 @@ test("media and CMS copy do not expose developer or infrastructure setup details
   assert.match(media, /Media uploads are unavailable/);
   assert.match(media, /\/api\/agent\/media\/drive\/\$\{id\}\/preview/);
   assert.match(media, /twe-drive-image/);
-  assert.match(media, /\/api\/agent\/media\/drive\/import-batch/);
+  assert.match(media, /\/api\/agent\/media\/drive\/import/);
+  assert.match(media, /driveProgress\.completed/);
   assert.match(media, /current\.length < 10/);
   assert.match(media, /driveFailures\[id\]/);
   assert.match(mediaStyles, /\.twe-drive-selection-bar \{ position:sticky/);
@@ -91,17 +93,18 @@ test("media and CMS copy do not expose developer or infrastructure setup details
   assert.doesNotMatch(contentEditor, /Your update is live only after deployment succeeds/);
 });
 
-test("Help menu retains all tutorial actions but does not show five controls by default", () => {
+test("Help menu presents a compact tutorial hub without an always-visible toolbar", () => {
   const tutorials = source("../src/components/TutorialWorkspace.jsx");
   const menuStart = tutorials.indexOf('<details className="tutorial-menu">');
   const menuEnd = tutorials.indexOf("</details>", menuStart);
   assert.ok(menuStart >= 0 && menuEnd > menuStart);
   const contents = tutorials.slice(menuStart, menuEnd);
   for (const label of [
-    "Tutorial Mode:", "View available tutorials", "Resume tutorial",
+    "Tutorial mode", "Available tutorials", "Resume tutorial",
     "Restart tutorial", "Mark tutorial completed",
   ]) assert.ok(contents.includes(label), `Missing ${label} from Help disclosure`);
   assert.match(contents, /Help &amp; tutorials/);
+  assert.match(contents, /tutorial-card/);
   assert.doesNotMatch(tutorials, /Introduction completed\. Tutorials remain available/);
 });
 
@@ -137,6 +140,9 @@ test("new CMS editors retain Faako controls, concise labels and approved iconogr
   assert.match(intake, /content-editor twe-form-editor/);
   assert.doesNotMatch(intake, /<legend>\{field\.id\}/);
   assert.doesNotMatch(email, /\{definition\.description\}/);
+  assert.doesNotMatch(email, /Browse templates|twe-template-catalogue/);
+  assert.match(email, /TextField,/);
+  assert.match(email, /import NavigationIcon/);
   assert.match(nav, /name="ArrowRight4"/);
   assert.match(fields, /ui-dropdown-field__caret" aria-hidden="true"><IconsaxIcon/);
   assert.match(fields, /ui-dropdown-field__option-mark" aria-hidden="true"><IconsaxIcon/);

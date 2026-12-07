@@ -30,32 +30,35 @@
   text-align: left;
   cursor: pointer;
 }
-html[data-admin-theme="dark"] .portal-shell .twe-menu-drawer nav button {
+html[data-admin-theme="dark"] .twe-menu-drawer nav button {
   color: #f4f6fa;
+}
+.twe-menu-drawer nav button:focus-visible {
+  outline: 3px solid var(--sys-info);
+  outline-offset: -3px;
 }
 .twe-menu-drawer nav button[aria-current] {
   background: #f4ede3;
   color: #010c33;
   box-shadow: none;
-  font-weight: 700;
 }
-html[data-admin-theme="dark"] .portal-shell .twe-menu-drawer nav button[aria-current] {
+html[data-admin-theme="dark"] .twe-menu-drawer nav button[aria-current] {
   background: #f0cf87;
   color: #081020;
 }
-.portal-shell .twe-menu-drawer nav button:is(:hover, :focus-visible) {
+.twe-menu-drawer nav button:is(:hover, :focus-visible) {
   background: #eef2f7;
   color: #010c33;
 }
-html[data-admin-theme="dark"] .portal-shell .twe-menu-drawer nav button:is(:hover, :focus-visible) {
+html[data-admin-theme="dark"] .twe-menu-drawer nav button:is(:hover, :focus-visible) {
   background: #24334f;
   color: #f4f6fa;
 }
-.portal-shell .twe-menu-drawer nav button[aria-current="page"]:is(:hover, :focus-visible) {
+.twe-menu-drawer nav button[aria-current="page"]:is(:hover, :focus-visible) {
   background: #f4ede3;
   color: #010c33;
 }
-html[data-admin-theme="dark"] .portal-shell .twe-menu-drawer nav button[aria-current="page"]:is(:hover, :focus-visible) {
+html[data-admin-theme="dark"] .twe-menu-drawer nav button[aria-current="page"]:is(:hover, :focus-visible) {
   background: #f0cf87;
   color: #081020;
 }
@@ -70,11 +73,12 @@ html[data-admin-theme="dark"] .portal-shell .twe-menu-drawer nav button[aria-cur
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
     margin-left: auto;
-    border: 1px solid #b6b1a9;
+    border: 0;
     border-radius: 8px;
-    padding: 10px 12px;
+    padding: 10px;
+    width: 44px;
+    min-width: 44px;
     min-height: 44px;
     color: #f4ede3;
     background: transparent;
@@ -110,14 +114,23 @@ html[data-admin-theme="dark"] .portal-shell .twe-menu-drawer nav button[aria-cur
     color: #f4ede3;
     z-index: 40;
   }
-  .portal-shell .twe-menu-drawer nav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-top: 0;
+  .portal-menu-button svg {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
   }
-  .portal-shell .twe-menu-drawer nav button {
+  .portal-menu-button:is(:hover, :focus-visible) {
+    background: rgba(255, 255, 255, .12);
+  }
+  .portal-menu-button:focus-visible {
+    outline: 2px solid #f4ede3;
+    outline-offset: 2px;
+  }
+  .twe-menu-drawer nav button {
     min-width: 0;
     padding: 12px;
     font-size: 14px;
+    overflow-wrap: anywhere;
   }
   .portal-shell .twe-bottom-nav .twe-bottom-nav__tab {
     display: flex;

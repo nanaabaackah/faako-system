@@ -270,7 +270,7 @@ button {
   margin: 2rem 0 0.7rem;
 }
 .estimator-section {
-  background: #efe5d8;
+  background: var(--brand-canvas);
   padding-bottom: 7rem;
 }
 .estimator-grid {

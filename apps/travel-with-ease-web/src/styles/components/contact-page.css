@@ -11,6 +11,7 @@
 
 .contact-page__copy {
   max-width: 42rem;
+  min-width: 0;
 }
 
 .contact-page h1 {
@@ -51,6 +52,8 @@
 .contact-page__details a,
 .contact-page__enquiry-link {
   width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: inherit;
   text-underline-offset: 0.3em;
 }
@@ -61,6 +64,13 @@
   gap: 10px;
   min-height: 44px;
   font-weight: 700;
+}
+
+.contact-page__enquiry-icon {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  transform: rotate(90deg);
 }
 
 @media (max-width: 760px) {

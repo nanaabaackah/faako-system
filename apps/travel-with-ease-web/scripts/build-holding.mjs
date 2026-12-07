@@ -6,6 +6,10 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const assets = [
   ["brand/Primary gold.png", "brand/logo.png"],
+  // Email templates use the canonical public-site path. Keep that single
+  // brand asset available while the intentionally restricted holding build is
+  // active; no unreleased route or CMS content is exposed.
+  ["brand/Primary gold.png", "brand/Primary gold.png"],
   ["media/kenya-pelicans-9944212dcee2-1280.webp", "media/hero.webp"],
   ["media/zanzibar-pool-da78a2948608-640.webp", "media/mobile.webp"],
   ["favicon.ico", "favicon.ico"],

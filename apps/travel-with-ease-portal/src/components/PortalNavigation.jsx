@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ERPDrawer, ErpMobileBottomNavFrame, ErpNavSidebar, useSidebarCollapsedState } from "@faako/ui";
 import { getPortalModules } from "../lib/portalModules.js";
 import NavigationIcon from "./NavigationIcon.jsx";
 import ProfileAvatar from "./ProfileAvatar.jsx";
-import logo from "../../../travel-with-ease-web/public/brand/Primary gold.png";
-import brandMark from "../../../travel-with-ease-web/public/brand/navy symbol.png";
+import PortalSearch from "./PortalSearch.jsx";
+import logo from "../../../travel-with-ease-web/public/brand/Primary gold.webp";
+import brandMark from "../../../travel-with-ease-web/public/brand/navy symbol.webp";
 import "../styles/navigation.css";
 import packageManifest from "../../package.json";
 
@@ -25,9 +26,15 @@ export default function PortalNavigation({
   section,
   navigate,
   session,
+  api,
   onSignOut = () => {},
 }) {
   const [open, setOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const changeSearchOpen = useCallback(value => {
+    if (value) setOpen(false);
+    setSearchOpen(value);
+  }, []);
   const [collapsed, setCollapsed] = useSidebarCollapsedState({ storageKey: "twe.sidebar.collapsed" });
   const menu = useRef(null);
   const identity = session
@@ -35,6 +42,7 @@ export default function PortalNavigation({
     : "";
   useEffect(() => {
     setOpen(false);
+    setSearchOpen(false);
   }, [identity]);
   useEffect(() => {
     const media = matchMedia("(min-width:901px)");
@@ -106,6 +114,9 @@ export default function PortalNavigation({
           currentPath={activeModule?.path || "/account"}
           fallbackPath="/overview"
           navLabel="Staff navigation"
+          searchPlaceholder="Search workspace…"
+          searchLabel="Search records, pages and settings"
+          onSearch={() => changeSearchOpen(true)}
           hideBrandEyebrow
           collapsed={collapsed}
           onToggleCollapsed={() => setCollapsed(value => !value)}
@@ -141,16 +152,24 @@ export default function PortalNavigation({
         <div className="portal-brand">
           <img src={logo} alt="Travel With Ease" width="184" height="72" />
           {session && (
+            <span className="twe-mobile-header-actions">
+            <button type="button" className="twe-global-search-trigger"
+              aria-haspopup="dialog" aria-label="Search records, pages and settings"
+              onClick={() => changeSearchOpen(true)}>
+              <NavigationIcon name="search"/>
+            </button>
             <button
               ref={menu}
               type="button"
               className="portal-menu-button"
               aria-expanded={open}
+              aria-label="Menu"
               aria-haspopup="dialog"
               onClick={() => setOpen(true)}
             >
-              Menu <NavigationIcon name="content" />
+              <NavigationIcon name="menu" />
             </button>
+            </span>
           )}
         </div>
       </aside>
@@ -174,6 +193,8 @@ export default function PortalNavigation({
         <small className="twe-release-label">{releaseLabel}</small>
 
       </ERPDrawer>
+      {session && <PortalSearch key={identity} api={api} navigate={navigate} userReference={session.user.reference}
+        open={searchOpen} onOpenChange={changeSearchOpen}/>}
       {session && (
         <ErpMobileBottomNavFrame
           className="twe-bottom-nav"

@@ -88,7 +88,13 @@ test("personalised email retains the secure questionnaire link and fixed staging
   });
   const { service, pool } = fixture({ [specific]: customised });
   const continuationUrl = "https://staging.travelwitheasegh.com/enquiry/#continue=synthetic";
-  const sender = new ResendSender({ environment: "staging", from: "test@example.invalid" }, null,
+  const notificationConfig = {
+    environment: "staging",
+    from: "test@example.invalid",
+    portalOrigin: "https://portal-staging.travelwitheasegh.com",
+    publicOrigin: "https://staging.travelwitheasegh.com",
+  };
+  const sender = new ResendSender(notificationConfig, null,
     (value, client) => service.resolveDelivery(value, client), { issue: () => ({ url: continuationUrl }) });
   const payload = await sender.preparePayload(enquiry({ entryType: "package", selectedPackageId: published.id, selectedPackageTitle: "<script>untrusted</script>" }), pool);
   assert.deepEqual(payload.to, ["testing@travelwitheasegh.com"]);
@@ -101,6 +107,6 @@ test("personalised email retains the secure questionnaire link and fixed staging
   const preview = await service.preview(actor, specific, customised);
   assert.match(preview.text, /Tell us more about Island Escape/);
   assert.doesNotMatch(preview.text, /continue=synthetic/);
-  const broken = new ResendSender({ environment: "staging", from: "test@example.invalid" }, null, async () => { throw new Error("private"); });
+  const broken = new ResendSender(notificationConfig, null, async () => { throw new Error("private"); });
   await assert.rejects(broken.preparePayload(enquiry({}), pool), { code: "template_lookup_failed" });
 });

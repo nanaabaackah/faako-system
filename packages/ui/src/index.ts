@@ -35,6 +35,7 @@ export * from "./components/ERPTable";
 export * from "./components/ERPForm";
 export * from "./components/ERPActions";
 export * from "./components/ERPModal";
+export * from "./components/IconsaxSearchIcon";
 export * from "./components/ERPNotifications";
 export * from "./components/ERPActivityFeed";
 export * from "./useSidebarCollapsedState";

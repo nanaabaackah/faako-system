@@ -23,6 +23,11 @@
       "source": "Travel with Ease: Travel Tips and Journal Posts (for Designer).pdf",
       "scope": "Seven separate Travel tip Journal posts in Before you fly/Visas and entry series, one Kenya Trip story; replace old placeholder Journal stories, do not create future Destinations posts, replace DM CTAs with links, remove checklist, archive three booking-info placeholders, preserve entry claims and supplied dates except denied boarding November 2026. Reused approved Kenya/Zanzibar photos.",
       "publicationNote": "Entry requirements and insurance claims require client validation before going live."
+    },
+    "googleDriveDataPolicyRevision": {
+      "date": "2026-12-03",
+      "source": "Google OAuth production-readiness remediation",
+      "scope": "Add explicit Google Drive read-only access, use, storage, sharing, retention, revocation and Limited Use disclosures to the approved Privacy and Terms content. This does not approve OAuth verification, production promotion or removal of the holding page."
     }
   },
   "pages": {
@@ -688,7 +693,27 @@
         },
         {
           "heading": "Providers and communications",
-          "text": "Cloudflare and Railway provide hosting, storage or security; Resend handles operational email; Google supports optional analytics, search reporting and approved media-source operations. Production enquiry acknowledgements copy notifications@travelwitheasegh.com so the team can respond. WhatsApp, Instagram and TikTok links open third-party services with their own terms. Provider processing can take place outside Ghana.",
+          "text": "Cloudflare and Railway provide hosting, storage or security; Resend handles operational email; Google supports optional analytics, search reporting and the approved Drive media-source connection described below. Production enquiry acknowledgements copy notifications@travelwitheasegh.com so the team can respond. WhatsApp, Instagram and TikTok links open third-party services with their own terms. Provider processing can take place outside Ghana.",
+          "attribution": ""
+        },
+        {
+          "heading": "Google Drive media access",
+          "text": "An authorised Travel With Ease operator connects a dedicated Google identity using the read-only Google Drive scope. The connection can read files available to that identity, while the application restricts browsing and downloads to the configured TWE media folder and its subfolders. It reads supported image files and the limited file or folder metadata needed to identify, validate and download them. It does not edit, move, share or delete files in Google Drive.",
+          "attribution": ""
+        },
+        {
+          "heading": "How Google Drive information is used and stored",
+          "text": "Authorised staff choose which approved images to import for TWE website content. The service validates the selected file, creates web-ready image derivatives and stores those derivatives in private Cloudflare R2 storage; Railway processes the request and PostgreSQL records source identifiers, version and checksum information needed for integrity and duplicate protection. Imported images may later be published on the TWE website. Google Drive information is not sold, used for advertising, credit decisions or unrelated profiling, and is not shared except with these service providers as needed to operate the feature or where law requires it.",
+          "attribution": ""
+        },
+        {
+          "heading": "Google Drive retention, deletion and control",
+          "text": "Removing folder access or revoking the Google grant stops future Drive access but does not automatically remove an image already imported into TWE storage or a published website release. Imported derivatives and their integrity records are retained while needed for approved content, publication history, recovery, security or applicable legal and dispute requirements. Contact info@travelwitheasegh.com to request removal where applicable. The authorised Google account holder can also revoke the connection from their Google Account security settings.",
+          "attribution": ""
+        },
+        {
+          "heading": "Google API Limited Use",
+          "text": "Travel With Ease's use and transfer to any other app of information received from Google APIs adheres to the Google API Services User Data Policy at https://developers.google.com/terms/api-services-user-data-policy, including the Limited Use requirements. Access is limited to providing and securing the media-import feature described in this notice.",
           "attribution": ""
         },
         {
@@ -703,7 +728,7 @@
         },
         {
           "heading": "Effective date",
-          "text": "1 November 2026. Material changes to this notice will be reflected here.",
+          "text": "3 December 2026. Material changes to this notice will be reflected here.",
           "attribution": ""
         }
       ],
@@ -758,6 +783,12 @@
           "heading": "Display currency and indicative exchange rates",
           "text": "The website currency selector changes display estimates only. Package and service prices are published in Ghanaian cedi (GHS); original GHS amounts remain alongside conversions. Reference rates are supplied by ExchangeRate-API and cached, so conversions are approximate, not a live quote, bank rate, payment-currency choice or price guarantee. The selector's accessible status and tooltip identify the rate date and any cached fallback. Rates over 72 hours old are not used; if a rate is unavailable or expires, the website shows GHS. Changing display currency does not change your quote, booking terms, payment schedule, or the separate Travel Fund exchange-rate provisions above. Your successful currency preference is stored on this browser under twe-display-currency-v1; clearing browser storage resets it. Currency switching requires JavaScript, but original GHS prices remain available without it.",
           "attribution": ""
+        },
+        {
+          "heading": "Google Drive media connection",
+          "text": "The private TWE content portal may use a dedicated Google identity to read approved images from a configured Drive folder. The operator must have authority to grant access and must place only images that TWE is permitted to use in that folder. The connection is read-only and does not edit or delete Drive files. A staff member must deliberately select an image for import; imported copies can be stored, transformed and published as described in the Privacy notice. Revoking Google access prevents future reads but does not automatically remove previously imported or published copies. The connection must not be used for confidential, personal or unlicensed material unrelated to approved TWE website content.",
+          "attribution": "",
+          "section": "B"
         }
       ],
       "seoTitle": "Booking and planning terms | Travel With Ease",

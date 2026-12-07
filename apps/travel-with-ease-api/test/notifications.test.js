@@ -12,6 +12,7 @@ const env = {
   APP_ENV: "staging",
   TWE_RESEND_API_KEY: "synthetic-only",
   TWE_EMAIL_FROM: "Travel With Ease <sender@example.invalid>",
+  TWE_PORTAL_ORIGIN: "https://portal-staging.example.invalid",
 };
 test("configuration supports display-name senders and rejects incomplete or unsafe settings", () => {
   assert.equal(readNotificationConfig({}), null);
@@ -86,6 +87,10 @@ test("production sends separately pinned customer and staff messages with stable
   assert.equal(payload.cc, undefined);
   assert.deepEqual(payload.staff.to, ["notifications@travelwitheasegh.com"]);
   assert.doesNotMatch(payload.staff.html + payload.staff.text, /private itinerary|customer@example|continue=v1/);
+  assert.match(payload.staff.html, /View enquiry/);
+  assert.match(payload.staff.html, /<meta name="viewport" content="width=device-width,initial-scale=1">/);
+  assert.match(payload.staff.html, /width:208px;max-width:100%;height:auto;border:0;color:#d8b56a/);
+  assert.match(payload.staff.html, /portal-staging\.example\.invalid/);
   const job = { id: "synthetic-job", enquiry_id: enquiryId, delivery_payload: payload };
   await sender.send(job);
   await sender.send(job);
@@ -101,6 +106,28 @@ test("production sends separately pinned customer and staff messages with stable
   for (const changed of [{ ...payload, cc: [] }, { ...payload, staff: { ...payload.staff, to: ["attacker@example.invalid"] } }, { ...payload, staff: { ...payload.staff, text: "private link" } }]) {
     await assert.rejects(sender.send({ ...job, delivery_payload: changed }));
   }
+  assert.equal(sent.length, 4);
+});
+
+test("existing pinned staff markup remains byte-stable while arbitrary HTML is rejected", async () => {
+  const sent = [];
+  const config = readNotificationConfig(env);
+  const sender = new ResendSender(config, async (_url, options) => {
+    sent.push({ body: options.body, key: options.headers["Idempotency-Key"] });
+    return { ok: true, json: async () => ({ id: "synthetic-message" }) };
+  });
+  const enquiryId = "57f9be65-c7aa-4bf8-97ce-e60fdb8e3c33";
+  const payload = sender.payload({ id: enquiryId, contact: { name: "Traveller", email: "customer@example.invalid" } });
+  // Literal markup from the previous deployed staff renderer.
+  const reference = "57F9BE65";
+  const enquiryUrl = new URL("/?section=enquiries&enquiryId=" + enquiryId, config.portalOrigin).href;
+  const legacyHtml = '<!doctype html><html lang="en"><body style="margin:0;background:#f4ede3;color:#010c33;font-family:Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#fff"><tr><td style="padding:24px;background:#010c33"><img src="' + config.publicOrigin + '/brand/Primary%20gold.png" width="208" alt="Travel With Ease" style="display:block;max-width:100%;height:auto;border:0"></td></tr><tr><td style="padding:32px 24px;border-top:4px solid #d8b56a"><h1 style="margin:0 0 18px;font-size:24px">New enquiry</h1><p style="font-size:16px;line-height:1.65">A new enquiry has been received. Reference: <strong>' + reference + '</strong>.</p><p style="margin:28px 0 0"><a href="' + enquiryUrl + '" style="display:inline-block;padding:14px 20px;background:#010c33;color:#fff;text-decoration:none;font-weight:bold">View enquiry</a></p><p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:#656874">Sign in with your approved staff identity. This link does not bypass workspace access controls.</p></td></tr></table></td></tr></table></body></html>';
+  const job = { id: "legacy-staff-visual", enquiry_id: enquiryId, delivery_payload: { ...payload, staff: { ...payload.staff, html: legacyHtml } } };
+  await sender.send(job);
+  await sender.send(job);
+  assert.equal(JSON.parse(sent[1].body).html, legacyHtml);
+  assert.deepEqual(sent[1], sent[3]);
+  await assert.rejects(sender.send({ ...job, delivery_payload: { ...job.delivery_payload, staff: { ...job.delivery_payload.staff, html: legacyHtml + "<p>tampered</p>" } } }), /delivery_configuration_changed/);
   assert.equal(sent.length, 4);
 });
 

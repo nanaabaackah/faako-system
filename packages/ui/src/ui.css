@@ -2754,10 +2754,13 @@
   position: fixed;
   inset: 0;
   z-index: 1200;
+  isolation: isolate;
   display: grid;
   place-items: center;
   padding: 1.25rem;
-  background: var(--sys-overlay);
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--sys-overlay, rgb(0 10 31 / 72%));
 }
 
 .ui-erp-dialog-backdrop--drawer-left {
@@ -2777,11 +2780,12 @@
   width: min(100%, 42rem);
   max-height: min(86vh, 58rem);
   max-height: min(86dvh, 58rem);
-  border: 1px solid var(--sys-border);
-  border-radius: var(--sys-radius-lg);
-  background: var(--sys-surface-strong);
-  color: var(--sys-text);
-  box-shadow: var(--sys-shadow-lg);
+  box-sizing: border-box;
+  border: 1px solid var(--sys-border, rgb(0 10 31 / 14%));
+  border-radius: var(--sys-radius-lg, 1rem);
+  background: var(--sys-surface-strong, #fff);
+  color: var(--sys-text, #000a1f);
+  box-shadow: var(--sys-shadow-lg, 0 1.5rem 4rem rgb(0 10 31 / 24%));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
@@ -4257,7 +4261,6 @@
 
   .ui-erp-modal {
     max-height: calc(100dvh - 1.3rem);
-    padding-bottom: 7rem;
   }
 
   .ui-erp-drawer,

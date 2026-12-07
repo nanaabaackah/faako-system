@@ -6,18 +6,59 @@ import { ADMIN_THEME_OPTIONS, readAdminPreferences, writeAdminPreferences } from
 import "../styles/account-settings.css";
 
 const roleLabel = role => role === "platform_admin" ? "Superadmin" : String(role || "staff").replaceAll("_", " ");
+const migrationMessages = {
+  invalid_key: "The migration key is missing or is not a canonical 43-character base64url key.",
+  invalid_json: "The migration configuration is missing or is not valid JSON.",
+  invalid_source_scope: "Check the staging organisation ID, Access team domain and audience. All references must resolve.",
+  invalid_target_scope: "Check the production organisation ID, Access team domain and audience.",
+  same_audience: "Staging and production Access audiences must be distinct.",
+  invalid_authorization: "Check the release approval reference and ISO expiry date.",
+  invalid_expiry: "The migration authorization has expired or is more than 24 hours ahead.",
+  source_scope_mismatch: "The resolved staging configuration does not match the current workspace and Access application.",
+  identity_mismatch: "The verified Access identity does not match the approved staging account.",
+};
 const panes = [
   ["profile", "My profile"], ["account", "Account settings"], ["appearance", "Appearance"], ["security", "Sign-in and security"],
 ];
 
-export default function AccountSettings({ api, session, onLogout, onHandoverCompleted, onSessionUpdate }) {
+export default function AccountSettings({ api, session, initialPane, onLogout, onHandoverCompleted, onSessionUpdate }) {
   const user = session.user;
-  const [pane,setPane]=useState("profile");
+  const [pane,setPane]=useState(panes.some(([id]) => id === initialPane) ? initialPane : "profile");
   const [form,setForm]=useState({ firstName:user.firstName||"",lastName:user.lastName||"",preferredName:user.preferredName||"",telephone:user.telephone||"",appearance:user.appearance||"system" });
   const [state,setState]=useState({busy:false,message:"",error:""});
   const [handover, setHandover] = useState(null);
   const [handoverBusy, setHandoverBusy] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
+  const [migrationStatus, setMigrationStatus] = useState({ available: false });
+  const migrationAvailable = migrationStatus.available === true;
+  const [migration, setMigration] = useState({ busy: false, error: "" });
+  useEffect(() => {
+    let active = true;
+    api.get("/api/auth/account-promotion/status", { responseMode: "data" })
+      .then(data => { if (active) setMigrationStatus(data || { available: false }); })
+      .catch(() => { if (active) setMigrationStatus({ available: false }); });
+    return () => { active = false; };
+  }, [api]);
+  async function exportAccount() {
+    setMigration({ busy: true, error: "" });
+    try {
+      const data = await api.post("/api/auth/account-promotion/export", {
+        json: { confirmed: true }, responseMode: "data",
+        headers: { "X-CSRF-Token": session.csrfToken },
+      });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data.bundle)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "twe-account-migration.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setMigration({ busy: false, error: "" });
+    } catch {
+      setMigration({ busy: false, error: "Your account could not be exported. Check your release authorization." });
+    }
+  }
   useEffect(() => {
     let active = true;
     api.get("/api/agent/administration/handover", { responseMode: "data" })
@@ -82,6 +123,12 @@ export default function AccountSettings({ api, session, onLogout, onHandoverComp
     {pane==="account" && <section className="workspace-panel" aria-labelledby="account-details-heading"><h3 id="account-details-heading">Account settings</h3><dl className="account-details">
       <div><dt>Verified email</dt><dd>{user.email}</dd></div><div><dt>Assigned role</dt><dd>{roleLabel(user.role)}</dd></div><div><dt>Workspace</dt><dd>Travel With Ease</dd></div>
     </dl></section>}
+    {pane==="account" && (migrationAvailable || migrationStatus.reason) && <section className="workspace-panel" aria-labelledby="account-migration-heading">
+      <h3 id="account-migration-heading">Move account to production</h3>
+      <p>Export your approved account and private profile details. Keep this file private and import it using your own production sign-in.</p>
+      {migration.error && <InlineNotice tone="danger" title="Account export unsuccessful" message={migration.error}/>}
+      {migrationAvailable ? <Button type="button" disabled={migration.busy} loading={migration.busy} onClick={exportAccount}>Export my account</Button> : <InlineNotice tone="warning" title="Migration configuration needs attention" message={migrationMessages[migrationStatus.reason] || "Contact your workspace administrator."}/> }
+    </section>}
     {pane==="appearance" && <section className="workspace-panel" aria-labelledby="appearance-heading"><h3 id="appearance-heading">Appearance</h3>
       <SelectField label="Colour theme" value={form.appearance} options={ADMIN_THEME_OPTIONS.map(option=>({...option,label:option.value==="system"?"Use device setting":option.label}))} onChangeValue={async value=>{const next={...form,appearance:value};setForm(next);await saveProfile(next);}}/>
     </section>}
