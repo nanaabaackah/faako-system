@@ -39,6 +39,12 @@ const drivePolicyEntries = {
     "Google Drive retention, deletion and control", "Google API Limited Use", "Effective date"],
 };
 
+export class ApprovedBaselineReviewRequired extends ContentError {
+  constructor() {
+    super(409, "conflict", "Review the published Terms and Privacy Drive disclosures before reconciling the approved baseline.");
+  }
+}
+
 export function reconcileApprovedBaseline(baseline, pages) {
   if (!baseline) return approvedRelease.pages;
   if (manifestDigest(baseline) !== drivePolicyPrevious ||
@@ -54,7 +60,7 @@ export function reconcileApprovedBaseline(baseline, pages) {
       const actual = entries.filter(entry => entry.heading === heading);
       if (actual.length !== 1 || actual[0].text !== expected.text ||
           (actual[0].section || "") !== (expected.section || "")) {
-        throw new ContentError(409, "conflict", "Review the published Terms and Privacy Drive disclosures before reconciling the approved baseline.");
+        throw new ApprovedBaselineReviewRequired();
       }
     }
   }
