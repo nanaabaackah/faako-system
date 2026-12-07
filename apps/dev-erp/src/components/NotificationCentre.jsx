@@ -32,11 +32,14 @@ export default function NotificationCentre({ items, counts, unreadCount, canRead
     const outside = (event) => {
       if (!panelRef.current?.contains(event.target) && !triggerRef.current?.contains(event.target)) onClose();
     };
+    const onKeyDown = (event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } };
     document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", onKeyDown);
     return () => {
       mountedRef.current = false;
       requestRef.current += 1;
       document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", onKeyDown);
     };
   }, [onClose, triggerRef]);
 
@@ -91,8 +94,10 @@ export default function NotificationCentre({ items, counts, unreadCount, canRead
       if (!mountedRef.current) return;
       if (Number.isInteger(result.unreadCount)) onUnreadCount(result.unreadCount);
       setRows((previous) => filter === "unread" ? previous.filter((row) => row.id > throughId) : previous.map((row) => row.id <= throughId ? { ...row, readAt: row.readAt || new Date().toISOString() } : row));
-      setNextBeforeId(null);
-      if (filter === "unread") setLoadedFilter(null);
+      if (filter === "unread") {
+        setNextBeforeId(null);
+        setLoadedFilter("unread");
+      }
     } catch {
       if (mountedRef.current) setError("Unable to mark notifications as read.");
     } finally {
