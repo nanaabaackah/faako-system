@@ -134,6 +134,9 @@ test("activation requires verified Access and same-origin custom-header POST; no
 test("portal permits only reviewed onboarding methods and paths", () => {
   for (const [method, path] of [
     ["GET", "activation"],
+    ["GET", "account-promotion/status"],
+    ["POST", "account-promotion/export"],
+    ["POST", "activation/import-account"],
     ["GET", "tutorials"],
     ["POST", "tutorials"],
     ["POST", "activation/claim"],
@@ -144,6 +147,8 @@ test("portal permits only reviewed onboarding methods and paths", () => {
     assert.equal(isAllowedPortalApiRoute(method, `/api/auth/${path}`), true);
   for (const [method, path] of [
     ["GET", "activation/claim"],
+    ["GET", "activation/import-account"],
+    ["POST", "account-promotion/status"],
     ["GET", "activation/initial-superadmin"],
     ["DELETE", "tutorials"],
     ["POST", "tutorials/other-user"],

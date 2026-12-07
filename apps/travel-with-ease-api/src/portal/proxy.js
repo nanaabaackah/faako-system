@@ -19,8 +19,8 @@ const routes = [
   ["POST", new RegExp("^/api/agent/templates/" + template + "/(?:test|restore)$")],
   ["GET", new RegExp("^/api/agent/enquiry-forms/" + form + "(?:/history)?$")],
   ["POST", new RegExp("^/api/agent/enquiry-forms/" + form + "/(?:draft|activate|restore)$")],
-  ["GET", /^\/api\/auth\/(activation|invitations)$/],
-  ["POST", /^\/api\/auth\/(invitations|activation\/preview|activation\/claim|activation\/initial-superadmin|activation\/owner-invitation)$/],
+  ["GET", /^\/api\/auth\/(activation|invitations|account-promotion\/status)$/],
+  ["POST", /^\/api\/auth\/(invitations|activation\/preview|activation\/claim|activation\/initial-superadmin|activation\/owner-invitation|account-promotion\/export|activation\/import-account)$/],
   ["POST", new RegExp(`^/api/auth/(?:invitations|activation/owner-invitation)/${id}/revoke$`)],
   ["GET", /^\/api\/auth\/tutorials$/],
   ["POST", /^\/api\/auth\/tutorials$/],
@@ -91,7 +91,7 @@ export function createPortalApp({ settings, upstream, distDirectory, verifier, l
     if (req.method === "POST" && req.headers.origin !== settings.portalOrigin) return fail(req, res, 403);
     const mediaUpload = /\/media\/(?:upload|logo\/upload|[a-fA-F0-9-]{36}\/replace)$/.test(pathname);
     const profileUpload = pathname === "/api/auth/profile/photo";
-    express.raw({ type: () => true, limit: mediaUpload ? "8mb" : profileUpload ? "3mb" : "32kb", inflate: false })(req, res, next);
+    express.raw({ type: () => true, limit: mediaUpload ? "8mb" : profileUpload ? "3mb" : pathname === "/api/auth/activation/import-account" ? "1mb" : "32kb", inflate: false })(req, res, next);
   });
   app.use(async (req, res, next) => {
     if (!req.url.startsWith("/api")) return next();

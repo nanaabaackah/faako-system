@@ -10,9 +10,9 @@ Date: 6 December 2026. Status: release preparation only; NOT yet authorized for 
 - Post-merge Faako CI, TWE foundation, TTNGH and Notebook workflows passed. TWE foundation includes isolated PostgreSQL and browser acceptance: https://github.com/nanaabaackah/faako-system/actions/runs/47679710474.
 - Trello UAT and release readiness cards have an evidence comment; keep controlled engineering and production checks open until evidenced.
 
-## Proposed version-only change
+## Proposed release changes
 
-Synchronize API, portal and public web manifests to 1.0.0. No feature changes, database migration additions or provider changes. Re-run affected CI and confirm deployed final build identity; version-only source changes still require validation.
+Synchronize API, portal and public web manifests to 1.0.0. The scoped release-blocking authentication additions are one-time initial Superadmin activation and selective account promotion for the two approved staff accounts. No schema or provider changes. Re-run affected CI and confirm deployed final build identity; live role and migration acceptance remain required. See [account promotion](production-account-promotion.md).
 
 ## Scope
 

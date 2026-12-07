@@ -10,6 +10,7 @@ export default function Activation({ status, api, onActivated, onSwitchAccount =
   const [error, setError] = useState("");
   const [complete, setComplete] = useState(null);
   const [invitation, setInvitation] = useState(null);
+  const [accountFile, setAccountFile] = useState(null);
   async function claim(event) {
     event.preventDefault();
     setBusy(true);
@@ -38,6 +39,27 @@ export default function Activation({ status, api, onActivated, onSwitchAccount =
       setError(
         "We couldn't activate this account. Check your invitation or contact your workspace owner.",
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function importAccount(event) {
+    event.preventDefault();
+    if (!accountFile || accountFile.size > 900 * 1024) {
+      setError("Choose a valid account migration file under 900 KiB.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const bundle = JSON.parse(await accountFile.text());
+      setComplete(await api.post("/api/auth/activation/import-account", {
+        json: { bundle, confirmed: true }, responseMode: "data",
+        headers: { "X-TWE-Session-Init": "1" },
+      }));
+      setAccountFile(null);
+    } catch {
+      setError("Account migration could not be completed. Check your file and account status.");
     } finally {
       setBusy(false);
     }
@@ -77,6 +99,13 @@ export default function Activation({ status, api, onActivated, onSwitchAccount =
             Enter workspace
           </Button>
         </div>
+      ) : status.canImportAccount ? (
+        <form onSubmit={importAccount}>
+          <p>Import your approved staging account. Sign-in sessions and invitations are not transferred.</p>
+          <label htmlFor="account-migration-file">Account migration file</label>
+          <input id="account-migration-file" type="file" accept=".json,application/json" disabled={busy} onChange={event => setAccountFile(event.target.files?.[0] || null)} />
+          <Button type="submit" disabled={busy || !accountFile} loading={busy}>Import my account</Button>
+        </form>
       ) : status.canActivateSuperadmin ? (
         <div>
           <p>Your verified account is authorised for one-time initial Superadmin setup.</p>
@@ -132,7 +161,7 @@ export default function Activation({ status, api, onActivated, onSwitchAccount =
           Check account status
         </Button>
       )}
-      {status.canIssueOwner && !status.canActivateSuperadmin && !complete && <Invitations api={api} installer />}
+      {status.canIssueOwner && !status.canActivateSuperadmin && !status.canImportAccount && !complete && <Invitations api={api} installer />}
     </section>
   );
 }

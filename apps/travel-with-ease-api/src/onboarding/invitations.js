@@ -33,6 +33,7 @@ export class Invitations {
     installerSubject = "",
     deliveryConfig = null,
     initialSuperadmin = null,
+    accountPromotion = null,
   ) {
     if (
       typeof installerSubject !== "string" ||
@@ -50,6 +51,7 @@ export class Invitations {
       installerSubject,
       deliveryConfig,
       initialSuperadmin,
+      accountPromotion,
     });
   }
   matches(identity) {
@@ -157,6 +159,7 @@ export class Invitations {
       role: user?.role,
       canIssueOwner:
         this.installer(identity) && !(await this.ownerExists(this.pool)),
+      canImportAccount: !user && Boolean(this.accountPromotion?.canImport(identity)),
       canActivateSuperadmin: !user && this.superadminAuthorized(identity) && await this.initialSetupUnused(this.pool),
     };
   }
