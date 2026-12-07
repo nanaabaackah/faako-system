@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { manifestDigest } from "./publication.js";
+import { manifestDigest, ApprovedBaselineReviewRequired } from "./publication.js";
 import { preparePublication, verifyPublishedMarker } from "./artifact.js";
 import { publicBuildEnvironment, runReviewedCommand } from "./build.js";
 import { assertPublicationSource } from "./source-identity.js";
@@ -156,7 +156,12 @@ export async function publishOne({ publication, media, provider, archive, settin
     originWait, originAttempts,
   });
   if (reconciled) return reconciled;
-  await publication.coordinateSource?.();
+  try {
+    await publication.coordinateSource?.();
+  } catch (error) {
+    if (!(error instanceof ApprovedBaselineReviewRequired)) throw error;
+    return { status: "legal_review_required" };
+  }
   const job = await publication.claim(sha);
   if (!job) return { status: "idle" };
   let directory, previous, recovery, recoveryDirectory, deploymentStarted = false, deployed, confirmed = false, confirmationStarted = false;

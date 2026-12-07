@@ -58,3 +58,19 @@ test("graceful shutdown during blocked reconciliation closes the loop without a 
   assert.equal(cycles, 1);
   assert.deepEqual(result, { status: "stopped" });
 });
+
+test("legal content review keeps worker alive with bounded backoff and fixed diagnostics", async () => {
+  const controller = new AbortController();
+  const states = ["legal_review_required", "legal_review_required", "live"];
+  const delays = [], warnings = [], resumed = [];
+  const result = await runPublicationLoop({
+    signal: controller.signal, intervalMs: 1000,
+    runOnce: async () => { const status = states.shift(); if (status === "live") controller.abort(); return {status}; },
+    sleep: async ms => delays.push(ms),
+    logger: {warn: fields => warnings.push(fields),info: fields => {if(fields.eventName === "publication.legal_review_resumed") resumed.push(fields);}},
+  });
+  assert.deepEqual(delays, [60000,60000]);
+  assert.deepEqual(warnings,[{eventName:"publication.legal_review_waiting",reason:"approved_drive_disclosures_conflict"}]);
+  assert.equal(resumed.length,1);
+  assert.deepEqual(result,{status:"stopped"});
+});

@@ -269,7 +269,7 @@ export class ContentPromotionImporter {
             (id, organisation_id, object_key, mime_type, byte_size, width, height, alt_text, rights, derivatives, created_by)
             VALUES ($1,$2,$3,'image/webp',$4,$5,$6,$7,$8,$9,$10)`,
           [media.id, this.organisationId, derivatives.at(-1).key, Buffer.from(largest.bytes, "base64").length,
-            largest.width, largest.height, media.altText, media.rights, derivatives, this.actorId]);
+            largest.width, largest.height, media.altText, media.rights, JSON.stringify(derivatives), this.actorId]);
         }
         const publicationPages = [];
         for (const slug of pageNames) {

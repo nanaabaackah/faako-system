@@ -18,8 +18,22 @@ export async function runPublicationLoop({ runOnce, signal, intervalMs = 15_000,
   if (typeof runOnce !== "function" || !Number.isInteger(intervalMs) || intervalMs < 1_000)
     throw new Error("Publication loop configuration is invalid.");
   let blockedJobId = null;
+  let legalReviewWaiting = false;
   while (!signal?.aborted) {
     const result = await runOnce();
+    if (result.status === "legal_review_required") {
+      if (!legalReviewWaiting) logger.warn?.({
+        eventName: "publication.legal_review_waiting",
+        reason: "approved_drive_disclosures_conflict",
+      }, "Review and publish the approved Terms and Privacy disclosures; no deployment was started.");
+      legalReviewWaiting = true;
+      if (!signal?.aborted) await sleep(Math.max(intervalMs, MIN_RECONCILIATION_INTERVAL_MS), signal);
+      continue;
+    }
+    if (legalReviewWaiting) {
+      logger.info?.({ eventName: "publication.legal_review_resumed", status: result.status }, "Legal review no longer blocks publication.");
+      legalReviewWaiting = false;
+    }
     if (result.status === "recovery_required") {
       // The database still holds the original deploying/verifying job. Leave it
       // untouched and never claim another job until its exact Pages marker can

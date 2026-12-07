@@ -27,6 +27,46 @@ export const manifestDigest = (manifest) => {
     .digest("hex");
 };
 
+// Explicitly reviewed transition: cdd7e80 (2026-12-03 Drive disclosures).
+// Do not replace arbitrary historical baselines with the latest checkout.
+// Pin both complete baselines so unrelated changes cannot hitch a ride.
+const drivePolicyPrevious = "2604e3a43f111d8005760b51245c3df219f0b51059301698af90548f786dcd8b";
+const drivePolicyNext = "ed576c7ddb89514395fc14bb67daba9f28ab71aed37c29de078a4a93f61c3814";
+const drivePolicyEntries = {
+  terms: ["Google Drive media connection"],
+  privacy: ["Providers and communications", "Google Drive media access",
+    "How Google Drive information is used and stored",
+    "Google Drive retention, deletion and control", "Google API Limited Use", "Effective date"],
+};
+
+export class ApprovedBaselineReviewRequired extends ContentError {
+  constructor() {
+    super(409, "conflict", "Review the published Terms and Privacy Drive disclosures before reconciling the approved baseline.");
+  }
+}
+
+export function reconcileApprovedBaseline(baseline, pages) {
+  if (!baseline) return approvedRelease.pages;
+  if (manifestDigest(baseline) !== drivePolicyPrevious ||
+      manifestDigest(approvedRelease.pages) !== drivePolicyNext) return baseline;
+  // The new baseline must not hide a stale or explicitly unpublished legal
+  // CMS override. An operator must review/save the affected pages first.
+  for (const [slug, headings] of Object.entries(drivePolicyEntries)) {
+    const override = pages.find(page => page.slug === slug);
+    if (!override) continue;
+    const entries = override.body?.entries || [];
+    for (const heading of headings) {
+      const expected = approvedRelease.pages[slug].entries.find(entry => entry.heading === heading);
+      const actual = entries.filter(entry => entry.heading === heading);
+      if (actual.length !== 1 || actual[0].text !== expected.text ||
+          (actual[0].section || "") !== (expected.section || "")) {
+        throw new ApprovedBaselineReviewRequired();
+      }
+    }
+  }
+  return approvedRelease.pages;
+}
+
 const publicationReference = (row) => `PUB-${new Date(row.created_at).toISOString().slice(0, 10).replaceAll("-", "")}-${String(row.id).replaceAll("-", "").slice(0, 12).toUpperCase()}`;
 const publicationMessage = (row) => row.status === "live" ? "Published and verified."
   : row.status === "failed" ? (row.last_error === "cancelled_by_operator" ? "Publication cancelled." : "Publication did not complete. Review the saved version and retry when ready.")
@@ -175,7 +215,7 @@ export class PublicationRepository {
         pages.push({ id: item.id, slug: item.slug, revisionId, body });
       }
       const liveBaseline = await client.query("SELECT manifest FROM twe.publication_jobs WHERE organisation_id=$1 AND environment=$2 AND status='live' ORDER BY completed_at DESC LIMIT 1", [this.organisationId,this.environment]);
-      const manifest = { version: 1, schemaVersion: 2, triggerType: "cms_publication", baseline: liveBaseline.rows[0]?.manifest?.baseline || approvedRelease.pages, pages, target: { page: wholeWebsite ? "website" : page, version: expectedVersion, recordSlug, unpublish, scope: wholeWebsite ? "all_saved_drafts" : recordSlug ? "record" : "page", included } };
+      const manifest = { version: 1, schemaVersion: 2, triggerType: "cms_publication", baseline: reconcileApprovedBaseline(liveBaseline.rows[0]?.manifest?.baseline, pages), pages, target: { page: wholeWebsite ? "website" : page, version: expectedVersion, recordSlug, unpublish, scope: wholeWebsite ? "all_saved_drafts" : recordSlug ? "record" : "page", included } };
       const id = randomUUID();
       await client.query(
         "INSERT INTO twe.publication_jobs (id, organisation_id, environment, manifest, source_sha, requested_by) VALUES ($1, $2, $3, $4, $5, $6)",
@@ -206,7 +246,7 @@ export class PublicationRepository {
       if (current) {
         if (current.source_sha === this.sourceSha || current.status !== "pending") return { status: "unchanged", id: current.id };
         const replacementId = randomUUID();
-        const manifest = { ...current.manifest, schemaVersion: 2, baseline: current.manifest.baseline || approvedRelease.pages, triggerType: "coordinated_release", supersedes: current.id };
+        const manifest = { ...current.manifest, schemaVersion: 2, baseline: reconcileApprovedBaseline(current.manifest.baseline, current.manifest.pages), triggerType: "coordinated_release", supersedes: current.id };
         await client.query(
           "UPDATE twe.publication_jobs SET status='failed', last_error='superseded_by_code_release', updated_at=now() WHERE id=$1 AND status='pending'",
           [current.id],
@@ -233,7 +273,7 @@ export class PublicationRepository {
       );
       if (duplicate.rowCount) return { status: "unchanged", id: duplicate.rows[0].id };
       const id = randomUUID();
-      const manifest = { ...previous.manifest, schemaVersion: 2, baseline: previous.manifest.baseline || approvedRelease.pages, triggerType: "code_release", target: { page: "website", version: previous.id, unpublish: false } };
+      const manifest = { ...previous.manifest, schemaVersion: 2, baseline: reconcileApprovedBaseline(previous.manifest.baseline, previous.manifest.pages), triggerType: "code_release", target: { page: "website", version: previous.id, unpublish: false } };
       await client.query(
         "INSERT INTO twe.publication_jobs (id, organisation_id, environment, manifest, source_sha) VALUES ($1,$2,$3,$4,$5)",
         [id, this.organisationId, this.environment, manifest, this.sourceSha],
