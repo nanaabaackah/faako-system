@@ -6,6 +6,17 @@ import { ADMIN_THEME_OPTIONS, readAdminPreferences, writeAdminPreferences } from
 import "../styles/account-settings.css";
 
 const roleLabel = role => role === "platform_admin" ? "Superadmin" : String(role || "staff").replaceAll("_", " ");
+const migrationMessages = {
+  invalid_key: "The migration key is missing or is not a canonical 43-character base64url key.",
+  invalid_json: "The migration configuration is missing or is not valid JSON.",
+  invalid_source_scope: "Check the staging organisation ID, Access team domain and audience. All references must resolve.",
+  invalid_target_scope: "Check the production organisation ID, Access team domain and audience.",
+  same_audience: "Staging and production Access audiences must be distinct.",
+  invalid_authorization: "Check the release approval reference and ISO expiry date.",
+  invalid_expiry: "The migration authorization has expired or is more than 24 hours ahead.",
+  source_scope_mismatch: "The resolved staging configuration does not match the current workspace and Access application.",
+  identity_mismatch: "The verified Access identity does not match the approved staging account.",
+};
 const panes = [
   ["profile", "My profile"], ["account", "Account settings"], ["appearance", "Appearance"], ["security", "Sign-in and security"],
 ];
@@ -18,13 +29,14 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
   const [handover, setHandover] = useState(null);
   const [handoverBusy, setHandoverBusy] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
-  const [migrationAvailable, setMigrationAvailable] = useState(false);
+  const [migrationStatus, setMigrationStatus] = useState({ available: false });
+  const migrationAvailable = migrationStatus.available === true;
   const [migration, setMigration] = useState({ busy: false, error: "" });
   useEffect(() => {
     let active = true;
     api.get("/api/auth/account-promotion/status", { responseMode: "data" })
-      .then(data => { if (active) setMigrationAvailable(data.available === true); })
-      .catch(() => { if (active) setMigrationAvailable(false); });
+      .then(data => { if (active) setMigrationStatus(data || { available: false }); })
+      .catch(() => { if (active) setMigrationStatus({ available: false }); });
     return () => { active = false; };
   }, [api]);
   async function exportAccount() {
@@ -111,11 +123,11 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
     {pane==="account" && <section className="workspace-panel" aria-labelledby="account-details-heading"><h3 id="account-details-heading">Account settings</h3><dl className="account-details">
       <div><dt>Verified email</dt><dd>{user.email}</dd></div><div><dt>Assigned role</dt><dd>{roleLabel(user.role)}</dd></div><div><dt>Workspace</dt><dd>Travel With Ease</dd></div>
     </dl></section>}
-    {pane==="account" && migrationAvailable && <section className="workspace-panel" aria-labelledby="account-migration-heading">
+    {pane==="account" && (migrationAvailable || migrationStatus.reason) && <section className="workspace-panel" aria-labelledby="account-migration-heading">
       <h3 id="account-migration-heading">Move account to production</h3>
       <p>Export your approved account and private profile details. Keep this file private and import it using your own production sign-in.</p>
       {migration.error && <InlineNotice tone="danger" title="Account export unsuccessful" message={migration.error}/>}
-      <Button type="button" disabled={migration.busy} loading={migration.busy} onClick={exportAccount}>Export my account</Button>
+      {migrationAvailable ? <Button type="button" disabled={migration.busy} loading={migration.busy} onClick={exportAccount}>Export my account</Button> : <InlineNotice tone="warning" title="Migration configuration needs attention" message={migrationMessages[migrationStatus.reason] || "Contact your workspace administrator."}/> }
     </section>}
     {pane==="appearance" && <section className="workspace-panel" aria-labelledby="appearance-heading"><h3 id="appearance-heading">Appearance</h3>
       <SelectField label="Colour theme" value={form.appearance} options={ADMIN_THEME_OPTIONS.map(option=>({...option,label:option.value==="system"?"Use device setting":option.label}))} onChangeValue={async value=>{const next={...form,appearance:value};setForm(next);await saveProfile(next);}}/>

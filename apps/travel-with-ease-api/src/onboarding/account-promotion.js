@@ -44,22 +44,36 @@ function active(config, now = Date.now()) {
   const expiry = Date.parse(config?.expiresAt || "");
   return Number.isFinite(expiry) && expiry > now && expiry <= now + 24 * 60 * 60_000;
 }
+// Diagnostics are fixed labels only. Never return configuration values or
+// Zod issue messages (which may contain sensitive input).
+export function accountPromotionConfigIssue(env) {
+  const rawKey = env.TWE_ACCOUNT_PROMOTION_KEY || "";
+  const rawConfig = env.TWE_ACCOUNT_PROMOTION_CONFIG || "";
+  if (!rawKey && !rawConfig) return "not_configured";
+  if (!/^[A-Za-z0-9_-]{43}$/.test(rawKey)) return "invalid_key";
+  const key = Buffer.from(rawKey, "base64url");
+  if (key.length !== 32 || key.toString("base64url") !== rawKey) return "invalid_key";
+  let config;
+  try { config = JSON.parse(rawConfig); } catch { return "invalid_json"; }
+  if (!scopeSchema.safeParse(config?.source).success) return "invalid_source_scope";
+  if (!scopeSchema.safeParse(config?.target).success) return "invalid_target_scope";
+  if (config.source.audience === config.target.audience) return "same_audience";
+  if (!configSchema.safeParse(config).success) return "invalid_authorization";
+  return null;
+}
 export function readAccountPromotionConfig(env) {
-  try {
-    const rawKey = env.TWE_ACCOUNT_PROMOTION_KEY || "";
-    if (!/^[A-Za-z0-9_-]{43}$/.test(rawKey)) return null;
-    const key = Buffer.from(rawKey, "base64url");
-    if (key.length !== 32 || key.toString("base64url") !== rawKey) return null;
-    const config = configSchema.parse(JSON.parse(env.TWE_ACCOUNT_PROMOTION_CONFIG || ""));
-    return { key, config };
-  } catch { return null; }
+  if (accountPromotionConfigIssue(env)) return null;
+  return {
+    key: Buffer.from(env.TWE_ACCOUNT_PROMOTION_KEY, "base64url"),
+    config: configSchema.parse(JSON.parse(env.TWE_ACCOUNT_PROMOTION_CONFIG)),
+  };
 }
 const sameScope = (scope, org, settings) => scope.organisationId === org && scope.issuer === settings.issuer && scope.audience === settings.audience;
 const auditAction = role => "staff.bootstrap.account_promoted." + role;
 
 export class AccountPromotion {
-  constructor(pool, organisationId, settings, environment, authorization) {
-    Object.assign(this, { pool, organisationId, settings, environment, authorization });
+  constructor(pool, organisationId, settings, environment, authorization, configIssue = null) {
+    Object.assign(this, { pool, organisationId, settings, environment, authorization, configIssue });
   }
   enabled(environment) {
     const config = this.authorization?.config;
@@ -71,6 +85,20 @@ export class AccountPromotion {
   }
   canExport(actor, identity) {
     return this.enabled("staging") && this.matches(identity) && actor?.organisationId === this.organisationId && actor.role === roleFor(identity);
+  }
+  exportStatus(actor, identity) {
+    const available = this.canExport(actor, identity);
+    if (available) return { available };
+    // Reveal operational hints only to the two already verified staging accounts
+    // and only while migration has actually been configured.
+    if (this.environment !== "staging" || !roleFor(identity) ||
+        actor?.organisationId !== this.organisationId || actor.role !== roleFor(identity) ||
+        this.configIssue === "not_configured") return { available: false };
+    const reason = this.configIssue || (!this.authorization ? "invalid_authorization" :
+      !active(this.authorization.config) ? "invalid_expiry" :
+      !sameScope(this.authorization.config.source, this.organisationId, this.settings) ? "source_scope_mismatch" :
+      !this.matches(identity) ? "identity_mismatch" : "invalid_authorization");
+    return { available: false, reason };
   }
   canImport(identity) {
     return this.enabled("production") && this.matches(identity);

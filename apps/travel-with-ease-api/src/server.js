@@ -20,7 +20,7 @@ import { TutorialService } from "./onboarding/service.js";
 import { tutorialRoutes } from "./onboarding/routes.js";
 import { Invitations } from "./onboarding/invitations.js";
 import { invitationRoutes } from "./onboarding/invitation-routes.js";
-import { AccountPromotion, readAccountPromotionConfig } from "./onboarding/account-promotion.js";
+import { AccountPromotion, readAccountPromotionConfig, accountPromotionConfigIssue } from "./onboarding/account-promotion.js";
 import { accountPromotionRoutes } from "./onboarding/account-promotion-routes.js";
 import { readInvitationDeliveryConfig } from "./onboarding/invitation-email.js";
 import { PostgresAuthStore } from "./auth/store.js";
@@ -87,7 +87,7 @@ const staffAuth = createStaffAuth({
 if (administration) staffAuth.administrationRouter = administrationRoutes(administration, staffAuth);
 if (pool && authSettings) staffAuth.router.use(tutorialRoutes(new TutorialService(pool, process.env.TWE_ORGANISATION_ID), staffAuth));
 if (pool && authSettings?.mode === "cloudflare_access") {
-  const promotion = new AccountPromotion(pool, process.env.TWE_ORGANISATION_ID, authSettings, environment, readAccountPromotionConfig(process.env));
+  const promotion = new AccountPromotion(pool, process.env.TWE_ORGANISATION_ID, authSettings, environment, readAccountPromotionConfig(process.env), accountPromotionConfigIssue(process.env));
   staffAuth.router.use(invitationRoutes(new Invitations(pool, process.env.TWE_ORGANISATION_ID, authSettings, environment, process.env.TWE_SETUP_OPERATOR_SUBJECT, readInvitationDeliveryConfig(process.env), { subject: process.env.TWE_INITIAL_SUPERADMIN_SUBJECT, expiresAt: process.env.TWE_INITIAL_SUPERADMIN_EXPIRES_AT, approvalReference: process.env.TWE_INITIAL_SUPERADMIN_APPROVAL_REF }, promotion), staffAuth));
   staffAuth.router.use(accountPromotionRoutes(promotion, staffAuth));
 }
