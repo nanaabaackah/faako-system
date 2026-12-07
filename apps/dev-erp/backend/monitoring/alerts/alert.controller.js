@@ -2,6 +2,14 @@ import { parseAlertRulePayload, parseChannelPayload, parseEscalationPolicyPayloa
 
 const parseId = (value, label) => { const parsed = Number(value); if (!Number.isInteger(parsed) || parsed <= 0) throw Object.assign(new Error(`${label} not found.`), { status: 404 }); return parsed; };
 
+const notificationScope = (user, isGlobalAdmin) => {
+  const userId = Number(user.userId) || -1;
+  const organizationId = Number(user.organizationId) || -1;
+  return isGlobalAdmin(user)
+    ? { OR: [{ userId }, { userId: null, organizationId: null }] }
+    : { OR: [{ userId }, { userId: null, organizationId }] };
+};
+
 export const createAlertController = ({ alertService, options, prisma, isGlobalAdmin }) => ({
   async responders(req, res) {
     const organizationWhere = isGlobalAdmin(req.user) ? {} : { organizationId: Number(req.user.organizationId) };
@@ -24,15 +32,43 @@ export const createAlertController = ({ alertService, options, prisma, isGlobalA
   async createPolicy(req, res) { res.status(201).json({ escalationPolicy: await alertService.createPolicy(parseEscalationPolicyPayload(req.body), req.user) }); },
   async updatePolicy(req, res) { res.json({ escalationPolicy: await alertService.updatePolicy(parseId(req.params.id, "Escalation policy"), parseEscalationPolicyPayload(req.body), req.user) }); },
   async notifications(req, res) {
-    const userId = Number(req.user.userId) || -1; const organizationId = Number(req.user.organizationId) || -1;
-    const where = isGlobalAdmin(req.user) ? { OR: [{ userId }, { userId: null, organizationId: null }] } : { OR: [{ userId }, { userId: null, organizationId }] };
-    const [notifications, unreadCount] = await Promise.all([prisma.monitoringNotification.findMany({ where, orderBy: { createdAt: "desc" }, take: 100 }), prisma.monitoringNotification.count({ where: { ...where, readAt: null } })]);
-    res.json({ notifications, unreadCount });
+    const where = notificationScope(req.user, isGlobalAdmin);
+    const paginated = req.query?.take !== undefined || req.query?.beforeId !== undefined || req.query?.unread === "true";
+    const requested = Number(req.query?.take ?? 20);
+    const take = paginated && Number.isInteger(requested) ? Math.max(1, Math.min(100, requested)) : 100;
+    const beforeId = req.query?.beforeId === undefined ? null : parseId(req.query.beforeId, "Notification");
+    const listWhere = { ...where, ...(req.query?.unread === "true" ? { readAt: null } : {}), ...(beforeId ? { id: { lt: beforeId } } : {}) };
+    const [rows, unreadCount] = await Promise.all([
+      prisma.monitoringNotification.findMany({
+        where: listWhere,
+        orderBy: paginated ? { id: "desc" } : [{ createdAt: "desc" }, { id: "desc" }],
+        take: take + (paginated ? 1 : 0),
+        select: { id: true, incidentId: true, type: true, title: true, message: true, link: true, readAt: true, createdAt: true, incident: { select: { severity: true } } },
+      }),
+      prisma.monitoringNotification.count({ where: { ...where, readAt: null } }),
+    ]);
+    const notifications = rows.slice(0, take);
+    res.set("Cache-Control", "private, no-store");
+    res.json({ notifications, unreadCount, nextBeforeId: rows.length > take ? notifications.at(-1).id : null });
   },
   async readNotification(req, res) {
-    const notificationId = parseId(req.params.id, "Notification"); const userId = Number(req.user.userId) || -1; const organizationId = Number(req.user.organizationId) || -1;
-    const item = await prisma.monitoringNotification.findFirst({ where: { id: notificationId, ...(isGlobalAdmin(req.user) ? {} : { OR: [{ userId }, { userId: null, organizationId }] }) } });
+    const notificationId = parseId(req.params.id, "Notification");
+    const where = { ...notificationScope(req.user, isGlobalAdmin), id: notificationId };
+    const item = await prisma.monitoringNotification.findFirst({ where, select: { id: true, readAt: true } });
     if (!item) throw Object.assign(new Error("Notification not found."), { status: 404 });
-    res.json({ notification: await prisma.monitoringNotification.update({ where: { id: notificationId }, data: { readAt: new Date() } }) });
+    if (!item.readAt) await prisma.monitoringNotification.updateMany({ where: { ...where, readAt: null }, data: { readAt: new Date() } });
+    const [notification, unreadCount] = await Promise.all([
+      prisma.monitoringNotification.findFirst({ where }),
+      prisma.monitoringNotification.count({ where: { ...notificationScope(req.user, isGlobalAdmin), readAt: null } }),
+    ]);
+    res.json({ notification, unreadCount });
   },
+  async readAllNotifications(req, res) {
+    const where = notificationScope(req.user, isGlobalAdmin);
+    const throughId = parseId(req.body?.throughId, "Notification");
+    const result = await prisma.monitoringNotification.updateMany({ where: { ...where, readAt: null, id: { lte: throughId } }, data: { readAt: new Date() } });
+    const unreadCount = await prisma.monitoringNotification.count({ where: { ...where, readAt: null } });
+    res.json({ markedCount: result.count, unreadCount });
+  },
+
 });
