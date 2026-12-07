@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import approved from "../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
 import { ContentPromotionImporter, createPromotionBundle, exportPromotionBundle, verifyPromotionBundle, readContentPromotionApproval } from "../src/content/promotion.js";
 import { INTAKE_FORM_ID, defaultIntakeDefinition } from "../src/enquiries/intake-definition.js";
@@ -261,4 +262,40 @@ test("different staging and production organisations require exact reviewed bund
   assert.equal(writes.length, pageNames.length);
   assert.ok(writes.every(({values}) => values[1] === target));
   assert.equal(statements.some(({sql}) => /INSERT INTO twe\.(enquiries|staff_users|staff_sessions|notification_outbox)\b/.test(sql)), false);
+});
+
+test("promotion serializes media derivatives as JSON and cleans up uploaded objects if metadata fails", async () => {
+  const id = "33333333-3333-4333-8333-333333333333";
+  const referenced = structuredClone(pages);
+  referenced.home.imageId = id;
+  const objects = ["640", "1280"].map((variant, index) => {
+    const bytes = Buffer.from("fixture-image-" + index);
+    return { variant, width: Number(variant), height: Number(variant), bytes: bytes.toString("base64"), sha256: createHash("sha256").update(bytes).digest("hex") };
+  });
+  const bundle = createPromotionBundle({ source, pages: referenced, media: [{id, altText:"Fixture image",rights:"Approved fixture",objects}] });
+  const uploaded = new Map(), removed = [];
+  let fail = false, metadata;
+  const client = {query:async(sql,values)=>{
+    if(sql.startsWith("SELECT role")) return {rows:[{role:"platform_admin",active:true}]};
+    if(sql.startsWith("SELECT count")) return {rows:[{count:0}]};
+    if(sql.startsWith("INSERT INTO twe.media")){
+      assert.equal(typeof values[8],"string");
+      metadata = JSON.parse(values[8]);
+      if(fail) throw new Error("Simulated metadata failure");
+    }
+    return {rows:[],rowCount:1};
+  }};
+  const importer = new ContentPromotionImporter({},{
+    put:async(key,bytes)=>uploaded.set(key,bytes),
+    remove:async key=>{removed.push(key);uploaded.delete(key);}
+  },{organisationId,actorId:"44444444-4444-4444-8444-444444444444",transact:async(_pool,operation)=>operation(client)});
+  assert.equal((await importer.apply(bundle)).status,"imported");
+  assert.deepEqual(metadata,objects.map(({variant,width,height})=>({key:organisationId+"/"+id+"/"+variant+".webp",variant,width,height})));
+  assert.equal(uploaded.size,2);
+  assert.equal(removed.length,0);
+  uploaded.clear();
+  fail=true;
+  await assert.rejects(importer.apply(bundle),/Simulated metadata failure/);
+  assert.equal(uploaded.size,0);
+  assert.equal(removed.length,2);
 });
