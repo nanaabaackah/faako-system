@@ -81,7 +81,7 @@ const footprint = publishedPage("travel-footprint");
         {footprint && (
           <ul class="footprint-totals">
             {footprint.entries.map((entry: { heading: string; text: string }) => (
-              <li><strong>{entry.heading}</strong><span>{entry.text}</span></li>
+              <li><strong data-footprint-stat>{entry.heading}</strong><span>{entry.text}</span></li>
             ))}
           </ul>
         )}

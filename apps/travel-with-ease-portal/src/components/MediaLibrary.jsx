@@ -10,8 +10,23 @@ import {
   useToast,
 } from "@faako/ui";
 
+const driveDiagnosticLabels = Object.freeze({
+  oauth_refresh_expired_or_revoked: "OAuth refresh access expired or was revoked",
+  oauth_client_credentials_invalid: "OAuth client credentials were rejected",
+  oauth_scope_insufficient: "OAuth permission scope is insufficient",
+  drive_api_disabled: "Google Drive API is disabled for the OAuth project",
+  drive_folder_inaccessible: "The configured Drive folder is inaccessible",
+  drive_access_token_rejected: "The current Drive access token was rejected",
+  google_oauth_unavailable: "Google OAuth is temporarily unavailable",
+  google_oauth_rejected: "Google OAuth rejected the connection",
+  google_oauth_network_failure: "Google OAuth could not be reached",
+  drive_network_failure: "Google Drive could not be reached",
+  drive_provider_rejected: "Google Drive rejected the request",
+  drive_provider_unavailable: "Google Drive is temporarily unavailable",
+});
+
 // Authenticated API transport, even when the API and portal use different origins.
-function AssetThumbnail({ api, id, configured, drive = false }) {
+function AssetThumbnail({ api, id, configured, drive = false, logo = false }) {
   const host = useRef(null);
   const [visible, setVisible] = useState(false);
   const [src, setSrc] = useState("");
@@ -37,10 +52,10 @@ function AssetThumbnail({ api, id, configured, drive = false }) {
     }).catch(() => {});
     return () => { current = false; if (objectUrl) URL.revokeObjectURL(objectUrl); setSrc(""); };
   }, [api, id, configured, drive, visible]);
-  return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}`}><NavigationIcon name="media"/>{src && <img src={src} alt="" onError={() => setSrc("")}/>}</span>;
+  return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}${logo ? " twe-asset-image--logo" : ""}`}><NavigationIcon name="media"/>{src && <img src={src} alt="" onError={() => setSrc("")}/>}</span>;
 }
 
-export default function MediaLibrary({ api, session, onSelect }) {
+export default function MediaLibrary({ api, session, onSelect, logoMode = false, initialMediaId, initialMediaTitle }) {
   const { pushToast } = useToast();
   const [items, setItems] = useState([]);
   const [librarySearch, setLibrarySearch] = useState("");
@@ -60,11 +75,20 @@ export default function MediaLibrary({ api, session, onSelect }) {
   const [driveNext, setDriveNext] = useState("");
   const [driveLoaded, setDriveLoaded] = useState(false);
   const [state, setState] = useState({ loading: true, error: "", message: "" });
+  const [uploadStage, setUploadStage] = useState("");
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [driveStage, setDriveStage] = useState("");
+  const [driveProgress, setDriveProgress] = useState(null);
+  const [driveDiagnostic, setDriveDiagnostic] = useState(null);
+  const [previewBusy, setPreviewBusy] = useState("");
+  const [archiveBusy, setArchiveBusy] = useState(false);
   const [replacement, setReplacement] = useState("");
   const [preview, setPreview] = useState(null);
   const [archiveTarget, setArchiveTarget] = useState(null);
+  const [logoResult, setLogoResult] = useState(null);
   const form = useRef(null);
   const notice = useRef(null);
+  const openedSearchAsset = useRef(null);
   const load = useCallback(async () => {
     const result = await api.get("/api/agent/media", { responseMode: "data" });
     if (!Array.isArray(result?.items) || typeof result.configured !== "boolean")
@@ -115,22 +139,30 @@ export default function MediaLibrary({ api, session, onSelect }) {
       });
       return;
     }
-    setState({ loading: true, error: "", message: "" });
+    setUploadProgress(0);
+    setUploadStage("uploading");
+    setState({ loading: false, error: "", message: "" });
     try {
-      const path = replacement
+      const path = logoMode
+        ? "/api/agent/media/logo/upload"
+        : replacement
         ? `/api/agent/media/${replacement}/replace`
         : "/api/agent/media/upload";
-      await api.post(path, {
+      const saved = await api.upload(path, {
         body: file,
-        responseMode: "data",
         headers: {
           "Content-Type": file.type,
           "X-CSRF-Token": session.csrfToken,
           "X-Media-Alt": encodeURIComponent(String(fields.get("alt")).trim()),
         },
+        onProgress: value => {
+          setUploadProgress(value);
+          if (value >= 100) setUploadStage("processing");
+        },
       });
       form.current.reset();
       setReplacement("");
+      if (logoMode) setLogoResult(saved);
       // A successful mutation is not retried if refreshing the list fails.
       try {
         await load();
@@ -146,15 +178,26 @@ export default function MediaLibrary({ api, session, onSelect }) {
       setState({
         loading: false,
         error: "",
-        message:
-          "Image saved privately. Select it in a content draft; existing revisions are unchanged.",
+        message: logoMode
+          ? saved.processed
+            ? "Logo saved privately. Compare the original and transparent versions, then choose one."
+            : saved.background === "already_transparent"
+              ? "Logo saved privately. It already has transparency, so no additional version was created."
+              : saved.background === "processed_copy_unavailable"
+                ? "The original logo was saved, but a transparent copy could not be stored. You can still use the original."
+                : "Logo saved privately. Its background was not uniform enough to remove safely, so the original was preserved."
+          : "Image saved privately. Select it in a content draft; existing revisions are unchanged.",
       });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
+    } finally {
+      setUploadStage("");
     }
   }
   async function browseDrive(append = false, path = drivePath) {
-    setState({ loading: true, error: "", message: "" });
+    setDriveStage("browsing");
+    setDriveDiagnostic(null);
+    setState({ loading: false, error: "", message: "" });
     try {
       const token = append ? driveNext : "";
       const params = new URLSearchParams();
@@ -183,6 +226,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
       setDrivePath(path);
       setDriveNext(result.nextPageToken || "");
       setDriveLoaded(true);
+      setDriveDiagnostic(null);
       if (!append) {
         setDriveSelection([]);
         setDriveAlt({});
@@ -197,25 +241,48 @@ export default function MediaLibrary({ api, session, onSelect }) {
           : "",
       });
     } catch (error) {
+      const technical = error?.details?.technicalDetails;
+      if (session.user.role === "platform_admin" && technical?.provider === "google_drive" && driveDiagnosticLabels[technical.reason]) {
+        setDriveDiagnostic({
+          message: driveDiagnosticLabels[technical.reason],
+          reason: technical.reason,
+          requestId: error.requestId || "",
+        });
+      }
       setState({ loading: false, error: error.message, message: "" });
+    } finally {
+      setDriveStage("");
     }
   }
   async function importDrive(event) {
     event.preventDefault();
     const selected = driveItems.filter(item => driveSelection.includes(item.id) && !item.archived);
     if (!selected.length || !canWrite || selected.some(item => !String(driveAlt[item.id] || "").trim())) return;
-    setState({ loading: true, error: "", message: "" });
+    setDriveStage("importing");
+    setDriveProgress({ total: selected.length, completed: 0, current: "", statuses: {} });
+    setState({ loading: false, error: "", message: "" });
     try {
-      const result = await api.post("/api/agent/media/drive/import-batch", {
-        responseMode: "data",
-        headers: { "X-CSRF-Token": session.csrfToken },
-        json: { items: selected.map(item => ({ fileId: item.id, version: item.version, alt: String(driveAlt[item.id]).trim() })) },
-      });
-      const byId = new Map(result.results.map(value => [value.fileId, value]));
+      const results = [];
+      for (const item of selected) {
+        setDriveProgress(current => ({ ...current, current: item.id, statuses: { ...current.statuses, [item.id]: "importing" } }));
+        try {
+          const imported = await api.post("/api/agent/media/drive/import", {
+            responseMode: "data",
+            headers: { "X-CSRF-Token": session.csrfToken },
+            json: { fileId: item.id, version: item.version, alt: String(driveAlt[item.id]).trim() },
+          });
+          results.push({ fileId: item.id, status: imported.unchanged ? "unchanged" : "imported", ...imported });
+          setDriveProgress(current => ({ ...current, completed: current.completed + 1, statuses: { ...current.statuses, [item.id]: imported.unchanged ? "already available" : "imported" } }));
+        } catch (error) {
+          results.push({ fileId: item.id, status: "failed", message: error.message || "This image could not be imported. Refresh the folder and retry." });
+          setDriveProgress(current => ({ ...current, completed: current.completed + 1, statuses: { ...current.statuses, [item.id]: "failed" } }));
+        }
+      }
+      const byId = new Map(results.map(value => [value.fileId, value]));
       setDriveItems((current) =>
         current.map(value => byId.get(value.id)?.id ? { ...value, importedId: byId.get(value.id).id } : value),
       );
-      const failed = result.results.filter(value => value.status === "failed");
+      const failed = results.filter(value => value.status === "failed");
       setDriveSelection(failed.map(value => value.fileId));
       setDriveAlt(current => Object.fromEntries(failed.map(value => [value.fileId, current[value.fileId] || ""])));
       setDriveFailures(Object.fromEntries(failed.map(value => [
@@ -236,14 +303,18 @@ export default function MediaLibrary({ api, session, onSelect }) {
       setState({
         loading: false,
         error: failed.length ? `${failed.length} image${failed.length === 1 ? "" : "s"} could not be imported. Review the selected items and retry.` : "",
-        message: `${result.results.length - failed.length} of ${result.results.length} selected image${result.results.length === 1 ? "" : "s"} imported or already available. The live website has not changed.`,
+        message: `${results.length - failed.length} of ${results.length} selected image${results.length === 1 ? "" : "s"} imported or already available. The live website has not changed.`,
       });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
+    } finally {
+      setDriveStage("");
+      setDriveProgress(null);
     }
   }
-  async function showPreview(item) {
-    setState({ loading: true, error: "", message: "" });
+  const showPreview = useCallback(async (item) => {
+    setPreviewBusy(item.id);
+    setState({ loading: false, error: "", message: "" });
     try {
       const blob = await api.get(`/api/agent/media/${item.id}/preview`, {
         responseMode: "blob",
@@ -263,10 +334,19 @@ export default function MediaLibrary({ api, session, onSelect }) {
       });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
+    } finally {
+      setPreviewBusy("");
     }
-  }
+  }, [api]);
+  useEffect(() => {
+    if (!initialMediaId || !configured || state.loading || openedSearchAsset.current === initialMediaId) return;
+    openedSearchAsset.current = initialMediaId;
+    const item = items.find(asset => asset.id === initialMediaId) || { id: initialMediaId, alt_text: initialMediaTitle || "Selected image" };
+    void showPreview(item);
+  }, [initialMediaId, initialMediaTitle, configured, state.loading, items, showPreview]);
   async function archive(item) {
-    setState({ loading: true, error: "", message: "" });
+    setArchiveBusy(true);
+    setState({ loading: false, error: "", message: "" });
     try {
       await api.post(`/api/agent/media/${item.id}/archive`, {
         responseMode: "data",
@@ -283,6 +363,8 @@ export default function MediaLibrary({ api, session, onSelect }) {
       pushToast({ tone: "success", title: "Image archived", message: "Stored files were retained; nothing was permanently deleted." });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
+    } finally {
+      setArchiveBusy(false);
     }
   }
 
@@ -300,6 +382,16 @@ export default function MediaLibrary({ api, session, onSelect }) {
             message={state.error}
           />
         )}
+        {driveDiagnostic && <details className="twe-admin-disclosure">
+          <summary>Technical details</summary>
+          <div className="twe-admin-disclosure-body">
+            <p>{driveDiagnostic.message}</p>
+            <dl>
+              <div><dt>Reason</dt><dd><code>{driveDiagnostic.reason}</code></dd></div>
+              {driveDiagnostic.requestId && <div><dt>Request</dt><dd><code>{driveDiagnostic.requestId}</code></dd></div>}
+            </dl>
+          </div>
+        </details>}
       </div>
       {state.loading ? (
         <AnimatedLoadingState
@@ -328,43 +420,52 @@ export default function MediaLibrary({ api, session, onSelect }) {
             Drive import is unavailable. {configured ? "You can upload a JPG, PNG or WebP directly." : "Private image storage must be connected first."}
           </p>
         )}
-        <Button icon="refresh"
+        <Button icon="refresh" loading={driveStage === "browsing"} loadingLabel="Reading Drive…"
           type="button"
-          disabled={state.loading || !driveConfigured}
+          disabled={Boolean(driveStage) || !driveConfigured}
           onClick={() => browseDrive(false)}
         >
           Refresh Drive folder
         </Button>
         </div>
+        {driveStage && <div className="twe-drive-operation" role="status">
+          <span className="twe-action-spinner" aria-hidden="true"/>
+          {driveStage === "importing" ? "Importing selected images. The library remains available." : "Reading the selected Drive folder…"}
+          {driveStage === "importing" && driveProgress && <>
+            <progress max={driveProgress.total} value={driveProgress.completed}>{driveProgress.completed} of {driveProgress.total}</progress>
+            <strong>{driveProgress.completed} of {driveProgress.total}</strong>
+          </>}
+        </div>}
         {sync && <div className="twe-drive-sync-status" role="status">
           <span>{sync.enabled ? "Automatic sync enabled" : "Manual import"}</span>
           {sync.enabled && <span>{sync.running ? "Syncing" : sync.lastError ? "Sync needs attention" : sync.lastScanAt ? "Last scan " + new Date(sync.lastScanAt).toLocaleString("en-GH", { timeZone: "Africa/Accra" }) : "Waiting for first scan"}</span>}
-          {sync.enabled && <Button type="button" variant="ghost" icon="refresh" disabled={state.loading} onClick={() => load().catch(() => setState({ loading: false, error: "Library could not refresh.", message: "" }))}>Refresh library</Button>}
+          {sync.enabled && sync.notEligible > 0 && <span>{sync.notEligible} image{sync.notEligible === 1 ? "" : "s"} need review</span>}
+          {sync.enabled && <Button type="button" variant="ghost" icon="refresh" disabled={Boolean(driveStage)} onClick={() => load().catch(() => setState({ loading: false, error: "Library could not refresh.", message: "" }))}>Refresh library</Button>}
         </div>}
         {driveLoaded && drivePath.length > 0 && (
           <div className="editor-actions">
-            <Button type="button" disabled={state.loading} onClick={() => browseDrive(false, [])}>Drive root</Button>
-            <Button type="button" disabled={state.loading} onClick={() => browseDrive(false, drivePath.slice(0, -1))}>Back</Button>
+            <Button type="button" disabled={Boolean(driveStage)} onClick={() => browseDrive(false, [])}>Drive root</Button>
+            <Button type="button" disabled={Boolean(driveStage)} onClick={() => browseDrive(false, drivePath.slice(0, -1))}>Back</Button>
             <span>{drivePath.map((folder) => folder.name).join(" / ")}</span>
           </div>
         )}
         {driveLoaded && driveFolders.length > 0 && (
           <div className="twe-drive-folders" aria-label="Drive subfolders">
             {driveFolders.map((folder) => (
-              <button className="twe-drive-folder" key={folder.id} type="button" disabled={state.loading}
+              <button className="twe-drive-folder" key={folder.id} type="button" disabled={Boolean(driveStage)}
                 onClick={() => browseDrive(false, [...drivePath, folder])}><NavigationIcon name="content"/><span>{folder.name}</span><NavigationIcon name="arrow"/></button>
             ))}
           </div>
         )}
         {driveLoaded && driveItems.length > 0 && (
           <form onSubmit={importDrive}>
-            <fieldset disabled={state.loading || !driveConfigured}>
+            <fieldset disabled={Boolean(driveStage) || !driveConfigured}>
               <legend>Import from the approved folder</legend>
               <TextField label="Search this folder" value={driveSearch} onChange={event => setDriveSearch(event.target.value)}/>
               <div className="twe-drive-files" role="group" aria-label="Drive images">
                 {driveItems.filter(item => item.name.toLowerCase().includes(driveSearch.trim().toLowerCase())).map(item => (
                   <button type="button" className="twe-drive-file" key={item.id}
-                    aria-pressed={driveSelection.includes(item.id)} disabled={state.loading || item.archived}
+                    aria-pressed={driveSelection.includes(item.id)} disabled={Boolean(driveStage) || item.archived || item.eligible === false}
                     onClick={() => {
                       setDriveSelection(current => current.includes(item.id) ? current.filter(id => id !== item.id) : current.length < 10 ? [...current, item.id] : current);
                       setDriveFailures(current => {
@@ -374,7 +475,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
                       });
                     }}>
                     <AssetThumbnail api={api} id={item.id} configured={driveConfigured} drive/>
-                    <span className="twe-drive-file-copy"><strong>{item.name}</strong><small>{item.archived ? "Archived revision" : item.importedId ? "Imported" : item.syncEligible === false ? "Needs alternative text" : "Not imported"}</small></span>
+                    <span className="twe-drive-file-copy"><strong>{item.name}</strong><small>{item.eligible === false ? item.reason : item.archived ? "Archived revision" : item.importedId ? "Imported" : item.syncEligible === false ? "Needs alternative text" : "Not imported"}</small></span>
                     <NavigationIcon name={driveSelection.includes(item.id) ? "check" : "arrow"}/>
                   </button>
                 ))}
@@ -397,6 +498,10 @@ export default function MediaLibrary({ api, session, onSelect }) {
                         });
                       }}/>
                     {driveFailures[id] && <small className="twe-drive-import-error" role="alert">{driveFailures[id]}</small>}
+                    {driveStage === "importing" && driveProgress?.statuses[id] && <small className={`twe-drive-item-progress is-${driveProgress.statuses[id].replaceAll(" ", "-")}`} role="status">
+                      {driveProgress.current === id && driveProgress.statuses[id] === "importing" && <span className="twe-action-spinner" aria-hidden="true"/>}
+                      {driveProgress.statuses[id] === "importing" ? "Importing…" : driveProgress.statuses[id] === "failed" ? "Import failed" : driveProgress.statuses[id] === "already available" ? "Already available" : "Imported"}
+                    </small>}
                   </div>;
                 })}
               </div>
@@ -405,6 +510,8 @@ export default function MediaLibrary({ api, session, onSelect }) {
               </p>
               <Button
                 type="submit"
+                loading={driveStage === "importing"}
+                loadingLabel={`Importing ${driveSelection.length} image${driveSelection.length === 1 ? "" : "s"}…`}
                 disabled={driveSelection.some(id => !String(driveAlt[id] || "").trim())}
               >
                 Import {driveSelection.length} selected image{driveSelection.length === 1 ? "" : "s"}
@@ -419,17 +526,19 @@ export default function MediaLibrary({ api, session, onSelect }) {
         {driveNext && (
           <Button
             type="button"
-            disabled={state.loading}
+            disabled={Boolean(driveStage)}
             onClick={() => browseDrive(true)}
           >
             Load more
           </Button>
         )}
       </section>}
-      {!pickerMode && canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
-        <fieldset disabled={state.loading || !configured}>
+      {(!pickerMode || logoMode) && canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
+        <fieldset disabled={Boolean(uploadStage) || !configured} aria-busy={Boolean(uploadStage) || undefined}>
           <legend>
-            {replacement
+            {logoMode
+              ? "Upload and prepare logo"
+              : replacement
               ? "Upload replacement as a new asset"
               : "Upload a TWE image"}
           </legend>
@@ -451,8 +560,15 @@ export default function MediaLibrary({ api, session, onSelect }) {
           <p>
             JPG, PNG or WebP · Maximum 8 MiB. HEIC/HEIF must be exported as JPEG first. Do not upload identity documents.
           </p>
-          <Button type="submit">
-            {replacement ? "Save replacement" : "Upload image"}
+          {uploadStage && <div className="twe-media-upload-progress" role="status" aria-live="polite">
+            {uploadStage === "uploading" ? <>
+              <span>Uploading image</span>
+              <progress max="100" value={uploadProgress}>{uploadProgress}%</progress>
+              <strong>{uploadProgress}%</strong>
+            </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>Processing and storing image…</span></>}
+          </div>}
+          <Button type="submit" loading={Boolean(uploadStage)} loadingLabel={uploadStage === "uploading" ? `Uploading ${uploadProgress}%` : "Processing image…"}>
+            {logoMode ? "Prepare logo" : replacement ? "Save replacement" : "Upload image"}
           </Button>
           {replacement && (
             <Button type="button" onClick={() => setReplacement("")}>
@@ -461,6 +577,26 @@ export default function MediaLibrary({ api, session, onSelect }) {
           )}
         </fieldset>
       </form>}
+      {logoMode && logoResult?.original && <section className="twe-logo-comparison" aria-labelledby="logo-comparison-heading">
+        <div>
+          <h3 id="logo-comparison-heading">Choose the logo version</h3>
+          <p>The original is always retained. A transparent copy is offered only when the outer background can be removed safely.</p>
+        </div>
+        <div className="twe-logo-comparison__options">
+          <article>
+            <AssetThumbnail api={api} id={logoResult.original.id} configured={configured} logo/>
+            <strong>Original</strong>
+            <span>Background unchanged</span>
+            <Button type="button" onClick={() => onSelect?.(logoResult.original)}>Use original</Button>
+          </article>
+          {logoResult.processed && <article>
+            <AssetThumbnail api={api} id={logoResult.processed.id} configured={configured} logo/>
+            <strong>Transparent</strong>
+            <span>Uniform outer background removed</span>
+            <Button type="button" onClick={() => onSelect?.(logoResult.processed)}>Use transparent</Button>
+          </article>}
+        </div>
+      </section>}
       <div className="twe-media-toolbar">
         <h3>{pickerMode ? "Choose from the library" : "Active library"} <span className="library-count">{items.length}</span></h3>
         <div className="twe-media-view-options" role="group" aria-label="Library view">
@@ -472,12 +608,12 @@ export default function MediaLibrary({ api, session, onSelect }) {
       <ul className={`media-list twe-asset-list twe-asset-list--${layout}`}>
         {items.filter(item => (item.alt_text || "").toLowerCase().includes(librarySearch.trim().toLowerCase())).map((item) => (
           <li key={item.id}>
-            <button type="button" className="twe-asset-primary" disabled={state.loading || (!onSelect && !configured)}
+            <button type="button" className="twe-asset-primary" disabled={previewBusy === item.id || (!onSelect && !configured)} aria-busy={previewBusy === item.id || undefined}
               aria-label={onSelect ? `Use ${item.alt_text}` : `Preview ${item.alt_text}`}
               onClick={() => onSelect ? onSelect(item) : showPreview(item)}>
-              <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured}/>
+              <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured} logo={logoMode}/>
               <span className="twe-asset-copy"><strong>{item.alt_text}</strong><small>{item.width && item.height ? `${item.width} × ${item.height}px` : "Image"}</small></span>
-              <NavigationIcon name="arrow"/>
+              {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name="arrow"/>}
             </button>
             {!pickerMode && canWrite && <details className="twe-asset-actions">
               <summary><span>More actions</span><NavigationIcon name="arrow"/></summary>
@@ -485,7 +621,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
               {canWrite && <>
               <Button
                 type="button"
-                disabled={state.loading || !configured}
+                disabled={archiveBusy || !configured}
                 onClick={() => {
                   setReplacement(item.id);
                   form.current?.querySelector("input")?.focus();
@@ -495,7 +631,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
               </Button>
               <Button
                 type="button"
-                disabled={state.loading}
+                disabled={archiveBusy}
                 onClick={() => setArchiveTarget(item)}
               >
                 Archive {item.alt_text}
@@ -530,7 +666,7 @@ export default function MediaLibrary({ api, session, onSelect }) {
           </Button>
         </figure>
       )}
-      <ERPConfirmDialog open={Boolean(archiveTarget)} title="Archive this image?" message="Images referenced by content history cannot be archived. Stored files are retained; nothing is permanently deleted." confirmLabel="Archive image" loading={state.loading}
+      <ERPConfirmDialog open={Boolean(archiveTarget)} title="Archive this image?" message="Images referenced by content history cannot be archived. Stored files are retained; nothing is permanently deleted." confirmLabel="Archive image" loading={archiveBusy}
         onCancel={() => setArchiveTarget(null)} onConfirm={async () => { const item = archiveTarget; setArchiveTarget(null); await archive(item); }} />
     </section>
   );

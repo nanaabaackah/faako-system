@@ -48,9 +48,14 @@ test("holding page publishes only allowlisted assets without any functional webs
     assert.equal(await readFile(path.join(outputDirectory, "_redirects"), "utf8"), "/* /index.html 200\n");
     assert.match(await readFile(path.join(outputDirectory, "_headers"), "utf8"), /X-Robots-Tag: noindex, nofollow/);
     assert.match(await readFile(path.join(outputDirectory, "_headers"), "utf8"), /font-src .*https:\/\/fonts\.gstatic\.com/);
-    for (const name of ["brand/logo.png", "media/hero.webp", "media/mobile.webp"]) {
+    for (const name of ["brand/logo.png", "brand/Primary gold.png", "media/hero.webp", "media/mobile.webp"]) {
       assert.ok((await stat(path.join(outputDirectory, name))).size > 1000);
     }
+    assert.deepEqual(
+      await readFile(path.join(outputDirectory, "brand/Primary gold.png")),
+      await readFile(path.join(outputDirectory, "brand/logo.png")),
+      "The canonical email logo and holding-page alias must remain identical",
+    );
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

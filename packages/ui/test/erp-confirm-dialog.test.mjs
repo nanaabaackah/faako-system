@@ -19,3 +19,9 @@ test("dialog foundation contains focus, locks scroll, and restores focus", () =>
   assert.match(source, /document\.body\.style\.overflow = "hidden"/);
   assert.match(source, /previouslyFocused\?\.isConnected/);
 });
+
+test("dialogs render in the document layer", () => {
+  assert.match(source, /import \{ createPortal \} from "react-dom"/);
+  assert.match(source, /createPortal\(content, document\.body\)/);
+  assert.match(source, /return renderDialogLayer\([\s\S]*ui-erp-dialog-backdrop/);
+});

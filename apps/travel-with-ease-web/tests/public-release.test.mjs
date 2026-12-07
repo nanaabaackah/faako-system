@@ -54,9 +54,12 @@ test("production build publishes approved content without preview copy or unpubl
   assert.doesNotMatch(home, /Demonstration travel tips|demo-checklist|demo-packing/);
   const header = home.match(/<header[\s\S]*?<\/header>/)?.[0];
   assert.ok(header);
-  assert.doesNotMatch(header, /href="\/(contact|privacy|terms|destinations)"/);
-  assert.match(header, /href="\/packages"/);
-  assert.match(header, /href="\/services"/);
+  const headerLinks = header.match(/<div class="header-links"[\s\S]*?<\/div>/)?.[0];
+  assert.ok(headerLinks);
+  assert.doesNotMatch(headerLinks, /href="\/(contact|privacy|terms|destinations)"/);
+  assert.match(headerLinks, /href="\/packages"/);
+  assert.match(headerLinks, /href="\/services"/);
+  assert.match(header, /class="site-search"/);
   assert.match(home, /Make room for(?:<br\s*\/?>|\s)+your next journey/);
   assert.doesNotMatch(home, /Online enquiry forms are not available yet|Enquiry availability/);
   assert.match(home, /public-enquiry-form/);

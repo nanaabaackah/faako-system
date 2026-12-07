@@ -137,6 +137,7 @@
 .profile-photo-editor p { margin-top: 6px; color: var(--sys-muted); }
 .profile-photo-editor .editor-actions { margin-top: 12px; }
 .profile-photo-button { position: relative; overflow: hidden; cursor: pointer; }
+.profile-photo-button:focus-within { outline:3px solid var(--sys-info); outline-offset:3px; }
 .profile-photo-button input {
   position: absolute;
   width: 1px;

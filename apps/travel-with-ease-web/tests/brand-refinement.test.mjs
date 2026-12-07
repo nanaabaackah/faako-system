@@ -138,6 +138,12 @@ test("public pages use a white canvas without replacing the cream brand accent",
   assert.match(global, /body \{[\s\S]*?background: var\(--brand-canvas\)/);
   assert.match(read("../src/styles/components/traveller-reviews.css"), /background: var\(--brand-canvas\)/);
   assert.match(read("../src/styles/editorial.css"), /\.cream-footprint \{[\s\S]*?background: var\(--brand-navy\)/);
+  assert.match(read("../src/styles/components/enquiry-wizard-page.css"), /background: var\(--brand-canvas\)/);
+  assert.match(read("../src/styles/components/cinematic-enquiry.css"), /background: rgb\(255 255 255 \/ 92%\)/);
+  assert.match(read("../src/styles/components/public-controls.css"), /background: var\(--brand-surface\)/);
+  assert.doesNotMatch(read("../src/styles/components/journal-listing.css"), /background:\s*#fff(?:9ef|af2)/);
+  assert.doesNotMatch(read("../src/styles/components/accordion.css"), /background:\s*#(?:eee4d5|fffaf3)/);
+  assert.match(read("../src/styles/editorial.css"), /\.twe-content-link\.button \{[\s\S]*?background: var\(--brand-gold\)/);
 });
 
 test("mobile menu matches approved full-screen reference without hiding important pages", () => {
@@ -153,6 +159,13 @@ test("mobile menu matches approved full-screen reference without hiding importan
   assert.match(css, /position: fixed;[\s\S]*?height: 100dvh/);
   assert.match(css, /border-bottom: 1px solid rgb\(244 237 227 \/ 18%\)/);
   assert.match(css, /\.nav-cta \{[\s\S]*?background: var\(--brand-gold\)/);
+  assert.match(layout, /<div class="nav-actions">[\s\S]*?<SiteSearch \/>[\s\S]*?<ContentLink button class="nav-cta"/);
+  const search = read("../src/components/SiteSearch.astro");
+  const searchCss = read("../src/styles/components/site-search.css");
+  assert.match(search, /Search01Icon/);
+  assert.doesNotMatch(search, /<svg/);
+  assert.match(searchCss, /\.site-header\.is-scrolled \.site-search__trigger/);
+  assert.match(searchCss, /visibility: hidden/);
   assert.match(hero, /--font-impact: "Inter"/);
   assert.match(hero, /font-size: clamp\(2\.65rem, 13vw, 15rem\)/);
   assert.match(hero, /body \.site-header-shell \.site-header nav a \{[\s\S]*?font-weight: 800/);

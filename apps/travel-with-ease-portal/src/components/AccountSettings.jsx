@@ -10,14 +10,43 @@ const panes = [
   ["profile", "My profile"], ["account", "Account settings"], ["appearance", "Appearance"], ["security", "Sign-in and security"],
 ];
 
-export default function AccountSettings({ api, session, onLogout, onHandoverCompleted, onSessionUpdate }) {
+export default function AccountSettings({ api, session, initialPane, onLogout, onHandoverCompleted, onSessionUpdate }) {
   const user = session.user;
-  const [pane,setPane]=useState("profile");
+  const [pane,setPane]=useState(panes.some(([id]) => id === initialPane) ? initialPane : "profile");
   const [form,setForm]=useState({ firstName:user.firstName||"",lastName:user.lastName||"",preferredName:user.preferredName||"",telephone:user.telephone||"",appearance:user.appearance||"system" });
   const [state,setState]=useState({busy:false,message:"",error:""});
   const [handover, setHandover] = useState(null);
   const [handoverBusy, setHandoverBusy] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
+  const [migrationAvailable, setMigrationAvailable] = useState(false);
+  const [migration, setMigration] = useState({ busy: false, error: "" });
+  useEffect(() => {
+    let active = true;
+    api.get("/api/auth/account-promotion/status", { responseMode: "data" })
+      .then(data => { if (active) setMigrationAvailable(data.available === true); })
+      .catch(() => { if (active) setMigrationAvailable(false); });
+    return () => { active = false; };
+  }, [api]);
+  async function exportAccount() {
+    setMigration({ busy: true, error: "" });
+    try {
+      const data = await api.post("/api/auth/account-promotion/export", {
+        json: { confirmed: true }, responseMode: "data",
+        headers: { "X-CSRF-Token": session.csrfToken },
+      });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data.bundle)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "twe-account-migration.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setMigration({ busy: false, error: "" });
+    } catch {
+      setMigration({ busy: false, error: "Your account could not be exported. Check your release authorization." });
+    }
+  }
   useEffect(() => {
     let active = true;
     api.get("/api/agent/administration/handover", { responseMode: "data" })
@@ -82,6 +111,12 @@ export default function AccountSettings({ api, session, onLogout, onHandoverComp
     {pane==="account" && <section className="workspace-panel" aria-labelledby="account-details-heading"><h3 id="account-details-heading">Account settings</h3><dl className="account-details">
       <div><dt>Verified email</dt><dd>{user.email}</dd></div><div><dt>Assigned role</dt><dd>{roleLabel(user.role)}</dd></div><div><dt>Workspace</dt><dd>Travel With Ease</dd></div>
     </dl></section>}
+    {pane==="account" && migrationAvailable && <section className="workspace-panel" aria-labelledby="account-migration-heading">
+      <h3 id="account-migration-heading">Move account to production</h3>
+      <p>Export your approved account and private profile details. Keep this file private and import it using your own production sign-in.</p>
+      {migration.error && <InlineNotice tone="danger" title="Account export unsuccessful" message={migration.error}/>}
+      <Button type="button" disabled={migration.busy} loading={migration.busy} onClick={exportAccount}>Export my account</Button>
+    </section>}
     {pane==="appearance" && <section className="workspace-panel" aria-labelledby="appearance-heading"><h3 id="appearance-heading">Appearance</h3>
       <SelectField label="Colour theme" value={form.appearance} options={ADMIN_THEME_OPTIONS.map(option=>({...option,label:option.value==="system"?"Use device setting":option.label}))} onChangeValue={async value=>{const next={...form,appearance:value};setForm(next);await saveProfile(next);}}/>
     </section>}

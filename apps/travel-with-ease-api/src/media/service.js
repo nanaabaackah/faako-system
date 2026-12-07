@@ -3,7 +3,7 @@ import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { ContentError } from "../content/schema.js";
-import { prepareImage, prepareImagePreview } from "./images.js";
+import { prepareImage, prepareImagePreview, prepareLogoBackground } from "./images.js";
 
 export const mediaMetadataSchema = z
   .object({
@@ -151,23 +151,69 @@ export class MediaService {
       this.processing -= 1;
     }
   }
+  async uploadLogo(bytes, type, metadata, actor, requestId) {
+    const fields = mediaMetadataSchema.parse(metadata);
+    const prepared = await prepareLogoBackground(bytes, type);
+    const original = await this.upload(
+      bytes,
+      type,
+      fields,
+      actor,
+      requestId,
+      null,
+    );
+    if (!prepared.changed) {
+      return {
+        original,
+        processed: null,
+        background: prepared.reason,
+      };
+    }
+    try {
+      const processed = await this.upload(
+        prepared.bytes,
+        "image/webp",
+        { ...fields, alt: `${fields.alt} — transparent background` },
+        actor,
+        requestId,
+        null,
+      );
+      return {
+        original,
+        processed,
+        background: prepared.reason,
+      };
+    } catch {
+      this.logger?.error(
+        { eventName: "media.logo_processing_store_failed", requestId },
+        "Processed logo could not be stored",
+      );
+      return {
+        original,
+        processed: null,
+        background: "processed_copy_unavailable",
+      };
+    }
+  }
   async listDrive(pageToken = "", folderId) {
     if (!this.drive || !this.store)
       return { configured: false, items: [], nextPageToken: "" };
     const result = await this.drive.list(pageToken, folderId);
-    const { rows } = await this.pool.query(
+    const eligible = result.items.filter(item => item.eligible);
+    const { rows } = eligible.length ? await this.pool.query(
       "SELECT id, source_file_id, source_version, archived_at FROM twe.media WHERE organisation_id=$1 AND source_folder_id=$2 AND (source_file_id, source_version) IN (SELECT * FROM unnest($3::text[], $4::text[]))",
       [
         this.organisationId,
         this.drive.config.folderId,
-        result.items.map((item) => item.id),
-        result.items.map((item) => item.version),
+        eligible.map((item) => item.id),
+        eligible.map((item) => item.version),
       ],
-    );
+    ) : { rows: [] };
     return {
       ...result,
       configured: true,
       items: result.items.map((item) => {
+        if (!item.eligible) return item;
         const existing = rows.find(
           (row) =>
             row.source_file_id === item.id &&

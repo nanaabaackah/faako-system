@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
 import { createInlinePortal } from "../src/portal/inline.js";
+import { portalSearchRoutes } from "../src/portal/search.js";
 
 test("embedded CMS is host-scoped, Access-protected, and uses same-process API routing", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "twe-inline-cms-"));
@@ -33,6 +34,12 @@ test("embedded CMS is host-scoped, Access-protected, and uses same-process API r
   app.get("/api/auth/status", (_req, res) => res.json({ data: { configured: true, mode: "cloudflare_access" } }));
   app.get("/api/auth/session", (_req, res) => res.status(401).json({ error: "No session" }));
   app.post("/api/auth/access-session", (_req, res) => res.status(201).json({ data: { signedIn: true } }));
+  const organisationId = "10000000-0000-4000-8000-000000000001";
+  app.use("/api/agent/search", (req, res, next) => {
+    if (req.headers.cookie !== "twe_session=fixture") return res.sendStatus(401);
+    req.staff = { id: "fixture-staff", organisationId, role: "owner" };
+    next();
+  }, portalSearchRoutes({ organisationId, pool: { async query() { return { rows: [] }; } } }));
   app.post("/api/public/inquiries", (_req, res) => res.status(202).end());
   app.use(serve);
   app.use((_req, res) => res.status(404).end());
@@ -89,6 +96,14 @@ test("embedded CMS is host-scoped, Access-protected, and uses same-process API r
     assert.equal((await request("/main.js", { assertion: "synthetic-valid" })).status, 200);
     assert.equal((await request("/api/auth/session", { assertion: "synthetic-valid" })).status, 401);
     assert.equal((await request("/api/auth/login", { assertion: "synthetic-valid" })).status, 404);
+    assert.equal((await request("/api/agent/search?q=Gift")).status, 401);
+    assert.equal((await request("/api/agent/search?q=Gift", { assertion: "synthetic-valid" })).status, 401);
+    const search = await request("/api/agent/search?q=GiFt", { assertion: "synthetic-valid", headers: { cookie: "twe_session=fixture" } });
+    assert.equal(search.status, 200);
+    assert.ok(JSON.parse(search.body).data.items.some(item => item.section === "forms"));
+    assert.equal(search.headers["cache-control"], "private, no-store");
+    assert.equal((await request("/api/agent/search?q=Gift", { assertion: "synthetic-valid", method: "POST" })).status, 404);
+    assert.equal((await request("/api/agent/search/other", { assertion: "synthetic-valid" })).status, 404);
     assert.equal((await request("/api/public/inquiries", { assertion: "synthetic-valid", method: "POST", headers: { origin: settings.portalOrigin } })).status, 404);
     assert.equal((await request("/api/agent/../auth/session", { assertion: "synthetic-valid" })).status, 404);
     assert.equal((await request("/api/auth/access-session", { assertion: "synthetic-valid", method: "POST" })).status, 403);

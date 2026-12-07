@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SelectField, InlineNotice, AnimatedLoadingState } from "@faako/ui";
+import { SelectField, InlineNotice } from "@faako/ui";
 import "../styles/visual-preview.css";
 
 export default function VisualPreview({ job, api, body }) {
@@ -31,7 +31,7 @@ export default function VisualPreview({ job, api, body }) {
     <h3>Website layout preview</h3>
     <p>Preview only · Saved v{job.version} · Expires in 10 minutes.</p>
     {error && <InlineNotice tone="danger" title="Preview unavailable" message={error} />}
-    {current.status === "building" && !error && <AnimatedLoadingState compact title="Building preview…" />}
+    {current.status === "building" && !error && <p className="visual-preview__pending" role="status"><span className="twe-action-spinner" aria-hidden="true"/>Building preview…</p>}
     {current.status === "failed" && <InlineNotice tone="danger" title="Preview build failed" message={current.message} />}
     {current.status === "ready" && !error && <>
       <div className="visual-preview__controls">

@@ -6,6 +6,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import approvedRelease from "../content/approved-public-release.json" with { type: "json" };
 import { journalBodyBlocks } from "../src/lib/journal-body.js";
+import { normaliseSearchText } from "../src/lib/search-text.js";
+
+test("search index and query normalisation use only plain tokens", () => {
+  assert.equal(normaliseSearchText('Gift <script>alert(1)</script> "onload" & Café'), "gift script alert 1 script onload cafe");
+  assert.equal(normaliseSearchText("GiFt"), "gift");
+  assert.equal(normaliseSearchText("São Tomé"), "sao tome");
+});
 
 test("the client-approved snapshot has seven individual Journal tips and one Kenya story, not placeholders", () => {
   const posts = approvedRelease.pages.journal.articles;
@@ -97,6 +104,20 @@ test("prerendered Journal tips, homepage links and legacy redirects expose no ot
   assert.match(listing,/data-series="Before you fly"/);
   assert.match(article,/&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(article,/<script>alert\(1\)<\/script>/);
+  // The same published article remains searchable, but raw markup must never
+  // be copied to the global search attributes on any public page.
+  for (const html of [home, listing, article]) {
+    const searchItems = [...html.matchAll(/<li\b[^>]*\bdata-site-search-item(?=[\s=>])[^>]*>/g)].map(match => match[0]);
+    assert.ok(searchItems.length > 0, "Global search index is present");
+    const indexValues = searchItems.map(tag => {
+      const attribute = tag.match(/\bdata-search="([^"]*)"/);
+      assert.ok(attribute, "Every global search item includes its index text");
+      return attribute[1];
+    });
+    assert.ok(indexValues.some(value => value.includes("fixture tip") && value.includes("entry rules change")));
+    assert.ok(indexValues.every(value => /^[a-z0-9 ]*$/.test(value)), "Search metadata contains only normalised tokens");
+    assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
+  }
   assert.match(article,/Last checked November 2026/);
   assert.doesNotMatch(article,/href="\/journal\/missing-unpublished-story"/);
   assert.match(article,/href="\/#plan"/);

@@ -272,7 +272,7 @@ main .package-experience__hero .collection-hero {
   min-width: 0;
   overflow: hidden;
   border-radius: 14px;
-  background: #f8f6f2;
+  background: var(--brand-surface);
 }
 .package-preview-gallery__item--primary {
   grid-row: 1 / 3;

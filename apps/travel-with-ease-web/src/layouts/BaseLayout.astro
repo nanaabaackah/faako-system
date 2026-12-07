@@ -19,6 +19,7 @@ import { publishedPage } from "../lib/published.js";
 import { siteBranding } from "../lib/branding.js";
 import { siteCopy } from "../lib/editorial-copy.js";
 import { publishedEnquiryCatalogue } from "../lib/enquiry-catalogue.js";
+import SiteSearch from "../components/SiteSearch.astro";
 
 const {
   title,
@@ -234,17 +235,12 @@ const navigation = [
               ))
           }
         </div>
-        {
-          (
-            <ContentLink
-              button
-              class="nav-cta"
-              href={planningHref}
-            >
-              {copy.navCta}
-            </ContentLink>
-          )
-        }
+        <div class="nav-actions">
+          <SiteSearch />
+          <ContentLink button class="nav-cta" href={planningHref}>
+            {copy.navCta}
+          </ContentLink>
+        </div>
       </nav>
     </header>
     </div>

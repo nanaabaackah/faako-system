@@ -31,7 +31,7 @@
   place-items: center;
   border-radius: 50%;
   border: 1px solid rgb(1 12 51 / 32%);
-  background: #fffaf2;
+  background: var(--brand-surface);
   color: var(--brand-navy);
   transition: background-color 400ms ease, color 400ms ease, border-color 400ms ease;
 }
@@ -70,7 +70,7 @@
   padding: 19px 21px;
   border: 1px solid rgb(1 12 51 / 13%);
   border-radius: var(--twe-radius-card);
-  background: rgba(255, 255, 255, .52);
+  background: rgb(255 255 255 / 88%);
   overflow-wrap: anywhere;
   opacity: .58;
   transform: translateY(18px) scale(.985);
