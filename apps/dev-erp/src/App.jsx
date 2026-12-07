@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -17,6 +17,7 @@ import { FiSearch, FiBell, FiX } from "react-icons/fi";
 import ThemeToggle from "./components/ThemeToggle";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SideNav from "./components/SideNav";
+import NotificationCentre from "./components/NotificationCentre";
 import useScrollAnimations from "./hooks/useScrollAnimations";
 import { apiGet, apiPost } from "./api/client";
 import {
@@ -130,9 +131,16 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
   const [navSwipeOffset, setNavSwipeOffset] = useState(0);
   const [isNavDragging, setIsNavDragging] = useState(false);
   const [navNotifications, setNavNotifications] = useState({});
+  const [incidentUnreadCount, setIncidentUnreadCount] = useState(null);
+  const notificationRevision = useRef(0);
+  const notificationTriggerRef = useRef(null);
+  const canReadIncidentNotifications = !isRentScopedUser && canAccessPath(currentUser, "/system-health") && (currentUser?.role?.name === "Admin" || currentUser?.roleName === "Admin" || (currentUser?.role?.permissions?.capabilities || currentUser?.capabilities || []).includes("INCIDENT_VIEW"));
+  const updateIncidentUnreadCount = useCallback((count) => { notificationRevision.current += 1; setIncidentUnreadCount(count); }, []);
   const [isCommandOpen, setIsCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const [showNotifications, setShowNotifications] = useState(false);
+  const closeNotifications = useCallback(() => { setShowNotifications(false); notificationTriggerRef.current?.focus(); }, []);
+  const navigateNotification = useCallback((path) => { setShowNotifications(false); navigate(path); }, [navigate]);
   const commandInputRef = useRef(null);
 
   useEffect(() => {
@@ -208,6 +216,8 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
   useEffect(() => {
     // Reset counts when the authenticated scope changes, even when offline.
     setNavNotifications({});
+    setIncidentUnreadCount(null);
+    setShowNotifications(false);
     if (isOffline) return undefined;
 
     let isCanceled = false;
@@ -220,11 +230,13 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
 
       if (isCanceled || inFlight || document.visibilityState === "hidden") return;
       inFlight = true;
+      const revision = notificationRevision.current;
       try {
         const payload = await apiGet("/api/notifications/summary", {
           fallbackMessage: "Unable to refresh notifications",
         });
         if (!isCanceled) {
+          if (revision === notificationRevision.current && Number.isInteger(payload.incidentUnreadCount)) setIncidentUnreadCount(payload.incidentUnreadCount);
           setNavNotifications((previous) => {
             const next = { ...payload.counts };
             // Partial failures must not look like resolved obligations.
@@ -421,24 +433,17 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
                 <kbd>⌘ K</kbd>
               </button>
               <div className="erp-workspace-alerts">
-                <button className="erp-workspace-alerts__trigger" type="button"
+                <button ref={notificationTriggerRef} className="erp-workspace-alerts__trigger" type="button"
                   onClick={() => setShowNotifications((current) => !current)}
-                  aria-label={`Notifications, ${notificationCount} alerts`}
-                  aria-expanded={showNotifications}>
+                  aria-label={`Notifications, ${canReadIncidentNotifications && incidentUnreadCount !== null ? `${incidentUnreadCount} unread, ` : ""}${notificationCount} requiring attention`}
+                  aria-expanded={showNotifications}
+                  aria-controls={showNotifications ? "workspace-notification-centre" : undefined}>
                   <FiBell aria-hidden="true" />
-                  {notificationCount > 0 ? <span className="erp-workspace-alerts__count">{formatNotificationCount(notificationCount)}</span> : null}
+                  {(canReadIncidentNotifications ? incidentUnreadCount : notificationCount) > 0 ? <span className="erp-workspace-alerts__count">{formatNotificationCount(canReadIncidentNotifications ? incidentUnreadCount : notificationCount)}</span> : notificationCount > 0 ? <span className="erp-workspace-alerts__attention-dot" aria-hidden="true" /> : null}
                 </button>
-                {showNotifications && (
-                  <div className="erp-workspace-alerts__popover">
-                    <strong>Notifications</strong>
-                    {notificationItems.length ? notificationItems.map((item) => (
-                      <button key={item.to} type="button" onClick={() => { setShowNotifications(false); navigate(item.to); }}>
-                        <span>{item.label}</span>
-                        <span>{formatNotificationCount(navNotifications[item.to])} requiring attention</span>
-                      </button>
-                    )) : <p>No outstanding module alerts.</p>}
-                  </div>
-                )}
+                {showNotifications ? <NotificationCentre items={notificationItems} counts={navNotifications}
+                  unreadCount={incidentUnreadCount} canReadIncidents={canReadIncidentNotifications} offline={isOffline}
+                  onUnreadCount={updateIncidentUnreadCount} onClose={closeNotifications} onNavigate={navigateNotification} triggerRef={notificationTriggerRef} /> : null}
               </div>
               <ThemeToggle theme={theme} onToggle={onToggleTheme} />
             </div>
