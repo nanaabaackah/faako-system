@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import approved from "../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
-import { ContentPromotionImporter, createPromotionBundle, exportPromotionBundle, verifyPromotionBundle } from "../src/content/promotion.js";
+import { ContentPromotionImporter, createPromotionBundle, exportPromotionBundle, verifyPromotionBundle, readContentPromotionApproval } from "../src/content/promotion.js";
 import { INTAKE_FORM_ID, defaultIntakeDefinition } from "../src/enquiries/intake-definition.js";
 import { DETAILED_FORM_ID, defaultDetailedDefinition } from "../src/enquiries/questionnaires/configuration.js";
 import { pageNames } from "../src/content/schema.js";
@@ -231,4 +231,34 @@ test("contextual promotion transfers only active shared copies and overrides for
   const inserted = statements.filter(item => item.sql.includes("INSERT INTO twe.email_templates"));
   assert.equal(inserted.length, Object.keys(copies).length);
   assert.deepEqual(inserted.find(item => item.values[1] === slug).values[2], custom);
+});
+
+test("different staging and production organisations require exact reviewed bundle approval", async () => {
+  const bundle = createPromotionBundle({ source, pages, media: [] });
+  const target = "55555555-5555-4555-8555-555555555555";
+  const approved = { sourceOrganisationId: organisationId, targetOrganisationId: target, fingerprint: bundle.fingerprint };
+  const statements = [];
+  const client = { query: async (sql, values) => {
+    statements.push({ sql, values });
+    if (sql.startsWith("SELECT role")) return { rows: [{ role: "platform_admin", active: true }] };
+    if (sql.startsWith("SELECT count")) return { rows: [{ count: 0 }] };
+    return { rows: [], rowCount: 1 };
+  } };
+  const fixture = approval => new ContentPromotionImporter({}, { put: async () => {}, remove: async () => {} }, {
+    organisationId: target, actorId: "44444444-4444-4444-8444-444444444444", approval,
+    transact: async (_pool, operation) => operation(client),
+  });
+  assert.equal(readContentPromotionApproval(undefined), null);
+  for (const raw of ["invalid", "{}", JSON.stringify({ ...approved, extra: true })]) {
+    assert.throws(() => readContentPromotionApproval(raw), /Invalid content promotion approval/);
+  }
+  for (const invalid of [null, { ...approved, sourceOrganisationId: target }, { ...approved, targetOrganisationId: organisationId }, { ...approved, fingerprint: "0".repeat(64) }]) {
+    await assert.rejects(fixture(invalid).apply(bundle), /approval/);
+  }
+  assert.equal(statements.length, 0);
+  assert.equal((await fixture(readContentPromotionApproval(JSON.stringify(approved))).apply(bundle)).status, "imported");
+  const writes = statements.filter(({sql}) => sql.startsWith("INSERT INTO twe.content_items"));
+  assert.equal(writes.length, pageNames.length);
+  assert.ok(writes.every(({values}) => values[1] === target));
+  assert.equal(statements.some(({sql}) => /INSERT INTO twe\.(enquiries|staff_users|staff_sessions|notification_outbox)\b/.test(sql)), false);
 });
