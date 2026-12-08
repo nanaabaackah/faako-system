@@ -78,7 +78,11 @@ export const createMonitoringService = ({ registry, options, repository, logger,
     if (maintenance?.suppressAlerts) {
       await incidentResponse.recordSuppressedCheck(serviceContext, check, maintenance);
     } else {
-      incident = await applyIncidentRules({ repository, service: serviceContext, result: check, options, logger });
+      // The alert engine owns healthy-check recovery when enabled so custom
+      // thresholds can veto resolution and recovery counts are not incremented twice.
+      if (!incidentResponse?.enabled || check.status !== "HEALTHY") {
+        incident = await applyIncidentRules({ repository, service: serviceContext, result: check, options, logger });
+      }
       const dependencyStatuses = definition.critical && definition.dependencies?.length ? await repository.getLatestStatusesByKeys(definition.dependencies) : [];
       const dependencyFailed = dependencyStatuses.some(({ status }) => ["DOWN", "DEGRADED"].includes(status));
       const uptimePercentage = incidentResponse?.enabled ? await repository.getRecentUptime(persisted.id, 288) : null;
