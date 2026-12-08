@@ -10,7 +10,7 @@ import { buildHoldingPage } from "../scripts/build-holding.mjs";
 const rootDirectory = fileURLToPath(new URL("../", import.meta.url));
 const launcher = path.join(rootDirectory, "scripts", "build-site.mjs");
 
-test("holding page publishes only allowlisted assets without any functional website", async () => {
+test("holding page publishes only allowlisted assets and reviewed legal pages without any functional website", async () => {
   const scratch = await mkdtemp(path.join(os.tmpdir(), "twe-holding-"));
   try {
     const outputDirectory = path.join(scratch, "dist");
@@ -18,7 +18,7 @@ test("holding page publishes only allowlisted assets without any functional webs
     const files = (await readdir(outputDirectory)).sort();
     assert.deepEqual(files, [
       "404.html", "_headers", "_redirects", "brand", "favicon.ico",
-      "holding.css", "index.html", "media", "robots.txt",
+      "holding.css", "index.html", "media", "privacy.html", "robots.txt", "terms.html",
     ].sort());
     const html = await readFile(path.join(outputDirectory, "index.html"), "utf8");
     assert.match(html, /noindex, nofollow/);
@@ -33,6 +33,23 @@ test("holding page publishes only allowlisted assets without any functional webs
     assert.match(html, /family=Inter/);
     assert.match(html, /<svg class="action-icon" aria-hidden="true"/);
     assert.doesNotMatch(html, /↗|·/);
+    assert.match(html, /read-only Google Drive connection/);
+    assert.match(html, /href="\/privacy"/);
+    assert.match(html, /href="\/terms"/);
+    const approved = JSON.parse(await readFile(path.join(rootDirectory,"content","approved-public-release.json"),"utf8")).pages;
+    for (const slug of ["privacy","terms"]) {
+      const legal = await readFile(path.join(outputDirectory,slug+".html"),"utf8");
+      assert.match(legal, /<main class="legal">/);
+      assert.doesNotMatch(legal, /<script|<form|googletagmanager/);
+      for (const entry of approved[slug].entries) {
+        assert.ok(legal.includes(entry.heading.replaceAll("&","&amp;")), "Missing reviewed entry: "+entry.heading);
+      }
+      assert.ok(!legal.includes("Our website is currently under construction"));
+    }
+    const privacy = await readFile(path.join(outputDirectory,"privacy.html"),"utf8");
+    assert.match(privacy, /Google API Limited Use/);
+    assert.match(privacy, /including the Limited Use requirements/);
+    assert.match(privacy, /3 December 2026/);
     const css = await readFile(path.join(outputDirectory, "holding.css"), "utf8");
     assert.match(css, /--brand-navy:#010c33/);
     assert.match(css, /--brand-cream:#f4ede3/);
@@ -45,7 +62,7 @@ test("holding page publishes only allowlisted assets without any functional webs
     assert.doesNotMatch(css, /Georgia|border-radius:999px/);
     assert.doesNotMatch(html, /<script|\/api\/|googletagmanager|\/packages|<form/i);
     assert.equal(await readFile(path.join(outputDirectory, "404.html"), "utf8"), html);
-    assert.equal(await readFile(path.join(outputDirectory, "_redirects"), "utf8"), "/* /index.html 200\n");
+    assert.equal(await readFile(path.join(outputDirectory, "_redirects"), "utf8"), "/privacy /privacy.html 200\n/terms /terms.html 200\n");
     assert.match(await readFile(path.join(outputDirectory, "_headers"), "utf8"), /X-Robots-Tag: noindex, nofollow/);
     assert.match(await readFile(path.join(outputDirectory, "_headers"), "utf8"), /font-src .*https:\/\/fonts\.gstatic\.com/);
     for (const name of ["brand/logo.png", "brand/Primary gold.png", "media/hero.webp", "media/mobile.webp"]) {
