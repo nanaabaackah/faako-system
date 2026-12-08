@@ -33,7 +33,9 @@ test("holding page publishes only allowlisted assets and reviewed legal pages wi
     assert.match(html, /family=Inter/);
     assert.match(html, /<svg class="action-icon" aria-hidden="true"/);
     assert.doesNotMatch(html, /↗|·/);
-    assert.match(html, /read-only Google Drive connection/);
+    assert.doesNotMatch(html, /Google Drive|drive-note|private staff content portal/);
+    assert.match(html, /href="mailto:info@travelwitheasegh\.com\?subject=Travel%20enquiry">Send us an email/);
+    assert.match(html, /class="contact-email">info@travelwitheasegh\.com<\/p>/);
     assert.match(html, /href="\/privacy"/);
     assert.match(html, /href="\/terms"/);
     const approved = JSON.parse(await readFile(path.join(rootDirectory,"content","approved-public-release.json"),"utf8")).pages;
