@@ -108,9 +108,13 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
       }
       return null;
     },
-    async processCheck({ service, check, incident = null, uptimePercentage = null, dependencyFailed = false }) {
+    async processCheck({ service, check, incident = null, uptimePercentage = null, getUptimePercentage, dependencyFailed = false }) {
       if (!options.enabled) return incident;
       const rules = await listRules(service);
+      // Avoid reading check history unless an enabled uptime rule applies.
+      if (uptimePercentage === null && getUptimePercentage && rules.some((rule) => rule.enabled && rule.triggerType === "UPTIME_BELOW" && ruleTargetsService(rule, service))) {
+        uptimePercentage = await getUptimePercentage();
+      }
       const healthy = check.status === "HEALTHY" && !dependencyFailed;
       const context = { service, check, incident, uptimePercentage, dependencyFailed };
       const matchedRules = rules.filter((rule) => (!healthy || isMeasurementRule(rule)) && doesAlertRuleMatch(rule, context));
