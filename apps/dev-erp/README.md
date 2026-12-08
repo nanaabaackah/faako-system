@@ -226,6 +226,19 @@ The root `nixpacks.toml` and workspace launcher remain compatible with standalon
 
 Before changing live Railway commands, verify the backend-only build artifact, the migration against a disposable PostgreSQL database, the target environment, API health, authentication and payment flows, and rollback to the previously successful deployment. Keep the current production settings until the release is explicitly approved. No production configuration change is implied by this runbook.
 
+### Database resource limits
+
+The API uses a primary PostgreSQL pool (default maximum 10 connections) and optional REEBS, Faako and Stroane pools (default maximum 2 connections each). The pool maximums and connection/idle timeouts are configurable using the existing `.env.example` names. These are per-process ceilings, not reserved connections. Verify authentication, concurrent writes, reports and integration reads under load before reducing the primary limit.
+
+The 2026-12-08 read-only production index review found the following:
+
+- `HealthCheck_serviceId_startedAt_idx`: heavily used; retain for time-bounded monitoring queries.
+- `HealthCheck_status_startedAt_idx`: approximately 74 MB with zero recorded scans. Candidate for removal only after representative query-plan validation on a disposable PostgreSQL database and release approval.
+- `AlertEvent_deduplicationKey_key`: unique; retain regardless of scan count to preserve delivery deduplication.
+- Notification and incident indexes: reassess after the new inbox, retention and monitoring queries are deployed and measured. Do not remove based on a single usage snapshot.
+
+Do not run index drops, blanket reindexing, full vacuum, or production pool reconfiguration as part of this branch. Validate query plans, retention and migration safety first. The live index snapshot lacks statement-level statistics, so zero recorded scans alone does not establish that an index is unnecessary.
+
 ## More Detail
 
 - [module-consolidation-plan.md](/Users/Nana/Desktop/Developer/faako-system/docs/apps/dev-erp/module-consolidation-plan.md)
