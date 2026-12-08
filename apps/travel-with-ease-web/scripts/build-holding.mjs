@@ -152,7 +152,8 @@ export async function buildHoldingPage({
   const headers = [
     "/*",
     "  X-Robots-Tag: noindex, nofollow, noarchive",
-    "  Cache-Control: no-store",
+    // Cloudflare must not rewrite public email links into script-dependent placeholders.
+    "  Cache-Control: no-store, no-transform",
     "  Content-Security-Policy: default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; img-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'none'; form-action 'none'",
     "  Referrer-Policy: strict-origin-when-cross-origin",
     "  X-Content-Type-Options: nosniff",

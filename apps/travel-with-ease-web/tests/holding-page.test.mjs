@@ -66,7 +66,11 @@ test("holding page publishes only allowlisted assets and reviewed legal pages wi
     assert.equal(await readFile(path.join(outputDirectory, "404.html"), "utf8"), html);
     const redirects = await readFile(path.join(outputDirectory, "_redirects"), "utf8");
     assert.ok(redirects.split("\n").every(line => !line.trim() || line.trim().startsWith("#")), "Holding legal routes must use native clean URLs without rewrite loops");
-    assert.match(await readFile(path.join(outputDirectory, "_headers"), "utf8"), /X-Robots-Tag: noindex, nofollow/);
+    const headers = await readFile(path.join(outputDirectory, "_headers"), "utf8");
+    assert.match(headers, /X-Robots-Tag: noindex, nofollow/);
+    assert.match(headers, /Cache-Control: no-store, no-transform/);
+    assert.match(headers, /Content-Security-Policy: default-src 'none';/);
+    assert.doesNotMatch(headers, /script-src/);
     assert.match(await readFile(path.join(outputDirectory, "_headers"), "utf8"), /font-src .*https:\/\/fonts\.gstatic\.com/);
     for (const name of ["brand/logo.png", "brand/Primary gold.png", "media/hero.webp", "media/mobile.webp"]) {
       assert.ok((await stat(path.join(outputDirectory, name))).size > 1000);
