@@ -1,8 +1,7 @@
-import { aggregateTimeline, calculateLatencyMetrics, calculatePlatformHealth, calculateUptimePercentage } from "./monitoring.aggregation.js";
+import { calculatePlatformHealth } from "./monitoring.aggregation.js";
 import { resolveEffectiveStatuses } from "./monitoring.dependencies.js";
 import { applyIncidentRules } from "./monitoring.incidents.js";
 import { sanitizeCheckResult, toSafeService } from "./monitoring.security.js";
-import { TIMELINE_RANGES } from "./monitoring.constants.js";
 import { runDatabaseCheck } from "./checks/database.check.js";
 import { runDnsCheck } from "./checks/dns.check.js";
 import { runExternalCheck } from "./checks/external.check.js";
@@ -82,7 +81,7 @@ export const createMonitoringService = ({ registry, options, repository, logger,
       incident = await applyIncidentRules({ repository, service: serviceContext, result: check, options, logger });
       const dependencyStatuses = definition.critical && definition.dependencies?.length ? await repository.getLatestStatusesByKeys(definition.dependencies) : [];
       const dependencyFailed = dependencyStatuses.some(({ status }) => ["DOWN", "DEGRADED"].includes(status));
-      const uptimePercentage = incidentResponse?.enabled ? calculateUptimePercentage((await repository.getRecentChecks(persisted.id, 288)).reverse()) : null;
+      const uptimePercentage = incidentResponse?.enabled ? await repository.getRecentUptime(persisted.id, 288) : null;
       await incidentResponse?.processCheck({ service: serviceContext, check, incident, dependencyFailed, uptimePercentage });
     }
     logger?.checkCompleted(definition, result, Math.max(attempts - 1, 0));
@@ -90,29 +89,14 @@ export const createMonitoringService = ({ registry, options, repository, logger,
   };
 
   const buildViews = async (range = "24h", keys) => {
-    const definition = TIMELINE_RANGES[range] || TIMELINE_RANGES["24h"];
     const now = new Date();
-    const models = await repository.listServices({ since: new Date(now.getTime() - definition.durationMs), keys });
-    const baseViews = models.map((model) => {
-      const runtime = runtimeByKey.get(model.key) || {};
-      const latest = model.checks.at(-1) || null;
-      const status = latest?.status || "UNKNOWN";
-      const metrics = calculateLatencyMetrics(model.checks);
-      return {
-        ...toSafeService(model),
-        status,
-        latencyMs: metrics.current,
-        latencyMetrics: metrics,
-        uptimePercentage: calculateUptimePercentage(model.checks),
-        lastCheckedAt: latest?.completedAt || null,
-        lastSuccessfulAt: [...model.checks].reverse().find((check) => check.status === "HEALTHY")?.completedAt || null,
-        lastFailedAt: [...model.checks].reverse().find((check) => check.status === "DOWN")?.completedAt || null,
-        dependencies: runtime.dependencies || [],
-        timeline: aggregateTimeline(model.checks, range, now),
-        incidents: model.incidents.map(serializeIncident),
-      };
-    });
-    return resolveEffectiveStatuses(baseViews);
+    const models = await repository.listServiceStatistics({ range, now, keys });
+    return resolveEffectiveStatuses(models.map((model) => ({
+      ...toSafeService(model),
+      ...model.statistics,
+      dependencies: runtimeByKey.get(model.key)?.dependencies || [],
+      incidents: model.incidents.map(serializeIncident),
+    })));
   };
 
   return {
