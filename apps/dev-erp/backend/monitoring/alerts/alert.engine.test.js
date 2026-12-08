@@ -67,3 +67,37 @@ test("failed delivery does not create a sent timeline record", async () => {
   await engine.createAndDeliver({ rule: { id: 3, severity: "WARNING", cooldownMinutes: 15 }, service, incident: { id: 6 }, eventType: "TRIGGERED", summary: "Service down", channel: { id: 4, type: "EMAIL" } });
   assert.equal(timeline.length, 0);
 });
+
+
+test("matching maintenance rules record suppression once per window and retain each rule event", async () => {
+  const rules = [
+    { id: 1, organizationId: 4, enabled: true, triggerType: "SERVICE_DOWN", cooldownMinutes: 15, channels: [], severity: "WARNING" },
+    { id: 2, organizationId: 4, enabled: true, triggerType: "LATENCY_THRESHOLD", thresholdValue: 500, cooldownMinutes: 15, channels: [], severity: "WARNING" },
+  ];
+  const events = [];
+  let ruleReads = 0;
+  let maintenanceReads = 0;
+  let checkWrites = 0;
+  let timelineWrites = 0;
+  const prisma = {
+    alertRule: { findMany: async () => { ruleReads += 1; return rules; } },
+    healthCheck: { update: async () => { checkWrites += 1; } },
+    monitoringIncident: { findFirst: async () => ({ id: 10 }) },
+    monitoringNotificationChannel: { findFirst: async () => null },
+    alertEvent: { create: async ({ data }) => { events.push(data); return data; } },
+  };
+  const engine = createAlertEngine({
+    prisma,
+    options: { enabled: true },
+    incidentService: { addTimeline: async () => { timelineWrites += 1; } },
+    maintenanceService: { getActiveForService: async () => { maintenanceReads += 1; return { id: 3, organizationId: 4, name: "Maintenance", suppressAlerts: true }; } },
+    delivery: { deliverEvent: async () => { throw new Error("Suppressed event must not be delivered"); } },
+  });
+  await engine.processCheck({ service: { ...service, name: "API" }, check: { id: 20, status: "DOWN", latencyMs: 600 } });
+  assert.equal(ruleReads, 1);
+  assert.equal(maintenanceReads, 1);
+  assert.equal(checkWrites, 1);
+  assert.equal(timelineWrites, 1);
+  assert.deepEqual(events.map((event) => event.ruleId), [1, 2]);
+  assert.ok(events.every((event) => event.deliveryStatus === "SKIPPED"));
+});
