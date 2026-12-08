@@ -316,7 +316,7 @@ const Invoicing = () => {
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [isSendingInvoice, setIsSendingInvoice] = useState(false);
   const [isSendingQuotation, setIsSendingQuotation] = useState(false);
-  const [isRespondingToQuote, setIsRespondingToQuote] = useState(false);
+  const [quoteAction, setQuoteAction] = useState(null);
   const [paymentInvoice, setPaymentInvoice] = useState(null);
   const [paymentForm, setPaymentForm] = useState(() => buildPaymentForm());
   const [paymentError, setPaymentError] = useState("");
@@ -324,7 +324,7 @@ const Invoicing = () => {
   const [paymentHistory, setPaymentHistory] = useState([]);
   const [paymentHistoryLoading, setPaymentHistoryLoading] = useState(false);
   const [paymentActionReason, setPaymentActionReason] = useState("");
-  const [paymentActionId, setPaymentActionId] = useState(null);
+  const [paymentAction, setPaymentAction] = useState(null);
   const [openActionId, setOpenActionId] = useState(null);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState(() => new Set());
   const [isBulkActionRunning, setIsBulkActionRunning] = useState(false);
@@ -551,6 +551,7 @@ const Invoicing = () => {
   };
 
   const closeInvoiceModal = () => {
+    if (paymentAction || quoteAction || isSendingInvoice || isSendingQuotation || isPdfDownloading) return;
     setSelectedInvoice(null);
   };
 
@@ -977,13 +978,13 @@ const Invoicing = () => {
   };
 
   const handlePaymentAction = async (payment, action) => {
-    if (!selectedInvoice || !payment?.id || paymentActionId) return;
+    if (!selectedInvoice || !payment?.id || paymentAction) return;
     const needsReason = action === "reject" || action === "reverse";
     if (needsReason && !paymentActionReason.trim()) {
       setError(`Enter a reason before you ${action} this payment.`);
       return;
     }
-    setPaymentActionId(payment.id);
+    setPaymentAction({ id: payment.id, action });
     setError("");
     try {
       const payload = await apiPost(
@@ -1003,7 +1004,7 @@ const Invoicing = () => {
     } catch (actionError) {
       setError(actionError.message || `Unable to ${action} payment.`);
     } finally {
-      setPaymentActionId(null);
+      setPaymentAction(null);
     }
   };
 
@@ -1072,8 +1073,8 @@ const Invoicing = () => {
   };
 
   const handleAcceptQuotation = async () => {
-    if (!selectedInvoice) return;
-    setIsRespondingToQuote(true);
+    if (!selectedInvoice || quoteAction) return;
+    setQuoteAction("accept");
     setError("");
     try {
       const payload = await apiPost(`/api/invoices/${selectedInvoice.id}/accept`, undefined, {
@@ -1086,13 +1087,13 @@ const Invoicing = () => {
     } catch (err) {
       setError(err.message || "Unable to accept quotation");
     } finally {
-      setIsRespondingToQuote(false);
+      setQuoteAction(null);
     }
   };
 
   const handleDeclineQuotation = async () => {
-    if (!selectedInvoice) return;
-    setIsRespondingToQuote(true);
+    if (!selectedInvoice || quoteAction) return;
+    setQuoteAction("decline");
     setError("");
     try {
       const payload = await apiPost(`/api/invoices/${selectedInvoice.id}/decline`, undefined, {
@@ -1105,7 +1106,7 @@ const Invoicing = () => {
     } catch (err) {
       setError(err.message || "Unable to decline quotation");
     } finally {
-      setIsRespondingToQuote(false);
+      setQuoteAction(null);
     }
   };
 
@@ -1172,8 +1173,8 @@ const Invoicing = () => {
       </header>
 
       {organizationError ? <div className="notice">{organizationError}</div> : null}
-      {error ? <div className="notice is-error">{error}</div> : null}
-      {notice ? <div className="notice is-success">{notice}</div> : null}
+      {!selectedInvoice && error ? <div className="notice is-error" role="alert">{error}</div> : null}
+      {!selectedInvoice && notice ? <div className="notice is-success" role="status">{notice}</div> : null}
       {!isAdmin ? (
         <div className="notice">Read-only mode: only admins can create or update invoices.</div>
       ) : null}
@@ -1414,7 +1415,7 @@ const Invoicing = () => {
             className="modal-dismiss"
             type="button"
             aria-label="Close invoice details"
-            onClick={closeInvoiceModal}
+            onClick={closeInvoiceModal} disabled={Boolean(paymentAction || quoteAction || isSendingInvoice || isSendingQuotation || isPdfDownloading)}
           />
           <div
             className="modal-card invoice-preview-modal"
@@ -1433,12 +1434,13 @@ const Invoicing = () => {
                 </div>
                 
               </div>
-              <button className="button button-plain" type="button" onClick={closeInvoiceModal}>
+              <button className="button button-plain" type="button" onClick={closeInvoiceModal} disabled={Boolean(paymentAction || quoteAction || isSendingInvoice || isSendingQuotation || isPdfDownloading)}>
                 Close
               </button>
             </div>
 
-            {error ? <div className="notice is-error">{error}</div> : null}
+            {error ? <div className="notice is-error" role="alert">{error}</div> : null}
+            {notice ? <div className="notice is-success" role="status">{notice}</div> : null}
 
             <div className="invoice-preview-hero">
               <div className="invoice-preview-hero__main">
@@ -1541,12 +1543,12 @@ const Invoicing = () => {
                               <span className={`status-pill is-${payment.verificationStatus === "VERIFIED" ? "success" : payment.verificationStatus === "PENDING_VERIFICATION" ? "warning" : "danger"}`}>{PAYMENT_VERIFICATION_LABELS[payment.verificationStatus] || payment.verificationStatus}</span>
                               {payment.verificationStatus === "PENDING_VERIFICATION" ? (
                                 <>
-                                  <button className="button button-primary" type="button" disabled={paymentActionId === payment.id} onClick={() => handlePaymentAction(payment, "verify")}>Post payment</button>
-                                  <button className="button button-ghost" type="button" disabled={paymentActionId === payment.id} onClick={() => handlePaymentAction(payment, "reject")}>Reject</button>
+                                  <ERPPrimaryAction className="button button-primary" disabled={Boolean(paymentAction)} loading={paymentAction?.id === payment.id && paymentAction.action === "verify"} loadingLabel="Posting" onClick={() => handlePaymentAction(payment, "verify")}>Post payment</ERPPrimaryAction>
+                                  <ERPSecondaryAction className="button button-ghost" disabled={Boolean(paymentAction)} loading={paymentAction?.id === payment.id && paymentAction.action === "reject"} loadingLabel="Rejecting" onClick={() => handlePaymentAction(payment, "reject")}>Reject</ERPSecondaryAction>
                                 </>
                               ) : null}
                               {payment.verificationStatus === "VERIFIED" ? (
-                                <button className="button button-ghost" type="button" disabled={paymentActionId === payment.id} onClick={() => handlePaymentAction(payment, "reverse")}>Reverse</button>
+                                <ERPSecondaryAction className="button button-ghost" disabled={Boolean(paymentAction)} loading={paymentAction?.id === payment.id && paymentAction.action === "reverse"} loadingLabel="Reversing" onClick={() => handlePaymentAction(payment, "reverse")}>Reverse</ERPSecondaryAction>
                               ) : null}
                             </div>
                           </article>
@@ -1681,32 +1683,11 @@ const Invoicing = () => {
                     ) : null}
                     {isAdmin && ["QUOTATION", "SENT"].includes(selectedInvoice.status) ? (
                       <>
-                        <button
-                          className="button button-plain"
-                          type="button"
-                          onClick={handleAcceptQuotation}
-                          disabled={isRespondingToQuote}
-                        >
-                          <span>Accept quotation</span>
-                        </button>
-                        <button
-                          className="button button-ghost"
-                          type="button"
-                          onClick={handleDeclineQuotation}
-                          disabled={isRespondingToQuote}
-                        >
-                          <span>Decline quotation</span>
-                        </button>
+                        <ERPSecondaryAction className="button button-plain" onClick={handleAcceptQuotation} disabled={Boolean(quoteAction)} loading={quoteAction === "accept"} loadingLabel="Accepting">Accept quotation</ERPSecondaryAction>
+                        <ERPSecondaryAction className="button button-ghost" onClick={handleDeclineQuotation} disabled={Boolean(quoteAction)} loading={quoteAction === "decline"} loadingLabel="Declining">Decline quotation</ERPSecondaryAction>
                       </>
                     ) : null}
-                    <button
-                      className="button button-plain"
-                      type="button"
-                      onClick={() => handleDownloadPdf(selectedInvoice)}
-                    >
-                      <FiDownload size={16} aria-hidden="true" />
-                      <span>Download PDF</span>
-                    </button>
+                    <ERPSecondaryAction className="button button-plain" onClick={() => handleDownloadPdf(selectedInvoice)} loading={isPdfDownloading} loadingLabel="Generating PDF" icon={<FiDownload size={16} aria-hidden="true" />}>Download PDF</ERPSecondaryAction>
                   </div>
                   {isAdmin && ["DRAFT", "SENT"].includes(selectedInvoice.status) && !selectedInvoice.clientEmail ? (
                     <p className="muted">Add a client email before sending this invoice.</p>
