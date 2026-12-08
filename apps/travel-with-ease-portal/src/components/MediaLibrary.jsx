@@ -76,7 +76,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const [driveLoaded, setDriveLoaded] = useState(false);
   const [state, setState] = useState({ loading: true, error: "", message: "" });
   const [uploadStage, setUploadStage] = useState("");
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [driveStage, setDriveStage] = useState("");
   const [driveProgress, setDriveProgress] = useState(null);
   const [driveDiagnostic, setDriveDiagnostic] = useState(null);
@@ -139,7 +139,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       });
       return;
     }
-    setUploadProgress(0);
+    setUploadProgress(null);
     setUploadStage("uploading");
     setState({ loading: false, error: "", message: "" });
     try {
@@ -563,11 +563,11 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           {uploadStage && <div className="twe-media-upload-progress" role="status" aria-live="polite">
             {uploadStage === "uploading" ? <>
               <span>Uploading image</span>
-              <progress max="100" value={uploadProgress}>{uploadProgress}%</progress>
-              <strong>{uploadProgress}%</strong>
+              <progress aria-label="Image transfer progress" max="100" value={uploadProgress ?? undefined}>{uploadProgress == null ? "Uploading" : `${uploadProgress}%`}</progress>
+              {uploadProgress != null && <strong>{uploadProgress}%</strong>}
             </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>Processing and storing image…</span></>}
           </div>}
-          <Button type="submit" loading={Boolean(uploadStage)} loadingLabel={uploadStage === "uploading" ? `Uploading ${uploadProgress}%` : "Processing image…"}>
+          <Button type="submit" disabled={Boolean(uploadStage)}>
             {logoMode ? "Prepare logo" : replacement ? "Save replacement" : "Upload image"}
           </Button>
           {replacement && (

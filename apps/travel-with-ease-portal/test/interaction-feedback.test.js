@@ -27,7 +27,11 @@ test("media uploads report measurable transfer progress before indeterminate pro
   assert.match(transport, /request\.upload\.addEventListener\("progress"/);
   assert.match(transport, /lengthComputable/);
   assert.match(transport, /withCredentials = true/);
-  assert.match(media, /<progress max="100" value=\{uploadProgress\}/);
+  assert.match(media, /<progress aria-label="Image transfer progress" max="100" value=\{uploadProgress \?\? undefined\}/);
+  assert.match(transport, /Math\.min\(99, Math\.floor/);
+  assert.match(transport, /request\.upload\.addEventListener\("load", \(\) => onProgress\?\.\(100\)\)/);
+  assert.match(media, /<Button type="submit" disabled=\{Boolean\(uploadStage\)\}>/);
+  assert.doesNotMatch(media, /loading=\{Boolean\(uploadStage\)\}/);
   assert.match(media, /Processing and storing image/);
   assert.doesNotMatch(media, /setState\(\{ loading: true[^}]*\}\);\s*try \{\s*const path = replacement/);
   assert.match(media, /setDriveStage\("browsing"\)/);
