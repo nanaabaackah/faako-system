@@ -42,12 +42,12 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
   const busy = listBusy || detailBusy;
   const detailRef = useRef(null);
   const rowRef = useRef(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
   const [manual, setManual] = useState(() => ({ idempotencyKey: crypto.randomUUID(), name: "", email: "", phone: "", channel: "whatsapp", summary: "" }));
   useEffect(() => {
-    onRefreshBlockedChange?.(busy || saving);
+    onRefreshBlockedChange?.(busy || Boolean(saving));
     return () => onRefreshBlockedChange?.(false);
   }, [busy, saving, onRefreshBlockedChange]);
   // Keep the list mounted independently of the selected detail. Changing
@@ -96,7 +96,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
     requestAnimationFrame(() => rowRef.current?.focus());
   };
   async function changeStatus(nextStatus) {
-    setSaving(true);
+    if (saving || busy || !selected || selected.status === nextStatus) return;
+    setSaving(nextStatus);
     setError("");
     try {
       await api.post(`/api/agent/inquiries/${selected.id}/status`, {
@@ -109,12 +110,13 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
     } catch (err) {
       setError(err.message);
     } finally {
-      setSaving(false);
+      setSaving("");
     }
   }
   async function createManualEnquiry(event) {
     event.preventDefault();
-    setSaving(true);
+    if (saving) return;
+    setSaving("manual");
     setError("");
     try {
       const created = await api.post("/api/agent/inquiries", {
@@ -130,7 +132,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
     } catch (err) {
       setError(err.message);
     } finally {
-      setSaving(false);
+      setSaving("");
     }
   }
   return (
@@ -300,8 +302,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                         key={value}
                         type="button"
                         disabled={busy || saving || selected.status === value}
-                        loading={saving}
-                        loadingLabel="Saving status…"
+                        loading={saving === value}
+                        loadingLabel={`Marking ${displayLabel(value).toLowerCase()}…`}
                         onClick={() => changeStatus(value)}
                       >
                         Mark {displayLabel(value)}
@@ -398,12 +400,11 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
           <TextareaField label="Enquiry summary" required maxLength={4000} value={manual.summary} onChange={event => setManual(value => ({ ...value, summary: event.target.value }))}/>
           <div className="editor-actions">
             <Button type="button" variant="ghost" disabled={saving} onClick={() => setManualOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="primary" loading={saving} loadingLabel="Recording enquiry…"
+            <Button type="submit" variant="primary" loading={saving === "manual"} loadingLabel="Recording enquiry…"
               disabled={!manual.name.trim() || (!manual.email.trim() && !manual.phone.trim()) || !manual.summary.trim()}>Record enquiry</Button>
           </div>
         </form>
       </ERPModal>
-      {saving && <AnimatedLoadingState compact title="Saving status"/>}
     </section>
   );
 }

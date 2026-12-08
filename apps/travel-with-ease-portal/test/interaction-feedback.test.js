@@ -54,3 +54,21 @@ test("routine portal mutations use the shared toast system", () => {
     assert.match(source(file), /pushToast/);
   }
 });
+
+test("only the selected enquiry action animates; mutation does not show a page skeleton", () => {
+  const enquiry = source("components/Enquiries.jsx");
+  assert.match(enquiry, /setSaving\(nextStatus\)/);
+  assert.match(enquiry, /loading=\{saving === value\}/);
+  assert.match(enquiry, /loading=\{saving === "manual"\}/);
+  assert.doesNotMatch(enquiry, /saving && <AnimatedLoadingState/);
+});
+test("publication and Drive operations have one primary progress indicator", () => {
+  const content = source("components/WebsiteContent.jsx");
+  const media = source("components/MediaLibrary.jsx");
+  assert.match(content, /setPublicationBusy\(action\)/);
+  assert.match(content, /setPublicationBusy\("check"\)/);
+  assert.match(content, /publicationBusy \? \(\{ check: "Checking saved changes/);
+  assert.doesNotMatch(content, /loading=\{publicationBusy\}/);
+  assert.match(media, /aria-label="Drive import progress"/);
+  assert.doesNotMatch(media, /loading=\{driveStage === "(?:browsing|importing)"\}/);
+});

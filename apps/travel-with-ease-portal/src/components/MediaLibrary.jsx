@@ -420,7 +420,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             Drive import is unavailable. {configured ? "You can upload a JPG, PNG or WebP directly." : "Private image storage must be connected first."}
           </p>
         )}
-        <Button icon="refresh" loading={driveStage === "browsing"} loadingLabel="Reading Drive…"
+        <Button icon="refresh"
           type="button"
           disabled={Boolean(driveStage) || !driveConfigured}
           onClick={() => browseDrive(false)}
@@ -429,10 +429,10 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         </Button>
         </div>
         {driveStage && <div className="twe-drive-operation" role="status">
-          <span className="twe-action-spinner" aria-hidden="true"/>
+          {driveStage === "browsing" && <span className="twe-action-spinner" aria-hidden="true"/>}
           {driveStage === "importing" ? "Importing selected images. The library remains available." : "Reading the selected Drive folder…"}
           {driveStage === "importing" && driveProgress && <>
-            <progress max={driveProgress.total} value={driveProgress.completed}>{driveProgress.completed} of {driveProgress.total}</progress>
+            <progress aria-label="Drive import progress" max={driveProgress.total} value={driveProgress.completed}>{driveProgress.completed} of {driveProgress.total}</progress>
             <strong>{driveProgress.completed} of {driveProgress.total}</strong>
           </>}
         </div>}
@@ -499,7 +499,6 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
                       }}/>
                     {driveFailures[id] && <small className="twe-drive-import-error" role="alert">{driveFailures[id]}</small>}
                     {driveStage === "importing" && driveProgress?.statuses[id] && <small className={`twe-drive-item-progress is-${driveProgress.statuses[id].replaceAll(" ", "-")}`} role="status">
-                      {driveProgress.current === id && driveProgress.statuses[id] === "importing" && <span className="twe-action-spinner" aria-hidden="true"/>}
                       {driveProgress.statuses[id] === "importing" ? "Importing…" : driveProgress.statuses[id] === "failed" ? "Import failed" : driveProgress.statuses[id] === "already available" ? "Already available" : "Imported"}
                     </small>}
                   </div>;
@@ -510,9 +509,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
               </p>
               <Button
                 type="submit"
-                loading={driveStage === "importing"}
-                loadingLabel={`Importing ${driveSelection.length} image${driveSelection.length === 1 ? "" : "s"}…`}
-                disabled={driveSelection.some(id => !String(driveAlt[id] || "").trim())}
+                disabled={Boolean(driveStage) || driveSelection.some(id => !String(driveAlt[id] || "").trim())}
               >
                 Import {driveSelection.length} selected image{driveSelection.length === 1 ? "" : "s"}
               </Button>
