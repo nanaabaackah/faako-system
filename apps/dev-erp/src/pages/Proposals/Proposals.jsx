@@ -6,6 +6,7 @@ import {
   DateField,
   ErpPanel,
   ErpPanelHeader,
+  ERPPrimaryAction,
   ERPSecondaryAction,
   TextField,
   FormGroup,
@@ -611,14 +612,9 @@ function ProposalSetupPanel({
         
         actions={(
           <>
-            <button
-              type="button"
-              className="button"
-              onClick={onSave}
-              disabled={isSaving}
-            >
-              {isSaving ? "Saving..." : proposal.savedId ? "Save version" : "Save draft"}
-            </button>
+            <ERPPrimaryAction className="button" onClick={onSave} loading={isSaving} loadingLabel="Saving">
+              {proposal.savedId ? "Save version" : "Save draft"}
+            </ERPPrimaryAction>
             <button
               type="button"
               className="button button-ghost"
@@ -1526,14 +1522,9 @@ function Proposals() {
             <span className={`status-pill ${hasUnsavedChanges ? "is-warning" : "is-success"}`}>
               {hasUnsavedChanges ? "Unsaved changes" : "Saved draft"}
             </span>
-            <button
-              type="button"
-              className="button"
-              onClick={saveProposal}
-              disabled={isSaving || isLoadingProposal}
-            >
-              {isSaving ? "Saving..." : proposal.savedId ? "Save version" : "Save draft"}
-            </button>
+            <ERPPrimaryAction className="button" onClick={saveProposal} disabled={isLoadingProposal} loading={isSaving} loadingLabel="Saving">
+              {proposal.savedId ? "Save version" : "Save draft"}
+            </ERPPrimaryAction>
             <button type="button" className="button button-ghost" onClick={printProposal}>
               Export PDF
             </button>
