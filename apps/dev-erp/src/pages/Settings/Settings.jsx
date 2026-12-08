@@ -286,20 +286,11 @@ const Settings = () => {
                 <label className="toggle-row">
                   <input
                     type="checkbox"
-                    checked={prefs.slack}
-                    onChange={() => togglePref("slack")}
-                    disabled
-                  />
-                  <span>Slack alerts (coming soon)</span>
-                </label>
-                <label className="toggle-row">
-                  <input
-                    type="checkbox"
                     checked={prefs.sms}
                     onChange={() => togglePref("sms")}
                     disabled={!isSmsAvailable || isLoadingPrefs || !hasSession}
                   />
-                  <span>{isSmsAvailable ? "SMS alerts" : "SMS alerts (disabled for now)"}</span>
+                  <span>{isSmsAvailable ? "SMS alerts" : "SMS alerts (unavailable)"}</span>
                 </label>
                 <ERPFieldGroup className="form-field" label="Email recipients">
                   <input
@@ -309,16 +300,6 @@ const Settings = () => {
                     value={prefs.emailRecipients}
                     onChange={(event) => updatePref("emailRecipients", event.target.value)}
                     disabled={isLoadingPrefs || !hasSession}
-                  />
-                </ERPFieldGroup>
-                <ERPFieldGroup className="form-field" label="Slack channel">
-                  <input
-                    className="input"
-                    type="text"
-                    placeholder="#ops-alerts"
-                    value={prefs.slackChannel}
-                    onChange={(event) => updatePref("slackChannel", event.target.value)}
-                    disabled
                   />
                 </ERPFieldGroup>
                 <ERPFieldGroup className="form-field" label="SMS recipients">
@@ -353,13 +334,6 @@ const Settings = () => {
                     Send test email
                   </ERPSecondaryAction>
                 </ERPActionBar>
-                {!isSmsAvailable ? (
-                  <ERPNotice
-                    tone="info"
-                    message="SMS is disabled for now. Email alerts are the active channel."
-                    compact
-                  />
-                ) : null}
                 <p className="muted">
                   Last email sent{" "}
                   {lastEmailSentAt ? formatDateTime(lastEmailSentAt) : "not yet available"}.
@@ -399,7 +373,6 @@ const Settings = () => {
           <StackGroup>
             <SyncReviewPanel
               title="Offline sync review"
-              description="Review queued rent payments."
               items={syncReview.items}
               summary={syncReview}
               loading={syncReview.loading}
@@ -412,12 +385,11 @@ const Settings = () => {
               cancellingId={cancellingQueuedActionId}
               resolvingId={syncResolvingId}
             />
-            {syncActivityItems.length > 0 || syncReview.loading ? (
+            {syncActivityItems.length > 0 ? (
               <ERPActivityFeed
                 title="Recent sync activity"
                 
                 items={syncActivityItems}
-                loading={syncReview.loading}
                 emptyMessage="No sync activity yet."
                 compact
               />
