@@ -127,6 +127,64 @@ export const archiveMonitoringBatch = async ({
 };
 
 
+// Retain unread messages, active incidents and their evidence. Incident-linked
+// event keys remain available for deduplication and escalation while the incident
+// exists (including resolved incidents that may be reopened).
+export const expireMonitoringRecords = async ({
+  prisma, now = new Date(), retentionDays = 60, batchSize = 1000,
+  allowDeletion = false, backupVerified = false,
+}) => {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new TypeError("A valid retention reference date is required.");
+  if (!Number.isInteger(retentionDays) || retentionDays < 30 || retentionDays > 365) throw new RangeError("Monitoring retention must be between 30 and 365 days.");
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 5000) throw new RangeError("Monitoring retention batch size must be between 1 and 5000.");
+  if (allowDeletion && !backupVerified) throw new Error("A verified backup is required before monitoring deletion.");
+
+  const cutoff = new Date(now.getTime() - retentionDays * DAY_MS);
+  const hourlyCutoff = new Date(Math.floor((now.getTime() - 90 * DAY_MS) / 3_600_000) * 3_600_000);
+  const dailyCutoff = new Date(Math.floor((now.getTime() - 365 * DAY_MS) / DAY_MS) * DAY_MS);
+  const noActiveIncidents = { service: { incidents: { none: { status: { in: UNRESOLVED_STATUSES } } } } };
+  const hourly = { ...noActiveIncidents, granularity: "hour", bucketStart: { lt: hourlyCutoff } };
+  const daily = { ...noActiveIncidents, granularity: "day", bucketStart: { lt: dailyCutoff } };
+  const notifications = {
+    createdAt: { lt: cutoff }, readAt: { lt: cutoff },
+    incident: { status: { in: ["RESOLVED", "CLOSED"] }, updatedAt: { lt: cutoff } },
+  };
+  const suppressedEvents = { incidentId: null, eventType: "SUPPRESSED", deliveryStatus: "SKIPPED", createdAt: { lt: cutoff } };
+
+  if (allowDeletion !== true) {
+    const [hours, days, messages, suppressed] = await Promise.all([
+      prisma.monitoringCheckRollup.count({ where: hourly }),
+      prisma.monitoringCheckRollup.count({ where: daily }),
+      prisma.monitoringNotification.count({ where: notifications }),
+      prisma.alertEvent.count({ where: suppressedEvents }),
+    ]);
+    return { mode: "dry-run", eligible: { hourly: hours, daily: days, notifications: messages, suppressedEvents: suppressed }, deleted: 0 };
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const [lock] = await tx.$queryRaw`SELECT pg_try_advisory_xact_lock(84621, 60) AS acquired`;
+    if (!lock?.acquired) return { mode: "expire", skipped: "busy", deleted: 0 };
+    const pruneRollups = async (where) => {
+      const keys = await tx.monitoringCheckRollup.findMany({
+        where, orderBy: [{ bucketStart: "asc" }, { serviceId: "asc" }, { status: "asc" }],
+        take: batchSize, select: { serviceId: true, granularity: true, bucketStart: true, status: true },
+      });
+      return keys.length ? (await tx.monitoringCheckRollup.deleteMany({ where: { AND: [where, { OR: keys }] } })).count : 0;
+    };
+    const pruneRecords = async (model, where) => {
+      const rows = await model.findMany({ where, orderBy: { id: "asc" }, take: batchSize, select: { id: true } });
+      return rows.length ? (await model.deleteMany({ where: { AND: [where, { id: { in: rows.map((row) => row.id) } }] } })).count : 0;
+    };
+    const deletedByType = {
+      hourly: await pruneRollups(hourly),
+      daily: await pruneRollups(daily),
+      notifications: await pruneRecords(tx.monitoringNotification, notifications),
+      suppressedEvents: await pruneRecords(tx.alertEvent, suppressedEvents),
+    };
+    return { mode: "expire", deletedByType, deleted: Object.values(deletedByType).reduce((sum, count) => sum + count, 0) };
+  }, { isolationLevel: "Serializable", timeout: 30_000 });
+};
+
 // Schedule the non-destructive preflight once per UTC day. No automatic
 // archive/delete path is exposed by this scheduler.
 export const startMonitoringRetentionPreviewScheduler = ({
