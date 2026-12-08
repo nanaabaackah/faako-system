@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { AnimatedLoadingState } from "@faako/ui";
+import { AnimatedLoadingState, ERPSecondaryAction } from "@faako/ui";
 import { Refresh2 } from "iconsax-react";
 import { formatDateTime } from "../../utils/formatters";
 import { readStoredSessionUser } from "../../utils/authSession";
@@ -10,7 +10,6 @@ import {
   MonitoringSummaryCards,
   PlatformHealthScore,
   ServiceDrawer,
-  SkeletonRow,
   TimelineRangeSelector,
 } from "./SystemHealthComponents";
 import {
@@ -18,7 +17,6 @@ import {
   filterServices,
   getPlatformSummary,
   MONITORING_SECTIONS,
-  TIMELINE_RANGES,
 } from "./monitoringConfig";
 import { useMonitoringData } from "./useMonitoringData";
 import { useIncidentResponse } from "./useIncidentResponse";
@@ -29,14 +27,13 @@ import "./SystemHealth.css";
 const DEFAULT_FILTERS = { search: "", environment: "all", status: "all", category: "all", provider: "all" };
 
 const SystemHealthHeader = ({ range, onRangeChange, onRefresh, checking, lastUpdatedAt }) => {
-  const interval = TIMELINE_RANGES.find((item) => item.value === range)?.interval;
   return (
     <header className="page-header system-health-header">
       <div><h1>System health</h1></div>
       <div className="system-health-header__actions">
         <TimelineRangeSelector value={range} onChange={onRangeChange} />
-        <button className="button button-ghost" type="button" onClick={onRefresh} disabled={checking}><Refresh2 size={18} aria-hidden="true" />{checking ? "Refreshing..." : "Refresh"}</button>
-        <small><span className="health-live-dot" aria-hidden="true" /> Live · {interval} intervals{lastUpdatedAt ? ` · Updated ${formatDateTime(lastUpdatedAt)}` : ""}</small>
+        <ERPSecondaryAction className="button button-ghost" onClick={onRefresh} loading={checking} icon={<Refresh2 size={18} aria-hidden="true" />}>Refresh</ERPSecondaryAction>
+        <small><span className="health-live-dot" aria-hidden="true" /> Live{lastUpdatedAt ? ` · Updated ${formatDateTime(lastUpdatedAt)}` : ""}</small>
       </div>
     </header>
   );
@@ -85,12 +82,11 @@ const SystemHealth = () => {
 
   return (
     <section id="health-overview" className="page system-health-page">
-      <SystemHealthHeader range={range} onRangeChange={setRange} onRefresh={() => reload({ silent: true })} checking={refreshing} lastUpdatedAt={lastUpdatedAt} />
+      <SystemHealthHeader range={range} onRangeChange={setRange} onRefresh={() => reload({ silent: true })} checking={refreshing || loading} lastUpdatedAt={lastUpdatedAt} />
       <div id="health-apps"><PublishedAppsPanel /></div>
       {error ? <div className={`notice ${services.length ? "is-warning" : "is-error"}`} role="alert">{error} <button className="button button-ghost" type="button" onClick={() => reload()}>Retry</button></div> : null}
-      {partialErrors.length ? <div className="notice is-warning" role="status">Some monitoring sections could not be refreshed. Available service data is shown below.</div> : null}
+      {partialErrors.length ? <div className="notice is-warning" role="status">Some sections could not be refreshed.</div> : null}
       {canViewIncidents ? <ActiveMaintenanceBanner windows={incidentResponse.maintenanceWindows} /> : null}
-      {loading && !services.length ? <section className="health-loading-state" aria-label="Loading system health"><SkeletonRow /><SkeletonRow /><SkeletonRow /><SkeletonRow /></section> : null}
       <span id="health-services" className="workspace-section-anchor" aria-hidden="true" />
       {services.length ? (
         <>
