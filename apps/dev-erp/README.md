@@ -212,11 +212,19 @@ pnpm --filter @faako/dev-erp run build
 
 The publish folder is `apps/dev-erp/dist`. Set Cloudflare Pages `VITE_API_BASE` explicitly to the deployed Railway API URL. For a same-site API hostname, add the custom domain to the Railway backend first, then point its DNS CNAME to Railway's provided target. Do not map the API hostname to the Cloudflare Pages frontend.
 
-The backend deploys separately through Railway using the repo root `nixpacks.toml`. Set the Railway service env to `RAILWAY_WORKSPACE=@faako/dev-erp`; the root launcher will run the workspace build/start scripts. For a standalone backend start:
+The backend deploys separately through Railway. The live service uses Railpack with explicit command overrides. The backend does not serve the frontend bundle. At the next approved release, configure the existing scripts as follows:
 
-```bash
-pnpm --filter @faako/dev-erp run start
-```
+| Railway phase | Command |
+| --- | --- |
+| Build | `pnpm --filter @faako/dev-erp run db:generate` |
+| Pre-deploy | `pnpm --filter @faako/dev-erp run db:deploy:prod` |
+| Start | `pnpm --filter @faako/dev-erp run server:prod` |
+
+Generate Prisma during build, deploy migrations against the intended database before starting the new API, and start the API without repeating the build or migration. Keep the existing Cloudflare Pages build unchanged until its independent build verification is complete. Do not provide database credentials to Cloudflare or cache authenticated API responses at the edge.
+
+The root `nixpacks.toml` and workspace launcher remain compatible with standalone installations. The existing `start` script includes migration and client generation intentionally for standalone deployments without a pre-deploy phase; do not use it in the split Railway configuration above.
+
+Before changing live Railway commands, verify the backend-only build artifact, the migration against a disposable PostgreSQL database, the target environment, API health, authentication and payment flows, and rollback to the previously successful deployment. Keep the current production settings until the release is explicitly approved. No production configuration change is implied by this runbook.
 
 ## More Detail
 
