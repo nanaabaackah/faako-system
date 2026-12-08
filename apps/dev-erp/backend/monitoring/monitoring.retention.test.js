@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { previewMonitoringRetention } from "./monitoring.retention.js";
+import { previewMonitoringRetention, archiveMonitoringBatch } from "./monitoring.retention.js";
 
 test("retention preview defaults to 60 days, excludes active incidents and never deletes", async () => {
   let historyQuery;
@@ -34,4 +34,47 @@ test("retention preview defaults to 60 days, excludes active incidents and never
 test("retention preview rejects invalid policy parameters", async () => {
   await assert.rejects(previewMonitoringRetention({ prisma: {}, retentionDays: 0 }), RangeError);
   await assert.rejects(previewMonitoringRetention({ prisma: {}, now: new Date("invalid") }), TypeError);
+});
+
+
+test("archive is read-only by default and rejects deletion without verified backup", async () => {
+  const prisma = {
+    healthCheck: { groupBy: async () => [] },
+    monitoringIncident: { findMany: async () => [] },
+    $transaction: async () => { throw new Error("unexpected deletion transaction"); },
+  };
+  assert.equal((await archiveMonitoringBatch({ prisma })).mode, "dry-run");
+  await assert.rejects(archiveMonitoringBatch({ prisma, allowDeletion: true }), /verified backup/);
+  await assert.rejects(archiveMonitoringBatch({ prisma, batchSize: 5001 }), RangeError);
+});
+
+test("archive skips concurrent workers before writing anything", async () => {
+  let calls = 0;
+  const prisma = { $transaction: async (fn) => fn({ $queryRaw: async () => { calls += 1; return [{ acquired: false }]; } }) };
+  assert.deepEqual(await archiveMonitoringBatch({ prisma, allowDeletion: true, backupVerified: true }), { mode: "archive", skipped: "busy", deleted: 0 });
+  assert.equal(calls, 1);
+});
+
+test("archive verifies hourly and daily sample totals inside the transaction", async () => {
+  let calls = 0;
+  const prisma = { $transaction: async (fn, options) => {
+    assert.equal(options.isolationLevel, "Serializable");
+    return fn({ $queryRaw: async (parts, ...parameters) => {
+      if (++calls === 1) return [{ acquired: true }];
+      assert.match(parts.join("?"), /NOT EXISTS/);
+      assert.match(parts.join("?"), /FOR UPDATE OF h SKIP LOCKED/);
+      assert.match(parts.join("?"), /INSERT INTO "MonitoringCheckRollup"/);
+      assert.deepEqual(parameters, [new Date("2026-10-09T02:00:00Z"), 100]);
+      return [{ selected: 100, deleted: 100, groups: 12, archived: 12, hourly: 100, daily: 100 }];
+    } });
+  } };
+  const result = await archiveMonitoringBatch({ prisma, batchSize: 100, now: new Date("2026-12-08T02:30:00Z"), allowDeletion: true, backupVerified: true });
+  assert.equal(result.deleted, 100);
+  assert.equal(result.cutoff, "2026-10-09T02:00:00.000Z");
+});
+
+test("mismatched rollup totals abort the transaction", async () => {
+  let calls = 0;
+  const prisma = { $transaction: async (fn) => fn({ $queryRaw: async () => ++calls === 1 ? [{ acquired: true }] : [{ selected: 100, deleted: 100, groups: 12, archived: 12, hourly: 99, daily: 100 }] }) };
+  await assert.rejects(archiveMonitoringBatch({ prisma, allowDeletion: true, backupVerified: true }), /verification failed/);
 });
