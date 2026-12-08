@@ -85,7 +85,7 @@ export default function PortalNavigation({
       aria-label={label}
       onClick={() => choose(id)}
     >
-      <NavigationIcon name={mobile && id === "settings" ? "staff" : id} />
+      <NavigationIcon name={id} />
       <span>{label}</span>
     </button>
   );

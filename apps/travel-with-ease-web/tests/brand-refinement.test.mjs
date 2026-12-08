@@ -202,3 +202,10 @@ test("existing public overlays share bounded sizing and backdrop dismissal", () 
   }
   assert.match(read("../src/components/reactbits/Masonry.jsx"), /previousInert\.forEach/);
 });
+
+test("public modal controls use the existing Hugeicons assets and preserve action labels", () => {
+  assert.match(read("../src/components/SiteSearch.astro"), /data-site-search-close><HugeiconsIcon icon=\{Cancel01Icon\}/);
+  assert.match(read("../src/components/TravellerReviews.astro"), /data-review-close><HugeiconsIcon icon=\{Cancel01Icon\}/);
+  const gallery = read("../src/components/ImageGallery.astro");
+  for (const icon of ["Cancel01Icon", "ArrowLeft01Icon", "ArrowRight01Icon"]) assert.ok(gallery.includes("icon={" + icon + "}"));
+});

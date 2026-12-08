@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { IconsaxIcon } from "./IconsaxIcon";
 import {
   ERPActionBar,
   ERPDangerAction,
@@ -230,7 +231,7 @@ export function ERPModal({
           </div>
           {onClose ? (
             <ERPIconAction className="ui-erp-dialog__close" label={closeLabel} disabled={closeDisabled} onClick={onClose}>
-              ×
+              <IconsaxIcon name="CloseCircle" />
             </ERPIconAction>
           ) : null}
         </header>
@@ -304,7 +305,7 @@ export function ERPDrawer({
           </div>
           {onClose ? (
             <ERPIconAction className="ui-erp-dialog__close" label={closeLabel} disabled={closeDisabled} onClick={onClose}>
-              ×
+              <IconsaxIcon name="CloseCircle" />
             </ERPIconAction>
           ) : null}
         </header>

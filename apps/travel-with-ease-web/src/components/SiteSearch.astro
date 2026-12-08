@@ -6,7 +6,7 @@ import { normaliseSearchText } from "../lib/search-text.js";
 import { enquiryTypes, packageOccasions } from "../../../travel-with-ease-api/src/content/catalogue-constants.js";
 import "../styles/components/site-search.css";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Search01Icon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 
 type SearchItem = { title: string; summary: string; href: string; section: string; searchText: string };
 const pageDefinitions = [
@@ -52,7 +52,7 @@ const fallbackLinks = items.filter(item => ["/packages", "/services", "/contact"
 <dialog class="site-search" data-site-search aria-labelledby="site-search-title">
   <div class="site-search__header">
     <h2 id="site-search-title">Search Travel With Ease</h2>
-    <button type="button" data-site-search-close>Close</button>
+    <button type="button" data-site-search-close><HugeiconsIcon icon={Cancel01Icon} size={18} strokeWidth={1.8} aria-hidden="true"/>Close</button>
   </div>
   <div class="site-search__controls">
     <label class="site-search__field"><span>Search</span><input type="search" inputmode="search" autocomplete="off" placeholder="Where would you like to go?" maxlength="80" data-site-search-input /></label>

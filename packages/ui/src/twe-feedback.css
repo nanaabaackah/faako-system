@@ -6,7 +6,7 @@
   display: flex; flex-direction: column; align-items: flex-end; gap: 12px;
   width: min(340px, calc(100vw - 32px - env(safe-area-inset-right, 0px) - env(safe-area-inset-left, 0px)));
   max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain;
-  padding: 5px 0; pointer-events: none; font-family: var(--sys-font-body, var(--font-body, system-ui));
+  padding: 5px 0; pointer-events: none; font-family: var(--twe-font-body, var(--font-body, var(--sys-font-body, system-ui)));
 }
 body:has(.floating-actions) .ui-toast-viewport--twe { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 900px) {

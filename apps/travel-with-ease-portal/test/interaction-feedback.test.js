@@ -132,3 +132,11 @@ test("compact lists retain important fields and full-width actions", () => {
   assert.match(source("components/Enquiries.jsx"), /className="enquiry-row-action" type="button"/);
   assert.match(source("components/StaffAccess.jsx"), /className="staff-row-email"/);
 });
+
+test("account and activity actions use explicit shared icons and portal layers inherit brand fonts", () => {
+  const icons = source("components/NavigationIcon.jsx");
+  assert.match(icons, /settings: "People"/);
+  assert.match(icons, /activity: "DocumentText"/);
+  assert.match(source("components/PortalNavigation.jsx"), /<NavigationIcon name=\{id\}/);
+  assert.match(source("styles/typography.css"), /body :is\(\.portal-shell,\.ui-erp-modal,\.ui-erp-drawer\)/);
+});
