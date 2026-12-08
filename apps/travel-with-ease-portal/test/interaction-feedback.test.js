@@ -122,3 +122,13 @@ test("portalled CMS dialogs retain responsive TWE styles and prevent dismissing 
   assert.match(css, /ui-erp-dialog__header h2 \{ font-family: var\(--twe-font-display\)/);
   assert.match(css, /ui-erp-dialog__footer \.ui-erp-action \{ flex: 1 1 auto; white-space: normal/);
 });
+
+test("compact lists retain important fields and full-width actions", () => {
+  const css = source("styles/global.css");
+  assert.match(css, /grid-row: 1 \/ 3;\s*display: grid;\s*justify-items: end/);
+  assert.match(css, /text-overflow: ellipsis/);
+  assert.match(source("styles/activity.css"), /\.staff-row-email \{ display:none; \}/);
+  assert.match(source("styles/media-library.css"), /bottom: calc\(88px \+ env\(safe-area-inset-bottom/);
+  assert.match(source("components/Enquiries.jsx"), /className="enquiry-row-action" type="button"/);
+  assert.match(source("components/StaffAccess.jsx"), /className="staff-row-email"/);
+});

@@ -343,8 +343,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
               {result.items.map((item) => (
                 <li key={item.id}>
                   <button className="enquiry-row-action" type="button" disabled={saving} aria-current={selectedId === item.id ? "true" : undefined} onClick={event => chooseEnquiry(item.id, event)} aria-label={`Open enquiry from ${item.contact.name || "Traveller"}`}>
-                    <strong className="enquiry-row-action__name">{item.demo ? "[STAGING DEMO] " : ""}{item.contact.name || "Traveller"}</strong>
-                    <span className="enquiry-summary">{item.package || item.service || item.category}</span>
+                    <strong className="enquiry-row-action__name" title={item.contact.name || "Traveller"}>{item.demo ? "[STAGING DEMO] " : ""}{item.contact.name || "Traveller"}</strong>
+                    <span className="enquiry-summary" title={item.package || item.service || item.category}>{item.package || item.service || item.category}</span>
                     <span className="enquiry-meta">
                     <StatusPill
                       tone={

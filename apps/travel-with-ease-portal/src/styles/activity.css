@@ -97,6 +97,7 @@
 .portal-shell .twe-admin-staff-list > li { display:block; padding:0; border:1px solid var(--sys-border); border-radius:12px; background:var(--sys-surface); min-width:0; }
 .twe-admin-staff-row { display:grid; grid-template-columns:20px minmax(0,1fr) auto 20px; gap:12px; align-items:center; width:100%; min-height:54px; padding:12px; border:0; background:transparent; color:var(--sys-text); font:inherit; text-align:start; cursor:pointer; }
 .twe-admin-staff-row .staff-identity { min-width:0; }
+.twe-admin-staff-row .staff-identity strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .twe-admin-staff-row .staff-identity small { font-size:.78rem; color:var(--sys-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .twe-admin-staff-detail { display:grid; gap:12px; border-top:1px solid var(--sys-border); padding:14px; min-width:0; }
 .twe-admin-staff-detail dl { margin:0; overflow-wrap:anywhere; }
@@ -128,5 +129,8 @@
  .portal-shell .staff-workspace .workspace-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
  .twe-admin-staff-row { gap:8px; padding:10px; grid-template-columns:minmax(0,1fr) auto 18px; }
  .twe-admin-staff-row > svg:first-child { display:none; }
+ .twe-admin-staff-row .staff-row-email { display:none; }
+ .twe-admin-staff-row .staff-identity small { white-space:normal; overflow-wrap:anywhere; }
+ .twe-admin-staff-row .ui-status-pill { max-width:90px; white-space:normal; overflow-wrap:anywhere; }
  .twe-admin-disclosure-body,.twe-admin-staff-detail { padding:10px; }
 }
