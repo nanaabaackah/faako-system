@@ -2,7 +2,7 @@ import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
-import { AnimatedLoadingState } from "@faako/ui";
+import { AnimatedLoadingState, ERPPrimaryAction, ERPSecondaryAction } from "@faako/ui";
 import { apiGet, apiPatch, ApiError } from "../../api/client";
 import { clearAuthStore, setAuthenticatedUser } from "../../auth/authStore";
 import {
@@ -127,6 +127,7 @@ const Profile = () => {
 
   const handleSaveProfile = async (event) => {
     event.preventDefault();
+    if (isSaving) return;
 
     const firstName = formState.firstName.trim();
     const lastName = formState.lastName.trim();
@@ -225,14 +226,7 @@ const Profile = () => {
           <p className="muted">{profile?.email || "Signed-in account"}</p>
         </div>
         <div className="header-actions">
-          <button
-            className="button button-ghost"
-            type="button"
-            onClick={() => loadProfile({ silent: true })}
-            disabled={loading || isRefreshing}
-          >
-            {isRefreshing ? "Refreshing..." : "Refresh"}
-          </button>
+          <ERPSecondaryAction className="button button-ghost" onClick={() => loadProfile({ silent: true })} disabled={loading} loading={isRefreshing} loadingLabel="Refreshing">Refresh</ERPSecondaryAction>
         </div>
       </header>
 
@@ -400,13 +394,7 @@ const Profile = () => {
             >
               Reset
             </button>
-            <button
-              className="button button-primary"
-              type="submit"
-              disabled={loading || isSaving || !isDirty}
-            >
-              {isSaving ? "Saving..." : "Save profile"}
-            </button>
+            <ERPPrimaryAction className="button button-primary" type="submit" disabled={loading || !isDirty} loading={isSaving} loadingLabel="Saving">Save profile</ERPPrimaryAction>
           </div>
         </form>
       </article>
