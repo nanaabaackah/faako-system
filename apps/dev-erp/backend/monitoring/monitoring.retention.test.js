@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { previewMonitoringRetention, archiveMonitoringBatch } from "./monitoring.retention.js";
+import { previewMonitoringRetention, archiveMonitoringBatch, startMonitoringRetentionPreviewScheduler } from "./monitoring.retention.js";
 
 test("retention preview defaults to 60 days, excludes active incidents and never deletes", async () => {
   let historyQuery;
@@ -77,4 +77,36 @@ test("mismatched rollup totals abort the transaction", async () => {
   let calls = 0;
   const prisma = { $transaction: async (fn) => fn({ $queryRaw: async () => ++calls === 1 ? [{ acquired: true }] : [{ selected: 100, deleted: 100, groups: 12, archived: 12, hourly: 99, daily: 100 }] }) };
   await assert.rejects(archiveMonitoringBatch({ prisma, allowDeletion: true, backupVerified: true }), /verification failed/);
+});
+
+
+test("nightly retention scheduler runs a preview at 02:00 UTC and does not overlap", async () => {
+  let callback;
+  let delay;
+  let cleared = false;
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const prisma = {
+    healthCheck: { groupBy: async () => { await pending; return []; } },
+    monitoringIncident: { findMany: async () => [] },
+    $transaction: async () => { throw new Error("preview must not start deletion"); },
+  };
+  const scheduler = startMonitoringRetentionPreviewScheduler({
+    prisma, clock: () => new Date("2026-12-08T01:00:00Z"),
+    setTimer: (fn, ms) => { callback = fn; delay = ms; return {}; },
+    clearTimer: () => { cleared = true; },
+  });
+  try {
+    assert.equal(delay, 3_600_000);
+    assert.equal(typeof callback, "function");
+    const first = scheduler.tick();
+    assert.equal(await scheduler.tick(), null);
+    release();
+    assert.equal((await first).mode, "dry-run");
+  } finally {
+    release();
+    scheduler.stop();
+  }
+  assert.equal(cleared, true);
+  assert.equal(await scheduler.tick(), null);
 });
