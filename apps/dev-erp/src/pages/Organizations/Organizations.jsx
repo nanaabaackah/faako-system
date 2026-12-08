@@ -1,5 +1,5 @@
 import React from "react";
-import { AnimatedLoadingState } from "@faako/ui";
+import { AnimatedLoadingState, ERPSecondaryAction } from "@faako/ui";
 import useDashboardData from "../../hooks/useDashboardData";
 import downloadCsv from "../../utils/exportCsv";
 import { formatDateTime } from "../../utils/formatters";
@@ -52,14 +52,7 @@ const Organizations = () => {
           <p className="muted">Last synced {lastSyncedLabel}</p>
         </div>
         <div className="header-actions">
-          <button
-            className="button button-ghost"
-            type="button"
-            onClick={() => reload({ silent: true })}
-            disabled={loading || isRefreshing}
-          >
-            {isRefreshing ? "Refreshing..." : "Refresh"}
-          </button>
+          <ERPSecondaryAction className="button button-ghost" onClick={() => reload({ silent: true })} disabled={loading} loading={isRefreshing} loadingLabel="Refreshing">Refresh</ERPSecondaryAction>
           <button
             className="button button-primary"
             type="button"
