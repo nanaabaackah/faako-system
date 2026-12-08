@@ -118,10 +118,18 @@ const retryTransaction = async (prisma, work) => {
     try {
       return await prisma.$transaction(work, { isolationLevel: "Serializable" });
     } catch (error) {
-      // Prisma wraps serialization failures from raw SQL (including row locks)
-      // in P2010 with the underlying PostgreSQL SQLSTATE in meta.code.
+      // Prisma's driver adapter may nest the SQLSTATE in its original cause.
+      // Older clients expose meta.code; newer clients may only surface it in
+      // the standard raw-query failure message. Do not retry unrelated errors.
+      const driverCause = error?.meta?.driverAdapterError?.cause;
       const retryable = error?.code === "P2034" || error?.code === "40001"
-        || (error?.code === "P2010" && error?.meta?.code === "40001");
+        || (error?.code === "P2010" && (
+          error?.meta?.code === "40001"
+          || driverCause?.originalCode === "40001"
+          || driverCause?.code === "40001"
+          || driverCause?.kind === "TransactionWriteConflict"
+          || /Raw query failed\. Code: `40001`\./.test(error?.message || "")
+        ));
       if (retryable && attempt < MAX_RETRIES) continue;
       if (retryable) throw new PaymentError(503, "Payment transaction could not be completed safely. Retry the same request.", "PAYMENT_TRANSACTION_RETRY");
       throw error;
