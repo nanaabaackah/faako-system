@@ -1,5 +1,6 @@
 ---
 import RichText from "./RichText.astro";
+import { legalText, legalSections } from "../lib/legal-content.js";
 import Accordion from "./Accordion.astro";
 import ContentLink from "./ContentLink.astro";
 import ServicePanels from "./ServicePanels.astro";
@@ -33,11 +34,7 @@ const page = Astro.url.pathname.replace(/\/$/, "");
 const services = page === "/services";
 const story = page === "/about";
 const terms = page === "/terms";
-const termsSection = (entry: { section?: "A" | "B" }, index: number) =>
-  entry.section || (index < 4 ? "A" : "B");
-const startsTermsSection = (index: number) =>
-  index === 0 || (content && termsSection(content.entries[index], index)
-    !== termsSection(content.entries[index - 1], index - 1));
+const legal = terms || page === "/privacy";
 ---
 
 <section class:list={["published-content", {
@@ -52,7 +49,7 @@ const startsTermsSection = (index: number) =>
         <header class="published-content__header">
           <div>
             <h1>{content.heading}</h1>
-            <RichText class="body-copy" value={content.body} money/>
+            {legal ? <Fragment set:html={legalText(content.body, "body-copy")} /> : <RichText class="body-copy" value={content.body} money/>}
           </div>
         {(content.image || content.imagePlacements?.header?.image || content.imagePlacements?.header?.mobileImage) && !story && (
           <PlacedImage image={content.image} placement={content.imagePlacements?.header}
@@ -63,7 +60,7 @@ const startsTermsSection = (index: number) =>
         {story && <EditorialPhoto image={photography.coast} placement={content.imagePlacements?.story || content.imagePlacements?.header} class="published-content__story-photo" sizes="90vw" />}
         {services ? <ServicePanels entries={content.entries} all /> : (
         <div class="published-content__sections">
-        {content.entries.map((entry, index) =>
+        {legal ? <Fragment set:html={legalSections(content, terms)} /> : content.entries.map((entry) =>
           accordion ? (
             <Accordion title={entry.heading}>
               <RichText value={entry.text} money/>
@@ -71,12 +68,7 @@ const startsTermsSection = (index: number) =>
             </Accordion>
           ) : (
             <section>
-              {terms && startsTermsSection(index) && (
-                <p class="published-content__terms-section">Section {termsSection(entry, index)}</p>
-              )}
-              <h2 id={terms && startsTermsSection(index)
-                ? (termsSection(entry, index) === "A" ? "planning-terms" : "package-terms")
-                : undefined}><MoneyText text={entry.heading} /></h2>
+              <h2><MoneyText text={entry.heading} /></h2>
               <RichText value={entry.text} money/>
               {entry.attribution && <p class={story ? "published-content__attribution" : undefined}>{entry.attribution}</p>}
             </section>

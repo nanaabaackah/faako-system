@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { buildHoldingPage } from "../scripts/build-holding.mjs";
+import { legalText, legalSections } from "../src/lib/legal-content.js";
 
 const rootDirectory = fileURLToPath(new URL("../", import.meta.url));
 const launcher = path.join(rootDirectory, "scripts", "build-site.mjs");
@@ -44,6 +45,7 @@ test("holding page publishes only allowlisted assets and reviewed legal pages wi
       assert.match(legal, /<section class="published-content">/);
       assert.match(legal, /href="\/legal\.css"/);
       assert.doesNotMatch(legal, /<script|<form|googletagmanager/);
+      assert.ok(legal.includes(legalSections(approved[slug], slug === "terms")));
       for (const entry of approved[slug].entries) {
         assert.ok(legal.includes(entry.heading.replaceAll("&","&amp;")), "Missing reviewed entry: "+entry.heading);
       }
@@ -51,6 +53,11 @@ test("holding page publishes only allowlisted assets and reviewed legal pages wi
     }
     const privacy = await readFile(path.join(outputDirectory,"privacy.html"),"utf8");
     assert.match(privacy, /Google API Limited Use/);
+    assert.match(privacy, /href="mailto:info@travelwitheasegh\.com"/);
+    assert.match(privacy, /href="mailto:notifications@travelwitheasegh\.com"/);
+    const terms = await readFile(path.join(outputDirectory, "terms.html"), "utf8");
+    assert.match(terms, /id="planning-terms"/);
+    assert.match(terms, /id="package-terms"/);
     assert.match(privacy, /including the Limited Use requirements/);
     assert.match(privacy, /3 December 2026/);
     const legalCss = await readFile(path.join(outputDirectory, "legal.css"), "utf8");
@@ -109,4 +116,15 @@ test("invalid holding flag fails explicitly", () => {
   });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /TWE_HOLDING_PAGE must be/);
+});
+
+test("shared legal renderer preserves formatting, currency and safe links", () => {
+  const result = legalText("**Bold** <script>alert(1)</script>\n\n1. GHS 150\n2. info@travelwitheasegh.com\n3. https://dpc.gov.gh");
+  assert.match(result, /<strong>Bold<\/strong>/);
+  assert.doesNotMatch(result, /<script>/);
+  assert.match(result, /&lt;script&gt;/);
+  assert.match(result, /<ol start="1">/);
+  assert.match(result, /data-twe-money="15000"/);
+  assert.match(result, /href="mailto:info@travelwitheasegh\.com"/);
+  assert.match(result, /href="https:\/\/dpc\.gov\.gh"/);
 });

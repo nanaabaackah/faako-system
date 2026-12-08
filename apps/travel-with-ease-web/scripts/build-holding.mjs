@@ -2,6 +2,7 @@
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { escapeHtml, legalText, legalSections } from "../src/lib/legal-content.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const assets = [
@@ -96,10 +97,6 @@ h1{max-width:24ch;margin:0 auto;font-family:var(--font-display);font-size:clamp(
 `;
 
 
-const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-})[character]);
-
 const legalStyles = ["global.css", "editorial.css", "typography.css", "components/published-content.css", "components/rich-text.css", "components/content-surfaces.css"];
 const legalShell = `
 .holding-legal .site-header .brand img { width: 150px; height: auto; }
@@ -123,8 +120,8 @@ function legalHtml(page, slug) {
 </head>
 <body class="holding-legal"><a class="skip-link" href="#main-content">Skip to content</a>
 <header class="site-header"><a class="brand" href="/"><img src="/brand/logo.png" alt="Travel With Ease" width="600" height="200"></a><a href="/">Back to homepage</a></header>
-<main id="main-content" tabindex="-1"><section class="published-content"><header class="published-content__header"><div><h1>${escapeHtml(page.heading)}</h1><p class="twe-rich-text body-copy">${escapeHtml(page.body)}</p></div></header><div class="published-content__sections">
-${page.entries.map(entry => `<section><h2>${escapeHtml(entry.heading)}</h2><p>${escapeHtml(entry.text).replace("https://developers.google.com/terms/api-services-user-data-policy", '<a href="https://developers.google.com/terms/api-services-user-data-policy">https://developers.google.com/terms/api-services-user-data-policy</a>')}</p></section>`).join("\n")}
+<main id="main-content" tabindex="-1"><section class="published-content"><header class="published-content__header"><div><h1>${escapeHtml(page.heading)}</h1>${legalText(page.body, "body-copy")}</div></header><div class="published-content__sections">
+${legalSections(page, slug === "terms")}
 </div></section></main><footer class="legal-footer"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms and Conditions</a><a href="mailto:info@travelwitheasegh.com">Contact Travel With Ease</a></footer>
 </body></html>`;
 }
