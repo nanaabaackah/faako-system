@@ -444,10 +444,16 @@ const trustProxyHops = parsePositiveInt(process.env.TRUST_PROXY_HOPS, 1, {
   max: 10,
 });
 app.set("trust proxy", trustProxyHops);
-const pool = new Pool({
-  connectionString: databaseUrl,
-  ssl: resolvePgSslConfig({ connectionString: databaseUrl, envPrefix: "DATABASE" }),
+// Keep the API's own database and optional cross-app reads on separate,
+// bounded pools. The latter do not need the primary database's capacity.
+const createDatabasePool = (connectionString, envPrefix, defaultMax) => new Pool({
+  connectionString,
+  ssl: resolvePgSslConfig({ connectionString, envPrefix }),
+  max: parsePositiveInt(process.env[`${envPrefix}_POOL_MAX`], defaultMax, { min: 1, max: 30 }),
+  idleTimeoutMillis: parsePositiveInt(process.env[`${envPrefix}_POOL_IDLE_MS`], 10_000, { min: 1000, max: 120_000 }),
+  connectionTimeoutMillis: parsePositiveInt(process.env[`${envPrefix}_POOL_CONNECT_MS`], 10_000, { min: 1000, max: 60_000 }),
 });
+const pool = createDatabasePool(databaseUrl, "DATABASE", 10);
 const adapter = new PrismaPg(pool);
 const { PrismaClient } = prismaPkg;
 const prisma = new PrismaClient({ adapter });
@@ -577,33 +583,9 @@ const AUTH_COOKIE_SAME_SITE = normalizeSameSite(
 const AUTH_COOKIE_SECURE = parseEnvBoolean(process.env.AUTH_COOKIE_SECURE, isProduction);
 const REFRESH_COOKIE_NAME = String(process.env.REFRESH_COOKIE_NAME || "dev_kpi_refresh").trim() || "dev_kpi_refresh";
 const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const reebsPool = reebsDatabaseUrl
-  ? new Pool({
-      connectionString: reebsDatabaseUrl,
-      ssl: resolvePgSslConfig({
-        connectionString: reebsDatabaseUrl,
-        envPrefix: "REEBS_DATABASE",
-      }),
-    })
-  : null;
-const faakoPool = faakoDatabaseUrl
-  ? new Pool({
-      connectionString: faakoDatabaseUrl,
-      ssl: resolvePgSslConfig({
-        connectionString: faakoDatabaseUrl,
-        envPrefix: "FAAKO_DATABASE",
-      }),
-    })
-  : null;
-const stroanePool = stroaneDatabaseUrl
-  ? new Pool({
-      connectionString: stroaneDatabaseUrl,
-      ssl: resolvePgSslConfig({
-        connectionString: stroaneDatabaseUrl,
-        envPrefix: "STROANE_DATABASE",
-      }),
-    })
-  : null;
+const reebsPool = reebsDatabaseUrl ? createDatabasePool(reebsDatabaseUrl, "REEBS_DATABASE", 2) : null;
+const faakoPool = faakoDatabaseUrl ? createDatabasePool(faakoDatabaseUrl, "FAAKO_DATABASE", 2) : null;
+const stroanePool = stroaneDatabaseUrl ? createDatabasePool(stroaneDatabaseUrl, "STROANE_DATABASE", 2) : null;
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 8080);
 const jwtSecret = process.env.JWT_SECRET;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
