@@ -2307,10 +2307,7 @@ body.nav-open .mobile-tabbar {
 }
 
 .table-select-cell input {
-  width: 1rem;
-  height: 1rem;
-  accent-color: var(--accent);
-  cursor: pointer;
+  margin: 0;
 }
 
 .table-bulk-toolbar {
@@ -2721,8 +2718,91 @@ body.nav-open .mobile-tabbar {
   font-size: 0.9rem;
 }
 
-.toggle-row input {
-  accent-color: var(--accent);
+/* Retain native input semantics, keyboard interaction and validation,
+   while using the application's own appearance in both themes. */
+input:is([type="checkbox"], [type="radio"]) {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  vertical-align: middle;
+  width: 1.125rem;
+  height: 1.125rem;
+  min-width: 1.125rem;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--surface);
+  cursor: pointer;
+}
+
+input[type="radio"] {
+  border-radius: 50%;
+}
+
+input:is([type="checkbox"], [type="radio"]):checked,
+input[type="checkbox"]:indeterminate {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type="checkbox"]:checked::before {
+  content: "";
+  width: .34rem;
+  height: .62rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+input[type="checkbox"]:indeterminate::before {
+  content: "";
+  width: .62rem;
+  height: 2px;
+  background: currentColor;
+  transform: none;
+  border: 0;
+}
+
+input[type="radio"]:checked::before {
+  content: "";
+  width: .42rem;
+  height: .42rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+input:is([type="checkbox"], [type="radio"]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+input:is([type="checkbox"], [type="radio"]):disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+input:is(.input, .ui-field__input)[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+input:is(.input, .ui-field__input)[type="number"]::-webkit-inner-spin-button,
+input:is(.input, .ui-field__input)[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Let the browser render its high-contrast controls in forced-colors mode. */
+@media (forced-colors: active) {
+  input:is([type="checkbox"], [type="radio"]) {
+    appearance: auto;
+    -webkit-appearance: auto;
+    forced-color-adjust: auto;
+  }
+  input:is([type="checkbox"], [type="radio"])::before { content: none; }
 }
 
 .input {
