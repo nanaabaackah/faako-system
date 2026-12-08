@@ -18,7 +18,7 @@ test("holding page publishes only allowlisted assets and reviewed legal pages wi
     const files = (await readdir(outputDirectory)).sort();
     assert.deepEqual(files, [
       "404.html", "_headers", "_redirects", "brand", "favicon.ico",
-      "holding.css", "index.html", "media", "privacy.html", "robots.txt", "terms.html",
+      "holding.css", "index.html", "legal.css", "media", "privacy.html", "robots.txt", "terms.html",
     ].sort());
     const html = await readFile(path.join(outputDirectory, "index.html"), "utf8");
     assert.match(html, /noindex, nofollow/);
@@ -41,7 +41,8 @@ test("holding page publishes only allowlisted assets and reviewed legal pages wi
     const approved = JSON.parse(await readFile(path.join(rootDirectory,"content","approved-public-release.json"),"utf8")).pages;
     for (const slug of ["privacy","terms"]) {
       const legal = await readFile(path.join(outputDirectory,slug+".html"),"utf8");
-      assert.match(legal, /<main class="legal">/);
+      assert.match(legal, /<section class="published-content">/);
+      assert.match(legal, /href="\/legal\.css"/);
       assert.doesNotMatch(legal, /<script|<form|googletagmanager/);
       for (const entry of approved[slug].entries) {
         assert.ok(legal.includes(entry.heading.replaceAll("&","&amp;")), "Missing reviewed entry: "+entry.heading);
@@ -52,6 +53,9 @@ test("holding page publishes only allowlisted assets and reviewed legal pages wi
     assert.match(privacy, /Google API Limited Use/);
     assert.match(privacy, /including the Limited Use requirements/);
     assert.match(privacy, /3 December 2026/);
+    const legalCss = await readFile(path.join(outputDirectory, "legal.css"), "utf8");
+    assert.ok(legalCss.includes(await readFile(path.join(rootDirectory, "src/styles/components/published-content.css"), "utf8")));
+    assert.ok(legalCss.includes(await readFile(path.join(rootDirectory, "src/styles/typography.css"), "utf8")));
     const css = await readFile(path.join(outputDirectory, "holding.css"), "utf8");
     assert.match(css, /--brand-navy:#010c33/);
     assert.match(css, /--brand-cream:#f4ede3/);
