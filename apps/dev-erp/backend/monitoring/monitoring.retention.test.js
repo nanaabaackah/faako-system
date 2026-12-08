@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { previewMonitoringRetention, archiveMonitoringBatch, startMonitoringRetentionPreviewScheduler } from "./monitoring.retention.js";
+import { previewMonitoringRetention, archiveMonitoringBatch, expireMonitoringRecords, startMonitoringRetentionPreviewScheduler } from "./monitoring.retention.js";
 
 test("retention preview defaults to 60 days, excludes active incidents and never deletes", async () => {
   let historyQuery;
@@ -109,4 +109,48 @@ test("nightly retention scheduler runs a preview at 02:00 UTC and does not overl
   }
   assert.equal(cleared, true);
   assert.equal(await scheduler.tick(), null);
+});
+
+
+test("expiry preview preserves unread messages, active incidents and incident-linked delivery keys", async () => {
+  const queries = [];
+  const count = async (query) => { queries.push(query.where); return 4; };
+  const prisma = { monitoringCheckRollup: { count }, monitoringNotification: { count }, alertEvent: { count } };
+  const now = new Date("2026-12-08T02:30:00Z");
+  const result = await expireMonitoringRecords({ prisma, now });
+  assert.equal(result.deleted, 0);
+  assert.deepEqual(result.eligible, { hourly: 4, daily: 4, notifications: 4, suppressedEvents: 4 });
+  assert.equal(queries[0].granularity, "hour");
+  assert.equal(queries[0].bucketStart.lt.toISOString(), "2026-09-09T02:00:00.000Z");
+  assert.deepEqual(queries[0].service.incidents.none.status.in, ["OPEN", "ACKNOWLEDGED"]);
+  assert.equal(queries[1].bucketStart.lt.toISOString(), "2025-12-08T00:00:00.000Z");
+  assert.equal(queries[2].readAt.lt.toISOString(), "2026-10-09T02:30:00.000Z");
+  assert.deepEqual(queries[2].incident.status.in, ["RESOLVED", "CLOSED"]);
+  assert.equal(queries[3].incidentId, null);
+  assert.equal(queries[3].deliveryStatus, "SKIPPED");
+  await assert.rejects(expireMonitoringRecords({ prisma, allowDeletion: true }), /verified backup/);
+});
+
+test("expiry removes only bounded selected keys and rechecks eligibility", async () => {
+  const reads = [];
+  const deletes = [];
+  const model = (row) => ({
+    findMany: async (query) => { reads.push(query); return [row]; },
+    deleteMany: async (query) => { deletes.push(query); return { count: 1 }; },
+  });
+  const prisma = { $transaction: async (fn, options) => {
+    assert.equal(options.isolationLevel, "Serializable");
+    return fn({
+      $queryRaw: async () => [{ acquired: true }],
+      monitoringCheckRollup: model({ serviceId: 4, granularity: "hour", bucketStart: new Date("2025-01-01"), status: "HEALTHY" }),
+      monitoringNotification: model({ id: 18 }),
+      alertEvent: model({ id: 19 }),
+    });
+  } };
+  const result = await expireMonitoringRecords({ prisma, batchSize: 5, allowDeletion: true, backupVerified: true });
+  assert.equal(result.deleted, 4);
+  assert.ok(reads.every((query) => query.take === 5));
+  assert.deepEqual(deletes[2].where.AND[0], reads[2].where);
+  assert.deepEqual(deletes[2].where.AND[1], { id: { in: [18] } });
+  assert.deepEqual(deletes[3].where.AND[1], { id: { in: [19] } });
 });
