@@ -12,10 +12,11 @@ test("detail reads include dependencies and history reads only the selected serv
   const queries = [];
   const repository = {
     findServiceById: async (id) => registry.find((entry) => entry.id === id),
-    listServices: async ({ since, keys }) => {
-      queries.push({ since, keys });
+    listServiceStatistics: async ({ range, now, keys }) => {
+      queries.push({ range, now, keys });
       return registry.filter((entry) => !keys || keys.includes(entry.key)).map((entry) => ({
-        ...entry, incidents: [], checks: [{ status: entry.id === 3 ? "DOWN" : "HEALTHY", latencyMs: 25, startedAt: new Date(), completedAt: new Date() }],
+        ...entry, incidents: [],
+        statistics: { status: entry.id === 3 ? "DOWN" : "HEALTHY", latencyMs: 25, latencyMetrics: { current: 25 }, uptimePercentage: 100, timeline: [] },
       }));
     },
   };
