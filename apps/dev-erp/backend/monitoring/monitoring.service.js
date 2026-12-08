@@ -85,8 +85,10 @@ export const createMonitoringService = ({ registry, options, repository, logger,
       }
       const dependencyStatuses = definition.critical && definition.dependencies?.length ? await repository.getLatestStatusesByKeys(definition.dependencies) : [];
       const dependencyFailed = dependencyStatuses.some(({ status }) => ["DOWN", "DEGRADED"].includes(status));
-      const uptimePercentage = incidentResponse?.enabled ? await repository.getRecentUptime(persisted.id, 288) : null;
-      await incidentResponse?.processCheck({ service: serviceContext, check, incident, dependencyFailed, uptimePercentage });
+      await incidentResponse?.processCheck({
+        service: serviceContext, check, incident, dependencyFailed,
+        getUptimePercentage: () => repository.getRecentUptime(persisted.id, 288),
+      });
     }
     logger?.checkCompleted(definition, result, Math.max(attempts - 1, 0));
     return check;
