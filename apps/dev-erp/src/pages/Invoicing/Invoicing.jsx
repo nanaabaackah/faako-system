@@ -16,7 +16,7 @@ import {
   FiSlash,
   FiTrash2,
 } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import {
@@ -1154,14 +1154,14 @@ const Invoicing = () => {
           
         </div>
         <div className="header-actions">
-          <button
+          <ERPSecondaryAction
             className="button button-ghost"
-            type="button"
             onClick={() => loadInvoices({ silent: true })}
-            disabled={loading || isRefreshing}
+            disabled={loading}
+            loading={isRefreshing}
           >
-            {isRefreshing ? "Refreshing..." : "Refresh"}
-          </button>
+            Refresh
+          </ERPSecondaryAction>
           {isAdmin ? (
             <button className="button button-primary" type="button" onClick={openCreateModal}>
               <FiPlus aria-hidden="true" />
@@ -1674,26 +1674,10 @@ const Invoicing = () => {
 	                      </button>
 	                    ) : null}
 	                    {isAdmin && selectedInvoice.status === "DRAFT" ? (
-	                      <button
-	                        className="button button-plain"
-	                        type="button"
-                        onClick={handleSendInvoice}
-                        disabled={isSendingInvoice || !selectedInvoice.clientEmail}
-                      >
-                        <FiMail aria-hidden="true" />
-                        <span>{isSendingInvoice ? "Sending..." : "Send invoice"}</span>
-                      </button>
+	                      <ERPSecondaryAction className="button button-plain" onClick={handleSendInvoice} disabled={!selectedInvoice.clientEmail || isSendingQuotation} loading={isSendingInvoice} icon={<FiMail aria-hidden="true" />}>Send invoice</ERPSecondaryAction>
                     ) : null}
                     {isAdmin && ["DRAFT", "SENT"].includes(selectedInvoice.status) ? (
-                      <button
-                        className="button button-plain"
-                        type="button"
-                        onClick={handleSendQuotation}
-                        disabled={isSendingQuotation || !selectedInvoice.clientEmail}
-                      >
-                        <FiMail aria-hidden="true" />
-                        <span>{isSendingQuotation ? "Sending..." : "Send as quotation"}</span>
-                      </button>
+                      <ERPSecondaryAction className="button button-plain" onClick={handleSendQuotation} disabled={!selectedInvoice.clientEmail || isSendingInvoice} loading={isSendingQuotation} icon={<FiMail aria-hidden="true" />}>Send as quotation</ERPSecondaryAction>
                     ) : null}
                     {isAdmin && ["QUOTATION", "SENT"].includes(selectedInvoice.status) ? (
                       <>
@@ -1860,10 +1844,7 @@ const Invoicing = () => {
 	                >
 	                  Cancel
 	                </button>
-	                <button className="button button-primary" type="submit" disabled={isRecordingPayment}>
-	                  <FiCreditCard aria-hidden="true" />
-	                  <span>{isRecordingPayment ? "Recording..." : "Record payment"}</span>
-	                </button>
+	                <ERPPrimaryAction className="button button-primary" type="submit" loading={isRecordingPayment} icon={<FiCreditCard aria-hidden="true" />}>Record payment</ERPPrimaryAction>
 	              </div>
 	            </form>
 	          </div>
@@ -2156,9 +2137,9 @@ const Invoicing = () => {
                 <button className="button button-ghost" type="button" onClick={closeFormModal}>
                   Cancel
                 </button>
-                <button className="button button-primary" type="submit" disabled={isSaving}>
-                  {isSaving ? "Saving..." : editingInvoiceId ? "Save invoice" : "Create invoice"}
-                </button>
+                <ERPPrimaryAction className="button button-primary" type="submit" loading={isSaving}>
+                  {editingInvoiceId ? "Save invoice" : "Create invoice"}
+                </ERPPrimaryAction>
               </div>
             </form>
           </div>
