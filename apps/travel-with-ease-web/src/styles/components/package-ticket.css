@@ -32,24 +32,52 @@
 .twe-package-ticket .tilted-card__edge { display: none; }
 .twe-package-ticket .tilted-card__front { background-color: var(--brand-navy); }
 .twe-package-ticket .tilted-card__back { background-color: transparent; }
-/* The page-coloured semicircles simulate ticket perforations without clipping content. */
-.twe-package-ticket .tilted-card__face::before,
-.twe-package-ticket .tilted-card__face::after {
-  content: "";
-  position: absolute;
-  left: calc(100% - var(--twe-ticket-stub));
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--page-bg, #fff);
-  transform: translateX(-50%);
-  z-index: 8;
-  pointer-events: none;
+/* Clip individual faces, not the preserve-3d body. This exposes the
+   actual surrounding surface without a page-coloured fake perforation. */
+.twe-package-ticket .tilted-card__face {
+  --twe-ticket-notch-x: calc(100% - var(--twe-ticket-stub));
+  clip-path: polygon(
+    0 0,
+    calc(var(--twe-ticket-notch-x) - 9.00px) 0.00px,
+    calc(var(--twe-ticket-notch-x) - 8.69px) 2.33px,
+    calc(var(--twe-ticket-notch-x) - 7.79px) 4.50px,
+    calc(var(--twe-ticket-notch-x) - 6.36px) 6.36px,
+    calc(var(--twe-ticket-notch-x) - 4.50px) 7.79px,
+    calc(var(--twe-ticket-notch-x) - 2.33px) 8.69px,
+    calc(var(--twe-ticket-notch-x) + 0.00px) 9.00px,
+    calc(var(--twe-ticket-notch-x) + 2.33px) 8.69px,
+    calc(var(--twe-ticket-notch-x) + 4.50px) 7.79px,
+    calc(var(--twe-ticket-notch-x) + 6.36px) 6.36px,
+    calc(var(--twe-ticket-notch-x) + 7.79px) 4.50px,
+    calc(var(--twe-ticket-notch-x) + 8.69px) 2.33px,
+    calc(var(--twe-ticket-notch-x) + 9.00px) 0.00px,
+    100% 0,
+    100% 100%,
+    calc(var(--twe-ticket-notch-x) + 9.00px) calc(100% - 0.00px),
+    calc(var(--twe-ticket-notch-x) + 8.69px) calc(100% - 2.33px),
+    calc(var(--twe-ticket-notch-x) + 7.79px) calc(100% - 4.50px),
+    calc(var(--twe-ticket-notch-x) + 6.36px) calc(100% - 6.36px),
+    calc(var(--twe-ticket-notch-x) + 4.50px) calc(100% - 7.79px),
+    calc(var(--twe-ticket-notch-x) + 2.33px) calc(100% - 8.69px),
+    calc(var(--twe-ticket-notch-x) + 0.00px) calc(100% - 9.00px),
+    calc(var(--twe-ticket-notch-x) - 2.33px) calc(100% - 8.69px),
+    calc(var(--twe-ticket-notch-x) - 4.50px) calc(100% - 7.79px),
+    calc(var(--twe-ticket-notch-x) - 6.36px) calc(100% - 6.36px),
+    calc(var(--twe-ticket-notch-x) - 7.79px) calc(100% - 4.50px),
+    calc(var(--twe-ticket-notch-x) - 8.69px) calc(100% - 2.33px),
+    calc(var(--twe-ticket-notch-x) - 9.00px) calc(100% - 0.00px),
+    0 100%
+  );
 }
-.twe-package-ticket .tilted-card__face::before { top: -9px; }
-.twe-package-ticket .tilted-card__face::after { bottom: -9px; }
-.twe-package-ticket .tilted-card__back::before,
-.twe-package-ticket .tilted-card__back::after { left: var(--twe-ticket-stub); }
+.twe-package-ticket .tilted-card__back {
+  --twe-ticket-notch-x: var(--twe-ticket-stub);
+}
+.twe-package-ticket .twe-ticket__stub {
+  border-radius: 0 var(--tc-radius) var(--tc-radius) 0;
+}
+.twe-package-ticket .twe-ticket__stub--back {
+  border-radius: var(--tc-radius) 0 0 var(--tc-radius);
+}
 
 .twe-package-ticket .tilted-card__img {
   z-index: 0;
