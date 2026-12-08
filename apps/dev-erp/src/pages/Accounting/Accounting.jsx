@@ -197,11 +197,12 @@ const Accounting = () => {
   }, [resetFormState]);
 
   const closeInvoiceComposer = useCallback(() => {
+    if (isInvoiceDownloading) return;
     setInvoiceComposer(null);
     setInvoiceForm(buildInvoiceFormFromEntry());
     setInvoiceError("");
     setIsInvoiceDownloading(false);
-  }, []);
+  }, [isInvoiceDownloading]);
 
   const loadOrganizations = useCallback(async () => {
     if (!isAdmin) return;
@@ -668,6 +669,7 @@ const Accounting = () => {
   };
 
   const handleGenerateInvoice = async (entry) => {
+    if (isInvoicePreparing) return;
     try {
       setError("");
       setInvoiceError("");
@@ -698,7 +700,7 @@ const Accounting = () => {
   };
 
   const handleDownloadInvoice = async () => {
-    if (!invoiceComposer) return;
+    if (!invoiceComposer || isInvoiceDownloading) return;
 
     setInvoiceError("");
     const clientName = invoiceForm.clientName.trim();
@@ -1168,7 +1170,7 @@ const Accounting = () => {
             className="modal-dismiss"
             type="button"
             aria-label="Close invoice builder"
-            onClick={closeInvoiceComposer}
+            onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}
           />
           <article
             className="modal-card"
@@ -1183,7 +1185,7 @@ const Accounting = () => {
                   Invoice #{invoiceComposer.invoiceNumber} for {invoiceComposer.entry.serviceName}.
                 </p>
               </div>
-              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer}>
+              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}>
                 Close
               </button>
             </div>
@@ -1376,18 +1378,18 @@ const Accounting = () => {
             </div>
 
             <div className="header-actions">
-              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer}>
+              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}>
                 Cancel
               </button>
-              <button
+              <ERPPrimaryAction
                 className="button button-primary"
-                type="button"
                 onClick={handleDownloadInvoice}
-                disabled={isInvoiceDownloading}
+                loading={isInvoiceDownloading}
+                loadingLabel="Generating PDF"
+                icon={<DocumentDownload size={16} variant="Linear" aria-hidden="true" />}
               >
-                <DocumentDownload size={16} variant="Linear" />
-                <span>{isInvoiceDownloading ? "Generating PDF..." : "Download invoice PDF"}</span>
-              </button>
+                Download invoice PDF
+              </ERPPrimaryAction>
             </div>
           </article>
         </div>
