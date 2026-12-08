@@ -115,7 +115,7 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
       const context = { service, check, incident, uptimePercentage, dependencyFailed };
       const matchedRules = rules.filter((rule) => (!healthy || isMeasurementRule(rule)) && doesAlertRuleMatch(rule, context));
       if (healthy) {
-        const recoverable = await prisma.monitoringIncident.findMany({ where: { serviceId: service.id, OR: [{ status: { in: ["OPEN", "ACKNOWLEDGED"] } }, { status: "RESOLVED", recoveredAt: null }] }, include: { service: true } });
+        const recoverable = await prisma.monitoringIncident.findMany({ where: { serviceId: service.id, recoveredAt: null, status: { in: ["OPEN", "ACKNOWLEDGED", "RESOLVED"] } }, include: { service: true } });
         for (const recoveredIncident of recoverable) {
           const priorEvents = await prisma.alertEvent.findMany({ where: { incidentId: recoveredIncident.id, eventType: { in: ["TRIGGERED", "REPEATED"] } }, distinct: ["ruleId"], select: { ruleId: true } });
           const triggeredRuleIds = new Set(priorEvents.map((event) => event.ruleId));
@@ -141,8 +141,16 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
           const recoveryStatus = recoveredIncident.autoResolve ? "RESOLVED" : recoveredIncident.status;
           for (const rule of matchingRules) for (const channel of await channelsFor(rule)) await createAndDeliver({ rule, service, incident: { ...recoveredIncident, status: recoveryStatus, recoveredAt: new Date(check.completedAt) }, eventType: "RECOVERED", summary: `${service.name} recovered after confirmed healthy checks.`, channel });
         }
+      } else {
+        // Only incomplete recovery streaks are reset; completed recovery stays recorded.
+        await prisma.monitoringIncident.updateMany({
+          where: { serviceId: service.id, status: { in: ["OPEN", "ACKNOWLEDGED"] }, recoveredAt: null, recoveryCount: { gt: 0 } },
+          data: { recoveryCount: 0 },
+        });
+        if (incident && !incident.recoveredAt && incident.recoveryCount) incident = { ...incident, recoveryCount: 0 };
       }
       const maintenanceByOrganization = new Map();
+      const incidentsByOrganization = new Map();
       const recordedWindows = new Set();
       for (const rule of matchedRules) {
         if (!maintenanceByOrganization.has(rule.organizationId)) {
@@ -156,7 +164,10 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
           }
           continue;
         }
-        const ruleIncident = await ensureIncident(rule, service, check, incident);
+        if (!incidentsByOrganization.has(rule.organizationId)) {
+          incidentsByOrganization.set(rule.organizationId, await ensureIncident(rule, service, check, incident));
+        }
+        const ruleIncident = incidentsByOrganization.get(rule.organizationId);
         if (incident && ruleIncident.organizationId === incident.organizationId) incident = ruleIncident;
         for (const channel of await channelsFor(rule)) await createAndDeliver({ rule, service, incident: ruleIncident, eventType: "TRIGGERED", summary: `${service.name} triggered ${rule.name}.`, channel });
       }
