@@ -112,7 +112,7 @@ import { createAlertController } from "./monitoring/alerts/alert.controller.js";
 import { createAlertDelivery } from "./monitoring/alerts/alert.delivery.js";
 import { createAlertEngine } from "./monitoring/alerts/alert.engine.js";
 import { createOperationalSweep, startIncidentResponseScheduler } from "./monitoring/alerts/alert.escalation.js";
-import { startMonitoringRetentionPreviewScheduler } from "./monitoring/monitoring.retention.js";
+import { buildMonitoringRetentionPreview, startMonitoringRetentionPreviewScheduler } from "./monitoring/monitoring.retention.js";
 import { createAlertAdministrationService } from "./monitoring/alerts/alert.service.js";
 import { createIncidentController } from "./monitoring/incidents/incident.controller.js";
 import { INCIDENT_CAPABILITIES } from "./monitoring/incidents/incident.constants.js";
@@ -5927,16 +5927,26 @@ app.delete("/api/access/users/:id", authMiddleware, requireAdmin, async (req, re
   });
 });
 
-app.get("/api/alerts/preferences", authMiddleware, requireAdmin, async (_req, res) => {
+app.get("/api/alerts/preferences", authMiddleware, requireAdmin, async (req, res) => {
   await loadPersistedAlertPreferences();
-  res.json(
-    serializeAlertPreferences(
-      alertPreferences,
-      alertState.lastEmailSentAt,
-      alertState.lastSmsSentAt
-    )
-  );
+  res.json({
+    ...serializeAlertPreferences(alertPreferences, alertState.lastEmailSentAt, alertState.lastSmsSentAt),
+    retention: isGlobalAdmin(req.user) ? {
+      retentionDays: monitoringRegistry.options.retentionDays,
+      hourlyRetentionDays: 90,
+      dailyRetentionDays: 365,
+      previewScheduled: monitoringRegistry.options.enabled && String(process.env.MONITORING_RETENTION_PREVIEW_ENABLED || "").toLowerCase() === "true",
+      deletionEnabled: false,
+    } : null,
+  });
 });
+
+app.post("/api/alerts/retention/preview", authMiddleware, requireGlobalAdmin,
+  createMonitoringMutationRateLimit({ maxRequests: 3 }), async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const preview = await buildMonitoringRetentionPreview({ prisma, retentionDays: monitoringRegistry.options.retentionDays });
+    res.json(preview);
+  });
 
 app.post("/api/alerts/preferences", authMiddleware, requireAdmin, async (req, res) => {
   await savePersistedAlertPreferences(req.body);
