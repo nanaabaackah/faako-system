@@ -13,7 +13,7 @@ import { OfflineStatusBadge, useOnlineStatus } from "@faako/offline-sync";
 import {
   HambergerMenu,
 } from "iconsax-react";
-import { FiSearch, FiBell, FiX } from "react-icons/fi";
+import { FiSearch, FiBell, FiX, FiArrowUpRight } from "react-icons/fi";
 import ThemeToggle from "./components/ThemeToggle";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SideNav from "./components/SideNav";
@@ -497,9 +497,9 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
                 }}>
                   <item.Icon size={18} color="currentColor" variant="Linear" aria-hidden="true" />
                   <span>{item.label}</span>
-                  <span className="erp-command-dialog__arrow" aria-hidden="true">↗</span>
+                  <FiArrowUpRight className="erp-command-dialog__arrow" aria-hidden="true" />
                 </button>
-              )) : <p>No matching module. Try a different search.</p>}
+              )) : <p>No matching modules.</p>}
             </div>
           </section>
         </div>
