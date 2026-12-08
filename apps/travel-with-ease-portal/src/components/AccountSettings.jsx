@@ -26,6 +26,7 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
   const [pane,setPane]=useState(panes.some(([id]) => id === initialPane) ? initialPane : "profile");
   const [form,setForm]=useState({ firstName:user.firstName||"",lastName:user.lastName||"",preferredName:user.preferredName||"",telephone:user.telephone||"",appearance:user.appearance||"system" });
   const [state,setState]=useState({busy:false,message:"",error:""});
+  const [photoProgress, setPhotoProgress] = useState(null);
   const [handover, setHandover] = useState(null);
   const [handoverBusy, setHandoverBusy] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
@@ -71,8 +72,9 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
     writeAdminPreferences(user.reference,{...readAdminPreferences(user.reference),theme:profile.appearance});
     onSessionUpdate?.({...session,user:{...user,...profile}});
   };
-  const saveProfile=async next=>{
-    setState({busy:true,message:"",error:""});
+  const saveProfile=async (next, operation = "profile")=>{
+    if (state.busy) return false;
+    setState({busy:true,operation,message:"",error:""});
     try {
       const result=await api.post("/api/auth/profile",{json:next,responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});
       applyProfile(result.profile); setState({busy:false,message:"Profile saved.",error:""}); return true;
@@ -101,23 +103,25 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
       <div className="profile-photo-editor">
         <ProfileAvatar user={user} size="large" />
         <div><h3 id="my-profile-heading">My profile</h3><p>Your photograph is private to the staff workspace.</p>
-          <div className="editor-actions"><label className="ui-button profile-photo-button">Choose photograph<input type="file" accept="image/jpeg,image/png,image/webp" onChange={async event=>{
-            const file=event.target.files?.[0]; if(!file)return;
+          <div className="editor-actions"><label className="ui-button profile-photo-button">Choose photograph<input type="file" accept="image/jpeg,image/png,image/webp" disabled={state.busy} onChange={async event=>{
+            const file=event.target.files?.[0]; if(!file || state.busy)return;
             if(file.size>3*1024*1024){setState({busy:false,message:"",error:"Choose a photograph up to 3 MiB."});return;}
-            setState({busy:true,message:"",error:""});
-            try{const result=await api.post("/api/auth/profile/photo",{body:file,responseMode:"data",headers:{"Content-Type":file.type,"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);setState({busy:false,message:"Profile photograph updated.",error:""});}
+            setPhotoProgress(null);
+            setState({busy:true,operation:"photo",message:"",error:""});
+            try{const result=await api.upload("/api/auth/profile/photo",{body:file,onProgress:setPhotoProgress,headers:{"Content-Type":file.type,"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);setState({busy:false,message:"Profile photograph updated.",error:""});}
             catch(error){setState({busy:false,message:"",error:error.message||"The photograph could not be saved."});}
             event.target.value="";
           }}/></label>
-          {user.hasPhoto&&<Button type="button" variant="ghost" disabled={state.busy} onClick={async()=>{setState({busy:true,message:"",error:""});try{const result=await api.post("/api/auth/profile/photo/remove",{json:{},responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);setState({busy:false,message:"Profile photograph removed.",error:""});}catch(error){setState({busy:false,message:"",error:error.message||"The photograph could not be removed."});}}}>Remove photograph</Button>}</div>
+          {user.hasPhoto&&<Button type="button" variant="ghost" disabled={state.busy} loading={state.operation === "remove-photo"} loadingLabel="Removing photograph…" onClick={async()=>{if(state.busy)return;setState({busy:true,operation:"remove-photo",message:"",error:""});try{const result=await api.post("/api/auth/profile/photo/remove",{json:{},responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);setState({busy:false,message:"Profile photograph removed.",error:""});}catch(error){setState({busy:false,message:"",error:error.message||"The photograph could not be removed."});}}}>Remove photograph</Button>}</div>
+          {state.operation === "photo" && <div className="profile-photo-progress" role="status" aria-live="polite">{photoProgress === 100 ? <><span className="twe-action-spinner" aria-hidden="true"/>Processing photograph…</> : <><span>Uploading photograph</span><progress aria-label="Photograph transfer progress" max="100" value={photoProgress ?? undefined}/>{photoProgress != null && <strong>{photoProgress}%</strong>}</>}</div>}
         </div>
       </div>
       <form className="profile-fields" onSubmit={async event=>{event.preventDefault();await saveProfile(form);}}>
-        <TextField label="First name" maxLength={80} value={form.firstName} onChange={event=>setForm({...form,firstName:event.target.value})}/>
-        <TextField label="Last name" maxLength={80} value={form.lastName} onChange={event=>setForm({...form,lastName:event.target.value})}/>
-        <TextField label="Preferred display name" maxLength={120} value={form.preferredName} onChange={event=>setForm({...form,preferredName:event.target.value})}/>
-        <TextField label="Telephone number (optional)" type="tel" maxLength={32} value={form.telephone} onChange={event=>setForm({...form,telephone:event.target.value})}/>
-        <div className="editor-actions"><Button type="submit" variant="primary" disabled={state.busy} loading={state.busy}>Save profile</Button></div>
+        <TextField disabled={state.busy} label="First name" maxLength={80} value={form.firstName} onChange={event=>setForm({...form,firstName:event.target.value})}/>
+        <TextField disabled={state.busy} label="Last name" maxLength={80} value={form.lastName} onChange={event=>setForm({...form,lastName:event.target.value})}/>
+        <TextField disabled={state.busy} label="Preferred display name" maxLength={120} value={form.preferredName} onChange={event=>setForm({...form,preferredName:event.target.value})}/>
+        <TextField disabled={state.busy} label="Telephone number (optional)" type="tel" maxLength={32} value={form.telephone} onChange={event=>setForm({...form,telephone:event.target.value})}/>
+        <div className="editor-actions"><Button type="submit" variant="primary" disabled={state.busy} loading={state.operation === "profile"} loadingLabel="Saving profile…">Save profile</Button></div>
       </form>
     </section>}
     {pane==="account" && <section className="workspace-panel" aria-labelledby="account-details-heading"><h3 id="account-details-heading">Account settings</h3><dl className="account-details">
@@ -130,7 +134,8 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
       {migrationAvailable ? <Button type="button" disabled={migration.busy} loading={migration.busy} onClick={exportAccount}>Export my account</Button> : <InlineNotice tone="warning" title="Migration configuration needs attention" message={migrationMessages[migrationStatus.reason] || "Contact your workspace administrator."}/> }
     </section>}
     {pane==="appearance" && <section className="workspace-panel" aria-labelledby="appearance-heading"><h3 id="appearance-heading">Appearance</h3>
-      <SelectField label="Colour theme" value={form.appearance} options={ADMIN_THEME_OPTIONS.map(option=>({...option,label:option.value==="system"?"Use device setting":option.label}))} onChangeValue={async value=>{const next={...form,appearance:value};setForm(next);await saveProfile(next);}}/>
+      <SelectField label="Colour theme" disabled={state.busy} value={form.appearance} options={ADMIN_THEME_OPTIONS.map(option=>({...option,label:option.value==="system"?"Use device setting":option.label}))} onChangeValue={async value=>{const next={...form,appearance:value};setForm(next);await saveProfile(next, "appearance");}}/>
+      {state.operation === "appearance" && <p role="status"><span className="twe-action-spinner" aria-hidden="true"/> Saving appearance…</p>}
     </section>}
     {pane==="security" && <section className="workspace-panel account-security" aria-labelledby="security-heading"><h3 id="security-heading">Sign-in and security</h3><p>Your verified identity and sign-in controls are managed through your approved work account.</p><p>Current session expires: {expiresLabel}</p><div className="editor-actions"><Button type="button" icon="logout" onClick={()=>onLogout(false)}>Sign out this device</Button><Button type="button" variant="danger" icon="logout" onClick={()=>setConfirmation({kind:"logout",title:"Sign out all devices?",message:"Every active Travel With Ease portal session for this account will end.",label:"Sign out all devices"})}>Sign out all devices</Button></div></section>}
     {handover && <section className="workspace-panel account-security" aria-labelledby="handover-approval-heading"><h3 id="handover-approval-heading">Staging developer handover</h3><p>Approval reference: <strong>{handover.approval_reference}</strong></p><p>You become Owner; the developer becomes Superadmin. Both sessions end.</p><p>Expires {new Date(handover.expires_at).toLocaleString()}.</p>{handover.can_approve?<Button type="button" variant="primary" disabled={handoverBusy} loading={handoverBusy} onClick={()=>setConfirmation({kind:"handover",title:"Approve staging handover?",message:"You will become Owner, the developer will become Superadmin, and both application sessions will end.",label:"Approve and sign out"})}>Approve handover and sign out</Button>:<p>Awaiting approval from the selected client. Do not share sign-in codes.</p>}</section>}

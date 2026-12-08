@@ -72,3 +72,16 @@ test("publication and Drive operations have one primary progress indicator", () 
   assert.match(media, /aria-label="Drive import progress"/);
   assert.doesNotMatch(media, /loading=\{driveStage === "(?:browsing|importing)"\}/);
 });
+
+test("template and profile operations have action-specific feedback", () => {
+  const email = source("components/EmailTemplates.jsx");
+  const account = source("components/AccountSettings.jsx");
+  assert.match(email, /setOperation\(kind\)/);
+  assert.match(email, /preview: "Building preview…"/);
+  assert.match(email, /loading=\{historyLoading\}/);
+  assert.match(account, /api\.upload\("\/api\/auth\/profile\/photo"/);
+  assert.match(account, /onProgress:setPhotoProgress/);
+  assert.match(account, /loading=\{state\.operation === "profile"\}/);
+  assert.match(account, /aria-label="Photograph transfer progress"/);
+  assert.doesNotMatch(account, /loading=\{state\.busy\}/);
+});

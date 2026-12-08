@@ -41,7 +41,8 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
   const [record, setRecord] = useState(null);
   const [copy, setCopy] = useState(null);
   const [preview, setPreview] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState("");
+  const busy = Boolean(operation);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [dirty, setDirty] = useState(false);
@@ -162,7 +163,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
   async function action(kind, revision) {
     if (busy || (kind === "activate" && !canActivate) || (["activate", "restore", "test"].includes(kind) && (dirty || saving))) return;
     if (kind === "draft") { await writer.current?.flush(); return; }
-    setBusy(true);
+    setOperation(kind);
     setError("");
     setNotice("");
     try {
@@ -197,7 +198,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
     } catch (error) {
       setError(error.message);
     } finally {
-      setBusy(false);
+      setOperation("");
     }
   }
   return (
@@ -242,7 +243,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
                   : "Default invitation copy"
                 : `${definition.automated ? "Active" : "Approved"} revision ${record.active_version}`}
             </p>
-            <p role="status" className="twe-template-save-status">{saving && <span className="twe-action-spinner" aria-hidden="true"/>}{saving ? "Saving draft…" : dirty ? "Unsaved changes" : "Draft saved"}</p></div>
+            <p role="status" className="twe-template-save-status">{(saving || busy) && <span className="twe-action-spinner" aria-hidden="true"/>}{operation ? ({ preview: "Building preview…", test: "Sending test email…", activate: "Applying template…", restore: "Restoring draft…" }[operation] || "Working…") : saving ? "Saving draft…" : dirty ? "Unsaved changes" : "Draft saved"}</p></div>
           <div className="template-actions">
             <Button type="button" icon="preview" disabled={busy || Boolean(confirmation)} onClick={() => action("preview")}>Preview email</Button>
             <Button type="submit" form="twe-email-copy-form" icon="save" disabled={busy || saving || !dirty || Boolean(confirmation)}>Save draft</Button>
@@ -334,7 +335,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
         </>
       )}
       {record && <HistoryDisclosure title="Version history" count={history.length}>
-        <Button type="button" icon="refresh" disabled={busy || saving || historyLoading} onClick={loadHistory}>{historyLoading ? "Loading…" : "Load history"}</Button>
+        <Button type="button" icon="refresh" loading={historyLoading} loadingLabel="Loading history…" disabled={busy || saving || historyLoading} onClick={loadHistory}>Load history</Button>
         {historyError && <InlineNotice tone="danger" title="History unavailable" message={historyError}/>}
         {history.map(item => <div key={item.version} className="editor-actions">
           <span>Revision {item.version} · {item.kind} · {new Date(item.created_at).toLocaleString()}</span>
