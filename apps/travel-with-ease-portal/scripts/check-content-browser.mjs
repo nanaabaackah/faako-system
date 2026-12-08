@@ -280,7 +280,7 @@ try {
       .click();
     await page
       .getByText(
-        "1 of 1 selected image imported or already available. The live website has not changed.",
+        "1 imported · 0 skipped · 0 failed",
         { exact: true },
       )
       .waitFor();

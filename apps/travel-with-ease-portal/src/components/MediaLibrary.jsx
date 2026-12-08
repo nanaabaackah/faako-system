@@ -75,7 +75,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const [driveFailures, setDriveFailures] = useState({});
   const [driveNext, setDriveNext] = useState("");
   const [driveLoaded, setDriveLoaded] = useState(false);
-  const [state, setState] = useState({ loading: true, error: "", message: "" });
+  const [state, setState] = useState({ loading: true, error: "" });
   const [uploadStage, setUploadStage] = useState("");
   const [uploadProgress, setUploadProgress] = useState(null);
   const [driveStage, setDriveStage] = useState("");
@@ -103,11 +103,11 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
     let active = true;
     load()
       .then(() => {
-        if (active) setState({ loading: false, error: "", message: "" });
+        if (active) setState({ loading: false, error: "" });
       })
       .catch((error) => {
         if (active)
-          setState({ loading: false, error: error.message, message: "" });
+          setState({ loading: false, error: error.message });
       });
     return () => {
       active = false;
@@ -136,13 +136,12 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       setState({
         loading: false,
         error: "Choose a JPEG, PNG or WebP image up to 8 MiB. HEIC and HEIF are not accepted; export them as JPEG first.",
-        message: "",
       });
       return;
     }
     setUploadProgress(null);
     setUploadStage("uploading");
-    setState({ loading: false, error: "", message: "" });
+    setState({ loading: false, error: "" });
     try {
       const path = logoMode
         ? "/api/agent/media/logo/upload"
@@ -172,25 +171,21 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           loading: false,
           error:
             "Image saved, but the list could not refresh. Reload the library; do not upload again.",
-          message: "",
         });
         return;
       }
-      setState({
-        loading: false,
-        error: "",
+      pushToast({
+        tone: logoMode && saved.background === "processed_copy_unavailable" ? "warning" : "success",
+        title: logoMode ? "Logo saved" : "Image uploaded",
         message: logoMode
-          ? saved.processed
-            ? "Logo saved privately. Compare the original and transparent versions, then choose one."
-            : saved.background === "already_transparent"
-              ? "Logo saved privately. It already has transparency, so no additional version was created."
-              : saved.background === "processed_copy_unavailable"
-                ? "The original logo was saved, but a transparent copy could not be stored. You can still use the original."
-                : "Logo saved privately. Its background was not uniform enough to remove safely, so the original was preserved."
-          : "Image saved privately. Select it in a content draft; existing revisions are unchanged.",
+          ? saved.processed ? "Choose the original or transparent version."
+            : saved.background === "already_transparent" ? "The logo already has transparency."
+              : saved.background === "processed_copy_unavailable" ? "Transparent copy unavailable. The original was saved."
+                : "Original preserved; background could not be removed safely."
+          : "Ready to use in your draft.",
       });
     } catch (error) {
-      setState({ loading: false, error: error.message, message: "" });
+      pushToast({ tone: "error", title: "Upload failed", message: error.message });
     } finally {
       setUploadStage("");
     }
@@ -198,7 +193,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   async function browseDrive(append = false, path = drivePath) {
     setDriveStage("browsing");
     setDriveDiagnostic(null);
-    setState({ loading: false, error: "", message: "" });
+    setState({ loading: false, error: "" });
     try {
       const token = append ? driveNext : "";
       const params = new URLSearchParams();
@@ -234,13 +229,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         setDriveFailures({});
         setDriveSearch("");
       }
-      setState({
-        loading: false,
-        error: "",
-        message: result.incomplete
-          ? "Drive returned an incomplete listing. Refresh before relying on missing files. Nothing was imported, deleted or published."
-          : "",
-      });
+      if (result.incomplete) pushToast({ tone: "warning", title: "Incomplete Drive listing", message: "Refresh the folder before relying on missing files." });
     } catch (error) {
       const technical = error?.details?.technicalDetails;
       if (session.user.role === "platform_admin" && technical?.provider === "google_drive" && driveDiagnosticLabels[technical.reason]) {
@@ -250,7 +239,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           requestId: error.requestId || "",
         });
       }
-      setState({ loading: false, error: error.message, message: "" });
+      setState({ loading: false, error: error.message });
     } finally {
       setDriveStage("");
     }
@@ -261,7 +250,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
     if (!selected.length || !canWrite || selected.some(item => !String(driveAlt[item.id] || "").trim())) return;
     setDriveStage("importing");
     setDriveProgress({ total: selected.length, completed: 0, current: "", statuses: {} });
-    setState({ loading: false, error: "", message: "" });
+    setState({ loading: false, error: "" });
     try {
       const results = [];
       for (const item of selected) {
@@ -297,17 +286,18 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           loading: false,
           error:
             "Image imported, but the library could not refresh. Reload the library; do not import again.",
-          message: "",
         });
         return;
       }
-      setState({
-        loading: false,
-        error: failed.length ? `${failed.length} image${failed.length === 1 ? "" : "s"} could not be imported. Review the selected items and retry.` : "",
-        message: `${results.length - failed.length} of ${results.length} selected image${results.length === 1 ? "" : "s"} imported or already available. The live website has not changed.`,
+      const importedCount = results.filter(value => value.status === "imported").length;
+      const skippedCount = results.filter(value => value.status === "unchanged").length;
+      pushToast({
+        tone: failed.length ? importedCount || skippedCount ? "warning" : "error" : importedCount ? "success" : "info",
+        title: failed.length ? importedCount || skippedCount ? "Import partially completed" : "Import failed" : importedCount ? "Import complete" : "Already available",
+        message: `${importedCount} imported · ${skippedCount} skipped · ${failed.length} failed${failed.length ? ". Retry the selected images." : ""}`,
       });
     } catch (error) {
-      setState({ loading: false, error: error.message, message: "" });
+      pushToast({ tone: "error", title: "Import failed", message: error.message });
     } finally {
       setDriveStage("");
       setDriveProgress(null);
@@ -315,7 +305,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   }
   const showPreview = useCallback(async (item) => {
     setPreviewBusy(item.id);
-    setState({ loading: false, error: "", message: "" });
+    setState({ loading: false, error: "" });
     try {
       const blob = await api.get(`/api/agent/media/${item.id}/preview`, {
         responseMode: "blob",
@@ -328,17 +318,13 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         width: item.width,
         height: item.height,
       });
-      setState({
-        loading: false,
-        error: "",
-        message: "Private image preview loaded.",
-      });
+
     } catch (error) {
-      setState({ loading: false, error: error.message, message: "" });
+      pushToast({ tone: "error", title: "Preview unavailable", message: error.message });
     } finally {
       setPreviewBusy("");
     }
-  }, [api]);
+  }, [api, pushToast]);
   useEffect(() => {
     if (!initialMediaId || !configured || state.loading || openedSearchAsset.current === initialMediaId) return;
     openedSearchAsset.current = initialMediaId;
@@ -347,7 +333,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   }, [initialMediaId, initialMediaTitle, configured, state.loading, items, showPreview]);
   async function archive(item) {
     setArchiveBusy(true);
-    setState({ loading: false, error: "", message: "" });
+    setState({ loading: false, error: "" });
     try {
       await api.post(`/api/agent/media/${item.id}/archive`, {
         responseMode: "data",
@@ -355,15 +341,10 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       });
       setItems((current) => current.filter((value) => value.id !== item.id));
       setPreview(null);
-      setState({
-        loading: false,
-        error: "",
-        message:
-          "Image archived. Stored files are retained; nothing was permanently deleted.",
-      });
+
       pushToast({ tone: "success", title: "Image archived", message: "Stored files were retained; nothing was permanently deleted." });
     } catch (error) {
-      setState({ loading: false, error: error.message, message: "" });
+      pushToast({ tone: "error", title: "Archive failed", message: error.message });
     } finally {
       setArchiveBusy(false);
     }
@@ -399,9 +380,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           compact
           title="Loading media"
         />
-      ) : (
-        state.message && <p role="status">{state.message}</p>
-      )}
+      ) : null}
       {!state.loading && !configured && (
         <InlineNotice
           tone="warning"
@@ -440,7 +419,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           <span>{sync.enabled ? "Automatic sync enabled" : "Manual import"}</span>
           {sync.enabled && <span>{sync.running ? "Syncing" : sync.lastError ? "Sync needs attention" : sync.lastScanAt ? "Last scan " + new Date(sync.lastScanAt).toLocaleString("en-GH", { timeZone: "Africa/Accra" }) : "Waiting for first scan"}</span>}
           {sync.enabled && sync.notEligible > 0 && <span>{sync.notEligible} image{sync.notEligible === 1 ? "" : "s"} need review</span>}
-          {sync.enabled && <Button type="button" variant="ghost" icon="refresh" disabled={Boolean(driveStage)} onClick={() => load().catch(() => setState({ loading: false, error: "Library could not refresh.", message: "" }))}>Refresh library</Button>}
+          {sync.enabled && <Button type="button" variant="ghost" icon="refresh" disabled={Boolean(driveStage)} onClick={() => load().catch(() => setState({ loading: false, error: "Library could not refresh." }))}>Refresh library</Button>}
         </div>}
         {driveLoaded && drivePath.length > 0 && (
           <div className="editor-actions">
@@ -559,13 +538,12 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           </p>
           {uploadStage && <div className="twe-media-upload-progress" role="status" aria-live="polite">
             {uploadStage === "uploading" ? <>
-              <span>Uploading image</span>
               <progress aria-label="Image transfer progress" max="100" value={uploadProgress ?? undefined}>{uploadProgress == null ? "Uploading" : `${uploadProgress}%`}</progress>
               {uploadProgress != null && <strong>{uploadProgress}%</strong>}
-            </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>Processing and storing image…</span></>}
+            </> : <progress aria-label="Processing and storing image" />}
           </div>}
           <Button type="submit" disabled={Boolean(uploadStage)}>
-            {logoMode ? "Prepare logo" : replacement ? "Save replacement" : "Upload image"}
+            {uploadStage === "uploading" ? "Uploading…" : uploadStage === "processing" ? "Processing…" : logoMode ? "Prepare logo" : replacement ? "Save replacement" : "Upload image"}
           </Button>
           {replacement && (
             <Button type="button" onClick={() => setReplacement("")}>
@@ -583,12 +561,14 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           <article>
             <AssetThumbnail api={api} id={logoResult.original.id} configured={configured} logo/>
             <strong>Original</strong>
+            {canViewDimensions && logoResult.original.width && logoResult.original.height ? <small>{logoResult.original.width} × {logoResult.original.height}px</small> : null}
             <span>Background unchanged</span>
             <Button type="button" onClick={() => onSelect?.(logoResult.original)}>Use original</Button>
           </article>
           {logoResult.processed && <article>
             <AssetThumbnail api={api} id={logoResult.processed.id} configured={configured} logo/>
             <strong>Transparent</strong>
+            {canViewDimensions && logoResult.processed.width && logoResult.processed.height ? <small>{logoResult.processed.width} × {logoResult.processed.height}px</small> : null}
             <span>Uniform outer background removed</span>
             <Button type="button" onClick={() => onSelect?.(logoResult.processed)}>Use transparent</Button>
           </article>}
