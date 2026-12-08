@@ -81,3 +81,13 @@ test("public card surfaces reuse tilt motion without overriding reduced-motion p
   assert.match(styles, /prefers-reduced-motion: reduce/);
   assert.match(styles, /--twe-card-tilt-x/);
 });
+
+test("public enquiry errors use the same opt-in toast without replacing confirmation dialogs", () => {
+  for (const name of ["EnquiryForm", "EnquiryWizard"]) {
+    const component = readFileSync(new URL("../src/components/" + name + ".jsx", import.meta.url), "utf8");
+    assert.match(component, /<ToastProvider presentation="twe">/);
+    assert.match(component, /@faako\/ui\/twe-feedback\.css/);
+    assert.match(component, /pushToast\(\{ id:/);
+    assert.match(component, /<ERPModal/);
+  }
+});

@@ -679,20 +679,42 @@ const ToastContext = createContext<{
 function TweToast({ toast, onDismiss, defaultDurationMs }: { toast: ToastRecord; onDismiss: (id: string) => void; defaultDurationMs: number }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [closing, setClosing] = useState(false);
   const remaining = useRef(toast.durationMs ?? defaultDurationMs);
-  useEffect(() => { remaining.current = toast.durationMs ?? defaultDurationMs; }, [toast, defaultDurationMs]);
+  const title = toast.title || NOTICE_META[toast.tone].title;
+  const dismiss = useCallback(() => setClosing(true), []);
+  useEffect(() => {
+    remaining.current = toast.durationMs ?? defaultDurationMs;
+    const frame = window.requestAnimationFrame(() => setExpanded(Boolean(toast.message)));
+    return () => window.cancelAnimationFrame(frame);
+  }, [toast, defaultDurationMs]);
   useEffect(() => {
     if (hovered || focused || toast.tone === "loading" || toast.tone === "error") return;
+    if (closing) return;
     const started = Date.now();
-    const timer = window.setTimeout(() => onDismiss(toast.id), remaining.current);
+    const timer = window.setTimeout(dismiss, remaining.current);
     return () => { window.clearTimeout(timer); remaining.current = Math.max(0, remaining.current - (Date.now() - started)); };
-  }, [toast, onDismiss, hovered, focused]);
-  const icon = toast.tone === "success" ? "TickCircle" : toast.tone === "loading" ? "Timer" : toast.tone === "error" || toast.tone === "warning" ? "Danger" : "InfoCircle";
-  return <div className={`ui-toast ui-toast--${toast.tone}`} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+  }, [toast, dismiss, hovered, focused, closing]);
+  useEffect(() => {
+    if (!closing) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => onDismiss(toast.id), reduced ? 0 : 360);
+    return () => window.clearTimeout(timer);
+  }, [closing, toast.id, onDismiss]);
+  const icon = toast.tone === "success" ? "TickCircle" : toast.tone === "error" || toast.tone === "warning" ? "Danger" : "InfoCircle";
+  return <div className={`ui-toast ui-toast--${toast.tone}`} data-expanded={expanded && !closing && Boolean(toast.message)} data-closing={closing}
+    onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocusCapture={() => setFocused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
-    <div className="ui-toast__capsule"><IconsaxIcon name={icon} /><strong>{toast.title || NOTICE_META[toast.tone].title}</strong>
-      <button type="button" className="ui-toast__dismiss" onClick={() => onDismiss(toast.id)} aria-label="Dismiss notification"><IconsaxIcon name="CloseCircle" /></button></div>
-    <div className="ui-toast__copy" role={toast.tone === "error" ? "alert" : "status"} aria-atomic="true"><span className="sr-only">{toast.title || NOTICE_META[toast.tone].title}. </span>{toast.message && <p>{toast.message}</p>}</div>
+    <div className="ui-toast__copy" role={toast.tone === "error" || toast.tone === "warning" ? "alert" : "status"} aria-atomic="true">
+      <span className="ui-toast__announcement">{title}. </span>
+      <div className="ui-toast__context-clip"><div className="ui-toast__context">{toast.message && <p>{toast.message}</p>}</div></div>
+    </div>
+    <div className="ui-toast__capsule">
+      <span className="ui-toast__status-icon" aria-hidden="true">{toast.tone === "loading" ? <FeedbackGlyph tone="loading" /> : <IconsaxIcon name={icon} />}</span>
+      <strong aria-hidden="true">{title}</strong>
+      <button type="button" className="ui-toast__dismiss" onClick={dismiss} disabled={closing} aria-label="Dismiss notification"><IconsaxIcon name="CloseCircle" /></button>
+    </div>
   </div>;
 }
 

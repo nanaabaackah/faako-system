@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserApiClient } from "@faako/api-client/browser";
-import { Button, SelectField, TextField, TextareaField, DateField, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal } from "@faako/ui";
+import { Button, SelectField, TextField, TextareaField, DateField, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal, ToastProvider, useToast } from "@faako/ui";
 import {
   QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, branching,
   questionnaireRoute, questionnaireSteps, questions, selectedServiceFromAnswers,
@@ -8,6 +8,7 @@ import {
 import { detailedDefinitionSchema, detailedApplicableIds } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import TurnstileChallenge from "./TurnstileChallenge.jsx";
 import "../styles/components/enquiry-form.css";
+import "@faako/ui/twe-feedback.css";
 
 const contactIds = { name: "476632894", phone: "1078451195", email: "214964047" };
 const empty = (value) => value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
@@ -71,7 +72,12 @@ export function Question({ question, value, onChange, error }) {
   </div>;
 }
 
-export default function EnquiryWizard() {
+export default function EnquiryWizard(props) {
+  return <ToastProvider presentation="twe"><EnquiryWizardContent {...props}/></ToastProvider>;
+}
+
+function EnquiryWizardContent() {
+  const { pushToast, dismissToast } = useToast();
   const api = useMemo(() => createBrowserApiClient({
     baseUrl: import.meta.env.DEV ? "" : import.meta.env.PUBLIC_API_BASE_URL || "", credentials: "omit",
   }), []);
@@ -169,6 +175,7 @@ export default function EnquiryWizard() {
     if (!operation.current || operation.current.fingerprint !== fingerprint) operation.current = { fingerprint, id: body.submissionId };
     body.submissionId = operation.current.id;
     pending.current = true;
+    dismissToast("questionnaire-request");
     setStatus({ state: "sending", message: "Saving your trip details…" });
     try {
       const data = await api.post("/api/public/enquiries/continuation/complete", {
@@ -185,6 +192,7 @@ export default function EnquiryWizard() {
         setAccess({ state: "unavailable", token: "", expiresAt: "" });
       } else {
         setStatus({ state: "error", message: error.message || "We could not save your questionnaire. Try again or contact us on WhatsApp." });
+        pushToast({ id: "questionnaire-request", tone: "error", title: "Trip details not saved", message: "Your answers are still in the questionnaire. You can try again." });
       }
     } finally {
       pending.current = false; setTurnstileToken(""); setResetCount((value) => value + 1);
