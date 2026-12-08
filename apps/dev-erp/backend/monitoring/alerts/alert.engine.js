@@ -84,12 +84,12 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
       }
     },
     async getMaintenanceSuppression(service) { return maintenanceService.getActiveForService(service, null); },
-    async recordSuppressedCheck(service, check, window) {
+    async recordSuppressedCheck(service, check, window, { rules: suppliedRules, incident = null, uptimePercentage = null, dependencyFailed = false } = {}) {
       await prisma.healthCheck.update({ where: { id: check.id }, data: { details: sanitizeMonitoringDetails({ ...(check.details || {}), maintenanceAffected: true, maintenanceWindowId: window.id }) } });
       const activeIncident = await prisma.monitoringIncident.findFirst({ where: { serviceId: service.id, organizationId: window.organizationId, status: { in: ["OPEN", "ACKNOWLEDGED"] } } });
       if (activeIncident) await incidentService.addTimeline(activeIncident.id, "MAINTENANCE_SUPPRESSED", `${service.name} alert suppressed by maintenance window “${window.name}”.`, null, { maintenanceWindowId: window.id });
-      const rules = await listRules(service);
-      for (const rule of rules.filter((entry) => entry.organizationId === window.organizationId && doesAlertRuleMatch(entry, { service, check }))) {
+      const rules = suppliedRules || await listRules(service);
+      for (const rule of rules.filter((entry) => entry.organizationId === window.organizationId && doesAlertRuleMatch(entry, { service, check, incident, uptimePercentage, dependencyFailed }))) {
         const channels = await channelsFor(rule);
         for (const channel of channels.length ? channels : [null]) await createAndDeliver({ rule, service, incident: null, eventType: "SUPPRESSED", summary: `${service.name} alert suppressed by maintenance window “${window.name}”.`, channel });
       }
@@ -118,10 +118,21 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
         }
         return incident;
       }
+      const maintenanceByOrganization = new Map();
+      const recordedWindows = new Set();
       for (const rule of rules) {
         if (!doesAlertRuleMatch(rule, { service, check, incident, uptimePercentage, dependencyFailed })) continue;
-        const maintenance = await maintenanceService.getActiveForService(service, rule.organizationId);
-        if (maintenance?.suppressAlerts) { await this.recordSuppressedCheck(service, check, maintenance); continue; }
+        if (!maintenanceByOrganization.has(rule.organizationId)) {
+          maintenanceByOrganization.set(rule.organizationId, await maintenanceService.getActiveForService(service, rule.organizationId));
+        }
+        const maintenance = maintenanceByOrganization.get(rule.organizationId);
+        if (maintenance?.suppressAlerts) {
+          if (!recordedWindows.has(maintenance.id)) {
+            recordedWindows.add(maintenance.id);
+            await this.recordSuppressedCheck(service, check, maintenance, { rules, incident, uptimePercentage, dependencyFailed });
+          }
+          continue;
+        }
         const ruleIncident = await ensureIncident(rule, service, check, incident);
         if (incident && ruleIncident.organizationId === incident.organizationId) incident = ruleIncident;
         for (const channel of await channelsFor(rule)) await createAndDeliver({ rule, service, incident: ruleIncident, eventType: "TRIGGERED", summary: `${service.name} triggered ${rule.name}.`, channel });
