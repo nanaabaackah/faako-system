@@ -101,3 +101,56 @@ test("matching maintenance rules record suppression once per window and retain e
   assert.deepEqual(events.map((event) => event.ruleId), [1, 2]);
   assert.ok(events.every((event) => event.deliveryStatus === "SKIPPED"));
 });
+
+test("healthy probes still evaluate configured measurement thresholds and require confirmed recovery", async () => {
+  const cases = [
+    { triggerType: "LATENCY_THRESHOLD", thresholdValue: 100, breached: { check: { latencyMs: 150 } }, missing: {}, clear: { check: { latencyMs: 50 } } },
+    { triggerType: "UPTIME_BELOW", thresholdValue: 99, breached: { uptimePercentage: 98 }, missing: {}, clear: { uptimePercentage: 100 } },
+    { triggerType: "SSL_EXPIRY", thresholdValue: 60, breached: { check: { details: { daysRemaining: 40 } } }, missing: {}, clear: { check: { details: { daysRemaining: 90 } } } },
+  ];
+  for (const scenario of cases) {
+    const monitored = { ...service, name: "API", checkType: scenario.triggerType === "SSL_EXPIRY" ? "SSL" : "HTTP" };
+    const rule = { id: 1, organizationId: 4, enabled: true, name: scenario.triggerType, triggerType: scenario.triggerType, thresholdValue: scenario.thresholdValue, cooldownMinutes: 15, recoveryNotifications: true, severity: "WARNING", channels: [{ channel: { id: 1, enabled: true, type: "EMAIL" } }] };
+    let active = null;
+    const events = [];
+    const prisma = {
+      alertRule: { findMany: async () => [rule] },
+      monitoringIncident: {
+        findMany: async () => active && active.status === "OPEN" ? [active] : [],
+        findFirst: async () => active && active.status === "OPEN" ? active : null,
+        create: async ({ data }) => (active = { ...data, id: 10, recoveryCount: 0, autoResolve: true }),
+        update: async ({ data }) => (active = { ...active, ...data }),
+      },
+      alertEvent: {
+        findMany: async () => events.filter((event) => event.eventType === "TRIGGERED").map(({ ruleId }) => ({ ruleId })),
+        findFirst: async () => events.find((event) => event.eventType === "TRIGGERED") || null,
+        create: async ({ data }) => { const event = { ...data, id: events.length + 1, createdAt: new Date() }; events.push(event); return event; },
+        update: async () => {},
+      },
+    };
+    const engine = createAlertEngine({
+      prisma,
+      options: { enabled: true, recoveryThreshold: 2 },
+      incidentService: { initializeIncident: async (value) => value, addTimeline: async () => {} },
+      maintenanceService: { getActiveForService: async () => null },
+      delivery: { deliverEvent: async () => ({ deliveryStatus: "SENT" }) },
+    });
+    const process = (measurements) => engine.processCheck({ ...measurements, service: monitored, check: { status: "HEALTHY", completedAt: new Date().toISOString(), ...measurements.check } });
+    await process(scenario.breached);
+    assert.equal(active.status, "OPEN", scenario.triggerType);
+    assert.deepEqual(events.map((event) => event.eventType), ["TRIGGERED"]);
+    await process(scenario.clear);
+    assert.equal(active.recoveryCount, 1);
+    await process(scenario.missing);
+    assert.equal(active.recoveryCount, 0);
+    await process(scenario.clear);
+    await process(scenario.breached);
+    assert.equal(active.recoveryCount, 0);
+    assert.equal(active.status, "OPEN");
+    await process(scenario.clear);
+    assert.equal(active.status, "OPEN");
+    await process(scenario.clear);
+    assert.equal(active.status, "RESOLVED");
+    assert.deepEqual(events.map((event) => event.eventType), ["TRIGGERED", "RECOVERED"]);
+  }
+});
