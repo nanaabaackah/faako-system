@@ -53,6 +53,10 @@ const Settings = () => {
   const [isSmsAvailable, setIsSmsAvailable] = useState(false);
   const [storageMode, setStorageMode] = useState("memory");
   const [lastEmailSentAt, setLastEmailSentAt] = useState(null);
+  const [retention, setRetention] = useState(null);
+  const [retentionPreview, setRetentionPreview] = useState(null);
+  const [isPreviewingRetention, setIsPreviewingRetention] = useState(false);
+  const [retentionError, setRetentionError] = useState("");
   const storedUser = useMemo(() => readStoredSessionUser(), []);
   const currentActorId = storedUser?.id || storedUser?.userId || "";
   const currentOrganizationId = storedUser?.organizationId || "";
@@ -140,6 +144,7 @@ const Settings = () => {
         setIsSmsAvailable(Boolean(payload.smsAvailable));
         setStorageMode(payload.storageMode === "database" ? "database" : "memory");
         setLastEmailSentAt(payload.lastEmailSentAt ?? null);
+        setRetention(payload.retention ?? null);
         setIsLoaded(true);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
@@ -226,6 +231,22 @@ const Settings = () => {
       }
     } finally {
       setIsTestingEmail(false);
+    }
+  };
+
+  const handleRetentionPreview = async () => {
+    if (isPreviewingRetention || !retention || !hasSession) return;
+    setIsPreviewingRetention(true);
+    setRetentionError("");
+    setRetentionPreview(null);
+    try {
+      const preview = await apiPost("/api/alerts/retention/preview", {}, { fallbackMessage: "Unable to preview retention." });
+      setRetentionPreview(preview);
+    } catch (err) {
+      setRetentionError(err.message);
+      if (err instanceof ApiError && err.status === 401) setHasSession(false);
+    } finally {
+      setIsPreviewingRetention(false);
     }
   };
 
@@ -369,6 +390,41 @@ const Settings = () => {
               </StackGroup>
             </ErpPanel>
           </ErpPanelGrid>
+
+          {retention && hasSession ? (
+            <ErpPanel>
+              <ErpPanelHeader title="Data retention" />
+              <StackGroup>
+                <dl className="retention-summary">
+                  <div><dt>Raw monitoring history</dt><dd>{retention.retentionDays} days</dd></div>
+                  <div><dt>Hourly summaries</dt><dd>{retention.hourlyRetentionDays} days</dd></div>
+                  <div><dt>Daily summaries</dt><dd>{retention.dailyRetentionDays} days</dd></div>
+                  <div><dt>Daily preview</dt><dd>{retention.previewScheduled ? "2 am GMT" : "Off"}</dd></div>
+                  <div><dt>Automatic archival</dt><dd>Off</dd></div>
+                </dl>
+                <ERPActionBar align="start">
+                  <ERPSecondaryAction onClick={handleRetentionPreview} loading={isPreviewingRetention} loadingLabel="Checking...">
+                    Preview retention
+                  </ERPSecondaryAction>
+                </ERPActionBar>
+                {retentionError ? <ERPNotice tone="error" message={retentionError} compact /> : null}
+                {retentionPreview ? (
+                  <>
+                    <dl className="retention-summary">
+                      <div><dt>Checks eligible for archival</dt><dd>{retentionPreview.raw.eligible.toLocaleString()}</dd></div>
+                      <div><dt>Checks protected by incidents</dt><dd>{retentionPreview.raw.protected.toLocaleString()}</dd></div>
+                      <div><dt>Expired hourly summaries</dt><dd>{retentionPreview.expiry.hourly.toLocaleString()}</dd></div>
+                      <div><dt>Expired daily summaries</dt><dd>{retentionPreview.expiry.daily.toLocaleString()}</dd></div>
+                      <div><dt>Eligible read notifications</dt><dd>{retentionPreview.expiry.notifications.toLocaleString()}</dd></div>
+                      <div><dt>Eligible suppressed alerts</dt><dd>{retentionPreview.expiry.suppressedEvents.toLocaleString()}</dd></div>
+                    </dl>
+                    <p className="muted">Checked {formatDateTime(retentionPreview.previewedAt)}. No records changed.</p>
+                  </>
+                ) : null}
+                <ERPNotice tone="info" compact message="Archival is disabled pending backup and restoration verification." />
+              </StackGroup>
+            </ErpPanel>
+          ) : null}
 
           <StackGroup>
             <SyncReviewPanel
