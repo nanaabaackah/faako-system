@@ -185,6 +185,22 @@ export const expireMonitoringRecords = async ({
   }, { isolationLevel: "Serializable", timeout: 30_000 });
 };
 
+// One read-only snapshot for Settings. No caller-supplied policy or deletion
+// flags are accepted, and the same reference instant is used for both previews.
+export const buildMonitoringRetentionPreview = async ({ prisma, retentionDays = 60, now = new Date() }) => {
+  const raw = await previewMonitoringRetention({ prisma, retentionDays, now });
+  const expiry = await expireMonitoringRecords({ prisma, retentionDays, now });
+  return {
+    retentionDays,
+    hourlyRetentionDays: 90,
+    dailyRetentionDays: 365,
+    previewedAt: now.toISOString(),
+    raw,
+    expiry: expiry.eligible,
+    deletionEnabled: false,
+  };
+};
+
 // Schedule the non-destructive preflight once per UTC day. No automatic
 // archive/delete path is exposed by this scheduler.
 export const startMonitoringRetentionPreviewScheduler = ({
