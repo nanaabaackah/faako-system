@@ -167,7 +167,9 @@ export async function buildHoldingPage({
     writeFile(path.join(outputDirectory, "404.html"), html),
     writeFile(path.join(outputDirectory, "holding.css"), css),
     writeFile(path.join(outputDirectory, "_headers"), headers),
-    writeFile(path.join(outputDirectory, "_redirects"), "/privacy /privacy.html 200\n/terms /terms.html 200\n"),
+    // Pages serves .html files at extensionless URLs automatically. Do not
+    // rewrite those URLs back to .html: Pages canonicalizes them in reverse.
+    writeFile(path.join(outputDirectory, "_redirects"), "# Native Cloudflare Pages clean URLs; no rewrites.\n"),
     // Keep crawlers able to see the explicit noindex directives.
     writeFile(path.join(outputDirectory, "robots.txt"), "User-agent: *\nAllow: /\n"),
   ]);
