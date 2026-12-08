@@ -91,3 +91,10 @@ test("public enquiry errors use the same opt-in toast without replacing confirma
     assert.match(component, /<ERPModal/);
   }
 });
+
+test("the footer enquiry form defers hydration while the dedicated questionnaire stays immediate", () => {
+  const footer = readFileSync(new URL("../src/components/CinematicEnquiry.astro", import.meta.url), "utf8");
+  const questionnaire = readFileSync(new URL("../src/pages/plan-your-trip.astro", import.meta.url), "utf8");
+  assert.match(footer, /<EnquiryForm client:idle=\{\{ timeout: 1000 \}\}/);
+  assert.match(questionnaire, /<EnquiryWizard client:load/);
+});

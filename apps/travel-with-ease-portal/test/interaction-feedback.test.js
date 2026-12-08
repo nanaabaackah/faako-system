@@ -140,3 +140,11 @@ test("account and activity actions use explicit shared icons and portal layers i
   assert.match(source("components/PortalNavigation.jsx"), /<NavigationIcon name=\{id\}/);
   assert.match(source("styles/typography.css"), /body :is\(\.portal-shell,\.ui-erp-modal,\.ui-erp-drawer\)/);
 });
+
+test("portal builds guard static entry and individual asset sizes without counting lazy chunks as initial dependencies", () => {
+  const config = readFileSync(new URL("../vite.config.js", import.meta.url), "utf8");
+  assert.match(config, /entry\.imports\.forEach\(visit\)/);
+  assert.doesNotMatch(config, /entry\.dynamicImports\.forEach\(visit\)/);
+  assert.match(config, /initialJs > 180000 \|\| largestJs > 160000 \|\| largestCss > 40000/);
+  assert.match(config, /plugins: \[react\(\), portalPerformanceBudget\(\)\]/);
+});
