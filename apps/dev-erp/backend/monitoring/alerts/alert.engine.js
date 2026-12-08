@@ -24,6 +24,17 @@ export const doesAlertRuleMatch = (rule, { service, check, incident = null, upti
   }
 };
 
+// Lifecycle timers are evaluated separately from healthy probe measurements.
+const isMeasurementRule = (rule) => ["LATENCY_THRESHOLD", "UPTIME_BELOW", "SSL_EXPIRY"].includes(rule.triggerType);
+const hasRuleMeasurement = (rule, { check, uptimePercentage }) => {
+  switch (rule.triggerType) {
+    case "LATENCY_THRESHOLD": return Number.isFinite(check?.latencyMs);
+    case "UPTIME_BELOW": return Number.isFinite(uptimePercentage);
+    case "SSL_EXPIRY": return Number.isFinite(check?.details?.daysRemaining);
+    default: return true;
+  }
+};
+
 export const createAlertEngine = ({ prisma, options, incidentService, maintenanceService, delivery, auditWriter }) => {
   const listRules = (service) => prisma.alertRule.findMany({
     where: { enabled: true, OR: [{ serviceId: service.id }, { serviceId: null }], AND: [{ OR: [{ category: service.category }, { category: null }] }, { OR: [{ environment: service.environment }, { environment: null }] }] },
@@ -31,7 +42,9 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
   });
 
   const ensureIncident = async (rule, service, check, current) => {
-    if (current && current.organizationId === rule.organizationId) return incidentService.initializeIncident(current, { summary: current.summary });
+    if (current && current.organizationId === rule.organizationId && ["OPEN", "ACKNOWLEDGED"].includes(current.status)) {
+      return incidentService.initializeIncident(current, { summary: current.summary });
+    }
     const existing = await prisma.monitoringIncident.findFirst({ where: { serviceId: service.id, organizationId: rule.organizationId, status: { in: ["OPEN", "ACKNOWLEDGED"] } }, include: { service: true }, orderBy: { startedAt: "desc" } });
     if (existing) {
       if (existing.recoveryCount) return prisma.monitoringIncident.update({ where: { id: existing.id }, data: { recoveryCount: 0 }, include: { service: true } });
@@ -98,12 +111,24 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
     async processCheck({ service, check, incident = null, uptimePercentage = null, dependencyFailed = false }) {
       if (!options.enabled) return incident;
       const rules = await listRules(service);
-      if (check.status === "HEALTHY" && !dependencyFailed) {
+      const healthy = check.status === "HEALTHY" && !dependencyFailed;
+      const context = { service, check, incident, uptimePercentage, dependencyFailed };
+      const matchedRules = rules.filter((rule) => (!healthy || isMeasurementRule(rule)) && doesAlertRuleMatch(rule, context));
+      if (healthy) {
         const recoverable = await prisma.monitoringIncident.findMany({ where: { serviceId: service.id, OR: [{ status: { in: ["OPEN", "ACKNOWLEDGED"] } }, { status: "RESOLVED", recoveredAt: null }] }, include: { service: true } });
         for (const recoveredIncident of recoverable) {
           const priorEvents = await prisma.alertEvent.findMany({ where: { incidentId: recoveredIncident.id, eventType: { in: ["TRIGGERED", "REPEATED"] } }, distinct: ["ruleId"], select: { ruleId: true } });
           const triggeredRuleIds = new Set(priorEvents.map((event) => event.ruleId));
-          const matchingRules = rules.filter((rule) => rule.organizationId === recoveredIncident.organizationId && rule.recoveryNotifications && triggeredRuleIds.has(rule.id));
+          const priorRules = rules.filter((rule) => rule.organizationId === recoveredIncident.organizationId && triggeredRuleIds.has(rule.id));
+          const stillBreached = matchedRules.some((rule) => rule.organizationId === recoveredIncident.organizationId);
+          const missingMeasurement = priorRules.some((rule) => isMeasurementRule(rule) && !hasRuleMeasurement(rule, context));
+          if (stillBreached || missingMeasurement) {
+            if (["OPEN", "ACKNOWLEDGED"].includes(recoveredIncident.status) && recoveredIncident.recoveryCount) {
+              await prisma.monitoringIncident.update({ where: { id: recoveredIncident.id }, data: { recoveryCount: 0 } });
+            }
+            continue;
+          }
+          const matchingRules = priorRules.filter((rule) => rule.recoveryNotifications);
           if (!["RESOLVED", "CLOSED"].includes(recoveredIncident.status)) {
             const recoveryCount = recoveredIncident.recoveryCount + 1;
             if (recoveryCount < options.recoveryThreshold) {
@@ -116,12 +141,10 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
           const recoveryStatus = recoveredIncident.autoResolve ? "RESOLVED" : recoveredIncident.status;
           for (const rule of matchingRules) for (const channel of await channelsFor(rule)) await createAndDeliver({ rule, service, incident: { ...recoveredIncident, status: recoveryStatus, recoveredAt: new Date(check.completedAt) }, eventType: "RECOVERED", summary: `${service.name} recovered after confirmed healthy checks.`, channel });
         }
-        return incident;
       }
       const maintenanceByOrganization = new Map();
       const recordedWindows = new Set();
-      for (const rule of rules) {
-        if (!doesAlertRuleMatch(rule, { service, check, incident, uptimePercentage, dependencyFailed })) continue;
+      for (const rule of matchedRules) {
         if (!maintenanceByOrganization.has(rule.organizationId)) {
           maintenanceByOrganization.set(rule.organizationId, await maintenanceService.getActiveForService(service, rule.organizationId));
         }
