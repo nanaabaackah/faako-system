@@ -114,3 +114,11 @@ test("image geometry is visible only in Superadmin views", () => {
   assert.match(placement, /Choose a higher-resolution image/);
   assert.doesNotMatch(media, /message="Loading images…"/);
 });
+
+test("portalled CMS dialogs retain responsive TWE styles and prevent dismissing pending enquiry saves", () => {
+  assert.match(source("components/Enquiries.jsx"), /closeDisabled=\{Boolean\(saving\)\}/);
+  const css = source("styles/global.css");
+  assert.match(css, /body \.ui-erp-modal \{ min-width: 0; max-height: calc\(100dvh/);
+  assert.match(css, /ui-erp-dialog__header h2 \{ font-family: var\(--twe-font-display\)/);
+  assert.match(css, /ui-erp-dialog__footer \.ui-erp-action \{ flex: 1 1 auto; white-space: normal/);
+});

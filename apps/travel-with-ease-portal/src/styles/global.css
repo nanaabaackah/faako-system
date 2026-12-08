@@ -1819,3 +1819,20 @@ html[data-admin-theme="dark"] .portal-shell .tutorial-welcome {
   background: var(--sys-surface-strong);
   color: var(--sys-text);
 }
+
+/* Dialogs are portalled outside .portal-shell; use the same TWE tokens there. */
+body .ui-erp-dialog-backdrop { padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+body .ui-erp-modal { min-width: 0; max-height: calc(100dvh - max(12px, env(safe-area-inset-top, 0px)) - max(12px, env(safe-area-inset-bottom, 0px))); border-radius: var(--twe-radius-card); color: var(--sys-text); }
+body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__header > div { min-width: 0; overflow-wrap: anywhere; }
+body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__header h2 { font-family: var(--twe-font-display); font-weight: 400; -webkit-text-stroke: .024em currentColor; font-size: 1.4rem; line-height: 1.2; }
+body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__body { min-width: 0; overflow-wrap: anywhere; }
+body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__footer { flex-wrap: wrap; }
+body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__footer .ui-erp-action-bar { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+body :is(.ui-erp-modal,.ui-erp-drawer) :is(.ui-erp-action,.ui-erp-icon-action,.ui-button) { min-height: 44px; max-width: 100%; }
+body :is(.ui-erp-modal,.ui-erp-drawer) :is(.ui-erp-action,.ui-erp-icon-action,.ui-button):focus-visible { outline: 3px solid #7ab8ff; outline-offset: 2px; }
+@media (max-width: 600px) {
+  body .ui-erp-modal :is(.ui-erp-dialog__header,.ui-erp-dialog__body,.ui-erp-dialog__footer) { padding: 12px; }
+  body .ui-erp-modal .ui-erp-dialog__footer > .ui-erp-action-bar { width: 100%; }
+  body .ui-erp-modal .ui-erp-dialog__footer .ui-erp-action { flex: 1 1 auto; white-space: normal; }
+  body .ui-erp-modal :is(input:not([type=checkbox]):not([type=radio]),textarea,.ui-dropdown-field__trigger) { font-size: 16px; }
+}

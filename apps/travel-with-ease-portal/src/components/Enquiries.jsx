@@ -388,8 +388,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
         </div>
       </div>
       <ERPModal open={manualOpen} title="Record customer enquiry" description="For enquiries received outside the website. This records the request without emailing the customer."
-        size="md" onClose={() => { if (!saving) setManualOpen(false); }}>
-        <form className="manual-enquiry-form" onSubmit={createManualEnquiry}>
+        size="md" closeDisabled={Boolean(saving)} onClose={() => { if (!saving) setManualOpen(false); }}>
+        <form className="manual-enquiry-form" onSubmit={createManualEnquiry} aria-busy={saving === "manual"}>
           <TextField label="Customer name" required maxLength={120} value={manual.name} onChange={event => setManual(value => ({ ...value, name: event.target.value }))}/>
           <div className="manual-enquiry-form__contacts">
             <TextField label="Email address" type="email" maxLength={254} value={manual.email} onChange={event => setManual(value => ({ ...value, email: event.target.value }))}/>

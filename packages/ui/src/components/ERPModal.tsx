@@ -42,6 +42,7 @@ type ERPDialogBaseProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   closeLabel?: string;
   closeOnEscape?: boolean;
   closeOnBackdrop?: boolean;
+  closeDisabled?: boolean;
   ariaLabel?: string;
   ariaLabelledBy?: string;
   ariaDescribedBy?: string;
@@ -87,13 +88,13 @@ function useDialogFocus(
 
     const getFocusableElements = () =>
       Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-        (element) => element.getAttribute("aria-hidden") !== "true",
+        (element) => element.getClientRects().length > 0 && element.tabIndex >= 0 && !element.matches(":disabled") && !element.closest("[hidden], [inert], [aria-hidden=true]"),
       );
 
     const focusFrame = window.requestAnimationFrame(() => {
       if (dialog.contains(document.activeElement)) return;
       const preferred =
-        dialog.querySelector<HTMLElement>("[data-dialog-initial-focus]")
+        getFocusableElements().find(element => element.hasAttribute("data-dialog-initial-focus"))
         || getFocusableElements()[0]
         || dialog;
       preferred.focus({ preventScroll: true });
@@ -180,6 +181,7 @@ export function ERPModal({
   closeLabel = "Close dialog",
   closeOnEscape = true,
   closeOnBackdrop = false,
+  closeDisabled = false,
   ariaLabel,
   ariaLabelledBy,
   ariaDescribedBy,
@@ -192,13 +194,13 @@ export function ERPModal({
   const titleId = `${baseId}-title`;
   const descriptionId = `${baseId}-description`;
   const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogEscape(open, closeOnEscape, onClose, dialogRef);
+  useDialogEscape(open, closeOnEscape && !closeDisabled, onClose, dialogRef);
   useDialogFocus(open, dialogRef);
 
   if (!open) return null;
 
   const handleBackdropMouseDown = (event: MouseEvent<HTMLDivElement>) => {
-    if (!closeOnBackdrop || event.target !== event.currentTarget) return;
+    if (closeDisabled || !closeOnBackdrop || event.target !== event.currentTarget) return;
     onClose?.();
   };
 
@@ -227,7 +229,7 @@ export function ERPModal({
             {description ? <p id={descriptionId}>{description}</p> : null}
           </div>
           {onClose ? (
-            <ERPIconAction className="ui-erp-dialog__close" label={closeLabel} onClick={onClose}>
+            <ERPIconAction className="ui-erp-dialog__close" label={closeLabel} disabled={closeDisabled} onClick={onClose}>
               ×
             </ERPIconAction>
           ) : null}
@@ -250,6 +252,7 @@ export function ERPDrawer({
   closeLabel = "Close drawer",
   closeOnEscape = true,
   closeOnBackdrop = false,
+  closeDisabled = false,
   ariaLabel,
   ariaLabelledBy,
   ariaDescribedBy,
@@ -262,13 +265,13 @@ export function ERPDrawer({
   const titleId = `${baseId}-title`;
   const descriptionId = `${baseId}-description`;
   const drawerRef = useRef<HTMLElement>(null);
-  useDialogEscape(open, closeOnEscape, onClose, drawerRef);
+  useDialogEscape(open, closeOnEscape && !closeDisabled, onClose, drawerRef);
   useDialogFocus(open, drawerRef);
 
   if (!open) return null;
 
   const handleBackdropMouseDown = (event: MouseEvent<HTMLDivElement>) => {
-    if (!closeOnBackdrop || event.target !== event.currentTarget) return;
+    if (closeDisabled || !closeOnBackdrop || event.target !== event.currentTarget) return;
     onClose?.();
   };
 
@@ -300,7 +303,7 @@ export function ERPDrawer({
             {description ? <p id={descriptionId}>{description}</p> : null}
           </div>
           {onClose ? (
-            <ERPIconAction className="ui-erp-dialog__close" label={closeLabel} onClick={onClose}>
+            <ERPIconAction className="ui-erp-dialog__close" label={closeLabel} disabled={closeDisabled} onClick={onClose}>
               ×
             </ERPIconAction>
           ) : null}
@@ -352,7 +355,6 @@ export function ERPConfirmDialog({
       footer={
         <ERPActionBar align="end">
           <ERPSecondaryAction
-            autoFocus
             data-dialog-initial-focus
             onClick={onCancel}
             disabled={loading}
@@ -365,6 +367,8 @@ export function ERPConfirmDialog({
         </ERPActionBar>
       }
       {...props}
+      closeDisabled={loading || props.closeDisabled}
+      aria-busy={loading || undefined}
     >
       {message ? <p className="ui-erp-confirm-dialog__message">{message}</p> : null}
       {children}
