@@ -412,13 +412,13 @@
 }
 
 .proposal-color-swatch {
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0.2rem;
+  display: block;
+  width: 2.62rem;
+  height: 2.62rem;
   border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 8px);
-  background: color-mix(in oklab, var(--surface), var(--card) 22%);
-  cursor: pointer;
+  border-radius: 10px;
+  background: var(--card);
+  align-self: start;
 }
 
 .proposal-record-meta {
@@ -508,24 +508,7 @@
   align-items: center;
 }
 
-.proposal-upload-panel__actions label {
-  position: relative;
-  overflow: hidden;
-}
 
-.proposal-upload-panel input[type="file"] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.proposal-upload-panel .button.is-disabled {
-  cursor: not-allowed;
-  opacity: 0.56;
-  pointer-events: none;
-}
 
 .proposal-template-preservation-note {
   margin: -0.25rem 0 0;
