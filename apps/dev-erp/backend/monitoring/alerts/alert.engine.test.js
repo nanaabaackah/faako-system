@@ -206,7 +206,6 @@ test("multiple matching rules reuse one incident per organization without droppi
     { id: 3, organizationId: 5, enabled: true, name: "Down", triggerType: "SERVICE_DOWN", cooldownMinutes: 15, channels: [], severity: "WARNING" },
   ];
   let incidentReads = 0;
-  let initialized = 0;
   const events = [];
   const prisma = {
     alertRule: { findMany: async () => rules },
@@ -220,7 +219,7 @@ test("multiple matching rules reuse one incident per organization without droppi
       create: async ({ data }) => { events.push(data); return data; },
     },
   };
-  const engine = createAlertEngine({ prisma, options: { enabled: true }, incidentService: { initializeIncident: async (value) => { initialized += 1; return value; }, addTimeline: async () => {} }, maintenanceService: { getActiveForService: async () => null }, delivery: { deliverEvent: async () => ({ deliveryStatus: "SENT" }) } });
+  const engine = createAlertEngine({ prisma, options: { enabled: true }, incidentService: { initializeIncident: async (value) => value, addTimeline: async () => {} }, maintenanceService: { getActiveForService: async () => null }, delivery: { deliverEvent: async () => ({ deliveryStatus: "SENT" }) } });
   await engine.processCheck({ service: { ...service, name: "API" }, check: { status: "DOWN", latencyMs: 150 } });
   assert.equal(incidentReads, 2);
   assert.deepEqual(events.map(({ ruleId, incidentId }) => [ruleId, incidentId]), [[1, 40], [2, 40], [3, 50]]);
