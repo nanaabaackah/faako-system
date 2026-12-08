@@ -62,7 +62,8 @@ test("holding page publishes only allowlisted assets and reviewed legal pages wi
     assert.doesNotMatch(css, /Georgia|border-radius:999px/);
     assert.doesNotMatch(html, /<script|\/api\/|googletagmanager|\/packages|<form/i);
     assert.equal(await readFile(path.join(outputDirectory, "404.html"), "utf8"), html);
-    assert.equal(await readFile(path.join(outputDirectory, "_redirects"), "utf8"), "/privacy /privacy.html 200\n/terms /terms.html 200\n");
+    const redirects = await readFile(path.join(outputDirectory, "_redirects"), "utf8");
+    assert.ok(redirects.split("\n").every(line => !line.trim() || line.trim().startsWith("#")), "Holding legal routes must use native clean URLs without rewrite loops");
     assert.match(await readFile(path.join(outputDirectory, "_headers"), "utf8"), /X-Robots-Tag: noindex, nofollow/);
     assert.match(await readFile(path.join(outputDirectory, "_headers"), "utf8"), /font-src .*https:\/\/fonts\.gstatic\.com/);
     for (const name of ["brand/logo.png", "brand/Primary gold.png", "media/hero.webp", "media/mobile.webp"]) {
