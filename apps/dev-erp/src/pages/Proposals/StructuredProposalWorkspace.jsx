@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { AnimatedLoadingState, ComboboxField, DateField, FormGroup, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, ComboboxField, DateField, ERPPrimaryAction, ERPSecondaryAction, FormGroup, SelectField } from "@faako/ui";
 import { TickCircle } from "iconsax-react";
 import { apiGet, apiPatch, apiPost } from "../../api/client";
 import {
@@ -114,6 +114,7 @@ function ReviewStep({
   clientRequests,
   record,
   busy,
+  pendingAction,
   onSave,
   onPublish,
   onCreateLink,
@@ -152,16 +153,16 @@ function ReviewStep({
       </div>
       <PricingSummary commercial={effective} />
       <div className="structured-publish-actions">
-        <button type="button" className="button button-ghost" onClick={onSave} disabled={busy || version?.status === "ACCEPTED"}>Save & validate</button>
-        <button type="button" className="button" onClick={onPublish} disabled={busy || ["PUBLISHED", "ACCEPTED"].includes(version?.status)}>{version?.status === "ACCEPTED" ? "Accepted" : version?.status === "PUBLISHED" ? "Published" : "Publish immutable version"}</button>
-        <button type="button" className="button button-ghost" onClick={onCreateLink} disabled={busy || version?.status !== "PUBLISHED"}>Generate secure link</button>
-        {version?.status === "PUBLISHED" ? <button type="button" className="button button-ghost" onClick={onWithdraw} disabled={busy}>Withdraw version</button> : null}
+        <ERPSecondaryAction className="button button-ghost" onClick={() => onSave("validate")} disabled={busy || version?.status === "ACCEPTED"} loading={pendingAction === "validate"}>Save & validate</ERPSecondaryAction>
+        <ERPPrimaryAction className="button" onClick={onPublish} disabled={busy || ["PUBLISHED", "ACCEPTED"].includes(version?.status)} loading={pendingAction === "publish"}>{version?.status === "ACCEPTED" ? "Accepted" : version?.status === "PUBLISHED" ? "Published" : "Publish immutable version"}</ERPPrimaryAction>
+        <ERPSecondaryAction className="button button-ghost" onClick={onCreateLink} disabled={busy || version?.status !== "PUBLISHED"} loading={pendingAction === "link"}>Generate secure link</ERPSecondaryAction>
+        {version?.status === "PUBLISHED" ? <ERPSecondaryAction className="button button-ghost" onClick={onWithdraw} disabled={busy} loading={pendingAction === "withdraw"}>Withdraw version</ERPSecondaryAction> : null}
       </div>
       {access ? (
         <div className="structured-share">
           <code>{`${window.location.origin}${access.path}`}</code>
           <button type="button" className="button" onClick={() => navigator.clipboard.writeText(`${window.location.origin}${access.path}`)}>Copy link</button>
-          <button type="button" className="button button-ghost" onClick={onRevokeLink}>Revoke link</button>
+          <ERPSecondaryAction className="button button-ghost" onClick={onRevokeLink} disabled={busy} loading={pendingAction === "revoke"}>Revoke link</ERPSecondaryAction>
         </div>
       ) : null}
       {version?.status === "PUBLISHED" ? (
@@ -178,7 +179,7 @@ function ReviewStep({
           </div>
           {version.delivery?.lastSentAt ? <p className="structured-send-panel__status">Last sent to <strong>{version.delivery.sentTo}</strong> on {new Date(version.delivery.lastSentAt).toLocaleString()}.</p> : null}
           {version.delivery?.lastSentAt ? <small>Resending disables the previous link.</small> : null}
-          <button type="button" className="button" disabled={busy || !sendRecipient.trim()} onClick={onSend}>{busy ? "Sending…" : version.delivery?.lastSentAt ? "Resend proposal" : "Send proposal"}</button>
+          <ERPPrimaryAction className="button" disabled={busy || !sendRecipient.trim()} loading={pendingAction === "send"} onClick={onSend}>{version.delivery?.lastSentAt ? "Resend proposal" : "Send proposal"}</ERPPrimaryAction>
         </section>
       ) : null}
       {version?.status === "ACCEPTED" ? (
@@ -193,17 +194,17 @@ function ReviewStep({
                 <div><strong>{entry.label}</strong><small>{entry.type} · {entry.status}</small><span>{formatProposalMoney(entry.amount, version.currency)}{entry.type === "RECURRING" ? ` / ${entry.billingFrequency.toLowerCase()}` : ""}</span></div>
                 <div><span>Billed {formatProposalMoney(billed, version.currency)}</span><span>Paid {formatProposalMoney(paid, version.currency)}</span>{entry.nextBillingDate ? <small>Next {entry.nextBillingDate}</small> : null}</div>
                 <div>
-                  {!invoices.length || entry.type === "RECURRING" ? <button type="button" className="button button-ghost" disabled={busy || ["PAUSED", "CANCELLED", "COMPLETED"].includes(entry.status)} onClick={() => onGenerateInvoice(entry)}>Generate draft invoice</button> : null}
-                  {entry.type === "RECURRING" && entry.status === "ACTIVE" ? <button type="button" className="button button-ghost" onClick={() => onUpdateBillingStatus(entry, "PAUSED")}>Pause</button> : null}
-                  {entry.type === "RECURRING" && entry.status === "PAUSED" ? <button type="button" className="button button-ghost" onClick={() => onUpdateBillingStatus(entry, "ACTIVE")}>Resume</button> : null}
-                  {entry.type === "RECURRING" && !["CANCELLED", "COMPLETED"].includes(entry.status) ? <button type="button" className="button button-ghost" onClick={() => onUpdateBillingStatus(entry, "CANCELLED")}>Cancel</button> : null}
+                  {!invoices.length || entry.type === "RECURRING" ? <ERPSecondaryAction className="button button-ghost" disabled={busy || ["PAUSED", "CANCELLED", "COMPLETED"].includes(entry.status)} loading={pendingAction === `invoice:${entry.id}`} onClick={() => onGenerateInvoice(entry)}>Generate draft invoice</ERPSecondaryAction> : null}
+                  {entry.type === "RECURRING" && entry.status === "ACTIVE" ? <ERPSecondaryAction className="button button-ghost" disabled={busy} loading={pendingAction === `billing:${entry.id}:PAUSED`} onClick={() => onUpdateBillingStatus(entry, "PAUSED")}>Pause</ERPSecondaryAction> : null}
+                  {entry.type === "RECURRING" && entry.status === "PAUSED" ? <ERPSecondaryAction className="button button-ghost" disabled={busy} loading={pendingAction === `billing:${entry.id}:ACTIVE`} onClick={() => onUpdateBillingStatus(entry, "ACTIVE")}>Resume</ERPSecondaryAction> : null}
+                  {entry.type === "RECURRING" && !["CANCELLED", "COMPLETED"].includes(entry.status) ? <ERPSecondaryAction className="button button-ghost" disabled={busy} loading={pendingAction === `billing:${entry.id}:CANCELLED`} onClick={() => onUpdateBillingStatus(entry, "CANCELLED")}>Cancel</ERPSecondaryAction> : null}
                 </div>
               </article>
             );
           })}
           <div className="structured-project-handoff">
             <strong>{record?.projectId ? `Linked project: ${record.project?.title || record.projectId}` : "No linked delivery project"}</strong>
-            {!record?.projectId ? <button type="button" className="button button-ghost" disabled={busy} onClick={onCreateProject}>Create project and import deliverables</button> : null}
+            {!record?.projectId ? <ERPSecondaryAction className="button button-ghost" disabled={busy} onClick={onCreateProject} loading={pendingAction === "project"}>Create project and import deliverables</ERPSecondaryAction> : null}
           </div>
         </section>
       ) : null}
@@ -227,7 +228,19 @@ function StructuredBuilder() {
   const [projects, setProjects] = useState([]);
   const [users, setUsers] = useState([]);
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState("");
+  const actionLock = useRef(false);
+  const busy = Boolean(pendingAction);
+  const beginAction = (action) => {
+    if (actionLock.current) return false;
+    actionLock.current = true;
+    setPendingAction(action);
+    return true;
+  };
+  const endAction = () => {
+    actionLock.current = false;
+    setPendingAction("");
+  };
   const [access, setAccess] = useState(null);
   const [sendRecipient, setSendRecipient] = useState("");
   const [sendMessage, setSendMessage] = useState("");
@@ -363,7 +376,7 @@ function StructuredBuilder() {
         items: current.items.map((item) => detailsByKey.has(item.key) ? { ...item, deliverables: detailsByKey.get(item.key) } : item),
         aiGeneration: { ...(current.aiGeneration || {}), scope: { sourceFingerprint: response.sourceFingerprint, generatedAt: response.generatedAt, manuallyEdited: false } },
       }));
-      setNotice("Scope & Delivery draft generated. Review and edit it before publishing.");
+      setNotice("Scope and delivery generated.");
     } catch (error) { setNotice(error.message); } finally { setAiBusy(false); }
   }, [commercial, requestAi]);
 
@@ -375,9 +388,8 @@ function StructuredBuilder() {
     scopeAttempts.current.add(fingerprint);
     void generateScope({ explicit: false });
   }, [aiBusy, commercial, generateScope, step]);
-  const saveDraft = async () => {
+  const persistDraft = async () => {
     if (!commercial.items.length) { setNotice("Add at least one service or integration before saving."); return null; }
-    setBusy(true);
     try {
       let savedRecord = record;
       if (!savedRecord) {
@@ -401,48 +413,53 @@ function StructuredBuilder() {
       setVersionHistory((current) => [savedVersion, ...current.filter((entry) => entry.id !== savedVersion.id)]);
       setCommercial(savedVersion.commercial || commercial);
       setServerCommercial(savedVersion.commercial || commercial);
-      setNotice(`Draft version ${savedVersion.versionNumber} saved and reconciled.`);
+      setNotice(`Draft version ${savedVersion.versionNumber} saved.`);
       if (!proposalId) navigate(`/proposals/${savedRecord.id}/edit`, { replace: true });
       return { record: savedRecord, version: savedVersion };
-    } catch (error) { setNotice(error.message); return null; } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); return null; }
+  };
+
+  const saveDraft = async (source = "save") => {
+    if (!beginAction(source)) return null;
+    try { return await persistDraft(); } finally { endAction(); }
   };
 
   const publish = async () => {
-    const saved = await saveDraft();
-    if (!saved) return;
-    setBusy(true);
+    if (!beginAction("publish")) return;
     try {
+      const saved = await persistDraft();
+      if (!saved) return;
       const response = await apiPost(`/api/proposals/${saved.record.id}/versions/${saved.version.id}/publish`, {});
       setVersion(response.version);
       setVersionHistory((current) => current.map((entry) => entry.id === response.version.id ? response.version : entry));
       setNotice(`Version ${response.version.versionNumber} published. Published terms are now immutable.`);
       setSendRecipient(response.version.customer?.email || commercial.customer?.email || "");
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const createLink = async () => {
     if (version?.status !== "PUBLISHED") return;
-    setBusy(true);
+    if (!beginAction("link")) return;
     try {
       const response = await apiPost(`/api/proposals/${record.id}/versions/${version.id}/access-links`, { ttlHours: 336 });
       setAccess(response.access);
-      setNotice("Secure link created. The raw token is shown only in this response.");
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+      setNotice("Secure link created. Copy it now.");
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const revokeLink = async () => {
     if (!access?.id || !record?.id || !version?.id) return;
-    setBusy(true);
+    if (!beginAction("revoke")) return;
     try {
       await apiPatch(`/api/proposals/${record.id}/versions/${version.id}/access-links/${access.id}/revoke`, {});
       setAccess(null);
       setNotice("The secure proposal link has been revoked.");
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const sendProposal = async () => {
     if (!record?.id || !version?.id || version.status !== "PUBLISHED") return;
-    setBusy(true);
+    if (!beginAction("send")) return;
     try {
       const response = await apiPost(
         `/api/proposals/${record.id}/versions/${version.id}/send`,
@@ -456,19 +473,19 @@ function StructuredBuilder() {
       setVersion((current) => ({ ...current, delivery: { ...response.delivery, lastSentAt: response.delivery.sentAt } }));
       setSendMessage("");
       setNotice(`Proposal sent to ${response.delivery.sentTo}. Older links were revoked.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const withdrawVersion = async () => {
     if (!record?.id || !version?.id || version.status !== "PUBLISHED") return;
-    setBusy(true);
+    if (!beginAction("withdraw")) return;
     try {
       const response = await apiPost(`/api/proposals/${record.id}/versions/${version.id}/withdraw`, {});
       setVersion(response.version);
       setVersionHistory((current) => current.map((entry) => entry.id === response.version.id ? response.version : entry));
       setAccess(null);
       setNotice(`Version ${response.version.versionNumber} was withdrawn and its client links were revoked.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const savePackage = async () => {
@@ -476,7 +493,7 @@ function StructuredBuilder() {
     const items = commercial.items.filter((item) => item.catalogueItemId);
     if (!name) { setNotice("Enter a package name first."); return; }
     if (!items.length) { setNotice("A reusable package needs at least one catalogue-backed item."); return; }
-    setBusy(true);
+    if (!beginAction("package")) return;
     try {
       const response = await apiPost("/api/proposals/packages", {
         name,
@@ -492,7 +509,7 @@ function StructuredBuilder() {
       setPackages((current) => [...current, response.package].sort((left, right) => left.name.localeCompare(right.name)));
       setPackageName("");
       setNotice(`${name} saved as a reusable package.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const resolveClientRequest = async (requestId, status) => {
@@ -516,7 +533,7 @@ function StructuredBuilder() {
   };
 
   const generateInvoice = async (billingItem) => {
-    setBusy(true);
+    if (!beginAction(`invoice:${billingItem.id}`)) return;
     try {
       const response = await apiPost(`/api/proposals/${record.id}/versions/${version.id}/billing/${billingItem.id}/invoice`, {
         triggerConfirmed: billingItem.generationRule === "MANUAL",
@@ -524,20 +541,20 @@ function StructuredBuilder() {
       });
       await reloadVersions();
       setNotice(`${response.created ? "Created" : "Found existing"} draft invoice ${response.invoice.invoiceNumber}. Review it in Invoicing before sending.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const updateBillingStatus = async (billingItem, status) => {
-    setBusy(true);
+    if (!beginAction(`billing:${billingItem.id}:${status}`)) return;
     try {
       await apiPatch(`/api/proposals/${record.id}/versions/${version.id}/billing/${billingItem.id}`, { status });
       await reloadVersions();
       setNotice(`${billingItem.label} billing is now ${status.toLowerCase()}.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const createAcceptedProject = async () => {
-    setBusy(true);
+    if (!beginAction("project")) return;
     try {
       const response = await apiPost(`/api/proposals/${record.id}/versions/${version.id}/project`, {
         importDeliverables: true,
@@ -545,7 +562,7 @@ function StructuredBuilder() {
       });
       setRecord((current) => ({ ...current, projectId: response.project.id, project: response.project }));
       setNotice(`Linked project ${response.project.title} and imported accepted deliverables.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const saveCustom = async (input) => {
@@ -560,7 +577,7 @@ function StructuredBuilder() {
   const effective = serverCommercial || commercial;
   return (
     <main className="page structured-proposal-page">
-      <header className="structured-page-header"><div><h1>{record ? commercial.title : "Create proposal"}</h1></div><div><button type="button" className="button button-ghost" onClick={() => navigate("/proposals")}>Back to proposals</button><button type="button" className="button" onClick={saveDraft} disabled={busy}>{busy ? "Working…" : version?.status === "ACCEPTED" ? "Create amendment draft" : "Save draft"}</button></div></header>
+      <header className="structured-page-header"><div><h1>{record ? commercial.title : "Create proposal"}</h1></div><div><button type="button" className="button button-ghost" onClick={() => navigate("/proposals")}>Back to proposals</button><ERPPrimaryAction className="button" onClick={() => saveDraft("save")} disabled={busy} loading={pendingAction === "save"}>{version?.status === "ACCEPTED" ? "Create amendment draft" : "Save draft"}</ERPPrimaryAction></div></header>
       {notice ? <div className="notice is-info" role="status">{notice}</div> : null}
       <nav className="structured-stepper" aria-label="Proposal builder steps">{PROPOSAL_STEPS.map((label, index) => <button type="button" aria-current={step === index ? "step" : undefined} className={step === index ? "is-active" : ""} onClick={() => setStep(index)} key={label}><span>{index + 1}</span>{label}</button>)}</nav>
       <div className="structured-builder-layout">
@@ -577,7 +594,7 @@ function StructuredBuilder() {
             <DateField label="Valid until" value={commercial.validUntil || ""} onChange={(event) => patchCommercial({ validUntil: event.target.value })} />
             {aiUsage ? <p className="structured-ai-usage">AI requests left: {aiUsage.remaining}</p> : null}
           </div> : null}
-          {step === 1 ? <><CatalogueStep kind="SERVICE" commercial={commercial} catalogue={catalogue} packages={packages} onChange={patchCommercial} onSaveCustom={saveCustom} /><div className="structured-package-create"><input className="input" value={packageName} onChange={(event) => setPackageName(event.target.value)} placeholder="Reusable package name" /><button type="button" className="button button-ghost" disabled={busy || !packageName.trim()} onClick={savePackage}>Save current catalogue items as package</button></div></> : null}
+          {step === 1 ? <><CatalogueStep kind="SERVICE" commercial={commercial} catalogue={catalogue} packages={packages} onChange={patchCommercial} onSaveCustom={saveCustom} /><div className="structured-package-create"><input className="input" value={packageName} onChange={(event) => setPackageName(event.target.value)} placeholder="Reusable package name" /><ERPSecondaryAction className="button button-ghost" disabled={busy || !packageName.trim()} onClick={savePackage} loading={pendingAction === "package"}>Save current catalogue items as package</ERPSecondaryAction></div></> : null}
           {step === 2 ? <CatalogueStep kind="INTEGRATION" commercial={commercial} catalogue={catalogue} packages={[]} onChange={patchCommercial} onSaveCustom={saveCustom} /> : null}
           {step === 3 ? <div className="structured-form-grid"><FormGroup label="Tax rate (%)"><input className="input" type="number" min="0" max="100" step="0.01" value={commercial.taxRate} onChange={(event) => patchCommercial({ taxRate: event.target.value })} /></FormGroup><FormGroup label="Proposal discount"><input className="input" type="number" min="0" step="0.01" value={commercial.discount} onChange={(event) => patchCommercial({ discount: event.target.value })} /></FormGroup><SelectField label="Deposit method" value={commercial.depositType || "PERCENTAGE"} onChange={(event) => patchCommercial({ depositType: event.target.value })}><option value="PERCENTAGE">Percentage</option><option value="FIXED">Fixed amount</option></SelectField>{commercial.depositType === "FIXED" ? <FormGroup label="Fixed deposit amount"><input className="input" type="number" min="0" step="0.01" value={commercial.fixedDepositAmount || 0} onChange={(event) => patchCommercial({ fixedDepositAmount: event.target.value })} /></FormGroup> : <FormGroup label="Deposit (%)"><input className="input" type="number" min="0" max="100" step="0.01" value={commercial.depositPercent} onChange={(event) => patchCommercial({ depositPercent: event.target.value })} /></FormGroup>}<FormGroup label="Payment milestones (label | percent | due rule)"><textarea className="input" value={(commercial.paymentMilestones || []).map((entry) => `${entry.label} | ${entry.percentage} | ${entry.dueRule || ""}`).join("\n")} onChange={(event) => patchCommercial({ paymentMilestones: parseLines(event.target.value).map((line) => { const [label, percentage, dueRule] = line.split("|").map((part) => part.trim()); return { label, percentage: Number(percentage), dueRule }; }) })} placeholder="Design approval | 25 | On approval" /></FormGroup><PricingSummary commercial={effective} compact /></div> : null}
           {step === 4 ? <div className="structured-scope-step">
@@ -585,7 +602,7 @@ function StructuredBuilder() {
             <div className="structured-form-grid"><FormGroup label="Scope"><textarea className="input structured-textarea-lg" value={commercial.scope || ""} onChange={(event) => patchCommercial({ scope: event.target.value, aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup><FormGroup label="Estimated delivery"><input className="input" value={commercial.delivery?.estimatedDelivery || ""} onChange={(event) => patchCommercial({ delivery: { ...(commercial.delivery || {}), estimatedDelivery: event.target.value }, aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup><FormGroup label="Exclusions (one per line)"><textarea className="input" value={joinLines(commercial.exclusions)} onChange={(event) => patchCommercial({ exclusions: parseLines(event.target.value), aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup><FormGroup label="Payment and delivery terms (one per line)"><textarea className="input" value={joinLines(commercial.terms)} onChange={(event) => patchCommercial({ terms: parseLines(event.target.value), aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup></div>
             {aiUsage ? <p className="structured-ai-usage">AI requests left: {aiUsage.remaining}</p> : null}
           </div> : null}
-          {step === 5 ? <ReviewStep commercial={commercial} effective={effective} version={version} versionHistory={versionHistory} access={access} clientRequests={clientRequests} record={record} busy={busy} onSave={saveDraft} onPublish={publish} onCreateLink={createLink} onSend={sendProposal} onRevokeLink={revokeLink} onWithdraw={withdrawVersion} onResolveRequest={resolveClientRequest} onGenerateInvoice={generateInvoice} onUpdateBillingStatus={updateBillingStatus} onCreateProject={createAcceptedProject} sendRecipient={sendRecipient} setSendRecipient={setSendRecipient} sendMessage={sendMessage} setSendMessage={setSendMessage} sendTtlHours={sendTtlHours} setSendTtlHours={setSendTtlHours} /> : null}
+          {step === 5 ? <ReviewStep commercial={commercial} effective={effective} version={version} versionHistory={versionHistory} access={access} clientRequests={clientRequests} record={record} busy={busy} pendingAction={pendingAction} onSave={saveDraft} onPublish={publish} onCreateLink={createLink} onSend={sendProposal} onRevokeLink={revokeLink} onWithdraw={withdrawVersion} onResolveRequest={resolveClientRequest} onGenerateInvoice={generateInvoice} onUpdateBillingStatus={updateBillingStatus} onCreateProject={createAcceptedProject} sendRecipient={sendRecipient} setSendRecipient={setSendRecipient} sendMessage={sendMessage} setSendMessage={setSendMessage} sendTtlHours={sendTtlHours} setSendTtlHours={setSendTtlHours} /> : null}
           <footer className="structured-step-actions"><button type="button" className="button button-ghost" disabled={step === 0} onClick={() => setStep((current) => Math.max(current - 1, 0))}>Previous</button><span>Step {step + 1} of {PROPOSAL_STEPS.length}</span><button type="button" className="button" disabled={step === PROPOSAL_STEPS.length - 1} onClick={() => setStep((current) => Math.min(current + 1, PROPOSAL_STEPS.length - 1))}>Continue</button></footer>
         </section>
         <PricingSummary commercial={effective} />
