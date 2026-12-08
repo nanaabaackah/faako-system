@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowUp2, ArrowDown2 } from "iconsax-react";
 import {
@@ -6,6 +6,8 @@ import {
   DateField,
   ErpPanel,
   ErpPanelHeader,
+  ERPSecondaryAction,
+  TextField,
   FormGroup,
   SelectField,
   StackGroup,
@@ -99,6 +101,8 @@ const getProposalTemplateById = (templateId) =>
 
 const getTemplateCardLabel = (template) =>
   template.isBlank ? "Blank proposal" : getProposalTypeLabel(template.proposalType);
+
+const isValidProposalColor = (value) => /^#[0-9a-f]{6}$/i.test(String(value || ""));
 
 const MAX_UPLOAD_PDF_BYTES = 12 * 1024 * 1024;
 
@@ -474,7 +478,7 @@ function ProposalDocumentEditor({
   return (
     <article
       className={`proposal-document-editor proposal-preview--theme-${proposal.branding.theme}`}
-      style={{ "--proposal-accent": proposal.branding.accentColor || undefined }}
+      style={{ "--proposal-accent": isValidProposalColor(proposal.branding.accentColor) ? proposal.branding.accentColor : undefined }}
       aria-label="Editable proposal document"
     >
       <header className="proposal-document-editor__masthead">
@@ -582,6 +586,9 @@ function ProposalSetupPanel({
   const invoiceNumber = proposal.metadata?.invoiceNumber || proposal.metadata?.invoiceDraftNumber || "";
   const hasInvoiceDraft = Boolean(proposal.metadata?.invoiceId || invoiceNumber);
   const uploadedPdf = proposal.uploadedPdf || null;
+  const fileInputRef = useRef(null);
+  const accentColor = proposal.branding.accentColor || "#2f2f2f";
+  const colorValid = isValidProposalColor(accentColor);
   const canShare =
     proposal.savedId &&
     !hasUnsavedChanges &&
@@ -676,19 +683,15 @@ function ProposalSetupPanel({
           </SelectField>
           <FormGroup label="Client accent color">
             <div className="proposal-color-control">
-              <input
-                className="proposal-color-swatch"
-                type="color"
-                value={proposal.branding.accentColor || "#2f2f2f"}
-                onChange={(event) => onBrandingChange({ accentColor: event.target.value })}
-                aria-label="Client accent color"
-              />
-              <input
-                className="input"
-                value={proposal.branding.accentColor || "#2f2f2f"}
+              <span className="proposal-color-swatch" style={{ backgroundColor: colorValid ? accentColor : undefined }} aria-hidden="true" />
+              <TextField
+                value={accentColor}
                 onChange={(event) => onBrandingChange({ accentColor: event.target.value })}
                 placeholder="#2f2f2f"
                 aria-label="Client accent color hex"
+                error={colorValid ? "" : "Enter a six-digit hex colour."}
+                autoComplete="off"
+                spellCheck={false}
               />
             </div>
           </FormGroup>
@@ -703,10 +706,6 @@ function ProposalSetupPanel({
         <div className="proposal-upload-panel" role="note">
           <div className="proposal-upload-panel__copy">
             <strong>Uploaded PDF proposal</strong>
-            <span>
-              Upload a finished PDF when you want the client share link to show
-              your designed proposal instead of the generated preview.
-            </span>
             {uploadedPdf ? (
               <small>
                 {uploadedPdf.originalFileName || uploadedPdf.fileName} ·{" "}
@@ -714,19 +713,22 @@ function ProposalSetupPanel({
                 {formatProposalTimestamp(uploadedPdf.uploadedAt)}
               </small>
             ) : (
-              <small>Save the draft first, then upload a PDF proposal.</small>
+              <small>{!proposal.savedId || hasUnsavedChanges ? "Save changes to upload a PDF." : "No PDF uploaded."}</small>
             )}
           </div>
           <div className="proposal-upload-panel__actions">
-            <label className={`button button-ghost ${!proposal.savedId || hasUnsavedChanges || isUploadingPdf ? "is-disabled" : ""}`}>
-              {isUploadingPdf ? "Uploading..." : uploadedPdf ? "Replace PDF" : "Upload PDF"}
-              <input
-                type="file"
-                accept="application/pdf"
-                disabled={!proposal.savedId || hasUnsavedChanges || isUploadingPdf}
-                onChange={onUploadPdf}
-              />
-            </label>
+            <input ref={fileInputRef} type="file" accept="application/pdf" hidden
+              disabled={!proposal.savedId || hasUnsavedChanges || isUploadingPdf}
+              onChange={onUploadPdf} />
+            <ERPSecondaryAction
+              className="button button-ghost"
+              disabled={!proposal.savedId || hasUnsavedChanges}
+              loading={isUploadingPdf}
+              loadingLabel="Uploading PDF"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {uploadedPdf ? "Replace PDF" : "Upload PDF"}
+            </ERPSecondaryAction>
             {uploadedPdf?.downloadPath ? (
               <a
                 className="button button-ghost"
@@ -1127,6 +1129,10 @@ function Proposals() {
   };
 
   const saveProposal = async () => {
+    if (!isValidProposalColor(proposal.branding.accentColor || "#2f2f2f")) {
+      setNotice({ tone: "error", message: "Enter a valid hex colour." });
+      return;
+    }
     setIsSaving(true);
     try {
       const payload = buildProposalSavePayload(proposal);
