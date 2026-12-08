@@ -44,3 +44,13 @@ test("test template does not imply a live incident or include an incident link",
   assert.doesNotMatch(content.html, /system-health\?incident=/);
   assert.doesNotMatch(content.text, /Incident: #/);
 });
+
+
+test("retrying an original incident alert does not relabel it as a recovery", () => {
+  const result = buildMonitoringAlertEmailContent({
+    event: { eventType: "TRIGGERED", safeSummary: "The service was unavailable." },
+    incident: { ...incident, status: "RESOLVED" },
+  });
+  assert.equal(result.subject, "[CRITICAL] Dev ERP API unavailable");
+  assert.match(result.html, /Incident detected/);
+});
