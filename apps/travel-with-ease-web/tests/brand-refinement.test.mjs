@@ -190,3 +190,15 @@ test("approved heading choices preserve the default Poiret stroke without applyi
   assert.equal(editorialValues("home").heroSignature,"A Little More You");
   assert.equal(editorialValues("home",{heroSignature:"Travel your way"}).heroSignature,"Travel your way");
 });
+
+test("existing public overlays share bounded sizing and backdrop dismissal", () => {
+  const global = read("../src/styles/global.css");
+  assert.match(global, /html:has\(:is\(\.cookie-notice,\.collection-lightbox,\.traveller-reviews__dialog,\.site-search\)\[open\]\)/);
+  for (const component of ["CookieNotice", "ImageGallery", "TravellerReviews", "SiteSearch"]) {
+    assert.match(read("../src/components/" + component + ".astro"), /getBoundingClientRect\(\)/);
+  }
+  for (const sheet of ["collections", "traveller-reviews", "site-search", "cookie-notice"]) {
+    assert.match(read("../src/styles/components/" + sheet + ".css"), /var\(--twe-dialog-backdrop\)/);
+  }
+  assert.match(read("../src/components/reactbits/Masonry.jsx"), /previousInert\.forEach/);
+});

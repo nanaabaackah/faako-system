@@ -155,7 +155,11 @@ const fallbackLinks = items.filter(item => ["/packages", "/services", "/contact"
     requestAnimationFrame(() => input?.focus());
   });
   dialog?.querySelector("[data-site-search-close]")?.addEventListener("click", () => dialog.close());
-  dialog?.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+  dialog?.addEventListener("click", event => {
+    if (event.target !== dialog) return;
+      const bounds = dialog.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+  });
   dialog?.addEventListener("close", () => {
     document.body.classList.remove("twe-search-open");
     if (input) input.value = "";

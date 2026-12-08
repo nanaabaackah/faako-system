@@ -496,3 +496,7 @@ footer div {
   --twe-dialog-control-size: 44px;
   --twe-dialog-focus: #ffffff;
 }
+
+/* Native overlays retain top-layer semantics and scroll independently on short screens. */
+html:has(:is(.cookie-notice,.collection-lightbox,.traveller-reviews__dialog,.site-search)[open]) { overflow: hidden; }
+:is(.cookie-notice,.collection-lightbox,.traveller-reviews__dialog,.site-search) { box-sizing: border-box; overscroll-behavior: contain; }
