@@ -102,3 +102,15 @@ test("form editors report the current operation instead of a saved state", () =>
   assert.match(form, /activate: "Activating form…"/);
   assert.doesNotMatch(form, /setBusy\(/);
 });
+
+test("image geometry is visible only in Superadmin views", () => {
+  const placement = source("components/ImagePlacements.jsx");
+  const media = source("components/MediaLibrary.jsx");
+  assert.match(placement, /canEditGeometry && <p>Recommended width/);
+  assert.match(placement, /canEditGeometry && chosen\[value\.imageId\]/);
+  assert.match(placement, /canEditGeometry && chosen\[value\.mobileImageId\]/);
+  assert.match(media, /const canViewDimensions = session\.user\.role === "platform_admin"/);
+  assert.match(media, /canViewDimensions && item\.width && item\.height/);
+  assert.match(placement, /Choose a higher-resolution image/);
+  assert.doesNotMatch(media, /message="Loading images…"/);
+});

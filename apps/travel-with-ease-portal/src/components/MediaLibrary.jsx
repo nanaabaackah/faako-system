@@ -62,6 +62,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const [driveSearch, setDriveSearch] = useState("");
   const [layout, setLayout] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 600px)").matches ? "list" : "grid");
   const canWrite = session.user.permissions?.includes("media.write") === true;
+  const canViewDimensions = session.user.role === "platform_admin";
   const pickerMode = typeof onSelect === "function";
   const [configured, setConfigured] = useState(false);
   const [driveConfigured, setDriveConfigured] = useState(false);
@@ -397,10 +398,9 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         <AnimatedLoadingState
           compact
           title="Loading media"
-          message="Loading images…"
         />
       ) : (
-        <p role="status">{state.message}</p>
+        state.message && <p role="status">{state.message}</p>
       )}
       {!state.loading && !configured && (
         <InlineNotice
@@ -609,7 +609,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
               aria-label={onSelect ? `Use ${item.alt_text}` : `Preview ${item.alt_text}`}
               onClick={() => onSelect ? onSelect(item) : showPreview(item)}>
               <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured} logo={logoMode}/>
-              <span className="twe-asset-copy"><strong>{item.alt_text}</strong><small>{item.width && item.height ? `${item.width} × ${item.height}px` : "Image"}</small></span>
+              <span className="twe-asset-copy"><strong title={item.alt_text}>{item.alt_text}</strong>{canViewDimensions && item.width && item.height ? <small>{item.width} × {item.height}px</small> : null}</span>
               {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name="arrow"/>}
             </button>
             {!pickerMode && canWrite && <details className="twe-asset-actions">
