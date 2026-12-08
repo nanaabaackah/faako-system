@@ -50,11 +50,11 @@ const html = `<!doctype html>
     <p class="signature">A Little More You</p>
     <p class="intro">Our website is currently under construction.</p>
     <p class="detail">We're creating a more personal way to explore the world. Until then, we're still here to help you plan your next journey.</p>
-    <p class="detail drive-note">Travel With Ease also provides a private staff content portal. Authorised staff use a read-only Google Drive connection to select approved images for our travel website. See our <a href="/privacy">Privacy Policy</a> for how Google data is handled.</p>
     <nav class="actions" aria-label="Contact Travel With Ease">
       <a class="primary" href="https://wa.me/233208387020" target="_blank" rel="noopener noreferrer">Chat on WhatsApp <svg class="action-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
-      <a class="secondary" href="mailto:info@travelwitheasegh.com">Send us an email</a>
+      <a class="secondary" href="mailto:info@travelwitheasegh.com?subject=Travel%20enquiry">Send us an email</a>
     </nav>
+    <p class="contact-email">info@travelwitheasegh.com</p>
   </section>
   <footer class="footer">Travel With Ease <span class="footer-divider" aria-hidden="true"></span> Accra, Ghana <span class="footer-divider" aria-hidden="true"></span> <a href="/privacy">Privacy Policy</a> <a href="/terms">Terms and Conditions</a></footer>
 </div>
@@ -89,8 +89,8 @@ h1{max-width:24ch;margin:0 auto;font-family:var(--font-display);font-size:clamp(
 .action-icon{width:18px;height:18px;flex:0 0 18px}
 .footer{padding:0 0 max(2rem,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.9rem;font-family:var(--font-body);font-size:.875rem;font-weight:500;color:var(--brand-cream)}
 .footer-divider{width:1px;height:1rem;background:var(--brand-gold)}
-.drive-note{margin-top:1rem;font-size:.9rem}
-.drive-note a,.footer a{color:inherit;text-underline-offset:.2em}
+.contact-email{margin:.85rem 0 0;font-size:.875rem;overflow-wrap:anywhere;user-select:text}
+.footer a{color:inherit;text-underline-offset:.2em}
 .legal{width:min(100% - 36px,800px);margin:auto;padding:2rem 0 3rem;overflow-wrap:anywhere}
 .legal header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;padding-bottom:2rem}
 .legal header img{width:150px;height:auto;display:block}
