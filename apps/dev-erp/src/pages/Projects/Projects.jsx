@@ -3,7 +3,7 @@ import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiArchive, FiArrowLeft, FiArrowRight, FiEdit2, FiPlus, FiRotateCcw } from "react-icons/fi";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AnimatedLoadingState, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import ProjectFormModal from "./ProjectFormModal";
@@ -332,6 +332,7 @@ export default function Projects() {
 
   const handleSaveProject = async (event) => {
     event.preventDefault();
+    if (isSaving) return;
     setFormError("");
 
     const validationError = validateProjectForm(formState);
@@ -424,19 +425,15 @@ export default function Projects() {
                   <span>Edit project</span>
                 </button>
               ) : null}
-              <button
+              <ERPSecondaryAction
                 className="button button-ghost"
-                type="button"
                 onClick={handleArchiveProject}
-                disabled={isArchiving}
+                loading={isArchiving}
+                loadingLabel={selectedProject.archivedAt ? "Restoring" : "Archiving"}
+                icon={selectedProject.archivedAt ? <FiRotateCcw aria-hidden="true" /> : <FiArchive aria-hidden="true" />}
               >
-                {selectedProject.archivedAt ? <FiRotateCcw aria-hidden="true" /> : <FiArchive aria-hidden="true" />}
-                <span>
-                  {isArchiving
-                    ? selectedProject.archivedAt ? "Restoring..." : "Archiving..."
-                    : selectedProject.archivedAt ? "Restore project" : "Archive project"}
-                </span>
-              </button>
+                {selectedProject.archivedAt ? "Restore project" : "Archive project"}
+              </ERPSecondaryAction>
             </div>
           ) : null}
         </header>
@@ -562,14 +559,15 @@ export default function Projects() {
               </SelectField>
             </div>
           ) : null}
-          <button
+          <ERPSecondaryAction
             className="button button-ghost"
-            type="button"
             onClick={() => loadProjects({ silent: true })}
-            disabled={loading || isRefreshing}
+            disabled={loading}
+            loading={isRefreshing}
+            loadingLabel="Refreshing"
           >
-            {isRefreshing ? "Refreshing..." : "Refresh"}
-          </button>
+            Refresh
+          </ERPSecondaryAction>
           <button className="button button-primary" type="button" onClick={openCreateModal}>
             <FiPlus aria-hidden="true" />
             <span>New project</span>
