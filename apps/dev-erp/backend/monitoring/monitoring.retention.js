@@ -47,3 +47,81 @@ export const previewMonitoringRetention = async ({ prisma, retentionDays = 60, n
     deleted: 0,
   };
 };
+
+
+// This worker is deliberately NOT invoked by startup. A verified database
+// backup and explicit operator authorization are required for the first prune.
+// Both rollup granularities and the raw deletion commit in one transaction.
+export const archiveMonitoringBatch = async ({
+  prisma, retentionDays = 60, batchSize = 1000, now = new Date(),
+  allowDeletion = false, backupVerified = false,
+}) => {
+  if (!Number.isInteger(retentionDays) || retentionDays < 30 || retentionDays > 365) {
+    throw new RangeError("Monitoring retention must be between 30 and 365 days.");
+  }
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 5000) {
+    throw new RangeError("Monitoring retention batch size must be between 1 and 5000.");
+  }
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new TypeError("A valid retention reference date is required.");
+  }
+  if (allowDeletion !== true) return previewMonitoringRetention({ prisma, retentionDays, now });
+  if (backupVerified !== true) throw new Error("A verified backup is required before monitoring deletion.");
+  // Round down to the hour so that no partially expired hour is archived.
+  const cutoff = new Date(Math.floor((now.getTime() - retentionDays * DAY_MS) / 3_600_000) * 3_600_000);
+
+  return prisma.$transaction(async (tx) => {
+    const [lock] = await tx.$queryRaw`SELECT pg_try_advisory_xact_lock(84621, 60) AS acquired`;
+    if (!lock?.acquired) return { mode: "archive", skipped: "busy", deleted: 0 };
+    const [result] = await tx.$queryRaw`
+      WITH candidates AS MATERIALIZED (
+        SELECT h."id", h."serviceId", h."status", h."startedAt", h."latencyMs"
+        FROM "HealthCheck" h
+        WHERE h."startedAt" < ${cutoff}
+          AND NOT EXISTS (
+            SELECT 1 FROM "MonitoringIncident" i
+            WHERE i."serviceId" = h."serviceId"
+              AND i."status" IN ('OPEN', 'ACKNOWLEDGED')
+          )
+        ORDER BY h."startedAt", h."id"
+        LIMIT ${batchSize}
+        FOR UPDATE OF h SKIP LOCKED
+      ), grouped AS MATERIALIZED (
+        SELECT c."serviceId", g.granularity, date_trunc(g.granularity, c."startedAt") AS "bucketStart",
+          c."status", COUNT(*) AS "sampleCount", COUNT(c."latencyMs") AS "latencyCount",
+          COALESCE(SUM(c."latencyMs"), 0) AS "latencySum",
+          MIN(c."latencyMs") AS "minLatencyMs", MAX(c."latencyMs") AS "maxLatencyMs"
+        FROM candidates c CROSS JOIN (VALUES ('hour'), ('day')) AS g(granularity)
+        GROUP BY c."serviceId", g.granularity, date_trunc(g.granularity, c."startedAt"), c."status"
+      ), archived AS (
+        INSERT INTO "MonitoringCheckRollup" AS r
+          ("serviceId", "granularity", "bucketStart", "status", "sampleCount", "latencyCount", "latencySum", "minLatencyMs", "maxLatencyMs")
+        SELECT "serviceId", granularity, "bucketStart", status, "sampleCount", "latencyCount", "latencySum", "minLatencyMs", "maxLatencyMs"
+        FROM grouped
+        ON CONFLICT ("serviceId", "granularity", "bucketStart", "status") DO UPDATE SET
+          "sampleCount" = r."sampleCount" + EXCLUDED."sampleCount",
+          "latencyCount" = r."latencyCount" + EXCLUDED."latencyCount",
+          "latencySum" = r."latencySum" + EXCLUDED."latencySum",
+          "minLatencyMs" = LEAST(r."minLatencyMs", EXCLUDED."minLatencyMs"),
+          "maxLatencyMs" = GREATEST(r."maxLatencyMs", EXCLUDED."maxLatencyMs")
+        RETURNING "serviceId"
+      ), deleted AS (
+        DELETE FROM "HealthCheck" h USING candidates c
+        WHERE h."id" = c."id"
+          AND (SELECT COUNT(*) FROM archived) = (SELECT COUNT(*) FROM grouped)
+        RETURNING h."id"
+      )
+      SELECT (SELECT COUNT(*) FROM candidates)::int AS selected,
+        (SELECT COUNT(*) FROM deleted)::int AS deleted,
+        (SELECT COUNT(*) FROM grouped)::int AS groups,
+        (SELECT COUNT(*) FROM archived)::int AS archived,
+        COALESCE((SELECT SUM("sampleCount") FROM grouped WHERE granularity = 'hour'), 0)::int AS hourly,
+        COALESCE((SELECT SUM("sampleCount") FROM grouped WHERE granularity = 'day'), 0)::int AS daily
+    `;
+    if (!result || result.selected !== result.deleted || result.groups !== result.archived
+        || result.hourly !== result.selected || result.daily !== result.selected) {
+      throw new Error("Monitoring archive verification failed; transaction rolled back.");
+    }
+    return { mode: "archive", retentionDays, cutoff: cutoff.toISOString(), ...result };
+  }, { isolationLevel: "Serializable", timeout: 30_000 });
+};
