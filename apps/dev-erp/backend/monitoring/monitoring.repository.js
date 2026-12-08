@@ -1,5 +1,6 @@
 import { toPersistedRegistryService } from "./monitoring.registry.js";
 import { sanitizeCheckResult, sanitizeMonitoringDetails } from "./monitoring.security.js";
+import { readServiceStatistics } from "./monitoring.statistics.js";
 
 export const createMonitoringRepository = ({ prisma }) => ({
   async syncRegistry(services) {
@@ -37,6 +38,31 @@ export const createMonitoringRepository = ({ prisma }) => ({
         incidents: { orderBy: { startedAt: "desc" }, take: 10 },
       },
     });
+  },
+
+  async listServiceStatistics({ range = "24h", now = new Date(), keys } = {}) {
+    const services = await prisma.monitoredService.findMany({
+      where: keys ? { key: { in: keys } } : undefined,
+      orderBy: [{ category: "asc" }, { name: "asc" }],
+      include: { incidents: { orderBy: { startedAt: "desc" }, take: 10 } },
+    });
+    // Sequential reads bound the database's concurrent sort/aggregation work.
+    const models = [];
+    for (const service of services) {
+      models.push({ ...service, statistics: await readServiceStatistics({ prisma, serviceId: service.id, range, now }) });
+    }
+    return models;
+  },
+
+  async getRecentUptime(serviceId, take = 288) {
+    const limit = Math.min(1000, Math.max(1, Math.trunc(take) || 288));
+    const [row] = await prisma.$queryRaw`
+      SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE status IN ('HEALTHY', 'DEGRADED')) /
+        NULLIF(COUNT(*) FILTER (WHERE status <> 'UNKNOWN'), 0), 2)::double precision AS uptime
+      FROM (SELECT status FROM "HealthCheck" WHERE "serviceId" = ${serviceId}::int
+        ORDER BY "startedAt" DESC, id DESC LIMIT ${limit}) recent
+    `;
+    return row?.uptime ?? null;
   },
 
   // Manual checks need only the service identity, never its historical records.
