@@ -85,3 +85,20 @@ test("template and profile operations have action-specific feedback", () => {
   assert.match(account, /aria-label="Photograph transfer progress"/);
   assert.doesNotMatch(account, /loading=\{state\.busy\}/);
 });
+
+test("package selection retains compact accessible native checkboxes", () => {
+  const editor = source("components/PackageEditor.jsx");
+  const css = source("styles/global.css");
+  assert.match(editor, /className="twe-package-occasions"/);
+  assert.match(editor, /className="twe-native-choice"/);
+  assert.match(css, /input:not\(\.ui-field__input\):not\(\[type="checkbox"\]\):not\(\[type="radio"\]\)/);
+  assert.match(css, /label\.twe-native-choice\s*\{[\s\S]*?min-height: 44px/);
+  assert.match(css, /color-scheme: dark/);
+});
+test("form editors report the current operation instead of a saved state", () => {
+  const form = source("components/IntakeFormEditor.jsx");
+  assert.match(form, /setOperation\("history"\)/);
+  assert.match(form, /setOperation\(action\)/);
+  assert.match(form, /activate: "Activating form…"/);
+  assert.doesNotMatch(form, /setBusy\(/);
+});
