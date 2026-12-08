@@ -449,6 +449,27 @@ try {
     assert.deepEqual(violations,[]);
     await page.screenshot({path:path.join(directory,"home-"+width+".png"),fullPage:true});
     await page.goto(origin+"/faqs",{waitUntil:"networkidle"});
+    // A CMS-selected portrait logo must not stretch the solid header or
+    // overlap the content below it. Use a same-origin fixture, not live media.
+    const standardHeader = page.locator(".site-header");
+    const standardLogo = standardHeader.locator(".brand__wordmark--gold");
+    assert.equal(await page.locator("body").evaluate(el=>el.classList.contains("cinematic-page")),false);
+    await standardLogo.evaluate(el=>el.decode());
+    const normalHeight = (await standardHeader.boundingBox()).height;
+    const originalSrc = await standardLogo.getAttribute("src");
+    const portraitPath = origin+"/test-portrait-header.svg";
+    await page.route(portraitPath,route=>route.fulfill({
+      contentType:"image/svg+xml",
+      body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="1000"><rect width="200" height="1000" fill="#d8b56a"/></svg>',
+    }));
+    await standardLogo.evaluate(async(el,src)=>{el.src=src;await el.decode();},portraitPath);
+    assert.ok((await standardLogo.boundingBox()).height <= (width <= 900 ? 56 : 64)+1,
+      "Portrait CMS wordmark stays inside the non-hero logo height cap");
+    assert.equal(await standardLogo.evaluate(el=>getComputedStyle(el).objectFit),"contain");
+    assert.ok(Math.abs((await standardHeader.boundingBox()).height-normalHeight)<=1,
+      "Changing logo aspect ratio does not increase the non-hero navbar height");
+    await standardLogo.evaluate(async(el,src)=>{el.src=src;await el.decode();},originalSrc);
+    await page.unroute(portraitPath);
     const disclosure=page.locator(".twe-accordion").first(),summary=disclosure.locator("summary");
     await summary.focus(); await page.keyboard.press("Enter");
     assert.equal(await disclosure.getAttribute("open"),"");

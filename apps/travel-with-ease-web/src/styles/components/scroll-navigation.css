@@ -51,6 +51,19 @@ body .site-header-shell .site-header .brand__wordmark--gold {
   visibility: visible;
   transform: scale(1);
 }
+/* CMS logo uploads can be square or portrait. Keep their intrinsic aspect
+   ratio from increasing the standard (non-cinematic) header's height. */
+body:not(.cinematic-page) .site-header-shell .site-header:not(.is-scrolled) .brand__wordmark--gold {
+  max-height: 64px;
+  object-fit: contain;
+  object-position: center;
+}
+@media (max-width: 900px) {
+  body:not(.cinematic-page) .site-header-shell .site-header:not(.is-scrolled) .brand__wordmark--gold {
+    max-height: 56px;
+    object-position: left center;
+  }
+}
 body .site-header-shell .site-header .brand__symbol--scrolled {
   display: block;
   position: absolute;
