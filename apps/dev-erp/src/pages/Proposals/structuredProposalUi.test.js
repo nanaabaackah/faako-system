@@ -9,6 +9,7 @@ const appSource = fs.readFileSync(path.resolve(directory, "../../App.jsx"), "utf
 const builderSource = fs.readFileSync(path.resolve(directory, "StructuredProposalWorkspace.jsx"), "utf8");
 const clientSource = fs.readFileSync(path.resolve(directory, "InteractiveProposalClient.jsx"), "utf8");
 const styles = fs.readFileSync(path.resolve(directory, "StructuredProposal.css"), "utf8");
+const legacySource = fs.readFileSync(path.resolve(directory, "Proposals.jsx"), "utf8");
 
 test("structured proposal routes retain legacy preview while adding builder and token review", () => {
   assert.match(appSource, /path="\/proposals\/new"/);
@@ -41,7 +42,7 @@ test("builder and public review expose guarded Phase 4 acceptance and billing ac
   assert.match(clientSource, /Decline proposal/);
   assert.match(clientSource, /Accept proposal/);
   assert.match(clientSource, /consentConfirmed/);
-  assert.match(clientSource, /invoice readiness is separate/i);
+  assert.match(clientSource, /invoices are issued separately/i);
   assert.doesNotMatch(clientSource, /internalNotes/);
   assert.match(builderSource, /Send proposal/);
   assert.match(builderSource, /Resend proposal/);
@@ -55,4 +56,14 @@ test("proposal layouts include desktop, tablet, and mobile responsive rules", ()
   assert.match(styles, /@media \(max-width: 680px\)/);
   assert.match(styles, /\.structured-builder-layout, \.interactive-proposal-layout \{ grid-template-columns: 1fr; \}/);
   assert.match(styles, /\.structured-send-panel__fields/);
+});
+
+
+test("legacy proposal colour and PDF controls use themed, accessible triggers", () => {
+  assert.doesNotMatch(legacySource, /type="color"/);
+  assert.match(legacySource, /isValidProposalColor/);
+  assert.match(legacySource, /<TextField/);
+  assert.match(legacySource, /fileInputRef\.current\?\.click\(\)/);
+  assert.match(legacySource, /loading=\{isUploadingPdf\}/);
+  assert.match(legacySource, /type="file" accept="application\/pdf" hidden/);
 });
