@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiArrowRight, FiChevronDown } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, ERPStatusBadge, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPStatusBadge, SelectField } from "@faako/ui";
 import KPICard from "../../components/KPICard/KPICard";
 import TerminalLogStream from "../../components/TerminalLogStream/TerminalLogStream";
 import {
@@ -1294,17 +1294,15 @@ const Dashboard = () => {
                 <KPICard
                   variant="brief"
                   label={isBriefDateToday ? "Appointments today" : "Appointments selected day"}
-                  value={todayBookingsCount}
-                  meta="Scheduled appointments"
-                  delta={`Availability ${availableSlots}/${totalSlots}`}
+                  value={availabilityLoading ? "—" : todayBookingsCount}
+                  delta={availabilityLoading ? "" : `Availability ${availableSlots}/${totalSlots}`}
                 />
                 <KPICard
                   variant="brief"
                   label={isBriefDateToday ? "Open slots today" : "Open slots selected day"}
-                  value={`${todayOpenSlots}/${TIME_SLOTS.length}`}
-                  meta="Available windows"
+                  value={availabilityLoading ? "—" : `${todayOpenSlots}/${TIME_SLOTS.length}`}
                   delta={
-                    nextAvailable
+                    availabilityLoading ? "" : nextAvailable
                       ? `Next open ${nextAvailable.day.dateLabel} ${nextAvailable.time}`
                       : "No open slots"
                   }
@@ -1321,10 +1319,6 @@ const Dashboard = () => {
           </div>
         </div>
       </div>
-
-      {loading ? (
-        <AnimatedLoadingState compact className="panel" title="Loading dashboard data" />
-      ) : null}
 
       {error ? (
         <div className="notice is-error" role="alert">
@@ -1364,9 +1358,8 @@ const Dashboard = () => {
         ) : null}
 
         {availabilityLoading ? (
-          <AnimatedLoadingState compact title="Loading availability" />
-        ) : null}
-
+          <AnimatedLoadingState compact title="Loading availability" message="" />
+        ) : <>
         {nextAvailable ? (
           <div className="availability-callout">
             <span className="table-strong">Next available:</span>
@@ -1477,6 +1470,7 @@ const Dashboard = () => {
           </div>
         </div>
 
+        </>}
         <ModulePanelLink to="/bookings" label="Open bookings module" />
         </section>
       ) : null}
@@ -1614,13 +1608,14 @@ const Dashboard = () => {
                 <button className="button button-ghost" type="button" onClick={closeSlotModal}>
                   Cancel
                 </button>
-                <button
+                <ERPPrimaryAction
                   className="button button-primary"
                   type="submit"
-                  disabled={isExternalBooking || isSlotBlocked || isSlotSaving}
+                  disabled={isExternalBooking || isSlotBlocked}
+                  loading={isSlotSaving}
                 >
-                  {isSlotSaving ? "Saving..." : "Save appointment"}
-                </button>
+                  Save appointment
+                </ERPPrimaryAction>
               </div>
             </form>
           </div>
@@ -1890,16 +1885,14 @@ const Dashboard = () => {
                 <div>
                   <h3>Activity timeline</h3>
                   <p className="muted">
-                    {activityLoading
-                      ? "Loading..."
-                      : `${timelineEvents.length} event${timelineEvents.length !== 1 ? "s" : ""} · ${activityActiveUsers} active user${activityActiveUsers !== 1 ? "s" : ""} · ${rangeDescription}`}
+                    {activityLoading && !activityLastUpdatedAt ? "" : `${timelineEvents.length} event${timelineEvents.length !== 1 ? "s" : ""} · ${activityActiveUsers} active user${activityActiveUsers !== 1 ? "s" : ""} · ${rangeDescription}`}
                   </p>
                 </div>
               </div>
               <TerminalLogStream
                 entries={terminalTimelineEvents}
                 emptyMessage={
-                  activityLoading ? "Loading activity..." : "No activity logged in this window."
+                  activityLoading ? "" : "No activity logged in this window."
                 }
                 isLive
                 isRefreshing={activityLoading}
