@@ -225,3 +225,28 @@ test("multiple matching rules reuse one incident per organization without droppi
   assert.equal(incidentReads, 2);
   assert.deepEqual(events.map(({ ruleId, incidentId }) => [ruleId, incidentId]), [[1, 40], [2, 40], [3, 50]]);
 });
+
+test("uptime history is fetched once only when an applicable enabled rule needs it", async () => {
+  let rules = [];
+  let reads = 0;
+  const engine = createAlertEngine({
+    prisma: {
+      alertRule: { findMany: async () => rules },
+      monitoringIncident: { findMany: async () => [] },
+    },
+    options: { enabled: true },
+    incidentService: {}, maintenanceService: {}, delivery: {},
+  });
+  const getUptimePercentage = async () => { reads += 1; return 100; };
+  const process = (extra = {}) => engine.processCheck({ service, check: { status: "HEALTHY" }, getUptimePercentage, ...extra });
+  const uptimeRule = { enabled: true, triggerType: "UPTIME_BELOW", thresholdValue: 99 };
+  await process();
+  rules = [{ ...uptimeRule, enabled: false }, { ...uptimeRule, serviceId: 999 }, { enabled: true, triggerType: "SERVICE_DOWN" }];
+  await process();
+  assert.equal(reads, 0);
+  rules = [{ ...uptimeRule, id: 1 }, { ...uptimeRule, id: 2 }];
+  await process();
+  assert.equal(reads, 1);
+  await process({ uptimePercentage: 100 });
+  assert.equal(reads, 1);
+});
