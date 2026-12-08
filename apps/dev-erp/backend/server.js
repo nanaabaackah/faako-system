@@ -112,6 +112,7 @@ import { createAlertController } from "./monitoring/alerts/alert.controller.js";
 import { createAlertDelivery } from "./monitoring/alerts/alert.delivery.js";
 import { createAlertEngine } from "./monitoring/alerts/alert.engine.js";
 import { createOperationalSweep, startIncidentResponseScheduler } from "./monitoring/alerts/alert.escalation.js";
+import { startMonitoringRetentionPreviewScheduler } from "./monitoring/monitoring.retention.js";
 import { createAlertAdministrationService } from "./monitoring/alerts/alert.service.js";
 import { createIncidentController } from "./monitoring/incidents/incident.controller.js";
 import { INCIDENT_CAPABILITIES } from "./monitoring/incidents/incident.constants.js";
@@ -13516,6 +13517,10 @@ const initializeBackgroundServices = async () => {
           options: monitoringRegistry.options,
           logger: monitoringLogger,
         });
+        // Opt-in preview only; never deletes data on application startup.
+        if (String(process.env.MONITORING_RETENTION_PREVIEW_ENABLED || "").toLowerCase() === "true") {
+          startMonitoringRetentionPreviewScheduler({ prisma, retentionDays: monitoringRegistry.options.retentionDays, logger: serverLogger });
+        }
       } else {
         serverLogger.info({ eventName: "monitoring.scheduler.disabled" }, "Monitoring scheduler disabled");
       }
