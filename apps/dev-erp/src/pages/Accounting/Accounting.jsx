@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DocumentDownload, NoteText, ReceiptItem } from "iconsax-react";
 import { FiArchive, FiMoreVertical, FiPlus, FiTrash2 } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import {
@@ -925,14 +925,13 @@ const Accounting = () => {
               </SelectField>
             </div>
           ) : null}
-          <button
+          <ERPSecondaryAction
             className="button button-ghost"
-            type="button"
             onClick={() => loadEntries({ silent: true })}
-            disabled={isRefreshing}
+            loading={isRefreshing}
           >
-            {isRefreshing ? "Refreshing..." : "Sync ledger"}
-          </button>
+            Sync ledger
+          </ERPSecondaryAction>
           <button
             className="button button-primary"
             type="button"
@@ -1154,9 +1153,9 @@ const Accounting = () => {
                 <button className="button button-ghost" type="button" onClick={closeForm}>
                   Cancel
                 </button>
-                <button className="button button-primary" type="submit" disabled={isSaving}>
-                  {isSaving ? "Saving..." : editingEntryId ? "Save changes" : "Save entry"}
-                </button>
+                <ERPPrimaryAction className="button button-primary" type="submit" loading={isSaving}>
+                  {editingEntryId ? "Save changes" : "Save entry"}
+                </ERPPrimaryAction>
               </div>
             </form>
           </article>
