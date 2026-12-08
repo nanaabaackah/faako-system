@@ -3,6 +3,7 @@ import { transaction } from "../db/database.js";
 import { ContentError, contentForPage, pageSchema, contentMediaIds } from "./schema.js";
 import { appendAudit } from "../audit.js";
 import { assertImageLayoutAuthority } from "./image-layout-authority.js";
+import { compareContent } from "./change-comparison.js";
 
 const revisionReference = row => `REV-${new Date(row.created_at).toISOString().slice(0,10).replaceAll("-","")}-${String(row.id).replaceAll("-","").slice(0,12).toUpperCase()}`;
 
@@ -38,6 +39,24 @@ export class ContentRepository {
       actorName: row.preferred_name || [row.first_name,row.last_name].filter(Boolean).join(" ") || (row.editor_id ? "Staff member" : "System"),
       ...(actor?.role === "platform_admin" ? { technicalDetails: { revisionId:row.id, editorId:row.editor_id } } : {}),
     }));
+  }
+
+  async compareRevision(page, reference, actor) {
+    const id = await this.resolveRevisionReference(page, reference, actor);
+    const { rows } = await this.pool.query(`SELECT r.body, r.version, prior.body AS previous_body, prior.version AS previous_version
+      FROM twe.content_revisions r
+      JOIN twe.content_items c ON c.id=r.content_id AND c.organisation_id=r.organisation_id
+      LEFT JOIN LATERAL (
+        SELECT body, version FROM twe.content_revisions
+        WHERE organisation_id=r.organisation_id AND content_id=r.content_id AND version<r.version
+        ORDER BY version DESC LIMIT 1
+      ) prior ON true
+      WHERE r.organisation_id=$1 AND c.kind='page' AND c.slug=$2 AND r.id=$3`,
+      [this.organisationId,page,id]);
+    if (!rows[0]) throw new ContentError(404,"not_found","Revision not found.");
+    const row = rows[0];
+    if (!row.previous_version) return { available:false, reason:"No earlier saved revision is available.", changes:[] };
+    return { available:true, beforeLabel:`Saved version ${row.previous_version}`, afterLabel:`Saved version ${row.version}`, changes:compareContent(page,row.previous_body,row.body) };
   }
 
   async resolveRevisionReference(page, reference, actor) {
