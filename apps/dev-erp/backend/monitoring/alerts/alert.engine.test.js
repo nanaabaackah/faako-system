@@ -82,7 +82,7 @@ test("matching maintenance rules record suppression once per window and retain e
   const prisma = {
     alertRule: { findMany: async () => { ruleReads += 1; return rules; } },
     healthCheck: { update: async () => { checkWrites += 1; } },
-    monitoringIncident: { findFirst: async () => ({ id: 10 }) },
+    monitoringIncident: { findFirst: async () => ({ id: 10 }), updateMany: async () => ({ count: 0 }) },
     monitoringNotificationChannel: { findFirst: async () => null },
     alertEvent: { create: async ({ data }) => { events.push(data); return data; } },
   };
@@ -153,4 +153,75 @@ test("healthy probes still evaluate configured measurement thresholds and requir
     assert.equal(active.status, "RESOLVED");
     assert.deepEqual(events.map((event) => event.eventType), ["TRIGGERED", "RECOVERED"]);
   }
+});
+
+test("manual recovery is recorded once and interrupted recovery requires a new healthy streak", async () => {
+  let active = { id: 10, organizationId: 4, status: "OPEN", autoResolve: false, recoveryCount: 0, recoveredAt: null };
+  let writes = 0;
+  let historyReads = 0;
+  const prisma = {
+    alertRule: { findMany: async () => [] },
+    monitoringIncident: {
+      findMany: async ({ where }) => where.recoveredAt === null && active.recoveredAt ? [] : [active],
+      update: async ({ data }) => { writes += 1; active = { ...active, ...data }; return active; },
+      updateMany: async ({ where, data }) => {
+        assert.equal(where.recoveredAt, null);
+        assert.deepEqual(where.recoveryCount, { gt: 0 });
+        if (!active.recoveredAt && active.recoveryCount > 0) {
+          writes += 1;
+          active = { ...active, ...data };
+          return { count: 1 };
+        }
+        return { count: 0 };
+      },
+    },
+    alertEvent: { findMany: async () => { historyReads += 1; return []; } },
+  };
+  const engine = createAlertEngine({ prisma, options: { enabled: true, recoveryThreshold: 2 }, incidentService: {}, maintenanceService: {}, delivery: {} });
+  const process = (status) => engine.processCheck({ service, check: { status, completedAt: new Date().toISOString() } });
+  for (const interruption of ["UNKNOWN", "DEGRADED", "DOWN"]) {
+    await process("HEALTHY");
+    assert.equal(active.recoveryCount, 1);
+    await process(interruption);
+    assert.equal(active.recoveryCount, 0);
+  }
+  await process("HEALTHY");
+  await process("HEALTHY");
+  assert.equal(active.status, "OPEN");
+  assert.ok(active.recoveredAt);
+  const recoveryTime = active.recoveredAt;
+  const completedWrites = writes;
+  const completedReads = historyReads;
+  await process("HEALTHY");
+  await process("HEALTHY");
+  assert.equal(writes, completedWrites);
+  assert.equal(historyReads, completedReads);
+  assert.equal(active.recoveredAt, recoveryTime);
+});
+
+test("multiple matching rules reuse one incident per organization without dropping alert events", async () => {
+  const rules = [
+    { id: 1, organizationId: 4, enabled: true, name: "Down", triggerType: "SERVICE_DOWN", cooldownMinutes: 15, channels: [], severity: "WARNING" },
+    { id: 2, organizationId: 4, enabled: true, name: "Slow", triggerType: "LATENCY_THRESHOLD", thresholdValue: 100, cooldownMinutes: 15, channels: [], severity: "WARNING" },
+    { id: 3, organizationId: 5, enabled: true, name: "Down", triggerType: "SERVICE_DOWN", cooldownMinutes: 15, channels: [], severity: "WARNING" },
+  ];
+  let incidentReads = 0;
+  let initialized = 0;
+  const events = [];
+  const prisma = {
+    alertRule: { findMany: async () => rules },
+    monitoringIncident: {
+      updateMany: async () => ({ count: 0 }),
+      findFirst: async ({ where }) => { incidentReads += 1; return { id: where.organizationId * 10, organizationId: where.organizationId, status: "OPEN", recoveryCount: 0 }; },
+    },
+    monitoringNotificationChannel: { findFirst: async ({ where }) => ({ id: where.organizationId, type: "EMAIL" }) },
+    alertEvent: {
+      findFirst: async () => null,
+      create: async ({ data }) => { events.push(data); return data; },
+    },
+  };
+  const engine = createAlertEngine({ prisma, options: { enabled: true }, incidentService: { initializeIncident: async (value) => { initialized += 1; return value; }, addTimeline: async () => {} }, maintenanceService: { getActiveForService: async () => null }, delivery: { deliverEvent: async () => ({ deliveryStatus: "SENT" }) } });
+  await engine.processCheck({ service: { ...service, name: "API" }, check: { status: "DOWN", latencyMs: 150 } });
+  assert.equal(incidentReads, 2);
+  assert.deepEqual(events.map(({ ruleId, incidentId }) => [ruleId, incidentId]), [[1, 40], [2, 40], [3, 50]]);
 });
