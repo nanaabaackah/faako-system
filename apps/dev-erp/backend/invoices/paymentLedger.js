@@ -118,7 +118,12 @@ const retryTransaction = async (prisma, work) => {
     try {
       return await prisma.$transaction(work, { isolationLevel: "Serializable" });
     } catch (error) {
-      if (attempt < MAX_RETRIES && (error?.code === "P2034" || error?.code === "40001")) continue;
+      // Prisma wraps serialization failures from raw SQL (including row locks)
+      // in P2010 with the underlying PostgreSQL SQLSTATE in meta.code.
+      const retryable = error?.code === "P2034" || error?.code === "40001"
+        || (error?.code === "P2010" && error?.meta?.code === "40001");
+      if (retryable && attempt < MAX_RETRIES) continue;
+      if (retryable) throw new PaymentError(503, "Payment transaction could not be completed safely. Retry the same request.", "PAYMENT_TRANSACTION_RETRY");
       throw error;
     }
   }
