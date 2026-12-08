@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { previewMonitoringRetention, archiveMonitoringBatch, expireMonitoringRecords, startMonitoringRetentionPreviewScheduler } from "./monitoring.retention.js";
+import { previewMonitoringRetention, archiveMonitoringBatch, expireMonitoringRecords, startMonitoringRetentionPreviewScheduler, buildMonitoringRetentionPreview } from "./monitoring.retention.js";
 
 test("retention preview defaults to 60 days, excludes active incidents and never deletes", async () => {
   let historyQuery;
@@ -153,4 +153,32 @@ test("expiry removes only bounded selected keys and rechecks eligibility", async
   assert.deepEqual(deletes[2].where.AND[0], reads[2].where);
   assert.deepEqual(deletes[2].where.AND[1], { id: { in: [18] } });
   assert.deepEqual(deletes[3].where.AND[1], { id: { in: [19] } });
+});
+
+test("Settings preview reports archive and expiry eligibility without mutating records", async () => {
+  const queries = [];
+  const count = async (query) => { queries.push(query.where); return 2; };
+  const prisma = {
+    healthCheck: { groupBy: async () => [
+      { serviceId: 1, status: "HEALTHY", _count: { _all: 20 } },
+      { serviceId: 2, status: "DOWN", _count: { _all: 5 } },
+    ] },
+    monitoringIncident: { findMany: async () => [{ serviceId: 2 }] },
+    monitoringCheckRollup: { count },
+    monitoringNotification: { count },
+    alertEvent: { count },
+    $transaction: async () => { throw new Error("Preview must not write"); },
+  };
+  const now = new Date("2026-12-08T02:00:00Z");
+  const result = await buildMonitoringRetentionPreview({ prisma, now });
+  assert.equal(result.retentionDays, 60);
+  assert.equal(result.hourlyRetentionDays, 90);
+  assert.equal(result.dailyRetentionDays, 365);
+  assert.equal(result.previewedAt, now.toISOString());
+  assert.equal(result.raw.eligible, 20);
+  assert.equal(result.raw.protected, 5);
+  assert.equal(result.raw.deleted, 0);
+  assert.equal(result.deletionEnabled, false);
+  assert.deepEqual(result.expiry, { hourly: 2, daily: 2, notifications: 2, suppressedEvents: 2 });
+  assert.equal(queries.length, 4);
 });
