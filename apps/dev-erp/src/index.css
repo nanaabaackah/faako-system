@@ -2711,6 +2711,41 @@ body.nav-open .mobile-tabbar {
   border: 0;
 }
 
+.retention-summary {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  min-width: 0;
+  font-size: 0.9rem;
+}
+
+.retention-summary > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.retention-summary > div:last-child {
+  border-bottom: 0;
+}
+
+.retention-summary dt {
+  font-weight: 400;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.retention-summary dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
 .toggle-row {
   display: flex;
   align-items: center;
