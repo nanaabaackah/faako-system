@@ -15,7 +15,7 @@ export const doesAlertRuleMatch = (rule, { service, check, incident = null, upti
     case "CONSECUTIVE_FAILURES": return check?.status === "DOWN" && (incident?.failureCount || 0) >= (rule.consecutiveFailures || 2);
     case "LATENCY_THRESHOLD": return Number.isFinite(check?.latencyMs) && check.latencyMs >= (rule.thresholdValue ?? 1000);
     case "UPTIME_BELOW": return Number.isFinite(uptimePercentage) && uptimePercentage < (rule.thresholdValue ?? 99);
-    case "SSL_EXPIRY": return service.checkType === "SSL" && Number(check?.details?.daysRemaining) <= (rule.thresholdValue ?? 7);
+    case "SSL_EXPIRY": return service.checkType === "SSL" && Number.isFinite(check?.details?.daysRemaining) && check.details.daysRemaining <= (rule.thresholdValue ?? 7);
     case "WORKER_STALE": return service.checkType === "WORKER" && check?.status === "DOWN";
     case "CRITICAL_DEPENDENCY_FAILURE": return Boolean(service.critical && dependencyFailed);
     case "INCIDENT_UNACKNOWLEDGED": return Boolean(incident && incident.status === "OPEN" && now.getTime() - new Date(incident.startedAt).getTime() >= (rule.thresholdValue ?? 15) * 60_000);
@@ -43,7 +43,7 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
   };
 
   const createAndDeliver = async ({ rule, service, incident, eventType, summary, channel }) => {
-    const latest = await prisma.alertEvent.findFirst({ where: { ruleId: rule.id, serviceId: service.id, incidentId: incident?.id || null, channelId: channel?.id || null, eventType: { in: ["TRIGGERED", "REPEATED"] } }, orderBy: { createdAt: "desc" } });
+    const latest = eventType === "TRIGGERED" ? await prisma.alertEvent.findFirst({ where: { ruleId: rule.id, serviceId: service.id, incidentId: incident?.id || null, channelId: channel?.id || null, eventType: { in: ["TRIGGERED", "REPEATED"] } }, orderBy: { createdAt: "desc" } }) : null;
     const repeated = eventType === "TRIGGERED" && latest;
     if (repeated && !shouldCreateRepeatedEvent({ latestEvent: latest, cooldownMinutes: rule.cooldownMinutes })) {
       await prisma.alertEvent.update({ where: { id: latest.id }, data: { occurrenceCount: { increment: 1 } } });
@@ -54,14 +54,14 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
     const deduplicationKey = buildAlertDeduplicationKey({ ruleId: rule.id, serviceId: service.id, incidentId: incident?.id, eventType: resolvedType, channelId: channel?.id, bucket });
     let event;
     try {
-      event = await prisma.alertEvent.create({ data: { ruleId: rule.id, serviceId: service.id, incidentId: incident?.id, channelId: channel?.id, eventType: resolvedType, deduplicationKey, safeSummary: sanitizeText(summary, 500), metadata: sanitizeMonitoringDetails({ severity: rule.severity }) } });
+      event = await prisma.alertEvent.create({ data: { ruleId: rule.id, serviceId: service.id, incidentId: incident?.id, channelId: channel?.id, eventType: resolvedType, deduplicationKey, safeSummary: sanitizeText(summary, 500), deliveryStatus: incident && channel && eventType !== "SUPPRESSED" ? "PENDING" : "SKIPPED", metadata: sanitizeMonitoringDetails({ severity: rule.severity }) } });
     } catch (error) {
       if (error?.code === "P2002") return null;
       throw error;
     }
-    if (incident && channel) await delivery.deliverEvent(event, channel, { ...incident, service: incident.service || service });
+    const delivered = event.deliveryStatus === "PENDING" ? await delivery.deliverEvent(event, channel, { ...incident, service: incident.service || service }) : event;
     if (incident) {
-      await incidentService.addTimeline(incident.id, resolvedType === "RECOVERED" ? "RECOVERY_DETECTED" : "ALERT_SENT", summary, null, { ruleId: rule.id, channelType: channel?.type });
+      if (delivered?.deliveryStatus === "SENT") await incidentService.addTimeline(incident.id, resolvedType === "RECOVERED" ? "RECOVERY_DETECTED" : "ALERT_SENT", summary, null, { ruleId: rule.id, channelType: channel?.type });
       await auditWriter?.({ organizationId: incident.organizationId, action: `MONITORING_ALERT_${resolvedType}`, targetType: "MonitoringIncident", targetId: String(incident.id), source: "monitoring", category: "incident", metadata: { ruleId: rule.id, channelType: channel?.type } });
     }
     return event;
@@ -101,7 +101,7 @@ export const createAlertEngine = ({ prisma, options, incidentService, maintenanc
       if (check.status === "HEALTHY" && !dependencyFailed) {
         const recoverable = await prisma.monitoringIncident.findMany({ where: { serviceId: service.id, OR: [{ status: { in: ["OPEN", "ACKNOWLEDGED"] } }, { status: "RESOLVED", recoveredAt: null }] }, include: { service: true } });
         for (const recoveredIncident of recoverable) {
-          const priorEvents = await prisma.alertEvent.findMany({ where: { incidentId: recoveredIncident.id, eventType: { in: ["TRIGGERED", "REPEATED"] } }, select: { ruleId: true } });
+          const priorEvents = await prisma.alertEvent.findMany({ where: { incidentId: recoveredIncident.id, eventType: { in: ["TRIGGERED", "REPEATED"] } }, distinct: ["ruleId"], select: { ruleId: true } });
           const triggeredRuleIds = new Set(priorEvents.map((event) => event.ruleId));
           const matchingRules = rules.filter((rule) => rule.organizationId === recoveredIncident.organizationId && rule.recoveryNotifications && triggeredRuleIds.has(rule.id));
           if (!["RESOLVED", "CLOSED"].includes(recoveredIncident.status)) {
