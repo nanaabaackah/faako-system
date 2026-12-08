@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { doesAlertRuleMatch } from "./alert.engine.js";
+import { createAlertEngine, doesAlertRuleMatch } from "./alert.engine.js";
 import { buildAlertDeduplicationKey, shouldCreateRepeatedEvent } from "./alert.deduplication.js";
 import { parseAlertRulePayload, parseChannelPayload } from "./alert.validation.js";
 
@@ -35,4 +35,35 @@ test("channel validation keeps unapproved providers disabled and secrets out of 
   const email = parseChannelPayload({ name: "Ops", type: "EMAIL", config: { recipients: ["ops@example.com"] } });
   assert.equal(email.safeDisplay, "1 email recipient");
   assert.equal(JSON.stringify(email).includes("accessToken"), false);
+});
+
+
+test("SSL alerts require an actual certificate expiry measurement", () => {
+  const rule = { enabled: true, triggerType: "SSL_EXPIRY", thresholdValue: 7 };
+  const ssl = { ...service, checkType: "SSL" };
+  for (const daysRemaining of [null, undefined, "", "5", NaN]) {
+    assert.equal(doesAlertRuleMatch(rule, { service: ssl, check: { details: { daysRemaining } } }), false);
+  }
+  assert.equal(doesAlertRuleMatch(rule, { service: ssl, check: { details: { daysRemaining: 0 } } }), true);
+});
+
+test("suppressed and unconfigured events are terminal and are never sent", async () => {
+  const events = [];
+  const prisma = { alertEvent: { create: async ({ data }) => { const event = { id: events.length + 1, ...data }; events.push(event); return event; } } };
+  const engine = createAlertEngine({ prisma, options: {}, incidentService: { addTimeline: async () => { throw new Error("unexpected delivery timeline"); } }, delivery: { deliverEvent: async () => { throw new Error("unexpected delivery"); } } });
+  const rule = { id: 3, severity: "WARNING", cooldownMinutes: 15 };
+  await engine.createAndDeliver({ rule, service, incident: null, eventType: "SUPPRESSED", summary: "Maintenance", channel: { id: 4 } });
+  await engine.createAndDeliver({ rule, service, incident: { id: 6 }, eventType: "RECOVERED", summary: "Recovered", channel: null });
+  assert.deepEqual(events.map((event) => event.deliveryStatus), ["SKIPPED", "SKIPPED"]);
+});
+
+test("failed delivery does not create a sent timeline record", async () => {
+  const timeline = [];
+  const prisma = { alertEvent: {
+    findFirst: async () => null,
+    create: async ({ data }) => ({ id: 1, ...data }),
+  } };
+  const engine = createAlertEngine({ prisma, options: {}, incidentService: { addTimeline: async (...args) => timeline.push(args) }, delivery: { deliverEvent: async () => ({ deliveryStatus: "FAILED" }) } });
+  await engine.createAndDeliver({ rule: { id: 3, severity: "WARNING", cooldownMinutes: 15 }, service, incident: { id: 6 }, eventType: "TRIGGERED", summary: "Service down", channel: { id: 4, type: "EMAIL" } });
+  assert.equal(timeline.length, 0);
 });
