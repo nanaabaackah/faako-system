@@ -125,3 +125,44 @@ export const archiveMonitoringBatch = async ({
     return { mode: "archive", retentionDays, cutoff: cutoff.toISOString(), ...result };
   }, { isolationLevel: "Serializable", timeout: 30_000 });
 };
+
+
+// Schedule the non-destructive preflight once per UTC day. No automatic
+// archive/delete path is exposed by this scheduler.
+export const startMonitoringRetentionPreviewScheduler = ({
+  prisma, retentionDays = 60, logger, clock = () => new Date(),
+  setTimer = setTimeout, clearTimer = clearTimeout,
+}) => {
+  let timer = null;
+  let stopped = false;
+  let running = false;
+  const tick = async () => {
+    if (stopped || running) return null;
+    running = true;
+    try {
+      const summary = await previewMonitoringRetention({ prisma, retentionDays, now: clock() });
+      logger?.info({ eventName: "monitoring.retention.preview", summary }, "Monitoring retention preview");
+      return summary;
+    } catch (error) {
+      logger?.warn({ eventName: "monitoring.retention.preview_failed", errorCode: error?.code || "RETENTION_PREVIEW_FAILED" }, "Monitoring retention preview failed");
+      return null;
+    } finally {
+      running = false;
+    }
+  };
+  const schedule = () => {
+    if (stopped) return;
+    const now = clock();
+    const next = new Date(now);
+    next.setUTCHours(2, 0, 0, 0);
+    if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+    timer = setTimer(async () => {
+      timer = null;
+      await tick();
+      schedule();
+    }, next.getTime() - now.getTime());
+    timer?.unref?.();
+  };
+  schedule();
+  return { tick, stop: () => { stopped = true; if (timer !== null) clearTimer(timer); timer = null; } };
+};
