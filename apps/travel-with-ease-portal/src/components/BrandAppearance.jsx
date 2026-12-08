@@ -5,9 +5,9 @@ import "../styles/brand-appearance.css";
 import MediaLibrary from "./MediaLibrary.jsx";
 
 const slots = [
-  ["headerLogoId", "Header logo", "Appears at the top of the page"],
-  ["scrolledLogoId", "Scrolled header mark", "Appears in the compact navigation"],
-  ["footerLogoId", "Footer logo", "Appears on the navy footer"],
+  ["headerLogoId", "Header logo"],
+  ["scrolledLogoId", "Scrolled header mark"],
+  ["footerLogoId", "Footer logo"],
   ["faviconId", "Browser icon", "Small browser tab icon; a square image works best"],
   ["socialImageId", "Default social image", "Used for link previews when an article has no own image"],
 ];
@@ -27,7 +27,6 @@ export default function BrandAppearance({ branding, change, api, session, disabl
   return (
     <section className="workspace-panel brand-appearance" aria-label="Brand and appearance">
       <h3>Brand and appearance</h3>
-      <p>Choose a logo for each placement and select approved website fonts.</p>
       {showFonts && <div className="brand-appearance__fonts">
         <SelectField label="Heading font" value={value.headingFont}
           disabled={disabled}
@@ -52,12 +51,12 @@ export default function BrandAppearance({ branding, change, api, session, disabl
           <div className="brand-appearance__asset" key={key}>
             <div>
               <strong>{label}</strong>
-              <p>{hint}</p>
-              <span>{value[key] ? "Custom asset selected" : "Approved default logo"}</span>
+              {hint && <p>{hint}</p>}
+              <span>{value[key] ? "Custom asset" : "Default asset"}</span>
             </div>
             <div className="editor-actions">
               <Button type="button" icon="media" disabled={disabled} onClick={() => setPicker(key)}>
-                {value[key] ? "Change logo" : "Choose logo"}
+                {`${value[key] ? "Change" : "Choose"} ${["headerLogoId", "scrolledLogoId", "footerLogoId"].includes(key) ? "logo" : "image"}`}
               </Button>
               {value[key] && <Button type="button" icon="refresh" disabled={disabled}
                 onClick={() => update(key, null)}>Use default</Button>}

@@ -81,19 +81,18 @@
 .traveller-reviews__dialog {
   width: min(640px, calc(100% - 32px));
   max-height: min(80vh, 720px);
-  max-height: min(80dvh, 720px);
+  max-height: min(calc(100dvh - 32px), 720px);
   margin: auto;
   padding: clamp(24px, 4vw, 40px);
   overflow: auto;
   border: 1px solid rgb(1 12 51 / 20%);
-  border-radius: var(--twe-radius-card);
+  border-radius: var(--twe-dialog-radius);
   background: var(--brand-surface);
   color: var(--brand-navy);
   box-shadow: 0 24px 80px rgb(0 10 31 / 30%);
 }
 .traveller-reviews__dialog::backdrop {
-  background: rgb(0 10 31 / 68%);
-  backdrop-filter: blur(4px);
+  background: var(--twe-dialog-backdrop);
 }
 .traveller-reviews__dialog-header {
   display: flex;
@@ -104,7 +103,8 @@
 }
 .traveller-reviews__dialog-header h3 { margin: 0; font-size: 1.5rem; }
 .traveller-reviews__dialog-header button {
-  min-height: 44px;
+  flex: none;
+  min-height: var(--twe-dialog-control-size);
   padding: 8px 14px;
   border: 1px solid rgb(1 12 51 / 30%);
   border-radius: 999px;

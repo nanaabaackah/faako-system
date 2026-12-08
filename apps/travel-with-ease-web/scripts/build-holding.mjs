@@ -2,6 +2,7 @@
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { escapeHtml, legalText, legalSections } from "../src/lib/legal-content.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const assets = [
@@ -50,11 +51,11 @@ const html = `<!doctype html>
     <p class="signature">A Little More You</p>
     <p class="intro">Our website is currently under construction.</p>
     <p class="detail">We're creating a more personal way to explore the world. Until then, we're still here to help you plan your next journey.</p>
-    <p class="detail drive-note">Travel With Ease also provides a private staff content portal. Authorised staff use a read-only Google Drive connection to select approved images for our travel website. See our <a href="/privacy">Privacy Policy</a> for how Google data is handled.</p>
     <nav class="actions" aria-label="Contact Travel With Ease">
       <a class="primary" href="https://wa.me/233208387020" target="_blank" rel="noopener noreferrer">Chat on WhatsApp <svg class="action-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
-      <a class="secondary" href="mailto:info@travelwitheasegh.com">Send us an email</a>
+      <a class="secondary" href="mailto:info@travelwitheasegh.com?subject=Travel%20enquiry">Send us an email</a>
     </nav>
+    <p class="contact-email">info@travelwitheasegh.com</p>
   </section>
   <footer class="footer">Travel With Ease <span class="footer-divider" aria-hidden="true"></span> Accra, Ghana <span class="footer-divider" aria-hidden="true"></span> <a href="/privacy">Privacy Policy</a> <a href="/terms">Terms and Conditions</a></footer>
 </div>
@@ -89,25 +90,19 @@ h1{max-width:24ch;margin:0 auto;font-family:var(--font-display);font-size:clamp(
 .action-icon{width:18px;height:18px;flex:0 0 18px}
 .footer{padding:0 0 max(2rem,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.9rem;font-family:var(--font-body);font-size:.875rem;font-weight:500;color:var(--brand-cream)}
 .footer-divider{width:1px;height:1rem;background:var(--brand-gold)}
-.drive-note{margin-top:1rem;font-size:.9rem}
-.drive-note a,.footer a{color:inherit;text-underline-offset:.2em}
-.legal{width:min(100% - 36px,800px);margin:auto;padding:2rem 0 3rem;overflow-wrap:anywhere}
-.legal header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;padding-bottom:2rem}
-.legal header img{width:150px;height:auto;display:block}
-.legal h1{font-size:clamp(2rem,5vw,3.2rem);margin:0;max-width:none}
-.legal h2{font-size:1.15rem;margin:1.8rem 0 .4rem;color:var(--brand-gold)}
-.legal p{margin:.4rem 0 1rem;white-space:pre-line}
-.legal a{color:var(--brand-cream);text-underline-offset:.2em}
-.legal footer{margin-top:2rem;border-top:1px solid var(--brand-gold);padding-top:1rem;display:flex;flex-wrap:wrap;gap:1rem}
+.contact-email{margin:.85rem 0 0;font-size:.875rem;overflow-wrap:anywhere;user-select:text}
+.footer a{color:inherit;text-underline-offset:.2em}
 @media(max-width:640px){.content{width:min(100% - 36px,480px);gap:1rem}.photography img{object-position:center 58%}.shade{background:linear-gradient(180deg,rgb(0 10 31 / 78%),rgb(0 10 31 / 85%) 65%,var(--brand-ink))}h1{font-size:clamp(2.3rem,9.5vw,3.45rem)}.signature{font-size:clamp(4.25rem,19vw,6.25rem);line-height:1.05}.actions{flex-direction:column;align-items:stretch;width:min(100%,390px);gap:12px}.actions a{width:100%;min-height:52px}}
 @media(prefers-reduced-motion:reduce){.actions a{transition:none}}
 `;
 
 
-const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-})[character]);
-
+const legalStyles = ["global.css", "editorial.css", "typography.css", "components/published-content.css", "components/rich-text.css", "components/content-surfaces.css"];
+const legalShell = `
+.holding-legal .site-header .brand img { width: 150px; height: auto; }
+.holding-legal .legal-footer { flex-wrap: wrap; justify-content: center; gap: 1rem; padding: 2rem 24px; }
+.holding-legal .published-content { overflow-wrap: anywhere; }
+`;
 function legalHtml(page, slug) {
   const title = slug === "privacy" ? "Privacy Policy" : "Terms and Conditions";
   return `<!doctype html>
@@ -121,15 +116,14 @@ function legalHtml(page, slug) {
 <link rel="canonical" href="https://travelwitheasegh.com/${slug}">
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poiret+One&amp;family=Quicksand:wght@400;500;600;700&amp;display=swap">
-<link rel="stylesheet" href="/holding.css">
+<link rel="stylesheet" href="/legal.css">
 </head>
-<body><main class="legal">
-<header><a href="/"><img src="/brand/logo.png" alt="Travel With Ease" width="600" height="200"></a><a href="/">Back to homepage</a></header>
-<h1>${escapeHtml(page.heading)}</h1>
-<p>${escapeHtml(page.body)}</p>
-${page.entries.map(entry => `<section><h2>${escapeHtml(entry.heading)}</h2><p>${escapeHtml(entry.text).replace("https://developers.google.com/terms/api-services-user-data-policy", '<a href="https://developers.google.com/terms/api-services-user-data-policy">https://developers.google.com/terms/api-services-user-data-policy</a>')}</p></section>`).join("\n")}
-<footer><a href="/privacy">Privacy Policy</a><a href="/terms">Terms and Conditions</a><a href="mailto:info@travelwitheasegh.com">Contact Travel With Ease</a></footer>
-</main></body></html>`;
+<body class="holding-legal"><a class="skip-link" href="#main-content">Skip to content</a>
+<header class="site-header"><a class="brand" href="/"><img src="/brand/logo.png" alt="Travel With Ease" width="600" height="200"></a><a href="/">Back to homepage</a></header>
+<main id="main-content" tabindex="-1"><section class="published-content"><header class="published-content__header"><div><h1>${escapeHtml(page.heading)}</h1>${legalText(page.body, "body-copy")}</div></header><div class="published-content__sections">
+${legalSections(page, slug === "terms")}
+</div></section></main><footer class="legal-footer"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms and Conditions</a><a href="mailto:info@travelwitheasegh.com">Contact Travel With Ease</a></footer>
+</body></html>`;
 }
 
 export async function buildHoldingPage({
@@ -152,7 +146,8 @@ export async function buildHoldingPage({
   const headers = [
     "/*",
     "  X-Robots-Tag: noindex, nofollow, noarchive",
-    "  Cache-Control: no-store",
+    // Cloudflare must not rewrite public email links into script-dependent placeholders.
+    "  Cache-Control: no-store, no-transform",
     "  Content-Security-Policy: default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; img-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'none'; form-action 'none'",
     "  Referrer-Policy: strict-origin-when-cross-origin",
     "  X-Content-Type-Options: nosniff",
@@ -160,7 +155,9 @@ export async function buildHoldingPage({
     "  Permissions-Policy: camera=(), geolocation=(), microphone=(), payment=()",
     "",
   ].join("\n");
+  const legalCss = (await Promise.all(legalStyles.map(name => readFile(path.join(rootDirectory, "src", "styles", name), "utf8")))).join("\n") + legalShell;
   await Promise.all([
+    writeFile(path.join(outputDirectory, "legal.css"), legalCss),
     writeFile(path.join(outputDirectory, "privacy.html"), legalHtml(pages.privacy, "privacy")),
     writeFile(path.join(outputDirectory, "terms.html"), legalHtml(pages.terms, "terms")),
     writeFile(path.join(outputDirectory, "index.html"), html),

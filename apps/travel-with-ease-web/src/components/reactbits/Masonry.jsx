@@ -836,9 +836,13 @@ const Masonry = ({
     if (!isOpen) return undefined;
     const previous = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
+    const siblings = [...document.body.children].filter(node => node !== boxRef.current && !node.contains(boxRef.current) && node instanceof HTMLElement);
+    const previousInert = siblings.map(node => [node, node.inert]);
+    siblings.forEach(node => { node.inert = true; });
     boxRef.current?.querySelector('[data-box-close]')?.focus({ preventScroll: true });
     return () => {
       document.documentElement.style.overflow = previous;
+      previousInert.forEach(([node, inert]) => { node.inert = inert; });
       const opener = lightboxOpenerRef.current;
       if (opener?.isConnected) opener.focus({ preventScroll: true });
       lightboxOpenerRef.current = null;

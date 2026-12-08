@@ -103,7 +103,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   const [collectionImage, setCollectionImage] = useState(null);
   const [state, setState] = useState({ loading: true, error: "", message: "" });
   const [saveState, setSaveState] = useState({ status: "saved", dirty: false, error: "" });
-  const [publicationBusy, setPublicationBusy] = useState(false);
+  const [publicationBusy, setPublicationBusy] = useState("");
   const [publicationProgressOpen, setPublicationProgressOpen] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
   const [sectionTarget, setSectionTarget] = useState("");
@@ -161,7 +161,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
   useEffect(() => {
-    onRefreshBlockedChange?.(dirty || saveState.status === "saving" || state.loading || publicationBusy || chooseImage || Boolean(confirmAction));
+    onRefreshBlockedChange?.(dirty || saveState.status === "saving" || state.loading || Boolean(publicationBusy) || chooseImage || Boolean(confirmAction));
     return () => onRefreshBlockedChange?.(false);
   }, [dirty, saveState.status, state.loading, publicationBusy, chooseImage, confirmAction, onRefreshBlockedChange]);
   useEffect(() => {
@@ -345,7 +345,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     }
   }
   async function publication(action, id) {
-    setPublicationBusy(true);
+    if (publicationBusy) return;
+    setPublicationBusy(action);
     setState(current => ({ ...current, error: "", message: "" }));
     try {
       if (action !== "refresh")
@@ -376,12 +377,13 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     } catch (error) {
       setState(current => ({ ...current, error: error.message, message: "" }));
     } finally {
-      setPublicationBusy(false);
+      setPublicationBusy("");
     }
   }
 
   async function cancelStalePublication(job) {
-    setPublicationBusy(true);
+    if (publicationBusy) return;
+    setPublicationBusy("cancel");
     setState(current => ({ ...current, error: "", message: "" }));
     try {
       await api.post(`/api/agent/content/publication-jobs/${job.reference}/cancel`, {
@@ -395,7 +397,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     } catch (error) {
       setState(current => ({ ...current, error: error.message, message: "" }));
     } finally {
-      setPublicationBusy(false);
+      setPublicationBusy("");
     }
   }
 
@@ -416,7 +418,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   };
 
   const saveAndSwitchPage = async nextPage => {
-    if (!pages.includes(nextPage) || nextPage === page || state.loading || publicationBusy) return;
+    if (!pages.includes(nextPage) || nextPage === page || state.loading || Boolean(publicationBusy)) return;
     const saved = await writer.current?.flush();
     if (!saved) {
       heading.current?.focus();
@@ -427,7 +429,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   };
 
   async function requestPublication() {
-    setPublicationBusy(true);
+    if (publicationBusy) return;
+    setPublicationBusy("check");
     setState(current => ({ ...current, error: "", message: "" }));
     try {
       const result = await api.get("/api/agent/content", { responseMode: "data" });
@@ -449,7 +452,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     } catch (error) {
       setState(current => ({ ...current, error: error.message, message: "" }));
     } finally {
-      setPublicationBusy(false);
+      setPublicationBusy("");
     }
   }
 
@@ -503,21 +506,20 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             </option>
           ))}
         </SelectField>
-        <Button type="button" variant="ghost" icon="content" disabled={state.loading || dirty || publicationBusy}
+        <Button type="button" variant="ghost" icon="content" disabled={state.loading || dirty || Boolean(publicationBusy)}
           onClick={() => setDraftListVisible(true)}>Pages with drafts</Button>
       </div>
       <div className="twe-cms-command-bar">
         <p role="status" aria-live="polite" className="draft-save-status" data-save-state={saveState.status}>
-          {saveState.status === "saving" && <span className="twe-action-spinner" aria-hidden="true"/>}
-          {state.loading ? "Loading…" : saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Error — unsaved edits retained" : dirty ? "Unsaved" : `Saved · version ${version}`}
+          {!state.loading && (saveState.status === "saving" || Boolean(publicationBusy)) && <span className="twe-action-spinner" aria-hidden="true"/>}
+          {state.loading ? "Loading…" : publicationBusy ? ({ check: "Checking saved changes…", refresh: "Refreshing publication status…", publish: "Requesting publication…", unpublish: "Requesting unpublish…", retry: "Retrying publication…", cancel: "Cancelling publication…" }[publicationBusy] || "Updating publication…") : saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Error — unsaved edits retained" : dirty ? "Unsaved" : `Saved · version ${version}`}
         </p>
         <div className="twe-cms-command-actions">
           <Button icon="save" variant="primary" type="submit" form="twe-content-draft-form"
-            disabled={!canWrite || state.loading || publicationBusy || saveState.status === "saving" || editorView === "preview"}>Save draft</Button>
-          <Button icon="preview" type="button" disabled={state.loading || !version || dirty || publicationBusy} onClick={showPreview}>Preview saved content</Button>
-          <Button icon="arrow" variant="primary" type="button" loading={publicationBusy}
-            loadingLabel="Checking saved changes…"
-            disabled={!canPublish || state.loading || publicationBusy || Boolean(activePublication) || dirty || !version}
+            disabled={!canWrite || state.loading || Boolean(publicationBusy) || saveState.status === "saving" || editorView === "preview"}>Save draft</Button>
+          <Button icon="preview" type="button" disabled={state.loading || !version || dirty || Boolean(publicationBusy)} onClick={showPreview}>Preview saved content</Button>
+          <Button icon="arrow" variant="primary" type="button"
+            disabled={!canPublish || state.loading || Boolean(publicationBusy) || Boolean(activePublication) || dirty || !version}
             onClick={requestPublication}>
             {import.meta.env.MODE === "staging" ? "Publish to staging" : "Publish saved changes"}
           </Button>
@@ -566,7 +568,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           <strong>{approvedRelease.pages[page] ? "Approved company copy" : "Starter copy for review"}</strong>
           <Button
             type="button"
-            disabled={state.loading || !canWrite || publicationBusy}
+            disabled={state.loading || !canWrite || Boolean(publicationBusy)}
             onClick={() => {
               const replace = () => {
                 const draft = { ...emptyBody(), ...(approvedRelease.pages[page] ? approvedEditorCopy(approvedRelease.pages[page]) : structuredClone(reviewDrafts[page])) };
@@ -590,12 +592,12 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
       {!state.loading && page==='footer' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
         assetKeys={['footerLogoId']} showFonts={false} disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
-      {!state.loading&&page==='site-appearance'&&<fieldset className="twe-cms-image-fieldset" disabled={!canWrite || publicationBusy}><PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage}/></fieldset>}
+      {!state.loading&&page==='site-appearance'&&<fieldset className="twe-cms-image-fieldset" disabled={!canWrite || Boolean(publicationBusy)}><PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage}/></fieldset>}
       </div>
       <div className="twe-cms-editor-form">
-      {page==='site-appearance'&&<form id="twe-content-draft-form" onSubmit={save} onInvalidCapture={revealInvalidField}><fieldset disabled={state.loading || !canWrite || publicationBusy}><EditorialFields page={page} body={body} change={change}/></fieldset></form>}
+      {page==='site-appearance'&&<form id="twe-content-draft-form" onSubmit={save} onInvalidCapture={revealInvalidField}><fieldset disabled={state.loading || !canWrite || Boolean(publicationBusy)}><EditorialFields page={page} body={body} change={change}/></fieldset></form>}
       {page!=='site-appearance'&&<form id="twe-content-draft-form" data-tour="content-draft" onSubmit={save} onInvalidCapture={revealInvalidField}>
-        <fieldset className="twe-cms-main-fieldset" disabled={state.loading || !canWrite || publicationBusy}>
+        <fieldset className="twe-cms-main-fieldset" disabled={state.loading || !canWrite || Boolean(publicationBusy)}>
           <legend className="twe-visually-hidden">{sectionLabel(page)} content</legend>
           {page !== "site-appearance" && <PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage} />}
           {page === "footer" && (
@@ -1353,25 +1355,21 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         <div className="editor-actions">
           <Button
             type="button"
-            loading={publicationBusy}
-            loadingLabel="Requesting publication…"
-            disabled={!canPublish || state.loading || publicationBusy || Boolean(activePublication) || dirty || !version}
+            disabled={!canPublish || state.loading || Boolean(publicationBusy) || Boolean(activePublication) || dirty || !version}
             onClick={requestPublication}
           >
             {import.meta.env.MODE === "staging" ? "Publish to staging" : "Publish saved changes"}
           </Button>
           <Button
             type="button"
-            disabled={!canPublish || state.loading || publicationBusy || Boolean(activePublication) || dirty || !version}
+            disabled={!canPublish || state.loading || Boolean(publicationBusy) || Boolean(activePublication) || dirty || !version}
             onClick={() => setConfirmAction({ kind: "unpublish", title: "Request unpublish?", message: "This requests removal of the selected page or record in the next verified public build.", label: "Request unpublish", run: () => publication("unpublish") })}
           >
             Request unpublish
           </Button>
           <Button
             type="button"
-            loading={publicationBusy}
-            loadingLabel="Refreshing…"
-            disabled={state.loading || publicationBusy}
+            disabled={state.loading || Boolean(publicationBusy)}
             onClick={() => publication("refresh")}
           >
             Refresh publication status
@@ -1383,12 +1381,12 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             {job.needs_reconciliation && <p>Verification delayed — deployment reconciliation required. New publications remain blocked until the exact release is verified.</p>}
             {job.statusMessage&&<p>{job.statusMessage}</p>}
             {job.target&&<p>Saved version: {job.target.version}{job.target.recordSlug&&` · ${job.target.recordSlug}`}</p>}
-            {job.status==='pending' && job.can_cancel === true && canPublish && <Button type="button" disabled={state.loading || publicationBusy} onClick={()=>setConfirmAction({ kind: "cancel", title: "Cancel pending publication?", message: "It will not deploy. Saved drafts and publication history will be preserved.", label: "Cancel publication", run: () => cancelStalePublication(job) })}>Cancel stale publication</Button>}
+            {job.status==='pending' && job.can_cancel === true && canPublish && <Button type="button" disabled={state.loading || Boolean(publicationBusy)} onClick={()=>setConfirmAction({ kind: "cancel", title: "Cancel pending publication?", message: "It will not deploy. Saved drafts and publication history will be preserved.", label: "Cancel publication", run: () => cancelStalePublication(job) })}>Cancel stale publication</Button>}
             {job.status==='failed'&&job.last_error!=='cancelled_by_operator'&&job.reference===jobs[0]?.reference&&<Button type="button" disabled={!canPublish||state.loading||publicationBusy} onClick={()=>setConfirmAction({ kind: "retry", title: "Retry failed publication?", message: "This retries the existing failed job without creating a duplicate publication request.", label: "Retry publication", run: () => publication('retry',job.reference) })}>Retry failed publication</Button>}
           </>}/>
         </HistoryDisclosure>
       </section>
-      <ERPConfirmDialog open={Boolean(confirmAction)} title={confirmAction?.title} message={confirmAction?.message} confirmLabel={confirmAction?.label || "Confirm"} confirmTone={confirmAction?.kind === "cancel" || confirmAction?.kind === "unpublish" ? "danger" : "primary"} loading={publicationBusy} onCancel={() => setConfirmAction(null)} onConfirm={async () => { const action = confirmAction; setConfirmAction(null); await action?.run(); }} />
+      <ERPConfirmDialog open={Boolean(confirmAction)} title={confirmAction?.title} message={confirmAction?.message} confirmLabel={confirmAction?.label || "Confirm"} confirmTone={confirmAction?.kind === "cancel" || confirmAction?.kind === "unpublish" ? "danger" : "primary"} loading={Boolean(publicationBusy)} onCancel={() => setConfirmAction(null)} onConfirm={async () => { const action = confirmAction; setConfirmAction(null); await action?.run(); }} />
       <ERPModal open={publicationProgressOpen} title="Publication progress" description="You can close this window while publishing continues." onClose={() => setPublicationProgressOpen(false)} size="sm" footer={<Button type="button" onClick={() => setPublicationProgressOpen(false)}>Continue working</Button>}>
         <div className="publication-progress" role="status" aria-live="polite">
           <p><strong>{activePublication ? sentenceCase(activePublication.status) : jobs[0]?.status ? sentenceCase(jobs[0].status) : "Request accepted"}</strong></p>
@@ -1455,14 +1453,14 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       <section className="workspace-panel twe-cms-anchor" data-cms-section="versions" tabIndex={-1}>
         <HistoryDisclosure title="Version history" count={history.length}>
           <ActivityList title="Content revision history" items={history.map(revision=>({...revision,action:`Saved revision ${revision.version}`}))}
-          renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || publicationBusy} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.reference) })}>Restore version {revision.version}</Button>}/>
+          renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || Boolean(publicationBusy)} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.reference) })}>Restore version {revision.version}</Button>}/>
         </HistoryDisclosure>
       </section>
       <nav className="twe-cms-page-navigation" aria-label="Website page navigation">
-        <Button type="button" variant="ghost" icon="back" disabled={state.loading || publicationBusy || page === pages[0]}
+        <Button type="button" variant="ghost" icon="back" disabled={state.loading || Boolean(publicationBusy) || page === pages[0]}
           onClick={() => void saveAndSwitchPage(pages[pages.indexOf(page) - 1])}>Previous page</Button>
         <span>{pages.indexOf(page) + 1} of {pages.length} · {sectionLabel(page)}</span>
-        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || publicationBusy || page === pages.at(-1)}
+        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || Boolean(publicationBusy) || page === pages.at(-1)}
           onClick={() => void saveAndSwitchPage(pages[pages.indexOf(page) + 1])}>Next page</Button>
       </nav>
       </div>

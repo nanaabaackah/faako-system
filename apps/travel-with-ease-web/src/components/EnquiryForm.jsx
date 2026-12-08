@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserApiClient } from "@faako/api-client/browser";
-import { Button, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal } from "@faako/ui";
+import { Button, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal, ToastProvider, useToast } from "@faako/ui";
 import { defaultIntakeDefinition, intakeDefinitionSchema, INTAKE_FORM_ID, INTAKE_BASELINE_VERSION } from "../../../travel-with-ease-api/src/enquiries/intake-definition.js";
 import IntakeQuestionFields from "./IntakeQuestionFields.jsx";
 import { enquiryTypes } from "../../../travel-with-ease-api/src/content/catalogue-constants.js";
 import TurnstileChallenge from "./TurnstileChallenge.jsx";
 import "../styles/components/enquiry-form.css";
+import "@faako/ui/twe-feedback.css";
 
 const initial = {
   enquiryType: "trip", service: "not_sure", destination: "", travelTimeframe: "",
@@ -34,7 +35,12 @@ function resolveEntry(catalogue) {
   return { entryType: "general", context: {}, preset, warning: "" };
 }
 
-export default function EnquiryForm({ catalogue = { services: [], packages: [] }, copy = {} }) {
+export default function EnquiryForm(props) {
+  return <ToastProvider presentation="twe"><EnquiryFormContent {...props}/></ToastProvider>;
+}
+
+function EnquiryFormContent({ catalogue = { services: [], packages: [] }, copy = {} }) {
+  const { pushToast, dismissToast } = useToast();
   const api = useMemo(() => createBrowserApiClient({
     baseUrl: import.meta.env.DEV ? "" : import.meta.env.PUBLIC_API_BASE_URL || "", credentials: "omit",
   }), []);
@@ -90,6 +96,7 @@ export default function EnquiryForm({ catalogue = { services: [], packages: [] }
     const fingerprint = JSON.stringify(body);
     if (!operation.current || operation.current.fingerprint !== fingerprint) operation.current = { fingerprint, id: crypto.randomUUID() };
     pending.current = true;
+    dismissToast("enquiry-request");
     setStatus({ state: "sending", message: "Sending your enquiry…" });
     try {
       const data = await api.post("/api/public/enquiries", {
@@ -106,6 +113,7 @@ export default function EnquiryForm({ catalogue = { services: [], packages: [] }
       operation.current = null;
     } catch (error) {
       setStatus({ state: "error", message: error.message || "We could not confirm your enquiry. Try again or contact us on WhatsApp." });
+      pushToast({ id: "enquiry-request", tone: "error", title: "Enquiry not confirmed", message: "Your details are still in the form. You can try again." });
     } finally {
       pending.current = false;
       setTurnstileToken("");
@@ -132,7 +140,7 @@ export default function EnquiryForm({ catalogue = { services: [], packages: [] }
       {siteKey && <Button type="button" variant="ghost" className="enquiry-security-retry" onClick={() => setResetCount((value) => value + 1)}>Retry security check</Button>}
       <Button type="submit" aria-busy={disabled} disabled={!ready || !configuration || disabled || (hosted && !turnstileToken)}>{disabled ? "Sending enquiry…" : (copy.submitLabel || "Send enquiry")} <IconsaxIcon name="ArrowRight4" /></Button>
     </fieldset>
-    {status.message && <p role={status.state === "error" ? "alert" : "status"} aria-live="polite">{status.message}</p>}
+    {status.state === "error" && <p role="alert">{status.message}</p>}
     <noscript>Please contact us on WhatsApp to enquire without JavaScript. Nothing has been submitted.</noscript>
     <a href={copy.whatsappUrl || "https://wa.me/233208387020"} rel="noreferrer">{copy.whatsappLabel || "Prefer WhatsApp? Talk to us directly."}</a>
     <ERPModal open={Boolean(confirmation)} title="Enquiry received" description={`Reference ${confirmation?.reference || ""}`} onClose={() => setConfirmation(null)} size="sm" footer={<Button type="button" onClick={() => setConfirmation(null)}>Close</Button>}>

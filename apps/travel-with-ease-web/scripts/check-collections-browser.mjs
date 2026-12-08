@@ -147,6 +147,7 @@ try {
     await page.getByRole("heading", { name: "Price coming soon", exact: true }).waitFor();
     assert.equal(await page.locator(".package-tiers").innerText().then(text => /GHS/.test(text)), false);
     let submissions = 0;
+    let firstSubmissionId;
     await page.route("**/api/public/enquiries", async route => {
       const headers = {
         "Access-Control-Allow-Origin": origin,
@@ -168,6 +169,13 @@ try {
       assert.equal(body.name, "Synthetic Browser Traveller");
       assert.equal(body.consent, true);
       assert.ok(body.submissionId);
+      if (width === 390 && submissions === 1) {
+        firstSubmissionId = body.submissionId;
+        // An ambiguous 2xx response must never be treated as a confirmed enquiry.
+        return route.fulfill({ status: 200, headers, contentType: "application/json",
+          body: JSON.stringify({ ok: true, data: { status: "pending" }, meta: { requestId: "synthetic-unconfirmed" } }) });
+      }
+      if (width === 390) assert.equal(body.submissionId, firstSubmissionId, "Retry preserves the original idempotency key");
       await route.fulfill({ status: 201, headers, contentType: "application/json",
         body: JSON.stringify({ ok: true,
           data: { inquiryId: "30000000-0000-4000-8000-000000000099", status: "received", replayed: false },
@@ -183,12 +191,40 @@ try {
     await form.getByLabel("WhatsApp number").fill("+233200000000");
     await form.getByLabel("Email").fill("browser@example.invalid");
     await form.getByLabel(/I agree that Travel With Ease/).check();
-    await form.getByRole("button", { name: "Send enquiry", exact: true }).click();
-    await form.getByRole("status").filter({ hasText: "Enquiry received" }).waitFor();
-    assert.equal(submissions, 1);
+    const sendEnquiry = form.getByRole("button", { name: "Send enquiry", exact: true });
     const confirmation = page.getByRole("dialog", { name: "Enquiry received", exact: true });
+    await sendEnquiry.click();
+    if (width === 390) {
+      const toast = page.locator(".ui-toast-viewport--twe .ui-toast--error");
+      await expect(toast).toBeVisible();
+      await expect(toast).toContainText("Enquiry not confirmed");
+      await expect(toast).toHaveAttribute("data-expanded", "true");
+      await expect(confirmation).toHaveCount(0);
+      await expect(form.getByLabel("Your name")).toHaveValue("Synthetic Browser Traveller");
+      await expect(form.getByRole("alert").filter({ hasText: "The service did not confirm your enquiry" })).toBeVisible();
+      await expect(sendEnquiry).toBeEnabled();
+      const placement = await toast.evaluate(node => {
+        const viewport = node.closest(".ui-toast-viewport--twe");
+        const capsule = node.querySelector(".ui-toast__capsule").getBoundingClientRect();
+        const copy = node.querySelector(".ui-toast__copy").getBoundingClientRect();
+        const rect = viewport.getBoundingClientRect();
+        return { position: getComputedStyle(viewport).position, right: innerWidth - rect.right,
+          bottom: innerHeight - rect.bottom, expandsUp: copy.bottom <= capsule.top + 1, width: rect.width };
+      });
+      assert.equal(placement.position, "fixed");
+      assert.ok(placement.right >= 0 && placement.right <= 32 && placement.bottom >= 16 && placement.bottom <= 120);
+      assert.ok(placement.expandsUp && placement.width <= width, "Toast expands above its bottom-right capsule");
+      await toast.getByRole("button", { name: "Dismiss notification" }).click();
+      await expect(toast).toHaveCount(0);
+      await sendEnquiry.click();
+    }
+    await expect(confirmation).toBeVisible();
+    assert.equal(submissions, width === 390 ? 2 : 1);
+    await expect(confirmation).toContainText("Reference 30000000");
     await expect(confirmation).toContainText("This is not a booking.");
+    await expect(page.locator(".ui-toast-viewport--twe .ui-toast")).toHaveCount(0);
     await confirmation.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(confirmation).toHaveCount(0);
 
     const continuationToken = `v1.${"x".repeat(100)}`;
     let completions = 0;

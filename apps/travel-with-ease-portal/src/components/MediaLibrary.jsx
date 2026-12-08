@@ -62,6 +62,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const [driveSearch, setDriveSearch] = useState("");
   const [layout, setLayout] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 600px)").matches ? "list" : "grid");
   const canWrite = session.user.permissions?.includes("media.write") === true;
+  const canViewDimensions = session.user.role === "platform_admin";
   const pickerMode = typeof onSelect === "function";
   const [configured, setConfigured] = useState(false);
   const [driveConfigured, setDriveConfigured] = useState(false);
@@ -76,7 +77,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const [driveLoaded, setDriveLoaded] = useState(false);
   const [state, setState] = useState({ loading: true, error: "", message: "" });
   const [uploadStage, setUploadStage] = useState("");
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [driveStage, setDriveStage] = useState("");
   const [driveProgress, setDriveProgress] = useState(null);
   const [driveDiagnostic, setDriveDiagnostic] = useState(null);
@@ -139,7 +140,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       });
       return;
     }
-    setUploadProgress(0);
+    setUploadProgress(null);
     setUploadStage("uploading");
     setState({ loading: false, error: "", message: "" });
     try {
@@ -397,10 +398,9 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         <AnimatedLoadingState
           compact
           title="Loading media"
-          message="Loading images…"
         />
       ) : (
-        <p role="status">{state.message}</p>
+        state.message && <p role="status">{state.message}</p>
       )}
       {!state.loading && !configured && (
         <InlineNotice
@@ -420,7 +420,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             Drive import is unavailable. {configured ? "You can upload a JPG, PNG or WebP directly." : "Private image storage must be connected first."}
           </p>
         )}
-        <Button icon="refresh" loading={driveStage === "browsing"} loadingLabel="Reading Drive…"
+        <Button icon="refresh"
           type="button"
           disabled={Boolean(driveStage) || !driveConfigured}
           onClick={() => browseDrive(false)}
@@ -429,10 +429,10 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         </Button>
         </div>
         {driveStage && <div className="twe-drive-operation" role="status">
-          <span className="twe-action-spinner" aria-hidden="true"/>
+          {driveStage === "browsing" && <span className="twe-action-spinner" aria-hidden="true"/>}
           {driveStage === "importing" ? "Importing selected images. The library remains available." : "Reading the selected Drive folder…"}
           {driveStage === "importing" && driveProgress && <>
-            <progress max={driveProgress.total} value={driveProgress.completed}>{driveProgress.completed} of {driveProgress.total}</progress>
+            <progress aria-label="Drive import progress" max={driveProgress.total} value={driveProgress.completed}>{driveProgress.completed} of {driveProgress.total}</progress>
             <strong>{driveProgress.completed} of {driveProgress.total}</strong>
           </>}
         </div>}
@@ -475,7 +475,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
                       });
                     }}>
                     <AssetThumbnail api={api} id={item.id} configured={driveConfigured} drive/>
-                    <span className="twe-drive-file-copy"><strong>{item.name}</strong><small>{item.eligible === false ? item.reason : item.archived ? "Archived revision" : item.importedId ? "Imported" : item.syncEligible === false ? "Needs alternative text" : "Not imported"}</small></span>
+                    <span className="twe-drive-file-copy"><strong title={item.name}>{item.name}</strong><small>{item.eligible === false ? item.reason : item.archived ? "Archived revision" : item.importedId ? "Imported" : item.syncEligible === false ? "Needs alternative text" : "Not imported"}</small></span>
                     <NavigationIcon name={driveSelection.includes(item.id) ? "check" : "arrow"}/>
                   </button>
                 ))}
@@ -499,7 +499,6 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
                       }}/>
                     {driveFailures[id] && <small className="twe-drive-import-error" role="alert">{driveFailures[id]}</small>}
                     {driveStage === "importing" && driveProgress?.statuses[id] && <small className={`twe-drive-item-progress is-${driveProgress.statuses[id].replaceAll(" ", "-")}`} role="status">
-                      {driveProgress.current === id && driveProgress.statuses[id] === "importing" && <span className="twe-action-spinner" aria-hidden="true"/>}
                       {driveProgress.statuses[id] === "importing" ? "Importing…" : driveProgress.statuses[id] === "failed" ? "Import failed" : driveProgress.statuses[id] === "already available" ? "Already available" : "Imported"}
                     </small>}
                   </div>;
@@ -510,9 +509,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
               </p>
               <Button
                 type="submit"
-                loading={driveStage === "importing"}
-                loadingLabel={`Importing ${driveSelection.length} image${driveSelection.length === 1 ? "" : "s"}…`}
-                disabled={driveSelection.some(id => !String(driveAlt[id] || "").trim())}
+                disabled={Boolean(driveStage) || driveSelection.some(id => !String(driveAlt[id] || "").trim())}
               >
                 Import {driveSelection.length} selected image{driveSelection.length === 1 ? "" : "s"}
               </Button>
@@ -563,11 +560,11 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           {uploadStage && <div className="twe-media-upload-progress" role="status" aria-live="polite">
             {uploadStage === "uploading" ? <>
               <span>Uploading image</span>
-              <progress max="100" value={uploadProgress}>{uploadProgress}%</progress>
-              <strong>{uploadProgress}%</strong>
+              <progress aria-label="Image transfer progress" max="100" value={uploadProgress ?? undefined}>{uploadProgress == null ? "Uploading" : `${uploadProgress}%`}</progress>
+              {uploadProgress != null && <strong>{uploadProgress}%</strong>}
             </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>Processing and storing image…</span></>}
           </div>}
-          <Button type="submit" loading={Boolean(uploadStage)} loadingLabel={uploadStage === "uploading" ? `Uploading ${uploadProgress}%` : "Processing image…"}>
+          <Button type="submit" disabled={Boolean(uploadStage)}>
             {logoMode ? "Prepare logo" : replacement ? "Save replacement" : "Upload image"}
           </Button>
           {replacement && (
@@ -612,7 +609,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
               aria-label={onSelect ? `Use ${item.alt_text}` : `Preview ${item.alt_text}`}
               onClick={() => onSelect ? onSelect(item) : showPreview(item)}>
               <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured} logo={logoMode}/>
-              <span className="twe-asset-copy"><strong>{item.alt_text}</strong><small>{item.width && item.height ? `${item.width} × ${item.height}px` : "Image"}</small></span>
+              <span className="twe-asset-copy"><strong title={item.alt_text}>{item.alt_text}</strong>{canViewDimensions && item.width && item.height ? <small>{item.width} × {item.height}px</small> : null}</span>
               {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name="arrow"/>}
             </button>
             {!pickerMode && canWrite && <details className="twe-asset-actions">

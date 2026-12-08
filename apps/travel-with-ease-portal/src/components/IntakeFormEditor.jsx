@@ -29,7 +29,8 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
   const [record, setRecord] = useState(null);
   const [definition, setDefinition] = useState(null);
   const [saveState, setSaveState] = useState({ status: "saved", dirty: false, error: "" });
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState("");
+  const busy = Boolean(operation);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -92,14 +93,15 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
     edit(body => ({ ...body, [group]: body[group].map(field => field.id === id ? transform(field) : field) }));
   }
   async function loadHistory() {
-    setBusy(true); setError("");
+    if (busy) return;
+    setOperation("history"); setError("");
     try { const result = await api.get(endpoint + "/history", { responseMode: "data" }); setHistory(result.items); }
     catch (error) { setError(error.message); }
-    finally { setBusy(false); }
+    finally { setOperation(""); }
   }
   async function apply(action, version) {
     if (busy || saving || saveState.dirty || (action === "activate" && !canPublish)) return;
-    setBusy(true); setError(""); setNotice("");
+    setOperation(action); setError(""); setNotice("");
     try {
       const result = await api.post(endpoint + "/" + action, {
         responseMode: "data", headers,
@@ -111,7 +113,7 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
       setHistory([]);
       setNotice(action === "activate" ? "Form version activated." : "Version restored as a draft.");
     } catch (error) { setError(error.message); }
-    finally { setBusy(false); }
+    finally { setOperation(""); }
   }
   function orderControls(group, field, index) {
     return <div className="editor-actions">
@@ -142,7 +144,7 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
     {notice && <p role="status">{notice}</p>}
     {loading ? <AnimatedLoadingState compact title="Loading enquiry form"/> : definition && record && <>
       <div className="twe-communication-command-bar">
-      <p className="twe-editor-status" role="status">Active version {record.activeVersion} · {saving ? "Saving draft…" : saveState.dirty ? "Unsaved changes" : "Draft saved"}</p>
+      <p className="twe-editor-status" role="status">Active version {record.activeVersion} · {(saving || busy) && <span className="twe-action-spinner" aria-hidden="true"/>} {operation ? ({ history: "Loading history…", activate: "Activating form…", restore: "Restoring draft…" }[operation] || "Working…") : saving ? "Saving draft…" : saveState.dirty ? "Unsaved changes" : "Draft saved"}</p>
       <div className="editor-actions">
         <Button type="button" icon="preview" aria-expanded={preview} onClick={() => setPreview(value => !value)}>{preview ? "Close preview" : "Preview draft"}</Button>
         <Button type="button" icon="save" disabled={blocked || saving || !saveState.dirty} onClick={() => writer.current?.flush()}>Save draft</Button>

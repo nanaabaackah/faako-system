@@ -45,3 +45,13 @@ Existing critical journeys (authentication, enquiry delivery, draft persistence,
 PR #286 passed Faako CI, TWE foundation, TTNGH and Notebook Impact before merge; this is not certification of the new candidate or hosted acceptance. No production code, database, R2 content, configuration, indexing or holding-page state is changed by preparation.
 
 See [software versioning](./software-versioning.md), [release preparation](./release-preparation-2026-11-25.md) and [release checklist](./audits/2026-11-29-production-readiness/release-checklist.md).
+
+## Performance baseline — 2026-12-08
+
+Build evidence: workflow [48153078527](https://github.com/nanaabaackah/faako-system/actions/runs/48153078527), commit `5130ebd` (build passed; browser acceptance subsequently failed on a toast dismissal race). Compared to the November 29 audit, the largest portal JavaScript output declined from 740.54 kB / 215.60 kB gzip to 403.32 kB / 122.94 kB gzip. This is a largest-output comparison, not an initial network transfer or field performance measurement. Other output: shared JS 35.65 kB / 9.70 kB gzip; WebsiteContent 164.15 kB / 46.36 kB gzip; IntakeFormEditor 87.16 kB / 21.91 kB gzip; largest CSS 181.34 kB / 28.48 kB gzip; navy symbol WebP 114.74 kB and gold header WebP 167.19 kB. Retain current route-level dynamic imports and approved imagery.
+
+New provisional build guardrails: static entry dependency graph <= 180,000 gzip bytes; any JS chunk <= 160,000 gzip bytes; any CSS asset <= 40,000 gzip bytes. These limits are intentionally above the recorded output baseline and should be reviewed after fresh CI. They are not Web Vitals targets. Footer enquiry hydration is deferred until idle with a 1-second timeout; the dedicated continuation questionnaire remains immediately hydrated. Verify direct #plan links, validation, Turnstile and confirmed submission in the browser. No changes to API or deployment configuration.
+
+Railway production read-only sample (24h, 1,441 samples per measurement): API memory avg 125 MB/peak 209 MB; notification worker avg 89 MB/peak 168 MB; publication worker avg 71 MB/peak 78 MB (decimal MB). CPU low in the sampled period. These observations exclude the database and do not establish load capacity, worker activation status or billing. No resource caps, scaling, retention, deployments or worker activation changed.
+
+Remaining: measure real hosted public LCP/INP/CLS and request waterfall after release approval; verify CMS cold start and module-switch latency on constrained mobile; inspect oversized logo variants and static image delivery without altering approved artwork; check database/queue latency and load behavior separately. Performance finding TWE-PR-008 remains open pending measurements and regression acceptance.
