@@ -35,7 +35,7 @@ export const buildMonitoringAlertEmailContent = ({ event, incident, appBaseUrl =
   const baseUrl = String(appBaseUrl || "").trim().replace(/\/+$/, "");
   const isTest = event?.eventType === "TEST";
   const incidentUrl = baseUrl && !isTest && incident?.id ? `${baseUrl}/system-health?incident=${encodeURIComponent(incidentId)}` : "";
-  const isRecovery = event?.eventType === "RECOVERED" || status === "RESOLVED" || status === "CLOSED";
+  const isRecovery = event?.eventType === "RECOVERED";
   const subject = isTest ? "[TEST] Dev ERP notification channel" : isRecovery ? `[RECOVERED] ${serviceName}` : `[${severity}] ${title}`;
 
   const text = [
