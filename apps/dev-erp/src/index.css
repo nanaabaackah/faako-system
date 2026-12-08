@@ -78,6 +78,16 @@
 
 html {
   background: var(--browser-chrome-color);
+  scrollbar-color: var(--border) transparent;
+}
+
+/* Inherit the theme's scrollbar colours throughout DEV ERP, including portals. */
+* {
+  scrollbar-color: inherit;
+}
+
+@media (forced-colors: active) {
+  html { scrollbar-color: auto; }
 }
 
 body {
@@ -334,16 +344,6 @@ button {
   overflow-y: auto;
   padding-right: 0.12rem;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--muted), transparent 46%) transparent;
-}
-
-.erp-nav::-webkit-scrollbar {
-  width: 6px;
-}
-
-.erp-nav::-webkit-scrollbar-thumb {
-  background: color-mix(in oklab, var(--muted), transparent 46%);
-  border-radius: 999px;
 }
 
 .erp-nav a {
