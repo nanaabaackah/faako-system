@@ -25,6 +25,7 @@ import {
   createVerifyTokenPayload,
 } from "./auth/auth.middleware.js";
 import { createCapabilityAccessMiddleware } from "./auth/capabilities.js";
+import { createNotificationSummary } from "./utils/notificationSummary.js";
 import {
   ACCESS_MODULE_KEYS,
   ACCESS_MODULE_SET,
@@ -111,6 +112,7 @@ import { createAlertController } from "./monitoring/alerts/alert.controller.js";
 import { createAlertDelivery } from "./monitoring/alerts/alert.delivery.js";
 import { createAlertEngine } from "./monitoring/alerts/alert.engine.js";
 import { createOperationalSweep, startIncidentResponseScheduler } from "./monitoring/alerts/alert.escalation.js";
+import { buildMonitoringRetentionPreview, startMonitoringRetentionPreviewScheduler } from "./monitoring/monitoring.retention.js";
 import { createAlertAdministrationService } from "./monitoring/alerts/alert.service.js";
 import { createIncidentController } from "./monitoring/incidents/incident.controller.js";
 import { INCIDENT_CAPABILITIES } from "./monitoring/incidents/incident.constants.js";
@@ -442,10 +444,16 @@ const trustProxyHops = parsePositiveInt(process.env.TRUST_PROXY_HOPS, 1, {
   max: 10,
 });
 app.set("trust proxy", trustProxyHops);
-const pool = new Pool({
-  connectionString: databaseUrl,
-  ssl: resolvePgSslConfig({ connectionString: databaseUrl, envPrefix: "DATABASE" }),
+// Keep the API's own database and optional cross-app reads on separate,
+// bounded pools. The latter do not need the primary database's capacity.
+const createDatabasePool = (connectionString, envPrefix, defaultMax) => new Pool({
+  connectionString,
+  ssl: resolvePgSslConfig({ connectionString, envPrefix }),
+  max: parsePositiveInt(process.env[`${envPrefix}_POOL_MAX`], defaultMax, { min: 1, max: 30 }),
+  idleTimeoutMillis: parsePositiveInt(process.env[`${envPrefix}_POOL_IDLE_MS`], 10_000, { min: 1000, max: 120_000 }),
+  connectionTimeoutMillis: parsePositiveInt(process.env[`${envPrefix}_POOL_CONNECT_MS`], 10_000, { min: 1000, max: 60_000 }),
 });
+const pool = createDatabasePool(databaseUrl, "DATABASE", 10);
 const adapter = new PrismaPg(pool);
 const { PrismaClient } = prismaPkg;
 const prisma = new PrismaClient({ adapter });
@@ -575,33 +583,9 @@ const AUTH_COOKIE_SAME_SITE = normalizeSameSite(
 const AUTH_COOKIE_SECURE = parseEnvBoolean(process.env.AUTH_COOKIE_SECURE, isProduction);
 const REFRESH_COOKIE_NAME = String(process.env.REFRESH_COOKIE_NAME || "dev_kpi_refresh").trim() || "dev_kpi_refresh";
 const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const reebsPool = reebsDatabaseUrl
-  ? new Pool({
-      connectionString: reebsDatabaseUrl,
-      ssl: resolvePgSslConfig({
-        connectionString: reebsDatabaseUrl,
-        envPrefix: "REEBS_DATABASE",
-      }),
-    })
-  : null;
-const faakoPool = faakoDatabaseUrl
-  ? new Pool({
-      connectionString: faakoDatabaseUrl,
-      ssl: resolvePgSslConfig({
-        connectionString: faakoDatabaseUrl,
-        envPrefix: "FAAKO_DATABASE",
-      }),
-    })
-  : null;
-const stroanePool = stroaneDatabaseUrl
-  ? new Pool({
-      connectionString: stroaneDatabaseUrl,
-      ssl: resolvePgSslConfig({
-        connectionString: stroaneDatabaseUrl,
-        envPrefix: "STROANE_DATABASE",
-      }),
-    })
-  : null;
+const reebsPool = reebsDatabaseUrl ? createDatabasePool(reebsDatabaseUrl, "REEBS_DATABASE", 2) : null;
+const faakoPool = faakoDatabaseUrl ? createDatabasePool(faakoDatabaseUrl, "FAAKO_DATABASE", 2) : null;
+const stroanePool = stroaneDatabaseUrl ? createDatabasePool(stroaneDatabaseUrl, "STROANE_DATABASE", 2) : null;
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 8080);
 const jwtSecret = process.env.JWT_SECRET;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
@@ -2327,7 +2311,7 @@ const buildEmailFromHeader = ({ fromEmail, fromName }) => {
   return displayName ? `${displayName} <${email}>` : email;
 };
 
-const sendEmail = async ({ fromEmail, fromName, recipients, subject, text, html, replyTo }) => {
+const sendEmail = async ({ fromEmail, fromName, recipients, subject, text, html, replyTo, idempotencyKey }) => {
   if (!resend) {
     const error = new Error("RESEND_API_KEY is not configured");
     error.code = "EMAIL_PROVIDER_NOT_CONFIGURED";
@@ -2372,7 +2356,7 @@ const sendEmail = async ({ fromEmail, fromName, recipients, subject, text, html,
     emailPayload.replyTo = normalizedReplyTo;
   }
 
-  const result = await resend.emails.send(emailPayload);
+  const result = await resend.emails.send(emailPayload, idempotencyKey ? { idempotencyKey } : undefined);
 
   if (result?.error) {
     const statusCode = Number.isInteger(Number(result.error?.statusCode))
@@ -5943,16 +5927,26 @@ app.delete("/api/access/users/:id", authMiddleware, requireAdmin, async (req, re
   });
 });
 
-app.get("/api/alerts/preferences", authMiddleware, requireAdmin, async (_req, res) => {
+app.get("/api/alerts/preferences", authMiddleware, requireAdmin, async (req, res) => {
   await loadPersistedAlertPreferences();
-  res.json(
-    serializeAlertPreferences(
-      alertPreferences,
-      alertState.lastEmailSentAt,
-      alertState.lastSmsSentAt
-    )
-  );
+  res.json({
+    ...serializeAlertPreferences(alertPreferences, alertState.lastEmailSentAt, alertState.lastSmsSentAt),
+    retention: isGlobalAdmin(req.user) ? {
+      retentionDays: monitoringRegistry.options.retentionDays,
+      hourlyRetentionDays: 90,
+      dailyRetentionDays: 365,
+      previewScheduled: monitoringRegistry.options.enabled && String(process.env.MONITORING_RETENTION_PREVIEW_ENABLED || "").toLowerCase() === "true",
+      deletionEnabled: false,
+    } : null,
+  });
 });
+
+app.post("/api/alerts/retention/preview", authMiddleware, requireGlobalAdmin,
+  createMonitoringMutationRateLimit({ maxRequests: 3 }), async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const preview = await buildMonitoringRetentionPreview({ prisma, retentionDays: monitoringRegistry.options.retentionDays });
+    res.json(preview);
+  });
 
 app.post("/api/alerts/preferences", authMiddleware, requireAdmin, async (req, res) => {
   await savePersistedAlertPreferences(req.body);
@@ -6300,15 +6294,7 @@ app.post("/api/webhooks/app-activity", async (req, res) => {
   return res.status(202).json({ ok: true });
 });
 
-app.get("/api/dashboard", authMiddleware, async (req, res) => {
-  const dashboardRange = req.query.range && AUDIT_RANGE_LABELS[req.query.range]
-    ? req.query.range
-    : "7d";
-  const fullOrganizationSummary = await buildOrganizationHierarchySummary();
-  const organizationSummary = scopeOrganizationHierarchySummary(fullOrganizationSummary, req.user, {
-    isGlobalAdmin,
-  });
-
+const buildDashboardHealthSnapshot = async ({ refreshHealth = false } = {}) => {
   let reebsStatus = reebsPool ? "ok" : "not_configured";
 
   if (reebsPool) {
@@ -6356,7 +6342,7 @@ app.get("/api/dashboard", authMiddleware, async (req, res) => {
   let siteStatusPayload = null;
   let siteStatusCheckedAt = null;
   try {
-    if (String(req.query.refreshHealth || "").toLowerCase() === "true") {
+    if (refreshHealth) {
       siteStatusCache = { checkedAt: 0, data: null };
     }
     const siteStatus = await getSiteStatus();
@@ -6396,7 +6382,98 @@ app.get("/api/dashboard", authMiddleware, async (req, res) => {
     { id: "stroane", label: "Stroane DB", status: stroaneStatus, note: "Client commerce data" },
   ];
 
-  maybeSendStatusAlerts(systemEntries, pageSurfaceOverview);
+  return { reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses, pageSurfaceOverview, systemEntries };
+};
+
+// Share a bounded health snapshot between dashboard reads, alerts and the bell.
+let dashboardHealthSnapshot = null;
+let dashboardHealthSnapshotAt = 0;
+let dashboardHealthInFlight = null;
+const readDashboardHealthSnapshot = async ({ refreshHealth = false } = {}) => {
+  if (dashboardHealthInFlight) return dashboardHealthInFlight;
+  if (!refreshHealth && dashboardHealthSnapshot && Date.now() - dashboardHealthSnapshotAt < 60_000) return dashboardHealthSnapshot;
+  dashboardHealthInFlight = buildDashboardHealthSnapshot({ refreshHealth })
+    .then((snapshot) => {
+      dashboardHealthSnapshot = snapshot;
+      dashboardHealthSnapshotAt = Date.now();
+      return snapshot;
+    })
+    .finally(() => { dashboardHealthInFlight = null; });
+  return dashboardHealthInFlight;
+};
+
+const countRentOutstandingForNotifications = async (where, asOfDate) => {
+  const tenants = await prisma.rentTenant.findMany({
+    where,
+    select: { id: true, monthlyRent: true, openingBalance: true, leaseStartDate: true, leaseEndDate: true },
+  });
+  if (!tenants.length) return 0;
+  const payments = await prisma.rentPayment.groupBy({
+    by: ["tenantId"],
+    where: { tenantId: { in: tenants.map((tenant) => tenant.id) }, paidAt: { lte: asOfDate } },
+    _sum: { amount: true },
+  });
+  const paidByTenant = new Map(payments.map((payment) => [payment.tenantId, roundCurrencyAmount(resolveDecimalAmount(payment._sum.amount))]));
+  return tenants.reduce((count, tenant) => {
+    const expected = roundCurrencyAmount(resolveDecimalAmount(tenant.monthlyRent) * countBillableMonthsInRange({
+      leaseStartDate: tenant.leaseStartDate, leaseEndDate: tenant.leaseEndDate, periodStart: tenant.leaseStartDate, periodEnd: asOfDate,
+    }));
+    const outstanding = roundCurrencyAmount(Math.max(resolveDecimalAmount(tenant.openingBalance) + expected - (paidByTenant.get(tenant.id) || 0), 0));
+    return count + (outstanding > 0 ? 1 : 0);
+  }, 0);
+};
+
+const readNotificationSummary = createNotificationSummary({
+  prisma,
+  resolveOrganizationReadScope,
+  isGlobalAdmin,
+  readHealthSnapshot: readDashboardHealthSnapshot,
+  countRentOutstanding: countRentOutstandingForNotifications,
+});
+
+// Per-module access is enforced within the summary service; rent-only users
+// never invoke financial or operational incident queries outside their scope.
+app.get("/api/notifications/summary", authMiddleware, async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await readNotificationSummary(req.user));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Legacy status preferences remain supported until alert coverage is reconciled
+// with System Health. Run on the server rather than as a dashboard GET side effect.
+const startLegacyStatusAlertScheduler = () => {
+  let running = false;
+  const tick = async () => {
+    if (running || (!alertPreferences.emailEnabled && !alertPreferences.smsEnabled)) return;
+    running = true;
+    try {
+      const { systemEntries, pageSurfaceOverview } = await readDashboardHealthSnapshot();
+      maybeSendStatusAlerts(systemEntries, pageSurfaceOverview);
+    } catch (error) {
+      serverLogger.warn({ eventName: "legacy.status_alerts.failed", errorCode: error?.code || "STATUS_ALERT_ERROR" }, "Legacy status alert check failed");
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(() => void tick(), 60_000);
+  timer.unref?.();
+  void tick();
+  return timer;
+};
+
+app.get("/api/dashboard", authMiddleware, async (req, res) => {
+  const dashboardRange = req.query.range && AUDIT_RANGE_LABELS[req.query.range]
+    ? req.query.range
+    : "7d";
+  const fullOrganizationSummary = await buildOrganizationHierarchySummary();
+  const organizationSummary = scopeOrganizationHierarchySummary(fullOrganizationSummary, req.user, {
+    isGlobalAdmin,
+  });
+
+  const { reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses } = await readDashboardHealthSnapshot({ refreshHealth: String(req.query.refreshHealth || "").toLowerCase() === "true" });
 
   const countManagedOrganizationsForSlug = (slug) => {
     const normalizedSlug = normalizeOrganizationSlug(slug);
@@ -13432,6 +13509,10 @@ const initializeBackgroundServices = async () => {
           options: monitoringRegistry.options,
           logger: monitoringLogger,
         });
+        // Opt-in preview only; never deletes data on application startup.
+        if (String(process.env.MONITORING_RETENTION_PREVIEW_ENABLED || "").toLowerCase() === "true") {
+          startMonitoringRetentionPreviewScheduler({ prisma, retentionDays: monitoringRegistry.options.retentionDays, logger: serverLogger });
+        }
       } else {
         serverLogger.info({ eventName: "monitoring.scheduler.disabled" }, "Monitoring scheduler disabled");
       }
@@ -13449,6 +13530,7 @@ const initializeBackgroundServices = async () => {
       monitoringLogger.failure("monitoring.initialization_failed", null, error);
     }
     await loadPersistedAlertPreferences();
+    startLegacyStatusAlertScheduler();
     scheduleNightlyGoogleSync();
     scheduleWeeklyReportEmail();
     scheduleRentMonthlyUpdates();

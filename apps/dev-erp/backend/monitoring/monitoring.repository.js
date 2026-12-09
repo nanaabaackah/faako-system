@@ -1,5 +1,6 @@
 import { toPersistedRegistryService } from "./monitoring.registry.js";
 import { sanitizeCheckResult, sanitizeMonitoringDetails } from "./monitoring.security.js";
+import { readServiceStatistics } from "./monitoring.statistics.js";
 
 export const createMonitoringRepository = ({ prisma }) => ({
   async syncRegistry(services) {
@@ -21,24 +22,52 @@ export const createMonitoringRepository = ({ prisma }) => ({
     return persisted;
   },
 
-  listServices({ since } = {}) {
+  listServices({ since, keys } = {}) {
+    if (!(since instanceof Date) || !Number.isFinite(since.getTime())) {
+      throw new TypeError("Monitoring history requires a valid start date.");
+    }
     return prisma.monitoredService.findMany({
+      where: keys ? { key: { in: keys } } : undefined,
       orderBy: [{ category: "asc" }, { name: "asc" }],
       include: {
-        checks: { where: since ? { startedAt: { gte: since } } : undefined, orderBy: { startedAt: "asc" } },
+        checks: {
+          where: { startedAt: { gte: since } },
+          orderBy: [{ startedAt: "asc" }, { id: "asc" }],
+          select: { status: true, latencyMs: true, httpStatus: true, startedAt: true, completedAt: true },
+        },
         incidents: { orderBy: { startedAt: "desc" }, take: 10 },
       },
     });
   },
 
-  findServiceById(id, { since } = {}) {
-    return prisma.monitoredService.findUnique({
-      where: { id },
-      include: {
-        checks: { where: since ? { startedAt: { gte: since } } : undefined, orderBy: { startedAt: "asc" } },
-        incidents: { orderBy: { startedAt: "desc" }, take: 20 },
-      },
+  async listServiceStatistics({ range = "24h", now = new Date(), keys } = {}) {
+    const services = await prisma.monitoredService.findMany({
+      where: keys ? { key: { in: keys } } : undefined,
+      orderBy: [{ category: "asc" }, { name: "asc" }],
+      include: { incidents: { orderBy: { startedAt: "desc" }, take: 10 } },
     });
+    // Sequential reads bound the database's concurrent sort/aggregation work.
+    const models = [];
+    for (const service of services) {
+      models.push({ ...service, statistics: await readServiceStatistics({ prisma, serviceId: service.id, range, now }) });
+    }
+    return models;
+  },
+
+  async getRecentUptime(serviceId, take = 288) {
+    const limit = Math.min(1000, Math.max(1, Math.trunc(take) || 288));
+    const [row] = await prisma.$queryRaw`
+      SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE status IN ('HEALTHY', 'DEGRADED')) /
+        NULLIF(COUNT(*) FILTER (WHERE status <> 'UNKNOWN'), 0), 2)::double precision AS uptime
+      FROM (SELECT status FROM "HealthCheck" WHERE "serviceId" = ${serviceId}::int
+        ORDER BY "startedAt" DESC, id DESC LIMIT ${limit}) recent
+    `;
+    return row?.uptime ?? null;
+  },
+
+  // Manual checks need only the service identity, never its historical records.
+  findServiceById(id) {
+    return prisma.monitoredService.findUnique({ where: { id }, select: { id: true, key: true } });
   },
 
   findServiceByKey(key) {
@@ -69,7 +98,7 @@ export const createMonitoringRepository = ({ prisma }) => ({
   },
 
   getRecentChecks(serviceId, take = 10) {
-    return prisma.healthCheck.findMany({ where: { serviceId }, orderBy: { startedAt: "desc" }, take });
+    return prisma.healthCheck.findMany({ where: { serviceId }, orderBy: [{ startedAt: "desc" }, { id: "desc" }], take, select: { status: true } });
   },
 
   findActiveIncident(serviceId) {

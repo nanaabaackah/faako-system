@@ -1,8 +1,9 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DocumentDownload, NoteText, ReceiptItem } from "iconsax-react";
 import { FiArchive, FiMoreVertical, FiPlus, FiTrash2 } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import {
@@ -128,6 +129,7 @@ const Accounting = () => {
   const [organizationError, setOrganizationError] = useState("");
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [faakoStatus, setFaakoStatus] = useState("");
@@ -195,11 +197,12 @@ const Accounting = () => {
   }, [resetFormState]);
 
   const closeInvoiceComposer = useCallback(() => {
+    if (isInvoiceDownloading) return;
     setInvoiceComposer(null);
     setInvoiceForm(buildInvoiceFormFromEntry());
     setInvoiceError("");
     setIsInvoiceDownloading(false);
-  }, []);
+  }, [isInvoiceDownloading]);
 
   const loadOrganizations = useCallback(async () => {
     if (!isAdmin) return;
@@ -666,6 +669,7 @@ const Accounting = () => {
   };
 
   const handleGenerateInvoice = async (entry) => {
+    if (isInvoicePreparing) return;
     try {
       setError("");
       setInvoiceError("");
@@ -696,7 +700,7 @@ const Accounting = () => {
   };
 
   const handleDownloadInvoice = async () => {
-    if (!invoiceComposer) return;
+    if (!invoiceComposer || isInvoiceDownloading) return;
 
     setInvoiceError("");
     const clientName = invoiceForm.clientName.trim();
@@ -883,6 +887,8 @@ const Accounting = () => {
     );
   };
 
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading accounting" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page">
       <header className="page-header">
@@ -921,14 +927,13 @@ const Accounting = () => {
               </SelectField>
             </div>
           ) : null}
-          <button
+          <ERPSecondaryAction
             className="button button-ghost"
-            type="button"
             onClick={() => loadEntries({ silent: true })}
-            disabled={isRefreshing}
+            loading={isRefreshing}
           >
-            {isRefreshing ? "Refreshing..." : "Sync ledger"}
-          </button>
+            Sync ledger
+          </ERPSecondaryAction>
           <button
             className="button button-primary"
             type="button"
@@ -1150,9 +1155,9 @@ const Accounting = () => {
                 <button className="button button-ghost" type="button" onClick={closeForm}>
                   Cancel
                 </button>
-                <button className="button button-primary" type="submit" disabled={isSaving}>
-                  {isSaving ? "Saving..." : editingEntryId ? "Save changes" : "Save entry"}
-                </button>
+                <ERPPrimaryAction className="button button-primary" type="submit" loading={isSaving}>
+                  {editingEntryId ? "Save changes" : "Save entry"}
+                </ERPPrimaryAction>
               </div>
             </form>
           </article>
@@ -1165,7 +1170,7 @@ const Accounting = () => {
             className="modal-dismiss"
             type="button"
             aria-label="Close invoice builder"
-            onClick={closeInvoiceComposer}
+            onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}
           />
           <article
             className="modal-card"
@@ -1180,7 +1185,7 @@ const Accounting = () => {
                   Invoice #{invoiceComposer.invoiceNumber} for {invoiceComposer.entry.serviceName}.
                 </p>
               </div>
-              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer}>
+              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}>
                 Close
               </button>
             </div>
@@ -1373,18 +1378,18 @@ const Accounting = () => {
             </div>
 
             <div className="header-actions">
-              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer}>
+              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}>
                 Cancel
               </button>
-              <button
+              <ERPPrimaryAction
                 className="button button-primary"
-                type="button"
                 onClick={handleDownloadInvoice}
-                disabled={isInvoiceDownloading}
+                loading={isInvoiceDownloading}
+                loadingLabel="Generating PDF"
+                icon={<DocumentDownload size={16} variant="Linear" aria-hidden="true" />}
               >
-                <DocumentDownload size={16} variant="Linear" />
-                <span>{isInvoiceDownloading ? "Generating PDF..." : "Download invoice PDF"}</span>
-              </button>
+                Download invoice PDF
+              </ERPPrimaryAction>
             </div>
           </article>
         </div>
