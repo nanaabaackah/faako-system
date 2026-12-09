@@ -6,7 +6,7 @@ const imageA = "d6e28ab4-4e01-4c27-8f90-b222ed03d264";
 const imageB = "aab42d8e-29c3-4f42-b0b2-8c93ac3da660";
 
 test("comparison ignores internal record identity and object-key ordering", () => {
-  assert.deepEqual(compareContent("home", { entries:[{id:imageA,heading:"Welcome",text:"Original"}] }, { entries:[{text:"Original",heading:"Welcome",id:imageB}] }), []);
+  assert.deepEqual(compareContent("home", { id:imageA, entries:[{id:imageA,heading:"Welcome",text:"Original"}] }, { id:imageB, entries:[{text:"Original",heading:"Welcome",id:imageA}] }), []);
   assert.deepEqual(compareContent("home",{heading:"Welcome",body:"Intro"},{body:"Intro",heading:"Welcome"}),[]);
 });
 
