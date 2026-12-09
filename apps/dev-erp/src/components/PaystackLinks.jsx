@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FiCopy, FiLink, FiRefreshCw } from "react-icons/fi";
-import { AnimatedLoadingState, ERPPrimaryAction, ERPSecondaryAction } from "@faako/ui";
+import { ERPPrimaryAction, ERPSecondaryAction, useToast } from "@faako/ui";
 import { apiGet, apiPost } from "../api/client";
 
 const statusLabels = { PENDING: "Awaiting payment", SETTLED: "Paid", REFUNDED: "Refunded", CANCELLED: "Cancelled", EXPIRED: "Expired" };
@@ -31,7 +31,7 @@ export default function PaystackLinks({
   const [expanded, setExpanded] = useState(false);
   const [form, setForm] = useState(() => emptyForm(balance));
   const [busy, setBusy] = useState("");
-  const [copied, setCopied] = useState("");
+  const { pushToast } = useToast();
   const [refundLink, setRefundLink] = useState("");
   const [refundId, setRefundId] = useState("");
   const request = useRef(null);
@@ -115,8 +115,8 @@ export default function PaystackLinks({
       if (mounted.current) {
         if (result.settled) callbacks.current.onNotice?.("Payment confirmed.");
         else if (["reversed", "reversal_pending"].includes(result.providerStatus)) callbacks.current.onError?.("A provider reversal requires review.");
-        else if (["failed", "abandoned"].includes(result.providerStatus)) callbacks.current.onError?.("Payment incomplete. Review the existing link before creating a replacement.");
-        else callbacks.current.onNotice?.("Payment not yet confirmed.");
+        else if (["failed", "abandoned"].includes(result.providerStatus)) pushToast({ id: "payment-status", tone: "warning", title: "Payment incomplete", message: "Review the existing link before creating another." });
+        else pushToast({ id: "payment-status", tone: "info", title: "Payment not yet confirmed" });
       }
     } catch (error) { if (mounted.current) callbacks.current.onError?.(error.message || "Unable to verify payment."); }
     finally { if (mounted.current) setBusy(""); }
@@ -135,7 +135,7 @@ export default function PaystackLinks({
         setRefundId("");
         await callbacks.current.onSettled?.();
         if (mounted.current) callbacks.current.onNotice?.("Refund reconciled.");
-      } else if (mounted.current) callbacks.current.onNotice?.("Refund not yet processed.");
+      } else if (mounted.current) pushToast({ id: "refund-status", tone: "info", title: "Refund not yet processed" });
     } catch (error) { if (mounted.current) callbacks.current.onError?.(error.message || "Unable to verify refund."); }
     finally { if (mounted.current) setBusy(""); }
   };
@@ -156,14 +156,13 @@ export default function PaystackLinks({
   const copy = async (link, referenceOnly = false) => {
     try {
       await navigator.clipboard.writeText(referenceOnly ? link.reference : link.checkoutUrl);
-      if (mounted.current) setCopied((referenceOnly ? "ref:" : "") + link.reference);
       if (mounted.current) callbacks.current.onNotice?.(referenceOnly ? "Payment reference copied." : "Payment link copied.");
     } catch { callbacks.current.onError?.(referenceOnly ? "Unable to copy payment reference." : "Unable to copy the payment link. Open the link to copy its address."); }
   };
 
   const refresh = async (before = null) => {
     if (busy) return;
-    setBusy("refresh");
+    setBusy(before ? "more" : "refresh");
     try { await load(before); }
     catch (error) { if (mounted.current) callbacks.current.onError?.(error.message); }
     finally { if (mounted.current) setBusy(""); }
@@ -174,11 +173,11 @@ export default function PaystackLinks({
   const mayCreate = canCreate && (!invoiceId || (balance >= 1 && !pending));
   const locked = Boolean(busy || request.current);
   return (
-    <section className={invoiceId ? "invoice-preview-card stack" : "panel stack"}>
+    <section className={invoiceId ? "invoice-preview-card stack payment-links" : "panel stack payment-links"} aria-label="Payment links" aria-busy={Boolean(busy)}>
       <div className="panel-header">
         <div>
           <h4>Payment links</h4>
-          {!invoiceId && organizationName ? <p className="muted">{organizationName}</p> : null}
+          {!invoiceId && organizationName ? <p className="payment-links__organization">{organizationName}</p> : null}
         </div>
         <div className="header-actions">
           <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "refresh"} loadingLabel="Refreshing" onClick={() => refresh()}>
@@ -202,7 +201,7 @@ export default function PaystackLinks({
           </ERPPrimaryAction>
         </form>
       ) : null}
-      {!links.length && busy === "refresh" ? <AnimatedLoadingState compact title="Loading payment links" /> : null}
+      {!links.length && !busy ? <p className="muted">No payment links yet.</p> : null}
       {links.map(link => (
         <article key={link.reference} className="invoice-payment-history__entry">
           <div>
@@ -217,16 +216,16 @@ export default function PaystackLinks({
             </span>
             {link.checkoutUrl && link.status === "PENDING" && !providerReview(link) ? <>
               <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => copy(link)}>
-                <FiCopy aria-hidden="true" /> {copied === link.reference ? "Copied" : "Copy link"}
+                <FiCopy aria-hidden="true" /> Copy link
               </ERPSecondaryAction>
               <a className="button button-ghost" href={link.checkoutUrl} target="_blank" rel="noopener noreferrer">Open link</a>
             </> : null}
             <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => copy(link, true)} aria-label="Copy payment reference">
-              <FiCopy aria-hidden="true" /> {copied === "ref:" + link.reference ? "Copied" : "Copy reference"}
+              <FiCopy aria-hidden="true" /> Copy reference
             </ERPSecondaryAction>
             {["PENDING", "SETTLED"].includes(link.status) ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>Verify payment</ERPSecondaryAction> : null}
             {link.status === "SETTLED" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => { setRefundLink(refundLink === link.reference ? "" : link.reference); setRefundId(""); }}>Reconcile refund</ERPSecondaryAction> : null}
-            {link.status === "SETTLED" && refundLink === link.reference ? <form className="stack" onSubmit={event => reconcileRefund(event, link)}>
+            {link.status === "SETTLED" && refundLink === link.reference ? <form className="stack payment-links__refund" onSubmit={event => reconcileRefund(event, link)}>
               <label className="form-field"><span>Paystack refund ID</span><input className="input" inputMode="numeric" pattern="[0-9]+" required value={refundId} disabled={Boolean(busy)} onChange={event => setRefundId(event.target.value)} /></label>
               <ERPPrimaryAction className="button button-primary" type="submit" disabled={Boolean(busy)} loading={busy === "refund:" + link.reference} loadingLabel="Verifying">Verify refund</ERPPrimaryAction>
             </form> : null}
@@ -236,7 +235,7 @@ export default function PaystackLinks({
           </div>
         </article>
       ))}
-      {nextBefore ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => refresh(nextBefore)}>Load more</ERPSecondaryAction> : null}
+      {nextBefore ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "more"} loadingLabel="Loading" onClick={() => refresh(nextBefore)}>Load more</ERPSecondaryAction> : null}
     </section>
   );
 }

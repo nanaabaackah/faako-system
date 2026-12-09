@@ -4479,3 +4479,72 @@ textarea.input {
     min-height: max(26rem, calc(100dvh - var(--topbar-height, 68px) - var(--mobile-tabbar-clearance, 4rem) - 2rem));
   }
 }
+
+
+/* Shared expandable toast presentation, with the Dev ERP palette. */
+:root .ui-toast-viewport--twe {
+  font-family: inherit;
+}
+:root .ui-toast-viewport--twe .ui-toast {
+  --twe-toast-surface: #3b2f2f;
+  --twe-toast-ink: #f6f1e8;
+  --twe-toast-tone: #f6f1e8;
+}
+:root .ui-toast-viewport--twe .ui-toast--success {
+  --twe-toast-tone: #a8cfa2;
+}
+:root .ui-toast-viewport--twe .ui-toast--error {
+  --twe-toast-tone: #ffc1c5;
+}
+:root .ui-toast-viewport--twe .ui-toast--warning,
+:root .ui-toast-viewport--twe .ui-toast--loading {
+  --twe-toast-tone: #f0cf87;
+}
+:root .ui-toast-viewport--twe .ui-toast__dismiss {
+  color: var(--twe-toast-ink);
+}
+:root .ui-toast-viewport--twe button:focus-visible {
+  outline-color: #a8cfa2;
+}
+@media (max-width: 900px) {
+  body:has(.mobile-tabbar) .ui-toast-viewport--twe {
+    bottom: calc(var(--mobile-tabbar-clearance) + 16px);
+  }
+}
+
+.payment-links, .payment-links .panel-header > *, .payment-links .invoice-payment-history__entry > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.payment-links .invoice-payment-history__entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.payment-links .invoice-payment-history__entry p {
+  overflow-wrap: anywhere;
+}
+.payment-links .invoice-payment-history__actions {
+  justify-content: flex-start;
+}
+.payment-links .invoice-payment-history__actions .button {
+  max-width: 100%;
+  white-space: normal;
+}
+.payment-links .status-pill {
+  max-width: 100%;
+  white-space: normal;
+}
+.payment-links__refund {
+  width: 100%;
+  min-width: 0;
+}
+.payment-links .panel-header .payment-links__organization {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .payment-links .header-actions {
+    width: 100%;
+  }
+}

@@ -35,3 +35,21 @@ test("DEV ERP uses Faako fields and icon components instead of native form popov
   }
   assert.deepEqual(failures, [], failures.join("\n"));
 });
+
+
+test("Dev ERP reuses the shared expandable TWE toast without duplicate finance banners", async () => {
+  const [main, invoice, accounting, paymentLinks, css] = await Promise.all(
+    ["main.jsx", "pages/Invoicing/Invoicing.jsx", "pages/Accounting/Accounting.jsx", "components/PaystackLinks.jsx", "index.css"].map(file => readFile(path.join(srcRoot, file), "utf8"))
+  );
+  assert.match(main, /@faako\/ui\/twe-feedback\.css/);
+  assert.match(main, /toastPresentation="twe"/);
+  for (const source of [invoice, accounting]) {
+    assert.match(source, /useToast\(\)/);
+    assert.match(source, /pushToast\(\{ id:/);
+  }
+  assert.doesNotMatch(invoice, /\{(?:!selectedInvoice && )?(?:notice|error) \? <div className="notice/);
+  assert.doesNotMatch(accounting, /\{(?:actionNotice|error) \? \(\s*<div className="notice/);
+  assert.doesNotMatch(paymentLinks, /AnimatedLoadingState/);
+  assert.match(paymentLinks, /loading=\{busy === "more"\}/);
+  assert.match(css, /body:has\(\.mobile-tabbar\) \.ui-toast-viewport--twe/);
+});

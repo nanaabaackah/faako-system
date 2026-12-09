@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DocumentDownload, NoteText, ReceiptItem } from "iconsax-react";
 import { FiArchive, FiMoreVertical, FiPlus, FiTrash2 } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField, useToast } from "@faako/ui";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import {
@@ -141,6 +141,17 @@ const Accounting = () => {
   const [selectedEntryIds, setSelectedEntryIds] = useState(() => new Set());
   const [isBulkEntryActionRunning, setIsBulkEntryActionRunning] = useState(false);
   const [actionNotice, setActionNotice] = useState("");
+  const { pushToast } = useToast();
+  useEffect(() => {
+    if (!actionNotice) return;
+    pushToast({ id: "accounting-action-success", tone: "success", title: actionNotice });
+    setActionNotice("");
+  }, [actionNotice, pushToast]);
+  useEffect(() => {
+    if (!error) return;
+    pushToast({ id: "accounting-action-error", tone: "error", title: "Action needed", message: error });
+    setError("");
+  }, [error, pushToast]);
   const [actionLink, setActionLink] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -956,20 +967,9 @@ const Accounting = () => {
         <AnimatedLoadingState compact className="panel" title="Loading accounting data" />
       ) : null}
 
-      {error ? (
-        <div className="notice is-error" role="alert">
-          {error}
-        </div>
-      ) : null}
-
-      {actionNotice ? (
-        <div className="notice is-success" role="status">
-          <span>{actionNotice}</span>
-          {actionLink ? (
-            <Link className="notice-link" to={actionLink.to}>
-              {actionLink.label}
-            </Link>
-          ) : null}
+      {actionLink ? (
+        <div className="header-actions">
+          <Link className="button button-ghost" to={actionLink.to}>{actionLink.label}</Link>
         </div>
       ) : null}
 

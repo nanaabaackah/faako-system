@@ -17,7 +17,7 @@ import {
   FiSlash,
   FiTrash2,
 } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField, useToast } from "@faako/ui";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import {
@@ -305,6 +305,7 @@ const Invoicing = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const { pushToast } = useToast();
 
   const [showForm, setShowForm] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
@@ -400,10 +401,16 @@ const Invoicing = () => {
   }, [invoices]);
 
   useEffect(() => {
-    if (!notice) return undefined;
-    const timeout = window.setTimeout(() => setNotice(""), 2400);
-    return () => window.clearTimeout(timeout);
-  }, [notice]);
+    if (!notice) return;
+    pushToast({ id: "invoicing-action-success", tone: "success", title: notice });
+    setNotice("");
+  }, [notice, pushToast]);
+
+  useEffect(() => {
+    if (!error) return;
+    pushToast({ id: "invoicing-action-error", tone: "error", title: "Action needed", message: error });
+    setError("");
+  }, [error, pushToast]);
 
   useEffect(() => {
     if (!showForm && !selectedInvoice && !paymentInvoice) return undefined;
@@ -1174,8 +1181,6 @@ const Invoicing = () => {
       </header>
 
       {organizationError ? <div className="notice">{organizationError}</div> : null}
-      {!selectedInvoice && error ? <div className="notice is-error" role="alert">{error}</div> : null}
-      {!selectedInvoice && notice ? <div className="notice is-success" role="status">{notice}</div> : null}
       {!isAdmin ? (
         <div className="notice">Read-only mode: only admins can create or update invoices.</div>
       ) : null}
@@ -1440,8 +1445,6 @@ const Invoicing = () => {
               </button>
             </div>
 
-            {error ? <div className="notice is-error" role="alert">{error}</div> : null}
-            {notice ? <div className="notice is-success" role="status">{notice}</div> : null}
 
             <div className="invoice-preview-hero">
               <div className="invoice-preview-hero__main">
