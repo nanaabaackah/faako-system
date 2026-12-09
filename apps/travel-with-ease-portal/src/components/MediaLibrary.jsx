@@ -176,10 +176,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         });
         return;
       }
-      setState({
-        loading: false,
-        error: "",
-        message: logoMode
+      pushToast({ tone: logoMode && saved.background === "processed_copy_unavailable" ? "warning" : "success", title: logoMode ? "Logo saved" : "Image saved", message: logoMode
           ? saved.processed
             ? "Logo saved privately. Compare the original and transparent versions, then choose one."
             : saved.background === "already_transparent"
@@ -190,7 +187,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           : "Image saved privately. Select it in a content draft; existing revisions are unchanged.",
       });
     } catch (error) {
-      setState({ loading: false, error: error.message, message: "" });
+      pushToast({ tone: "error", title: "Image could not be saved", message: error.message });
     } finally {
       setUploadStage("");
     }
@@ -234,13 +231,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         setDriveFailures({});
         setDriveSearch("");
       }
-      setState({
-        loading: false,
-        error: "",
-        message: result.incomplete
-          ? "Drive returned an incomplete listing. Refresh before relying on missing files. Nothing was imported, deleted or published."
-          : "",
-      });
+      if (result.incomplete) pushToast({ tone: "warning", title: "Incomplete Drive listing", message: "Drive returned an incomplete listing. Refresh before relying on missing files. Nothing was imported, deleted or published." });
     } catch (error) {
       const technical = error?.details?.technicalDetails;
       if (session.user.role === "platform_admin" && technical?.provider === "google_drive" && driveDiagnosticLabels[technical.reason]) {
@@ -301,13 +292,10 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         });
         return;
       }
-      setState({
-        loading: false,
-        error: failed.length ? `${failed.length} image${failed.length === 1 ? "" : "s"} could not be imported. Review the selected items and retry.` : "",
-        message: `${results.length - failed.length} of ${results.length} selected image${results.length === 1 ? "" : "s"} imported or already available. The live website has not changed.`,
+      pushToast({ tone: failed.length ? "warning" : "success", title: failed.length ? "Some images could not be imported" : "Drive import complete", message: `${results.length - failed.length} of ${results.length} selected image${results.length === 1 ? "" : "s"} imported or already available. The live website has not changed.`,
       });
     } catch (error) {
-      setState({ loading: false, error: error.message, message: "" });
+      pushToast({ tone: "error", title: "Drive import unsuccessful", message: error.message });
     } finally {
       setDriveStage("");
       setDriveProgress(null);
@@ -328,17 +316,12 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         width: item.width,
         height: item.height,
       });
-      setState({
-        loading: false,
-        error: "",
-        message: "Private image preview loaded.",
-      });
     } catch (error) {
-      setState({ loading: false, error: error.message, message: "" });
+      pushToast({ tone: "error", title: "Image preview unavailable", message: error.message });
     } finally {
       setPreviewBusy("");
     }
-  }, [api]);
+  }, [api, pushToast]);
   useEffect(() => {
     if (!initialMediaId || !configured || state.loading || openedSearchAsset.current === initialMediaId) return;
     openedSearchAsset.current = initialMediaId;
@@ -355,15 +338,9 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       });
       setItems((current) => current.filter((value) => value.id !== item.id));
       setPreview(null);
-      setState({
-        loading: false,
-        error: "",
-        message:
-          "Image archived. Stored files are retained; nothing was permanently deleted.",
-      });
       pushToast({ tone: "success", title: "Image archived", message: "Stored files were retained; nothing was permanently deleted." });
     } catch (error) {
-      setState({ loading: false, error: error.message, message: "" });
+      pushToast({ tone: "error", title: "Image could not be archived", message: error.message });
     } finally {
       setArchiveBusy(false);
     }
@@ -399,9 +376,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           compact
           title="Loading media"
         />
-      ) : (
-        state.message && <p role="status">{state.message}</p>
-      )}
+      ) : null}
       {!state.loading && !configured && (
         <InlineNotice
           tone="warning"

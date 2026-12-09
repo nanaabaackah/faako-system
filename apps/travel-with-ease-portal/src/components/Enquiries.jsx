@@ -108,7 +108,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       pushToast({ tone: "success", title: "Enquiry updated", message: `Marked ${displayLabel(nextStatus)}. No message was sent to the traveller.` });
       setRevision((value) => value + 1);
     } catch (err) {
-      setError(err.message);
+      pushToast({ tone: "error", title: "Enquiry status not updated", message: err.message });
     } finally {
       setSaving("");
     }
@@ -130,7 +130,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       setRevision(value => value + 1);
       pushToast({ tone: "success", title: "Enquiry recorded", message: "Added to the traveller inbox. No customer email was sent." });
     } catch (err) {
-      setError(err.message);
+      pushToast({ tone: "error", title: "Enquiry not recorded", message: err.message });
     } finally {
       setSaving("");
     }
