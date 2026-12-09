@@ -24,6 +24,7 @@ import { createDraftAutosave } from "../lib/draft-autosave.js";
 import VisualPreview from "./VisualPreview.jsx";
 import { ActivityList } from './ActivityView.jsx';
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
+import ContentChanges from "./ContentChanges.jsx";
 import ServicesEditor from "./ServicesEditor.jsx";
 import TermsEditor from "./TermsEditor.jsx";
 import GalleryOrder from './GalleryOrder.jsx';
@@ -86,7 +87,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     if (!draftListVisible) return;
     let active = true;
     api.get("/api/agent/content", { responseMode: "data" }).then(result => {
-      if (active) setDraftPages((result.items || []).filter(item => item.draft_revision_id && item.draft_revision_id !== item.published_revision_id));
+      if (active) setDraftPages((result.items || []).filter(item => item.hasUnpublishedChanges ?? (item.draft_revision_id && item.draft_revision_id !== item.published_revision_id)));
     }).catch(error => { if (active) setDraftListError(error.message); });
     return () => { active = false; };
   }, [api, draftListVisible]);
@@ -435,7 +436,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     try {
       const result = await api.get("/api/agent/content", { responseMode: "data" });
       const included = (result.items || [])
-        .filter(item => item.draft_revision_id && item.draft_revision_id !== item.published_revision_id)
+        .filter(item => item.hasUnpublishedChanges ?? (item.draft_revision_id && item.draft_revision_id !== item.published_revision_id))
         .map(item => sectionLabel(item.slug));
       const scope = recordSlug
         ? `${sectionLabel(page)}: ${recordSlug}`
@@ -472,9 +473,10 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     {draftPages?.length > 0 && <ul className="twe-draft-page-list">
       {draftPages.map(item => <li key={item.id || item.slug}>
         <button className="twe-draft-page-link" type="button" aria-label={`Resume editing ${sectionLabel(item.slug)}`} onClick={() => openDraft(item.slug)}>
-          <span className="twe-draft-page-copy"><strong>{sectionLabel(item.slug)}</strong><small>Saved draft · Version {item.version}</small></span>
+          <span className="twe-draft-page-copy"><strong>{sectionLabel(item.slug)}</strong><small>Saved draft · Version {item.version}{item.updated_at ? ` · ${new Date(item.updated_at).toLocaleString()}` : ""}</small></span>
           <NavigationIcon name="arrow"/>
         </button>
+        <ContentChanges key={`${item.slug}:${item.version}`} api={api} path={`/api/agent/content/${item.slug}/draft/changes?version=${item.version}`}/>
       </li>)}
     </ul>}
   </section>;
@@ -1378,6 +1380,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         <HistoryDisclosure title="Publication history" count={jobs.length} initiallyOpen={initialView === "publication"}>
           <ActivityList title="Publication history" items={jobs.map(job=>({...job,action:`${job.status === 'failed' && job.last_error === 'cancelled_by_operator' ? 'cancelled' : job.status} · ${job.target?.page||'website'}`}))}
           renderAction={job=><>
+            {job.status === "live" && <ContentChanges api={api} path={`/api/agent/content/publication-jobs/${encodeURIComponent(job.reference)}/changes`}/>}
             {job.needs_reconciliation && <p>Verification delayed — deployment reconciliation required. New publications remain blocked until the exact release is verified.</p>}
             {job.statusMessage&&<p>{job.statusMessage}</p>}
             {job.target&&<p>Saved version: {job.target.version}{job.target.recordSlug&&` · ${job.target.recordSlug}`}</p>}
@@ -1453,7 +1456,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       <section className="workspace-panel twe-cms-anchor" data-cms-section="versions" tabIndex={-1}>
         <HistoryDisclosure title="Version history" count={history.length}>
           <ActivityList title="Content revision history" items={history.map(revision=>({...revision,action:`Saved revision ${revision.version}`}))}
-          renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || Boolean(publicationBusy)} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.reference) })}>Restore version {revision.version}</Button>}/>
+          renderAction={revision=><><ContentChanges api={api} path={`/api/agent/content/${page}/revisions/${encodeURIComponent(revision.reference)}/changes`}/><Button type="button" disabled={state.loading || !canWrite || Boolean(publicationBusy)} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.reference) })}>Restore version {revision.version}</Button></>}/>
         </HistoryDisclosure>
       </section>
       <nav className="twe-cms-page-navigation" aria-label="Website page navigation">
