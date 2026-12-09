@@ -14,6 +14,8 @@ async function mockFinance(page, { enabled = true, dark = false } = {}) {
   await page.route("**/api/**", async route => {
     const req = route.request();
     const { pathname } = new URL(req.url());
+    // The glob also matches Vite source modules under /src/api/. Only mock HTTP API requests.
+    if (!pathname.startsWith("/api/")) return route.continue();
     const reply = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (pathname === "/api/auth/session") return reply({ user: admin, csrfToken: "csrf-token" });
     if (pathname === "/api/organizations") return reply([{ id: 1, name: "Faako", slug: "faako" }]);
@@ -43,6 +45,7 @@ test("payment links use top-right expandable toast and retain correct states on 
   await page.emulateMedia({ reducedMotion: "reduce" });
   const writes = await mockFinance(page, { dark: true });
   await page.goto("/accounting", { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL(/\/accounting(?:\?.*)?$/);
   const panel = page.getByRole("region", { name: "Payment links" });
   await expect(panel).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -88,7 +91,8 @@ test("disabled Paystack configuration does not expose payment actions on desktop
   const writes = await mockFinance(page, { enabled: false });
   const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api/accounting/paystack-links");
   await page.goto("/accounting", { waitUntil: "domcontentloaded" });
-  await response;
+  expect((await response).ok()).toBe(true);
+  await expect(page).toHaveURL(/\/accounting(?:\?.*)?$/);
   await expect(page.getByRole("region", { name: "Payment links" })).toHaveCount(0);
   expect(writes).toHaveLength(0);
 });
