@@ -3,7 +3,7 @@ import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { ContentError } from "../content/schema.js";
-import { prepareImage, prepareImagePreview, prepareLogoBackground } from "./images.js";
+import { prepareImage, prepareImagePreview, prepareLogoBackground, editBrandImage } from "./images.js";
 
 export const mediaMetadataSchema = z
   .object({
@@ -337,6 +337,21 @@ export class MediaService {
     } finally {
       this.driveImporting = false;
     }
+  }
+  async editBrand(id, settings, actor, requestId) {
+    if (actor.organisationId !== this.organisationId)
+      throw new ContentError(403, "permission_error", "Organisation access denied.");
+    if (!this.store) throw new ContentError(503, "service_unavailable", "Private image storage is not configured.");
+    const original = await this.get(id);
+    if (original.asset_kind !== "brand" || original.archived_at)
+      throw new ContentError(400, "validation_error", "Choose an active brand asset.");
+    if (this.processing >= 2) throw new ContentError(429, "rate_limited", "Image processing is busy. Please retry shortly.");
+    this.processing += 1;
+    let bytes;
+    try {
+      bytes = await editBrandImage(await this.store.get(original.object_key), settings);
+    } finally { this.processing -= 1; }
+    return this.upload(bytes, "image/webp", { alt: original.alt_text, rights: original.rights }, actor, requestId, id, null, false, "brand");
   }
   async classify(id, kind, actor, requestId) {
     if (actor.organisationId !== this.organisationId)

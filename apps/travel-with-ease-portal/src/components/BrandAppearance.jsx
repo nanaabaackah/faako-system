@@ -25,8 +25,8 @@ export default function BrandAppearance({ branding, change, api, session, disabl
   const value = { ...defaults, ...branding };
   const update = (key, next) => change("branding", { ...value, [key]: next });
   return (
-    <section className="workspace-panel brand-appearance" aria-label="Brand and appearance">
-      <h3>Brand and appearance</h3>
+    <section className="workspace-panel brand-appearance" aria-label="Brand assets">
+      <h3>Brand assets</h3>
       {showFonts && <div className="brand-appearance__fonts">
         <SelectField label="Heading font" value={value.headingFont}
           disabled={disabled}
@@ -72,8 +72,8 @@ export default function BrandAppearance({ branding, change, api, session, disabl
           <h4>{picker === "library" ? "Asset library" : "Choose " + slots.find(slot => slot[0] === picker)?.[1]}</h4>
           <Button type="button" icon="close" onClick={() => setPicker("")}>Close</Button>
         </div>
-        <MediaLibrary api={api} session={session}
-          logoMode={["headerLogoId", "scrolledLogoId", "footerLogoId"].includes(picker)}
+        <MediaLibrary key={picker} api={api} session={session} assetKind="brand"
+          logoMode
           onSelect={picker === "library" ? undefined : item => {
           update(picker, item.id);
           setPicker("");
