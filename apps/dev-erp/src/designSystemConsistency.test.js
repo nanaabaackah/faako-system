@@ -25,7 +25,7 @@ test("DEV ERP uses Faako fields and icon components instead of native form popov
     for (const [description, pattern] of [
       ["native select (use SelectField)", /<select\b/gi],
       ["native calendar/time picker (use DateField, MonthField, or TimeField)", /<input\b[^>]*\btype\s*=\s*["'](?:date|month|time|datetime-local)["']/gi],
-      ["emoji icon (use the existing icon library)", /[\p{Emoji_Presentation}\u{1F300}-\u{1FAFF}\u2705\u274C\u26A0\u2713\u2192\u2197\uFE0F]/gu],
+      ["emoji icon (use the existing icon library)", /[\p{Emoji_Presentation}\u{1F300}-\u{1FAFF}\u2705\u274C\u26A0\u2713\u2192\u2197]|\uFE0F/gu],
     ]) {
       for (const match of source.matchAll(pattern)) {
         const line = source.slice(0, match.index).split("\n").length;
