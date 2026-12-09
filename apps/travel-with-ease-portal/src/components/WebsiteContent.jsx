@@ -275,7 +275,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       autosave.dispose();
       if (writer.current === autosave) writer.current = null;
     };
-  }, [api, page, session.csrfToken, onDirtyChange]);
+  }, [api, page, contentPage, session.csrfToken, onDirtyChange]);
   const change = (key, value) => {
     if(key==='entries')value=value.map(entry=>({...entry,id:entry.id||crypto.randomUUID(),...(page==="services" && !entry.serviceSlug && serviceSlug(entry.heading) && entry.text.trim() ? {serviceSlug:serviceSlug(entry.heading)} : {})}));
     if (["packages", "articles"].includes(key)) {
@@ -582,9 +582,10 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       )}
       <div className="twe-cms-anchor" data-cms-section={page === "site-appearance" ? "brand" : "images"} tabIndex={-1}>
       {!state.loading && page==='site-appearance' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
-        disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
+        assetKeys={['headerLogoId','scrolledLogoId','faviconId','socialImageId']} disabled={!canWrite || state.loading || Boolean(publicationBusy)}/>}
+      {!state.loading && page==='site-appearance' && <Button type="button" icon="arrow" onClick={() => void saveAndSwitchPage("footer")} disabled={Boolean(publicationBusy)}>Manage footer logo placement</Button>}
       {!state.loading && page==='footer' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
-        assetKeys={['footerLogoId']} showFonts={false} disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
+        assetKeys={['footerLogoId']} showFonts={false} disabled={!canWrite || state.loading || Boolean(publicationBusy)}/>}
       {!state.loading && page === 'site-appearance' && <fieldset className="twe-cms-image-fieldset twe-cms-anchor" data-cms-section="shared-imagery" tabIndex={-1} disabled={!canWrite || Boolean(publicationBusy)}><ImagePlacements page={page} body={body} change={change} api={api} session={session} title="Shared website graphics" includeCollections={false}/></fieldset>}
       </div>
       <div className="twe-cms-editor-form">
@@ -1357,13 +1358,13 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           >
             {import.meta.env.MODE === "staging" ? "Publish to staging" : "Publish saved changes"}
           </Button>
-          <Button
+          {page !== "navigation" && <Button
             type="button"
             disabled={!canPublish || state.loading || Boolean(publicationBusy) || Boolean(activePublication) || dirty || !version}
             onClick={() => setConfirmAction({ kind: "unpublish", title: "Request unpublish?", message: "This requests removal of the selected page or record in the next verified public build.", label: "Request unpublish", run: () => publication("unpublish") })}
           >
             Request unpublish
-          </Button>
+          </Button>}
           <Button
             type="button"
             disabled={state.loading || Boolean(publicationBusy)}

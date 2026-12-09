@@ -231,6 +231,7 @@ export default function ImagePlacements({ page, body, change, api, session, slot
                 Close image library
               </Button>
               <MediaLibrary
+                assetKind={target.id?.startsWith("cta-") ? "brand" : "photo"}
                 api={api}
                 session={session}
                 onSelect={(item) => {
