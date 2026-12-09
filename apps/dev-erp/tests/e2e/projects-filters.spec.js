@@ -129,12 +129,16 @@ test("main menu expands without closing the contextual Projects submenu", async 
   await expect(mainNavigation.getByText("Projects", { exact: true })).toBeVisible();
 });
 
-test("mobile navigation keeps the contextual submenu and all modules accessible", async ({ page }) => {
+test("mobile navigation keeps main modules in the sidebar and contextual tabs on the page", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/projects", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(page.getByRole("navigation", { name: "Projects sections" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Projects sections" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "All admin modules" })).toBeVisible();
+  await page.getByRole("button", { name: "Close navigation" }).click();
+  const tabs = page.getByRole("navigation", { name: "Projects page tabs" });
+  await expect(tabs).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Board" })).toBeVisible();
 });
