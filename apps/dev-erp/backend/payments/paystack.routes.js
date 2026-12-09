@@ -1,6 +1,6 @@
 import { createPaystackGateway, verifyPaystackSignature } from "./paystackGateway.js";
 import { createPaystackPaymentLink, serializePaystackIntent } from "./paystackRequests.js";
-import { settlePaystackInvoice, settlePaystackStandalone } from "../invoices/paymentLedger.js";
+import { settlePaystackInvoice, settlePaystackStandalone, reconcilePaystackRefund } from "../invoices/paymentLedger.js";
 
 const validReference = (value) => typeof value === "string" && /^DEV-[a-f0-9]{64}$/.test(value);
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
@@ -19,7 +19,7 @@ export const createPaystackHandlers = ({
   prisma, isGlobalAdmin, resolveOrganizationWriteScope, getConfig,
   gatewayFactory = createPaystackGateway, settleInvoice = settlePaystackInvoice,
   settleStandalone = settlePaystackStandalone, createLink = createPaystackPaymentLink,
-  deliverReceipt = async () => null,
+  deliverReceipt = async () => null, reconcileRefund = reconcilePaystackRefund,
 }) => {
   const unavailable = (res) => res.status(503).json({ error: "Paystack payments are not available." });
   const noCache = (res) => res.set("Cache-Control", "no-store");
@@ -119,6 +119,17 @@ export const createPaystackHandlers = ({
     if (result.settled) await deliverReceipt(intent.reference).catch(() => null);
     return res.json(result);
   });
+  const refund = safe(async (req, res) => {
+    if (!allowed(req.user)) return res.status(403).json({ error: "Organization access is required." });
+    if (!validReference(req.params.reference)) return res.status(404).json({ error: "Payment request not found." });
+    const intent = await lookup(req.params.reference, scope(req.user));
+    if (!intent) return res.status(404).json({ error: "Payment request not found." });
+    const refundId = Number(req.body?.refundId);
+    if (!positiveId(refundId)) return res.status(400).json({ error: "Enter a valid Paystack refund ID." });
+    const config = getConfig();
+    if (!config) return unavailable(res);
+    return res.json(await reconcileRefund({ prisma, gateway: gatewayFactory({ secretKey: config.secretKey }), reference: intent.reference, refundId, userId: req.user.userId }));
+  });
   const sendReceipt = safe(async (req, res) => {
     if (!allowed(req.user)) return res.status(403).json({ error: "Organization access is required." });
     if (!validReference(req.params.reference)) return res.status(404).json({ error: "Payment request not found." });
@@ -140,7 +151,7 @@ export const createPaystackHandlers = ({
     try {
       if (req.body?.event !== "charge.success" || !validReference(req.body?.data?.reference)) return res.sendStatus(200);
       const intent = await lookup(req.body.data.reference);
-      if (!intent) return res.sendStatus(200);
+      if (!intent || intent.status === "REFUNDED") return res.sendStatus(200);
       const result = await settle(intent, config);
       if (result.settled) await deliverReceipt(intent.reference).catch(() => null);
       return res.sendStatus(result.settled ? 200 : 503);
@@ -152,7 +163,7 @@ export const createPaystackHandlers = ({
     noCache(res);
     return res.type("text/plain").send("Payment submitted. Confirmation is pending independent verification. You may close this page.");
   };
-  return { createInvoice: create("INVOICE"), createStandalone: create("STANDALONE"), listInvoice: list("INVOICE"), listStandalone: list("STANDALONE"), read, reconcile, sendReceipt, webhook, callback };
+  return { createInvoice: create("INVOICE"), createStandalone: create("STANDALONE"), listInvoice: list("INVOICE"), listStandalone: list("STANDALONE"), read, reconcile, refund, sendReceipt, webhook, callback };
 };
 
 export const registerPaystackRoutes = (app, dependencies) => {
@@ -165,6 +176,7 @@ export const registerPaystackRoutes = (app, dependencies) => {
   app.get("/api/invoice-payments/paystack/:reference", authMiddleware, requireAdmin, handlers.read);
   app.post("/api/invoice-payments/paystack/:reference/reconcile", authMiddleware, requireAdmin, handlers.reconcile);
   app.post("/api/invoice-payments/paystack/:reference/receipt", authMiddleware, requireAdmin, handlers.sendReceipt);
+  app.post("/api/invoice-payments/paystack/:reference/refund", authMiddleware, requireAdmin, handlers.refund);
   app.post("/api/webhooks/paystack", handlers.webhook);
   app.get("/api/public/paystack/callback", handlers.callback);
   return handlers;

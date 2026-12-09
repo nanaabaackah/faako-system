@@ -53,12 +53,21 @@ export const createPaystackGateway = ({ secretKey, fetchImpl = fetch, timeoutMs 
       if (data.reference !== reference) throw new PaystackGatewayError("Paystack reference mismatch");
       return { reference, authorizationUrl: checkout.toString(), accessCode: data.access_code };
     },
+    async fetchRefund(id) {
+      if (!Number.isSafeInteger(id) || id < 1) throw new PaystackGatewayError("Invalid refund ID", 400);
+      const data = await request("/refund/" + id);
+      if (data.id !== id || (secretKey.startsWith("sk_test_") && data.domain !== "test")) throw new PaystackGatewayError("Paystack refund identity mismatch", 409);
+      return {
+        id: data.id, transactionId: data.transaction, amountPesewas: data.amount,
+        currency: data.currency, status: data.status, processedAt: data.updatedAt || data.refunded_at || null,
+      };
+    },
     async verify(reference) {
       if (!REFERENCE_PATTERN.test(reference)) throw new PaystackGatewayError("Invalid payment reference", 400);
       const data = await request(`/transaction/verify/${encodeURIComponent(reference)}`);
       if (data.reference !== reference) throw new PaystackGatewayError("Paystack reference mismatch");
       if (secretKey.startsWith("sk_test_") && data.domain !== "test") throw new PaystackGatewayError("Paystack environment mismatch");
-      return { reference, status: data.status, amountPesewas: data.amount, currency: data.currency, paidAt: data.paid_at || null };
+      return { reference, transactionId: data.id, status: data.status, amountPesewas: data.amount, currency: data.currency, paidAt: data.paid_at || null };
     },
   };
 };

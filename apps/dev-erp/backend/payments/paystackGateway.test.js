@@ -42,3 +42,15 @@ test("checkout rejects userinfo, alternate ports and lookalike domains", async (
     await assert.rejects(gateway.initialize({ reference, amountPesewas: 1000, email: "client@example.invalid", callbackUrl: "https://example.invalid/callback" }), /untrusted checkout/i);
   }
 });
+
+test("refund fetch checks exact ID and test domain without initiating money movement", async () => {
+  let seen;
+  const gateway = createPaystackGateway({ secretKey: "sk_test_example", fetchImpl: async (url, options) => {
+    seen = { url: String(url), method: options.method };
+    return { ok: true, json: async () => ({ status: true, data: { id: 7, transaction: 12, domain: "test", amount: 100, currency: "GHS", status: "processed", updatedAt: "2026-12-09" } }) };
+  } });
+  assert.equal((await gateway.fetchRefund(7)).transactionId, 12);
+  assert.equal(seen.url, "https://api.paystack.co/refund/7");
+  assert.equal(seen.method, undefined);
+  await assert.rejects(gateway.fetchRefund(8), /identity mismatch/i);
+});

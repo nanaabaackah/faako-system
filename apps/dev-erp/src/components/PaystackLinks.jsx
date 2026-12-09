@@ -3,8 +3,8 @@ import { FiCopy, FiLink, FiRefreshCw } from "react-icons/fi";
 import { AnimatedLoadingState, ERPPrimaryAction, ERPSecondaryAction } from "@faako/ui";
 import { apiGet, apiPost } from "../api/client";
 
-const statusLabels = { PENDING: "Awaiting payment", SETTLED: "Paid", CANCELLED: "Cancelled", EXPIRED: "Expired" };
-const providerReview = link => ["reversed", "reversal_pending"].includes(link.lastProviderStatus);
+const statusLabels = { PENDING: "Awaiting payment", SETTLED: "Paid", REFUNDED: "Refunded", CANCELLED: "Cancelled", EXPIRED: "Expired" };
+const providerReview = link => link.status !== "REFUNDED" && ["reversed", "reversal_pending"].includes(link.lastProviderStatus);
 const paymentStatusLabel = link => {
   if (providerReview(link)) return "Reversal needs review";
   if (link.status === "PENDING") {
@@ -32,6 +32,8 @@ export default function PaystackLinks({
   const [form, setForm] = useState(() => emptyForm(balance));
   const [busy, setBusy] = useState("");
   const [copied, setCopied] = useState("");
+  const [refundLink, setRefundLink] = useState("");
+  const [refundId, setRefundId] = useState("");
   const request = useRef(null);
   const mounted = useRef(false);
   const sequence = useRef(0);
@@ -119,6 +121,24 @@ export default function PaystackLinks({
     finally { if (mounted.current) setBusy(""); }
   };
 
+  const reconcileRefund = async (event, link) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy("refund:" + link.reference);
+    try {
+      const result = await apiPost("/api/invoice-payments/paystack/" + encodeURIComponent(link.reference) + "/refund", { refundId });
+      if (!mounted.current) return;
+      await load();
+      if (result.processed) {
+        setRefundLink("");
+        setRefundId("");
+        await callbacks.current.onSettled?.();
+        if (mounted.current) callbacks.current.onNotice?.("Refund reconciled.");
+      } else if (mounted.current) callbacks.current.onNotice?.("Refund not yet processed.");
+    } catch (error) { if (mounted.current) callbacks.current.onError?.(error.message || "Unable to verify refund."); }
+    finally { if (mounted.current) setBusy(""); }
+  };
+
   const sendReceipt = async link => {
     if (busy) return;
     setBusy("receipt:" + link.reference);
@@ -201,6 +221,11 @@ export default function PaystackLinks({
               <a className="button button-ghost" href={link.checkoutUrl} target="_blank" rel="noopener noreferrer">Open link</a>
             </> : null}
             {["PENDING", "SETTLED"].includes(link.status) ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>Verify payment</ERPSecondaryAction> : null}
+            {link.status === "SETTLED" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => { setRefundLink(refundLink === link.reference ? "" : link.reference); setRefundId(""); }}>Reconcile refund</ERPSecondaryAction> : null}
+            {link.status === "SETTLED" && refundLink === link.reference ? <form className="stack" onSubmit={event => reconcileRefund(event, link)}>
+              <label className="form-field"><span>Paystack refund ID</span><input className="input" inputMode="numeric" pattern="[0-9]+" required value={refundId} disabled={Boolean(busy)} onChange={event => setRefundId(event.target.value)} /></label>
+              <ERPPrimaryAction className="button button-primary" type="submit" disabled={Boolean(busy)} loading={busy === "refund:" + link.reference} loadingLabel="Verifying">Verify refund</ERPPrimaryAction>
+            </form> : null}
             {link.status === "SETTLED" && !providerReview(link) && link.receiptEmailStatus === "NOT_SENT" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "receipt:" + link.reference} loadingLabel="Sending" onClick={() => sendReceipt(link)}>Email receipt</ERPSecondaryAction> : null}
             {link.status === "SETTLED" && link.receiptEmailStatus === "SENT" ? <span className="status-pill is-success">Receipt sent</span> : null}
             {link.status === "SETTLED" && ["SENDING", "REVIEW"].includes(link.receiptEmailStatus) ? <span className="status-pill is-warning">{link.receiptEmailStatus === "SENDING" ? "Receipt delivery pending" : "Receipt delivery needs review"}</span> : null}

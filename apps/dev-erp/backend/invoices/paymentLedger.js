@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { validateVerifiedPaystackPayment } from "../payments/paystackSettlement.js";
+import { validateVerifiedPaystackPayment, validateVerifiedPaystackRefund } from "../payments/paystackSettlement.js";
 
 const METHODS = new Set(["MOBILE_MONEY", "BANK_TRANSFER", "CASH", "CARD_GATEWAY", "OTHER"]);
 const ADJUSTMENT_TYPES = new Set(["CORRECTION", "RECONCILIATION_ADJUSTMENT"]);
@@ -419,6 +419,71 @@ export const settlePaystackStandalone = async ({ prisma, gateway, reference }) =
       metadata: { reference, accountingEntryId: entry.id, amountPesewas: decision.amountPesewas, currency: decision.currency },
     } });
     return { settled: true, accountingEntryId: entry.id, idempotentReplay: false };
+  });
+};
+
+// Read-only provider calls precede the same serializable posting transaction
+// used for payment settlement. The refund itself is initiated outside Dev ERP.
+export const reconcilePaystackRefund = async ({ prisma, gateway, reference, refundId, userId }) => {
+  const snapshot = await prisma.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
+  if (!snapshot || !["INVOICE", "STANDALONE"].includes(snapshot.type)) throw new PaymentError(404, "Payment request not found.");
+  if (!["SETTLED", "REFUNDED"].includes(snapshot.status)) throw new PaymentError(409, "Only confirmed payments can be reconciled.");
+  const [transaction, refund] = await Promise.all([gateway.verify(reference), gateway.fetchRefund(refundId)]);
+  return retryTransaction(prisma, async tx => {
+    if (snapshot.type === "INVOICE") await lockInvoice(tx, snapshot.invoiceId);
+    else await tx.$queryRawUnsafe('SELECT "id" FROM "DevErpStandalonePaymentRequest" WHERE "id" = $1 FOR UPDATE', snapshot.standalonePaymentId);
+    const intent = await tx.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
+    if (!intent || intent.organizationId !== snapshot.organizationId || intent.invoiceId !== snapshot.invoiceId || intent.standalonePaymentId !== snapshot.standalonePaymentId || intent.type !== snapshot.type) throw new PaymentError(409, "Payment request changed during verification.");
+    const decision = validateVerifiedPaystackRefund({ intent, transaction, refund, refundId });
+    if (!decision.processed) return decision;
+    const fingerprint = "refund:" + refundId;
+    const prior = await tx.devErpPaystackProviderEvent.findUnique({ where: { eventFingerprint: fingerprint } });
+    if (prior) {
+      if (prior.paymentIntentId !== intent.id || prior.processingStatus !== "PROCESSED" || intent.status !== "REFUNDED") throw new PaymentError(409, "Refund requires reconciliation.");
+      return { processed: true, idempotentReplay: true };
+    }
+    if (intent.status !== "SETTLED") throw new PaymentError(409, "Refund requires reconciliation.");
+    const amount = BigInt(decision.amountPesewas);
+    const effectiveAt = dateOnly(decision.processedAt);
+    if (intent.type === "INVOICE") {
+      const invoice = await tx.invoice.findFirst({ where: { id: intent.invoiceId, organizationId: intent.organizationId } });
+      const payment = await tx.invoicePayment.findUnique({ where: { organizationId_externalReferenceKey: {
+        organizationId: intent.organizationId, externalReferenceKey: buildExternalReferenceKey({ method: "CARD_GATEWAY", provider: "Paystack", externalReference: reference }),
+      } } });
+      if (!invoice || !payment || payment.invoiceId !== invoice.id || payment.verificationStatus !== "VERIFIED" || payment.currency !== intent.currency || centsFrom(payment.amount.toString()) !== amount) throw new PaymentError(409, "Original payment requires reconciliation.");
+      const original = await tx.invoicePaymentLedgerEntry.findFirst({ where: { paymentId: payment.id, entryType: "PAYMENT", status: "POSTED" } });
+      if (!original || original.organizationId !== intent.organizationId || original.invoiceId !== invoice.id || centsFrom(original.signedAmount.toString()) !== amount) throw new PaymentError(409, "Original ledger posting requires reconciliation.");
+      await tx.invoicePaymentLedgerEntry.create({ data: {
+        organizationId: intent.organizationId, invoiceId: invoice.id, paymentId: payment.id,
+        entryType: "REFUND", signedAmount: decimalFromCents(-amount), currency: intent.currency,
+        method: payment.method, externalReference: String(refundId), effectiveAt, actorUserId: userId,
+        reversesEntryId: original.id, reason: "Verified Paystack refund", metadata: { provider: "PAYSTACK", refundId, reference },
+      } });
+      await tx.invoicePayment.update({ where: { id: payment.id }, data: { verificationStatus: "REVERSED", reversedAt: new Date() } });
+      await updateInvoiceProjection(tx, invoice, effectiveAt);
+      await audit(tx, { user: { userId, fullName: "Paystack refund reconciliation" } }, invoice, "INVOICE_PAYMENT_PROVIDER_REFUNDED", "Verified Paystack refund.", { paymentId: payment.id, refundId, reference });
+    } else {
+      const request = await tx.devErpStandalonePaymentRequest.findFirst({ where: { id: intent.standalonePaymentId, organizationId: intent.organizationId } });
+      const original = await tx.accountingEntry.findFirst({ where: { organizationId: intent.organizationId, source: "PAYSTACK_STANDALONE", sourceRef: "paystack:" + reference } });
+      if (!request || request.currency !== intent.currency || request.receivedPesewas < amount || !original || original.status !== "PAID" || original.type !== "REVENUE" || original.currency !== intent.currency || original.archivedAt || centsFrom(original.amount.toString()) !== amount) throw new PaymentError(409, "Original accounting receipt requires reconciliation.");
+      const remaining = request.receivedPesewas - amount;
+      await tx.accountingEntry.create({ data: {
+        organizationId: intent.organizationId, type: "REVENUE", status: "PAID", source: "PAYSTACK_STANDALONE",
+        sourceRef: "paystack:refund:" + refundId, currency: intent.currency, amount: decimalFromCents(-amount),
+        serviceName: request.description + " refund", detail: "Verified Paystack refund.", paidAt: decision.processedAt,
+      } });
+      await tx.devErpStandalonePaymentRequest.update({ where: { id: request.id }, data: {
+        receivedPesewas: remaining, status: remaining === 0n ? "OPEN" : "PARTIAL",
+      } });
+      await tx.auditLog.create({ data: {
+        userId, organizationId: intent.organizationId, action: "STANDALONE_PAYMENT_PROVIDER_REFUNDED",
+        targetType: "standalone-payment", targetId: String(request.id), source: "api", category: "financial",
+        severity: "info", status: "ok", summary: "Verified Paystack refund.", metadata: { reference, refundId },
+      } });
+    }
+    await tx.devErpPaystackProviderEvent.create({ data: { paymentIntentId: intent.id, eventFingerprint: fingerprint, eventType: "refund.processed", processingStatus: "PROCESSED", processedAt: new Date() } });
+    await tx.devErpPaystackPaymentIntent.update({ where: { id: intent.id }, data: { status: "REFUNDED", lastProviderStatus: "reversed", lastProviderCheckedAt: new Date() } });
+    return { processed: true, idempotentReplay: false };
   });
 };
 
