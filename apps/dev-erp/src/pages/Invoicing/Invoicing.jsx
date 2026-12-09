@@ -1571,7 +1571,7 @@ const Invoicing = () => {
                                   <ERPSecondaryAction className="button button-ghost" disabled={Boolean(paymentAction)} loading={paymentAction?.id === payment.id && paymentAction.action === "reject"} loadingLabel="Rejecting" onClick={() => handlePaymentAction(payment, "reject")}>Reject</ERPSecondaryAction>
                                 </>
                               ) : null}
-                              {payment.verificationStatus === "VERIFIED" ? (
+                              {payment.verificationStatus === "VERIFIED" && !/^DEV-[a-f0-9]{64}$/i.test(payment.externalReference || "") ? (
                                 <ERPSecondaryAction className="button button-ghost" disabled={Boolean(paymentAction)} loading={paymentAction?.id === payment.id && paymentAction.action === "reverse"} loadingLabel="Reversing" onClick={() => handlePaymentAction(payment, "reverse")}>Reverse</ERPSecondaryAction>
                               ) : null}
                             </div>

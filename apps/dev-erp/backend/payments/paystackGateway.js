@@ -38,6 +38,7 @@ export const createPaystackGateway = ({ secretKey, fetchImpl = fetch, timeoutMs 
     });
     const payload = await response.json().catch(() => null);
     if (!response.ok || payload?.status !== true) throw new PaystackGatewayError("Paystack request failed", 502);
+    if (!payload.data || typeof payload.data !== "object" || Array.isArray(payload.data)) throw new PaystackGatewayError("Invalid Paystack response");
     return payload.data;
   };
   return {
@@ -48,7 +49,7 @@ export const createPaystackGateway = ({ secretKey, fetchImpl = fetch, timeoutMs 
       if (callback.protocol !== "https:") throw new PaystackGatewayError("HTTPS callback required", 400);
       const data = await request("/transaction/initialize", { method: "POST", body: JSON.stringify({ reference, amount: String(amountPesewas), email, currency: "GHS", callback_url: callback.toString(), metadata }) });
       const checkout = new URL(data.authorization_url);
-      if (checkout.protocol !== "https:" || !(checkout.hostname === "checkout.paystack.com" || checkout.hostname.endsWith(".checkout.paystack.com"))) throw new PaystackGatewayError("Untrusted checkout URL");
+      if (checkout.protocol !== "https:" || checkout.hostname !== "checkout.paystack.com" || checkout.username || checkout.password || checkout.port) throw new PaystackGatewayError("Untrusted checkout URL");
       if (data.reference !== reference) throw new PaystackGatewayError("Paystack reference mismatch");
       return { reference, authorizationUrl: checkout.toString(), accessCode: data.access_code };
     },
@@ -56,6 +57,7 @@ export const createPaystackGateway = ({ secretKey, fetchImpl = fetch, timeoutMs 
       if (!REFERENCE_PATTERN.test(reference)) throw new PaystackGatewayError("Invalid payment reference", 400);
       const data = await request(`/transaction/verify/${encodeURIComponent(reference)}`);
       if (data.reference !== reference) throw new PaystackGatewayError("Paystack reference mismatch");
+      if (secretKey.startsWith("sk_test_") && data.domain !== "test") throw new PaystackGatewayError("Paystack environment mismatch");
       return { reference, status: data.status, amountPesewas: data.amount, currency: data.currency, paidAt: data.paid_at || null };
     },
   };

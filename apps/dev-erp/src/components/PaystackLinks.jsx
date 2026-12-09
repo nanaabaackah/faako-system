@@ -99,7 +99,11 @@ export default function PaystackLinks({
       if (!mounted.current) return;
       await load();
       if (result.settled) await callbacks.current.onSettled?.();
-      if (mounted.current) callbacks.current.onNotice?.(result.settled ? "Payment confirmed." : "Payment not yet confirmed.");
+      if (mounted.current) {
+        if (result.settled) callbacks.current.onNotice?.("Payment confirmed.");
+        else if (["failed", "abandoned", "reversed"].includes(result.providerStatus)) callbacks.current.onError?.("Payment not confirmed. Reconciliation is required before issuing a replacement link.");
+        else callbacks.current.onNotice?.("Payment not yet confirmed.");
+      }
     } catch (error) { if (mounted.current) callbacks.current.onError?.(error.message || "Unable to verify payment."); }
     finally { if (mounted.current) setBusy(""); }
   };

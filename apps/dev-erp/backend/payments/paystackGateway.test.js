@@ -21,3 +21,24 @@ test("initialize validates hosted checkout and reference", async () => {
   const result = await gateway.initialize({ reference: "INV-12345678", amountPesewas: 1000, email: "client@example.com", callbackUrl: "https://example.com/return" });
   assert.equal(result.reference, "INV-12345678");
 });
+
+test("test credentials reject non-test verification responses", async () => {
+  const reference = "DEV-" + "a".repeat(64);
+  for (const domain of ["live", undefined, "test"]) {
+    const gateway = createPaystackGateway({ secretKey: "sk_test_example", fetchImpl: async () => ({
+      ok: true, json: async () => ({ status: true, data: { reference, domain, status: "success", amount: 1000, currency: "GHS", paid_at: "2026-12-09T00:00:00Z" } }),
+    }) });
+    if (domain === "test") assert.equal((await gateway.verify(reference)).status, "success");
+    else await assert.rejects(gateway.verify(reference), /environment mismatch/i);
+  }
+});
+
+test("checkout rejects userinfo, alternate ports and lookalike domains", async () => {
+  const reference = "DEV-" + "b".repeat(64);
+  for (const authorization_url of ["https://user@checkout.paystack.com/abc", "https://checkout.paystack.com:8443/abc", "https://checkout.paystack.com.example.invalid/abc"]) {
+    const gateway = createPaystackGateway({ secretKey: "test", fetchImpl: async () => ({
+      ok: true, json: async () => ({ status: true, data: { reference, authorization_url } }),
+    }) });
+    await assert.rejects(gateway.initialize({ reference, amountPesewas: 1000, email: "client@example.invalid", callbackUrl: "https://example.invalid/callback" }), /untrusted checkout/i);
+  }
+});
