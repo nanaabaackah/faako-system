@@ -168,6 +168,7 @@ export const contentBodySchema = z
       headerLogoId: z.string().uuid().nullable().default(null),
       scrolledLogoId: z.string().uuid().nullable().default(null),
       footerLogoId: z.string().uuid().nullable().default(null),
+      footerLogoSet: z.boolean().optional(),
       faviconId: z.string().uuid().nullable().default(null),
       socialImageId: z.string().uuid().nullable().default(null),
       logoSizes: z.object({
