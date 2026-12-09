@@ -4,6 +4,7 @@
 .contact-page>.contact-workspace { --section-padding-top:0; background:var(--surface-soft-pink); }
 .contact-workspace-grid { display:grid; grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr); gap:clamp(2rem,5vw,5rem); align-items:start; }
 .contact-sidebar { padding-top:1.5rem; }
+.contact-sidebar h2 { max-width:10ch; margin-bottom:1.25rem; font-size:clamp(1.75rem,3vw,2.75rem); }
 .contact-channel-link { display:grid; grid-template-columns:1.75rem minmax(0,1fr) 1rem; gap:1rem; align-items:start; padding:1.1rem 0; text-decoration:none; }
 .contact-channel-link>svg { color:var(--accent); font-size:1.5rem; }
 .contact-channel-link>svg:last-child { font-size:1rem; }

@@ -37,5 +37,6 @@ export const registerIncidentResponseRoutes = (app, { authMiddleware, mutationRa
   app.post("/api/monitoring/maintenance-windows/:id/cancel", authMiddleware, requireCapability(INCIDENT_CAPABILITIES.MAINTENANCE_WINDOW_MANAGE), mutationRateLimit, asyncHandler(maintenanceController.cancel));
 
   app.get("/api/monitoring/notifications", authMiddleware, requireCapability(INCIDENT_CAPABILITIES.VIEW), asyncHandler(alertController.notifications));
+  app.post("/api/monitoring/notifications/read-all", authMiddleware, requireCapability(INCIDENT_CAPABILITIES.VIEW), mutationRateLimit, asyncHandler(alertController.readAllNotifications));
   app.post("/api/monitoring/notifications/:id/read", authMiddleware, requireCapability(INCIDENT_CAPABILITIES.VIEW), mutationRateLimit, asyncHandler(alertController.readNotification));
 };

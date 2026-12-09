@@ -3,6 +3,32 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { verifiedImpact } from "../src/lib/verified-impact.js";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+test("events lifecycle layout keeps the calendar before recurring context and handles absent highlights", () => {
+  const source = read("../src/pages/events.astro");
+  const order = ["<PageHero", "event={highlights.next}", "selectedEvents={highlights.upcoming}", "<EventStories", "<EventCalendar", '<section class="events-recurring', "<EventGalleryRail", "<FaqList", "<ScrollExpandSection"];
+  const positions = order.map(marker=>source.indexOf(marker));
+  assert.ok(positions.every((position,index)=>position>=0 && (!index || position>positions[index-1])));
+  assert.match(source,/highlights\.upcoming\.length > 0/);
+  assert.match(source,/highlights\.next \? \[\["Next up"/);
+  assert.doesNotMatch(source,/No (new|event) dates have been published yet/);
+  assert.match(source, /pastEvents=\{past\}/);
+  assert.doesNotMatch(source,/<FeaturedEvent|<EventListings[^>]*excludeFeatured/);
+  const detail = read("../src/pages/events/[slug].astro");
+  assert.match(detail,/!isPast && <>/);
+  assert.match(detail,/See more TTNGH events/);
+});
+test("ScrollExpand actions use CMS-aware page fallbacks without weakening donation safety", () => {
+  const component = read("../src/components/ScrollExpandSection.astro");
+  assert.match(component, /href = "\/support-us"/);
+  assert.match(component, /linkLabel = "Support our work"/);
+  assert.match(component, /class="button button-primary"/);
+  const support = read("../src/pages/support-us.astro");
+  assert.match(support, /linkLabel:"Ask about giving"/);
+  assert.match(support, /href:"\/contact\?topic=donations"/);
+  assert.match(support, /pageCtaProps/);
+  const pageContent = read("../src/lib/page-content.js");
+  assert.match(pageContent, /scrollHref \|\| fallback\.href/);
+});
 test("empty CMS team shows an explanation without silently republishing repository profiles", () => {
   const grid = read("../src/components/TeamGrid.astro");
   assert.match(grid, /team.length > 0/);
@@ -34,4 +60,15 @@ test("FAQ and photograph ribbon have semantic controls and hidden clones",()=>{
   assert.match(ribbon,/aria-hidden="true" inert/);
   assert.match(ribbon,/aria-pressed/);
   assert.match(ribbon,/prefers-reduced-motion/);
+});
+
+test("header uses a compact WebP derived from approved brand artwork", () => {
+  const header = read("../src/components/SiteHeader.astro");
+  const scripts = JSON.parse(read("../package.json")).scripts;
+  const optimizer = read("../scripts/optimize-header-logo.mjs");
+  assert.match(header, /images\/brand\/ttngh-logo-header\.webp/);
+  assert.match(header, /src="\/ttngh-logo-transparent\.png"/);
+  assert.match(scripts.build, /optimize-header-logo\.mjs/);
+  assert.match(scripts.dev, /optimize-header-logo\.mjs/);
+  assert.match(optimizer, /width: 384/);
 });

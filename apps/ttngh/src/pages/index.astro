@@ -2,35 +2,70 @@
 import Icon from "../components/Icon.jsx";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import FeaturedEvent from "../components/FeaturedEvent.astro";
+import LiveUpcomingEvents from "../components/LiveUpcomingEvents.astro";
 import ImpactFigures from "../components/ImpactFigures.astro";
-import EditorialImage from "../components/EditorialImage.astro";
 import HomePartnerBand from "../components/HomePartnerBand.astro";
 import ScrollExpandSection from "../components/ScrollExpandSection.astro";
 import HomeProgrammes from "../components/HomeProgrammes.astro";
-import { impactStats } from "../content/home.js";
+import HomePathways from "../components/HomePathways.astro";
+import { highlights, impactStats } from "../content/home.js";
 import homeStyles from "../styles/pages/home.css?url";
 import CmsCards from "../components/CmsCards.astro";
+import PressCoverage from "../components/PressCoverage.astro";
 import { getCmsDocuments } from "../lib/cms-source.js";
+import { getPublishedEvents } from "../lib/event-source.js";
+import { verifiedImpact } from "../lib/verified-impact.js";
 const documents=await getCmsDocuments();
+const publishedEvents = await getPublishedEvents();
 const homepage=documents.find(doc=>doc._type==="homePage");
-const featuredProgrammes=documents.filter(doc=>doc._type==="programme"&&homepage?.featuredProgrammes?.includes(doc._id));
-const featuredUpdates=documents.filter(doc=>["newsArticle","resource"].includes(doc._type)&&(!homepage?.featuredUpdates?.length||homepage.featuredUpdates.includes(doc._id))).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,3);
+const programmeOrder=new Map((homepage?.featuredProgrammes||[]).map((id,index)=>[id,index]));
+const featuredProgrammes=documents.filter(doc=>doc._type==="programme"&&programmeOrder.has(doc._id)).sort((a,b)=>programmeOrder.get(a._id)-programmeOrder.get(b._id));
+const featuredUpdateIds=new Set(homepage?.featuredUpdates||[]);
+const selectedUpdate=doc=>!featuredUpdateIds.size||featuredUpdateIds.has(doc._id);
+const byPublishedDate=(a,b)=>Date.parse(b.publishedAt||b.lastReviewed)-Date.parse(a.publishedAt||a.lastReviewed);
+const featuredNews=documents.filter(doc=>doc._type==="newsArticle"&&selectedUpdate(doc)).sort(byPublishedDate).slice(0,3);
+const featuredResources=documents.filter(doc=>doc._type==="resource"&&selectedUpdate(doc)).sort(byPublishedDate).slice(0,3);
 const selectedStats=homepage?.impact?.length?impactStats.filter(stat=>homepage.impact.includes(stat._id)):impactStats;
+const verifiedStats=verifiedImpact(selectedStats);
+const heroImage=homepage?.heroImage;
+const heroTitle=(homepage?.heroTitle||"Peace Over Everything.").trim();
+const [heroLead,...heroRestWords]=heroTitle.split(/\s+/);
+const heroRest=heroRestWords.join(" ");
+const defaultActions=[
+  {label:"Donate to our work",href:"/support-us",icon:"heart"},
+  {label:"Explore programmes",href:"/programmes"},
+];
+const heroActions=homepage?.actions?.length?homepage.actions.map((action,index)=>({...defaultActions[index],...action})):defaultActions;
 ---
 <BaseLayout path="/" overlayHeader={true} pageStyles={[homeStyles]} image="/images/refresh/vision-community-1600.webp" imageAlt="People smiling and raising glasses around a table at Vision with Clarity">
 <main id="main-content" class="home-main">
   <section class="home-hero" aria-labelledby="hero-title">
-    <div class="hero-content"><h1 id="hero-title">{homepage?.heroTitle||<><span>Peace</span><br />Over Everything.</>}</h1><p class="hero-subtitle">{homepage?.heroSubtitle||"Together, we are building a stigma-free society through mental health education, advocacy, and community support."}</p><div class="actions">{(homepage?.actions?.length?homepage.actions.slice(0,2):[{href:"/programmes",label:"Explore our work"},{href:"/get-involved",label:"Get involved"}]).map((action,index)=><a class={`button button-${index===0?"primary":"secondary"}`} href={action.href}><span class="button-label">{action.label}</span><span class="button-icon" aria-hidden="true"><Icon name="external" /></span></a>)}</div></div>
-    <figure class="hero-photograph"><img src="/images/refresh/vision-community-1600.webp" srcset="/images/refresh/vision-community-640.webp 640w, /images/refresh/vision-community-960.webp 960w, /images/refresh/vision-community-1600.webp 1600w" sizes="100vw" width="1600" height="1066" alt="People smiling and raising glasses around a table at Vision with Clarity" fetchpriority="high" decoding="async" /><figcaption>Vision with Clarity · TTNGH</figcaption></figure>
+    <div class="hero-content"><h1 id="hero-title"><span>{heroLead}</span>{heroRest&&<><br />{heroRest}</>}</h1><p class="hero-subtitle">{homepage?.heroSubtitle||"Community education, counselling and advocacy for better mental well-being, based in Tema and working across Ghana."}</p><div class="actions">{heroActions.map((action,index)=><a class:list={["button",index===0?"button-primary":"button-secondary"]} href={action.href}><span class="button-label">{action.icon&&<Icon name={action.icon} />} {action.label}</span><span class="button-icon" aria-hidden="true"><Icon name="arrow-right" /></span></a>)}</div></div>
+    <figure class="hero-photograph">{heroImage ? <img src={`${heroImage.url}?w=1600&auto=format`} srcset={`${heroImage.url}?w=640&auto=format 640w, ${heroImage.url}?w=960&auto=format 960w, ${heroImage.url}?w=1600&auto=format 1600w`} sizes="100vw" width={heroImage.width} height={heroImage.height} alt={heroImage.alt} fetchpriority="high" decoding="async" /> : <img src="/images/refresh/vision-community-1600.webp" srcset="/images/refresh/vision-community-640.webp 640w, /images/refresh/vision-community-960.webp 960w, /images/refresh/vision-community-1600.webp 1600w" sizes="100vw" width="1600" height="1066" alt="People smiling and raising glasses around a table at Vision with Clarity" fetchpriority="high" decoding="async" />}</figure>
   </section>
-  <div class="home-value-strip" aria-label="Our work">{[["question", "Education", "Mental health knowledge for everyday life."], ["people", "Community", "Space for connection and conversation."], ["heart", "Support", "Counselling and peer support."], ["external", "Advocacy", "Challenging stigma together."]].map(([icon, label, detail]) => <span><Icon name={icon} /><strong>{label}</strong><small>{detail}</small></span>)}</div>
-  <section class="home-intro home-shell" aria-labelledby="intro-title"><figure><EditorialImage src="/images/refresh/tema-school-conversation-1600.webp" alt="TTNGH team members talking with people in a school hall" sizes="(max-width: 780px) 100vw, 45vw" loading="lazy" /><figcaption>School outreach · Presbyterian Senior High School, Tema</figcaption></figure><div class="intro-statement"><h2 id="intro-title">Room to speak.<br />Space to <em>thrive.</em></h2>{homepage?.introduction?<p>{homepage.introduction}</p>:<><p>The Thriving Network GH is a registered NGO based in Tema. Since July 2023, our work has brought education, advocacy, counselling, and peer support into communities.</p><p>We exist to challenge mental health stigma and help people seek support without fear.</p></>}<a class="text-link" href="/about">Meet The Thriving Network GH <Icon name="external" /></a></div></section>
-  <HomeProgrammes />
-  <section class="home-impact" aria-labelledby="impact-title"><div class="home-shell"><div class="section-heading"><h2 id="impact-title">A growing community.<br />A shared purpose.</h2><p>Explore the documented reach of TTNGH's work.</p></div><ImpactFigures stats={selectedStats} /><a class="text-link" href="/impact">Explore our impact and milestones <Icon name="external" /></a></div></section>
-  {featuredProgrammes.length>0&&<div class="home-shell"><CmsCards documents={featuredProgrammes} title="Explore our programmes" /></div>}
+  <HomePathways pathways={homepage?.pathways} />
+  <section class="home-intro home-shell" data-reveal aria-labelledby="intro-title"><h2 id="intro-title">Building a mentally healthier Ghana.</h2><div><p>{homepage?.introduction||"TTNGH promotes mental well-being through education, access to support and community-driven advocacy, with a focus on students, young people and the wider community."}</p><a class="text-link" href="/about">More about us <Icon name="arrow-right" /></a></div></section>
+  <HomeProgrammes programmes={featuredProgrammes} />
+  <section class:list={["home-activity-panels", "home-shell", { "home-activity-panels-events-only": !verifiedStats.length }]} data-reveal aria-label="Impact and events">
+    {verifiedStats.length > 0 && <div class="home-impact-panel"><h2 id="impact-summary-title">Our impact.</h2><ImpactFigures stats={verifiedStats} /></div>}
+    <a class="home-events-panel" href="/events"><span><Icon name="calendar" /><strong>Upcoming events</strong><small>Join our next mental health and community session.</small><span class="home-events-link">View events <Icon name="arrow-right" /></span></span><img src="/images/refresh/vision-reflection-640.webp" alt="A participant reflecting during a TTNGH event" width="640" height="426" loading="lazy" decoding="async" /></a>
+  </section>
+  <section class="home-impact" data-reveal aria-labelledby="milestones-title">
+    <div class="home-shell">
+      <div class="home-impact-milestones">
+        <div class="home-section-intro"><div><p class="home-section-kicker">Our story so far</p><h3 id="milestones-title">Milestones since July 2023.</h3></div><p>From a monthly support space to school, workplace and annual programmes, each step reflects a community choosing more open conversations about mental health.</p></div>
+        <ol class="home-milestone-list">{highlights.map((milestone,index)=><li><span aria-hidden="true">{String(index+1).padStart(2,"0")}</span><p>{milestone}</p></li>)}</ol>
+        <a class="text-link" href="/impact#milestones-title">See the full impact story <Icon name="arrow-right" /></a>
+      </div>
+    </div>
+  </section>
   <FeaturedEvent featuredEventId={homepage?.featuredEvent} />
-  <div class="home-shell">{featuredUpdates.length ? <CmsCards documents={featuredUpdates} title="Latest from TTNGH" /> : <section class="home-updates"><h2>Keep the conversation going.</h2><div><p>Approved news and reviewed educational resources will appear here as they become available.</p><a class="text-link" href="/news">Explore news <Icon name="arrow-right" /></a><a class="text-link" href="/resources">Reviewed resources <Icon name="arrow-right" /></a></div></section>}</div>
-  <ScrollExpandSection image="/images/refresh/vision-facilitator-1600.webp" alt="A speaker addressing participants at Vision with Clarity" title="There is a place for you in this work." text="Give your time, share your expertise, or partner with TTNGH to bring mental health education and support to more communities." href="/get-involved" linkLabel="Get involved" frameTitle="Together, we thrive." id="get-involved-title" />
+  <LiveUpcomingEvents editorialEvents={publishedEvents} />
+  <div class="home-shell home-publications">
+    {featuredNews.length ? <CmsCards documents={featuredNews} title="Latest news from TTNGH" intro="Programme updates, community stories and announcements from our work." allHref="/news" allLabel="View all news" /> : <PressCoverage title="Latest news from TTNGH" intro="Recent independent coverage of TTNGH programmes and community work." allHref="/news" allLabel="View all news" />}
+    {featuredResources.length ? <CmsCards documents={featuredResources} title="Practical mental health resources" intro="Reviewed guidance with clear authorship, sources and review dates." allHref="/resources" allLabel="Browse all resources" /> : <section class="home-publication-empty" aria-labelledby="resources-title"><h2 id="resources-title">Practical mental health resources</h2><p>Find reviewed guidance with clear authorship, sources and review dates.</p><a class="text-link" href="/resources">Browse resources <Icon name="arrow-right" /></a></section>}
+  </div>
+  <ScrollExpandSection image="/images/refresh/vision-facilitator-1600.webp" alt="A speaker addressing participants at Vision with Clarity" title="Help the work reach further." frameTitle="Together, we thrive." id="get-involved-title" />
   <HomePartnerBand />
 </main>
 </BaseLayout>

@@ -1,6 +1,7 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiEye, FiEyeOff, FiMail, FiSave, FiTrash2 } from "react-icons/fi";
-import { AnimatedLoadingState, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { roleFormSchema, userAccessFormSchema } from "@faako/validation";
 import { accessApi } from "../../api/access";
 import { readStoredSessionUser } from "../../utils/authSession";
@@ -24,12 +25,12 @@ const UserControl = () => {
 
   const [roles, setRoles] = useState([]);
   const [users, setUsers] = useState([]);
-  const [moduleKeys, setModuleKeys] = useState([]);
   const [roleDrafts, setRoleDrafts] = useState({});
   const [userDrafts, setUserDrafts] = useState({});
   const [createForm, setCreateForm] = useState(DEFAULT_CREATE_FORM);
   const createFormHasPassword = Boolean(String(createForm.password || "").trim());
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -132,8 +133,7 @@ const UserControl = () => {
 
         setRoles(nextRoles);
         setUsers(nextUsers);
-        setModuleKeys(Array.isArray(rolesPayload?.modules) ? rolesPayload.modules : []);
-        buildDraftsFromPayload(nextRoles, nextUsers);
+          buildDraftsFromPayload(nextRoles, nextUsers);
         setSavedUserPasswords((prev) =>
           Object.fromEntries(
             Object.entries(prev).filter(([userId]) => nextUserIdSet.has(String(userId)))
@@ -223,6 +223,7 @@ const UserControl = () => {
   };
 
   const saveRole = async (role) => {
+    if (savingRoleId !== null) return;
     const draft = roleDrafts[role.id] || {};
     const modules = String(draft.modulesInput || "")
       .split(/[\s,]+/)
@@ -436,23 +437,18 @@ const UserControl = () => {
     );
   }
 
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading user control" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page user-control-page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Admin</p>
+          
           <h1>User Control</h1>
-          <p className="muted">Manage user accounts, role assignments, and module-level access.</p>
+          
         </div>
         <div className="header-actions">
-          <button
-            className="button button-ghost"
-            type="button"
-            onClick={() => loadData({ silent: true })}
-            disabled={loading || isRefreshing}
-          >
-            {isRefreshing ? "Refreshing..." : "Refresh"}
-          </button>
+          <ERPSecondaryAction className="button button-ghost" onClick={() => loadData({ silent: true })} disabled={loading} loading={isRefreshing} loadingLabel="Refreshing">Refresh</ERPSecondaryAction>
         </div>
       </header>
 
@@ -471,7 +467,7 @@ const UserControl = () => {
         <div className="panel-header">
           <div>
             <h3>Role access</h3>
-            <p className="muted">Supported modules: {moduleKeys.join(", ")}</p>
+            
           </div>
         </div>
 
@@ -515,14 +511,7 @@ const UserControl = () => {
                       />
                     </td>
                     <td className="user-control-action-cell" data-label="Action">
-                      <button
-                        className="button button-ghost"
-                        type="button"
-                        onClick={() => saveRole(role)}
-                        disabled={savingRoleId === role.id}
-                      >
-                        {savingRoleId === role.id ? "Saving..." : "Save role"}
-                      </button>
+                      <ERPSecondaryAction className="button button-ghost" onClick={() => saveRole(role)} disabled={savingRoleId !== null} loading={savingRoleId === role.id} loadingLabel="Saving">Save role</ERPSecondaryAction>
                     </td>
                   </tr>
                 );
@@ -536,7 +525,7 @@ const UserControl = () => {
         <div className="panel-header">
           <div>
             <h3>User accounts</h3>
-            <p className="muted">Edit role, status, reset passwords, resend links, and remove accounts when needed.</p>
+            
           </div>
         </div>
 
@@ -758,7 +747,7 @@ const UserControl = () => {
         <div className="panel-header">
           <div>
             <h3>Create user</h3>
-            <p className="muted">Add a new account and assign initial access.</p>
+            
           </div>
         </div>
 
@@ -867,8 +856,7 @@ const UserControl = () => {
           </div>
           <p className="muted">{PASSWORD_POLICY_HELP}</p>
           <p className="muted">
-            If password is blank, the user will set it from the invitation email and remain
-            PENDING until setup is completed.
+            Leave the password blank to send an invitation.
           </p>
           <div className="header-actions">
             <button className="button button-primary" type="submit" disabled={isCreating}>

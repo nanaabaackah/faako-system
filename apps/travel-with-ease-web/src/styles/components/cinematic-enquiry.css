@@ -1,0 +1,96 @@
+.closing-scene {
+  position: relative;
+  isolation: isolate;
+  background: var(--brand-ink);
+  color: var(--brand-cream);
+}
+.closing-scene__image {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 60%;
+}
+.closing-scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(0 10 31 / 65%);
+}
+.cinematic-enquiry {
+  position: relative;
+  color: var(--brand-cream);
+}
+.cinematic-enquiry__scene {
+  position: relative;
+  min-height: 85svh;
+  padding: clamp(32px, 6vw, 88px) 7%;
+  display: grid;
+  align-items: center;
+}
+.cinematic-enquiry__copy {
+  max-width: 65ch;
+}
+.cinematic-enquiry__copy h2 {
+  font:
+    400 clamp(1.8rem, 3.5vw, 3.5rem) / 1.08 Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  margin-bottom: 1.5rem;
+}
+.cinematic-enquiry__copy p {
+  max-width: 42ch;
+}
+.cinematic-enquiry__actions .twe-content-link.button {
+  background: var(--brand-gold);
+  color: var(--brand-ink);
+  border-color: var(--brand-gold);
+  border-radius: var(--twe-radius-button);
+  margin-block: 1rem;
+}
+.cinematic-enquiry__note {
+  font-size: 0.85rem;
+}
+.cinematic-enquiry__card {
+  position: relative;
+  padding: clamp(20px, 4vw, 48px);
+  margin: 0 auto;
+  width: min(100%, 1100px);
+  background: rgb(255 255 255 / 92%);
+  border: 1px solid rgb(255 255 255 / 72%);
+  -webkit-backdrop-filter: blur(18px) saturate(112%);
+  backdrop-filter: blur(18px) saturate(112%);
+  box-shadow: 0 24px 70px rgb(0 10 31 / 18%);
+  color: var(--brand-navy);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: clamp(24px, 4vw, 48px);
+  align-items: start;
+}
+.cinematic-enquiry__card > * {
+  min-width: 0;
+}
+.cinematic-enquiry__form {
+  min-width: 0;
+}
+.cinematic-enquiry__form > * {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .closing-scene__image {
+    /* One portrait photograph fills the entire shared enquiry/footer scene.
+       Do not repeat it or restart the crop at the footer boundary. */
+    object-fit: cover;
+    object-position: center;
+  }
+  .cinematic-enquiry__scene {
+    min-height: 0;
+    padding: 32px 5%;
+  }
+  .cinematic-enquiry__card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

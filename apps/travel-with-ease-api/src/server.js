@@ -1,7 +1,9 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
+import { access } from "node:fs/promises";
 import { createApp, createLimiter } from "./app.js";
+import { readNotificationConfig, ResendSender } from "./notifications/resend.js";
 import { ExchangeRateApiProvider } from "./currency/provider.js";
 import { CurrencyService } from "./currency/service.js";
 import { FileLeadRepository } from "./crm/repository.js";
@@ -10,15 +12,36 @@ import { createLogger } from "@faako/logger";
 import { readConfig, assertLocalFoundation } from "./config.js";
 import { createDatabase } from "./db/database.js";
 import { PostgresLeadRepository } from "./db/repository.js";
-import { readAuthConfig } from "./auth/config.js";
-import { createOidcProvider } from "./auth/oidc.js";
+import { readAccessConfig } from "./auth/access-config.js";
+import { createAccessVerifier } from "./auth/access.js";
+import { Administration } from "./auth/administration.js";
+import { administrationRoutes } from "./auth/administration-routes.js";
+import { TutorialService } from "./onboarding/service.js";
+import { tutorialRoutes } from "./onboarding/routes.js";
+import { Invitations } from "./onboarding/invitations.js";
+import { invitationRoutes } from "./onboarding/invitation-routes.js";
+import { AccountPromotion, readAccountPromotionConfig, accountPromotionConfigIssue } from "./onboarding/account-promotion.js";
+import { accountPromotionRoutes } from "./onboarding/account-promotion-routes.js";
+import { readInvitationDeliveryConfig } from "./onboarding/invitation-email.js";
 import { PostgresAuthStore } from "./auth/store.js";
 import { createStaffAuth } from "./auth/routes.js";
 import { ContentRepository } from "./content/repository.js";
+import { PublicationRepository } from "./content/publication.js";
+import { railwaySourceSha } from "./content/source-identity.js";
+import { PreviewService } from "./content/preview.js";
+import { MediaService } from "./media/service.js";
+import { startDriveSync } from "./media/sync.js";
+import { readR2Config, R2Store } from "./media/r2.js";
+import { readDriveConfig, DriveReader } from "./media/drive.js";
+import { prepareHostedStartup } from "./staging-startup.js";
+import { readHostedPrerequisites, readinessFailureCode } from "./portal/readiness.js";
+import { createTurnstileVerifier } from "./enquiries/turnstile.js";
+import { createContinuationLinks, readContinuationConfig } from "./enquiries/continuation-links.js";
 
 const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const { environment, allowedOrigins, port } = readConfig();
-assertLocalFoundation(environment);
+const { environment, deployed, allowedOrigins, port, trustedProxyHops } = readConfig();
+if (deployed) readHostedPrerequisites(process.env);
+else assertLocalFoundation(environment);
 const logger = createLogger("travel-with-ease-api", { environment });
 
 const configuration = JSON.parse(readFileSync(path.join(directory, "config", "estimator.json"), "utf8"));
@@ -31,24 +54,88 @@ const provider = new ExchangeRateApiProvider({
 });
 const currencyService = new CurrencyService({ provider, supportedCurrencies: currencies.filter((currency) => currency.enabled).map((currency) => currency.code), ttlMs: Number(process.env.EXCHANGE_RATE_CACHE_TTL_SECONDS || 21600) * 1000 });
 const pool = process.env.DATABASE_URL ? createDatabase(process.env, "DATABASE_URL", logger) : null;
+let startupReceipt;
+if (deployed) {
+  try {
+    if (!pool) throw new Error("Hosted startup requires PostgreSQL.");
+    startupReceipt = await prepareHostedStartup(process.env, pool);
+  } catch (error) {
+    await pool?.end();
+    const reason = readinessFailureCode(error);
+    logger.error({ eventName: "hosted.preflight.failed", reason }, `Hosted startup denied (${reason}): check runtime database configuration, identity, role and migrations.`);
+    process.exit(1);
+  }
+}
 const repository = pool
   ? new PostgresLeadRepository(pool, { environment, organisationId: process.env.TWE_ORGANISATION_ID })
   : new FileLeadRepository(process.env.TWE_LOCAL_DATA_FILE || path.join(directory, "data", "development.json"));
 if (pool) await repository.ready();
-const authSettings = readAuthConfig();
+const authSettings = readAccessConfig();
+const accessVerifier = authSettings ? createAccessVerifier(authSettings) : null;
+// The build packages the Vite CMS inside this API workspace for Railway runtime.
+const portalDist = path.join(directory, "dist", "cms");
+if (deployed) await access(path.join(portalDist, "index.html"));
 if (authSettings && !pool) throw new Error("Staff authentication requires PostgreSQL.");
 if (authSettings && !allowedOrigins.includes(authSettings.portalOrigin)) throw new Error("The staff portal origin must be explicitly allowed.");
+const administration = pool && authSettings ? new Administration(pool, process.env.TWE_ORGANISATION_ID, authSettings, environment) : null;
 const staffAuth = createStaffAuth({
-  settings: authSettings, provider: authSettings ? await createOidcProvider(authSettings) : null,
+  administration,
+  settings: authSettings, provider: accessVerifier,
   store: pool ? new PostgresAuthStore(pool, process.env.TWE_ORGANISATION_ID) : null,
   limiter: createLimiter({ limit: 10, windowMs: 300_000 }), logger,
 });
+if (administration) staffAuth.administrationRouter = administrationRoutes(administration, staffAuth);
+if (pool && authSettings) staffAuth.router.use(tutorialRoutes(new TutorialService(pool, process.env.TWE_ORGANISATION_ID), staffAuth));
+if (pool && authSettings?.mode === "cloudflare_access") {
+  const promotion = new AccountPromotion(pool, process.env.TWE_ORGANISATION_ID, authSettings, environment, readAccountPromotionConfig(process.env), accountPromotionConfigIssue(process.env));
+  staffAuth.router.use(invitationRoutes(new Invitations(pool, process.env.TWE_ORGANISATION_ID, authSettings, environment, process.env.TWE_SETUP_OPERATOR_SUBJECT, readInvitationDeliveryConfig(process.env), { subject: process.env.TWE_INITIAL_SUPERADMIN_SUBJECT, expiresAt: process.env.TWE_INITIAL_SUPERADMIN_EXPIRES_AT, approvalReference: process.env.TWE_INITIAL_SUPERADMIN_APPROVAL_REF }, promotion), staffAuth));
+  staffAuth.router.use(accountPromotionRoutes(promotion, staffAuth));
+}
 const contentRepository = pool ? new ContentRepository(pool, process.env.TWE_ORGANISATION_ID) : null;
-const app = createApp({ repository, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, allowedOrigins, staffAuth, environment, logger });
-const server = app.listen(port, () => logger.info({ port, environment }, "API listening"));
+const publicationRepository = pool ? new PublicationRepository(pool, { organisationId: process.env.TWE_ORGANISATION_ID, environment, sourceSha: railwaySourceSha(process.env) }) : null;
+const mediaSettings = readR2Config();
+if (mediaSettings && !pool) throw new Error("Media storage requires PostgreSQL.");
+let driveReader = null;
+try {
+  const settings = readDriveConfig();
+  if (settings && pool && mediaSettings) driveReader = new DriveReader(settings);
+} catch {
+  // Optional media integration must not take staff login or enquiries offline.
+  logger.warn({ eventName: "media.drive_configuration_invalid" }, "Google Drive media import is unavailable; review its server-only configuration.");
+}
+const mediaService = pool ? new MediaService(pool, process.env.TWE_ORGANISATION_ID, mediaSettings ? new R2Store(mediaSettings) : null, logger, driveReader) : null;
+const previewService = pool && process.env.TWE_CMS_PREVIEW_ENABLED === "true" ? new PreviewService({
+  repository: contentRepository, media: mediaService, organisationId: process.env.TWE_ORGANISATION_ID,
+  environment, siteOrigin: process.env.TWE_PUBLIC_SITE_ORIGIN || (environment === "production" ? "https://travelwitheasegh.com" : "https://staging.travelwitheasegh.com"),
+  apiOrigin: process.env.TWE_PUBLIC_API_ORIGIN || "",
+}) : null;
+const continuationSettings = readContinuationConfig(process.env);
+const continuationLinks = continuationSettings ? createContinuationLinks(continuationSettings) : null;
+const app = createApp({ repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, allowedOrigins, staffAuth, startupReceipt, environment, logger,
+  trustedProxyHops,
+  continuationLinks,
+  templateTestSenderFactory: () => {
+    if (!["staging", "production"].includes(environment)) return null;
+    try {
+      const config = readNotificationConfig(process.env);
+      return config && config.environment === environment ? new ResendSender(config) : null;
+    } catch { return null; }
+  },
+  turnstileVerifier: createTurnstileVerifier({
+    secret: process.env.TWE_TURNSTILE_SECRET_KEY, environment,
+  }),
+  portal: deployed ? { settings: authSettings, verifier: accessVerifier, distDirectory: portalDist } : null,
+});
+const server = app.listen(port, deployed ? undefined : "127.0.0.1", () => logger.info({ port, environment }, "API listening"));
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;
+// Optional, bounded background work in the existing API; no extra Railway service.
+const driveSync = deployed && process.env.TWE_DRIVE_SYNC_ENABLED === "true" && mediaService?.drive && mediaSettings
+  ? startDriveSync({ service: mediaService, pool, logger })
+  : null;
+if (mediaService && !driveSync) mediaService.syncStatus = () => ({ enabled: false });
 for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => {
-  server.close(async () => { if (pool) await pool.end(); process.exit(0); });
+  driveSync?.stop();
+  server.close(async () => { await driveSync?.done(); if (pool) await pool.end(); process.exit(0); });
   setTimeout(() => process.exit(1), 10_000).unref();
 });

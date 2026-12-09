@@ -3,22 +3,8 @@ name: Travel With Ease foundation
 on:
   pull_request:
     branches: [develop, main]
-    paths:
-      - 'apps/travel-with-ease-*/**'
-      - 'packages/**'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'package.json'
-      - '.github/workflows/travel-with-ease-foundation.yml'
   push:
-    branches: [develop]
-    paths:
-      - 'apps/travel-with-ease-*/**'
-      - 'packages/**'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'package.json'
-      - '.github/workflows/travel-with-ease-foundation.yml'
+    branches: [develop, main, 'release/twe-v*']
   workflow_dispatch:
 
 permissions:
@@ -29,9 +15,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  foundation:
+  detect-changes:
+    name: Detect TWE dependency impact
     runs-on: ubuntu-latest
+    outputs:
+      twe: ${{ steps.impact.outputs.twe }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Determine whether TWE or a shared dependency changed
+        id: impact
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "twe=true" >> "$GITHUB_OUTPUT"
+          else
+            node scripts/ci/affected-surfaces.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --output "$GITHUB_OUTPUT"
+          fi
+
+  foundation:
+    # Playwright 1.58.2 cannot install Chromium dependencies on Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
+    needs: detect-changes
+    if: github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.twe == 'true'
     services:
       postgres:
         image: postgres:17
@@ -46,6 +59,8 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - name: Keep generated files out of source control
+        run: node scripts/check-repository-hygiene.mjs
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -55,7 +70,55 @@ jobs:
       - run: pnpm --filter '@faako/travel-with-ease-*' run lint
       - run: pnpm --filter '@faako/travel-with-ease-*' run typecheck
       - run: pnpm --filter '@faako/travel-with-ease-*' run build
+      - name: Verify existing Railway API can build the embedded CMS
+        run: |
+          APP_ENV=staging NODE_ENV=production pnpm --filter @faako/travel-with-ease-api railway:build
+          test -f apps/travel-with-ease-api/dist/cms/index.html
+          test -d apps/travel-with-ease-api/dist/cms/assets
+          node -e 'const fs=require("node:fs"); const html=fs.readFileSync("apps/travel-with-ease-api/dist/cms/index.html", "utf8"); if (!html.includes("/assets/")) process.exit(1)'
       - run: pnpm --filter '@faako/travel-with-ease-*' run test
+      - name: Shared tutorial component compatibility
+        run: |
+          pnpm --filter @faako/ui lint
+          pnpm --filter @faako/ui typecheck
+          pnpm --filter @faako/ui test
+      - name: Guided workspace, CMS, website and email browser acceptance
+        run: |
+          pnpm --filter @faako/stroane-web exec playwright install --with-deps chromium
+          VITE_ENABLE_APP_UPDATE_NOTICE=true pnpm --filter @faako/travel-with-ease-portal exec vite --host 127.0.0.1 --port 5197 > "$RUNNER_TEMP/twe-onboarding-vite.log" 2>&1 &
+          node apps/travel-with-ease-portal/scripts/check-onboarding-browser.mjs
+          node apps/travel-with-ease-portal/scripts/check-content-browser.mjs
+          node apps/travel-with-ease-portal/scripts/check-cms-management-browser.mjs
+          node apps/travel-with-ease-portal/scripts/check-mobile-navigation-browser.mjs
+          node apps/travel-with-ease-portal/scripts/check-update-notice-browser.mjs
+          node apps/travel-with-ease-web/scripts/check-public-followup.mjs
+          node apps/travel-with-ease-web/scripts/check-redesign-browser.mjs
+          node apps/travel-with-ease-web/scripts/check-collections-browser.mjs
+          node apps/travel-with-ease-web/scripts/check-currency-browser.mjs
+          node apps/travel-with-ease-api/scripts/check-private-preview-browser.mjs
+      - name: Isolated local workspace and public detail acceptance
+        run: |
+          pnpm run dev:twe > "$RUNNER_TEMP/twe-local-workspace.log" 2>&1 &
+          workspace_pid=$!
+          trap 'kill "$workspace_pid" 2>/dev/null || true' EXIT
+          node apps/travel-with-ease-portal/scripts/check-local-workspace-browser.mjs
+      - name: Retain synthetic design acceptance screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: twe-content-email-screenshots
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            /tmp/twe-content-browser-*/*.png
+            /tmp/twe-cms-management-*/*.png
+            /tmp/twe-mobile-navigation-*/*.png
+            /tmp/twe-public-followup-*/*.png
+            /tmp/twe-redesign-*/*.png
+            /tmp/twe-collections-*/*.png
+            /tmp/twe-currency-*/*.png
+            /tmp/twe-workspace-refinements-*/*.png
+            /tmp/twe-private-preview-browser-*/*.png
       - name: Required isolated PostgreSQL integration tests
         run: pnpm --filter @faako/travel-with-ease-api run test:db
         env:
@@ -66,6 +129,25 @@ jobs:
       - run: pnpm project-registry:check
       - run: pnpm workspace:manifests
       - run: git diff --exit-code -- pnpm-lock.yaml
+
+  required-checks:
+    name: Required TWE checks
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - detect-changes
+      - foundation
+    steps:
+      - name: Require TWE checks when applicable
+        env:
+          DETECT_CHANGES: ${{ needs.detect-changes.result }}
+          FOUNDATION: ${{ needs.foundation.result }}
+        run: |
+          test "$DETECT_CHANGES" = success
+          case "$FOUNDATION" in
+            success|skipped) ;;
+            *) echo "The applicable TWE foundation checks did not pass: $FOUNDATION" >&2; exit 1 ;;
+          esac
 
 # Intentionally no deployment job, hosting secrets or production promotion.
 # Protected staging delivery is a separate Prompt 03 gate, not implied by CI.

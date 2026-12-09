@@ -98,6 +98,7 @@ try {
   await mobilePage.goto(`${baseUrl}/contact`, { waitUntil: "domcontentloaded" });
   await waitForIsland(mobilePage, "ContactIsland");
   const contactForm = mobilePage.locator("form.contact-form-card");
+  await mobilePage.waitForFunction(() => document.querySelector("form.contact-form-card")?.dataset.formReady === "true");
   await contactForm.locator('[name="firstName"]').fill("Ama");
   await contactForm.locator('[name="lastName"]').fill("Mensah");
   await contactForm.locator('[name="email"]').fill("ama@example.com");
@@ -105,6 +106,7 @@ try {
   await contactForm.locator('[name="message"]').fill("Please help us plan a system.");
   await contactForm.getByRole("button", { name: "Submit request" }).click();
   await contactForm.getByText("Check the form").waitFor({ state: "visible" });
+  assert.equal(await contactForm.getByText("Email hand-off started").count(), 0, "invalid phone must not start email hand-off");
   await contactForm.locator('[name="phone"]').fill("55 500 0111");
   await contactForm.locator('[name="website"]').evaluate((input) => {
     input.value = "https://bot.invalid";
@@ -129,11 +131,24 @@ try {
   );
   await noJavaScript.close();
 
+  // Astro's local preview returns a 404 status for an unknown URL but does
+  // not emulate Cloudflare Pages' `/* /404.html 404` fallback rule.
   const missing = await browser.newPage();
   const missingResponse = await missing.goto(`${baseUrl}/not-a-real-faako-route`);
-  assert.equal(missingResponse?.status(), 404);
-  assert.ok(await missing.locator("h1").isVisible());
+  assert.equal(missingResponse?.status(), 404, "unknown routes must return HTTP 404");
   await missing.close();
+
+  // Validate the actual prerendered custom error page separately. Cloudflare
+  // serves this document for unknown routes via the deployment redirect rule.
+  const custom404 = await browser.newPage();
+  const custom404Response = await custom404.goto(`${baseUrl}/404.html`);
+  assert.ok(
+    [200, 404].includes(custom404Response?.status()),
+    "the generated /404.html page must be served",
+  );
+  await custom404.locator("h1").waitFor({ state: "visible" });
+  assert.match(await custom404.locator("h1").innerText(), /This route is not available/);
+  await custom404.close();
 
   console.log(`Verified ${routes.length} public routes, mobile navigation/forms, no-JS content, and 404 handling.`);
 } finally {

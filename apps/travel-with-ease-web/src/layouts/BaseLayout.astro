@@ -1,62 +1,337 @@
 ---
 import "../styles/global.css";
-import {
-  canonicalUrl,
-  serializeJsonLd,
-} from "@faako/discovery";
+import "../styles/editorial.css";
+import "../styles/typography.css";
+import "../styles/components/public-controls.css";
+import "../styles/components/scroll-navigation.css";
+import "../styles/components/content-surfaces.css";
+import CinematicEnquiry from "../components/CinematicEnquiry.astro";
+import ContentLink from "../components/ContentLink.astro";
+import EditorialMotion from "../components/EditorialMotion.astro";
+import { canonicalUrl, serializeJsonLd } from "@faako/discovery";
 import AnalyticsConsent from "../components/AnalyticsConsent.astro";
 import CookieNotice from "../components/CookieNotice.astro";
+import FloatingActions from "../components/FloatingActions.astro";
+import { sharingMetadata } from "../lib/sharing.js";
+import { pageDiscovery } from "../lib/discovery.js";
+import { plainRichText } from "../../../travel-with-ease-api/src/content/rich-text.js";
+import { publishedPage } from "../lib/published.js";
+import { siteBranding } from "../lib/branding.js";
+import { siteCopy } from "../lib/editorial-copy.js";
+import { publishedEnquiryCatalogue } from "../lib/enquiry-catalogue.js";
+import SiteSearch from "../components/SiteSearch.astro";
 
-const { title, description, path = Astro.url.pathname, type = "website", noIndex = false } = Astro.props;
+const {
+  title,
+  description,
+  path = Astro.url.pathname,
+  type = "website",
+  noIndex = false,
+} = Astro.props;
+const cinematic = Astro.props.cinematic === true;
+const planningHref = Astro.props.planningHref || "#plan";
 const site = Astro.site || new URL("https://travelwithease.example");
 const canonical = canonicalUrl(path, site);
-const approvedForIndexing = import.meta.env.PUBLIC_SITE_INDEXABLE === "true" && site.hostname !== "travelwithease.example";
-const shouldIndex = approvedForIndexing && !noIndex;
-const schema = {
-  "@context": "https://schema.org",
-  "@type": "TravelAgency",
-  name: "Travel With Ease",
-  url: site.toString(),
-  areaServed: "Ghana",
-  description,
-};
-const jsonLd = serializeJsonLd(schema);
-const googleSiteVerification = import.meta.env.PUBLIC_GOOGLE_SITE_VERIFICATION || "";
+const pageContent = publishedPage(path.replace(/^\/|\/$/g, "") || "home");
+const branding = siteBranding(publishedPage("site-appearance"));
+const enquiryCatalogue = publishedEnquiryCatalogue();
+// Load only the approved active heading/body faces plus the fixed navigation
+// and signature fonts. Preserve CMS-selectable Outfit without loading it by default.
+const fontFamilies = new Set(["family=Inter:wght@400;500;600;700;800", "family=Sassy+Frass"]);
+if ([branding.fonts.heading, branding.fonts.body].includes("quicksand")) fontFamilies.add("family=Quicksand:wght@400;500;600;700");
+if (branding.fonts.heading === "poiret-one") fontFamilies.add("family=Poiret+One");
+if ([branding.fonts.heading, branding.fonts.body].includes("outfit")) fontFamilies.add("family=Outfit:wght@400;500;600;700");
+const fontStylesheet = `https://fonts.googleapis.com/css2?${[...fontFamilies].sort().join("&")}&display=swap`;
+const sharing = sharingMetadata({
+  site: site.href,
+  image:
+    Astro.props.image || pageContent?.socialImage?.src || branding.socialImage?.src || "/og/default.jpg",
+  imageAlt:
+    Astro.props.imageAlt ||
+    pageContent?.socialImage?.alt || branding.socialImage?.alt ||
+    "Travel With Ease — your guide to stress-free travel",
+  type,
+});
+const approvedForIndexing =
+  import.meta.env.PUBLIC_APP_ENV === "production" &&
+  import.meta.env.PUBLIC_SITE_INDEXABLE === "true" &&
+  site.hostname !== "travelwithease.example";
+const shouldIndex = approvedForIndexing && !noIndex && Boolean(pageContent);
+const metadataDescription = plainRichText(description);
+const jsonLd = pageContent && !noIndex ? serializeJsonLd(pageDiscovery({
+  origin: site.href, canonical, pathname: path, title, description: metadataDescription,
+  content: pageContent, sharingImage: sharing.image, agencyDescription: publishedPage("home")?.seoDescription,
+})) : null;
+const breadcrumbs = Astro.props.breadcrumbs || [];
+if (!Array.isArray(breadcrumbs) || breadcrumbs.length > 10)
+  throw new Error("Invalid breadcrumb list.");
+const breadcrumbJson = breadcrumbs.length
+  ? serializeJsonLd({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: breadcrumbs.map(
+        (item: { name: string; path: string }, index: number) => {
+          if (
+            typeof item.name !== "string" ||
+            !item.name.trim() ||
+            item.name.length > 120 ||
+            typeof item.path !== "string" ||
+            !/^\/(?!\/)[a-z0-9/_-]*$/i.test(item.path)
+          )
+            throw new Error("Invalid public breadcrumb.");
+          return {
+            "@type": "ListItem",
+            position: index + 1,
+            name: item.name,
+            item: canonicalUrl(item.path, site),
+          };
+        },
+      ),
+    })
+  : null;
+const googleSiteVerification =
+  import.meta.env.PUBLIC_GOOGLE_SITE_VERIFICATION || "";
+// Public source identifier only; never emit arbitrary environment values.
+const releaseSha = [
+  process.env.CF_PAGES_COMMIT_SHA,
+  process.env.GITHUB_SHA,
+  process.env.TWE_RELEASE_SHA,
+].find((value) => typeof value === "string" && /^[a-f0-9]{40}$/i.test(value));
+const visible = (href: string) =>
+  (cinematic && href.startsWith("#")) ||
+  Boolean(publishedPage(href === "/" ? "home" : href.slice(1)));
+const copy = siteCopy("site-appearance");
+const navigation = [
+  ["/packages", copy.navPackages],
+  ["/services", copy.navServices],
+  ["/how-it-works", copy.navProcess],
+  ["/journal", copy.navJournal],
+  ["/about", copy.navAbout],
+];
 ---
+
 <!doctype html>
 <html lang="en-GH">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+    <link rel="stylesheet" href={fontStylesheet} />
+    {path === "/plan-your-trip" && <meta name="referrer" content="no-referrer" /> }
     <meta name="theme-color" content="#010c33" />
+    {releaseSha && <meta name="twe-release" content={releaseSha} />}
+    {branding.favicon
+      ? <link rel="icon" href={branding.favicon} type="image/webp" />
+      : <><link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+          <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" /></>}
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <link rel="manifest" href="/site.webmanifest" />
     <title>{title}</title>
-    <meta name="description" content={description} />
-    {googleSiteVerification && <meta name="google-site-verification" content={googleSiteVerification} />}
-    <meta name="robots" content={shouldIndex ? "index, follow" : "noindex, nofollow"} />
+    <meta name="description" content={metadataDescription} />
+    {
+      googleSiteVerification && (
+        <meta
+          name="google-site-verification"
+          content={googleSiteVerification}
+        />
+      )
+    }
+    <meta
+      name="robots"
+      content={shouldIndex ? "index, follow" : "noindex, nofollow"}
+    />
     <link rel="canonical" href={canonical} />
     <link rel="alternate" hreflang="en-GH" href={canonical} />
     <meta property="og:site_name" content="Travel With Ease" />
     <meta property="og:locale" content="en_GH" />
     <meta property="og:type" content={type} />
     <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
+    <meta property="og:description" content={metadataDescription} />
     <meta property="og:url" content={canonical} />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content={sharing.image} />
+    <meta property="og:image:width" content={String(sharing.width)} />
+    <meta property="og:image:height" content={String(sharing.height)} />
+    <meta property="og:image:alt" content={sharing.imageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={sharing.image} />
+    <meta name="twitter:image:alt" content={sharing.imageAlt} />
     <meta name="twitter:title" content={title} />
-    <meta name="twitter:description" content={description} />
-    <script is:inline type="application/ld+json" set:html={jsonLd}></script>
+    <meta name="twitter:description" content={metadataDescription} />
+    {jsonLd && <script is:inline type="application/ld+json" set:html={jsonLd} />}
+    {
+      breadcrumbJson && (
+        <script
+          is:inline
+          type="application/ld+json"
+          set:html={breadcrumbJson}
+        />
+      )
+    }
   </head>
-  <body>
+  <body id="top" style={branding.cssVariables} class:list={{ "cinematic-page": cinematic }}>
     <a class="skip-link" href="#main-content">Skip to content</a>
+    <div class="site-header-shell">
     <header class="site-header">
-      <a class="brand" href="/" aria-label="Travel With Ease home"><span>TWE</span> Travel With Ease</a>
-      <nav aria-label="Primary navigation">
-        <a href="/destinations">Destinations</a><a href="/services">Services</a><a href="/about">About</a><a class="nav-cta" href="/#plan">Plan a trip</a>
+      <a
+        class="brand"
+        href="/"
+        aria-label="Travel With Ease home"
+        ><img
+          class="brand__wordmark brand__wordmark--gold"
+          src={branding.headerLogo}
+          width="600"
+          height="200"
+          alt="Travel With Ease"
+        /><img
+          class="brand__symbol brand__symbol--scrolled"
+          src={branding.scrolledLogo}
+          width="200"
+          height="200"
+          alt=""
+          aria-hidden="true"
+        /></a
+      >
+      <button
+        type="button"
+        class="menu-toggle"
+        hidden
+        aria-expanded="false"
+        aria-controls="primary-navigation"
+        aria-label="Menu">
+        <svg class="menu-toggle__open" aria-hidden="true" focusable="false"
+          xmlns="http://www.w3.org/2000/svg" width="24" height="24"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round">
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+        <svg class="menu-toggle__close" aria-hidden="true" focusable="false"
+          xmlns="http://www.w3.org/2000/svg" width="24" height="24"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round">
+          <path d="M5 5l14 14M19 5L5 19" />
+        </svg>
+      </button
+      >
+      <nav id="primary-navigation" aria-label="Primary navigation">
+        <div class="header-links">
+          {
+            navigation
+              .filter(([href]) => visible(href))
+              .map(([href, label]) => (
+                <a
+                  href={href}
+                  aria-current={
+                    (Astro.url.pathname.replace(/\/$/, "") || "/") === href
+                      ? "page"
+                      : undefined
+                  }
+                >
+                  {label}
+                </a>
+              ))
+          }
+        </div>
+        <div class="nav-actions">
+          <SiteSearch />
+          <ContentLink button class="nav-cta" href={planningHref}>
+            {copy.navCta}
+          </ContentLink>
+        </div>
       </nav>
     </header>
-    <main id="main-content"><slot /></main>
-    <footer><div><strong>Travel With Ease</strong><p>Thoughtful journeys from Ghana to the world.</p></div><div><a href="mailto:hello@travelwithease.example">Email us</a><button class="footer-cookie-settings" type="button" data-cookie-settings>Cookie settings</button><span>Accra, Ghana</span></div></footer>
+    </div>
+    <main id="main-content" tabindex="-1"><slot /></main>
+    <slot name="closing" />
+    {!Astro.slots.has("closing") && (
+      <CinematicEnquiry enquiryAvailable={Boolean(publishedPage("contact"))} catalogue={enquiryCatalogue} />
+    )}
+    <FloatingActions />
+    <EditorialMotion />
     <CookieNotice />
     <AnalyticsConsent />
   </body>
 </html>
+<script>
+  const header = document.querySelector<HTMLElement>(".site-header");
+  if (header) {
+    const activationThreshold = 80;
+    const directionTolerance = 12;
+    let previousY = Math.max(0, window.scrollY);
+    let scheduled = false;
+    const updateHeader = () => {
+      const currentY = Math.max(0, window.scrollY);
+      const delta = currentY - previousY;
+      const atTop = currentY <= activationThreshold;
+      const navigationLocked = document.body.classList.contains("twe-mobile-menu-open")
+        || document.body.classList.contains("twe-search-open")
+        || header.matches(":focus-within");
+
+      if (atTop) {
+        header.classList.remove("is-hidden", "is-scrolled");
+      } else if (navigationLocked) {
+        header.classList.remove("is-hidden");
+        header.classList.add("is-scrolled");
+      } else if (delta > directionTolerance) {
+        header.classList.add("is-hidden", "is-scrolled");
+      } else if (delta < -directionTolerance) {
+        header.classList.remove("is-hidden");
+        header.classList.add("is-scrolled");
+      }
+      previousY = currentY;
+      scheduled = false;
+    };
+    updateHeader();
+    window.addEventListener("scroll", () => {
+      if (!scheduled) {
+        scheduled = true;
+        requestAnimationFrame(updateHeader);
+      }
+    }, { passive: true });
+    const revealHeader = () => {
+      previousY = Math.max(0, window.scrollY);
+      header.classList.remove("is-hidden");
+      header.classList.toggle("is-scrolled", previousY > activationThreshold);
+    };
+    window.addEventListener("pageshow", revealHeader);
+    window.addEventListener("resize", revealHeader, { passive: true });
+    window.addEventListener("hashchange", revealHeader);
+    header.addEventListener("focusin", revealHeader);
+  }
+  const toggle = document.querySelector<HTMLButtonElement>(".menu-toggle");
+  const nav = document.querySelector<HTMLElement>("#primary-navigation");
+  if (toggle && nav) {
+    const mobile = matchMedia("(max-width: 900px)");
+    const setOpen = (open: boolean) => {
+      toggle.setAttribute("aria-expanded", String(open));
+      nav.dataset.collapsed = String(!open && mobile.matches);
+      nav.inert = !open && mobile.matches;
+      document.body.classList.toggle("twe-mobile-menu-open", open && mobile.matches);
+    };
+    toggle.hidden = false;
+    setOpen(false);
+    toggle.addEventListener("click", () =>
+      setOpen(toggle.getAttribute("aria-expanded") !== "true"),
+    );
+    nav.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && mobile.matches) {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+    nav.addEventListener("click", (event) => {
+      if ((event.target as Element).closest("a") && mobile.matches)
+        setOpen(false);
+    });
+    document.addEventListener("click", event => {
+      if (mobile.matches && toggle.getAttribute("aria-expanded") === "true" && event.target instanceof Node && !nav.contains(event.target) && !toggle.contains(event.target)) setOpen(false);
+    });
+    toggle.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") setOpen(false);
+    });
+    mobile.addEventListener("change", () => setOpen(false));
+  }
+</script>

@@ -1,5 +1,5 @@
 import React from "react";
-import { DateField, SelectField } from "@faako/ui";
+import { DateField, ERPPrimaryAction, SelectField } from "@faako/ui";
 
 const PROJECT_TYPE_OPTIONS = [
   { value: "PERSONAL", label: "Personal" },
@@ -35,7 +35,7 @@ export default function ProjectFormModal({
 }) {
   return (
     <div className="modal-backdrop" role="presentation">
-      <button className="modal-dismiss" type="button" aria-label="Close project form" onClick={onClose} />
+      <button className="modal-dismiss" type="button" aria-label="Close project form" onClick={onClose} disabled={isSaving} />
       <article className="modal-card projects-modal" role="dialog" aria-modal="true" aria-labelledby="project-form-title">
         <div className="modal-header">
           <div>
@@ -43,7 +43,7 @@ export default function ProjectFormModal({
             <h3 id="project-form-title">{editingProjectId ? "Edit project" : "New project"}</h3>
             <p className="muted">Set the stage and delivery details.</p>
           </div>
-          <button className="button button-ghost" type="button" onClick={onClose}>Close</button>
+          <button className="button button-ghost" type="button" onClick={onClose} disabled={isSaving}>Close</button>
         </div>
 
         {formError ? <div className="notice is-error" role="alert">{formError}</div> : null}
@@ -108,10 +108,10 @@ export default function ProjectFormModal({
             <textarea className="input" value={formState.description} onChange={(event) => onFieldChange("description", event.target.value)} />
           </label>
           <div className="header-actions">
-            <button className="button button-ghost" type="button" onClick={onClose}>Cancel</button>
-            <button className="button button-primary" type="submit" disabled={isSaving}>
-              {isSaving ? "Saving..." : editingProjectId ? "Save project" : "Create project"}
-            </button>
+            <button className="button button-ghost" type="button" onClick={onClose} disabled={isSaving}>Cancel</button>
+            <ERPPrimaryAction className="button button-primary" type="submit" loading={isSaving} loadingLabel={editingProjectId ? "Saving" : "Creating"}>
+              {editingProjectId ? "Save project" : "Create project"}
+            </ERPPrimaryAction>
           </div>
         </form>
       </article>

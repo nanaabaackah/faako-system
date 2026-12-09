@@ -19,6 +19,7 @@ if (fixture) routes.push('/programmes/fixture-programme','/news/fixture-news','/
    if(url.hostname === 'ttngh-api.example.org') {
     const headers={'access-control-allow-origin':new URL(base).origin,'access-control-allow-headers':'content-type,x-request-id','access-control-allow-methods':'POST,OPTIONS'};
     if(route.request().method()==='OPTIONS') return route.fulfill({status:204,headers});
+    if(route.request().method()==='GET') return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify({ok:true,data:{events:[],freshnessSeconds:60}})});
     deliveries++;
     const payload=route.request().postDataJSON(); assert.equal(payload.consent,true); assert.equal(payload.turnstileToken,'fixture-token');
     return route.fulfill({status:fail?503:200,headers,contentType:'application/json',body:JSON.stringify(fail?{ok:false,error:{code:'SERVICE_UNAVAILABLE',message:'Unavailable'}}:{ok:true,data:{accepted:true}})});
@@ -48,18 +49,20 @@ if (fixture) routes.push('/programmes/fixture-programme','/news/fixture-news','/
   await page.setViewportSize({width:390,height:844});
   await page.locator('.compact-menu summary').click();assert.equal(await page.locator('.compact-menu-panel').isVisible(),true);await page.keyboard.press('Escape');
   await page.goto(base+'/cms');assert.match(await page.locator('meta[name="robots"]').getAttribute('content'),/noindex/);
+  securityLoads=0;
   await page.goto(base+'/contact');
   const submit=page.locator('[data-contact-form] button[type="submit"]');
   if(fixture) {
-   assert.equal(securityLoads,0);assert.equal(await submit.isDisabled(),true);
-   await page.locator('[data-load-verification]').click();await page.waitForFunction(()=>window.testVerification);
+   assert.equal(await page.locator('[data-load-verification]').count(),0);assert.equal(await submit.isDisabled(),true);
+   await page.locator('[data-contact-form]').scrollIntoViewIfNeeded();await page.waitForFunction(()=>window.testVerification);
+   assert.equal(securityLoads,1);
    await submit.click();assert.equal(deliveries,0);
    await page.locator('[name="name"]').fill('Test sender');await page.locator('[name="email"]').fill('test@example.org');await page.locator('[name="topic"]').selectOption({label:'Other enquiry'});await page.locator('[name="message"]').fill('Non-sensitive synthetic enquiry for local QA.');await page.locator('[name="consent"]').check();
    await page.evaluate(()=>window.testVerification['expired-callback']());assert.equal(await submit.isDisabled(),true);
-   await page.evaluate(()=>window.testVerification.callback('fixture-token'));await submit.click();await page.waitForFunction(()=>document.querySelector('[data-form-status]').textContent.includes('has been sent'));
+   await page.evaluate(()=>window.testVerification.callback('fixture-token'));await submit.click();await page.waitForFunction(()=>document.querySelector('[data-form-status]').textContent.includes('has been received'));
    assert.equal(deliveries,1);assert.equal(await page.locator('[name="message"]').inputValue(),'');assert.equal(await page.locator('[data-form-status]').evaluate(el=>el===document.activeElement),true);
    await page.locator('[name="name"]').fill('Test sender');await page.locator('[name="email"]').fill('test@example.org');await page.locator('[name="topic"]').selectOption({label:'Other enquiry'});await page.locator('[name="message"]').fill('Non-sensitive synthetic enquiry for outage QA.');await page.locator('[name="consent"]').check();
-   fail=true;await page.evaluate(()=>window.testVerification.callback('fixture-token'));await submit.click();await page.waitForFunction(()=>document.querySelector('[data-form-status]').textContent.includes('could not be confirmed'));
+   fail=true;await page.evaluate(()=>window.testVerification.callback('fixture-token'));await submit.click();await page.waitForFunction(()=>document.querySelector('[data-form-status]').textContent.includes('couldn’t send'));
    assert.equal(deliveries,2);assert.notEqual(await page.locator('[name="message"]').inputValue(),'');
   } else {
    assert.equal(await submit.isDisabled(),true);

@@ -1,8 +1,9 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiArchive, FiArrowLeft, FiArrowRight, FiEdit2, FiPlus, FiRotateCcw } from "react-icons/fi";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AnimatedLoadingState, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import ProjectFormModal from "./ProjectFormModal";
@@ -82,6 +83,7 @@ export default function Projects() {
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -330,6 +332,7 @@ export default function Projects() {
 
   const handleSaveProject = async (event) => {
     event.preventDefault();
+    if (isSaving) return;
     setFormError("");
 
     const validationError = validateProjectForm(formState);
@@ -400,6 +403,7 @@ export default function Projects() {
   };
 
   if (projectId) {
+    if (detailLoading && !selectedProject) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading project" message="" className="dev-erp-page-skeleton" />;
     const detailProgress = normalizeProjectProgress(selectedProject?.progressPercent);
     return (
       <section className="page projects-page project-detail-page">
@@ -421,19 +425,15 @@ export default function Projects() {
                   <span>Edit project</span>
                 </button>
               ) : null}
-              <button
+              <ERPSecondaryAction
                 className="button button-ghost"
-                type="button"
                 onClick={handleArchiveProject}
-                disabled={isArchiving}
+                loading={isArchiving}
+                loadingLabel={selectedProject.archivedAt ? "Restoring" : "Archiving"}
+                icon={selectedProject.archivedAt ? <FiRotateCcw aria-hidden="true" /> : <FiArchive aria-hidden="true" />}
               >
-                {selectedProject.archivedAt ? <FiRotateCcw aria-hidden="true" /> : <FiArchive aria-hidden="true" />}
-                <span>
-                  {isArchiving
-                    ? selectedProject.archivedAt ? "Restoring..." : "Archiving..."
-                    : selectedProject.archivedAt ? "Restore project" : "Archive project"}
-                </span>
-              </button>
+                {selectedProject.archivedAt ? "Restore project" : "Archive project"}
+              </ERPSecondaryAction>
             </div>
           ) : null}
         </header>
@@ -451,7 +451,7 @@ export default function Projects() {
 
         {selectedProject && !detailLoading ? (
           <>
-            <article className="panel project-detail-summary">
+            <article id="project-detail-summary" className="panel project-detail-summary">
               <div className="project-detail-summary__heading">
                 <div>
                   <span className={`project-health is-${getProjectHealthTone(selectedProject.health)}`}>
@@ -495,16 +495,20 @@ export default function Projects() {
               <p>{selectedProject.description || "No description provided."}</p>
             </article>
 
+            <div id="project-detail-tasks">
             <ProjectTasksSection
               projectId={selectedProject.id}
               isProjectArchived={Boolean(selectedProject.archivedAt)}
               onActivityRecorded={() => setActivityRefreshKey((current) => current + 1)}
             />
+            </div>
 
+            <div id="project-detail-activity">
             <ProjectActivityTimeline
               projectId={selectedProject.id}
               refreshKey={activityRefreshKey}
             />
+            </div>
 
             <ProjectTrelloSection projectId={selectedProject.id} isAdmin={isAdmin} />
           </>
@@ -528,13 +532,15 @@ export default function Projects() {
     );
   }
 
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading projects" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page projects-page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Operations</p>
+          
           <h1>Projects</h1>
-          <p className="muted">Manage personal and external work from one delivery board.</p>
+          
         </div>
         <div className="header-actions">
           {organizations.length ? (
@@ -553,14 +559,15 @@ export default function Projects() {
               </SelectField>
             </div>
           ) : null}
-          <button
+          <ERPSecondaryAction
             className="button button-ghost"
-            type="button"
             onClick={() => loadProjects({ silent: true })}
-            disabled={loading || isRefreshing}
+            disabled={loading}
+            loading={isRefreshing}
+            loadingLabel="Refreshing"
           >
-            {isRefreshing ? "Refreshing..." : "Refresh"}
-          </button>
+            Refresh
+          </ERPSecondaryAction>
           <button className="button button-primary" type="button" onClick={openCreateModal}>
             <FiPlus aria-hidden="true" />
             <span>New project</span>
@@ -568,7 +575,7 @@ export default function Projects() {
         </div>
       </header>
 
-      <form className="panel projects-filters" onSubmit={handleSearch}>
+      <form id="projects-filters" className="panel projects-filters" onSubmit={handleSearch}>
         <label className="projects-filter-search">
           <span>Search</span>
           <input
@@ -658,7 +665,7 @@ export default function Projects() {
         </div>
       ) : null}
 
-      <div className="projects-summary-grid">
+      <div id="projects-summary" className="projects-summary-grid">
         {[
           { label: "Total projects", value: summary.total, tone: "info" },
           { label: "Active work", value: summary.active, tone: "success" },
@@ -681,7 +688,7 @@ export default function Projects() {
       ) : null}
 
       {projects.length || !activeFilters ? (
-      <section className={`projects-board${visibleProjectStages.length === 1 ? " is-single-stage" : ""}`} aria-label="Projects kanban board">
+      <section id="projects-board" className={`projects-board${visibleProjectStages.length === 1 ? " is-single-stage" : ""}`} aria-label="Projects kanban board">
         {visibleProjectStages.map((stage) => {
           const stageProjects = projectsByStage[stage.key] || [];
           return (

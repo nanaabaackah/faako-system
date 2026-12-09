@@ -1,0 +1,133 @@
+.public-enquiry-form {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.public-enquiry-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.public-enquiry-form legend {
+  font-size: 1.2rem;
+  font-weight: 700;
+  padding: 0;
+  margin-block-end: 1.5rem;
+}
+.smart-enquiry-form { display: grid; gap: 1rem; }
+.enquiry-context {
+  margin: 0; padding: 0.75rem 1rem; border-radius: 1rem;
+  background: color-mix(in srgb, #ffffff 86%, #d4ac59);
+}
+.enquiry-progress {
+  display: grid; grid-template-columns: auto minmax(8rem, 1fr);
+  align-items: center; gap: 0.75rem; font-size: 0.9rem;
+}
+.enquiry-progress progress { width: 100%; accent-color: #010c33; }
+.question-field { display: grid; gap: 0.5rem; margin-block: 0 1.25rem; }
+.question-field > label, .question-field > legend { font-weight: 700; }
+.question-field input:not([type="radio"]):not([type="checkbox"]),
+.question-field textarea {
+  box-sizing: border-box; width: 100%; min-height: 48px;
+  border: 1px solid #687386; border-radius: 0.75rem;
+  background: #fff; color: #010c33; padding: 0.75rem; font: inherit;
+}
+.question-field textarea { min-height: 7rem; resize: vertical; }
+.question-field input:focus-visible,
+.question-field textarea:focus-visible,
+.question-options input:focus-visible { outline: 3px solid #d4ac59; outline-offset: 2px; }
+.question-options { display: grid; gap: 0.65rem; }
+.question-options label {
+  display: flex; align-items: start; gap: 0.65rem; min-height: 44px;
+  padding: 0.65rem 0.75rem; border-radius: 0.75rem;
+  background: color-mix(in srgb, #fff 92%, #010c33);
+}
+.question-options input { width: 1.2rem; height: 1.2rem; flex: 0 0 auto; margin-top: 0.2rem; }
+.question-hint { margin: 0; color: #4f596c; font-size: 0.92rem; }
+.question-error { margin: 0; color: #9b1c1c; font-weight: 700; }
+.enquiry-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
+.enquiry-fields-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.enquiry-fields-pair > * {
+  min-width: 0;
+}
+.enquiry-privacy-note {
+  margin-block: 1rem;
+}
+.public-enquiry-form .enquiry-consent {
+  display: flex;
+  align-items: start;
+  gap: 0.75rem;
+  font-weight: 400;
+  padding-block: 0.5rem;
+}
+.enquiry-consent input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: 0 0 auto;
+  margin-top: 0.25rem;
+}
+.public-enquiry-form .ui-button {
+  min-height: 48px;
+  padding: 0.75rem 1.25rem;
+  background: #010c33;
+  border: 1px solid #010c33;
+  color: #f4ede3;
+  font: inherit;
+  gap: 0.5rem;
+  min-width: 9rem;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+.public-enquiry-form .ui-button:not(:disabled):hover,
+.public-enquiry-form .ui-button:not(:disabled):focus-visible { background: #18264a; color: #fff; transform: translateY(-1px); }
+.public-enquiry-form .ui-button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+.public-enquiry-form .ui-button[aria-busy="true"] { cursor: progress; }
+.publication-progress progress { width: 100%; accent-color: #010c33; }
+@media (prefers-reduced-motion: reduce) {
+  .public-enquiry-form .ui-button { transition-duration: 0.01ms; }
+  .public-enquiry-form .ui-button:not(:disabled):is(:hover, :focus-visible) { transform: none; }
+}
+.public-enquiry-form > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block-start: 0.75rem;
+}
+.enquiry-honeypot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.enquiry-security-check {
+  margin-block: 1rem;
+  min-height: 65px;
+}
+.enquiry-security-retry {
+  display: block;
+  min-height: 44px;
+  border: 1px solid #687386;
+  background: transparent;
+  color: #010c33;
+  margin-bottom: 1rem;
+  font: inherit;
+}
+@media (max-width: 540px) {
+  .enquiry-fields-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .enquiry-progress { grid-template-columns: 1fr; gap: 0.25rem; }
+  .enquiry-actions .ui-button { flex: 1 1 8rem; justify-content: center; }
+}
+
+/* A constrained CMS viewport uses the same field layout as a narrow device. */
+.intake-question-fields--mobile .enquiry-fields-pair {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.intake-question-fields { min-width: 0; }

@@ -7,6 +7,11 @@ test("database configuration requires verified TLS except explicit local test/de
   const env = { APP_ENV: "test", DATABASE_URL: "postgresql://localhost/twe_test_unit", TWE_DATABASE_TLS: "disable" };
   assert.equal(databaseOptions(env).ssl, false);
   assert.equal(databaseOptions({ ...env, TWE_DATABASE_TLS: "require" }).ssl.rejectUnauthorized, true);
+  const railway = databaseOptions({ APP_ENV: "production", DATABASE_URL: "postgresql://runtime@private.railway.internal/twe?sslmode=require" });
+  assert.equal(railway.ssl.rejectUnauthorized, true);
+  assert.equal(railway.connectionString.includes("sslmode"), false);
+  assert.throws(() => databaseOptions({ APP_ENV: "production", DATABASE_URL: "postgresql://runtime@private.railway.internal/twe", TWE_DATABASE_CA: "-----BEGIN CERTIFICATE-----\\ninvalid\\n-----END CERTIFICATE-----" }), /real line breaks/);
+  assert.throws(() => databaseOptions({ APP_ENV: "production", DATABASE_URL: "postgresql://runtime@private.railway.internal/twe", TWE_DATABASE_TLS: "optional" }), /verified TLS/);
   for (const override of [
     { APP_ENV: "staging" }, { APP_ENV: "production" },
     { DATABASE_URL: "postgresql://remote.example/twe" },
@@ -50,7 +55,7 @@ test("database identity refuses environment and organisation mismatch", async ()
 
 test("migration inventory is deterministic and excludes historical CRM SQL", async () => {
   const files = await readMigrations();
-  assert.deepEqual(files.map((file) => file.name), ["001_foundation.sql", "002_auth_flows.sql"]);
+  assert.deepEqual(files.map((file) => file.name), ["001_foundation.sql", "002_auth_flows.sql", "003_notification_delivery.sql", "004_publication_lifecycle.sql", "005_login_preference.sql", "006_access_roles.sql", "007_tutorial_progress.sql", "008_staff_invitations.sql", "009_drive_media_source.sql", "010_email_templates.sql", "011_email_template_options.sql", "012_cms_publication_runtime.sql", "013_staff_role_management.sql", "014_session_handover_approval.sql", "015_staff_invitation_email_delivery.sql", "016_notification_payload_retention.sql", "017_staff_email_invitation_binding.sql", "018_email_template_revisions.sql", "019_enquiry_form_versions.sql", "020_detailed_enquiry_form.sql", "021_contextual_email_templates.sql", "022_drive_sync_creator.sql", "023_staff_profiles.sql", "024_media_asset_kind.sql"]);
   assert.match(files[0].checksum, /^[a-f0-9]{64}$/);
   assert.deepEqual(await readMigrations(), files);
 });

@@ -1,8 +1,9 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DocumentDownload, NoteText, ReceiptItem } from "iconsax-react";
 import { FiArchive, FiMoreVertical, FiPlus, FiTrash2 } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import {
@@ -128,6 +129,7 @@ const Accounting = () => {
   const [organizationError, setOrganizationError] = useState("");
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [faakoStatus, setFaakoStatus] = useState("");
@@ -145,6 +147,7 @@ const Accounting = () => {
   const [invoiceError, setInvoiceError] = useState("");
   const [isInvoicePreparing, setIsInvoicePreparing] = useState(false);
   const [isInvoiceDownloading, setIsInvoiceDownloading] = useState(false);
+  const [editingRecurrenceChild, setEditingRecurrenceChild] = useState(false);
   const [formState, setFormState] = useState({
     type: "EXPENSE",
     status: "PENDING",
@@ -154,6 +157,7 @@ const Accounting = () => {
     detail: "",
     date: buildTodayDate(),
     recurringInterval: "",
+    autopayEnabled: false,
     organizationId: userOrgId || "",
   });
 
@@ -168,6 +172,7 @@ const Accounting = () => {
         detail: "",
         date: buildTodayDate(),
         recurringInterval: "",
+        autopayEnabled: false,
         organizationId: userOrgId || "",
         ...overrides,
       });
@@ -181,6 +186,7 @@ const Accounting = () => {
         ? selectedOrganizationId
         : userOrgId || "";
     resetFormState({ organizationId: defaultOrgId });
+    setEditingRecurrenceChild(false);
     setShowForm(true);
   }, [resetFormState, selectedOrganizationId, userOrgId]);
 
@@ -191,11 +197,12 @@ const Accounting = () => {
   }, [resetFormState]);
 
   const closeInvoiceComposer = useCallback(() => {
+    if (isInvoiceDownloading) return;
     setInvoiceComposer(null);
     setInvoiceForm(buildInvoiceFormFromEntry());
     setInvoiceError("");
     setIsInvoiceDownloading(false);
-  }, []);
+  }, [isInvoiceDownloading]);
 
   const loadOrganizations = useCallback(async () => {
     if (!isAdmin) return;
@@ -436,7 +443,8 @@ const Accounting = () => {
         detail: formState.detail.trim() || undefined,
         paidAt: formState.status === "PAID" ? formState.date : undefined,
         dueAt: formState.status !== "PAID" ? formState.date : undefined,
-        recurringInterval: formState.recurringInterval || undefined,
+        recurringInterval: editingEntryId ? (formState.recurringInterval || null) : (formState.recurringInterval || undefined),
+        ...(editingRecurrenceChild ? {} : { autopayEnabled: formState.type === "EXPENSE" && Boolean(formState.recurringInterval) && formState.autopayEnabled }),
         organizationId: organizationId || undefined,
       };
 
@@ -451,6 +459,7 @@ const Accounting = () => {
 
       setShowForm(false);
       setEditingEntryId(null);
+      setEditingRecurrenceChild(false);
       resetFormState();
       loadEntries({ silent: true });
       setActionNotice(editingEntryId ? "Entry updated." : "Entry created.");
@@ -533,6 +542,7 @@ const Accounting = () => {
     setOpenActionId(null);
     setShowForm(true);
     setEditingEntryId(entry.id);
+    setEditingRecurrenceChild(entry.recurrenceParentId != null);
     const dateValue = resolveEntryDate(entry);
     resetFormState({
       type: entry.type || "EXPENSE",
@@ -543,6 +553,7 @@ const Accounting = () => {
       detail: entry.detail || "",
       date: dateValue ? String(dateValue).slice(0, 10) : buildTodayDate(),
       recurringInterval: entry.recurringInterval || "",
+      autopayEnabled: entry.autopayEnabled || false,
       organizationId: entry.organization?.id ? String(entry.organization.id) : userOrgId || "",
     });
   };
@@ -658,6 +669,7 @@ const Accounting = () => {
   };
 
   const handleGenerateInvoice = async (entry) => {
+    if (isInvoicePreparing) return;
     try {
       setError("");
       setInvoiceError("");
@@ -688,7 +700,7 @@ const Accounting = () => {
   };
 
   const handleDownloadInvoice = async () => {
-    if (!invoiceComposer) return;
+    if (!invoiceComposer || isInvoiceDownloading) return;
 
     setInvoiceError("");
     const clientName = invoiceForm.clientName.trim();
@@ -770,6 +782,7 @@ const Accounting = () => {
     const cadenceLabel = entry.recurringInterval
       ? `Recurring ${entry.recurringInterval.toLowerCase()}`
       : null;
+    const autopayLabel = entry.autopayEnabled || entry.recurrenceParentId != null ? "Autopay (assumed)" : null;
     const invoiceLabel = entry.invoiceNumber ? `Invoice ${entry.invoiceNumber}` : null;
     const sourceLabel = SOURCE_LABELS[entry.source] || entry.source?.replace(/_/g, " ") || null;
     const organizationLabel = entry.organization?.name ? `Org: ${entry.organization.name}` : null;
@@ -785,7 +798,7 @@ const Accounting = () => {
       <>
         <span className="table-strong">{entry.serviceName}</span>
         <span className="muted">
-          {[entry.detail, sourceLabel, cadenceLabel, invoiceLabel].filter(Boolean).join(" • ") || "—"}
+          {[entry.detail, sourceLabel, cadenceLabel, autopayLabel, invoiceLabel].filter(Boolean).join(" • ") || "—"}
         </span>
         {organizationLabel ? <span className="muted">{organizationLabel}</span> : null}
       </>
@@ -874,16 +887,15 @@ const Accounting = () => {
     );
   };
 
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading accounting" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Finance</p>
+          
           <h1>Accounting</h1>
-          <p className="muted">
-            Financial activity across manual entries, invoices, payables, and receivables.
-            Window: {RANGE_LABELS[timeRange] || "All time"}.
-          </p>
+          
         </div>
         <div className="header-actions">
           <div className="segmented" role="tablist" aria-label="Time range">
@@ -915,14 +927,13 @@ const Accounting = () => {
               </SelectField>
             </div>
           ) : null}
-          <button
+          <ERPSecondaryAction
             className="button button-ghost"
-            type="button"
             onClick={() => loadEntries({ silent: true })}
-            disabled={isRefreshing}
+            loading={isRefreshing}
           >
-            {isRefreshing ? "Refreshing..." : "Sync ledger"}
-          </button>
+            Sync ledger
+          </ERPSecondaryAction>
           <button
             className="button button-primary"
             type="button"
@@ -989,11 +1000,7 @@ const Accounting = () => {
             <div className="panel-header">
               <div>
                 <h3 id="entry-modal-title">{editingEntryId ? "Edit entry" : "Manual entry"}</h3>
-                <p className="muted">
-                  {editingEntryId
-                    ? "Update the selected transaction details."
-                    : "Add expenses or one-off revenue not from Faako subscriptions."}
-                </p>
+                
               </div>
               <button className="button button-ghost" type="button" onClick={closeForm}>
                 Close
@@ -1081,6 +1088,20 @@ const Accounting = () => {
                         </option>
                       ))}
                   </SelectField>
+                  {formState.type === "EXPENSE" && Boolean(formState.recurringInterval) && !editingRecurrenceChild ? (
+                    <label className="form-field">
+                      <span>Automatic payment recording</span>
+                      <span className="muted">
+                        <input
+                          type="checkbox"
+                          checked={formState.autopayEnabled}
+                          onChange={(event) => setFormState((prev) => ({ ...prev, autopayEnabled: event.target.checked }))}
+                        />{" "}
+                        Mark each recurring expense as paid on its billing date
+                      </span>
+                      <span className="muted">For external autopay subscriptions; payment is assumed, not provider-verified.</span>
+                    </label>
+                  ) : null}
                 </div>
                 <div className="stack">
                   <label className="form-field">
@@ -1134,9 +1155,9 @@ const Accounting = () => {
                 <button className="button button-ghost" type="button" onClick={closeForm}>
                   Cancel
                 </button>
-                <button className="button button-primary" type="submit" disabled={isSaving}>
-                  {isSaving ? "Saving..." : editingEntryId ? "Save changes" : "Save entry"}
-                </button>
+                <ERPPrimaryAction className="button button-primary" type="submit" loading={isSaving}>
+                  {editingEntryId ? "Save changes" : "Save entry"}
+                </ERPPrimaryAction>
               </div>
             </form>
           </article>
@@ -1149,7 +1170,7 @@ const Accounting = () => {
             className="modal-dismiss"
             type="button"
             aria-label="Close invoice builder"
-            onClick={closeInvoiceComposer}
+            onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}
           />
           <article
             className="modal-card"
@@ -1164,7 +1185,7 @@ const Accounting = () => {
                   Invoice #{invoiceComposer.invoiceNumber} for {invoiceComposer.entry.serviceName}.
                 </p>
               </div>
-              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer}>
+              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}>
                 Close
               </button>
             </div>
@@ -1238,7 +1259,7 @@ const Accounting = () => {
               <div className="panel-header">
                 <div>
                   <h4>Line items</h4>
-                  <p className="muted">Define billable items for this invoice.</p>
+                  
                 </div>
                 <button className="button button-ghost" type="button" onClick={addInvoiceLineItem}>
                   <FiPlus aria-hidden="true" />
@@ -1357,24 +1378,24 @@ const Accounting = () => {
             </div>
 
             <div className="header-actions">
-              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer}>
+              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}>
                 Cancel
               </button>
-              <button
+              <ERPPrimaryAction
                 className="button button-primary"
-                type="button"
                 onClick={handleDownloadInvoice}
-                disabled={isInvoiceDownloading}
+                loading={isInvoiceDownloading}
+                loadingLabel="Generating PDF"
+                icon={<DocumentDownload size={16} variant="Linear" aria-hidden="true" />}
               >
-                <DocumentDownload size={16} variant="Linear" />
-                <span>{isInvoiceDownloading ? "Generating PDF..." : "Download invoice PDF"}</span>
-              </button>
+                Download invoice PDF
+              </ERPPrimaryAction>
             </div>
           </article>
         </div>
       ) : null}
 
-      <div className="panel-grid">
+      <div id="accounting-summary" className="panel-grid">
         <article className="panel">
           <div className="panel-header">
             <div>
@@ -1435,12 +1456,12 @@ const Accounting = () => {
           </div>
         </article>
       </div>
-      <article className="panel">
+      <article id="accounting-ledger" className="panel">
         <div className="panel-header">
           <div>
             <h3>Financial activity ledger</h3>
             <p className="muted">
-              {sortedEntries.length} entries from accounting, invoices, and subscriptions • Amounts shown in {DISPLAY_CURRENCY_CODE}.
+              {sortedEntries.length} entries
             </p>
           </div>
           <span className="status-pill is-info">{RANGE_LABELS[timeRange] || "All time"}</span>
@@ -1497,7 +1518,7 @@ const Accounting = () => {
                 <div>
                   <h3>{section.label}</h3>
                   <p className="muted">
-                    {rows.length} entries • Amounts shown in {DISPLAY_CURRENCY_CODE}.
+                    {rows.length} entries
                   </p>
                 </div>
                 <span className={`status-pill is-${STATUS_TONE[section.status] || "info"}`}>

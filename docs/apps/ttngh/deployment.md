@@ -15,7 +15,7 @@ complete configuration matrix and disabled-feature prerequisites.
 
 - `apps/ttngh`: Astro static public site, no visitor authentication.
 - `apps/ttngh/studio`: separate Sanity Studio; managed editor authentication.
-- `services/ttngh-api`: Express on Railway; enquiry delivery and signed publish hook. No contact-message database.
+- `services/ttngh-api`: Express on Railway; enquiry delivery with restricted PostgreSQL outbox, plus signed publish hook.
 - Existing Faako theme/UI, API client, validation, security headers, request IDs and logging are reused.
 - Architecture: [Phase 2 decision](phase-2-architecture.md). Evidence and remaining dependencies: [implementation report](phase-2-implementation.md).
 
@@ -61,7 +61,7 @@ host-specific alias/preview controls, not only build-time environment defaults.
 
 Flow: Sanity → Railway `POST /api/webhooks/sanity` → private Cloudflare Pages deploy hook → Astro rebuild → reviewed deployment.
 
-Enable create/update/delete, with drafts and versions disabled. Use the nine types listed in the schema as the filter, excluding draft/version IDs. Do not filter only on the new publishState: withdrawals must rebuild too. Use this projection:
+Enable create/update/delete, with drafts and versions disabled. Use the eleven types listed in the schema as the filter, excluding draft/version IDs. Do not add a custom publication-state filter: native unpublish and delete events must rebuild too. Use this projection:
 
 ```groq
 {
@@ -81,6 +81,11 @@ Source: [Sanity webhook configuration](https://www.sanity.io/docs/content-lake/w
 
 ## Railway enquiry activation
 
+The TTNGH **API service** (not the PostgreSQL service) runs the reviewed, repeat-safe pre-deploy command `pnpm --filter @faako/ttngh-api db:deploy`, configured in `services/ttngh-api/railway.json`. It uses only the existing `DATABASE_URL`, records the SHA-256 checksum in the private `ttngh_contact.schema_migrations` ledger, locks concurrent attempts, and runs the enquiry migration transactionally. Future deployments skip an already applied migration. Changed migration contents, unknown history or preexisting untracked tables fail closed, without wiping data. The dormant `001-donations.sql` payment foundation is **not** in the automatic migration allowlist and remains unapproved for deployment.
+
+Before the first production pre-deploy, verify and back up the TTNGH database and confirm the API's `DATABASE_URL` points only to that service. Do not put this command in the PostgreSQL service settings. If a legacy enquiry schema already exists without the ledger, review it manually instead of forcing the migration. Health remains available if storage is unavailable; real enquiry submission requires the two tables to be ready.
+
+
 Use the monorepo root and `services/ttngh-api/railway.json`, not a standalone service-folder checkout. Node 22.12+; health path `/health`. Configure the listed secrets server-side. Never enable Node inspector.
 
 1. Verify a Turnstile widget for exact TTNGH hostnames; its action is `ttngh_enquiry`. Production rejects test secret-key patterns.
@@ -88,7 +93,8 @@ Use the monorepo root and `services/ttngh-api/railway.json`, not a standalone se
 3. Set exact browser origins; HTTPS only in production. No credentials/cookie authentication is used.
 4. Verify Railway's actual proxy chain and forwarded-header overwrite behaviour. Only then set explicit trusted proxy CIDRs. Default no trust is conservative but can rate-limit all users sharing a proxy; this must be tested before enablement. Add edge limits as defence in depth.
 5. Keep one replica, turn on the service, then configure the public API origin and Turnstile site key in the Astro build. Missing either leaves the form disabled with direct contact alternatives.
-6. Complete real staging submission, spam/expired-token, outage and delivery tests using non-sensitive test text. Approve retention and acknowledgement policy before enabling acknowledgement.
+6. Apply `services/ttngh-api/migrations/002-enquiries.sql` to the existing TTNGH Postgres database using an approved migration connection. The API reads `DATABASE_URL` only. A missing URL, inaccessible database or pending migration must make enquiries return 503 without stopping `/health`, calendar or CMS webhooks.
+7. Complete real staging submission, spam/expired-token, outage and delivery tests using non-sensitive test text. Approve retention and acknowledgement policy before enabling acknowledgement.
 
 ## Environment inventory (names only)
 
@@ -99,7 +105,7 @@ Use the monorepo root and `services/ttngh-api/railway.json`, not a standalone se
 | Astro build only | SANITY_PROJECT_ID, SANITY_DATASET, TTNGH_CMS_REQUIRED | Build configuration |
 | Astro build only | SANITY_READ_TOKEN | Secret, read-only |
 | Studio | SANITY_STUDIO_PROJECT_ID, SANITY_STUDIO_DATASET | Public identifiers |
-| Railway | NODE_ENV, PORT, TTNGH_ALLOWED_ORIGINS, TTNGH_CONTACT_ENABLED, TURNSTILE_HOSTNAMES, TTNGH_TRUSTED_PROXY_CIDRS | Runtime configuration |
+| Railway | NODE_ENV, PORT, TTNGH_ALLOWED_ORIGINS, TTNGH_CONTACT_ENABLED, TURNSTILE_HOSTNAMES, TTNGH_TRUSTED_PROXY_CIDRS, DATABASE_URL | Runtime configuration |
 | Railway | TURNSTILE_SECRET_KEY, RESEND_API_KEY, SANITY_WEBHOOK_SECRET, CLOUDFLARE_BUILD_HOOK_URL | Secrets |
 | Railway | TTNGH_MAIL_FROM, TTNGH_ENQUIRY_TO, TTNGH_ACKNOWLEDGEMENT_APPROVED, SANITY_PROJECT_ID, SANITY_DATASET | Approved operational configuration |
 

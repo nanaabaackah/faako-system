@@ -1,8 +1,10 @@
 import { contentOfType, cmsConfigured } from "../lib/cms-source.js";
-export const founder = {
+const originalFounder = {
   name: "Anthonia Nonye Tony-Dibie",
   role: "Founder & Executive Director",
   image: "/images/home/founder-anthonia.jpg",
+  imageWidth: 1066,
+  imageHeight: 1600,
   quote:
     "I wanted to create a judgment-free community space where people could simply come, release, breathe, and be heard.",
 };
@@ -17,4 +19,9 @@ const originalTeam = [
   { name: "Ruby Adeley", role: "Volunteer & Administrative Lead", image: "/images/team/ruby-adeley.jpg" },
   { name: "Vivienne Aklasi", role: "Outreach Coordinator", image: "/images/team/vivienne-aklasi.jpg" },
 ];
-export const team = cmsConfigured ? (await contentOfType("teamMember")).map(member=>({...member,image:`${member.image.url}?w=800&auto=format`,alt:member.image.alt})) : originalTeam;
+const cmsTeam = cmsConfigured ? await contentOfType("teamMember") : [];
+const present = member=>({...member,image:`${member.image.url}?w=800&auto=format`,imageWidth:member.image.width,imageHeight:member.image.height,alt:member.image.alt});
+const founderRecord = cmsTeam.find(member=>member.isFounder);
+if (cmsConfigured && !founderRecord) throw new Error("Publish exactly one approved founder profile before deploying TTNGH");
+export const founder = cmsConfigured ? present(founderRecord) : originalFounder;
+export const team = cmsConfigured ? cmsTeam.filter(member=>!member.isFounder).map(present) : originalTeam;

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import { AnimatedLoadingState } from "@faako/ui";
 import { buildApiUrl } from "../../api-url";
 import { DISPLAY_CURRENCY_CODE, formatAmountAsGhs } from "../../utils/displayCurrency";
 import "./InvoiceView.css";
@@ -102,9 +103,7 @@ const InvoiceView = () => {
 
       <main className="invoice-view-main">
         {status === "loading" ? (
-          <div className="invoice-view-state">
-            <p className="muted">Loading your invoice…</p>
-          </div>
+          <AnimatedLoadingState page embedded variant="dashboard" title="Loading invoice" message="" />
         ) : status === "expired" ? (
           <div className="invoice-view-state">
             <h2>Link expired</h2>
@@ -210,7 +209,7 @@ const InvoiceView = () => {
 
               {canRespond && status !== "responded" ? (
                 <div className="invoice-view-actions">
-                  <p className="muted">Please review the quotation above and indicate your decision.</p>
+                  
                   <div className="invoice-view-actions__buttons">
                     <button
                       className="button button-plain"

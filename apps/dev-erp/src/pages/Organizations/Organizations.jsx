@@ -1,5 +1,5 @@
 import React from "react";
-import { AnimatedLoadingState } from "@faako/ui";
+import { AnimatedLoadingState, ERPSecondaryAction } from "@faako/ui";
 import useDashboardData from "../../hooks/useDashboardData";
 import downloadCsv from "../../utils/exportCsv";
 import { formatDateTime } from "../../utils/formatters";
@@ -41,23 +41,18 @@ const Organizations = () => {
     downloadCsv("organizations_summary.csv", rows);
   };
 
+  if (loading && !kpiData) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading organizations" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page organizations-page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Organization hierarchy</p>
+          
           <h1>Organizations</h1>
           <p className="muted">Last synced {lastSyncedLabel}</p>
         </div>
         <div className="header-actions">
-          <button
-            className="button button-ghost"
-            type="button"
-            onClick={() => reload({ silent: true })}
-            disabled={loading || isRefreshing}
-          >
-            {isRefreshing ? "Refreshing..." : "Refresh"}
-          </button>
+          <ERPSecondaryAction className="button button-ghost" onClick={() => reload({ silent: true })} disabled={loading} loading={isRefreshing} loadingLabel="Refreshing">Refresh</ERPSecondaryAction>
           <button
             className="button button-primary"
             type="button"
@@ -99,7 +94,7 @@ const Organizations = () => {
               <div className="panel-header">
                 <div>
                   <h3>Organization structure</h3>
-                  <p className="muted">Parent-child hierarchy and managed organization totals.</p>
+                  
                 </div>
               </div>
               <div className="data-table">
@@ -135,7 +130,7 @@ const Organizations = () => {
               <div className="panel-header">
                 <div>
                   <h3>Organization statuses</h3>
-                  <p className="muted">Status counts across all organizations.</p>
+                  
                 </div>
               </div>
               <div className="list">

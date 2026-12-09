@@ -1,0 +1,96 @@
+---
+import RichText from "./RichText.astro";
+import { legalText, legalSections } from "../lib/legal-content.js";
+import Accordion from "./Accordion.astro";
+import ContentLink from "./ContentLink.astro";
+import ServicePanels from "./ServicePanels.astro";
+import MoneyText from "./MoneyText.astro";
+import EditorialPhoto from "./EditorialPhoto.astro";
+import photography from "../lib/journey-photography.json";
+import PlacedImage from './PlacedImage.astro';
+import "../styles/components/published-content.css";
+interface Props {
+  accordion?: boolean;
+  content: {
+    heading: string;
+    body: string;
+    imagePlacements?: Record<string,import('../lib/collections').ImagePlacement>;
+    ctaLabel: string;
+    ctaPath: string;
+    contactEmail: string;
+    contactPhone: string;
+    entries: { heading: string; text: string; attribution: string; section?: "A" | "B" }[];
+    image: {
+      src: string;
+      alt: string;
+      width: number;
+      height: number;
+      sources?: { src: string; width: number }[];
+    } | null;
+  } | null;
+}
+const { content, accordion = false } = Astro.props;
+const page = Astro.url.pathname.replace(/\/$/, "");
+const services = page === "/services";
+const story = page === "/about";
+const terms = page === "/terms";
+const legal = terms || page === "/privacy";
+---
+
+<section class:list={["published-content", {
+  "published-content--editorial": Boolean(content?.image),
+  "published-content--faq": accordion,
+  "published-content--services": services,
+  "published-content--story": story,
+}]} data-image-layout={story ? content?.imagePlacements?.story?.layout : undefined}>
+  {
+    content ? (
+      <>
+        <header class="published-content__header">
+          <div>
+            <h1>{content.heading}</h1>
+            {legal ? <Fragment set:html={legalText(content.body, "body-copy")} /> : <RichText class="body-copy" value={content.body} money/>}
+          </div>
+        {(content.image || content.imagePlacements?.header?.image || content.imagePlacements?.header?.mobileImage) && !story && (
+          <PlacedImage image={content.image} placement={content.imagePlacements?.header}
+            sizes="(max-width: 760px) 90vw, 1200px"
+          />
+        )}
+        </header>
+        {story && <EditorialPhoto image={photography.coast} placement={content.imagePlacements?.story || content.imagePlacements?.header} class="published-content__story-photo" sizes="90vw" />}
+        {services ? <ServicePanels entries={content.entries} all /> : (
+        <div class="published-content__sections">
+        {legal ? <Fragment set:html={legalSections(content, terms)} /> : content.entries.map((entry) =>
+          accordion ? (
+            <Accordion title={entry.heading}>
+              <RichText value={entry.text} money/>
+              {entry.attribution && <p class={story ? "published-content__attribution" : undefined}>{entry.attribution}</p>}
+            </Accordion>
+          ) : (
+            <section>
+              <h2><MoneyText text={entry.heading} /></h2>
+              <RichText value={entry.text} money/>
+              {entry.attribution && <p class={story ? "published-content__attribution" : undefined}>{entry.attribution}</p>}
+            </section>
+          ),
+        )}
+        </div>
+        )}
+        {content.contactEmail && <p><a href={"mailto:" + content.contactEmail}>{content.contactEmail}</a></p>}
+        {content.contactPhone && <p><a href={"tel:" + content.contactPhone.replace(/[^+\\d]/g, "")}>{content.contactPhone}</a></p>}
+        {content.ctaLabel && (
+          <ContentLink button href={content.ctaPath}>
+            {content.ctaLabel}
+          </ContentLink>
+        )}
+      </>
+    ) : (
+      <>
+        <>
+          <h1>Content unavailable</h1>
+          <p>This page is not currently published.</p>
+        </>
+      </>
+    )
+  }
+</section>

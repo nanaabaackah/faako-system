@@ -1,10 +1,182 @@
 # Travel With Ease — MVP implementation plan
 
+## 2026-11-08 approved local preview and delivery extension
+
+The user explicitly reapproved an isolated interactive local workspace, not hosted
+demo routes or an authentication bypass. Portal folders/CSS, homepage services,
+detail breadcrumbs, continuous enquiry-email worker and protected-input staging
+handover are tracked in the [implementation and operations guide](./workspace-refinements-2026-11-08.md).
+Real staging handover, worker provisioning, provider acceptance and inbox receipt
+remain separate execution gates. No production promotion is approved here.
+
+## 2026-11-06 cleanup addendum
+
+Synthetic public/portal demos are retired, not a separate delivery environment.
+Local verification uses approved public content and isolated test-only HTTP
+fixtures. Private authenticated CMS previews remain supported.
+See the [cleanup inventory](./repository-cleanup-2026-11-06.md).
+This does not imply hosted acceptance or launch approval.
+
+## CMS roles, imagery, activity and navigation — 2026-11-04
+
+The approved extension is implemented on a focused develop branch. See the
+[implementation, migration and acceptance runbook](./cms-access-imagery-activity-2026-11-04.md)
+for Superadmin role assignment/handover, section images, audit separation and
+five-shortcut/drawer navigation. Migration 013 precedes hosted runtime. Staging
+authenticated acceptance, real handover and production release remain gates;
+this does not complete the broader roadmap.
+
+## CMS runtime update — 2026-11-03
+
+Autosave, actual protected Astro previews, viewport modes, collection navigation,
+approved-copy loading, per-record publication, extended publication lifecycle,
+private artifact recovery and the approved Superadmin matrix have local code.
+See [CMS runtime and operating gates](./cms-runtime-2026-11-03.md). This supersedes
+the historical manual-save/text-preview/policy gaps below, not the remaining
+enquiry, hosted-demo, provider or release-acceptance gates. No deploy is claimed.
+
+## Feature-completion sequence — 2026-11-01
+
+Status: **public collection and approved-content implementation in progress;
+product implementation incomplete**. The final launch brief extends the October
+baseline; it does not authorise another homepage redesign or certify deployment.
+See [current feature matrix and hosted observations](./completion-status-2026-11-01.md).
+
+| Phase | Required implementation/evidence | Current gate |
+| --- | --- | --- |
+| 1. Audit | Latest develop, dirty worktrees, actual routes/schemas/permissions/jobs, CI and hosted status | Baseline `65bc1634f`; PR #125 CI passed; production API and deployed SHAs unverified |
+| 2. Public extensions | CMS-backed Travel Tips after How it works; packages/detail/enquiry context; enhanced Journal and valid published relationships | Missing features recorded individually; preserve approved homepage and map |
+| 3. CMS | Fixed structured editors, debounced safe autosave, actual protected Astro preview with viewport modes, independent content records/publication | Current editor is manual-save and text-preview; collection articles share page publication |
+| 4. Publication | Keep PublicationRepository/manifests/source SHA; hosted worker, exact artifact deploy/verify, explicit deploying/verifying states, recovery/history | Operator build/confirm exists; worker activation and automatic hosting adapter incomplete |
+| 5. Permissions/security/tests | Superadmin display/internal platform_admin; new authoritative role matrix, tenant isolation, session/MFA/CSRF, lifecycle/error/failure coverage | Existing restricted platform policy differs from new requested policy; no silent grant changes |
+| 6. Staging acceptance | Real staff login/invitations, reversible draft/media operations, successful/failed publish and rollback, enquiries and test-recipient email receipt | Unauthenticated health is observed; authenticated/provider acceptance pending |
+| 7. Production readiness | Content/legal approval, deployed SHAs, production API health, secrets/grants, monitoring/backup restore, rollback/UAT | Not certified; outstanding evidence is not a passed check |
+| 8. Controlled release | Reviewed full diff, green checks, explicit release instruction, migration-first deployment and non-destructive smoke | Not executed by this documentation change |
+
+For each vertical slice update code, focused tests, this status index, root README
+and client-facing guide together. Distinguish implemented, tested, deployed and
+accepted. Never mark completed Trello items differently or imply a provider key
+enables a gated worker. Client publishing must eventually need no GitHub/Railway
+interaction; current operator commands are not that finished experience.
+
+### Planned content and CMS contracts
+
+- Packages need stable identity/slug, approved destination/date/departure/duration,
+  minor-unit indicative prices and disclosures, rights-approved hero/gallery,
+  variable itinerary/accommodation/transport, availability and published relations.
+- Journal needs structured safe article blocks, category/author/date/imagery,
+  optional destination information and approved related packages/stories.
+- Tips need category, featured/order, publication state, approved text/imagery and
+  optional published Journal relation. No hardcoded final homepage tips.
+- Validate links and package/departure references server-side. Unpublished/private
+  content must not leak through previews, SEO, public snapshots or enquiries.
+- Independent publication must reuse immutable revisions and tenant/environment
+  scope rather than publishing other drafts accidentally.
+- Autosave must not publish; conflicts must preserve input; do not retry uncertain
+  mutations blindly or create duplicate revisions.
+- Actual previews must render Astro components/styles behind authenticated,
+  noindex, time-limited access—not a React imitation or public draft webhook.
+
+### Explicit post-launch exclusions
+
+Travel Readiness PDF, Travel Plans staff module, client My Trips/customer trip
+management, online booking/payments, full CRM and AI itinerary generation remain
+deferred. Historical Phase 0/1 module descriptions below do not expand launch scope.
+
+## 2026-11-01 — Approved launch copy and public collections
+
+The supplied final PDF and explicit user approval restore the legal trading-name,
+registration and TIDS footer, and approve the price disclaimer and booking terms.
+This supersedes the October 31 public-identifier removal below. Implemented:
+strict collection schema/editors, package/Journal/Tips Astro routes, filters,
+itinerary disclosures, galleries, structured prices and the approved homepage
+section order. Published local copy is shared with hosted builds; explicit
+snapshots still fail closed. See [source decisions and open work](./approved-launch-content-2026-11-01.md).
+
+Still required: native intake based on the inspected router and two linked Google
+Forms; required enquiry classification; independent content records; protected
+Astro preview/autosave; expanded Superadmin policy; hosted publication automation;
+full demo retirement and real-account staging acceptance. Do not certify launch.
+
+## 2026-10-31 — Public identity and template options (superseded footer wording)
+
+Publish the Travel With Ease brand without private business identifiers or a
+street address. Support selectable enquiry and staff-invitation copy in Templates
+with independent versions and migration 011, preserving manual invitation-code
+sharing and all authentication requirements. Hosted CMS copy and previously
+queued emails require separate review; do not rewrite them silently.
+See [implementation notes](./public-brand-and-template-options-2026-10-31.md).
+
+## 2026-10-31 — Brand typography and email template management
+
+Self-host the requested fonts; refine full-card interactions and privacy popup;
+remove the footer footprint panel; move email preview into Owner-only Templates
+with audited versioned draft/activation and migration 010. Preserve email routing,
+queued-payload immutability and local no-send demo behaviour. See
+[implementation and deployment notes](./email-templates-and-brand-polish.md).
+
+## 2026-10-31 — Controlled Drive/R2 media sync
+
+Add TTNGH-style server-only JSON configuration, bounded approved-folder browsing
+and on-demand immutable image imports, provenance migration 009, CMS selection,
+responsive publication assets and a no-network demo. Keep live activation pending
+authorised Railway credentials, folder sharing and staging verification.
+See [configuration, security decisions and rollback](./drive-r2-sync.md).
+
+## 2026-10-30 — Reference correction
+
+Restore the user's five-mockup CTA, align the full homepage's editorial treatment
+with the actual Flyward source, and share one photo through enquiry/footer.
+The footer remains full-width until the page-end gutter reveal.
+See [decisions and verification](./reference-correction-2026-10-30.md).
+This supersedes the photo-collage/light-footer description below; it does not
+complete unapproved content, hosted portal UAT or production API remediation.
+
+## 2026-10-30 — Editorial website redesign
+
+Shared cinematic hero, cream interactive map, original photo CTA and light footer
+implemented for public/demo modes. See [implementation, tests and release gates](./editorial-redesign-2026-10-30.md).
+Native general/package enquiry completion, approved collections/legal copy, hosted
+staff UAT and production API health remain open; do not mark the roadmap complete.
+
+## 2026-10-30 — Company content, acknowledgements and publication follow-up
+
+The current branch completes the Modern Concierge acknowledgement, redirects all
+development/staging mail to testing, and sends production acknowledgements to the
+saved customer with notifications CC. Journal collections and verified country
+totals reuse the existing immutable content revision and publication lifecycle.
+No new database migration or permission inheritance is required.
+
+About, Services, How it works, Privacy, Cookies and Terms starter copy is available
+in the portal for editing. Loading it does not persist or publish it. Owner/legal
+approval, actual provider/retention configuration and TIDS stamp evidence remain
+content gates. See `company-content-source.md`, `content-review-drafts.json` and
+`email-test-flow.md`. This follow-up does not complete the native intake rebuild,
+automated invitation email, online checkout or production acceptance.
+
+## 2026-10-29 — Account activation and Phase 11
+
+The current implementation slice adds identity-bound initial Owner/Editor
+invitations and user-specific guided onboarding. See the [architecture, setup,
+reuse, versioning and acceptance runbook](./workspace-onboarding.md).
+Work is isolated on `feat/twe-workspace-onboarding` for a PR into `develop`;
+no automatic merge, infrastructure ownership change or production deployment.
+Local tests and hosted acceptance are separate gates. No Trello completion state
+is changed by this phase. Earlier planning below is historical context.
+
 Date: 2026-10-11. Prepared under [TWE-016](https://trello.com/c/VGWgpkCy).
 Status: proposed execution plan for approval; no product implementation or infrastructure provisioning performed.
 Evidence: [repository audit](./repository-audit-2026-10-11.md). Rules: [design/engineering standard](./design-engineering-standard.md). Product scope: Prompt 02 and the [October roadmap](./Travel_With_Ease_Solution_Roadmap.md).
 
 ## Reading and ownership
+
+**2026-10-21 scope/ownership update:** the continuation request moves structured
+CMS, media administration and publication into Prompt 03. Older A/B allocation
+below is historical planning, not permission to defer those foundations. Baaba
+is developer/technical contact; Faako owns developer services including GitHub,
+Railway, PostgreSQL and Resend. TWE owns Namecheap/Cloudflare and delegates
+configuration to Baaba, supplies approved content and approves staging/UAT.
+See [current operations and gates](./staging-operations.md).
 
 There are exactly two implementation groups below. `A1`–`A5` and `B1`–`B9` are local slice references under verified existing Trello cards, **not new Trello task IDs**. A large card such as TWE-017 spans several testable slices; completion of one slice does not complete that card. Links were checked through read-only Trello search on 2026-10-11. No Trello changes are authorized by this plan.
 

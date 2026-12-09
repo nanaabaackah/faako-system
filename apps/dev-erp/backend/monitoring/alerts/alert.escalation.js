@@ -55,9 +55,28 @@ export const createOperationalSweep = ({ prisma, maintenanceService, incidentSer
 const STATE_KEY = Symbol.for("faako.dev-erp.monitoring.incident-response");
 export const startIncidentResponseScheduler = ({ sweep, intervalMs, logger }) => {
   if (globalThis[STATE_KEY]) return globalThis[STATE_KEY];
-  const timer = setInterval(() => void sweep().catch((error) => logger?.failure("monitoring.incident_response.sweep_failed", null, error)), intervalMs);
+  let running = false;
+  let stopped = false;
+  const tick = async () => {
+    if (running || stopped) return false;
+    running = true;
+    try {
+      await sweep();
+      return true;
+    } catch (error) {
+      logger?.failure("monitoring.incident_response.sweep_failed", null, error);
+      return false;
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(() => void tick(), intervalMs);
   timer.unref?.();
-  const scheduler = { timer, stop: () => clearInterval(timer) };
+  const scheduler = { timer, tick, stop: () => {
+    stopped = true;
+    clearInterval(timer);
+    if (globalThis[STATE_KEY] === scheduler) delete globalThis[STATE_KEY];
+  } };
   globalThis[STATE_KEY] = scheduler;
   return scheduler;
 };

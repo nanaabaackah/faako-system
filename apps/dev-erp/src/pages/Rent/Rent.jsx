@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   SYNC_STATES,
@@ -6,7 +7,7 @@ import {
   useOnlineStatus,
 } from "@faako/offline-sync";
 import { FiArrowUpRight, FiTrash2 } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, MonthField, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, DateField, MonthField, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import {
@@ -168,13 +169,13 @@ const buildPaymentFormFromRecord = (payment) => ({
 const Rent = () => {
   const storedUser = useMemo(() => readStoredSessionUser(), []);
   const roleName = String(storedUser?.role?.name || "");
-  const isLandlord = roleName === "Landlord";
   const canManageRent = isRentManagerRole(roleName);
   const currentActorId = storedUser?.id || storedUser?.userId || "";
   const currentOrganizationId = storedUser?.organizationId || "";
   const isOnline = useOnlineStatus();
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [tenantForm, setTenantForm] = useState(() => buildDefaultTenantForm());
@@ -838,28 +839,28 @@ const Rent = () => {
   const singleTenant = tenants.length === 1 ? tenants[0] : null;
   const isSingleTenantView = Boolean(singleTenant);
 
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading rent dashboard" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page rent-page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Rent</p>
+          
           <h1>Rent Dashboard</h1>
-          <p className="muted">
-            Track tenant payments, monthly progress, and outstanding balances.
-          </p>
+          
         </div>
         <div className="header-actions">
-          <button
+          <ERPSecondaryAction
             className="button button-ghost"
-            type="button"
             onClick={() => {
               loadDashboard({ silent: true });
               loadPayments({ silent: true });
             }}
-            disabled={loading || isRefreshing}
+            disabled={loading}
+            loading={isRefreshing}
           >
-            {isRefreshing ? "Refreshing..." : "Refresh"}
-          </button>
+            Refresh
+          </ERPSecondaryAction>
         </div>
       </header>
 
@@ -906,7 +907,7 @@ const Rent = () => {
           <div className="panel-header">
             <div>
               <h3>Missed months</h3>
-              <p className="muted">Open balances after payments are applied to the oldest unpaid months first.</p>
+              
             </div>
           </div>
 
@@ -963,10 +964,7 @@ const Rent = () => {
           <div className="panel-header">
             <div>
               <h3>Tenant overview</h3>
-              <p className="muted">
-                Everything for {singleTenant.tenantName} in one place for{" "}
-                {dashboard?.month?.label || "the selected month"}.
-              </p>
+              
             </div>
             <div className="rent-single-tenant-panel__actions">
               <span
@@ -1101,9 +1099,7 @@ const Rent = () => {
             <div className="panel-header">
               <div>
                 <h3>Tenant payment breakdown</h3>
-                <p className="muted">
-                  Showing paid and owed balances for {dashboard?.month?.label || "the selected month"}.
-                </p>
+                
               </div>
             </div>
 
@@ -1197,7 +1193,7 @@ const Rent = () => {
             <div className="panel-header">
               <div>
                 <h3>Recent payments</h3>
-                <p className="muted">Edit or remove recorded payments from here.</p>
+                
               </div>
             </div>
 
@@ -1264,11 +1260,7 @@ const Rent = () => {
             <div className="panel-header">
               <div>
                 <h3>{editingTenantId ? "Edit tenant" : "Add tenant"}</h3>
-                <p className="muted">
-                  {editingTenantId
-                    ? "Update the selected tenant profile."
-                    : "Create a tenant profile for rent tracking."}
-                </p>
+                
               </div>
             </div>
 
@@ -1278,11 +1270,7 @@ const Rent = () => {
               </div>
             ) : null}
             {tenantNotice ? <div className="notice is-success">{tenantNotice}</div> : null}
-            {isLandlord ? (
-              <p className="muted rent-form-note">
-                Landlord accounts can manage all tenant records in this organization.
-              </p>
-            ) : null}
+            
 
             <form className="stack" onSubmit={submitTenant}>
               <label className="form-field">
@@ -1402,17 +1390,14 @@ const Rent = () => {
               </label>
 
               <div className="rent-form-actions">
-                <button
+                <ERPPrimaryAction
                   className="button button-primary"
                   type="submit"
-                  disabled={isTenantSaving || Boolean(deletingTenantId)}
+                  loading={isTenantSaving}
+                  disabled={Boolean(deletingTenantId)}
                 >
-                  {isTenantSaving
-                    ? "Saving..."
-                    : editingTenantId
-                      ? "Save changes"
-                      : "Add tenant"}
-                </button>
+                  {editingTenantId ? "Save changes" : "Add tenant"}
+                </ERPPrimaryAction>
                 {editingTenantId ? (
                   <button
                     className="button button-ghost"
@@ -1431,11 +1416,7 @@ const Rent = () => {
             <div className="panel-header">
               <div>
                 <h3>{editingPaymentId ? "Edit payment" : "Record payment"}</h3>
-                <p className="muted">
-                  {editingPaymentId
-                    ? "Update the selected payment record."
-                    : "Pick a tenant, enter the amount and month, then save. Everything else is optional."}
-                </p>
+                
               </div>
             </div>
 
@@ -1554,15 +1535,9 @@ const Rent = () => {
               ) : null}
 
               <div className="rent-payment-actions">
-                <button className="button button-primary" type="submit" disabled={isPaymentSaving}>
-                  {isPaymentSaving
-                    ? "Saving..."
-                    : editingPaymentId
-                      ? "Save payment changes"
-                      : isOnline
-                        ? "Record payment"
-                        : "Save offline payment"}
-                </button>
+                <ERPPrimaryAction className="button button-primary" type="submit" loading={isPaymentSaving}>
+                  {editingPaymentId ? "Save payment changes" : isOnline ? "Record payment" : "Save offline payment"}
+                </ERPPrimaryAction>
                 {editingPaymentId ? (
                   <button
                     className="button button-ghost"
@@ -1621,9 +1596,7 @@ const Rent = () => {
                 </div>
               ) : null}
 
-              <p className="muted rent-payment-helper">
-                Tip: click a tenant row first to preselect that tenant here.
-              </p>
+              
             </form>
             </article>
           </div>

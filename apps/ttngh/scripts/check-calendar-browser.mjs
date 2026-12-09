@@ -27,6 +27,10 @@ try {
   for (const width of [320, 375, 390, 430, 768, 1024, 1440]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
     const page = await context.newPage();
+    await page.route("https://**/*", route => {
+      if (new URL(route.request().url()).pathname === "/api/calendar/events") return route.fallback();
+      return route.abort();
+    }); // Keep QA independent of external fonts/analytics while allowing the synthetic API route below.
     let mode = "hold", release;
     const gate = new Promise(resolve => { release = resolve; });
     let calls = 0;
@@ -48,8 +52,11 @@ try {
     await page.waitForFunction(() => document.querySelector("month-calendar")?.classList.contains("month-loading"));
     assert.equal(await calendar.locator("tbody").evaluate(el => getComputedStyle(el).animationName), "none");
     assert.equal(await calendar.locator("[data-month-next]").isDisabled(), true);
+    assert.equal(await calendar.locator(".month-placeholder").count(), 42, "initial pending request retains the skeleton");
+    assert.equal(await calendar.locator("[data-day]").count(), 0);
     mode = "success"; release();
     await page.waitForFunction(() => document.querySelector("[data-month-status]")?.textContent.includes("2 scheduled"));
+    assert.equal(await calendar.locator(".month-placeholder").count(), 0, "loaded dates replace the skeleton");
     const chosen = calendar.locator("[data-day$='-20']");
     await chosen.click();
     assert.equal(await calendar.locator(".month-agenda-event").count(), 2);

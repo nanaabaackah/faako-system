@@ -3,14 +3,55 @@ import assert from "node:assert/strict";
 import { schemaTypes } from "../schema/index.js";
 import { contentIssues, validateCmsDocuments } from "../../src/lib/cms-validation.js";
 const image={asset:{_ref:"image-test"},url:"https://cdn.sanity.io/images/test/production/test.webp",width:800,height:600,alt:"People in a discussion"};
-const base={_id:"test",publishState:"published",title:"Test publication",slug:{current:"test-publication"},summary:"A clear test summary.",body:"Approved test body.",seo:{description:"A sufficiently detailed description used to validate the CMS publication boundary."},image,author:"Test author",publishedAt:"2025-01-01T00:00:00Z"};
+const body=[{_key:"block",_type:"block",style:"normal",children:[{_key:"span",_type:"span",text:"Approved test body.",marks:[]}],markDefs:[]}];
+const base={_id:"test",title:"Test publication",slug:{current:"test-publication"},summary:"A clear test summary.",body,seo:{description:"A sufficiently detailed description used to validate the CMS publication boundary."},image,author:"Test author",publishedAt:"2025-01-01T00:00:00Z"};
 const resource={...base,_type:"resource",owner:"Editor",reviewer:"Reviewer",lastReviewed:"2025-01-01T00:00:00Z",reviewState:"approved",sources:[{title:"Source",url:"https://example.org/source"}]};
-test("all nine requested document types exist without a testimonial type",()=>{assert.equal(schemaTypes.length,9);assert.ok(!schemaTypes.some(schema=>schema.name==="testimonial"));for(const schema of schemaTypes)assert.ok(schema.validation);});
+test("all approved document types exist without a testimonial type",()=>{assert.equal(schemaTypes.length,11);assert.ok(schemaTypes.some(schema=>schema.name==="pageContent"));assert.ok(schemaTypes.some(schema=>schema.name==="galleryAlbum"));assert.ok(!schemaTypes.some(schema=>schema.name==="testimonial"));for(const schema of schemaTypes)assert.ok(schema.validation);});
+test("editor fields are grouped and safe workflow defaults reduce repetitive setup",()=>{
+ for(const schema of schemaTypes){
+  assert.deepEqual(schema.groups.map(group=>group.name),["content","governance","advanced"]);
+  assert.ok(schema.fields.every(field=>["content","governance","advanced"].includes(field.group)));
+  assert.ok(!schema.fields.some(field=>field.name==="publishState"));
+ }
+ const event=schemaTypes.find(schema=>schema.name==="event");
+ assert.equal(event.initialValue.registrationState,"not-open");
+ assert.equal(event.initialValue.timezone,"Africa/Accra");
+ assert.equal(event.fields.find(field=>field.name==="calendarUid").group,"advanced");
+ assert.equal(event.fields.find(field=>field.name==="owner").group,"governance");
+ for(const [type,key] of [["programme","safeguardingState"],["resource","reviewState"],["teamMember","consentStatus"],["impactStat","verificationStatus"]]) {
+  assert.equal(schemaTypes.find(schema=>schema.name===type).initialValue[key],"pending");
+ }
+});
 test("approved resource passes both editor and build validation",()=>{assert.deepEqual(contentIssues(resource),[]);assert.equal(validateCmsDocuments([resource]).length,1);});
-test("drafts, releases and unpublished records are excluded",()=>{assert.equal(validateCmsDocuments([{...resource,_id:"drafts.test"},{...resource,_id:"versions.release.test"},{...resource,publishState:"draft"}]).length,0);});
+test("native Sanity drafts and releases are excluded without a second publication state",()=>{assert.equal(validateCmsDocuments([{...resource,_id:"drafts.test"},{...resource,_id:"versions.release.test"}]).length,0);assert.equal(validateCmsDocuments([{...resource,publishState:"draft"}]).length,1);});
 test("resources require reviewer, source, review date and relevant urgent notice",()=>{for(const patch of [{reviewer:""},{sources:[]},{lastReviewed:""},{reviewState:"pending"},{urgentSupportRelevant:true}])assert.throws(()=>validateCmsDocuments([{...resource,...patch}]));});
 test("missing image/alt and unsafe links fail publication",()=>{for(const patch of [{image:null},{image:{...image,alt:""}},{image:{...image,url:"https://evil.example/image"}},{actionHref:"javascript:alert(1)"}])assert.throws(()=>validateCmsDocuments([{...base,_type:"newsArticle",...patch}]));});
+test("homepage hero imagery is editable and validated at the publication boundary",()=>{
+ const schema=schemaTypes.find(schema=>schema.name==="homePage");
+ assert.ok(schema.fields.some(field=>field.name==="heroImage"));
+ assert.ok(schema.fields.some(field=>field.name==="pathways"));
+ const page={_id:"home",_type:"homePage",publishState:"published",heroTitle:"Peace Over Everything.",heroSubtitle:"Approved introduction",introduction:"Approved mission copy",heroImage:image,actions:[{label:"Donate",href:"/support-us"},{label:"Explore",href:"/programmes"}],pathways:[{title:"Support",description:"Approved support route",icon:"question",href:"/resources"},{title:"Programmes",description:"Approved programme route",icon:"people",href:"/contact?topic=programmes"},{title:"Partners",description:"Approved partner route",icon:"heart",href:"/contact?topic=partnerships"}]};
+ assert.equal(validateCmsDocuments([page]).length,1);
+ assert.throws(()=>validateCmsDocuments([{...page,heroImage:{...image,alt:""}}]));
+ assert.throws(()=>validateCmsDocuments([{...page,actions:[{label:"Wrong",href:"/about"}]}]));
+ assert.throws(()=>validateCmsDocuments([{...page,pathways:page.pathways.slice(0,2)}]));
+});
+test("inner page presentation is editable without exposing design controls",()=>{
+ const page={_id:"about-page",_type:"pageContent",pageKey:"about",heroTitle:"About TTNGH",heroIntro:"Approved page introduction",heroLinks:[{label:"Our story",href:"/about#story"}],sections:[{sectionKey:"values",heading:"Our values",items:[{title:"Empathy",description:"Compassion and respect for every person's journey."}]}],faqs:[{question:"What is TTNGH?",answer:"A community-centred mental health organisation in Ghana."}],scrollHref:"/support-us"};
+ assert.equal(validateCmsDocuments([page]).length,1);
+ assert.throws(()=>validateCmsDocuments([page,{...page,_id:"about-copy"}]));
+ assert.throws(()=>validateCmsDocuments([{...page,heroLinks:[{label:"Unsafe",href:"https://outside.example"}]}]));
+ const schema=schemaTypes.find(item=>item.name==="pageContent");
+ assert.ok(schema.fields.some(field=>field.name==="heroImage"));
+ assert.ok(schema.fields.some(field=>field.name==="sections"));
+ assert.ok(schema.fields.some(field=>field.name==="faqs"));
+ assert.ok(!schema.fields.some(field=>["color","font","html","script"].includes(field.name)));
+ assert.throws(()=>validateCmsDocuments([{...page,sections:[{...page.sections[0],sectionKey:"support-purpose"}]}]));
+ assert.throws(()=>validateCmsDocuments([{...page,sections:[{...page.sections[0],items:[{...page.sections[0].items[0],href:"https://outside.example",linkLabel:"Unsafe"}]}]}]));
+});
 test("slug collisions and malformed slugs fail",()=>{assert.throws(()=>validateCmsDocuments([resource,resource]));assert.throws(()=>validateCmsDocuments([{...resource,slug:{current:"../bad"}}]));});
 test("impact statistics must be verified and sourced",()=>{const stat={_type:"impactStat",_id:"stat",publishState:"published",value:"10",label:"Test count",period:"2025",source:"Approved test source",owner:"Owner",verificationStatus:"verified"};assert.equal(validateCmsDocuments([stat]).length,1);for(const patch of [{source:""},{period:""},{verificationStatus:"pending"}])assert.throws(()=>validateCmsDocuments([{...stat,...patch}]));});
-test("team publication requires consent and approved public links",()=>{const member={_id:"person",_type:"teamMember",publishState:"published",name:"Test person",role:"Test role",biography:"Approved biography",image,consentStatus:"approved"};assert.equal(validateCmsDocuments([member]).length,1);assert.throws(()=>validateCmsDocuments([{...member,consentStatus:"withdrawn"}]));assert.throws(()=>validateCmsDocuments([{...member,publicLinks:[{href:"https://example.org"}]}]));});
-test("programme safeguarding gate and event date ordering",()=>{assert.ok(contentIssues({...base,_type:"programme"}).some(message=>message.includes("Safeguarding")));assert.ok(contentIssues({...base,_type:"event",start:"2025-01-02",end:"2025-01-01"}).some(message=>message.includes("Event end")));});
+test("team publication requires one consented founder and approved public links",()=>{const member={_id:"person",_type:"teamMember",name:"Test person",role:"Test role",biography:"Approved biography",quote:"Approved founder quote",isFounder:true,image,consentStatus:"approved"};assert.equal(validateCmsDocuments([member]).length,1);assert.throws(()=>validateCmsDocuments([{...member,consentStatus:"withdrawn"}]));assert.throws(()=>validateCmsDocuments([{...member,publicLinks:[{href:"https://example.org"}]}]));assert.throws(()=>validateCmsDocuments([{...member,isFounder:false}]));assert.throws(()=>validateCmsDocuments([member,{...member,_id:"second-founder"}]));});
+test("gallery albums require approved consented Sanity photographs",()=>{const album={_id:"album",_type:"galleryAlbum",title:"Test album",slug:{current:"test-album"},summary:"Approved album summary",photos:[{...image,consentStatus:"approved"}]};assert.equal(validateCmsDocuments([album]).length,1);assert.throws(()=>validateCmsDocuments([{...album,photos:[{...image,consentStatus:"withdrawn"}]}]));});
+test("programme safeguarding gate and event date ordering",()=>{assert.ok(contentIssues({...base,body:"Programme body",_type:"programme"}).some(message=>message.includes("Safeguarding")));assert.ok(contentIssues({...base,_type:"event",start:"2025-01-02",end:"2025-01-01"}).some(message=>message.includes("Event end")));});
+test("news and resources use constrained Portable Text without raw HTML",()=>{const schema=schemaTypes.find(item=>item.name==="newsArticle");const field=schema.fields.find(item=>item.name==="body");assert.equal(field.type,"array");assert.ok(!JSON.stringify(field).includes("html"));assert.throws(()=>validateCmsDocuments([{...base,_type:"newsArticle",body:[{_type:"html",value:"<script>"}]}]));});

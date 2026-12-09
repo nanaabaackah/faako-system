@@ -36,3 +36,27 @@ test("scheduler prevents overlap and contains checker failures", async () => {
   assert.equal(await first, 1);
   assert.equal(failures.length, 1);
 });
+
+
+test("scheduler does not enqueue a second batch while the first is still running", async () => {
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const calls = [];
+  const scheduler = createMonitoringScheduler({
+    services: ["first", "second", "third"].map((key) => ({ key, enabled: true, intervalSeconds: 60 })),
+    monitoringService: { runService: async (key) => { calls.push(key); if (key === "first") await pending; } },
+    options: { maxConcurrency: 1, schedulerTickMs: 15000 },
+    now: () => 100000,
+  });
+  const first = scheduler.runDueChecks();
+  try {
+    assert.equal(await scheduler.runDueChecks(), 0);
+    assert.deepEqual(calls, ["first"]);
+  } finally {
+    release();
+  }
+  assert.equal(await first, 3);
+  assert.deepEqual(calls, ["first", "second", "third"]);
+  scheduler.stop();
+  assert.equal(await scheduler.runDueChecks(), 0);
+});

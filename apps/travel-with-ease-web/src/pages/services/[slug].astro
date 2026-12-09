@@ -1,0 +1,53 @@
+---
+import RichText from "../../components/RichText.astro";
+import { plainRichText } from "../../../../travel-with-ease-api/src/content/rich-text.js";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import ContentLink from "../../components/ContentLink.astro";
+import Breadcrumbs from "../../components/Breadcrumbs.astro";
+import MoneyText from "../../components/MoneyText.astro";
+import CurrencyAttribution from "../../components/CurrencyAttribution.astro";
+import EditorialPhoto from "../../components/EditorialPhoto.astro";
+import photography from "../../lib/journey-photography.json";
+import { publishedPage } from "../../lib/published.js";
+import { siteCopy } from "../../lib/editorial-copy.js";
+import { publishedServices } from "../../lib/services.js";
+import type { ImagePlacement } from "../../lib/collections";
+import "../../styles/components/service-experience.css";
+
+interface Props {
+  service: { slug: string; title: string; fee: string; text: string; index: number; imagePlacement?: ImagePlacement };
+}
+export function getStaticPaths() {
+  return publishedServices(publishedPage("services")).map((service: Props["service"]) => ({
+    params: { slug: service.slug },
+    props: { service },
+  }));
+}
+const { service } = Astro.props;
+const copy = siteCopy("services");
+const images = [photography.hippos, photography.coast, photography.garden, photography.elephants];
+const others: Props["service"][] = publishedServices(publishedPage("services")).filter((item: Props["service"]) => item.slug !== service.slug);
+---
+
+<BaseLayout title={`${service.title} | Travel With Ease`} description={plainRichText(service.text).slice(0, 180)}>
+  <article class="service-detail editorial-wrap">
+    <Breadcrumbs collection="Services" href="/services" title={service.title} />
+    <header class="service-detail__hero">
+      <div>
+        <h1>{service.title}</h1>
+        {service.fee && <p class="service-detail__fee"><MoneyText text={service.fee} /></p>}
+        <RichText class="service-detail__summary" value={service.text} money/>
+        <CurrencyAttribution />
+        <ContentLink button href={`?service=${service.slug}#plan`}>{copy.detailCta}</ContentLink>
+      </div>
+      <EditorialPhoto image={images[service.index % images.length]} placement={service.imagePlacement} class="service-detail__photo" eager />
+    </header>
+    <div class="service-detail__preparation">
+      <ContentLink href="/how-it-works">{copy.processCta}</ContentLink>
+    </div>
+    {others.length > 0 && <section class="service-detail__others" aria-labelledby="other-services-heading">
+      <h2 id="other-services-heading">{copy.relatedHeading}</h2>
+      <div>{others.map(other => <ContentLink href={`/services/${other.slug}`}>{other.title}</ContentLink>)}</div>
+    </section>}
+  </article>
+</BaseLayout>

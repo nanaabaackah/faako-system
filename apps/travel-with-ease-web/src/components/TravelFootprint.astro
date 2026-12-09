@@ -1,0 +1,211 @@
+---
+import RichText from "./RichText.astro";
+import world from "../lib/world-boundaries.json";
+import { footprintRows, footprintBand, experienceRows } from "../lib/footprint.js";
+import smallCountries from "../lib/footprint-small-countries.json";
+import { publishedPage } from "../lib/published.js";
+interface Props {
+  heading?: string;
+  description?: string;
+  compact?: boolean;
+  records?: {
+    countryCode: string;
+    total: number;
+    status: "verified";
+  }[];
+}
+const { compact = false, heading = "Our travel footprint", description, records = publishedPage("travel-footprint")?.footprint || [] } = Astro.props;
+const rows: {
+  countryCode: string;
+  name: string;
+  total: number;
+  status: string;
+}[] = footprintRows(
+  records,
+  world.countries,
+);
+const byCode = new Map(rows.map((row) => [row.countryCode, row]));
+const experience: { countryCode: string; name: string; label: string; band: number }[] = experienceRows(
+  publishedPage("travel-footprint")?.experienceCountries || [],
+  [...world.countries, ...smallCountries.countries],
+);
+const experiences = new Map(experience.map(row => [row.countryCode, row]));
+const showingExperience = experience.length > 0;
+const fills = ["#b6b1a9", "#f2e5c8", "#d8b56a", "#ae8433", "#77551b"];
+const id = compact ? "footer-footprint" : "travel-footprint";
+---
+
+<section
+  class:list={["travel-footprint", { compact }]}
+  aria-labelledby={id + "-heading"}
+>
+  <div class="footprint-heading">
+    <h2 id={id + "-heading"}>{heading}</h2><RichText value={description || (showingExperience
+            ? "Countries explored, near and far. Select a country to discover more."
+          : rows.length
+            ? "Completed and confirmed upcoming trips, combined by country."
+            : "Verified travel activity is not available yet.")
+      }/>
+  </div>
+  <slot />
+  <svg
+    class="footprint-map"
+    viewBox="0 0 720 300"
+    role="group"
+    aria-label="World travel footprint. Equivalent country details follow below."
+  >
+    {
+      world.countries.map((country, index) => {
+        const row = country.code ? byCode.get(country.code) : undefined;
+        const visited = country.code ? experiences.get(country.code) : undefined;
+        const selectable = Boolean(visited || row);
+        const label = visited ? `${country.name}: ${visited.label}` : row
+          ? `${country.name}: ${row.total} combined trips`
+          : country.name;
+        return (
+          <path
+            d={country.path}
+            fill={fills[visited ? visited.band : footprintBand(row?.total || 0)]}
+            stroke="#f4ede3"
+            stroke-width=".45"
+            tabindex={selectable ? "0" : undefined}
+            role={selectable ? "button" : undefined}
+            aria-label={selectable ? label : undefined}
+            data-country-detail={selectable ? label : undefined}
+            data-country-code={country.code || undefined}
+            data-map-index={index}
+          >
+            <title>{label}</title>
+          </path>
+        );
+      })
+    }
+    {
+      smallCountries.countries.map(country => {
+        const visited = experiences.get(country.code);
+        if (!visited) return null;
+        const label = `${country.name}: ${visited.label}`;
+        return <circle
+          cx={(country.longitude + 180) * 2}
+          cy={(90 - country.latitude) * 2}
+          r="2.5" fill={fills[visited.band]} stroke="#010c33" stroke-width=".6"
+          tabindex="0" role="button" aria-label={label}
+          data-country-detail={label} data-country-code={country.code}>
+          <title>{label}</title>
+        </circle>;
+      })
+    }
+  </svg>
+  <p class="footprint-detail" aria-live="polite">
+    Select a highlighted country or use the country list.
+  </p>
+  {
+    showingExperience && (
+      <>
+        <p class="footprint-legend">
+          <span>Visited</span><span>1–9 visits</span><span>10+ visits</span>
+        </p>
+        <details class="footprint-country-disclosure">
+          <summary>Explore all {experience.length} countries</summary>
+        <ul class="footprint-countries">
+          {experience.map(row => (
+            <li>
+              <button type="button" data-country-detail={`${row.name}: ${row.label}`}>
+                <strong>{row.name}</strong><span>{row.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        </details>
+      </>
+    )
+  }
+  {
+    rows.length > 0 && (
+      <>
+        <p class="footprint-legend">
+          Trips · {" "}
+          <>
+            <span>1–9</span>
+            <span>10–99</span>
+            <span>100–999</span>
+            <span>1,000+</span>
+          </>
+        </p>
+        <ul class="footprint-countries">
+          {rows.map((row) => (
+            <li>
+              <strong>{row.name}</strong>
+              <span>
+                {row.total} trips
+              </span>
+            </li>
+          ))}
+        </ul>
+      </>
+    )
+  }
+  {
+    !rows.length && !showingExperience && (
+      <p class="footprint-empty">
+        Uncoloured countries mean no verified data is displayed—not zero travel.
+      </p>
+    )
+  }
+  <small
+    >Made with Natural Earth. </small
+  >
+</section>
+<script>
+  document
+    .querySelectorAll<HTMLElement>(".travel-footprint")
+    .forEach((root) => {
+      const output = root.querySelector<HTMLElement>(".footprint-detail");
+      root
+        .querySelectorAll<HTMLElement | SVGElement>("[data-country-detail]")
+        .forEach((path) => {
+          const show = () => {
+            if (output) output.textContent = path.dataset.countryDetail || "";
+          };
+          path.addEventListener("click", show);
+          path.addEventListener("pointerenter", show);
+          path.addEventListener("focus", show);
+          path.addEventListener("keydown", (event) => {
+            if (!(event instanceof KeyboardEvent)) return;
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              show();
+            }
+          });
+        });
+      root.querySelectorAll<HTMLElement>("[data-footprint-stat]").forEach((stat) => {
+        const original = stat.textContent?.trim() || "";
+        const match = original.match(/([0-9][0-9,]*)/);
+        if (!match) return;
+        const target = Number(match[1].replaceAll(",", ""));
+        if (!Number.isFinite(target) || target < 1) return;
+        const numberIndex = match.index ?? 0;
+        const prefix = original.slice(0, numberIndex);
+        const suffix = original.slice(numberIndex + match[1].length);
+        const render = (value: number) => { stat.textContent = `${prefix}${Math.round(value).toLocaleString()}${suffix}`; };
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
+        const observer = new IntersectionObserver(([entry]) => {
+          if (!entry.isIntersecting) return;
+          observer.disconnect();
+          const started = performance.now();
+          const duration = 900;
+          const tick = (now: number) => {
+            const progress = Math.min(1, (now - started) / duration);
+            render(target * (1 - Math.pow(1 - progress, 3)));
+            if (progress < 1) requestAnimationFrame(tick);
+          };
+          render(0);
+          requestAnimationFrame(tick);
+        }, { threshold: 0.35 });
+        observer.observe(stat);
+      });
+    });
+</script>
+<style>
+  @import "../styles/components/travel-footprint.css";
+</style>

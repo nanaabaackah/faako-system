@@ -27,8 +27,6 @@ model Organization {
   invoicePayments          InvoicePayment[]
   invoicePaymentLedger     InvoicePaymentLedgerEntry[]
   paymentIdempotencyClaims PaymentIdempotencyClaim[]
-  devErpPaystackIntents DevErpPaystackPaymentIntent[]
-  devErpStandaloneRequests DevErpStandalonePaymentRequest[]
   proposals                Proposal[]
   commercialCatalogueItems CommercialCatalogueItem[]
   commercialPackages       CommercialPackage[]
@@ -46,6 +44,9 @@ model Organization {
   escalationPolicies       EscalationPolicy[]
   maintenanceWindows       MaintenanceWindow[]
   monitoringNotifications  MonitoringNotification[]
+  devErpPaystackIntents DevErpPaystackPaymentIntent[]
+  devErpStandaloneRequests DevErpStandalonePaymentRequest[]
+
 
   @@index([parentOrganizationId])
 }
@@ -93,6 +94,7 @@ model User {
   paymentLedgerEntries    InvoicePaymentLedgerEntry[] @relation("PaymentLedgerActor")
   createdDevErpPaystackIntents DevErpPaystackPaymentIntent[] @relation("DevErpPaystackIntentCreatedBy")
   createdDevErpStandaloneRequests DevErpStandalonePaymentRequest[] @relation("DevErpStandaloneCreatedBy")
+
 }
 
 model RefreshToken {
@@ -150,6 +152,9 @@ model Booking {
   endAt            DateTime
   location         String?
   meetingLink      String?
+  meetingPlatform  String?
+  meetingLinkSentAt DateTime?
+  meetingLinkDeliveryStatus String @default("NOT_SENT")
   calendarEventId  String?
   calendarProvider CalendarProvider?
   status           BookingStatus     @default(CONFIRMED)
@@ -238,6 +243,12 @@ model AccountingEntry {
   source            AccountingSource    @default(MANUAL)
   sourceRef         String?
   recurringInterval AccountingInterval?
+  autopayEnabled    Boolean             @default(false)
+  recurrenceAnchorAt DateTime?
+  recurrenceParentId Int?
+  recurrencePeriodAt DateTime?
+  recurrenceParent  AccountingEntry?    @relation("AccountingAutopayOccurrences", fields: [recurrenceParentId], references: [id], onDelete: Restrict)
+  recurrenceChildren AccountingEntry[]  @relation("AccountingAutopayOccurrences")
   invoiceNumber     String?
   archivedAt        DateTime?
   currency          CurrencyCode
@@ -255,6 +266,8 @@ model AccountingEntry {
   @@index([organizationId, currency])
   @@index([organizationId, paidAt])
   @@index([organizationId, dueAt])
+  @@index([autopayEnabled, recurringInterval])
+  @@unique([recurrenceParentId, recurrencePeriodAt])
 }
 
 model ProductivityEntry {
@@ -336,6 +349,7 @@ model Invoice {
   paymentLedgerEntries     InvoicePaymentLedgerEntry[]
   paymentIdempotencyClaims PaymentIdempotencyClaim[]
   devErpPaystackIntents DevErpPaystackPaymentIntent[]
+
 
   @@unique([organizationId, invoiceNumber])
   @@index([organizationId, status])
@@ -969,6 +983,7 @@ model MonitoredService {
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
   checks             HealthCheck[]
+  checkRollups       MonitoringCheckRollup[]
   incidents          MonitoringIncident[]
   dependencies       ServiceDependency[]  @relation("ServiceDependencies")
   dependents         ServiceDependency[]  @relation("DependencyDependents")
@@ -996,6 +1011,23 @@ model HealthCheck {
 
   @@index([serviceId, startedAt])
   @@index([status, startedAt])
+}
+
+// Historical aggregates contain operational counts only, not raw diagnostics.
+model MonitoringCheckRollup {
+  serviceId    Int
+  service      MonitoredService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  granularity  String
+  bucketStart  DateTime
+  status       MonitoringStatus
+  sampleCount  BigInt
+  latencyCount BigInt
+  latencySum   BigInt
+  minLatencyMs Int?
+  maxLatencyMs Int?
+
+  @@id([serviceId, granularity, bucketStart, status])
+  @@index([granularity, bucketStart])
 }
 
 model MonitoringIncident {
@@ -1599,9 +1631,6 @@ enum MaintenanceStatus {
   CANCELLED
 }
 
- 
-// DEV ERP Paystack payment requests. These are workflow records, not financial postings.
-// The existing InvoicePaymentLedgerEntry remains authoritative for invoice settlement.
 model DevErpStandalonePaymentRequest {
   id                Int       @id @default(autoincrement())
   organizationId    Int

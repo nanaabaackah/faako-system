@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { ErpBranding, ErpNavItem } from "@faako/types";
 import { isPathActive } from "@faako/utils";
@@ -14,8 +14,17 @@ interface ErpNavSidebarProps {
   footer?: ReactNode;
   fallbackPath?: string;
   searchPlaceholder?: string;
+  /** Optional global search action, replacing the local module filter. */
+  onSearch?: () => void;
+  searchLabel?: string;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
+  /** Controlled apps may use their existing guarded navigation instead of Router links. */
+  onNavigate?: (path: string) => void;
+  renderContext?: (item: ErpNavItem) => ReactNode;
+  hideBrandEyebrow?: boolean;
+  navLabel?: string;
+  className?: string;
 }
 
 const DESKTOP_QUERY = "(min-width: 901px)";
@@ -53,8 +62,15 @@ export function ErpNavSidebar({
   footer,
   fallbackPath = "/",
   searchPlaceholder = "Search modules...",
+  onSearch,
+  searchLabel = "Search workspace",
   collapsed = false,
   onToggleCollapsed,
+  onNavigate,
+  renderContext,
+  hideBrandEyebrow = false,
+  navLabel,
+  className,
 }: ErpNavSidebarProps) {
   const searchFieldId = useId();
   const searchFieldRef = useRef<HTMLInputElement | null>(null);
@@ -64,17 +80,17 @@ export function ErpNavSidebar({
   const searchShortcutLabel = useMemo(() => getSearchShortcutLabel(), []);
   const filteredItems = useMemo(() => {
     const term = navQuery.trim().toLowerCase();
-    if (!term) return items;
+    if (onSearch || !term) return items;
 
     return items.filter((item) =>
       [item.label, item.description, item.path, item.iconKey]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(term)),
     );
-  }, [items, navQuery]);
+  }, [items, navQuery, onSearch]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return undefined;
+    if (typeof window === "undefined" || onSearch) return undefined;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!matchesDesktop()) return;
@@ -93,7 +109,7 @@ export function ErpNavSidebar({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [collapsed, onToggleCollapsed]);
+  }, [collapsed, onToggleCollapsed, onSearch]);
 
   useEffect(() => {
     if (!pendingSearchFocusRef.current || collapsed) return;
@@ -108,41 +124,57 @@ export function ErpNavSidebar({
     return () => window.cancelAnimationFrame(frame);
   }, [collapsed]);
 
-  return (
-    <aside className={["erp-nav-sidebar", collapsed ? "is-collapsed" : ""].filter(Boolean).join(" ")}>
-      <div className="erp-nav-sidebar__panel">
-        <div className="erp-nav-sidebar__header">
-          <Link
-            className="erp-nav-sidebar__brand-link"
-            to={brand.homePath || fallbackPath}
-            title={collapsed ? brand.sidebarTitle || brand.name : undefined}
-            aria-label={collapsed ? brand.sidebarTitle || brand.name : undefined}
-          >
-            <span className="erp-nav-sidebar__brand-mark" aria-hidden="true">
-              {brand.sidebarMarkUrl ? (
-                <img
-                  className="erp-nav-sidebar__brand-mark-image"
-                  src={brand.sidebarMarkUrl}
-                  alt=""
-                />
-              ) : (
-                brandMark
-              )}
-            </span>
-            <span className="erp-nav-sidebar__brand-copy">
-              <span className="erp-nav-sidebar__eyebrow">{brand.shortName || "ERP"}</span>
-              <span className="erp-nav-sidebar__title">{brand.sidebarTitle || brand.name}</span>
-            </span>
-          </Link>
-        </div>
-
-        <label className="erp-nav-sidebar__search" htmlFor={searchFieldId}>
-          <span className="erp-nav-sidebar__search-icon" aria-hidden="true">
+  const searchIcon = (
+    <span className="erp-nav-sidebar__search-icon" aria-hidden="true">
             <svg viewBox="0 0 20 20" fill="none" focusable="false">
               <circle cx="9" cy="9" r="5" stroke="currentColor" strokeWidth="1.8" />
               <path d="M12.5 12.5L16 16" stroke="currentColor" strokeWidth="1.8" />
             </svg>
           </span>
+  );
+  const brandContent = (
+    <>
+      <span className="erp-nav-sidebar__brand-mark" aria-hidden="true">
+        {brand.sidebarMarkUrl ? (
+          <img className="erp-nav-sidebar__brand-mark-image" src={brand.sidebarMarkUrl} alt="" />
+        ) : brandMark}
+      </span>
+      <span className="erp-nav-sidebar__brand-copy">
+        {!hideBrandEyebrow && <span className="erp-nav-sidebar__eyebrow">{brand.shortName || "ERP"}</span>}
+        <span className="erp-nav-sidebar__title">{brand.sidebarTitle || brand.name}</span>
+      </span>
+    </>
+  );
+  return (
+    <aside className={["erp-nav-sidebar", collapsed ? "is-collapsed" : "", className].filter(Boolean).join(" ")}>
+      <div className="erp-nav-sidebar__panel">
+        <div className="erp-nav-sidebar__header">
+          {onNavigate ? (
+            <button type="button" className="erp-nav-sidebar__brand-link"
+              aria-label={brand.sidebarTitle || brand.name}
+              onClick={() => onNavigate(brand.homePath || fallbackPath)}>
+              {brandContent}
+            </button>
+          ) : (
+            <Link className="erp-nav-sidebar__brand-link" to={brand.homePath || fallbackPath}
+              title={collapsed ? brand.sidebarTitle || brand.name : undefined}
+              aria-label={collapsed ? brand.sidebarTitle || brand.name : undefined}>
+              {brandContent}
+            </Link>
+          )}
+        </div>
+
+        {onSearch ? (
+          <button type="button" className="erp-nav-sidebar__search erp-nav-sidebar__search--action"
+            aria-label={searchLabel} aria-haspopup="dialog" title={collapsed ? searchLabel : undefined}
+            onClick={onSearch}>
+            {searchIcon}
+            <span className="erp-nav-sidebar__search-action-label">{searchPlaceholder}</span>
+            <span className="erp-nav-sidebar__search-hint" aria-hidden="true">{searchShortcutLabel}</span>
+          </button>
+        ) : (
+        <label className="erp-nav-sidebar__search" htmlFor={searchFieldId}>
+          {searchIcon}
           <input
             ref={searchFieldRef}
             className="erp-nav-sidebar__search-input"
@@ -156,8 +188,9 @@ export function ErpNavSidebar({
             {searchShortcutLabel}
           </span>
         </label>
+        )}
 
-        <nav className="erp-nav-sidebar__nav" aria-label={`${brand.name} navigation`}>
+        <nav className="erp-nav-sidebar__nav" aria-label={navLabel || `${brand.name} navigation`}>
           {filteredItems.length > 0 ? (
             filteredItems.map((item) => {
               const isActive = isPathActive(currentPath, item, fallbackPath);
@@ -214,6 +247,21 @@ export function ErpNavSidebar({
                   >
                     {content}
                   </a>
+                );
+              }
+
+              if (onNavigate) {
+                return (
+                  <Fragment key={item.id}>
+                    <button type="button" className={linkClassName}
+                      disabled={item.enabled === false}
+                      aria-label={item.label} title={collapsed ? itemLabel : undefined}
+                      aria-current={isActive ? "page" : undefined}
+                      onClick={() => onNavigate(item.path)}>
+                      {content}
+                    </button>
+                    {isActive && !collapsed ? renderContext?.(item) : null}
+                  </Fragment>
                 );
               }
 

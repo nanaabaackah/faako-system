@@ -2,8 +2,10 @@
 import Icon from "./Icon.jsx";
 import "../styles/components/month-calendar.css";
 const api = import.meta.env.PUBLIC_TTNGH_API_ORIGIN?.trim() || "";
+const { editorialEvents = [] } = Astro.props;
+const eventLinks = editorialEvents.filter(event => event.calendarUid).map(event => ({ uid: event.calendarUid, path: `/events/${event.slug}` }));
 ---
-<month-calendar data-api={api}>
+<month-calendar data-api={api} data-event-links={JSON.stringify(eventLinks)}>
   <div class="month-toolbar">
     <button type="button" data-month-prev aria-label="Previous month"><Icon name="arrow-left" /></button>
     <h3 data-month-label aria-live="polite">Event calendar</h3>
@@ -13,9 +15,9 @@ const api = import.meta.env.PUBLIC_TTNGH_API_ORIGIN?.trim() || "";
   <p class="month-status" data-month-status role="status">Loading the live calendar…</p>
   <button type="button" class="month-retry" data-month-retry hidden>Try again</button>
   <table class="month-grid" aria-busy="true">
-    <caption class="month-caption">Dates and times are in Ghana time (Africa/Accra). Use arrow keys to choose a day, or select it to read its agenda.</caption>
+    <caption class="month-caption">Ghana time (Africa/Accra). <span class="month-calendar-sr-only">Use arrow keys to choose a day, or select it to read the agenda.</span></caption>
     <thead><tr>{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(day => <th scope="col">{day}</th>)}</tr></thead>
-    <tbody>{Array.from({ length: 6 }, () => <tr>{Array.from({ length: 7 }, () => <td><span class="month-placeholder" /></td>)}</tr>)}</tbody>
+    <tbody>{Array.from({ length: 6 }, () => <tr>{Array.from({ length: 7 }, () => <td><span class="month-placeholder" aria-hidden="true" /></td>)}</tr>)}</tbody>
   </table>
   <section class="month-agenda" aria-label="Selected day events" aria-live="polite" aria-atomic="true">
     <h4 data-agenda-title>Selected day</h4>

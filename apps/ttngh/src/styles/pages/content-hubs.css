@@ -1,0 +1,9 @@
+.content-hub-page .cms-content-section { position:relative; }
+.content-hub-page .cms-content-section:nth-of-type(even) { background:var(--surface); }
+.news-page .cms-content-section--editorial { background:linear-gradient(180deg,var(--paper) 0%,var(--surface) 100%); }
+.resource-empty { display:flex; align-items:center; justify-content:space-between; gap:2rem; background:var(--surface-soft-pink); }
+.resource-empty>div { max-width:42rem; }
+.resource-empty h2 { margin-bottom:.75rem; }
+.resource-empty p { margin:0; color:var(--muted); }
+.resource-empty .button { flex:none; }
+@media(max-width:650px) { .resource-empty { align-items:flex-start; flex-direction:column; } }

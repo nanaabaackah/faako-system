@@ -39,3 +39,13 @@ test("TTNGH calendar uses its API without a provider embed", () => {
   assert.doesNotMatch(headers, /frame-src[^;]*calendar.google.com/);
   assert.match(privacy, /Google receives feed requests from TTNGH/);
 });
+
+test("TTNGH uses build-hashed CSP without unsafe inline allowances", () => {
+  const config = readFileSync(new URL("./astro.config.mjs", import.meta.url), "utf8");
+  const headers = readFileSync(new URL("./public/_headers", import.meta.url), "utf8");
+  assert.match(config, /security:\s*\{\s*csp:/);
+  assert.match(config, /algorithm:\s*"SHA-256"/);
+  assert.doesNotMatch(config, /unsafe-inline/);
+  assert.doesNotMatch(headers, /unsafe-inline/);
+  assert.match(headers, /frame-ancestors 'none'/);
+});

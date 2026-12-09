@@ -1,0 +1,445 @@
+/* Shared package discovery language; images stay CMS-managed and copy stays published. */
+.package-section-label {
+  color: #77551b;
+  font-size: 0.875rem;
+  font-weight: 700;
+  margin: 0 0 16px;
+}
+.package-catalogue {
+  padding-top: 0;
+}
+.package-catalogue__hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  min-height: 70dvh;
+  overflow: clip;
+  background: #010c33;
+  color: #fff;
+}
+.package-catalogue__hero > .placed-image,
+.package-catalogue__hero > .placed-image img,
+.package-catalogue__hero > .collection-header-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  object-fit: cover;
+  box-shadow: none;
+  z-index: -2;
+}
+.package-catalogue__hero-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(1 12 51 / 58%);
+}
+.package-catalogue__hero-copy {
+  width: min(1200px, 90%);
+  padding-block: clamp(48px, 8vw, 96px);
+}
+body main .package-catalogue__hero-copy h1 {
+  max-width: 12ch;
+  margin: 0 0 20px;
+  color: #fff;
+  font-size: clamp(2.6rem, 6.5vw, 6rem);
+  line-height: 0.98;
+}
+.package-catalogue__hero-copy .package-section-label {
+  color: #d8b56a;
+}
+body main .package-catalogue__hero-copy :is(p, .rich-text),
+body main .package-catalogue__hero-copy .rich-text p {
+  max-width: 54ch;
+  color: #fff;
+  line-height: 1.7;
+}
+.package-catalogue__hero-copy .button {
+  margin-top: 16px;
+  background: #d8b56a;
+  color: #010c33;
+}
+.package-catalogue__hero--without-image {
+  min-height: 440px;
+}
+.package-catalogue__results {
+  scroll-margin-top: 120px;
+  padding-block: clamp(56px, 8vw, 96px) 0;
+}
+.package-catalogue__results-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 32px 72px;
+  align-items: end;
+}
+.package-catalogue__results-heading h2 {
+  max-width: 16ch;
+  margin: 0;
+  font-size: clamp(2rem, 4.5vw, 4rem);
+  line-height: 1.05;
+}
+.package-catalogue__results-heading > p {
+  max-width: 48ch;
+  line-height: 1.75;
+}
+.package-catalogue .package-collection-grid {
+  gap: 24px;
+}
+.package-catalogue .journey-card {
+  min-height: clamp(360px, 40vw, 520px);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgb(0 10 31 / 10%);
+}
+.package-catalogue .journey-card::before {
+  background: rgb(0 10 31 / 22%);
+}
+.package-catalogue .journey-card > div {
+  margin: 16px;
+  padding: 24px;
+  background: rgb(0 10 31 / 94%);
+  border-radius: 12px;
+}
+.package-catalogue .journey-card h2 {
+  margin: 10px 0;
+  font-size: clamp(1.4rem, 2.5vw, 2rem);
+}
+.journey-card__duration {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #d8b56a;
+}
+.package-catalogue .journey-card__summary {
+  margin: 0 0 16px;
+  max-width: 42ch;
+  line-height: 1.6;
+}
+.package-catalogue .package-price {
+  margin: 0;
+}
+.journey-card__explore {
+  display: block;
+  margin-top: 16px;
+  font-size: 0.875rem;
+  color: #d8b56a;
+}
+.package-catalogue__price-note {
+  max-width: 90ch;
+  margin: 24px 0 0;
+  line-height: 1.75;
+  font-size: 0.875rem;
+}
+.featured-journeys {
+  background: transparent;
+  color: #010c33;
+}
+.featured-journeys .home-section-eyebrow {
+  color: #77551b;
+}
+.featured-journeys .featured-journeys__grid {
+  gap: 28px;
+  align-items: start;
+}
+.journey-preview {
+  position: relative;
+  overflow: clip;
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgb(0 10 31 / 10%);
+  background: #010c33;
+  color: #f4ede3;
+}
+.journey-preview .featured-journeys__photo img {
+  height: clamp(280px, 27vw, 390px);
+  border-radius: 0;
+  box-shadow: none;
+}
+.journey-preview .featured-journeys__details {
+  padding: 24px 28px 28px;
+}
+.journey-preview .featured-journeys__duration {
+  color: #d8b56a;
+  opacity: 1;
+  font-size: 0.875rem;
+}
+.journey-preview .featured-journeys__details h3 {
+  margin: 10px 0;
+  font-size: clamp(1.5rem, 2.8vw, 2.4rem);
+}
+.journey-preview h3 .twe-content-link {
+  position: static;
+  color: inherit;
+  text-decoration: none;
+}
+.journey-preview h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.journey-preview__tagline {
+  margin: 0 0 20px;
+  max-width: 44ch;
+  line-height: 1.65;
+}
+.journey-preview__explore {
+  display: block;
+  margin-top: 16px;
+  color: #d8b56a;
+  font-size: 0.875rem;
+}
+.journey-preview:focus-within {
+  outline: 3px solid #77551b;
+  outline-offset: 5px;
+}
+.featured-journeys .featured-journeys__disclaimer {
+  border: 0;
+  margin-top: 24px;
+  padding: 0;
+}
+.package-experience {
+  padding-top: 0;
+}
+.package-experience__hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  min-height: clamp(540px, 70vw, 780px);
+  overflow: hidden;
+  background: #010c33;
+  color: #fff;
+}
+body main .package-experience__hero h1 {
+  max-width: 14ch;
+  margin: 0 0 20px;
+  color: #fff;
+  font-size: clamp(2.75rem, 6.5vw, 6rem);
+  line-height: 0.98;
+}
+body main .package-experience__tagline {
+  max-width: 56ch;
+  font-size: 1.125rem;
+  line-height: 1.65;
+  color: #fff;
+}
+.package-experience__hero > .placed-image,
+.package-experience__hero .collection-hero {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+main .package-experience__hero .collection-hero {
+  border-radius: 0;
+  box-shadow: none;
+}
+.package-experience__hero-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgb(0 10 31 / 58%);
+}
+.package-experience__hero-copy {
+  width: min(1200px, 90%);
+  padding-block: clamp(56px, 9vw, 112px);
+}
+.package-experience__hero-copy > .twe-content-link {
+  display: inline-flex;
+  margin-bottom: 48px;
+  color: #fff;
+}
+.package-experience__hero-copy .package-section-label {
+  color: #d8b56a;
+}
+.package-preview-gallery {
+  display: grid;
+  grid-template-columns: 2fr repeat(2, 1fr);
+  grid-template-rows: repeat(2, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 0 0 28px;
+  min-height: clamp(390px, 46vw, 570px);
+}
+.package-detail-main {
+  min-width: 0;
+}
+.package-preview-gallery__item {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--brand-surface);
+}
+.package-preview-gallery__item--primary {
+  grid-row: 1 / 3;
+}
+.package-preview-gallery img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 400ms ease;
+}
+.package-preview-gallery a:hover img {
+  transform: scale(1.025);
+}
+.package-experience__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 40px;
+  margin: 28px 0;
+}
+.package-experience__facts dt {
+  font-size: 0.875rem;
+  margin-bottom: 8px;
+}
+.package-experience__facts dd {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+.package-section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.package-section-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  color: #010c33;
+  border: 1px solid #b6b1a9;
+  border-radius: 28px;
+  text-decoration: none;
+}
+.package-section-nav a:hover {
+  background: #010c33;
+  color: #f4ede3;
+}
+.package-section-nav a:focus-visible {
+  outline: 3px solid #77551b;
+  outline-offset: 3px;
+}
+.package-experience .collection-reading > section {
+  scroll-margin-top: 130px;
+  padding-bottom: 12px;
+}
+.package-experience .package-enquiry-panel {
+  top: 120px;
+  background: #010c33;
+  color: #f4ede3;
+  border: 0;
+  border-radius: 16px;
+  padding: clamp(24px, 3vw, 36px);
+}
+.package-enquiry-panel__fact {
+  display: grid;
+  gap: 3px;
+  padding-block: 14px;
+  border-top: 1px solid rgb(244 237 227 / 20%);
+}
+.package-enquiry-panel__fact span {
+  color: #f4ede3;
+}
+.package-experience .package-enquiry-panel .package-price {
+  color: #d8b56a;
+}
+.package-experience .package-enquiry-panel .button {
+  background: #d8b56a;
+  color: #010c33;
+}
+.package-experience .package-tiers {
+  gap: 12px;
+}
+.package-experience .package-tiers > div {
+  border: 1px solid #d6cbb9;
+  border-radius: 12px;
+  padding: 20px;
+}
+.package-experience .package-tiers p {
+  margin-bottom: 0;
+}
+.package-experience .package-inclusions ul {
+  list-style: square;
+  padding-left: 24px;
+}
+.package-experience .package-inclusions li {
+  padding: 5px 0;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .journey-preview {
+    transition: transform 350ms ease;
+  }
+  .journey-preview:hover {
+    transform: translateY(-4px);
+  }
+}
+@media (max-width: 760px) {
+  .package-catalogue .package-collection-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .package-catalogue {
+    padding-top: 0;
+  }
+  .package-catalogue__hero {
+    min-height: 70dvh;
+  }
+  .package-catalogue__hero-shade,
+  .package-experience__hero-shade {
+    background: rgb(0 10 31 / 64%);
+  }
+  .package-catalogue__hero-copy {
+    padding-block: 56px;
+  }
+  .package-catalogue__results-heading {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .package-catalogue .journey-card > div {
+    margin: 12px;
+    padding: 20px;
+  }
+  .journey-preview .featured-journeys__details {
+    padding: 22px;
+  }
+  .package-experience__hero {
+    min-height: 680px;
+  }
+  .package-experience__hero-copy {
+    padding-block: 96px 48px;
+  }
+  .package-experience__hero-copy > .twe-content-link {
+    margin-bottom: 64px;
+  }
+  .package-experience__facts {
+    gap: 16px 28px;
+  }
+  .package-preview-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 260px repeat(2, 150px);
+    min-height: 0;
+    gap: 8px;
+  }
+  .package-preview-gallery__item--primary {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .package-section-nav {
+    gap: 8px;
+  }
+  .package-section-nav a {
+    padding-inline: 14px;
+    font-size: 0.875rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .package-preview-gallery img {
+    transition: none;
+  }
+}

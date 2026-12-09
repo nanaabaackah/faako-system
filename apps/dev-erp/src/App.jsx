@@ -1,10 +1,11 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   BrowserRouter as Router,
   Routes,
   Route,
   Navigate,
   NavLink,
+  Link,
   useNavigate,
   useLocation,
 } from "react-router-dom";
@@ -12,9 +13,11 @@ import { OfflineStatusBadge, useOnlineStatus } from "@faako/offline-sync";
 import {
   HambergerMenu,
 } from "iconsax-react";
+import { FiSearch, FiBell, FiX, FiArrowUpRight } from "react-icons/fi";
 import ThemeToggle from "./components/ThemeToggle";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SideNav from "./components/SideNav";
+import NotificationCentre from "./components/NotificationCentre";
 import useScrollAnimations from "./hooks/useScrollAnimations";
 import { apiGet, apiPost } from "./api/client";
 import {
@@ -42,12 +45,13 @@ import {
 } from "./utils/authSession";
 import { hydrateDisplayCurrencyRate } from "./utils/displayCurrency";
 import {
+  getWorkspaceModule,
+  getWorkspaceSections,
+  getWorkspaceSectionLink,
+  isWorkspaceSectionActive,
+} from "./app/workspaceNavigation";
+import {
   formatNotificationCount,
-  getAlertNotificationCount,
-  getAppointmentsNotificationCount,
-  getOverdueAccountingCount,
-  getOverdueInvoicesCount,
-  getRentOutstandingCount,
   getTitleForPath,
   getTopbarLabel,
   getVisibleMobileTabItems,
@@ -85,12 +89,15 @@ const GOOGLE_ANALYTICS_MEASUREMENT_ID = import.meta.env.VITE_GA_MEASUREMENT_ID |
 const GOOGLE_ANALYTICS_ENABLED =
   import.meta.env.PROD || import.meta.env.VITE_ENABLE_GA_IN_DEV === "true";
 
-const RouteFallback = () => (
+const RouteFallback = ({ embedded = false }) => (
   <AnimatedLoadingState
     page
+    embedded={embedded}
     variant="dashboard"
     title="Loading Dev ERP"
-    message="Preparing the next workspace view."
+    message=""
+    className={embedded ? "dev-erp-page-skeleton" : ""}
+    
   />
 );
 
@@ -119,11 +126,39 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
   const visibleMobileTabItems = getVisibleMobileTabItems(currentUser);
   const [isNavOpen, setIsNavOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useSidebarCollapsedState({
-    storageKey: "dev-erp.sidebar-collapsed",
+    storageKey: "dev-erp.main-menu-collapsed",
   });
   const [navSwipeOffset, setNavSwipeOffset] = useState(0);
   const [isNavDragging, setIsNavDragging] = useState(false);
   const [navNotifications, setNavNotifications] = useState({});
+  const [incidentUnreadCount, setIncidentUnreadCount] = useState(null);
+  const notificationRevision = useRef(0);
+  const notificationTriggerRef = useRef(null);
+  const canReadIncidentNotifications = !isRentScopedUser && canAccessPath(currentUser, "/system-health") && (currentUser?.role?.name === "Admin" || currentUser?.roleName === "Admin" || (currentUser?.role?.permissions?.capabilities || currentUser?.capabilities || []).includes("INCIDENT_VIEW"));
+  const updateIncidentUnreadCount = useCallback((count) => { notificationRevision.current += 1; setIncidentUnreadCount(count); }, []);
+  const [isCommandOpen, setIsCommandOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState("");
+  const [showNotifications, setShowNotifications] = useState(false);
+  const closeNotifications = useCallback(() => { setShowNotifications(false); notificationTriggerRef.current?.focus(); }, []);
+  const navigateNotification = useCallback((path) => { setShowNotifications(false); navigate(path); }, [navigate]);
+  const commandInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!isCommandOpen) return undefined;
+    const frame = window.requestAnimationFrame(() => commandInputRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [isCommandOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setIsCommandOpen(false);
+        setShowNotifications(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const isOnline = useOnlineStatus();
   const isOffline = !isOnline;
   const shellRef = useRef(null);
@@ -179,76 +214,58 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
   }, []);
 
   useEffect(() => {
+    // Reset counts when the authenticated scope changes, even when offline.
+    setNavNotifications({});
+    setIncidentUnreadCount(null);
+    setShowNotifications(false);
     if (isOffline) return undefined;
 
     let isCanceled = false;
+    let inFlight = false;
     const loadNavNotifications = async () => {
       if (!currentUser) {
         if (!isCanceled) setNavNotifications({});
         return;
       }
 
+      if (isCanceled || inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
+      const revision = notificationRevision.current;
       try {
-        if (isRentScopedUser) {
-          const payload = await apiGet("/api/rent/dashboard", {
-            fallbackMessage: "Unable to load rent dashboard",
-          });
-          if (!isCanceled) {
-            setNavNotifications({
-              "/dashboard": getRentOutstandingCount(payload),
-            });
-          }
-          return;
-        }
-
-        const now = new Date();
-        const end = new Date(now);
-        end.setDate(end.getDate() + 7);
-        const query = new URLSearchParams({
-          from: now.toISOString(),
-          to: end.toISOString(),
+        const payload = await apiGet("/api/notifications/summary", {
+          fallbackMessage: "Unable to refresh notifications",
         });
-        const accountingQuery = new URLSearchParams({
-          range: "all",
-        });
-
-        const [dashboardPayload, bookingsPayload, invoicesPayload, accountingPayload] =
-          await Promise.all([
-            apiGet("/api/dashboard", { fallbackMessage: "Unable to load dashboard" }),
-            apiGet(`/api/bookings?${query.toString()}`, {
-              fallbackMessage: "Unable to load appointments",
-            }),
-            apiGet("/api/invoices?status=OVERDUE", {
-              fallbackMessage: "Unable to load invoices",
-            }),
-            apiGet(`/api/accounting/entries?${accountingQuery.toString()}`, {
-              fallbackMessage: "Unable to load accounting",
-            }),
-          ]);
-
         if (!isCanceled) {
-          setNavNotifications({
-            "/bookings": getAppointmentsNotificationCount(bookingsPayload),
-            "/system-health": getAlertNotificationCount(dashboardPayload),
-            "/invoicing": getOverdueInvoicesCount(invoicesPayload),
-            "/accounting": getOverdueAccountingCount(accountingPayload),
+          if (revision === notificationRevision.current && Number.isInteger(payload.incidentUnreadCount)) setIncidentUnreadCount(payload.incidentUnreadCount);
+          setNavNotifications((previous) => {
+            const next = { ...payload.counts };
+            // Partial failures must not look like resolved obligations.
+            for (const path of payload.unavailable || []) {
+              if (path.startsWith("/") && Object.hasOwn(previous, path)) next[path] = previous[path];
+            }
+            return next;
           });
         }
       } catch {
-        if (!isCanceled) {
-          setNavNotifications({});
-        }
+        // Keep the last successful counts on transient network failures.
+      } finally {
+        inFlight = false;
       }
     };
 
-    loadNavNotifications();
+    void loadNavNotifications();
     const intervalId = window.setInterval(loadNavNotifications, 60_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void loadNavNotifications();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       isCanceled = true;
       window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [currentUser, isOffline, isRentScopedUser, location.pathname]);
+  }, [currentUser, isOffline, isRentScopedUser]);
 
   const handleSignOut = async () => {
     try {
@@ -327,6 +344,25 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
   const sidebarStyle =
     isNavOpen && navSwipeOffset !== 0 ? { transform: `translateX(${navSwipeOffset}px)` } : undefined;
   const topbarLabel = getTopbarLabel(location.pathname);
+  const workspaceModule = getWorkspaceModule(visibleNavItems, location.pathname);
+  const workspaceSections = getWorkspaceSections(workspaceModule, location.pathname, visibleNavItems);
+  const hasContextualSubmenu = workspaceSections.length > 1;
+  // Scroll to actual module sections; these tabs do not invent new routes.
+  useEffect(() => {
+    if (!location.hash) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      target?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [location.pathname, location.hash]);
+
+  const commandItems = visibleNavItems.filter((item) =>
+    !commandQuery.trim() ||
+    [item.label, item.module].some((value) => String(value || "").toLowerCase().includes(commandQuery.trim().toLowerCase()))
+  );
+  const notificationItems = visibleNavItems.filter((item) => Number(navNotifications[item.to] || 0) > 0);
+  const notificationCount = notificationItems.reduce((total, item) => total + Number(navNotifications[item.to] || 0), 0);
 
   return (
     <div
@@ -334,16 +370,20 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
       className={[
         "erp-shell",
         isOffline ? "is-offline" : "",
-        isSidebarCollapsed ? "is-sidebar-collapsed" : "",
+        isSidebarCollapsed ? "is-main-menu-collapsed" : "",
+        hasContextualSubmenu ? "has-contextual-submenu" : "",
       ]
         .filter(Boolean)
         .join(" ")}
     >
+      <div className="erp-workspace-frame">
+      <div className="erp-workspace-sidebar">
       <SideNav
         className={sidebarClassName}
         style={sidebarStyle}
         isOpen={isNavOpen}
         isCollapsed={isSidebarCollapsed}
+        hasContextualSubmenu={hasContextualSubmenu}
         visibleNavItems={visibleNavItems}
         navNotifications={navNotifications}
         formatNotificationCount={formatNotificationCount}
@@ -353,12 +393,14 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
         onToggleCollapsed={() => setIsSidebarCollapsed((currentValue) => !currentValue)}
         onExpand={() => setIsSidebarCollapsed(false)}
         onSignOut={handleSignOut}
+        onOpenCommand={() => { setCommandQuery(""); setIsCommandOpen(true); }}
         onTouchStart={handleSidebarTouchStart}
         onTouchMove={handleSidebarTouchMove}
         onTouchEnd={handleSidebarTouchEnd}
         onTouchCancel={handleSidebarTouchEnd}
       />
-      <div className="erp-main">
+      </div>
+      <div className={hasContextualSubmenu ? "erp-main has-workspace-tabs" : "erp-main"}>
         <ErpShellTopbar
           ref={topbarRef}
           className="erp-topbar"
@@ -382,9 +424,46 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
             </button>
           )}
           actions={(
-            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+            <div className="erp-workspace-actions">
+              <button className="erp-workspace-search" type="button"
+                onClick={() => { setCommandQuery(""); setIsCommandOpen(true); }}
+                aria-label="Search workspace and open commands">
+                <FiSearch aria-hidden="true" />
+                <span>Search modules and actions</span>
+                <kbd>⌘ K</kbd>
+              </button>
+              <div className="erp-workspace-alerts">
+                <button ref={notificationTriggerRef} className="erp-workspace-alerts__trigger" type="button"
+                  onClick={() => setShowNotifications((current) => !current)}
+                  aria-label={`Notifications, ${canReadIncidentNotifications && incidentUnreadCount !== null ? `${incidentUnreadCount} unread, ` : ""}${notificationCount} requiring attention`}
+                  aria-expanded={showNotifications}
+                  aria-controls={showNotifications ? "workspace-notification-centre" : undefined}>
+                  <FiBell aria-hidden="true" />
+                  {(canReadIncidentNotifications ? incidentUnreadCount : notificationCount) > 0 ? <span className="erp-workspace-alerts__count">{formatNotificationCount(canReadIncidentNotifications ? incidentUnreadCount : notificationCount)}</span> : notificationCount > 0 ? <span className="erp-workspace-alerts__attention-dot" aria-hidden="true" /> : null}
+                </button>
+                {showNotifications ? <NotificationCentre items={notificationItems} counts={navNotifications}
+                  unreadCount={incidentUnreadCount} canReadIncidents={canReadIncidentNotifications} offline={isOffline}
+                  onUnreadCount={updateIncidentUnreadCount} onClose={closeNotifications} onNavigate={navigateNotification} triggerRef={notificationTriggerRef} /> : null}
+              </div>
+              <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+            </div>
           )}
         />
+        {hasContextualSubmenu ? (
+          <nav className="erp-workspace-tabs" aria-label={`${workspaceModule?.label || "Module"} page tabs`}>
+            {workspaceSections.map((section, index) => {
+              const active = isWorkspaceSectionActive(section, location.pathname, location.hash, index);
+              const Icon = section.Icon;
+              return (
+                <Link key={section.anchor || section.to} to={getWorkspaceSectionLink(section, location.pathname)}
+                  className={active ? "is-active" : ""} aria-current={active ? "location" : undefined}>
+                  <Icon aria-hidden="true" />
+                  <span>{section.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
         {isOffline ? (
           <div className="offline-banner" role="status" aria-live="polite">
             Offline mode. Showing cached content where available.
@@ -397,6 +476,34 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
           </div>
         </ErpPageContent>
       </div>
+      </div>
+      {isCommandOpen && (
+        <div className="erp-command-overlay">
+          <section className="erp-command-dialog" role="dialog" aria-modal="true" aria-labelledby="erp-command-heading">
+            <div className="erp-command-dialog__search">
+              <FiSearch aria-hidden="true" />
+              <input type="search" ref={commandInputRef} value={commandQuery}
+                placeholder="Search modules or navigate…" aria-label="Search Faako workspace"
+                onChange={(event) => setCommandQuery(event.target.value)} />
+              <button type="button" aria-label="Close search" onClick={() => setIsCommandOpen(false)}><FiX aria-hidden="true" /></button>
+            </div>
+            <h2 id="erp-command-heading">Go to</h2>
+            <div className="erp-command-dialog__results">
+              {commandItems.length ? commandItems.map((item) => (
+                <button key={item.to} type="button" onClick={() => {
+                  setIsCommandOpen(false);
+                  setCommandQuery("");
+                  navigate(item.to);
+                }}>
+                  <item.Icon size={18} color="currentColor" variant="Linear" aria-hidden="true" />
+                  <span>{item.label}</span>
+                  <FiArrowUpRight className="erp-command-dialog__arrow" aria-hidden="true" />
+                </button>
+              )) : <p>No matching modules.</p>}
+            </div>
+          </section>
+        </div>
+      )}
       <ErpMobileBottomNavFrame className="mobile-tabbar">
         {visibleMobileTabItems.map((item) => {
           const count = Number(navNotifications[item.to] || 0);
@@ -486,7 +593,9 @@ const ShellPage = ({ authReady, currentUser, children, theme, onToggleTheme }) =
     <ModuleScopeRoute currentUser={currentUser}>
       <RouteBoundary>
         <AppShell theme={theme} onToggleTheme={onToggleTheme} currentUser={currentUser}>
-          {children}
+          <Suspense fallback={<RouteFallback embedded />}>
+            {children}
+          </Suspense>
         </AppShell>
       </RouteBoundary>
     </ModuleScopeRoute>

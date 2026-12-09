@@ -1,0 +1,229 @@
+---
+import RichText from "./RichText.astro";
+import { plainRichText } from "../../../travel-with-ease-api/src/content/rich-text.js";
+import PlacedImage from './PlacedImage.astro';
+import ContentLink from "./ContentLink.astro";
+import { siteCopy } from "../lib/editorial-copy.js";
+import MoneyText from "./MoneyText.astro";
+import PackageItinerary from "./PackageItinerary.jsx";
+import ClosingCta from "./ClosingCta.astro";
+import { publishedPage } from "../lib/published.js";
+import PackageMasonryGallery from "./PackageMasonryGallery.astro";
+import PackagePrices from "./PackagePrices.astro";
+import { packageStartingPrice } from "../lib/package-pricing.js";
+import type { TravelPackage, JournalArticle } from "../lib/collections";
+import "../styles/components/collections.css";
+import "../styles/components/package-experience.css";
+interface Props {
+  item: TravelPackage;
+  relatedPackages?: TravelPackage[];
+  stories?: JournalArticle[];
+  prefix?: string;
+  journalPrefix?: string;
+}
+const {
+  item,
+  relatedPackages = [],
+  stories = [],
+  prefix = "/packages",
+  journalPrefix = "/journal",
+} = Astro.props;
+const copy = siteCopy("packages");
+const canEnquire = !["closed", "sold_out"].includes(item.availability || "");
+const enquiry = `?package=${encodeURIComponent(item.slug)}#plan`;
+const galleryPreview = [item.image, ...(item.gallery || [])].filter(Boolean).slice(0, 5);
+---
+
+<article class="collection-detail package-experience">
+  <header class="package-experience__hero">
+    {
+      item.image && (
+        <PlacedImage image={item.image} placement={item.imagePlacement}
+          class="collection-hero"
+          src={item.image.src}
+          srcset={item.image.sources
+            ?.map((source) => `${source.src} ${source.width}w`)
+            .join(", ")}
+          sizes="100vw"
+          width={item.image.width}
+          height={item.image.height}
+          alt={item.image.alt}
+          fetchpriority="high"
+        />
+      )
+    }
+    <div class="package-experience__hero-shade" aria-hidden="true"></div>
+    <div class="editorial-wrap package-experience__hero-copy">
+      <ContentLink href={prefix}>All packages</ContentLink>
+      <p class="package-section-label">{item.destination}</p>
+      <h1>{item.title}</h1>
+      <p class="package-experience__tagline">{item.tagline || plainRichText(item.overview)}</p>
+      <dl class="package-experience__facts">
+        <div><dt>Destination</dt><dd>{item.destination}</dd></div>
+        {item.duration && <div><dt>Your time away</dt><dd>{item.duration}</dd></div>}
+        <div><dt>{item.pricingStatus === "indicative" ? "Starting price" : "Pricing"}</dt><dd><MoneyText text={packageStartingPrice(item)} /></dd></div>
+      </dl>
+    </div>
+  </header>
+  <div class="editorial-wrap">
+    <div class="package-detail-grid">
+      <div class="package-detail-main">
+        {galleryPreview.length > 1 && (
+          <section class="package-preview-gallery" aria-label="Package gallery preview">
+            {galleryPreview.map((image, index) => image && (
+              <a href={image.src} target="_blank" rel="noopener noreferrer" class:list={["package-preview-gallery__item", { "package-preview-gallery__item--primary": index === 0 }]}>
+                <img src={image.src} width={image.width} height={image.height} alt={image.alt} loading={index === 0 ? "eager" : "lazy"} decoding="async" />
+              </a>
+            ))}
+          </section>
+        )}
+        <nav class="package-section-nav" aria-label="Package sections">
+          <a href="#package-overview">Overview</a>
+          <a href="#package-pricing">{copy.detailsCta}</a>
+          {(item.inclusions?.length || 0) > 0 && <a href="#package-inclusions">What’s included</a>}
+          {(item.itinerary?.length || 0) > 0 && <a href="#package-itinerary">Day by day</a>}
+        </nav>
+        <div class="collection-reading">
+        <section id="package-overview">
+          <h2>{copy.overviewHeading}</h2><RichText value={item.overview}/>
+        </section>
+        {
+          (item.highlights?.length || 0) > 0 && (
+            <section>
+              <>
+                <h2>{copy.highlightsHeading}</h2>
+                <ul>
+                  {(item.highlights || []).map((text) => (
+                    <li>{text}</li>
+                  ))}
+                </ul>
+              </>
+            </section>
+          )
+        }
+        <PackagePrices item={item} />
+        {
+          (item.inclusions?.length || 0) > 0 && (
+            <section id="package-inclusions" class="package-inclusions">
+              <>
+                <h2>{copy.inclusionsHeading}</h2>
+                <ul>
+                  {(item.inclusions || []).map((text) => (
+                    <li>{text}</li>
+                  ))}
+                </ul>
+              </>
+            </section>
+          )
+        }
+        {
+          (item.exclusions?.length || 0) > 0 && (
+            <section>
+              <>
+                <h2>{copy.exclusionsHeading}</h2>
+                <ul>
+                  {(item.exclusions || []).map((text) => (
+                    <li>{text}</li>
+                  ))}
+                </ul>
+              </>
+            </section>
+          )
+        }
+        {
+          item.transport && (
+            <section>
+              <>
+                <h2>{copy.transportHeading}</h2>
+                <RichText value={item.transport}/>
+              </>
+            </section>
+          )
+        }
+        {
+          item.accommodation && (
+            <section>
+              <>
+                <h2>{copy.accommodationHeading}</h2>
+                <RichText value={item.accommodation}/>
+              </>
+            </section>
+          )
+        }
+        {
+          (item.itinerary?.length || 0) > 0 && (
+            <section id="package-itinerary">
+              <h2>{copy.itineraryHeading}</h2>
+              <PackageItinerary
+                days={[...(item.itinerary || [])].sort((a, b) => a.day - b.day)}
+                client:visible
+              />
+            </section>
+          )
+        }
+        {
+          (item.gallery?.length || 0) > 0 && (
+            <section>
+              <>
+                <h2>{copy.galleryHeading}</h2>
+                <PackageMasonryGallery images={item.gallery || []} />
+              </>
+            </section>
+          )
+        }
+        {
+          item.important && (
+            <section>
+              <>
+                <h2>{copy.importantHeading}</h2>
+                <RichText value={item.important}/>
+              </>
+            </section>
+          )
+        }
+        </div>
+      </div><aside class="package-enquiry-panel" aria-label="Enquire about this package">
+        <p class="package-section-label">Your journey</p>
+        <h2>{copy.detailHeading}</h2>{
+          <p class="package-price"><MoneyText text={packageStartingPrice(item)} /></p>
+        }
+        {item.duration && <p class="package-enquiry-panel__fact"><strong>Duration</strong><span>{item.duration}</span></p>}
+        {item.dates && <p class="package-enquiry-panel__fact"><strong>Dates</strong><span>{item.dates}</span></p>}
+        <p>
+          Enquiring does not confirm a booking. Your final quote will confirm dates, price and terms.
+        </p>{
+          canEnquire ? (
+            <ContentLink button href={enquiry}>{copy.enquireCta}</ContentLink>
+          ) : (
+            <p>Enquiries for this trip are currently closed.</p>
+          )
+        }
+      </aside>
+    </div>
+    {
+      relatedPackages.length > 0 && (
+        <section class="collection-related">
+          <h2>{copy.relatedHeading}</h2>
+          {relatedPackages.map((other) => (
+            <ContentLink href={`${prefix}/${other.slug}`}>
+              {other.title}
+            </ContentLink>
+          ))}
+        </section>
+      )
+    }
+    {
+      stories.length > 0 && (
+        <section class="collection-related">
+          <h2>{copy.journalHeading}</h2>
+          {stories.map((story) => (
+            <ContentLink href={`${journalPrefix}/${story.slug}`}>
+              {story.title}
+            </ContentLink>
+          ))}
+        </section>
+      )
+    }
+  </div>
+</article>
+<ClosingCta variant="mist" standalone enquiryAvailable={Boolean(publishedPage("contact"))} />

@@ -1,0 +1,31 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { galleryAlbums as fallbackAlbums } from "../content/gallery.js";
+import { organization } from "../content/home.js";
+import galleryStyles from "../styles/pages/gallery.css?url";
+import { getPageContent } from "../lib/page-content.js";
+import { contentOfType, cmsConfigured } from "../lib/cms-source.js";
+const pageContent=await getPageContent("gallery");
+const cmsAlbums=await contentOfType("galleryAlbum");
+const albums=cmsConfigured?cmsAlbums.map(album=>({...album,slug:album.slug.current,photos:album.photos.map(photo=>({...photo,src:`${photo.url}?w=1600&auto=format`}))})):fallbackAlbums;
+---
+<BaseLayout path="/gallery" seo={pageContent?.seo} title={`Event gallery | ${organization.name}`} description="Explore approved photographs from The Thriving Network GH events, outreach and community programmes." pageStyles={[galleryStyles]} breadcrumbs={[{name:"Home",path:"/"},{name:"Gallery",path:"/gallery"}]}>
+  <main id="main-content" class="editorial-main gallery-page">
+    <header class="gallery-intro">
+      <h1>{pageContent?.heroTitle||"Our community,"} <span>{pageContent?.heroAccent||"in moments."}</span></h1>
+      {pageContent?.heroIntro&&<p>{pageContent.heroIntro}</p>}
+      <a class="text-link" href="/events">Explore our events</a>
+    </header>
+    {albums.length > 0 ? <>
+      <nav class="gallery-albums" aria-label="Event albums">{albums.map(album => <a class="text-link" href={`#${album.slug}`}>{album.title}</a>)}</nav>
+      {albums.map(album => <section class="gallery-album" aria-labelledby={album.slug}>
+        <header><h2 id={album.slug}>{album.title}</h2><p>{album.summary}</p></header>
+        <div class="gallery-grid">{album.photos.map(photo => <figure data-reveal>
+          <a href={photo.src} target="_blank" rel="noopener noreferrer" aria-label={`${photo.alt} — open larger photograph in a new tab`}>
+            <img src={photo.src} width={photo.width} height={photo.height} alt={photo.alt} loading="lazy" decoding="async" />
+          </a>
+        </figure>)}</div>
+      </section>)}
+    </> : <section class="gallery-empty"><h2>No albums published yet.</h2></section>}
+  </main>
+</BaseLayout>

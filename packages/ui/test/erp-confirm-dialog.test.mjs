@@ -19,3 +19,18 @@ test("dialog foundation contains focus, locks scroll, and restores focus", () =>
   assert.match(source, /document\.body\.style\.overflow = "hidden"/);
   assert.match(source, /previouslyFocused\?\.isConnected/);
 });
+
+test("dialogs render in the document layer", () => {
+  assert.match(source, /import \{ createPortal \} from "react-dom"/);
+  assert.match(source, /createPortal\(content, document\.body\)/);
+  assert.match(source, /return renderDialogLayer\([\s\S]*ui-erp-dialog-backdrop/);
+});
+
+test("pending confirmations cannot dismiss through the close button, Escape or backdrop", () => {
+  assert.match(source, /closeDisabled=\{loading \|\| props\.closeDisabled\}/);
+  assert.match(source, /closeOnEscape && !closeDisabled/);
+  assert.match(source, /closeDisabled \|\| !closeOnBackdrop/);
+  assert.match(source, /disabled=\{closeDisabled\} onClick=\{onClose\}/);
+  assert.match(source, /getClientRects\(\)\.length > 0/);
+  assert.doesNotMatch(source, /\bautoFocus\b/);
+});

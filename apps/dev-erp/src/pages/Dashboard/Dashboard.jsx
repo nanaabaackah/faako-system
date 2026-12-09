@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiArrowRight, FiChevronDown } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, ERPStatusBadge, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPStatusBadge, SelectField } from "@faako/ui";
 import KPICard from "../../components/KPICard/KPICard";
 import TerminalLogStream from "../../components/TerminalLogStream/TerminalLogStream";
 import {
@@ -1239,11 +1239,44 @@ const Dashboard = () => {
     ? `${slotModal.day.dateLabel} • ${slotModal.slot.label}`
     : "";
 
+  if (loading && !kpiData) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading dashboard" message="" className="dev-erp-page-skeleton" />;
+
   return (
-    <section className="page dashboard">
+    <section className="page dashboard dashboard-modernized">
+      <div id="dashboard-overview" className="dashboard-overview-header">
+        <div>
+          <h1>Operations overview</h1>
+          
+        </div>
+        <Link className="button button-primary" to="/reports">View reports <FiArrowRight aria-hidden="true" /></Link>
+      </div>
+      <div className="dashboard-overview-metrics">
+        {canUseAccounting && accountingSummary ? (
+          <>
+            <Link to="/accounting" className="dashboard-overview-metric">
+              <span>Revenue collected</span><strong>{formatGhsAmount(accountingSummary.paidRevenueGhs)}</strong>
+              <small>{accountingSummary.counts.paidRevenue} paid entries</small>
+            </Link>
+            <Link to="/accounting" className="dashboard-overview-metric">
+              <span>Open receivables</span><strong>{formatGhsAmount(accountingSummary.pendingReceivablesGhs)}</strong>
+              <small>{accountingSummary.counts.pendingReceivables} awaiting payment</small>
+            </Link>
+          </>
+        ) : null}
+        {kpiData && (
+          <div className="dashboard-overview-metric">
+            <span>Active organizations</span><strong>{kpiData.totalOrganizations ?? "—"}</strong>
+            <small>In your monitored scope</small>
+          </div>
+        )}
+        <Link to="/system-health" className="dashboard-overview-metric">
+          <span>Monitored sites online</span><strong>{totalSites ? `${siteHealthPercent}%` : "—"}</strong>
+          <small>{onlineSites} of {totalSites} configured sites</small>
+        </Link>
+      </div>
       <div className="dashboard-hero availability-hero">
         <div className="dashboard-hero__intro">
-          <h1 className="heading">Welcome Baaba</h1>
+          <h2 className="heading">Daily brief</h2>
           <p className="muted">
             {todayLabel} | Last synced {lastSyncedLabel}
           </p>
@@ -1261,17 +1294,15 @@ const Dashboard = () => {
                 <KPICard
                   variant="brief"
                   label={isBriefDateToday ? "Appointments today" : "Appointments selected day"}
-                  value={todayBookingsCount}
-                  meta="Scheduled appointments"
-                  delta={`Availability ${availableSlots}/${totalSlots}`}
+                  value={availabilityLoading ? "—" : todayBookingsCount}
+                  delta={availabilityLoading ? "" : `Availability ${availableSlots}/${totalSlots}`}
                 />
                 <KPICard
                   variant="brief"
                   label={isBriefDateToday ? "Open slots today" : "Open slots selected day"}
-                  value={`${todayOpenSlots}/${TIME_SLOTS.length}`}
-                  meta="Available windows"
+                  value={availabilityLoading ? "—" : `${todayOpenSlots}/${TIME_SLOTS.length}`}
                   delta={
-                    nextAvailable
+                    availabilityLoading ? "" : nextAvailable
                       ? `Next open ${nextAvailable.day.dateLabel} ${nextAvailable.time}`
                       : "No open slots"
                   }
@@ -1288,10 +1319,6 @@ const Dashboard = () => {
           </div>
         </div>
       </div>
-
-      {loading ? (
-        <AnimatedLoadingState compact className="panel" title="Loading dashboard data" />
-      ) : null}
 
       {error ? (
         <div className="notice is-error" role="alert">
@@ -1331,9 +1358,8 @@ const Dashboard = () => {
         ) : null}
 
         {availabilityLoading ? (
-          <AnimatedLoadingState compact title="Loading availability" />
-        ) : null}
-
+          <AnimatedLoadingState compact title="Loading availability" message="" />
+        ) : <>
         {nextAvailable ? (
           <div className="availability-callout">
             <span className="table-strong">Next available:</span>
@@ -1444,6 +1470,7 @@ const Dashboard = () => {
           </div>
         </div>
 
+        </>}
         <ModulePanelLink to="/bookings" label="Open bookings module" />
         </section>
       ) : null}
@@ -1581,13 +1608,14 @@ const Dashboard = () => {
                 <button className="button button-ghost" type="button" onClick={closeSlotModal}>
                   Cancel
                 </button>
-                <button
+                <ERPPrimaryAction
                   className="button button-primary"
                   type="submit"
-                  disabled={isExternalBooking || isSlotBlocked || isSlotSaving}
+                  disabled={isExternalBooking || isSlotBlocked}
+                  loading={isSlotSaving}
                 >
-                  {isSlotSaving ? "Saving..." : "Save appointment"}
-                </button>
+                  Save appointment
+                </ERPPrimaryAction>
               </div>
             </form>
           </div>
@@ -1596,7 +1624,7 @@ const Dashboard = () => {
 
 
       {canUseAccounting ? (
-        <section className="glass-card panel stack dashboard-module-panel dashboard-accounting-snapshot">
+        <section id="dashboard-accounting" className="glass-card panel stack dashboard-module-panel dashboard-accounting-snapshot">
           <div className="panel-header">
             <div>
               <h3>Accounting snapshot</h3>
@@ -1826,7 +1854,7 @@ const Dashboard = () => {
               </div>
             </article>
 
-            <article className="glass-card panel panel-span-2 dashboard-system-status">
+            <article id="dashboard-monitoring" className="glass-card panel panel-span-2 dashboard-system-status">
               <div className="panel-header">
                 <div>
                   <h3>System status</h3>
@@ -1852,21 +1880,19 @@ const Dashboard = () => {
               </div>
             </article>
 
-            <article className="glass-card panel panel-span-3">
+            <article id="dashboard-activity" className="glass-card panel panel-span-3">
               <div className="panel-header">
                 <div>
                   <h3>Activity timeline</h3>
                   <p className="muted">
-                    {activityLoading
-                      ? "Loading..."
-                      : `${timelineEvents.length} event${timelineEvents.length !== 1 ? "s" : ""} · ${activityActiveUsers} active user${activityActiveUsers !== 1 ? "s" : ""} · ${rangeDescription}`}
+                    {activityLoading && !activityLastUpdatedAt ? "" : `${timelineEvents.length} event${timelineEvents.length !== 1 ? "s" : ""} · ${activityActiveUsers} active user${activityActiveUsers !== 1 ? "s" : ""} · ${rangeDescription}`}
                   </p>
                 </div>
               </div>
               <TerminalLogStream
                 entries={terminalTimelineEvents}
                 emptyMessage={
-                  activityLoading ? "Loading activity..." : "No activity logged in this window."
+                  activityLoading ? "" : "No activity logged in this window."
                 }
                 isLive
                 isRefreshing={activityLoading}

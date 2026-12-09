@@ -6,6 +6,8 @@ Current Paystack/database provider configuration is UNVERIFIED (earlier client r
 account not created). Foundation implemented, checkout absent; not ready for payment
 activation. This is POST-LAUNCH for the informational site. See [audit](production-status-2026-10-18.md).
 
+Lifecycle decision, 29 November 2026: retain this foundation disabled and unmounted. It is not dead code while the approved post-launch donation roadmap remains open. A TTNGH product/finance owner must explicitly choose activation or retirement before either path begins; ordinary cleanup must not deploy the migration, mount routes or delete reconciliation evidence.
+
 ## Decision
 
 Extend the existing Railway API with a dedicated TTNGH PostgreSQL ledger. Do not use Sanity for donor records, reuse REEBS databases/credentials, replace the managed CMS authentication model or create a competing shared finance package. `packages/finance` was inspected: its generic request normalizer rounds minor-unit input and has REEBS-specific validation wording, so the donation boundary uses strict integer-pesewa validation without changing other consumers.
@@ -46,7 +48,7 @@ Migration 001 is transactional and fails if already applied; a migration runner/
 | PAYSTACK_MODE | Explicit test or live |
 | PAYSTACK_SECRET_KEY | Server-only provider credential; must match mode |
 | TTNGH_LIVE_PAYMENTS_APPROVED | Additional explicit production-only gate |
-| TTNGH_DATABASE_URL | Secret dedicated TTNGH PostgreSQL connection |
+| DATABASE_URL | Secret dedicated TTNGH PostgreSQL connection |
 | TTNGH_DONATION_RETURN_URL | Exact HTTPS callback ending in /donate/return; live requires approved production domain |
 
 The configuration helper is not yet wired into the server; setting these variables alone does not enable a donation endpoint. No public payment key or server secret is shipped to Astro.

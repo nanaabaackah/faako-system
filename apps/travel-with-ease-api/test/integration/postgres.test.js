@@ -1,11 +1,53 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createDatabase, transaction, verifyDatabaseIdentity } from "../../src/db/database.js";
 import { migrate, readMigrations } from "../../src/db/migrations.js";
 import { PostgresLeadRepository } from "../../src/db/repository.js";
 import { PostgresAuthStore } from "../../src/auth/store.js";
 import { ContentRepository } from "../../src/content/repository.js";
+import { MediaService } from "../../src/media/service.js";
+import sharp from "sharp";
+import { NotificationOutbox } from "../../src/notifications/outbox.js";
+import { PublicationRepository, manifestDigest } from "../../src/content/publication.js";
+import { preparePublication } from "../../src/content/artifact.js";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Administration } from "../../src/auth/administration.js";
+import { readActivity } from "../../src/auth/activity.js";
+import { TutorialService } from "../../src/onboarding/service.js";
+import { Invitations } from "../../src/onboarding/invitations.js";
+import { invitationEmailCode, readInvitationDeliveryConfig } from "../../src/onboarding/invitation-email.js";
+import { InvitationDeliveryOutbox } from "../../src/notifications/invitations.js";
+import { DETAILED_FORM_ID, defaultDetailedDefinition } from "../../src/enquiries/questionnaires/configuration.js";
+import { IntakeConfiguration } from "../../src/enquiries/intake-configuration.js";
+import { defaultIntakeDefinition, validateIntakeAdditionalAnswers } from "../../src/enquiries/intake-definition.js";
+import { EmailTemplates } from "../../src/notifications/templates.js";
+import { defaultEnquiryCopy, defaultInvitationCopy } from "../../src/notifications/enquiry-template.js";
+import { configuredSmartEnquirySchema, configuredQuestionnaireSnapshot, smartEnquirySchema } from "../../src/enquiries/questionnaire-validation.js";
+import { QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, questions } from "../../src/enquiries/questionnaires/index.js";
+import { ContentPromotionImporter, createPromotionBundle } from "../../src/content/promotion.js";
+import { approvedEditorCopy } from "../../src/content/approved-copy.js";
+import { pageNames } from "../../src/content/schema.js";
+import approved from "../../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
+
+function progressiveAnswers(contact) {
+  const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
+  for (const id of applicableQuestionIds({}, answers)) {
+    const question = questions[id];
+    if (answers[id] !== undefined || (!question.required && !["476632894", "1078451195", "214964047"].includes(id))) continue;
+    if (id === "476632894") answers[id] = contact.name;
+    else if (id === "1078451195") answers[id] = contact.phone;
+    else if (id === "214964047") answers[id] = contact.email;
+    else if (id === "836507955") answers[id] = "2";
+    else if (id === "502234433") answers[id] = "No";
+    else if (question.type === "CHECKBOX") answers[id] = question.options.slice(0, 1);
+    else if (question.type === "MULTIPLE_CHOICE") answers[id] = question.options[0];
+    else answers[id] = "Synthetic answer";
+  }
+  return answers;
+}
 
 test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outbox writes", async (context) => {
   // Fail rather than silently skip: test:db is a required, explicit CI job.
@@ -19,18 +61,551 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   const otherOrg = "10000000-0000-4000-8000-000000000002";
   const options = { environment: "test", organisationId };
   const files = await readMigrations();
-  await migrate(pool, { ...options, initialise: true });
+  await assert.rejects(migrate(pool, options), /explicit --initialise/);
+  await migrate(pool, { ...options, initialise: true, organisationName: "Synthetic TWE", migrations: files.filter(file=>file.name < "006") });
+  const legacyTerminalEnquiryId = "10000000-0000-4000-8000-000000000091";
+  const legacyTerminalOutboxId = "10000000-0000-4000-8000-000000000092";
+  await pool.query(`INSERT INTO twe.enquiries
+    (id, organisation_id, kind, contact, details, notice_at)
+    VALUES ($1, $2, 'personalised', $3, '{}', now())`, [
+    legacyTerminalEnquiryId,
+    organisationId,
+    { name: "Migration Traveller", email: "migration@example.invalid" },
+  ]);
+  await pool.query(`INSERT INTO twe.notification_outbox
+    (id, organisation_id, enquiry_id, status, delivery_payload)
+    VALUES ($1, $2, $3, 'sent', $4)`, [
+    legacyTerminalOutboxId,
+    organisationId,
+    legacyTerminalEnquiryId,
+    { to: ["migration@example.invalid"], text: "Private continuation URL" },
+  ]);
+  const preservedUser=randomUUID();
+  await pool.query("INSERT INTO twe.staff_users(id,organisation_id,issuer,subject,role) VALUES($1,$2,'https://legacy.invalid','preserved','editor')",[preservedUser,organisationId]);
+  await migrate(pool, options);
+  assert.equal((await pool.query(
+    "SELECT delivery_payload FROM twe.notification_outbox WHERE id = $1",
+    [legacyTerminalOutboxId],
+  )).rows[0].delivery_payload, null, "Migration erases payloads from existing terminal jobs");
+  await pool.query(
+    "UPDATE twe.notification_outbox SET delivery_payload = $2 WHERE id = $1",
+    [legacyTerminalOutboxId, { to: ["migration@example.invalid"] }],
+  );
+  assert.equal((await pool.query(
+    "SELECT delivery_payload FROM twe.notification_outbox WHERE id = $1",
+    [legacyTerminalOutboxId],
+  )).rows[0].delivery_payload, null, "Database clears payloads written by an older worker version");
+  await pool.query("DELETE FROM twe.notification_outbox WHERE id = $1", [legacyTerminalOutboxId]);
+  await pool.query("DELETE FROM twe.enquiries WHERE id = $1", [legacyTerminalEnquiryId]);
+  await pool.query("CREATE ROLE twe_test_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION");
+  await migrate(pool, { ...options, initialise: true, organisationName: "Do not rename existing", runtimeRole: "twe_test_runtime" });
+  assert.equal((await pool.query("SELECT name FROM twe.organisations WHERE id=$1", [organisationId])).rows[0].name, "Synthetic TWE");
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE action='organisation.provisioned'")).rows[0].n, 1);
+  const permissions = await pool.query("SELECT has_table_privilege('twe_test_runtime','twe.enquiries','INSERT') AS can_enquire, has_table_privilege('twe_test_runtime','twe.audit_records','UPDATE') AS can_rewrite_audit, has_schema_privilege('twe_test_runtime','twe','CREATE') AS can_create, has_table_privilege('twe_test_runtime','twe.enquiries','TRUNCATE') AS can_truncate");
+  assert.deepEqual(permissions.rows[0], { can_enquire: true, can_rewrite_audit: false, can_create: false, can_truncate: false });
+  await assert.rejects(migrate(pool, { ...options, runtimeRole: "missing_role" }), /missing or privileged/);
+  await assert.rejects(migrate(pool, { ...options, runtimeRole: "bad;role" }), /simple PostgreSQL/);
+  assert.equal((await pool.query("SELECT role FROM twe.staff_users WHERE id=$1",[preservedUser])).rows[0].role,"editor");
   assert.deepEqual(await migrate(pool, options), []);
   await assert.rejects(migrate(pool, { ...options, environment: "staging" }), /environment or organisation/);
   await assert.rejects(migrate(pool, { ...options, migrations: [{ ...files[0], checksum: "changed" }] }), /history differs/);
   await pool.query("INSERT INTO twe.organisations (id, name) VALUES ($1, 'Synthetic TWE'), ($2, 'Synthetic other tenant') ON CONFLICT DO NOTHING", [organisationId, otherOrg]);
-  await assert.rejects(migrate(pool, { ...options, migrations: [...files, { name: "002_failure.sql", checksum: "synthetic", sql: "CREATE TABLE twe.must_rollback (id INTEGER); SELECT definitely_missing_column;" }] }));
+  await assert.rejects(migrate(pool, { ...options, migrations: [...files, { name: "999_failure.sql", checksum: "synthetic", sql: "CREATE TABLE twe.must_rollback (id INTEGER); SELECT definitely_missing_column;" }] }));
   assert.equal((await pool.query("SELECT to_regclass('twe.must_rollback') AS table_name")).rows[0].table_name, null);
   assert.deepEqual(await migrate(pool, options), []);
   await verifyDatabaseIdentity(pool, options);
 
+  await context.test("initial production promotion is tenant-scoped, audited and safely replayable", async () => {
+    const promotionOrg = "10000000-0000-4000-8000-000000000003";
+    const actorId = randomUUID();
+    await pool.query("INSERT INTO twe.organisations (id, name) VALUES ($1, 'Synthetic promoted TWE')", [promotionOrg]);
+    await pool.query("INSERT INTO twe.staff_users (id, organisation_id, issuer, subject, role) VALUES ($1,$2,'https://promotion.example.invalid','promotion-owner','owner')", [actorId, promotionOrg]);
+    const appearance = { heading: "Shared website imagery", body: "", ctaLabel: "", ctaPath: "/#plan",
+      seoTitle: "Website appearance", seoDescription: "Internal shared imagery settings." };
+    const pages = Object.fromEntries(pageNames.map((slug) => [slug,
+      approved.pages[slug] ? approvedEditorCopy(approved.pages[slug]) : (slug === "site-appearance" ? appearance : null)]));
+    const bundle = createPromotionBundle({
+      source: { environment: "staging", organisationId: promotionOrg,
+        publicationId: randomUUID(), sourceSha: "a".repeat(40), deploymentId: "synthetic-staging-deployment", approvedBaselineFingerprint: manifestDigest(approved.pages) },
+      pages, media: [],
+    });
+    const store = { put: async () => assert.fail("No media is referenced"), remove: async () => assert.fail("No cleanup is expected") };
+    const productionSource = "b".repeat(40);
+    const importer = new ContentPromotionImporter(pool, store, { organisationId: promotionOrg, actorId, publicationSourceSha: productionSource });
+    const imported = await importer.apply(bundle, "integration-promotion");
+    assert.equal(imported.status, "imported");
+    const job = (await pool.query("SELECT id,status,source_sha,manifest FROM twe.publication_jobs WHERE organisation_id=$1 AND environment='production'", [promotionOrg])).rows[0];
+    assert.equal(job.id, imported.publicationId);
+    assert.equal(job.status, "pending");
+    assert.equal(job.source_sha, productionSource);
+    assert.equal(job.manifest.triggerType, "initial_promotion");
+    assert.deepEqual(Object.fromEntries(job.manifest.pages.map(page => [page.slug, page.body])), bundle.pages);
+    const wrongWorker = new PublicationRepository(pool, { organisationId: promotionOrg, environment: "production", sourceSha: "c".repeat(40) });
+    assert.equal(await wrongWorker.claim(), undefined);
+    assert.equal((await pool.query("SELECT status FROM twe.publication_jobs WHERE id=$1", [job.id])).rows[0].status, "pending");
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.content_items WHERE organisation_id=$1", [promotionOrg])).rows[0].n, pageNames.length);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND action='content.production_seed_imported'", [promotionOrg])).rows[0].n, 1);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.enquiries WHERE organisation_id=$1", [promotionOrg])).rows[0].n, 0);
+    const beforeReplay = (await pool.query("SELECT id, slug, version, draft_revision_id, published_revision_id FROM twe.content_items WHERE organisation_id=$1 ORDER BY slug", [promotionOrg])).rows;
+    const revisionCount = (await pool.query("SELECT count(*)::int AS n FROM twe.content_revisions WHERE organisation_id=$1", [promotionOrg])).rows[0].n;
+    assert.equal((await importer.apply(bundle, "integration-promotion-replay")).status, "already_imported");
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.publication_jobs WHERE organisation_id=$1", [promotionOrg])).rows[0].n, 1);
+    assert.deepEqual((await pool.query("SELECT id, slug, version, draft_revision_id, published_revision_id FROM twe.content_items WHERE organisation_id=$1 ORDER BY slug", [promotionOrg])).rows, beforeReplay);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.content_revisions WHERE organisation_id=$1", [promotionOrg])).rows[0].n, revisionCount);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND action='content.production_seed_imported'", [promotionOrg])).rows[0].n, 1);
+    const changedBundle = createPromotionBundle({ source: bundle.source, pages: { ...pages, home: { ...pages.home, heading: "Different staging content" } }, media: [] });
+    await assert.rejects(importer.apply(changedBundle, "integration-promotion-conflict"), /will not overwrite/);
+    const home = beforeReplay.find(row => row.slug === "home");
+    const draftId = randomUUID();
+    const edited = { ...bundle.pages.home, heading: "Production draft edit" };
+    await pool.query("INSERT INTO twe.content_revisions (id, organisation_id, content_id, version, body, editor_id) VALUES ($1,$2,$3,$4,$5,$6)", [draftId, promotionOrg, home.id, home.version + 1, edited, actorId]);
+    await pool.query("UPDATE twe.content_items SET version=$1, draft_revision_id=$2 WHERE organisation_id=$3 AND id=$4", [home.version + 1, draftId, promotionOrg, home.id]);
+    await assert.rejects(importer.apply(bundle, "integration-promotion-edited"), /will not overwrite/);
+    assert.equal((await pool.query("SELECT draft_revision_id FROM twe.content_items WHERE id=$1 AND organisation_id=$2", [home.id, promotionOrg])).rows[0].draft_revision_id, draftId);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND action='content.production_seed_imported'", [promotionOrg])).rows[0].n, 1);
+  });
+
+  await context.test("native intake and outbox are atomic, idempotent and tenant-scoped", async () => {
+    const repository = new PostgresLeadRepository(pool, options);
+    const data = {
+      submissionId: randomUUID(), enquiryType: "gift", service: "full_planning",
+      destination: "Synthetic destination", travelTimeframe: "Flexible",
+      travellers: 2, budget: "", name: "Synthetic Traveller",
+      email: "synthetic@example.invalid", phone: "+233200000000",
+      notes: "", consent: true, website: "",
+    };
+    const [first, replay] = await Promise.all([
+      repository.createNativeEnquiry(data), repository.createNativeEnquiry(data),
+    ]);
+    assert.equal(first.inquiryId, replay.inquiryId);
+    const rows = await pool.query(
+      "SELECT details, kind FROM twe.enquiries WHERE organisation_id = $1 AND id = $2",
+      [organisationId, first.inquiryId]);
+    assert.equal(rows.rows[0].details.enquiryType, "gift");
+    assert.equal("notes" in rows.rows[0].details, false);
+    assert.equal(rows.rows[0].kind, "personalised");
+    assert.equal((await pool.query(
+      "SELECT count(*)::int AS n FROM twe.notification_outbox WHERE organisation_id = $1 AND enquiry_id = $2",
+      [organisationId, first.inquiryId])).rows[0].n, 1);
+    assert.equal((await repository.createNativeEnquiry({ ...data, notes: "Discarded legacy notes" })).replayed, true);
+    const other = new PostgresLeadRepository(pool, { ...options, organisationId: otherOrg });
+    const otherReceipt = await other.createNativeEnquiry(data);
+    assert.notEqual(otherReceipt.inquiryId, first.inquiryId);
+    // Remove only this synthetic subtest's rows; later outbox lease tests
+    // intentionally start with exactly one independently created job.
+    for (const id of [first.inquiryId, otherReceipt.inquiryId]) {
+      await pool.query("DELETE FROM twe.notification_outbox WHERE enquiry_id = $1", [id]);
+      await pool.query("DELETE FROM twe.enquiries WHERE id = $1", [id]);
+    }
+  });
+
+  await context.test("progressive questionnaire updates the same tenant enquiry without another outbox item", async () => {
+    const repository = new PostgresLeadRepository(pool, options);
+    const intake = {
+      submissionId: randomUUID(), enquiryType: "trip", service: "not_sure",
+      destination: "Nairobi", travelTimeframe: "Next year", travellers: 2,
+      budget: "", name: "Synthetic Traveller", email: "synthetic@example.invalid",
+      phone: "+233200000000", notes: "Window seat", consent: true, website: "",
+      entryType: "general", sourcePath: "/", context: {},
+    };
+    const created = await repository.createNativeEnquiry(intake);
+    assert.equal((await pool.query(
+      "SELECT details ? 'notes' AS has_notes FROM twe.enquiries WHERE organisation_id=$1 AND id=$2",
+      [organisationId, created.inquiryId],
+    )).rows[0].has_notes, false);
+    const before = (await pool.query(
+      "SELECT created_at, status FROM twe.enquiries WHERE organisation_id=$1 AND id=$2",
+      [organisationId, created.inquiryId],
+    )).rows[0];
+    assert.equal(await new PostgresLeadRepository(pool, { ...options, organisationId: otherOrg }).continuationContext(created.inquiryId), null);
+    const contact = { name: "Updated Traveller", email: "updated@example.invalid", phone: "+233211111111" };
+    const completion = smartEnquirySchema.parse({
+      submissionId: randomUUID(), turnstileToken: "", questionnaireId: QUESTIONNAIRE_ID,
+      questionnaireVersion: QUESTIONNAIRE_VERSION, entryType: "general",
+      sourcePath: "/plan-your-trip", context: {}, answers: progressiveAnswers(contact),
+      contact, consent: true, website: "",
+    });
+    const results = await Promise.all([
+      repository.completeEnquiryContinuation(created.inquiryId, completion),
+      repository.completeEnquiryContinuation(created.inquiryId, completion),
+    ]);
+    assert.equal(results.filter((result) => result.replayed).length, 1);
+    const after = (await pool.query(
+      "SELECT contact, details, created_at, status FROM twe.enquiries WHERE organisation_id=$1 AND id=$2",
+      [organisationId, created.inquiryId],
+    )).rows[0];
+    assert.equal(after.created_at.toISOString(), before.created_at.toISOString());
+    assert.equal(after.status, before.status);
+    assert.equal(after.contact.email, contact.email);
+    assert.equal(after.details.submissionId, intake.submissionId);
+    assert.equal(after.details.questionnaireVersion, QUESTIONNAIRE_VERSION);
+    assert.equal((await pool.query(
+      "SELECT count(*)::int AS n FROM twe.notification_outbox WHERE organisation_id=$1 AND enquiry_id=$2",
+      [organisationId, created.inquiryId],
+    )).rows[0].n, 1);
+    assert.equal(await repository.continuationContext(created.inquiryId), null);
+    await assert.rejects(repository.completeEnquiryContinuation(created.inquiryId, {
+      ...completion, submissionId: randomUUID(),
+    }), (error) => error.code === "enquiry_continuation_conflict");
+    await pool.query("DELETE FROM twe.notification_outbox WHERE enquiry_id=$1", [created.inquiryId]);
+    await pool.query("DELETE FROM twe.enquiries WHERE id=$1", [created.inquiryId]);
+  });
+
+  await context.test("activation is identity-bound, atomic, single-use and audited; tutorials survive service recreation", async () => {
+    const issuer = "https://activation.example.invalid";
+    const settings = { issuer, audience: "a".repeat(64) };
+    const identity = subject => ({ ...settings, subject });
+    const invitations = new Invitations(pool, otherOrg, settings, "test", "installer-subject");
+    const input = { identity: identity("installer-subject"), subject: "new-owner", approvalReference: "TEST-1", requestId: "test-activation" };
+    await assert.rejects(invitations.issue({ ...input, identity: identity("attacker") }));
+    const invitation = await invitations.issue(input);
+    const competing = await invitations.issue({ ...input, subject: "competing-owner" });
+    await assert.rejects(invitations.claim(identity("wrong-subject"), invitation.code, "test-wrong"));
+    await assert.rejects(invitations.claim({ ...identity("new-owner"), audience: "wrong" }, invitation.code, "test-wrong-aud"));
+    const race = await Promise.allSettled([invitations.claim(identity("new-owner"), invitation.code, "test-claim-a"), invitations.claim(identity("new-owner"), invitation.code, "test-claim-b")]);
+    assert.equal(race.filter(result => result.status === "fulfilled").length, 1);
+    assert.equal((await invitations.identityStatus(identity("new-owner"))).status, "active");
+    await assert.rejects(invitations.claim(identity("competing-owner"), competing.code, "test-competing"));
+    await assert.rejects(invitations.issue({ ...input, subject: "second-owner" }));
+    const { rows: [owner] } = await pool.query("SELECT id,role FROM twe.staff_users WHERE organisation_id=$1 AND subject='new-owner'", [otherOrg]);
+    const actor = { ...owner, organisationId: otherOrg };
+    const tutorials = new TutorialService(pool, otherOrg);
+    const first = await tutorials.run(actor);
+    assert.equal(first.progress.status, "new");
+    const started = await tutorials.run(actor, { type: "start", revision: 0 });
+    assert.equal(started.progress.status, "active");
+    const paused = await tutorials.run(actor, { type: "skip", revision: 1 });
+    assert.equal(paused.progress.status, "paused");
+    await assert.rejects(tutorials.run(actor, { type: "complete", revision: 1 }), /another tab/);
+    assert.deepEqual((await new TutorialService(pool, otherOrg).run(actor)).progress, paused.progress);
+    await assert.rejects(new TutorialService(pool, organisationId).run(actor));
+    // Exercise the restricted runtime grants, not just the migration owner.
+    const runtimeClient = await pool.connect();
+    let runtimeEditor;
+    try {
+      await runtimeClient.query("SET ROLE twe_test_runtime");
+      const query = (...args) => runtimeClient.query(...args);
+      const runtimePool = { query, connect: async () => ({ query, release() {} }) };
+      assert.equal((await new TutorialService(runtimePool, otherOrg).run(actor)).progress.status, "paused");
+      const runtimeInvitations = new Invitations(runtimePool, otherOrg, settings, "test");
+      const invited = await runtimeInvitations.issue({ actor, subject: "runtime-editor", approvalReference: "TEST-RUNTIME", requestId: "test-runtime" });
+      assert.equal((await runtimeInvitations.preview(identity("runtime-editor"), invited.code)).role, "editor");
+      await runtimeInvitations.claim(identity("runtime-editor"), invited.code, "test-runtime-claim");
+
+      // Invitation-email delivery is a separate durable queue; prove migration
+      // grants and worker claim/lease/failure/retry using the actual runtime role.
+      const deliveryConfig = readInvitationDeliveryConfig({
+        TWE_INVITATION_DELIVERY_ENABLED: "true",
+        TWE_INVITATION_DELIVERY_SECRET: randomBytes(32).toString("base64url"),
+      });
+      const emailService = new Invitations(runtimePool, otherOrg, settings, "test", "", deliveryConfig);
+      const emailInput = (subject) => ({
+        actor, subject, role: "editor", sendEmail: true,
+        recipientEmail: "synthetic-staff@example.invalid",
+        approvalReference: "TEST-EMAIL", requestId: "test-email-delivery",
+      });
+      const emailed = await emailService.issue(emailInput("runtime-emailed-editor"));
+      assert.equal(emailed.code, undefined);
+      assert.equal(emailed.delivery, "queued");
+      const { rows: [pending] } = await query(
+        "SELECT status,recipient_email,template_snapshot FROM twe.staff_invitation_deliveries WHERE invitation_id=$1",
+        [emailed.id],
+      );
+      assert.equal(pending.status, "pending");
+      assert.equal(pending.recipient_email, "synthetic-staff@example.invalid");
+      assert.equal(pending.template_snapshot, null);
+      const code = invitationEmailCode(deliveryConfig, {
+        id: emailed.id, organisationId: otherOrg, environment: "test",
+        subject: "runtime-emailed-editor",
+      });
+      const { rows: [stored] } = await query("SELECT token_hash FROM twe.staff_invitations WHERE id=$1", [emailed.id]);
+      assert.equal(stored.token_hash, createHash("sha256").update(code).digest("hex"));
+      const emailOutbox = new InvitationDeliveryOutbox(runtimePool, otherOrg, "test");
+      const firstDelivery = await emailOutbox.claim(defaultInvitationCopy);
+      assert.equal(firstDelivery.invitation_id, emailed.id);
+      assert.equal(firstDelivery.subject, "runtime-emailed-editor");
+      assert.deepEqual(firstDelivery.template_snapshot, defaultInvitationCopy);
+      assert.equal(await emailOutbox.isStillValid(firstDelivery), true);
+      await emailOutbox.fail(firstDelivery, "provider_rejected");
+      await query("UPDATE twe.staff_invitation_deliveries SET available_at=now()-interval '1 second' WHERE invitation_id=$1", [emailed.id]);
+      const retry = await emailOutbox.claim({ ...defaultInvitationCopy, heading: "Changed after first attempt" });
+      assert.equal(retry.invitation_id, emailed.id);
+      assert.deepEqual(retry.template_snapshot, defaultInvitationCopy, "retry retains original approved email copy");
+      assert.equal(await emailOutbox.finish(retry, "synthetic-provider-id"), true);
+      await emailService.revoke({ actor, id: emailed.id, requestId: "test-email-revoke" });
+      await assert.rejects(emailService.claim(identity("runtime-emailed-editor"), code, "test-email-revoked"));
+      const cancelled = await emailService.issue(emailInput("runtime-email-revoked-before-delivery"));
+      await emailService.revoke({ actor, id: cancelled.id, requestId: "test-email-cancel" });
+      assert.equal(await emailOutbox.claim(defaultInvitationCopy), undefined);
+      const { rows: [cancelState] } = await query(
+        "SELECT status FROM twe.staff_invitation_deliveries WHERE invitation_id=$1", [cancelled.id],
+      );
+      assert.equal(cancelState.status, "cancelled");
+
+      // Email-only form: no Cloudflare subject or administrator approval reference.
+      // Only the same signed Cloudflare email, issuer and app audience may claim.
+      const emailOnly = await emailService.issue({
+        actor, recipientEmail: "New.Staff@Example.invalid", role: "editor",
+        sendEmail: true, requestId: "test-email-only",
+      });
+      assert.equal(emailOnly.code, undefined);
+      const { rows: [bound] } = await query(
+        "SELECT subject,invited_email,approval_reference,token_hash FROM twe.staff_invitations WHERE id=$1",
+        [emailOnly.id],
+      );
+      assert.match(bound.subject, /^email:[a-f0-9]{64}$/);
+      assert.equal(bound.invited_email, "new.staff@example.invalid");
+      assert.equal(bound.approval_reference, `EMAIL-${emailOnly.id}`);
+      const boundCode = invitationEmailCode(deliveryConfig, {
+        id: emailOnly.id, organisationId: otherOrg, environment: "test", subject: bound.subject,
+      });
+      assert.equal(bound.token_hash, createHash("sha256").update(boundCode).digest("hex"));
+      await assert.rejects(emailService.preview(identity("unverified-person"), boundCode), { status: 403 });
+      await assert.rejects(emailService.preview({ ...identity("another-person"), email: "different@example.invalid" }, boundCode), { status: 403 });
+      await assert.rejects(emailService.preview({ ...identity("another-person"), email: "new.staff@example.invalid", audience: "wrong" }, boundCode), { status: 403 });
+      const recipientIdentity = { ...identity("new-cloudflare-subject"), email: "NEW.STAFF@example.invalid" };
+      assert.equal((await emailService.preview(recipientIdentity, boundCode)).role, "editor");
+      assert.deepEqual(await emailService.claim(recipientIdentity, boundCode, "test-email-only-claim"),
+        { activated: true, role: "editor" });
+      await assert.rejects(emailService.claim(recipientIdentity, boundCode, "test-email-only-replay"), { status: 403 });
+      const { rows: [boundUser] } = await query(
+        "SELECT subject,role,active FROM twe.staff_users WHERE organisation_id=$1 AND subject=$2",
+        [otherOrg, "new-cloudflare-subject"],
+      );
+      assert.equal(boundUser.role, "editor");
+      assert.equal(boundUser.active, true);
+
+      const noEmail = await emailService.issue({
+        actor, recipientEmail: "missing-claim@example.invalid", sendEmail: true,
+        requestId: "test-email-only-missing-claim",
+      });
+      const { rows: [withoutClaim] } = await query("SELECT subject FROM twe.staff_invitations WHERE id=$1", [noEmail.id]);
+      const noEmailCode = invitationEmailCode(deliveryConfig, {
+        id: noEmail.id, organisationId: otherOrg, environment: "test", subject: withoutClaim.subject,
+      });
+      await assert.rejects(emailService.preview(identity("new-sign-in-without-email"), noEmailCode), { status: 403 });
+      await emailService.revoke({ actor, id: noEmail.id, requestId: "test-email-only-no-claim-revoke" });
+      const { rows: [editor] } = await query("SELECT id,role FROM twe.staff_users WHERE organisation_id=$1 AND subject='runtime-editor'", [otherOrg]);
+      runtimeEditor = { ...editor, organisationId: otherOrg };
+      const editorTours = await new TutorialService(runtimePool, otherOrg).run(runtimeEditor);
+      assert.equal(editorTours.catalogue.some(tour => ["staff", "publishing"].includes(tour.id)), false);
+      await assert.rejects(runtimeInvitations.issue({ actor: runtimeEditor, subject: "escalation", approvalReference: "TEST-DENIED" }));
+    } finally { await runtimeClient.query("RESET ROLE"); runtimeClient.release(); }
+    const admin = new Administration(pool, otherOrg, settings, "test");
+    await admin.revokeSessions(actor, runtimeEditor.id, "test-revoke-editor");
+    await assert.rejects(admin.revokeSessions(actor, actor.id, "test-deny-owner"));
+    await assert.rejects(admin.staffEvents(runtimeEditor));
+    const editorInvite = await invitations.issue({ actor, subject: "new-editor", approvalReference: "TEST-EDITOR", requestId: "test-editor" });
+    await invitations.revoke({ actor, id: editorInvite.id, requestId: "test-revoke" });
+    await assert.rejects(invitations.claim(identity("new-editor"), editorInvite.code, "test-revoked"));
+    const expired = await invitations.issue({ actor, subject: "expired-editor", approvalReference: "TEST-EXPIRED", requestId: "test-expired" });
+    await pool.query("UPDATE twe.staff_invitations SET created_at=now()-interval '2 days',expires_at=now()-interval '1 day' WHERE id=$1", [expired.id]);
+    await assert.rejects(invitations.claim(identity("expired-editor"), expired.code, "test-expired"));
+    await pool.query("UPDATE twe.staff_users SET active=false WHERE id=$1", [owner.id]);
+    await assert.rejects(tutorials.run(actor));
+    await assert.rejects(invitations.issue({ actor, subject: "disabled-owner-editor", approvalReference: "TEST-DISABLED" }));
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND action='staff.invitation_accepted'", [otherOrg])).rows[0].n, 3);
+  });
+
+  await context.test("Issue 02: installer authority closes after first Owner, including races and inactive-Owner recovery", async () => {
+    const scope = randomUUID();
+    const settings = {
+      issuer: "https://issue02.example.invalid",
+      audience: "c".repeat(64),
+    };
+    const identity = (subject) => ({ ...settings, subject });
+    const installer = identity("synthetic-installer");
+    await pool.query(
+      "INSERT INTO twe.organisations(id,name) VALUES($1,'Synthetic installer lifecycle')",
+      [scope],
+    );
+    // Each concurrent claim gets its own connection and restricted runtime role.
+    const clients = await Promise.all([pool.connect(), pool.connect()]);
+    try {
+      for (const client of clients) {
+        await client.query("SET ROLE twe_test_runtime");
+        assert.equal((await client.query("SELECT current_user")).rows[0].current_user, "twe_test_runtime");
+      }
+      const runtimePools = clients.map((client) => {
+        const query = (...args) => client.query(...args);
+        return { query, connect: async () => ({ query, release() {} }) };
+      });
+      const makeService = (runtimePool, config = settings, environment = "test", installerSubject = installer.subject, tenant = scope) =>
+        new Invitations(runtimePool, tenant, config, environment, installerSubject);
+      const service = makeService(runtimePools[0]);
+      const input = (subject) => ({
+        identity: installer, subject, approvalReference: "ISSUE02-SYNTHETIC",
+        requestId: "issue02-lifecycle",
+      });
+      assert.equal((await service.identityStatus(installer)).canIssueOwner, true);
+      await assert.rejects(makeService(runtimePools[0], settings, "test", "").issue(input(randomUUID())), { status: 403 });
+      for (const change of [
+        { issuer: "https://other.example.invalid" },
+        { audience: "d".repeat(64) },
+        { subject: "not-the-installer", email: "approved@example.invalid" },
+      ]) {
+        await assert.rejects(service.issue({ ...input(randomUUID()), identity: { ...installer, ...change } }), { status: 403 });
+      }
+
+      const expiredSubject = randomUUID();
+      const expired = await service.issue(input(expiredSubject));
+      await pool.query(
+        "UPDATE twe.staff_invitations SET created_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' WHERE id=$1",
+        [expired.id],
+      );
+      await assert.rejects(service.claim(identity(expiredSubject), expired.code, "issue02-expired"), { status: 403 });
+
+      const revokedSubject = randomUUID();
+      const revoked = await service.issue(input(revokedSubject));
+      await service.revoke({ identity: installer, id: revoked.id, requestId: "issue02-revoke" });
+      await assert.rejects(service.claim(identity(revokedSubject), revoked.code, "issue02-revoked"), { status: 403 });
+
+      const replacementSubject = randomUUID();
+      const superseded = await service.issue(input(replacementSubject));
+      const replacement = await service.issue(input(replacementSubject));
+      assert.notEqual(superseded.code, replacement.code);
+      assert.match(replacement.code, /^[A-Za-z0-9_-]{43}$/);
+      const stored = (await pool.query(
+        "SELECT token_hash,purpose,role,created_by FROM twe.staff_invitations WHERE id=$1",
+        [replacement.id],
+      )).rows[0];
+      assert.equal(stored.purpose, "initial_owner");
+      assert.equal(stored.role, "owner");
+      assert.equal(stored.created_by, null);
+      assert.notEqual(stored.token_hash, replacement.code);
+      assert.match(stored.token_hash, /^[a-f0-9]{64}$/);
+      await assert.rejects(service.claim(identity(replacementSubject), superseded.code, "issue02-superseded"), { status: 403 });
+      await assert.rejects(
+        makeService(runtimePools[0], settings, "staging").claim(identity(replacementSubject), replacement.code, "issue02-wrong-environment"),
+        { status: 403 },
+      );
+      await assert.rejects(
+        makeService(runtimePools[0], settings, "test", installer.subject, organisationId).claim(identity(replacementSubject), replacement.code, "issue02-wrong-tenant"),
+        { status: 403 },
+      );
+
+      // An identity provisioned separately after issuance must not be overwritten
+      // or silently reactivated/upgraded by a still-unclaimed Owner invitation.
+      const existingSubject = randomUUID();
+      const existingInvite = await service.issue(input(existingSubject));
+      const existingId = randomUUID();
+      await pool.query(
+        "INSERT INTO twe.staff_users(id,organisation_id,issuer,subject,access_audience,role,active) VALUES($1,$2,$3,$4,$5,'editor',false)",
+        [existingId, scope, settings.issuer, existingSubject, settings.audience],
+      );
+      await assert.rejects(service.claim(identity(existingSubject), existingInvite.code, "issue02-no-replacement"), { status: 403 });
+      assert.deepEqual((await pool.query(
+        "SELECT id,role,active FROM twe.staff_users WHERE id=$1", [existingId],
+      )).rows[0], { id: existingId, role: "editor", active: false });
+
+      const subjects = [randomUUID(), randomUUID()];
+      const invites = [];
+      for (const subject of subjects) invites.push(await service.issue(input(subject)));
+      const race = await Promise.allSettled(invites.map((invite, index) =>
+        makeService(runtimePools[index]).claim(identity(subjects[index]), invite.code, `issue02-concurrent-${index}`),
+      ));
+      assert.equal(race.filter((result) => result.status === "fulfilled").length, 1);
+      assert.equal(race.filter((result) => result.status === "rejected").length, 1);
+      const winnerIndex = race.findIndex((result) => result.status === "fulfilled");
+      const owners = (await pool.query(
+        "SELECT id,subject,role,active FROM twe.staff_users WHERE organisation_id=$1 AND role='owner'", [scope],
+      )).rows;
+      assert.equal(owners.length, 1);
+      const owner = owners[0];
+      assert.equal(owner.subject, subjects[winnerIndex]);
+      assert.equal(owner.active, true);
+      assert.equal((await pool.query(
+        "SELECT 1 FROM twe.tutorial_progress WHERE organisation_id=$1 AND user_id=$2", [scope, owner.id],
+      )).rowCount, 1);
+      assert.equal((await pool.query(
+        "SELECT 1 FROM twe.audit_records WHERE organisation_id=$1 AND action='staff.invitation_accepted'", [scope],
+      )).rowCount, 1);
+
+      assert.equal((await service.identityStatus(installer)).canIssueOwner, false);
+      await assert.rejects(service.issue(input(randomUUID())), { status: 403 });
+      await assert.rejects(service.revoke({ identity: installer, id: replacement.id, requestId: "issue02-installer-closed" }), { status: 403 });
+      await assert.rejects(service.preview(identity(replacementSubject), replacement.code), { status: 403 });
+      await assert.rejects(service.claim(identity(replacementSubject), replacement.code, "issue02-pending-closed"), { status: 403 });
+      await assert.rejects(service.claim(identity(owner.subject), invites[winnerIndex].code, "issue02-replay"), { status: 403 });
+
+      // Isolated fault injection, not a supported live deactivation procedure:
+      // losing access to the Owner must never reopen public bootstrap/recovery.
+      await pool.query("UPDATE twe.staff_users SET active=false WHERE id=$1", [owner.id]);
+      assert.equal((await service.identityStatus(installer)).canIssueOwner, false);
+      await assert.rejects(service.issue(input(randomUUID())), { status: 403 });
+      await assert.rejects(service.claim(identity(replacementSubject), replacement.code, "issue02-disabled-owner"), { status: 403 });
+      assert.deepEqual((await pool.query(
+        "SELECT id,subject,role,active FROM twe.staff_users WHERE organisation_id=$1 AND role='owner'", [scope],
+      )).rows, [{ ...owner, active: false }]);
+    } finally {
+      for (const client of clients) {
+        try { await client.query("RESET ROLE"); } finally { client.release(); }
+      }
+    }
+  });
+
+  await context.test("Issue 03: persisted sessions retain fixed expiry, tenant isolation and authoritative revocation", async () => {
+    const scope = randomUUID();
+    const staffId = randomUUID();
+    const identity = {
+      issuer: "https://sessions.cloudflareaccess.com", audience: "e".repeat(64),
+      subject: "synthetic-session-staff", assertionHash: randomBytes(32).toString("hex"),
+      expiresAt: new Date(Date.now() + 120_000),
+    };
+    await pool.query("INSERT INTO twe.organisations(id,name) VALUES($1,'Synthetic session lifecycle')", [scope]);
+    await pool.query(
+      "INSERT INTO twe.staff_users(id,organisation_id,issuer,subject,access_audience,role) VALUES($1,$2,$3,$4,$5,'editor')",
+      [staffId, scope, identity.issuer, identity.subject, identity.audience],
+    );
+    const client = await pool.connect();
+    try {
+      await client.query("SET ROLE twe_test_runtime");
+      assert.equal((await client.query("SELECT current_user")).rows[0].current_user, "twe_test_runtime");
+      const query = (...args) => client.query(...args);
+      const runtime = { query, connect: async () => ({ query, release() {} }) };
+      const store = () => new PostgresAuthStore(runtime, scope);
+      const tokenHash = randomBytes(32).toString("hex");
+      const replayHash = randomBytes(32).toString("hex");
+      const freshHash = randomBytes(32).toString("hex");
+      await store().createSession(identity, tokenHash, "9".repeat(64), "issue03-login");
+      const before = await store().getSession(tokenHash);
+      assert.equal(before.id, staffId);
+      assert.equal(before.expires_at.getTime(), identity.expiresAt.getTime());
+      assert.equal(before.access_assertion_hash, identity.assertionHash);
+      assert.deepEqual(await store().getSession(tokenHash), before, "A new store instance retains the database session");
+      assert.equal(await new PostgresAuthStore(runtime, otherOrg).getSession(tokenHash), undefined);
+      await assert.rejects(store().createSession(identity, replayHash, "9".repeat(64), "issue03-replay"), { code: "23505" });
+      await query("UPDATE twe.staff_users SET role='owner' WHERE id=$1", [staffId]);
+      assert.equal((await store().getSession(tokenHash)).role, "owner", "Permissions come from current staff data");
+      await query("UPDATE twe.staff_users SET active=false WHERE id=$1", [staffId]);
+      assert.equal(await store().getSession(tokenHash), undefined);
+      await query("UPDATE twe.staff_users SET active=true WHERE id=$1", [staffId]);
+      // Keep the real expires_at > created_at constraint during fault injection.
+      await query("UPDATE twe.staff_sessions SET created_at=now()-interval '2 seconds',expires_at=now()-interval '1 second' WHERE token_hash=$1", [tokenHash]);
+      assert.equal(await store().getSession(tokenHash), undefined);
+      await query("UPDATE twe.staff_sessions SET expires_at=$1 WHERE token_hash=$2", [before.expires_at, tokenHash]);
+      await store().revoke(tokenHash, "issue03-logout");
+      assert.equal(await store().getSession(tokenHash), undefined);
+      await assert.rejects(store().createSession(identity, replayHash, "9".repeat(64), "issue03-replay-revoked"), { code: "23505" });
+
+      const later = { ...identity, assertionHash: randomBytes(32).toString("hex"), expiresAt: new Date(Date.now() + 86_400_000) };
+      await store().createSession(later, freshHash, "9".repeat(64), "issue03-fresh-login");
+      const bounded = await store().getSession(freshHash);
+      assert.ok(bounded.expires_at.getTime() <= Date.now() + 43_200_000, "Access login remains capped at twelve hours");
+      assert.ok(bounded.expires_at.getTime() > Date.now() + 43_100_000);
+      await store().revokeAll(staffId, "issue03-logout-all");
+      assert.equal(await store().getSession(freshHash), undefined);
+      assert.equal((await query(
+        "SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND action='auth.login'", [scope],
+      )).rows[0].n, 2, "Failed replay creates neither a new session nor a login audit");
+    } finally {
+      try { await client.query("RESET ROLE"); } finally { client.release(); }
+    }
+  });
+
   const repository = new PostgresLeadRepository(pool, options);
   await repository.ready();
+  assert.equal(typeof repository.createDemoEnquiry, "undefined", "Retired staging writes are unavailable");
   const id = randomUUID();
   const now = new Date().toISOString();
   const record = { id: randomUUID(), createdAt: now, contact: { name: "Synthetic traveller", email: "test@example.invalid" }, inquiry: { id, consentAt: now, destination: "Test destination" } };
@@ -65,6 +640,168 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   await assert.rejects(pool.query("INSERT INTO twe.publication_jobs (id, organisation_id, environment, manifest, status) VALUES ($1, $2, 'test', '{}', 'live')", [randomUUID(), organisationId]));
 
   const auth = new PostgresAuthStore(pool, organisationId);
+  await context.test("staff profile updates persist through the restricted runtime role and remain audited", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("SET ROLE twe_test_runtime");
+      const query = (...args) => client.query(...args);
+      const runtime = { query, connect: async () => ({ query, release() {} }) };
+      const store = new PostgresAuthStore(runtime, organisationId);
+      const profile = await store.updateProfile(userId, {
+        firstName: "Synthetic",
+        lastName: "Owner",
+        preferredName: "Profile Test",
+        telephone: "+233 20 000 0000",
+        appearance: "dark",
+      }, "profile-update-integration", "profile@example.invalid");
+
+      assert.equal(profile.displayName, "Profile Test");
+      assert.equal(profile.appearance, "dark");
+      assert.equal(profile.telephone, "+233 20 000 0000");
+      assert.deepEqual(await store.profile(userId, "profile@example.invalid"), profile);
+      assert.equal((await query(
+        "SELECT count(*)::int AS count FROM twe.audit_records WHERE organisation_id=$1 AND actor_id=$2 AND action='staff.profile_updated' AND request_id=$3",
+        [organisationId, userId, "profile-update-integration"],
+      )).rows[0].count, 1);
+
+      const withPhoto = await store.updateProfilePhoto(userId, Buffer.from("private-profile-photo"), "profile-photo-integration", "profile@example.invalid");
+      assert.equal(withPhoto.hasPhoto, true);
+      assert.deepEqual(await store.profilePhoto(userId), Buffer.from("private-profile-photo"));
+    } finally {
+      try { await client.query("RESET ROLE"); } finally { client.release(); }
+    }
+  });
+  const accessSettings={issuer:"https://synthetic.cloudflareaccess.com",audience:"a".repeat(64)};
+  const platformId=randomUUID();
+  await context.test("portal-session handover is expiring, two-party, atomic, audited and single-use",async()=>{
+    const developerId=randomUUID(),clientId=randomUUID();
+    for(const [id,subject,role] of [[developerId,'handover-developer','owner'],[clientId,'handover-client','editor']])
+      await pool.query("INSERT INTO twe.staff_users(id,organisation_id,issuer,subject,access_audience,role) VALUES($1,$2,$3,$4,$5,$6)",[id,organisationId,accessSettings.issuer,subject,accessSettings.audience,role]);
+    const service=new Administration(pool,organisationId,accessSettings,'test');
+    await assert.rejects(new Administration(pool,organisationId,accessSettings,'production').handoverStatus({id:developerId,organisationId}),{status:404});
+    const developer={id:developerId,role:'owner',organisationId},client={id:clientId,role:'editor',organisationId};
+    const expiresAt=new Date(Date.now()+60_000);
+    const developerIdentity={...accessSettings,subject:'handover-developer',email:'dev.nanaabaackah@gmail.com',expiresAt,assertionHash:'7'.repeat(64)};
+    const clientIdentity={...accessSettings,subject:'handover-client',email:'client@example.invalid',expiresAt,assertionHash:'8'.repeat(64)};
+    const developerSession='9'.repeat(64),clientSession='0'.repeat(64);
+    await auth.createSession(developerIdentity,developerSession,'5'.repeat(64),'handover-developer-login');
+    await auth.createSession(clientIdentity,clientSession,'6'.repeat(64),'handover-client-login');
+    const input={clientId,approvalReference:'HANDOVER-TEST'};
+    await assert.rejects(service.requestHandover(developer,{hash:developerSession},{...developerIdentity,subject:'email-only-attacker'},input,'handover-forged'));
+    const expired=await service.requestHandover(developer,{hash:developerSession},developerIdentity,input,'handover-expiring');
+    await pool.query("UPDATE twe.staff_handover_requests SET created_at=now()-interval '20 minutes',expires_at=now()-interval '10 minutes' WHERE id=$1",[expired.id]);
+    await assert.rejects(service.approveHandover(client,{hash:clientSession},clientIdentity,expired.id,'handover-expired'),{status:409});
+    const pending=await service.requestHandover(developer,{hash:developerSession},developerIdentity,input,'handover-request');
+    assert.equal((await service.handoverStatus(client)).can_approve,true);
+    assert.equal((await service.handoverStatus(developer)).can_approve,false);
+    await assert.rejects(service.requestHandover(developer,{hash:developerSession},developerIdentity,input,'handover-duplicate'),{status:409});
+    await assert.rejects(service.approveHandover(developer,{hash:developerSession},developerIdentity,pending.id,'handover-self-approval'),{status:403});
+    await assert.rejects(service.approveHandover(client,{hash:clientSession},{...clientIdentity,assertionHash:'9'.repeat(64)},pending.id,'handover-wrong-session'),{status:409});
+    const result=await service.approveHandover(client,{hash:clientSession},clientIdentity,pending.id,'handover-approved');
+    assert.deepEqual(result,{completed:true,sessionsInvalidated:true});
+    const roles=(await pool.query("SELECT id,role FROM twe.staff_users WHERE id=ANY($1::uuid[])",[[developerId,clientId]])).rows;
+    assert.equal(roles.find(row=>row.id===developerId).role,'platform_admin');
+    assert.equal(roles.find(row=>row.id===clientId).role,'owner');
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.staff_users WHERE organisation_id=$1 AND active=true AND role='owner'",[organisationId])).rows[0].n>=1,true);
+    assert.equal(await auth.getSession(developerSession),undefined);
+    assert.equal(await auth.getSession(clientSession),undefined);
+    await assert.rejects(service.approveHandover(client,{hash:clientSession},clientIdentity,pending.id,'handover-replay'),{status:409});
+    const approval=await pool.query("SELECT approved_by,approved_at FROM twe.staff_handover_requests WHERE id=$1",[pending.id]);
+    assert.equal(approval.rows[0].approved_by,clientId);
+    assert.ok(approval.rows[0].approved_at);
+    const events=await pool.query("SELECT action,actor_id FROM twe.audit_records WHERE record_id=$1 ORDER BY created_at",[pending.id]);
+    assert.deepEqual(events.rows.map(row=>row.action),['staff.bootstrap.handover_requested','staff.bootstrap.handover_approved']);
+    assert.equal(events.rows[1].actor_id,clientId);
+    await assert.rejects(pool.query("DELETE FROM twe.staff_role_changes WHERE user_id=$1",[developerId]),/append-only/);
+  });
+  await pool.query("INSERT INTO twe.staff_users(id,organisation_id,issuer,subject,access_audience,role) VALUES($1,$2,$3,'platform',$4,'platform_admin')",[platformId,organisationId,accessSettings.issuer,accessSettings.audience]);
+  const platform={id:platformId,role:"platform_admin",organisationId};
+  const owner={id:userId,role:"owner",organisationId};
+  const admin=new Administration(pool,organisationId,accessSettings,"test");
+  await context.test("roles, ordinary Owner invitations, stale writes and last-Owner concurrency are enforced",async()=>{
+    const scope=randomUUID();
+    await pool.query("INSERT INTO twe.organisations(id,name) VALUES($1,'Role test')",[scope]);
+    const scoped=new Administration(pool,scope,accessSettings,'test');
+    const ids=[randomUUID(),randomUUID(),randomUUID(),randomUUID()];
+    for(const [index,role] of ['platform_admin','owner','owner','editor'].entries())
+      await pool.query("INSERT INTO twe.staff_users(id,organisation_id,issuer,subject,access_audience,role) VALUES($1,$2,$3,$4,$5,$6)",[ids[index],scope,accessSettings.issuer,'role-'+index,accessSettings.audience,role]);
+    const superadmin={id:ids[0],organisationId:scope,role:'platform_admin'},businessOwner={id:ids[1],organisationId:scope,role:'owner'};
+    const input={role:'editor',expectedRole:'owner',approvalReference:'ROLE-TEST'};
+    await assert.rejects(scoped.changeRole(businessOwner,ids[2],input,'forged'),{status:403});
+    await assert.rejects(scoped.changeRole({...superadmin,organisationId:otherOrg},ids[2],input,'cross'),{status:403});
+    await assert.rejects(scoped.changeRole(superadmin,ids[3],input,'stale'),{status:409});
+    await assert.rejects(scoped.changeRole(superadmin,ids[3],{...input,role:'platform_admin'},'escalation'),{status:403});
+    const invitations=new Invitations(pool,scope,accessSettings,'test');
+    const scopedAuth=new PostgresAuthStore(pool,scope);
+    for(const index of [1,2]){
+      await scopedAuth.createSession({...accessSettings,subject:'role-'+index,expiresAt:new Date(Date.now()+60000),assertionHash:String(index).repeat(64)},String(index+3).repeat(64),'a'.repeat(64),'session-before-role');
+      await invitations.issue({actor:{id:ids[index],role:'owner',organisationId:scope},subject:'pending-'+index,approvalReference:'ROLE-PENDING',requestId:'pending-role'});
+      await scoped.grantSupport({id:ids[index],role:'owner',organisationId:scope},{userId:ids[0],minutes:5,reasonReference:'SUP-ROLE'},'support-before-role');
+    }
+    await assert.rejects(scoped.changeRole(superadmin,ids[1],{...input,approvalReference:null},'rollback-role'));
+    assert.equal((await scopedAuth.getSession('4'.repeat(64))).role,'owner','Failed ledger write rolls back role and revocation');
+    await assert.rejects(invitations.issue({actor:businessOwner,role:'owner',subject:'denied-owner',approvalReference:'ROLE-TEST',requestId:'denied-owner'}));
+    const invitation=await invitations.issue({actor:superadmin,role:'owner',subject:'invited-owner',approvalReference:'ROLE-TEST',requestId:'owner-invite'});
+    assert.equal((await invitations.preview({...accessSettings,subject:'invited-owner'},invitation.code)).role,'owner');
+    await invitations.claim({...accessSettings,subject:'invited-owner'},invitation.code,'owner-claim');
+    const invited=(await pool.query("SELECT id FROM twe.staff_users WHERE organisation_id=$1 AND subject='invited-owner'",[scope])).rows[0];
+    await scoped.changeStaff(superadmin,invited.id,false,'revoke-invited-owner');
+    const results=await Promise.allSettled([scoped.changeRole(superadmin,ids[1],input,'demote-owner'),scoped.changeStaff(superadmin,ids[2],false,'disable-owner')]);
+    assert.equal(results.filter(result=>result.status==='fulfilled').length,1);
+    assert.equal(results.find(result=>result.status==='rejected').reason.status,409);
+    const lostIndex=results[0].status==='fulfilled'?1:2;
+    assert.equal(await scopedAuth.getSession(String(lostIndex+3).repeat(64)),undefined);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.staff_invitations WHERE created_by=$1 AND revoked_at IS NOT NULL",[ids[lostIndex]])).rows[0].n,1);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.support_grants WHERE approved_by=$1 AND revoked_at IS NOT NULL",[ids[lostIndex]])).rows[0].n,1);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.staff_users WHERE organisation_id=$1 AND active AND role='owner'",[scope])).rows[0].n,1);
+    await pool.query("UPDATE twe.staff_users SET active=false WHERE id=$1",[ids[0]]);
+    await assert.rejects(scoped.changeRole(superadmin,ids[3],{...input,expectedRole:'editor',role:'owner'},'inactive'),{status:403});
+  });
+  await context.test("business activity is paginated, tenant scoped, filtered and separated from security",async()=>{
+    for(let i=0;i<55;i++)await pool.query("INSERT INTO twe.audit_records(id,organisation_id,actor_id,action,request_id) VALUES($1,$2,$3,'content.saved',$4)",[randomUUID(),organisationId,userId,'activity-'+i]);
+    await pool.query("INSERT INTO twe.audit_records(id,organisation_id,actor_id,action,request_id) VALUES($1,$2,$3,'auth.synthetic','private-event')",[randomUUID(),organisationId,userId]);
+    const page=await readActivity(admin,owner,{});
+    assert.equal(page.items.length,50);assert.ok(page.nextCursor);
+    const next=await readActivity(admin,owner,{cursor:page.nextCursor});
+    assert.ok(next.items.length);assert.equal(next.items.some(row=>page.items.some(first=>first.reference===row.reference)),false);
+    assert.equal([...page.items,...next.items].some(row=>row.action.startsWith('auth.')||row.action.startsWith('staff.bootstrap.')),false);
+    assert.equal((await admin.staffEvents(owner)).some(row=>row.action.startsWith('staff.bootstrap.')),false);
+    await assert.rejects(readActivity(admin,owner,{},true),{status:403});
+    await assert.rejects(readActivity(admin,{...owner,organisationId:otherOrg},{}),{status:403});
+    await assert.rejects(readActivity(admin,owner,{category:'auth'}),{status:400});
+    await assert.rejects(readActivity(admin,owner,{cursor:'forged'}),{status:400});
+    assert.equal((await readActivity(admin,owner,{from:'2099-01-01'})).items.length,0);
+    assert.ok((await readActivity(admin,platform,{category:'auth'},true)).items.some(row=>row.action==='auth.synthetic'));
+  });
+  const staged=await admin.provision(platform,{subject:"staged-editor"},"test-staff-stage");
+  assert.equal(staged.active,true);
+  assert.equal((await admin.changeStaff(platform,staged.id,true,"test-superadmin-activate")).active,true);
+  await assert.rejects(admin.changeStaff(owner,platformId,false,"test-platform-change"),{status:403});
+  await assert.rejects(admin.provision({...platform,organisationId:otherOrg},{subject:"other"},"test-cross-tenant"),{status:403});
+  assert.equal((await admin.changeStaff(owner,staged.id,true,"test-owner-activate")).active,true);
+  await assert.rejects(admin.grantSupport(platform,{userId:platformId,minutes:5,reasonReference:"SUP-1"},"test-self-grant"),{status:403});
+  const grant=await admin.grantSupport(owner,{userId:platformId,minutes:5,reasonReference:"SUP-1"},"test-support");
+  assert.equal((await admin.supportGrant(platformId)).id,grant.id);
+  await admin.auditSupportUse(platform,await admin.supportGrant(platformId),"test-support-read");
+  await assert.rejects(admin.auditSupportUse({...platform,organisationId:otherOrg},await admin.supportGrant(platformId),"test-cross-support"),{status:403});
+  await admin.revokeSupport(owner,grant.id,"test-revoke-support");
+  assert.equal(await admin.supportGrant(platformId),undefined);
+  assert.ok((await admin.securityEvents(platform,"test-security-read")).some(event=>event.action==="support.enquiries_read"));
+  await assert.rejects(admin.securityEvents(owner,"test-owner-system"),{status:403});
+  const accessIdentity={issuer:accessSettings.issuer,subject:"platform",audience:accessSettings.audience,expiresAt:new Date(Date.now()+60000),assertionHash:"c".repeat(64)};
+  await auth.createSession(accessIdentity,"d".repeat(64),"e".repeat(64),"test-access-session");
+  assert.equal((await auth.getSession("d".repeat(64))).role,"platform_admin");
+  await assert.rejects(auth.createSession(accessIdentity,"f".repeat(64),"e".repeat(64),"test-replay"));
+  assert.equal(await auth.createSession({...accessIdentity,audience:"b".repeat(64)},"f".repeat(64),"e".repeat(64),"test-wrong-app"),null);
+  await admin.revokeSessions(platform,platformId,"test-maintenance");
+  assert.equal(await auth.getSession("d".repeat(64)),undefined);
+  for (const remember of [false, true]) {
+    const flowHash = randomUUID().replaceAll("-", "").repeat(2);
+    const flow = { state: "synthetic-state", nonce: "synthetic-nonce", verifier: "synthetic-verifier", remember_me: remember };
+    await auth.saveFlow(flowHash, flow);
+    assert.deepEqual(await auth.consumeFlow(flowHash), flow);
+    assert.equal(await auth.consumeFlow(flowHash), undefined, "OIDC preference is consumed only once");
+  }
   const subject = randomUUID();
   await pool.query("UPDATE twe.staff_users SET subject = $1 WHERE id = $2", [subject, userId]);
   const tokenHash = randomUUID().replaceAll("-", "").repeat(2);
@@ -92,4 +829,445 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   assert.equal(restored.body.heading, body.heading);
   assert.equal(restored.version, edited.version + 1);
   assert.equal((await new ContentRepository(pool, otherOrg).history("home")).length, 0);
+
+  const concurrent = await Promise.allSettled([
+    content.save("home", { ...body, heading: "Concurrent A" }, restored.version, actor, "concurrent-a"),
+    content.save("home", { ...body, heading: "Concurrent B" }, restored.version, actor, "concurrent-b"),
+  ]);
+  assert.equal(concurrent.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal(concurrent.find((result) => result.status === "rejected").reason.status, 409);
+
+  const objects = new Map();
+  const storage = { async put(key, bytes) { objects.set(key, bytes); }, async get(key) { return objects.get(key); }, async remove(key) { objects.delete(key); } };
+  const media = new MediaService(pool, organisationId, storage);
+  const image = await sharp({ create: { width: 16, height: 12, channels: 3, background: "#010c33" } }).png().toBuffer();
+  const asset = await media.upload(image, "image/png", { alt: "Synthetic fixture", rights: "Generated test fixture" }, actor, "media-upload");
+  assert.equal(objects.size, 3);
+  assert.equal((await media.list()).items.some((item) => item.id === asset.id), true);
+  assert.equal((await sharp(await media.preview(asset.id)).metadata()).format, "webp");
+  const tipBody = { ...body, tips: [{ slug: "fixture-tip", title: "Fixture tip", excerpt: "Synthetic only", body: "Test advice", category: "Before You Go", imageId: asset.id }] };
+  const tipDraft = await content.save("travel-tips", tipBody, 0, actor, "tip-save");
+  assert.equal((await content.get("travel-tips")).body.tips[0].imageId, asset.id);
+  assert.equal((await pool.query("SELECT media_id FROM twe.content_media WHERE organisation_id=$1 AND revision_id=$2", [organisationId, tipDraft.revisionId])).rows[0].media_id, asset.id);
+  await assert.rejects(content.save("travel-tips", { ...tipBody, tips: [{ ...tipBody.tips[0], imageId: randomUUID() }] }, tipDraft.version, actor, "tip-missing-media"), /available image/);
+  await assert.rejects(new MediaService(pool, otherOrg, storage).preview(asset.id), { status: 404 });
+  const home = await content.get("home");
+  await content.save("home", { ...body, imageId: asset.id }, home.version, actor, "image-selected");
+  await assert.rejects(media.archive(asset.id, actor, "archive-in-use"), { status: 409 });
+  const replacement = await media.upload(image, "image/png", { alt: "Replacement fixture", rights: "Generated test fixture" }, actor, "media-replace", asset.id);
+  assert.notEqual(replacement.id, asset.id);
+  assert.equal((await content.get("home")).body.imageId, asset.id);
+  await media.archive(replacement.id, actor, "archive-unused");
+  assert.equal((await media.list()).items.some((item) => item.id === replacement.id), false);
+  await context.test("brand edits update the existing asset without a duplicate library entry", async () => {
+    const logo = await media.upload(image, "image/png", { alt: "Editable logo", rights: "Test fixture" }, actor, "brand-upload", null, null, false, "brand");
+    const before = await media.get(logo.id);
+    const edited = await media.editBrand(logo.id, { left: 25, top: 0, right: 25, bottom: 0 }, actor, "brand-edit");
+    assert.equal(edited.id, logo.id);
+    assert.equal(edited.width, 8);
+    assert.equal(edited.height, 12);
+    assert.equal((await media.list("brand")).items.filter(item => item.id === logo.id).length, 1);
+    assert.equal((await sharp(await media.preview(logo.id)).metadata()).width, 8);
+    assert.notEqual((await media.get(logo.id)).object_key, before.object_key);
+    assert.equal(objects.has(before.object_key), true);
+  });
+  await context.test("placement references survive revisions and public artifacts, reject archived and foreign media",async()=>{
+    const entryId=randomUUID();
+    const input={...body,entries:[{id:entryId,heading:'Service fixture',text:'Test',imagePlacement:{imageId:asset.id,mobileImageId:asset.id}}]};
+    const saved=await content.save('services',input,0,actor,'placement-save');
+    const changed=await content.save('services',{...input,entries:[{...input.entries[0],heading:'Changed title'}]},saved.version,actor,'placement-title');
+    assert.equal(changed.body.entries[0].id,entryId);
+    const reverted=await content.revert('services',saved.revisionId,changed.version,actor,'placement-revert');
+    assert.equal(reverted.body.entries[0].imagePlacement.imageId,asset.id);
+    await assert.rejects(content.save('services',{...input,entries:[{...input.entries[0],imagePlacement:{imageId:replacement.id}}]},reverted.version,actor,'archived-placement'),/available image/);
+    const foreignActor={id:(await pool.query("SELECT id FROM twe.staff_users WHERE organisation_id=$1 LIMIT 1",[otherOrg])).rows[0].id,organisationId:otherOrg};
+    await assert.rejects(new ContentRepository(pool,otherOrg).save('site-appearance',{...body,imagePlacements:{'footer-background':{imageId:asset.id}}},0,foreignActor,'foreign-placement'),/available image/);
+    const sharedImages={...body,imagePlacements:{'footer-background':{imageId:asset.id,mobileImageId:asset.id,focalY:20},'cta-laptop':{imageId:asset.id}}};
+    await assert.rejects(content.save('site-appearance',sharedImages,0,{...actor,role:'owner'},'owner-layout-denied'),{status:403});
+    const globals=await content.save('site-appearance',sharedImages,0,platform,'shared-images');
+    const directory=await mkdtemp(path.join(tmpdir(),'twe-image-placement-'));
+    const artifact=await preparePublication({id:randomUUID(),source_sha:'1'.repeat(40),manifest:{version:1,pages:[{slug:'services',body:reverted.body},{slug:'site-appearance',body:globals.body}]}},media,directory);
+    const snapshot=JSON.parse(await readFile(artifact.snapshot,'utf8'));
+    assert.equal(snapshot.pages.services.entries[0].imagePlacement.image.src,`/media/${asset.id}.webp`);
+    assert.equal(snapshot.pages['site-appearance'].imagePlacements['footer-background'].focalY,20);
+    assert.ok(snapshot.pages['site-appearance'].imagePlacements['cta-laptop'].image);
+    await assert.rejects(media.archive(asset.id,actor,'protected-placement'),{status:409});
+  });
+  await context.test("email template drafts, activation and audit survive recreation under runtime grants", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("SET ROLE twe_test_runtime");
+      const query = (...args) => client.query(...args);
+      const runtimePool = { query, connect: async () => ({ query, release() {} }) };
+      const templates = new EmailTemplates(runtimePool, organisationId);
+      const owner = { ...actor, role: "owner" };
+      assert.equal((await templates.get(owner)).version, 0);
+      const copy = { ...defaultEnquiryCopy, heading: "Reviewed acknowledgement" };
+      await templates.change(owner, "template-draft", 0, copy);
+      assert.deepEqual(await templates.activeCopy(), defaultEnquiryCopy);
+      const invitationCopy = { ...defaultInvitationCopy, heading: "Reviewed staff invitation" };
+      await templates.change(owner, "invitation-template-draft", 0, invitationCopy, false, "staff-invitation");
+      assert.deepEqual(await templates.activeCopy("staff-invitation"), defaultInvitationCopy);
+      await templates.change(owner, "invitation-template-approved", 1, null, true, "staff-invitation");
+      assert.deepEqual(await new EmailTemplates(runtimePool, organisationId).activeCopy("staff-invitation"), invitationCopy);
+      assert.deepEqual(await new EmailTemplates(runtimePool, otherOrg).activeCopy("staff-invitation"), defaultInvitationCopy);
+      assert.deepEqual(await templates.activeCopy(), defaultEnquiryCopy, "Invitation approval must not change enquiry copy");
+      await assert.rejects(templates.change({ ...owner, role: "editor" }, "invitation-denied", 2, invitationCopy, false, "staff-invitation"), { status: 403 });
+      const invitationAudits = await query("SELECT action FROM twe.audit_records WHERE organisation_id=$1 AND action IN ('email_template.staff_invitation.saved','email_template.staff_invitation.approved')", [organisationId]);
+      assert.equal(invitationAudits.rows.length, 2);
+      await assert.rejects(templates.change(owner, "template-stale", 0, copy), { status: 409 });
+      await templates.change(owner, "template-active", 1, null, true);
+      assert.deepEqual(await new EmailTemplates(runtimePool, organisationId).activeCopy(), copy);
+      assert.deepEqual(await new EmailTemplates(runtimePool, otherOrg).activeCopy(), defaultEnquiryCopy);
+      await assert.rejects(new EmailTemplates(runtimePool, otherOrg).get(owner), { status: 403 });
+      const audits = await query("SELECT action FROM twe.audit_records WHERE organisation_id=$1 AND action IN ('email_template.saved','email_template.activated')", [organisationId]);
+      assert.equal(audits.rows.length, 2);
+      await templates.change(owner, "template-rollback-draft", 2, defaultEnquiryCopy);
+      await templates.change(owner, "template-rollback-active", 3, null, true);
+      assert.deepEqual(await templates.activeCopy(), defaultEnquiryCopy);
+      const contextualSlug = "enquiry-service-premium";
+      const contextual = { ...(await templates.get(owner, contextualSlug)).draft, heading: "Reviewed Premium Concierge" };
+      await templates.change(owner, "contextual-template-draft", 0, contextual, false, contextualSlug);
+      assert.notEqual((await templates.activeForEnquiry({ details: { selectedServiceId: "premium" } })).heading, contextual.heading);
+      await templates.change(owner, "contextual-template-active", 1, null, true, contextualSlug);
+      assert.deepEqual(await templates.activeForEnquiry({ details: { selectedServiceId: "premium" } }), contextual);
+      assert.deepEqual(await templates.activeCopy(), defaultEnquiryCopy);
+      assert.notEqual((await new EmailTemplates(runtimePool, otherOrg).activeCopy(contextualSlug)).heading, contextual.heading);
+      assert.equal((await templates.history(owner, contextualSlug)).length, 2);
+      const packageSlug = (await templates.catalogue(owner)).find(option => option.context === "package")?.slug;
+      assert.ok(packageSlug, "Approved package catalogue must be editable");
+      const packageCopy = { ...(await templates.get(owner, packageSlug)).draft, heading: "Reviewed specific package" };
+      await templates.change(owner, "package-template-draft", 0, packageCopy, false, packageSlug);
+      await templates.change(owner, "package-template-active", 1, null, true, packageSlug);
+      assert.deepEqual(await templates.activeCopy(packageSlug), packageCopy);
+      assert.notEqual((await templates.activeCopy("enquiry-package")).heading, packageCopy.heading);
+    } finally { await client.query("RESET ROLE"); client.release(); }
+  });
+  await context.test("Drive sync uses runtime grants, keeps immutable revisions and isolates tenants", async () => {
+    const client = await pool.connect();
+    let version = "1", downloads = 0, description;
+    const drive = {
+      config: { folderId: "synthetic_folder_123" },
+      async metadata() { return { id: "synthetic_image_123", version, md5Checksum: "a".repeat(32), mimeType: "image/png", description }; },
+      async download() { downloads++; return image; },
+      async list() { return { items: [{ id: "synthetic_image_123", version, name: "Synthetic fixture", eligible: true, syncEligible: Boolean(description?.trim()) }, { id: "unsupported_image_123", name: "Unsupported fixture", eligible: false, syncEligible: false }], nextPageToken: "" }; },
+    };
+    try {
+      await client.query("SET ROLE twe_test_runtime");
+      const query = (...args) => client.query(...args);
+      const runtimePool = { query, connect: async () => ({ query, release() {} }) };
+      const sync = new MediaService(runtimePool, organisationId, storage, null, drive);
+      const input = { fileId: "synthetic_image_123", version, alt: "Drive fixture", rights: "Generated test fixture" };
+      const first = await sync.importDrive(input, actor, "drive-first");
+      assert.equal(first.unchanged, false);
+      const repeat = await sync.importDrive(input, actor, "drive-repeat");
+      assert.equal(repeat.id, first.id);
+      assert.equal(repeat.unchanged, true);
+      assert.equal(downloads, 1);
+      const listed = (await sync.listDrive()).items;
+      assert.equal(listed[0].importedId, first.id);
+      assert.equal(listed[0].eligible, true);
+      assert.equal(listed[1].eligible, false);
+      assert.equal(listed[1].importedId, undefined, "Unsupported files do not receive imported revision metadata");
+      const current = await content.get("home");
+      await content.save("home", { ...body, imageId: first.id }, current.version, actor, "drive-selected");
+      version = "2";
+      const second = await sync.importDrive({ ...input, version }, actor, "drive-refresh");
+      assert.notEqual(second.id, first.id);
+      assert.equal((await content.get("home")).body.imageId, first.id, "Sync never rewrites a selected revision");
+      assert.equal((await new MediaService(runtimePool, otherOrg, storage, null, drive).listDrive()).items[0].importedId, null);
+      await assert.rejects(sync.importDrive(input, { ...actor, organisationId: otherOrg }, "drive-foreign"), { status: 403 });
+      const audit = await query("SELECT action FROM twe.audit_records WHERE organisation_id=$1 AND record_id=$2", [organisationId, first.id]);
+      assert.equal(audit.rows.some(row => row.action === "media.drive_imported"), true);
+      await sync.archive(second.id, actor, "drive-archive");
+      await assert.rejects(sync.importDrive({ ...input, version }, actor, "drive-archived"), { status: 409 });
+      version = "3";
+      const beforeRace = objects.size;
+      const replicas = [new MediaService(pool, organisationId, storage, null, drive),
+        new MediaService(pool, organisationId, storage, null, drive)];
+      const race = await Promise.all(replicas.map(replica =>
+        replica.importDrive({ ...input, version }, actor, "drive-race")));
+      assert.equal(race[0].id, race[1].id, "Replicas converge on one immutable source revision");
+      assert.equal(objects.size, beforeRace + 3, "Losing replica leaves no orphan R2 derivatives");
+      version = "4";
+      const beforeAuto = downloads;
+      assert.deepEqual(await sync.syncDrive({ fileId: input.fileId, version }, "sync-needs-description"), { needsDescription: true });
+      assert.equal(downloads, beforeAuto);
+      description = "Synthetic landscape description";
+      const automatic = await sync.syncDrive({ fileId: input.fileId, version }, "sync-automatic");
+      const persisted = (await query("SELECT created_by, source_version, alt_text FROM twe.media WHERE organisation_id=$1 AND id=$2", [organisationId, automatic.id])).rows[0];
+      assert.deepEqual(persisted, { created_by: null, source_version: "4", alt_text: description });
+      const systemAudit = (await query("SELECT action, actor_id FROM twe.audit_records WHERE organisation_id=$1 AND record_id=$2", [organisationId, automatic.id])).rows;
+      assert.ok(systemAudit.some(row => row.action === "media.drive_synced" && row.actor_id === null));
+      assert.equal((await sync.syncDrive({ fileId: input.fileId, version }, "sync-repeat")).id, automatic.id);
+      assert.equal(downloads, beforeAuto + 1);
+      assert.equal((await content.get("home")).body.imageId, first.id);
+      await assert.rejects(query("UPDATE twe.media SET created_by=NULL WHERE organisation_id=$1 AND id=$2", [organisationId, asset.id]), { code: "23514" });
+      // Return to the fixture used by the publication assertions below.
+      const selected = await content.get("home");
+      await content.save("home", { ...body, imageId: asset.id }, selected.version, actor, "drive-restore-selection");
+    } finally {
+      await client.query("RESET ROLE");
+      client.release();
+    }
+  });
+  const objectCount = objects.size;
+  await assert.rejects(media.upload(image, "image/png", { alt: "Rejected fixture", rights: "Generated test fixture" }, { ...actor, id: randomUUID() }, "media-db-failure"));
+  assert.equal(objects.size, objectCount, "Database failure removes all candidate storage objects");
+
+  const sessionHashes = ["b".repeat(64), "c".repeat(64)];
+  for (const token of sessionHashes) await auth.createSession({ issuer: "https://id.example.invalid", subject }, token, "a".repeat(64), "multi-session");
+  await auth.revokeAll(userId, "revoke-all");
+  for (const token of sessionHashes) assert.equal(await auth.getSession(token), undefined);
+  await auth.recordDenied("denied-login");
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM twe.audit_records WHERE organisation_id = $1 AND action = 'auth.denied' AND request_id = 'denied-login'", [organisationId])).rows[0].count > 0, true);
+
+  const outbox = new NotificationOutbox(pool, organisationId);
+  const payload = { from: "test@example.invalid", to: ["sink@example.invalid"], subject: "Synthetic", text: "Test" };
+  let built = 0;
+  const buildPayload = enquiry => { assert.equal(typeof enquiry.contact.email, "string"); assert.ok(enquiry.id); built++; return payload; };
+  const claims = await Promise.all([outbox.claim(buildPayload), outbox.claim(buildPayload)]);
+  assert.equal(claims.filter(Boolean).length, 1, "Concurrent workers cannot own the same job");
+  assert.equal(built, 1, "Only the claimed tenant enquiry creates a payload");
+  const claimed = claims.find(Boolean);
+  assert.equal(await new NotificationOutbox(pool, otherOrg).claim(payload), undefined);
+  await pool.query("UPDATE twe.notification_outbox SET lease_until = now() - interval '1 second' WHERE id = $1", [claimed.id]);
+  const reclaimed = await outbox.claim({ ...payload, text: "Changed configuration must not rewrite retry payload" });
+  assert.notEqual(reclaimed.lease_token, claimed.lease_token);
+  assert.deepEqual(reclaimed.delivery_payload, payload);
+  assert.equal(await outbox.finish(claimed, "stale-worker"), false);
+  await outbox.fail(reclaimed, "provider_rejected");
+  const retry = (await pool.query(
+    "SELECT status, last_error, delivery_payload FROM twe.notification_outbox WHERE id = $1",
+    [reclaimed.id],
+  )).rows[0];
+  assert.equal(retry.status, "pending");
+  assert.equal(retry.last_error, "provider_rejected");
+  assert.deepEqual(retry.delivery_payload, payload, "Eligible retries retain the pinned provider request");
+  assert.equal(await outbox.claim(payload), undefined, "Backoff prevents immediate retry");
+  await pool.query("UPDATE twe.notification_outbox SET first_attempt_at = now() - interval '25 hours', available_at = now() WHERE id = $1", [claimed.id]);
+  assert.equal(await outbox.claim(payload), undefined);
+  const expired = (await pool.query(
+    "SELECT status, last_error, delivery_payload FROM twe.notification_outbox WHERE id = $1",
+    [claimed.id],
+  )).rows[0];
+  assert.equal(expired.status, "failed");
+  assert.equal(expired.last_error, "retry_window_expired");
+  assert.equal(expired.delivery_payload, null, "Expired jobs retain delivery evidence without the message payload");
+
+  const sentEnquiryId = randomUUID();
+  await repository.createLeadWithInquiry({
+    id: randomUUID(), createdAt: new Date().toISOString(),
+    contact: { name: "Sent Traveller", email: "sent@example.invalid" },
+    inquiry: { id: sentEnquiryId, consentAt: new Date().toISOString(), destination: "Synthetic" },
+  });
+  const sentJob = await outbox.claim(payload);
+  assert.equal(sentJob.enquiry_id, sentEnquiryId);
+  assert.equal(await outbox.finish(sentJob, "synthetic-provider-id"), true);
+  const sent = (await pool.query(
+    "SELECT status, provider_id, delivery_payload FROM twe.notification_outbox WHERE id = $1",
+    [sentJob.id],
+  )).rows[0];
+  assert.deepEqual(sent, {
+    status: "sent", provider_id: "synthetic-provider-id", delivery_payload: null,
+  });
+
+  // The raw SQL revision fixture above has no saved draft pointer and must not
+  // enter a publication artifact. Valid saved drafts are included site-wide.
+  // Exercise publishing with runtime grants, not the privileged migration owner.
+  const publicationClient = await pool.connect();
+  await publicationClient.query("SET ROLE twe_test_runtime");
+  const publicationQuery = (...args) => publicationClient.query(...args);
+  const publicationPool = { query: publicationQuery, connect: async () => ({query: publicationQuery, release() {}}) };
+  try {
+  assert.equal((await publicationQuery("SELECT has_table_privilege(current_user, 'twe.organisations', 'UPDATE') AS allowed")).rows[0].allowed, false);
+  const publication = new PublicationRepository(publicationPool, { ...options, sourceSha: "a".repeat(40) });
+  const latestHome = await content.get("home");
+  const queued = await publication.enqueue("home", latestHome.version, false, actor, "publish-home");
+  assert.equal(queued.status, "pending");
+  assert.equal(await content.get("home", true), null);
+  await assert.rejects(publication.enqueue("home", latestHome.version, false, actor, "duplicate-publish"), { status: 409 });
+  const build = await publication.claim();
+  assert.equal(build.manifest.pages.some(item => item.slug === "travel-tips"), true, "Whole-site publication must include valid saved sibling drafts");
+  assert.equal(build.manifest.target.included.some(item => item.slug === "travel-tips"), true);
+  assert.equal(await publication.claim(), undefined);
+  await assert.rejects(pool.query("UPDATE twe.publication_jobs SET manifest = '{}' WHERE id = $1", [build.id]), /immutable/);
+  await assert.rejects(publication.confirm(build.id, randomUUID(), "synthetic-deployment", manifestDigest(build.manifest)));
+  await publication.fail(build.id, build.build_token);
+  assert.equal(await content.get("home", true), null);
+  await publication.retry(build.id, actor, "retry-build");
+  const retried = await publication.claim();
+  assert.deepEqual(retried.manifest, build.manifest);
+  const newerDraft = await content.save("home", { ...body, heading: "PRIVATE newer draft" }, latestHome.version, actor, "newer-draft");
+  const artifactDirectory = await mkdtemp(path.join(tmpdir(), "twe-publication-test-"));
+  const artifact = await preparePublication(retried, media, artifactDirectory);
+  const snapshot = JSON.parse(await readFile(artifact.snapshot, "utf8"));
+  assert.equal(snapshot.pages.home.heading, body.heading);
+  assert.doesNotMatch(JSON.stringify(snapshot), /PRIVATE newer draft|object_key|Generated test fixture/);
+  assert.equal(snapshot.pages.home.image.src, `/media/${asset.id}.webp`);
+  assert.equal(snapshot.pages.home.image.sources.length, 1, "Small fixtures do not emit duplicate srcset widths");
+  assert.equal(snapshot.pages.home.socialImage.src, `/media/${asset.id}-social.jpg`);
+  const social = await sharp(path.join(artifact.publicDirectory, `media/${asset.id}-social.jpg`)).metadata();
+  assert.equal(social.width, 1200); assert.equal(social.height, 630);
+  assert.equal(social.exif, undefined);
+  console.log(`Synthetic publication artifact: ${artifactDirectory}`);
+  await publication.confirm(retried.id, retried.build_token, "synthetic-deployment", artifact.marker.digest);
+  assert.equal((await content.get("home", true)).body.heading, body.heading);
+  assert.equal((await content.get("home")).body.heading, newerDraft.body.heading);
+  const unpublished = await publication.enqueue("home", newerDraft.version, true, actor, "unpublish-home");
+  const removal = await publication.claim();
+  await publication.confirm(unpublished.id, removal.build_token, "synthetic-removal", manifestDigest(removal.manifest));
+  assert.equal(await content.get("home", true), null);
+  assert.equal((await new PublicationRepository(pool, { ...options, organisationId: otherOrg }).list()).length, 0);
+  await assert.rejects(publication.retry(retried.id, actor, "stale-retry"), { status: 409 });
+
+  // Journal and map reuse real revision/permission/publication boundaries.
+  for (const [slug, extension] of [["journal", { articles: [{ slug: "synthetic-guide", title: "Synthetic guide", excerpt: "Test only", body: "Literal <script> text", date: "2026-10-30" }] }], ["travel-footprint", { footprint: [{ countryCode: "TZ", total: 4, status: "verified" }] }]]) {
+    const draft = await content.save(slug, { ...body, imageId: null, ...extension }, 0, actor, `save-${slug}`);
+    assert.equal(await content.get(slug, true), null);
+    assert.equal(await new ContentRepository(pool, otherOrg).get(slug), null);
+    await assert.rejects(content.save(slug, draft.body, draft.version, { ...actor, organisationId: otherOrg }, "cross-tenant-save"), { status: 403 });
+    const queued = await publication.enqueue(slug, draft.version, false, actor, `publish-${slug}`);
+    const job = await publication.claim();
+    await publication.confirm(queued.id, job.build_token, "synthetic-content", manifestDigest(job.manifest));
+    const published = await content.get(slug, true);
+    assert.deepEqual(published.body[slug === "journal" ? "articles" : "footprint"], draft.body[slug === "journal" ? "articles" : "footprint"]);
+    await publication.enqueue(slug, draft.version, true, actor, `withdraw-${slug}`);
+    const withdrawn = await publication.claim();
+    await publication.confirm(withdrawn.id, withdrawn.build_token, "synthetic-withdrawal", manifestDigest(withdrawn.manifest));
+    assert.equal(await content.get(slug, true), null);
+  }
+  const runtimeContent = new ContentRepository(publicationPool, organisationId);
+  const privacy = await runtimeContent.save("privacy", {...body, imageId: null, heading: "Synthetic privacy"}, 0, actor, "save-runtime-privacy");
+  const queuedPrivacy = await publication.enqueue("privacy", privacy.version, false, actor, "publish-runtime-privacy");
+  const privacyJob = await publication.claim();
+  await publication.confirm(queuedPrivacy.id, privacyJob.build_token, "synthetic-privacy", manifestDigest(privacyJob.manifest));
+  assert.equal((await runtimeContent.get("privacy", true)).body.heading, "Synthetic privacy");
+  assert.equal((await publicationQuery("SELECT count(*)::int AS n FROM twe.audit_records WHERE record_id=$1 AND action='content.publish_requested'", [queuedPrivacy.id])).rows[0].n, 1);
+  await assert.rejects(publication.enqueue("privacy", privacy.version, false, {...actor, organisationId: otherOrg}, "cross-tenant-runtime"), {status:403});
+  await context.test("individual collection publication isolates siblings and persists exact live bodies across service recreation", async () => {
+    const cases = [
+      ["packages", "packages", slug => ({ id: randomUUID(), slug, title: slug, destination: "Synthetic", overview: "Test only" })],
+      ["journal", "articles", slug => ({ slug, title: slug, excerpt: "Test only", body: "Synthetic", date: "2026-11-02" })],
+      ["travel-tips", "tips", slug => ({ slug, title: slug, excerpt: "Test only", body: "Synthetic", category: "Before You Go" })],
+    ];
+    for (const [page, key, record] of cases) {
+      const previous = await runtimeContent.get(page);
+      const draft = await runtimeContent.save(page, { ...body, imageId: null, [key]: [record("record-one"), record("record-two")] }, previous?.version || 0, actor, "individual-draft");
+      const item = (await runtimeContent.list()).find(value => value.slug === page);
+      if (!item.publication_initialized) await assert.rejects(publication.enqueue(page, draft.version, false, actor, "missing-collection-baseline", "record-one"), { status: 409 });
+      await publication.enqueue(page, draft.version, false, actor, "accept-approved-collection-baseline");
+      const baseline = await publication.claim();
+      await publication.confirm(baseline.id, baseline.build_token, "synthetic-baseline", manifestDigest(baseline.manifest));
+      await publication.enqueue(page, draft.version, false, actor, "publish-record-one", "record-one");
+      const first = await publication.claim();
+      assert.deepEqual(first.manifest.pages.find(item => item.slug === page).body[key].map(item => item.slug).sort(), ["record-one", "record-two"]);
+      await publication.transition(first.id, first.build_token, "building", "deploying");
+      await assert.rejects(publication.enqueue(page, draft.version, false, actor, "blocked-while-deploying"), { status: 409 });
+      await publication.transition(first.id, first.build_token, "deploying", "verifying");
+      await publication.confirm(first.id, first.build_token, "synthetic-one", manifestDigest(first.manifest));
+      const saved = await runtimeContent.save(page, { ...draft.body, [key]: draft.body[key].map(item => ({ ...item, title: "Unpublished " + item.slug })) }, draft.version, actor, "unrelated-edits");
+      await publication.enqueue(page, saved.version, false, actor, "publish-record-two", "record-two");
+      const second = await publication.claim();
+      const exact = second.manifest.pages.find(item => item.slug === page).body[key];
+      assert.equal(exact.find(item => item.slug === "record-one").title, "record-one");
+      assert.equal(exact.find(item => item.slug === "record-two").title, "Unpublished record-two");
+      await publication.confirm(second.id, second.build_token, "synthetic-two", manifestDigest(second.manifest));
+      const recreated = new ContentRepository(publicationPool, organisationId);
+      assert.deepEqual((await recreated.get(page, true)).body[key], exact);
+      assert.equal((await recreated.get(page)).body[key][0].title, "Unpublished record-one");
+      await publication.enqueue(page, saved.version, true, actor, "unpublish-record-two", "record-two");
+      const removal = await publication.claim();
+      await publication.confirm(removal.id, removal.build_token, "synthetic-record-removal", manifestDigest(removal.manifest));
+      assert.deepEqual((await recreated.get(page, true)).body[key].map(item => item.slug), ["record-one"]);
+    }
+  });
+  } finally { await publicationClient.query("RESET ROLE"); publicationClient.release(); }
+  await context.test("intake activation is tenant-scoped, immutable and blocks stale new submissions but not accepted retries", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("SET ROLE twe_test_runtime");
+      const query = (...args) => client.query(...args);
+      const runtimePool = { query, connect: async () => ({ query, release() {} }) };
+      const service = new IntakeConfiguration(runtimePool, organisationId);
+      const repository = new PostgresLeadRepository(runtimePool, options);
+      const owner = { ...actor, role: "owner" };
+      const editor = { ...actor, role: "editor" };
+      const original = defaultIntakeDefinition();
+      assert.deepEqual((await service.active()).definition, original);
+      const legacy = { submissionId: randomUUID(), enquiryType: "trip", service: "not_sure", destination: "Synthetic", travelTimeframe: "Flexible", travellers: 2, budget: "", name: "Synthetic Traveller", email: "synthetic@example.invalid", phone: "+233200000000", consent: true, website: "", entryType: "general", sourcePath: "/", context: {} };
+      const first = await repository.createNativeEnquiry(legacy);
+      const draft = { ...original, title: "Updated intake", additional: [{ id: "custom_preference", label: "Preferred planning style", description: "", type: "select", required: true, entries: ["general"], options: [{ value: "guided", label: "Guided" }, { value: "flexible", label: "Flexible" }] }] };
+      const saved = await service.change(editor, "intake-draft", 0, draft);
+      assert.equal(saved.activeVersion, 1);
+      assert.deepEqual((await service.active()).definition, original);
+      await assert.rejects(service.change(editor, "intake-denied", 1, null, "activate"), { status: 403 });
+      await assert.rejects(service.change(owner, "intake-stale", 0, draft), { status: 409 });
+      const activated = await service.change(owner, "intake-active", 1, null, "activate");
+      assert.equal(activated.activeVersion, 2);
+      assert.deepEqual((await service.version(1)).definition, original);
+      assert.deepEqual((await service.active()).definition, draft);
+      assert.equal((await new IntakeConfiguration(runtimePool, otherOrg).active()).version, 1);
+      await assert.rejects(new IntakeConfiguration(runtimePool, otherOrg).get(owner), { status: 403 });
+      assert.equal((await repository.createNativeEnquiry(legacy)).inquiryId, first.inquiryId);
+      await assert.rejects(repository.createNativeEnquiry({ ...legacy, submissionId: randomUUID() }), { code: "intake_version_changed" });
+      await assert.rejects(repository.createNativeEnquiry({ ...legacy, submissionId: randomUUID(), intakeVersion: 1 }), { code: "intake_version_changed" });
+      const snapshot = validateIntakeAdditionalAnswers(draft, "general", { custom_preference: "guided" });
+      const fresh = await repository.createNativeEnquiry({ ...legacy, submissionId: randomUUID(), intakeVersion: 2, intakeSnapshot: { version: 2, additional: snapshot } });
+      const stored = (await query("SELECT details FROM twe.enquiries WHERE organisation_id=$1 AND id=$2", [organisationId, fresh.inquiryId])).rows[0].details;
+      assert.equal(stored.intakeSnapshot.additional[0].options[0].label, "Guided");
+      await service.restore(editor, "intake-restore", 2, 1);
+      assert.equal((await service.active()).version, 2);
+      assert.deepEqual((await service.get(owner)).draft, original);
+      await assert.rejects(query("UPDATE twe.enquiry_form_versions SET definition='{}' WHERE organisation_id=$1", [organisationId]), /permission denied/);
+    } finally { await client.query("RESET ROLE"); client.release(); }
+  });
+
+  await context.test("detailed questionnaire versions are independent of intake versions and tenant scoped", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("SET ROLE twe_test_runtime");
+      const query = (...args) => client.query(...args);
+      const runtimePool = { query, connect: async () => ({ query, release() {} }) };
+      const service = new IntakeConfiguration(runtimePool, organisationId, DETAILED_FORM_ID);
+      const intake = new IntakeConfiguration(runtimePool, organisationId);
+      const owner = { ...actor, role: "owner" };
+      const editor = { ...actor, role: "editor" };
+      const before = await intake.active();
+      const original = defaultDetailedDefinition();
+      assert.equal((await service.active()).version, 1);
+      const draft = { ...original, continueLabel: "Next step" };
+      const saved = await service.change(editor, "detailed-draft", 0, draft);
+      assert.equal(saved.activeVersion, 1);
+      assert.deepEqual((await service.active()).definition, original);
+      await assert.rejects(service.change(editor, "detailed-denied", 1, null, "activate"), { status: 403 });
+      await assert.rejects(service.change(owner, "detailed-stale", 0, draft), { status: 409 });
+      assert.equal((await service.change(owner, "detailed-activate", 1, null, "activate")).activeVersion, 2);
+      assert.deepEqual((await service.active()).definition, draft);
+      assert.deepEqual((await service.version(1)).definition, original);
+      assert.deepEqual(await intake.active(), before);
+      assert.deepEqual((await new IntakeConfiguration(runtimePool, otherOrg, DETAILED_FORM_ID).active()).definition, original);
+      await assert.rejects(new IntakeConfiguration(runtimePool, otherOrg, DETAILED_FORM_ID).get(owner), { status: 403 });
+      await service.restore(editor, "detailed-restore", 2, 1);
+      assert.deepEqual((await service.get(owner)).draft, original);
+      assert.deepEqual((await service.active()).definition, draft);
+      assert.deepEqual((await service.history(owner)).map(item => item.version), [2, 1]);
+      const repository = new PostgresLeadRepository(runtimePool, options);
+      const contact = { name: "Synthetic Traveller", email: "synthetic@example.invalid", phone: "+233200000000" };
+      const receipt = await repository.createNativeEnquiry({ submissionId: randomUUID(), enquiryType: "trip", service: "not_sure", destination: "Synthetic", travelTimeframe: "Flexible", travellers: 2, budget: "", ...contact, consent: true, website: "", entryType: "general", sourcePath: "/", context: {}, intakeVersion: before.version });
+      assert.equal((await repository.continuationContext(receipt.inquiryId)).questionnaireVersion, "cms.2");
+      await service.change(owner, "detailed-republish", 3, null, "activate");
+      const input = { submissionId: randomUUID(), questionnaireId: QUESTIONNAIRE_ID, questionnaireVersion: "cms.2", entryType: "general", sourcePath: "/plan-your-trip", context: {}, answers: progressiveAnswers(contact), contact, consent: true, website: "" };
+      const parsed = configuredSmartEnquirySchema(draft, 2).parse(input);
+      const completion = { ...parsed, configuredSnapshot: configuredQuestionnaireSnapshot(parsed, draft) };
+      await assert.rejects(repository.completeEnquiryContinuation(receipt.inquiryId, { ...completion, questionnaireVersion: "cms.3" }), { code: "enquiry_continuation_unavailable" });
+      const result = await repository.completeEnquiryContinuation(receipt.inquiryId, completion);
+      assert.equal(result.status, "completed");
+      assert.equal((await repository.completeEnquiryContinuation(receipt.inquiryId, completion)).replayed, true);
+      const stored = (await query("SELECT details FROM twe.enquiries WHERE organisation_id=$1 AND id=$2", [organisationId,receipt.inquiryId])).rows[0].details;
+      assert.equal(stored.questionnaireVersion, "cms.2");
+      assert.equal(stored.questionSnapshots["541981576"].label, "Destination(s) you are considering");
+    } finally { await client.query("RESET ROLE"); client.release(); }
+  });
+
 });

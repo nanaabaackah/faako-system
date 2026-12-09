@@ -1,0 +1,84 @@
+.contact-page {
+  padding-block: clamp(40px, 8vw, 112px);
+}
+
+.contact-page__introduction {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(32px, 7vw, 104px);
+}
+
+.contact-page__copy {
+  max-width: 42rem;
+  min-width: 0;
+}
+
+.contact-page h1 {
+  margin: 0 0 clamp(20px, 3vw, 36px);
+  font-family: var(--font-display, "Poiret One", sans-serif);
+  font-size: clamp(2.8rem, 6vw, 5.8rem);
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.contact-page .body-copy {
+  max-width: 34rem;
+  font-size: clamp(1rem, 1.5vw, 1.18rem);
+  line-height: 1.75;
+}
+
+.contact-page picture,
+.contact-page img {
+  display: block;
+  width: 100%;
+}
+
+.contact-page img {
+  height: clamp(420px, 58vw, 720px);
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+.contact-page__details {
+  display: grid;
+  gap: 10px;
+  margin-block: clamp(28px, 4vw, 44px);
+  font-style: normal;
+}
+
+.contact-page__details a,
+.contact-page__enquiry-link {
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: inherit;
+  text-underline-offset: 0.3em;
+}
+
+.contact-page__enquiry-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 700;
+}
+
+.contact-page__enquiry-icon {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  transform: rotate(90deg);
+}
+
+@media (max-width: 760px) {
+  .contact-page__introduction {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contact-page img {
+    height: min(130vw, 580px);
+  }
+}

@@ -1,0 +1,163 @@
+.account-workspace {
+  display: grid;
+  gap: var(--twe-space-section);
+  min-width: 0;
+}
+.account-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: clamp(20px, 3vw, 32px);
+  border-radius: 8px;
+  background: #010c33;
+  color: #f4ede3;
+}
+.account-summary__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border: 1px solid #d8b56a;
+  border-radius: 8px;
+  color: #d8b56a;
+}
+.account-summary__icon svg {
+  width: 28px;
+  height: 28px;
+}
+.account-summary > div {
+  flex: 1;
+  min-width: 0;
+}
+.account-summary > .twe-profile-avatar { border-color: var(--twe-gold); }
+.account-summary h3 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+.account-summary p {
+  margin: 0;
+  color: #f4ede3;
+  font-size: 13px;
+}
+.account-role {
+  text-transform: capitalize;
+}
+.account-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--twe-space-grid);
+}
+.account-details {
+  margin: 0;
+}
+.account-details > div {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--sys-border);
+}
+.account-details > div:last-child {
+  border-bottom: 0;
+}
+.account-details dt {
+  margin-bottom: 8px;
+  color: var(--sys-muted);
+  font-size: 13px;
+}
+.account-details dd {
+  margin: 0;
+  color: var(--sys-text);
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.account-security p,
+.account-guidance p {
+  line-height: 1.7;
+}
+.account-security .ui-button {
+  margin-top: 12px;
+}
+.account-guidance {
+  border-top: 1px solid var(--sys-border);
+  padding-top: 20px;
+}
+.account-guidance h3 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+.account-settings-nav {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--sys-border);
+  scrollbar-width: thin;
+}
+.account-settings-nav button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  padding: 10px 12px;
+  background: transparent;
+  color: var(--sys-muted);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.account-settings-nav button[aria-current="page"] {
+  border-bottom-color: var(--sys-accent);
+  background: var(--sys-surface-strong);
+  color: var(--sys-text);
+}
+.account-settings-nav button:is(:hover, :focus-visible) {
+  background: var(--sys-surface-strong);
+  color: var(--sys-text);
+}
+.account-settings-nav button:focus-visible {
+  outline: 2px solid var(--sys-accent);
+  outline-offset: 2px;
+}
+.profile-editor,
+.profile-fields,
+.profile-photo-editor {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.profile-photo-editor {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--sys-border);
+}
+.profile-photo-editor h3,
+.profile-photo-editor p { margin: 0; }
+.profile-photo-editor p { margin-top: 6px; color: var(--sys-muted); }
+.profile-photo-editor .editor-actions { margin-top: 12px; }
+.profile-photo-button { position: relative; overflow: hidden; cursor: pointer; }
+.profile-photo-button:focus-within { outline:3px solid var(--sys-info); outline-offset:3px; }
+.profile-photo-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.profile-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.profile-fields .editor-actions { grid-column: 1 / -1; }
+@media (max-width: 900px) {
+  .account-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.portal-shell .account-summary { border-radius:var(--twe-radius-card); }
+.portal-shell .account-summary h3 { margin:0 0 4px; }
+.portal-shell .account-summary p { overflow-wrap:anywhere; }
+@media(max-width:600px){.portal-shell .account-summary{padding:14px;gap:10px;}.portal-shell .account-summary__icon{width:36px;height:36px;}.portal-shell .account-grid{gap:12px;}.profile-photo-editor{grid-template-columns:minmax(0,1fr);}.profile-fields{grid-template-columns:minmax(0,1fr);}}
+
+.profile-photo-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; color: var(--sys-muted); }
+.profile-photo-progress progress { flex: 1 1 100px; min-width: 0; accent-color: var(--sys-accent); }
+.profile-photo-button:has(input:disabled) { opacity: .6; cursor: not-allowed; }

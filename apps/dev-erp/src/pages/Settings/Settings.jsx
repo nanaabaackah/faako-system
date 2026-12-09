@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   SYNC_STATES,
@@ -47,10 +48,15 @@ const Settings = () => {
   const [isTestingEmail, setIsTestingEmail] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isLoadingPrefs, setIsLoadingPrefs] = useState(true);
+  const initialPageLoading = useInitialPageLoading(isLoadingPrefs);
   const [hasSession, setHasSession] = useState(true);
   const [isSmsAvailable, setIsSmsAvailable] = useState(false);
   const [storageMode, setStorageMode] = useState("memory");
   const [lastEmailSentAt, setLastEmailSentAt] = useState(null);
+  const [retention, setRetention] = useState(null);
+  const [retentionPreview, setRetentionPreview] = useState(null);
+  const [isPreviewingRetention, setIsPreviewingRetention] = useState(false);
+  const [retentionError, setRetentionError] = useState("");
   const storedUser = useMemo(() => readStoredSessionUser(), []);
   const currentActorId = storedUser?.id || storedUser?.userId || "";
   const currentOrganizationId = storedUser?.organizationId || "";
@@ -138,6 +144,7 @@ const Settings = () => {
         setIsSmsAvailable(Boolean(payload.smsAvailable));
         setStorageMode(payload.storageMode === "database" ? "database" : "memory");
         setLastEmailSentAt(payload.lastEmailSentAt ?? null);
+        setRetention(payload.retention ?? null);
         setIsLoaded(true);
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
@@ -227,13 +234,31 @@ const Settings = () => {
     }
   };
 
+  const handleRetentionPreview = async () => {
+    if (isPreviewingRetention || !retention || !hasSession) return;
+    setIsPreviewingRetention(true);
+    setRetentionError("");
+    setRetentionPreview(null);
+    try {
+      const preview = await apiPost("/api/alerts/retention/preview", {}, { fallbackMessage: "Unable to preview retention." });
+      setRetentionPreview(preview);
+    } catch (err) {
+      setRetentionError(err.message);
+      if (err instanceof ApiError && err.status === 401) setHasSession(false);
+    } finally {
+      setIsPreviewingRetention(false);
+    }
+  };
+
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading settings" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Preferences</p>
+          
           <h1>Settings</h1>
-          <p className="muted">Control the backend email alert settings from one place.</p>
+          
         </div>
       </header>
 
@@ -267,7 +292,7 @@ const Settings = () => {
             <ErpPanel>
               <ErpPanelHeader
                 title="Alert subscriptions"
-                description="Choose how you want to be notified."
+                
               />
               <StackGroup>
                 <label className="toggle-row">
@@ -282,20 +307,11 @@ const Settings = () => {
                 <label className="toggle-row">
                   <input
                     type="checkbox"
-                    checked={prefs.slack}
-                    onChange={() => togglePref("slack")}
-                    disabled
-                  />
-                  <span>Slack alerts (coming soon)</span>
-                </label>
-                <label className="toggle-row">
-                  <input
-                    type="checkbox"
                     checked={prefs.sms}
                     onChange={() => togglePref("sms")}
                     disabled={!isSmsAvailable || isLoadingPrefs || !hasSession}
                   />
-                  <span>{isSmsAvailable ? "SMS alerts" : "SMS alerts (disabled for now)"}</span>
+                  <span>{isSmsAvailable ? "SMS alerts" : "SMS alerts (unavailable)"}</span>
                 </label>
                 <ERPFieldGroup className="form-field" label="Email recipients">
                   <input
@@ -305,16 +321,6 @@ const Settings = () => {
                     value={prefs.emailRecipients}
                     onChange={(event) => updatePref("emailRecipients", event.target.value)}
                     disabled={isLoadingPrefs || !hasSession}
-                  />
-                </ERPFieldGroup>
-                <ERPFieldGroup className="form-field" label="Slack channel">
-                  <input
-                    className="input"
-                    type="text"
-                    placeholder="#ops-alerts"
-                    value={prefs.slackChannel}
-                    onChange={(event) => updatePref("slackChannel", event.target.value)}
-                    disabled
                   />
                 </ERPFieldGroup>
                 <ERPFieldGroup className="form-field" label="SMS recipients">
@@ -349,13 +355,6 @@ const Settings = () => {
                     Send test email
                   </ERPSecondaryAction>
                 </ERPActionBar>
-                {!isSmsAvailable ? (
-                  <ERPNotice
-                    tone="info"
-                    message="SMS is disabled for now. Email alerts are the active channel."
-                    compact
-                  />
-                ) : null}
                 <p className="muted">
                   Last email sent{" "}
                   {lastEmailSentAt ? formatDateTime(lastEmailSentAt) : "not yet available"}.
@@ -366,7 +365,7 @@ const Settings = () => {
             <ErpPanel>
               <ErpPanelHeader
                 title="Alert triggers"
-                description="Pick which conditions should raise alerts."
+                
               />
               <StackGroup>
                 <label className="toggle-row">
@@ -387,23 +386,49 @@ const Settings = () => {
                   />
                   <span>Notify when a service is degraded</span>
                 </label>
-                <ERPNotice
-                  tone={storageMode === "database" ? "success" : "warning"}
-                  message={
-                    storageMode === "database"
-                      ? "Saved preferences are persisted in backend storage and survive restarts."
-                      : "Saved preferences are using the in-memory fallback. Apply the alert settings migration to persist them across restarts."
-                  }
-                  compact
-                />
+                {storageMode !== "database" ? <ERPNotice tone="warning" message="Alert settings may be lost after a restart." compact /> : null}
               </StackGroup>
             </ErpPanel>
           </ErpPanelGrid>
 
+          {retention && hasSession ? (
+            <ErpPanel>
+              <ErpPanelHeader title="Data retention" />
+              <StackGroup>
+                <dl className="retention-summary">
+                  <div><dt>Raw monitoring history</dt><dd>{retention.retentionDays} days</dd></div>
+                  <div><dt>Hourly summaries</dt><dd>{retention.hourlyRetentionDays} days</dd></div>
+                  <div><dt>Daily summaries</dt><dd>{retention.dailyRetentionDays} days</dd></div>
+                  <div><dt>Daily preview</dt><dd>{retention.previewScheduled ? "2 am GMT" : "Off"}</dd></div>
+                  <div><dt>Automatic archival</dt><dd>Off</dd></div>
+                </dl>
+                <ERPActionBar align="start">
+                  <ERPSecondaryAction onClick={handleRetentionPreview} loading={isPreviewingRetention} loadingLabel="Checking...">
+                    Preview retention
+                  </ERPSecondaryAction>
+                </ERPActionBar>
+                {retentionError ? <ERPNotice tone="error" message={retentionError} compact /> : null}
+                {retentionPreview ? (
+                  <>
+                    <dl className="retention-summary">
+                      <div><dt>Checks eligible for archival</dt><dd>{retentionPreview.raw.eligible.toLocaleString()}</dd></div>
+                      <div><dt>Checks protected by incidents</dt><dd>{retentionPreview.raw.protected.toLocaleString()}</dd></div>
+                      <div><dt>Expired hourly summaries</dt><dd>{retentionPreview.expiry.hourly.toLocaleString()}</dd></div>
+                      <div><dt>Expired daily summaries</dt><dd>{retentionPreview.expiry.daily.toLocaleString()}</dd></div>
+                      <div><dt>Eligible read notifications</dt><dd>{retentionPreview.expiry.notifications.toLocaleString()}</dd></div>
+                      <div><dt>Eligible suppressed alerts</dt><dd>{retentionPreview.expiry.suppressedEvents.toLocaleString()}</dd></div>
+                    </dl>
+                    <p className="muted">Checked {formatDateTime(retentionPreview.previewedAt)}. No records changed.</p>
+                  </>
+                ) : null}
+                <ERPNotice tone="info" compact message="Archival is disabled pending backup and restoration verification." />
+              </StackGroup>
+            </ErpPanel>
+          ) : null}
+
           <StackGroup>
             <SyncReviewPanel
               title="Offline sync review"
-              description="Review local Dev ERP rent payment queue items before retrying or closing them."
               items={syncReview.items}
               summary={syncReview}
               loading={syncReview.loading}
@@ -416,12 +441,11 @@ const Settings = () => {
               cancellingId={cancellingQueuedActionId}
               resolvingId={syncResolvingId}
             />
-            {syncActivityItems.length > 0 || syncReview.loading ? (
+            {syncActivityItems.length > 0 ? (
               <ERPActivityFeed
                 title="Recent sync activity"
-                description="Local rent payment queue events — synced, failed, and pending items."
+                
                 items={syncActivityItems}
-                loading={syncReview.loading}
                 emptyMessage="No sync activity yet."
                 compact
               />

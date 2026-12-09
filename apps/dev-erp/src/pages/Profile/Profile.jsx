@@ -1,7 +1,8 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
-import { AnimatedLoadingState } from "@faako/ui";
+import { AnimatedLoadingState, ERPPrimaryAction, ERPSecondaryAction } from "@faako/ui";
 import { apiGet, apiPatch, ApiError } from "../../api/client";
 import { clearAuthStore, setAuthenticatedUser } from "../../auth/authStore";
 import {
@@ -37,6 +38,7 @@ const Profile = () => {
   const [profile, setProfile] = useState(initialLocalUser);
   const [formState, setFormState] = useState(() => buildProfileFormState(initialLocalUser));
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
@@ -125,6 +127,7 @@ const Profile = () => {
 
   const handleSaveProfile = async (event) => {
     event.preventDefault();
+    if (isSaving) return;
 
     const firstName = formState.firstName.trim();
     const lastName = formState.lastName.trim();
@@ -212,23 +215,18 @@ const Profile = () => {
     }
   };
 
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading profile" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Account</p>
+          
           <h1>Profile</h1>
           <p className="muted">{profile?.email || "Signed-in account"}</p>
         </div>
         <div className="header-actions">
-          <button
-            className="button button-ghost"
-            type="button"
-            onClick={() => loadProfile({ silent: true })}
-            disabled={loading || isRefreshing}
-          >
-            {isRefreshing ? "Refreshing..." : "Refresh"}
-          </button>
+          <ERPSecondaryAction className="button button-ghost" onClick={() => loadProfile({ silent: true })} disabled={loading} loading={isRefreshing} loadingLabel="Refreshing">Refresh</ERPSecondaryAction>
         </div>
       </header>
 
@@ -261,7 +259,7 @@ const Profile = () => {
         <div className="panel-header">
           <div>
             <h3>Edit profile</h3>
-            <p className="muted">Update your name, email, and password.</p>
+            
           </div>
         </div>
         {saveError ? (
@@ -396,13 +394,7 @@ const Profile = () => {
             >
               Reset
             </button>
-            <button
-              className="button button-primary"
-              type="submit"
-              disabled={loading || isSaving || !isDirty}
-            >
-              {isSaving ? "Saving..." : "Save profile"}
-            </button>
+            <ERPPrimaryAction className="button button-primary" type="submit" disabled={loading || !isDirty} loading={isSaving} loadingLabel="Saving">Save profile</ERPPrimaryAction>
           </div>
         </form>
       </article>

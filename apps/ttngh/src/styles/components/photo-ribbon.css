@@ -6,12 +6,13 @@
 .photo-ribbon-group { display:flex; gap:1rem; padding-right:1rem; }
 .photo-ribbon-group figure { width:clamp(15rem,28vw,22rem); margin:0; }
 .photo-ribbon-group img { width:100%; height:auto; aspect-ratio:4/3; object-fit:cover; display:block; }
-.photo-ribbon-group figcaption { padding-top:.75rem; font-size:.75rem; color:var(--muted); }
 .photo-ribbon-clone { display:none; }
 .photo-ribbon[data-animate="true"] .photo-ribbon-clone { display:flex; }
 .photo-ribbon[data-animate="true"] .photo-ribbon-viewport { overflow:hidden; }
 .photo-ribbon[data-animate="true"] .photo-ribbon-track { animation:photo-ribbon-loop 85s linear infinite; }
 .photo-ribbon[data-paused="true"] .photo-ribbon-track,.photo-ribbon:focus-within .photo-ribbon-track { animation-play-state:paused; }
+.photo-ribbon[data-suspended="true"] .photo-ribbon-track,
+.photo-ribbon[data-offscreen="true"] .photo-ribbon-track { animation-play-state:paused; }
 @media(hover:hover) { .photo-ribbon:hover .photo-ribbon-track { animation-play-state:paused; } }
 @keyframes photo-ribbon-loop { to { transform:translateX(-50%); } }
 @media(max-width:600px) { .photo-ribbon .section-heading { display:block; } }

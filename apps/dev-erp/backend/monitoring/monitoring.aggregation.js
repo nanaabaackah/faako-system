@@ -5,12 +5,6 @@ import {
   TIMELINE_RANGES,
 } from "./monitoring.constants.js";
 
-const percentile = (values, value) => {
-  if (!values.length) return null;
-  const sorted = [...values].sort((left, right) => left - right);
-  return sorted[Math.min(Math.ceil(sorted.length * value) - 1, sorted.length - 1)];
-};
-
 export const aggregateTimeline = (checks = [], range = "24h", now = new Date()) => {
   const definition = TIMELINE_RANGES[range] || TIMELINE_RANGES["24h"];
   const endMs = now.getTime();
@@ -26,57 +20,85 @@ export const aggregateTimeline = (checks = [], range = "24h", now = new Date()) 
     sampleCount: 0,
   }));
 
-  const grouped = new Map();
-  checks.forEach((check) => {
+  // Keep one fixed-size accumulator per timeline bucket instead of retaining
+  // arrays of historical check objects and separate latency arrays.
+  const accumulators = Array.from({ length: buckets.length }, () => ({
+    count: 0, latencyCount: 0, latencySum: 0, worst: null,
+  }));
+  for (const check of checks) {
     const time = new Date(check.startedAt).getTime();
     const index = Math.floor((time - startMs) / definition.bucketMs);
-    if (index < 0 || index >= buckets.length) return;
-    const list = grouped.get(index) || [];
-    list.push(check);
-    grouped.set(index, list);
-  });
-
-  grouped.forEach((items, index) => {
-    const latencies = items.map((item) => item.latencyMs).filter(Number.isFinite);
-    const worst = items.reduce((result, item) => (
-      STATUS_PRIORITY[item.status] > STATUS_PRIORITY[result.status] ? item : result
-    ), items[0]);
+    if (!Number.isFinite(index) || index < 0 || index >= buckets.length) continue;
+    const bucket = accumulators[index];
+    bucket.count += 1;
+    if (Number.isFinite(check.latencyMs)) {
+      bucket.latencyCount += 1;
+      bucket.latencySum += check.latencyMs;
+    }
+    if (!bucket.worst || STATUS_PRIORITY[check.status] > STATUS_PRIORITY[bucket.worst.status]) {
+      bucket.worst = check;
+    }
+  }
+  accumulators.forEach(({ count, latencyCount, latencySum, worst }, index) => {
+    if (!worst) return;
     buckets[index] = {
       ...buckets[index],
       status: worst.status,
-      latencyMs: latencies.length ? Math.round(latencies.reduce((sum, value) => sum + value, 0) / latencies.length) : null,
+      latencyMs: latencyCount ? Math.round(latencySum / latencyCount) : null,
       httpStatus: worst.httpStatus ?? null,
       incidentId: worst.incidentId ?? null,
-      sampleCount: items.length,
+      sampleCount: count,
     };
   });
   return buckets;
 };
 
 export const calculateLatencyMetrics = (checks = []) => {
-  const values = checks.map((check) => check.latencyMs).filter(Number.isFinite);
+  const values = [];
+  let sum = 0;
+  let minimum = Infinity;
+  let maximum = -Infinity;
+  for (const check of checks) {
+    const value = check.latencyMs;
+    if (!Number.isFinite(value)) continue;
+    values.push(value);
+    sum += value;
+    if (value < minimum) minimum = value;
+    if (value > maximum) maximum = value;
+  }
+  const count = values.length;
   const current = values.at(-1) ?? null;
-  const average = values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
-  const midpoint = Math.floor(values.length / 2);
-  const olderAverage = midpoint ? values.slice(0, midpoint).reduce((sum, value) => sum + value, 0) / midpoint : null;
-  const recentValues = midpoint ? values.slice(midpoint) : values;
-  const recentAverage = recentValues.length ? recentValues.reduce((sum, value) => sum + value, 0) / recentValues.length : null;
+  const midpoint = Math.floor(count / 2);
+  let olderSum = 0;
+  let recentSum = 0;
+  for (let index = 0; index < count; index += 1) {
+    if (index < midpoint) olderSum += values[index];
+    else recentSum += values[index];
+  }
+  const olderAverage = midpoint ? olderSum / midpoint : null;
+  const recentAverage = count ? recentSum / (count - midpoint) : null;
   const trend = olderAverage === null || recentAverage === null ? "stable" : recentAverage > olderAverage * 1.1 ? "up" : recentAverage < olderAverage * 0.9 ? "down" : "stable";
+  // Sorting this private array in place avoids a second full-size copy.
+  values.sort((left, right) => left - right);
   return {
     current,
-    minimum: values.length ? Math.min(...values) : null,
-    maximum: values.length ? Math.max(...values) : null,
-    average,
-    p95: percentile(values, 0.95),
+    minimum: count ? minimum : null,
+    maximum: count ? maximum : null,
+    average: count ? Math.round(sum / count) : null,
+    p95: count ? values[Math.ceil(count * 0.95) - 1] : null,
     trend,
   };
 };
 
 export const calculateUptimePercentage = (checks = []) => {
-  const configured = checks.filter((check) => check.status !== "UNKNOWN");
-  if (!configured.length) return null;
-  const available = configured.filter((check) => check.status === "HEALTHY" || check.status === "DEGRADED").length;
-  return Math.round((available / configured.length) * 10000) / 100;
+  let configured = 0;
+  let available = 0;
+  for (const check of checks) {
+    if (check.status === "UNKNOWN") continue;
+    configured += 1;
+    if (check.status === "HEALTHY" || check.status === "DEGRADED") available += 1;
+  }
+  return configured ? Math.round((available / configured) * 10000) / 100 : null;
 };
 
 export const calculatePlatformHealth = (services = []) => {

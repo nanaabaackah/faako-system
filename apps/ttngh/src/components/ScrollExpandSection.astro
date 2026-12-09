@@ -8,8 +8,8 @@ const {
   alt = "",
   title,
   text,
-  href = "/contact",
-  linkLabel = "Contact us",
+  href = "/support-us",
+  linkLabel = "Support our work",
   frameTitle = "Peace over everything.",
   id = "scroll-expand-title",
 } = Astro.props;
@@ -28,7 +28,6 @@ const {
         </div>
       </div>
       <p class="scroll-expand__title" aria-hidden="true">{frameTitle}</p>
-      <p class="scroll-expand__hint" aria-hidden="true">Scroll to open</p>
     </section>
   </div>
 </scroll-expand-section>
@@ -44,7 +43,6 @@ const {
   class ScrollExpandElement extends HTMLElement {
     connectedCallback() {
       if (this.dataset.ready) return;
-      this.dataset.ready = "true";
 
       const track = this.querySelector(".scroll-expand__track");
       const stage = this.querySelector(".scroll-expand__stage");
@@ -53,18 +51,19 @@ const {
       const scrim = this.querySelector(".scroll-expand__scrim");
       const overlay = this.querySelector(".scroll-expand__overlay");
       const title = this.querySelector(".scroll-expand__title");
-      const hint = this.querySelector(".scroll-expand__hint");
-      if (!track || !stage || !frame || !scrim || !overlay || !title || !hint) return;
-
+      if (!track || !stage || !frame || !scrim || !overlay || !title) return;
       const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
       let reduceMotion = motionQuery.matches;
       let stageHeight = 0;
       let frameId = 0;
       let active = true;
+      let mobile = window.innerWidth < 700;
+      let lastProgress = -1;
 
       const apply = (progress) => {
+        if (progress === lastProgress) return;
+        lastProgress = progress;
         const eased = smoothstep(0, 1, progress);
-        const mobile = window.innerWidth < 700;
         const startWidth = mobile ? 86 : 52;
         const startHeight = mobile ? 54 : 58;
         const width = startWidth + (100 - startWidth) * eased;
@@ -80,7 +79,6 @@ const {
         const titleOut = smoothstep(0.34, 0.82, progress);
         title.style.opacity = `${1 - titleOut}`;
         title.style.transform = `translate3d(0, ${-24 * titleOut}px, 0)`;
-        hint.style.opacity = `${1 - smoothstep(0, 0.14, progress)}`;
 
         const overlayIn = smoothstep(0.64, 1, progress);
         overlay.style.opacity = `${overlayIn}`;
@@ -88,41 +86,59 @@ const {
       };
 
       const measure = () => {
+        mobile = window.innerWidth < 700;
+        lastProgress = -1;
         stageHeight = Math.max(520, Math.min(800, window.innerHeight * 0.85));
         stage.style.height = `${stageHeight}px`;
         track.style.height = reduceMotion ? `${stageHeight}px` : `${stageHeight * 2.15}px`;
+        if (reduceMotion) { apply(1); return; }
         update();
       };
 
       const update = () => {
-        if (!active) return;
-        cancelAnimationFrame(frameId);
+        if (!active || reduceMotion || frameId) return;
         frameId = requestAnimationFrame(() => {
+          frameId = 0;
           const progress = reduceMotion || this.contains(document.activeElement) ? 1 : clamp(-track.getBoundingClientRect().top / (stageHeight * 1.1), 0, 1);
           apply(progress);
         });
       };
 
-      const observer = new IntersectionObserver(([entry]) => {
-        active = entry.isIntersecting;
-        if (active) update();
-      }, { rootMargin: "100px" });
+      // Visibility observation is an optimization; scroll animation must still work if it fails.
+      let observer = null;
+      try {
+        if ("IntersectionObserver" in window) {
+          observer = new IntersectionObserver(([entry]) => {
+            active = entry.isIntersecting;
+            this.toggleAttribute("data-motion-active", active && !reduceMotion);
+            if (active) update();
+          }, { rootMargin: "100px" });
+          observer.observe(this);
+        }
+      } catch {
+        observer?.disconnect();
+        observer = null;
+        active = true;
+      }
 
-      observer.observe(this);
       measure();
+      this.dataset.ready = "true";
       window.addEventListener("scroll", update, { passive: true });
       window.addEventListener("resize", measure, { passive: true });
-      const motionChanged = () => { reduceMotion = motionQuery.matches; measure(); };
+      const motionChanged = () => { reduceMotion = motionQuery.matches; cancelAnimationFrame(frameId); frameId = 0; this.toggleAttribute("data-motion-active", active && !reduceMotion); measure(); };
       motionQuery.addEventListener("change", motionChanged);
       const revealForFocus = () => apply(1);
+      const restoreAfterFocus = () => update();
       this.addEventListener("focusin", revealForFocus);
+      this.addEventListener("focusout", restoreAfterFocus);
       this.cleanup = () => {
-        observer.disconnect();
+        observer?.disconnect();
         cancelAnimationFrame(frameId);
         window.removeEventListener("scroll", update);
         window.removeEventListener("resize", measure);
         motionQuery.removeEventListener("change", motionChanged);
         this.removeEventListener("focusin", revealForFocus);
+        this.removeEventListener("focusout", restoreAfterFocus);
         delete this.dataset.ready;
       };
     }

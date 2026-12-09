@@ -1,0 +1,5 @@
+---
+// The client moved all travel advice into individual Journal posts.
+// Keep legacy links working without maintaining a second collection.
+return Astro.redirect("/journal?category=Travel%20tip", 301);
+---

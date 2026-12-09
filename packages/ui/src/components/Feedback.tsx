@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type PropsWithChildren,
   type ReactNode,
@@ -11,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import type { FeedbackItem, FeedbackTone, SecurityStateId } from "@faako/types";
 import { Button } from "./Primitives";
+import { IconsaxIcon } from "./IconsaxIcon";
 
 const joinClasses = (...values: Array<string | false | null | undefined>) =>
   values.filter(Boolean).join(" ");
@@ -667,18 +669,67 @@ type ToastRecord = Required<Pick<FeedbackItem, "id" | "tone" | "title" | "messag
 const ToastContext = createContext<{
   pushToast: (item: FeedbackItem) => string;
   dismissToast: (id: string) => void;
+  updateToast: (id: string, item: Partial<FeedbackItem>) => void;
 }>({
   pushToast: () => "",
   dismissToast: () => {},
+  updateToast: () => {},
 });
+
+function TweToast({ toast, onDismiss, defaultDurationMs }: { toast: ToastRecord; onDismiss: (id: string) => void; defaultDurationMs: number }) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const remaining = useRef(toast.durationMs ?? defaultDurationMs);
+  const title = toast.title || NOTICE_META[toast.tone].title;
+  const dismiss = useCallback(() => setClosing(true), []);
+  useEffect(() => {
+    remaining.current = toast.durationMs ?? defaultDurationMs;
+    const frame = window.requestAnimationFrame(() => setExpanded(Boolean(toast.message)));
+    return () => window.cancelAnimationFrame(frame);
+  }, [toast, defaultDurationMs]);
+  useEffect(() => {
+    if (hovered || focused || toast.tone === "loading" || toast.tone === "error") return;
+    if (closing) return;
+    const started = Date.now();
+    const timer = window.setTimeout(dismiss, remaining.current);
+    return () => { window.clearTimeout(timer); remaining.current = Math.max(0, remaining.current - (Date.now() - started)); };
+  }, [toast, dismiss, hovered, focused, closing]);
+  useEffect(() => {
+    if (!closing) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => onDismiss(toast.id), reduced ? 0 : 360);
+    return () => window.clearTimeout(timer);
+  }, [closing, toast.id, onDismiss]);
+  const icon = toast.tone === "success" ? "TickCircle" : toast.tone === "error" || toast.tone === "warning" ? "Danger" : "InfoCircle";
+  return <div className={`ui-toast ui-toast--${toast.tone}`} data-expanded={expanded && !closing && Boolean(toast.message)} data-closing={closing}
+    onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+    onFocusCapture={() => setFocused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
+    <div className="ui-toast__copy" role={toast.tone === "error" || toast.tone === "warning" ? "alert" : "status"} aria-atomic="true">
+      <span className="ui-toast__announcement">{title}. </span>
+      <div className="ui-toast__context-clip"><div className="ui-toast__context">{toast.message && <p>{toast.message}</p>}</div></div>
+    </div>
+    <div className="ui-toast__capsule">
+      <span className="ui-toast__status-icon" aria-hidden="true">{toast.tone === "loading" ? <FeedbackGlyph tone="loading" /> : <IconsaxIcon name={icon} />}</span>
+      <strong aria-hidden="true">{title}</strong>
+      <button type="button" className="ui-toast__dismiss" onClick={dismiss} disabled={closing} aria-label="Dismiss notification"><IconsaxIcon name="CloseCircle" /></button>
+    </div>
+  </div>;
+}
 
 export function ToastViewport({
   toasts,
   onDismiss,
+  presentation = "default",
+  defaultDurationMs = 4200,
 }: {
+  presentation?: "default" | "twe";
+  defaultDurationMs?: number;
   toasts: ToastRecord[];
   onDismiss: (id: string) => void;
 }) {
+  if (presentation === "twe") return <div className="ui-toast-viewport ui-toast-viewport--twe">{toasts.map(toast => <TweToast key={toast.id} toast={toast} onDismiss={onDismiss} defaultDurationMs={defaultDurationMs} />)}</div>;
   return (
     <div className="ui-toast-viewport" aria-live="polite" aria-atomic="false">
       {toasts.map((toast) => (
@@ -702,8 +753,11 @@ export function ToastViewport({
 export function ToastProvider({
   children,
   defaultDurationMs = 4200,
-}: PropsWithChildren<{ defaultDurationMs?: number }>) {
+  presentation = "default",
+}: PropsWithChildren<{ defaultDurationMs?: number; presentation?: "default" | "twe" }>) {
   const [toasts, setToasts] = useState<ToastRecord[]>([]);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
@@ -719,13 +773,17 @@ export function ToastProvider({
         message: String(item.message || ""),
         durationMs: item.durationMs,
       };
-      setToasts((current) => [...current, nextToast]);
+      setToasts((current) => presentation === "twe" ? [...current.filter(toast => toast.id !== id), nextToast] : [...current, nextToast]);
       return id;
     },
-    [],
+    [presentation],
   );
+  const updateToast = useCallback((id: string, item: Partial<FeedbackItem>) => {
+    setToasts(current => current.map(toast => toast.id === id ? { ...toast, ...item, id } : toast));
+  }, []);
 
   useEffect(() => {
+    if (presentation === "twe") return undefined;
     if (!toasts.length) return undefined;
 
     const timers = toasts
@@ -740,21 +798,22 @@ export function ToastProvider({
     return () => {
       timers.forEach((timer) => window.clearTimeout(timer));
     };
-  }, [defaultDurationMs, dismissToast, toasts]);
+  }, [defaultDurationMs, dismissToast, toasts, presentation]);
 
   const contextValue = useMemo(
     () => ({
       pushToast,
       dismissToast,
+      updateToast,
     }),
-    [dismissToast, pushToast],
+    [dismissToast, pushToast, updateToast],
   );
 
   return (
     <ToastContext.Provider value={contextValue}>
       {children}
-      {typeof document !== "undefined"
-        ? createPortal(<ToastViewport toasts={toasts} onDismiss={dismissToast} />, document.body)
+      {mounted
+        ? createPortal(<ToastViewport toasts={toasts} onDismiss={dismissToast} presentation={presentation} defaultDurationMs={defaultDurationMs} />, document.body)
         : null}
     </ToastContext.Provider>
   );

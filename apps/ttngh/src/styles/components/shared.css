@@ -90,10 +90,13 @@ h3 {
 .button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: .6rem;
   min-height: 44px;
-  padding: 0;
+  padding: .75rem 1rem;
   border: 0;
-  background: transparent;
+  border-radius: 999px;
+  background: var(--sys-surface-strong);
   color: var(--ink);
   font-weight: 600;
   font-size: .85rem;
@@ -103,42 +106,42 @@ h3 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
-  padding: .75rem 1rem;
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink)
+  gap: .5rem;
+  min-height: auto;
+  padding: 0;
+  background: transparent;
+  color: inherit
 }
 .button-icon {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  margin-left: -5px;
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--ink);
-  transition: transform 650ms ease
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  transition: transform var(--motion-ui) var(--ease-out)
 }
 .button-icon svg {
   width: 1.25rem;
   height: 1.25rem
 }
 .text-link>.ttngh-icon { width:1.2em; height:1.2em; }
-.button:hover .button-icon {
-  transform: rotate(-25deg)
+.button:not(:disabled):focus-visible .button-icon { transform: translateX(2px); }
+@media (hover: hover) {
+  .button:not(:disabled):hover .button-icon { transform: translateX(2px); }
 }
-.button-primary .button-label,.button-primary .button-icon {
+.button-primary {
   background: var(--brand-pink-dark);
   color: white
 }
-.button-secondary .button-label,.button-secondary .button-icon {
+.button-secondary {
   background: rgb(229 36 119 / 12%);
   -webkit-backdrop-filter: blur(var(--blur-chip));
   backdrop-filter: blur(var(--blur-chip));
   color: var(--ink)
 }
-.button-on-pink .button-label,.button-on-pink .button-icon,.section-dark .button-label,.section-dark .button-icon {
+.button-on-pink,.section-dark .button {
   background: white;
   color: var(--ink)
 }
@@ -263,8 +266,8 @@ blockquote footer span {
 }
 .section-pink h2 { color: var(--ink); }
 .section-pink :is(.glass-card,.bubble-card) { background: white; color: var(--brand-black); }
-.section-pink :is(.button-label,.button-icon) { background: white; color: var(--brand-black); }
-.section-pink .button-secondary :is(.button-label,.button-icon) { background: rgb(255 255 255 / 60%); }
+.section-pink .button { background: white; color: var(--brand-black); }
+.section-pink .button-secondary { background: rgb(255 255 255 / 60%); }
 .editorial-main>section:is(.section-pink,.section-dark,.event-calendar-section) {
   width:100%; margin:0; border-radius:0; padding-inline:var(--editorial-inset);
 }

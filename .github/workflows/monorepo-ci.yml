@@ -7,7 +7,7 @@ on:
   pull_request:
     branches: [main, develop]
   push:
-    branches: [develop]
+    branches: [main, develop]
 
 permissions:
   contents: read
@@ -17,66 +17,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  repository-hygiene:
+    name: Repository hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-repository-hygiene.mjs
+
   detect-changes:
     name: Detect affected surfaces
     runs-on: ubuntu-latest
     outputs:
-      javascript: ${{ steps.filter.outputs.javascript }}
-      python: ${{ steps.filter.outputs.python }}
-      faako_public: ${{ steps.filter.outputs.faako_public }}
-      reebs_public: ${{ steps.filter.outputs.reebs_public }}
-      dev_erp: ${{ steps.filter.outputs.dev_erp }}
-      reebs_water: ${{ steps.filter.outputs.reebs_water }}
+      javascript: ${{ steps.impact.outputs.javascript }}
+      python: ${{ steps.impact.outputs.python }}
+      faako_public: ${{ steps.impact.outputs.faako_public }}
+      reebs_public: ${{ steps.impact.outputs.reebs_public }}
+      dev_erp: ${{ steps.impact.outputs.dev_erp }}
+      reebs_water: ${{ steps.impact.outputs.reebs_water }}
+      twe: ${{ steps.impact.outputs.twe }}
+      affected_apps: ${{ steps.impact.outputs.affected_apps }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: dorny/paths-filter@v3
-        id: filter
         with:
-          filters: |
-            javascript:
-              - 'apps/**'
-              - 'packages/**'
-              - 'scripts/**'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'turbo.json'
-              - '.github/workflows/monorepo-ci.yml'
-            python:
-              - 'services/reebs-analytics/**'
-              - '.github/workflows/monorepo-ci.yml'
-            faako_public:
-              - 'apps/faako-website/**'
-              - 'packages/**'
-              - 'scripts/**'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'turbo.json'
-            reebs_public:
-              - 'apps/reebs-website/**'
-              - 'packages/**'
-              - 'scripts/**'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'turbo.json'
-            reebs_water:
-              - 'apps/reebs-water/**'
-              - 'apps/reebs-portal/**'
-              - 'packages/**'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - '.github/workflows/monorepo-ci.yml'
-            dev_erp:
-              - 'apps/dev-erp/**'
-              - 'packages/**'
-              - 'scripts/**'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'turbo.json'
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify affected-app classifier
+        run: node --test scripts/ci/*.test.mjs
+      - name: Compute dependency-aware app impact
+        id: impact
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node scripts/ci/affected-surfaces.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --output "$GITHUB_OUTPUT" > affected-apps.json
+          cat affected-apps.json >> "$GITHUB_STEP_SUMMARY"
 
   javascript-quality:
     name: Affected JavaScript quality gates
@@ -228,6 +207,33 @@ jobs:
     runs-on: ubuntu-24.04
     needs: detect-changes
     if: needs.detect-changes.outputs.dev_erp == 'true'
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: dev_erp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d dev_erp_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      postgres-latest:
+        image: postgres:19
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: dev_erp_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d dev_erp_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -245,3 +251,57 @@ jobs:
 
       - name: Run non-production Dev ERP E2E suite
         run: pnpm --filter @faako/dev-erp run test:e2e
+
+      - name: Verify Dev ERP database invariants (PostgreSQL 17, production parity)
+        env:
+          DEV_ERP_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/dev_erp_test
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+          APP_ENV: test
+        run: |
+          pnpm --filter @faako/dev-erp run db:generate
+          pnpm --filter @faako/dev-erp exec node --test backend/invoices/paymentLedger.postgres.test.js backend/monitoring/monitoring.statistics.postgres.test.js
+
+      - name: Verify Dev ERP database invariants (PostgreSQL 19, latest stable)
+        env:
+          DEV_ERP_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5433/dev_erp_test
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5433/ci
+          APP_ENV: test
+        run: pnpm --filter @faako/dev-erp exec node --test backend/invoices/paymentLedger.postgres.test.js backend/monitoring/monitoring.statistics.postgres.test.js
+
+  required-checks:
+    name: Required monorepo checks
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - repository-hygiene
+      - detect-changes
+      - javascript-quality
+      - python-tests
+      - public-browser-smoke
+      - reebs-water-browser
+      - dev-erp-browser
+    steps:
+      - name: Require every applicable quality gate
+        env:
+          REPOSITORY_HYGIENE: ${{ needs.repository-hygiene.result }}
+          DETECT_CHANGES: ${{ needs.detect-changes.result }}
+          JAVASCRIPT_QUALITY: ${{ needs.javascript-quality.result }}
+          PYTHON_TESTS: ${{ needs.python-tests.result }}
+          PUBLIC_BROWSER_SMOKE: ${{ needs.public-browser-smoke.result }}
+          REEBS_WATER_BROWSER: ${{ needs.reebs-water-browser.result }}
+          DEV_ERP_BROWSER: ${{ needs.dev-erp-browser.result }}
+        run: |
+          for result in \
+            "$REPOSITORY_HYGIENE" \
+            "$DETECT_CHANGES" \
+            "$JAVASCRIPT_QUALITY" \
+            "$PYTHON_TESTS" \
+            "$PUBLIC_BROWSER_SMOKE" \
+            "$REEBS_WATER_BROWSER" \
+            "$DEV_ERP_BROWSER"
+          do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "A required monorepo job did not pass: $result" >&2; exit 1 ;;
+            esac
+          done

@@ -1,0 +1,413 @@
+.site-header-shell {
+  height: 108px;
+}
+html {
+  scroll-padding-top: 116px;
+}
+.cinematic-page .site-header-shell {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 96px;
+}
+body .site-header-shell .site-header {
+  position: fixed;
+  inset: 0 auto auto 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  width: 100%;
+  min-height: 108px;
+  padding: 12px clamp(20px, 4vw, 56px);
+  background: var(--brand-navy);
+  color: var(--brand-cream);
+  border-radius: 0;
+  will-change: transform, top, width, min-height, padding, border-radius, background-color;
+}
+body .site-header-shell .site-header.is-hidden {
+  transform: translate(-50%, calc(-100% - 24px));
+  pointer-events: none;
+}
+body.cinematic-page .site-header-shell .site-header:not(.is-scrolled) {
+  background: transparent;
+}
+@media (min-width: 901px) {
+  body.cinematic-page .site-header-shell .site-header:not(.is-scrolled) .nav-cta {
+    background: transparent;
+    color: var(--brand-cream);
+    border-color: var(--brand-cream);
+  }
+  body.cinematic-page .site-header-shell .site-header:not(.is-scrolled) .nav-cta:is(:hover, :focus-visible) {
+    background: var(--brand-cream);
+    color: var(--brand-navy);
+    border-color: var(--brand-cream);
+  }
+}
+/* Full approved gold wordmark at the top; dark-mode symbol on scroll. */
+body .site-header-shell .site-header .brand__wordmark--gold {
+  display: block;
+  width: var(--twe-logo-header-desktop, 160px);
+  height: auto;
+  max-height: 64px;
+  object-fit: contain;
+  padding: 0;
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+}
+/* CMS logo uploads can be square or portrait. Keep their intrinsic aspect
+   ratio from increasing the standard (non-cinematic) header's height. */
+body:not(.cinematic-page) .site-header-shell .site-header:not(.is-scrolled) .brand__wordmark--gold {
+  max-height: 64px;
+  object-fit: contain;
+  object-position: center;
+}
+@media (max-width: 900px) {
+  body:not(.cinematic-page) .site-header-shell .site-header:not(.is-scrolled) .brand__wordmark--gold {
+    max-height: 56px;
+    object-position: left center;
+  }
+}
+body .site-header-shell .site-header .brand__symbol--scrolled {
+  display: block;
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: var(--twe-logo-scrolled-desktop, 48px);
+  height: var(--twe-logo-scrolled-desktop, 48px);
+  padding: 0;
+  object-fit: contain;
+  object-position: center;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -50%) scale(0.72);
+}
+body .site-header-shell .site-header.is-scrolled .brand__wordmark--gold {
+  opacity: 0;
+  visibility: hidden;
+  position: absolute;
+  pointer-events: none;
+  transform: scale(0.82);
+}
+body .site-header-shell .site-header.is-scrolled .brand__symbol--scrolled {
+  display: block;
+  width: var(--twe-logo-scrolled-desktop, 48px);
+  height: var(--twe-logo-scrolled-desktop, 48px);
+  padding: 0;
+  object-fit: contain;
+  object-position: center;
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+body .site-header-shell .site-header.is-scrolled {
+  top: 12px;
+  width: min(1120px, calc(100% - 32px));
+  min-height: 72px;
+  border-radius: var(--twe-radius-nav);
+  padding: 10px 24px;
+  background: var(--brand-navy);
+  color: var(--brand-cream);
+  border: 0;
+}
+body .site-header-shell .is-scrolled .nav-cta {
+  background: var(--brand-gold);
+  color: var(--brand-navy);
+  border-color: var(--brand-gold);
+  border-radius: var(--twe-radius-button);
+}
+body .site-header-shell .is-scrolled nav a[aria-current="page"] {
+  color: var(--brand-gold);
+  border-bottom-color: var(--brand-gold);
+}
+body .site-header-shell .site-header .nav-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+/* SVG menu/close icon: label remains accessible to screen readers. */
+body .site-header-shell .site-header .menu-toggle {
+  margin: 0;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+body .site-header-shell .site-header .menu-toggle:is(:hover, :active) {
+  background: transparent;
+  color: inherit;
+}
+.site-header-shell .menu-toggle svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+}
+.site-header-shell .menu-toggle .menu-toggle__close,
+.site-header-shell .menu-toggle[aria-expanded="true"] .menu-toggle__open {
+  display: none;
+}
+.site-header-shell .menu-toggle[aria-expanded="true"] .menu-toggle__close {
+  display: block;
+}
+@media (min-width: 901px) {
+  body .site-header-shell .site-header > .brand {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  body .site-header-shell .site-header nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+  body .site-header-shell .header-links {
+    max-width: calc(50% - 90px);
+  }
+  body .site-header-shell .site-header.is-scrolled {
+    flex-wrap: nowrap;
+    gap: 24px;
+  }
+  body .site-header-shell .site-header.is-scrolled > .brand {
+    position: relative;
+    left: auto;
+    transform: none;
+    flex: 0 0 var(--twe-logo-scrolled-desktop, 48px);
+    width: var(--twe-logo-scrolled-desktop, 48px);
+    height: var(--twe-logo-scrolled-desktop, 48px);
+  }
+  body .site-header-shell .site-header.is-scrolled nav {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+  body .site-header-shell .is-scrolled .header-links {
+    max-width: none;
+  }
+  body .site-header-shell .site-header nav a {
+    font-size: 0.875rem;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 900px) {
+  .site-header-shell {
+    height: 90px;
+  }
+  /* Avoid a transformed ancestor so the expanded fixed menu can truly fill
+     the viewport rather than being positioned relative to a floating pill. */
+  body .site-header-shell .site-header {
+    left: 0;
+    transform: none;
+    min-height: 90px;
+    gap: 8px;
+  }
+  body .site-header-shell .site-header.is-hidden {
+    transform: translateY(calc(-100% - 24px));
+  }
+  body .site-header-shell .site-header > .brand {
+    position: relative;
+    z-index: 3;
+    transform: none;
+  }
+  body .site-header-shell .site-header .menu-toggle {
+    position: relative;
+    z-index: 3;
+    margin-left: auto;
+    color: var(--brand-cream);
+  }
+  body .site-header-shell .site-header .brand__wordmark--gold {
+    width: var(--twe-logo-header-mobile, 116px);
+    max-height: 56px;
+  }
+  body .site-header-shell .site-header.is-scrolled .brand__symbol--scrolled {
+    width: var(--twe-logo-scrolled-mobile, 44px);
+    height: var(--twe-logo-scrolled-mobile, 44px);
+  }
+  body .site-header-shell .site-header.is-scrolled {
+    left: 12px;
+    /* Subtract the pill's 12px viewport inset from the responsive full-width
+       header padding, preserving the same content anchor at every width. */
+    padding: 8px calc(clamp(20px, 4vw, 56px) - 12px);
+    min-height: 64px;
+    width: calc(100% - 24px);
+  }
+  body .site-header-shell .site-header.is-scrolled > .brand {
+    position: relative;
+    left: auto;
+    top: auto;
+    transform: none;
+    flex: 0 0 var(--twe-logo-scrolled-mobile, 44px);
+    width: var(--twe-logo-scrolled-mobile, 44px);
+    height: var(--twe-logo-scrolled-mobile, 44px);
+  }
+  /* The opened dropdown is a full-screen navy menu, not a narrow box
+     nested inside the scrolled rounded header. */
+  body .site-header-shell .site-header:has(nav[data-collapsed="false"]) {
+    top: 0;
+    left: 0;
+    width: 100%;
+    min-height: 90px;
+    padding: 12px clamp(20px, 5vw, 32px);
+    border: 0;
+    border-radius: 0;
+    background: var(--brand-navy);
+    color: var(--brand-cream);
+  }
+  body .site-header-shell .site-header nav {
+    position: fixed;
+    z-index: 2;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: calc(90px + env(safe-area-inset-top)) clamp(20px, 5vw, 36px)
+      calc(20px + env(safe-area-inset-bottom));
+    gap: 0;
+    background: var(--brand-navy);
+    color: var(--brand-cream);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  body .site-header-shell .site-header nav[data-collapsed="true"] {
+    display: none;
+  }
+  body .site-header-shell .site-header .header-links {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0;
+  }
+  body .site-header-shell .site-header nav a:not(.nav-cta) {
+    display: flex;
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 65px;
+    padding: 16px 4px;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid rgb(244 237 227 / 18%);
+    border-radius: 0;
+    color: var(--brand-cream);
+    font-size: clamp(1.12rem, 5.1vw, 1.55rem);
+    font-weight: 800;
+    line-height: 1.3;
+    text-decoration: none;
+    letter-spacing: -0.025em;
+  }
+  body .site-header-shell .site-header nav a[aria-current="page"]:not(.nav-cta) {
+    color: var(--brand-gold);
+    border-bottom-color: rgb(244 237 227 / 18%);
+    text-decoration: none;
+  }
+  body .site-header-shell .site-header nav a:not(.nav-cta):is(:hover, :focus-visible) {
+    color: var(--brand-gold);
+  }
+  body .site-header-shell .site-header nav .nav-cta {
+    display: flex;
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 66px;
+    margin-top: 28px;
+    padding: 18px 20px;
+    justify-content: center;
+    gap: 12px;
+    border: 0;
+    border-radius: var(--twe-radius-button);
+    background: var(--brand-gold);
+    color: var(--brand-navy);
+    font-size: clamp(1.05rem, 4.6vw, 1.3rem);
+    font-weight: 800;
+    text-align: center;
+  }
+  body .site-header-shell .site-header nav .nav-actions {
+    width: 100%;
+    margin-top: 28px;
+  }
+  body .site-header-shell .site-header nav .nav-actions .nav-cta {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    min-height: 56px;
+    margin-top: 0;
+    padding: 14px 18px;
+  }
+  body .site-header-shell .site-header nav .nav-cta:is(:hover, :focus-visible) {
+    background: var(--brand-cream);
+    color: var(--brand-navy);
+  }
+  body.twe-mobile-menu-open {
+    overflow: hidden;
+  }
+  /* The normal open-menu presentation stays navy even on cinematic routes. */
+  body.cinematic-page .site-header-shell .site-header:has(nav[data-collapsed="false"]) {
+    background: var(--brand-navy);
+  }
+  body.cinematic-page .site-header-shell .site-header nav {
+    background: var(--brand-navy);
+  }
+  /* Don't turn an unstyled no-JS mobile site into an inaccessible fixed overlay. */
+  @media (scripting: none) {
+    body .site-header-shell .site-header nav {
+      position: static;
+      height: auto;
+      width: 100%;
+      max-height: none;
+      overflow: visible;
+      padding: 16px 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-header-shell .site-header {
+    transition:
+      transform 330ms cubic-bezier(0.22, 1, 0.36, 1),
+      top 420ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 420ms cubic-bezier(0.22, 1, 0.36, 1),
+      min-height 420ms cubic-bezier(0.22, 1, 0.36, 1),
+      padding 420ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-radius 420ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 320ms ease,
+      color 320ms ease;
+  }
+  .site-header-shell .site-header .brand img {
+    transition:
+      opacity 260ms ease,
+      transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 260ms;
+  }
+  .site-header-shell .site-header.is-scrolled .brand__symbol--scrolled,
+  .site-header-shell .site-header:not(.is-scrolled) .brand__wordmark--gold {
+    transition-delay: 80ms, 0ms, 0s;
+  }
+}
+@media (scripting: none) {
+  body .site-header-shell {
+    height: auto;
+    position: relative;
+  }
+  body .site-header-shell .site-header {
+    position: relative;
+    inset: auto;
+    transform: none;
+    background: var(--brand-navy);
+  }
+}

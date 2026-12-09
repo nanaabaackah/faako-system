@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowUp2, ArrowDown2 } from "iconsax-react";
 import {
@@ -6,6 +6,9 @@ import {
   DateField,
   ErpPanel,
   ErpPanelHeader,
+  ERPPrimaryAction,
+  ERPSecondaryAction,
+  TextField,
   FormGroup,
   SelectField,
   StackGroup,
@@ -31,9 +34,7 @@ import {
 import { getProposalExportBlocks } from "./proposalExportConfig";
 import ProposalPreview from "./ProposalPreview";
 import {
-  PROPOSAL_REVIEW_CHECKS,
   createDefaultProposalWorkflow,
-  getProposalReadinessSummary,
   getProposalStatusDescription,
   getProposalStatusTone,
 } from "./proposalWorkflow";
@@ -101,6 +102,8 @@ const getProposalTemplateById = (templateId) =>
 
 const getTemplateCardLabel = (template) =>
   template.isBlank ? "Blank proposal" : getProposalTypeLabel(template.proposalType);
+
+const isValidProposalColor = (value) => /^#[0-9a-f]{6}$/i.test(String(value || ""));
 
 const MAX_UPLOAD_PDF_BYTES = 12 * 1024 * 1024;
 
@@ -476,7 +479,7 @@ function ProposalDocumentEditor({
   return (
     <article
       className={`proposal-document-editor proposal-preview--theme-${proposal.branding.theme}`}
-      style={{ "--proposal-accent": proposal.branding.accentColor || undefined }}
+      style={{ "--proposal-accent": isValidProposalColor(proposal.branding.accentColor) ? proposal.branding.accentColor : undefined }}
       aria-label="Editable proposal document"
     >
       <header className="proposal-document-editor__masthead">
@@ -584,6 +587,9 @@ function ProposalSetupPanel({
   const invoiceNumber = proposal.metadata?.invoiceNumber || proposal.metadata?.invoiceDraftNumber || "";
   const hasInvoiceDraft = Boolean(proposal.metadata?.invoiceId || invoiceNumber);
   const uploadedPdf = proposal.uploadedPdf || null;
+  const fileInputRef = useRef(null);
+  const accentColor = proposal.branding.accentColor || "#2f2f2f";
+  const colorValid = isValidProposalColor(accentColor);
   const canShare =
     proposal.savedId &&
     !hasUnsavedChanges &&
@@ -603,17 +609,12 @@ function ProposalSetupPanel({
     <ErpPanel className="proposal-setup-panel">
       <ErpPanelHeader
         title="Proposal setup"
-        description="Adjust the document, save versions, share a secure client link, and hand approved proposals to invoicing."
+        
         actions={(
           <>
-            <button
-              type="button"
-              className="button"
-              onClick={onSave}
-              disabled={isSaving}
-            >
-              {isSaving ? "Saving..." : proposal.savedId ? "Save version" : "Save draft"}
-            </button>
+            <ERPPrimaryAction className="button" onClick={onSave} loading={isSaving} loadingLabel="Saving">
+              {proposal.savedId ? "Save version" : "Save draft"}
+            </ERPPrimaryAction>
             <button
               type="button"
               className="button button-ghost"
@@ -641,9 +642,7 @@ function ProposalSetupPanel({
               <option value={template.id} key={template.id}>{template.name}</option>
             ))}
         </SelectField>
-        <p className="muted proposal-template-preservation-note">
-          Switching templates keeps client details and any compatible sections you have edited.
-        </p>
+        
         <div className="proposal-editor-grid">
           <FormGroup label="Prepared by">
             <input
@@ -680,19 +679,15 @@ function ProposalSetupPanel({
           </SelectField>
           <FormGroup label="Client accent color">
             <div className="proposal-color-control">
-              <input
-                className="proposal-color-swatch"
-                type="color"
-                value={proposal.branding.accentColor || "#2f2f2f"}
-                onChange={(event) => onBrandingChange({ accentColor: event.target.value })}
-                aria-label="Client accent color"
-              />
-              <input
-                className="input"
-                value={proposal.branding.accentColor || "#2f2f2f"}
+              <span className="proposal-color-swatch" style={{ backgroundColor: colorValid ? accentColor : undefined }} aria-hidden="true" />
+              <TextField
+                value={accentColor}
                 onChange={(event) => onBrandingChange({ accentColor: event.target.value })}
                 placeholder="#2f2f2f"
                 aria-label="Client accent color hex"
+                error={colorValid ? "" : "Enter a six-digit hex colour."}
+                autoComplete="off"
+                spellCheck={false}
               />
             </div>
           </FormGroup>
@@ -707,10 +702,6 @@ function ProposalSetupPanel({
         <div className="proposal-upload-panel" role="note">
           <div className="proposal-upload-panel__copy">
             <strong>Uploaded PDF proposal</strong>
-            <span>
-              Upload a finished PDF when you want the client share link to show
-              your designed proposal instead of the generated preview.
-            </span>
             {uploadedPdf ? (
               <small>
                 {uploadedPdf.originalFileName || uploadedPdf.fileName} ·{" "}
@@ -718,19 +709,22 @@ function ProposalSetupPanel({
                 {formatProposalTimestamp(uploadedPdf.uploadedAt)}
               </small>
             ) : (
-              <small>Save the draft first, then upload a PDF proposal.</small>
+              <small>{!proposal.savedId || hasUnsavedChanges ? "Save changes to upload a PDF." : "No PDF uploaded."}</small>
             )}
           </div>
           <div className="proposal-upload-panel__actions">
-            <label className={`button button-ghost ${!proposal.savedId || hasUnsavedChanges || isUploadingPdf ? "is-disabled" : ""}`}>
-              {isUploadingPdf ? "Uploading..." : uploadedPdf ? "Replace PDF" : "Upload PDF"}
-              <input
-                type="file"
-                accept="application/pdf"
-                disabled={!proposal.savedId || hasUnsavedChanges || isUploadingPdf}
-                onChange={onUploadPdf}
-              />
-            </label>
+            <input ref={fileInputRef} type="file" accept="application/pdf" hidden
+              disabled={!proposal.savedId || hasUnsavedChanges || isUploadingPdf}
+              onChange={onUploadPdf} />
+            <ERPSecondaryAction
+              className="button button-ghost"
+              disabled={!proposal.savedId || hasUnsavedChanges}
+              loading={isUploadingPdf}
+              loadingLabel="Uploading PDF"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {uploadedPdf ? "Replace PDF" : "Upload PDF"}
+            </ERPSecondaryAction>
             {uploadedPdf?.downloadPath ? (
               <a
                 className="button button-ghost"
@@ -852,10 +846,8 @@ function ProposalWorkflowPanel({
   proposal,
   onStatusChange,
   onWorkflowChange,
-  onReadinessChange,
 }) {
   const workflow = createDefaultProposalWorkflow(proposal.workflow);
-  const readinessSummary = getProposalReadinessSummary(workflow);
   const statusTone = getProposalStatusTone(proposal.status);
   const clientResponse = workflow.clientResponse;
   const clientResponseLabel =
@@ -868,16 +860,14 @@ function ProposalWorkflowPanel({
   return (
     <ErpPanel className="proposal-workflow-panel">
       <ErpPanelHeader
-        title="Review workflow"
-        description="Internal readiness plus client response state from secure proposal links."
+        title="Proposal status"
+        
         actions={(
           <>
             <span className={`status-pill is-${statusTone}`}>
               {getProposalStatusLabel(proposal.status)}
             </span>
-            <span className={readinessSummary.isReady ? "status-pill is-success" : "status-pill is-warning"}>
-              {readinessSummary.completed}/{readinessSummary.total} ready
-            </span>
+
           </>
         )}
       />
@@ -889,7 +879,7 @@ function ProposalWorkflowPanel({
               value={proposal.status || PROPOSAL_STATUSES.DRAFT}
               onChange={(event) => onStatusChange(event.target.value)}
             >
-              {PROPOSAL_STATUS_OPTIONS.map((option) => (
+              {PROPOSAL_STATUS_OPTIONS.filter((option) => option.value !== PROPOSAL_STATUSES.INTERNAL_REVIEW || proposal.status === PROPOSAL_STATUSES.INTERNAL_REVIEW).map((option) => (
                 <option value={option.value} key={option.value}>{option.label}</option>
               ))}
           </SelectField>
@@ -898,37 +888,20 @@ function ProposalWorkflowPanel({
           </div>
         </div>
 
-        <div className="proposal-readiness-grid" aria-label="Approval readiness checks">
-          {PROPOSAL_REVIEW_CHECKS.map((check) => (
-            <label className="proposal-readiness-item" key={check.key}>
-              <input
-                type="checkbox"
-                aria-label={check.label}
-                checked={Boolean(workflow.readiness?.[check.key])}
-                onChange={(event) => onReadinessChange(check.key, event.target.checked)}
-              />
-              <span className="proposal-readiness-item__content">
-                <strong>{check.label}</strong>
-                <small>{check.description}</small>
-              </span>
-            </label>
-          ))}
-        </div>
-
-        <FormGroup label="Internal review notes">
+        <FormGroup label="Private notes">
           <textarea
             className="input"
             value={workflow.reviewNotes}
             onChange={(event) => onWorkflowChange({ reviewNotes: event.target.value })}
-            placeholder="Reviewer notes, readiness concerns, or approval blockers."
+            placeholder="Optional notes"
           />
         </FormGroup>
-        <FormGroup label="Internal comments">
+        <FormGroup label="Additional private notes">
           <textarea
             className="input"
             value={workflow.internalComments}
             onChange={(event) => onWorkflowChange({ internalComments: event.target.value })}
-            placeholder="Lightweight internal comments only. Not a client-facing comment system."
+            placeholder="Optional notes"
           />
         </FormGroup>
         <FormGroup label="Change request notes">
@@ -957,11 +930,7 @@ function ProposalWorkflowPanel({
             {clientResponse.message ? <p>{clientResponse.message}</p> : null}
           </div>
         ) : (
-          <div className="proposal-future-actions" aria-label="Client approval actions">
-            <span>Client actions available on secure shared links</span>
-            <span>Approve proposal</span>
-            <span>Request changes</span>
-          </div>
+          null
         )}
 
         {workflow.statusHistory.length ? (
@@ -1139,23 +1108,6 @@ function Proposals() {
     setHasUnsavedChanges(true);
   };
 
-  const updateWorkflowReadiness = (key, value) => {
-    setProposal((current) => {
-      const workflow = createDefaultProposalWorkflow(current.workflow);
-      return {
-        ...current,
-        workflow: {
-          ...workflow,
-          readiness: {
-            ...workflow.readiness,
-            [key]: value,
-          },
-        },
-      };
-    });
-    setHasUnsavedChanges(true);
-  };
-
   const updateBlock = (blockId, patch) => {
     setProposal((current) => ({
       ...current,
@@ -1173,6 +1125,10 @@ function Proposals() {
   };
 
   const saveProposal = async () => {
+    if (!isValidProposalColor(proposal.branding.accentColor || "#2f2f2f")) {
+      setNotice({ tone: "error", message: "Enter a valid hex colour." });
+      return;
+    }
     setIsSaving(true);
     try {
       const payload = buildProposalSavePayload(proposal);
@@ -1420,10 +1376,7 @@ function Proposals() {
       <section className="proposal-hero" aria-label="Proposal generator overview">
         <div className="proposal-hero__copy">
           <h1>Proposals</h1>
-          <p>
-            Build polished proposals directly on the document, reuse a focused template, and
-            share a secure client review link when the draft is ready.
-          </p>
+          
         </div>
 
         <div className="proposal-search-card" role="search">
@@ -1526,7 +1479,7 @@ function Proposals() {
             <AnimatedLoadingState
               compact
               title="Loading saved proposals"
-              message="Checking your recent drafts."
+              
             />
           ) : null}
           {!isLoadingProposals && !savedProposals.length ? (
@@ -1569,14 +1522,9 @@ function Proposals() {
             <span className={`status-pill ${hasUnsavedChanges ? "is-warning" : "is-success"}`}>
               {hasUnsavedChanges ? "Unsaved changes" : "Saved draft"}
             </span>
-            <button
-              type="button"
-              className="button"
-              onClick={saveProposal}
-              disabled={isSaving || isLoadingProposal}
-            >
-              {isSaving ? "Saving..." : proposal.savedId ? "Save version" : "Save draft"}
-            </button>
+            <ERPPrimaryAction className="button" onClick={saveProposal} disabled={isLoadingProposal} loading={isSaving} loadingLabel="Saving">
+              {proposal.savedId ? "Save version" : "Save draft"}
+            </ERPPrimaryAction>
             <button type="button" className="button button-ghost" onClick={printProposal}>
               Export PDF
             </button>
@@ -1586,8 +1534,11 @@ function Proposals() {
         {isLoadingProposal ? (
           <AnimatedLoadingState
             page
+            embedded
+            variant="dashboard"
+            message=""
             title="Loading proposal"
-            message="Preparing the editable document."
+            
           />
         ) : (
           <>
@@ -1630,7 +1581,6 @@ function Proposals() {
                   proposal={proposal}
                   onStatusChange={updateProposalStatus}
                   onWorkflowChange={updateWorkflow}
-                  onReadinessChange={updateWorkflowReadiness}
                 />
               </aside>
             </section>

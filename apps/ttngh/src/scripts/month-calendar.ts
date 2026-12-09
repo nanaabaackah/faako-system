@@ -15,9 +15,21 @@ class MonthCalendar extends HTMLElement {
   connectedCallback() {
     if (this.dataset.ready) return;
     this.dataset.ready = "true";
+    // Build-produced published event links only; never guess from a title or date.
+    const eventLinks = new Map<string, string>();
+    try {
+      const links = JSON.parse(this.dataset.eventLinks || "[]");
+      if (Array.isArray(links)) for (const link of links) {
+        if (typeof link.uid === "string" && typeof link.path === "string" && /^\/events\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(link.path)) eventLinks.set(link.uid, link.path);
+      }
+    } catch { /* The live schedule remains usable if editorial links are unavailable. */ }
     const today = dateKey(new Date());
-    let year = Number(today.slice(0, 4)), month = Number(today.slice(5, 7)) - 1;
-    let selected = today, events: CalendarEvent[] = [], loaded = false, busy = false;
+    const requested = new URLSearchParams(location.search).get("date");
+    const validRequested = requested && /^20\d{2}-\d{2}-\d{2}$/.test(requested) &&
+      Number.isFinite(Date.parse(requested)) && new Date(requested).toISOString().slice(0, 10) === requested;
+    const openingDate = validRequested ? requested : today;
+    let year = Number(openingDate.slice(0, 4)), month = Number(openingDate.slice(5, 7)) - 1;
+    let selected = openingDate, events: CalendarEvent[] = [], loaded = false, busy = false;
     let desired = { year, month };
     const cache = new Map<string, { data: CalendarData; expires: number }>();
     const client = this.dataset.api ? createBrowserApiClient({ baseUrl: this.dataset.api, credentials: "omit" }) : null;
@@ -39,6 +51,15 @@ class MonthCalendar extends HTMLElement {
         article.append(node("h5", event.title), node("p", eventTime(event)));
         if (event.location) article.append(node("p", event.location));
         if (event.status === "tentative") article.append(node("p", "Tentative — date or time may change.", "month-tentative"));
+        const path = eventLinks.get(event.uid);
+        if (path) {
+          const link = document.createElement("a");
+          link.href = path;
+          link.className = "text-link";
+          link.textContent = "View full event";
+          link.setAttribute("aria-label", `View full event: ${event.title}`);
+          article.append(link);
+        }
         container.append(article);
       }
     };
@@ -67,7 +88,7 @@ class MonthCalendar extends HTMLElement {
             const button = document.createElement("button");
             button.type = "button"; button.dataset.day = date; button.className = "month-day";
             button.append(node("span", String(day)));
-            if (matches.length) button.append(node("span", String(matches.length), "month-count"));
+            if (matches.length) button.dataset.hasEvents = "true";
             button.setAttribute("aria-label", longDate(date) + (date === dateKey(new Date()) ? ", today" : "") + (loaded ? ", " + matches.length + " events" : ", schedule not loaded"));
             if (date === dateKey(new Date())) button.setAttribute("aria-current", "date");
             if (matches.length) button.title = matches.map(event => event.title).join("; ");
@@ -87,11 +108,25 @@ class MonthCalendar extends HTMLElement {
       select(selected);
       if (focusedDay) this.querySelector<HTMLButtonElement>('[data-day="' + focusedDay + '"]')?.focus({ preventScroll: true });
     };
+    const renderLoading = () => {
+      body.replaceChildren();
+      for (let row = 0; row < 6; row++) {
+        const tr = document.createElement("tr");
+        for (let col = 0; col < 7; col++) {
+          const cell = document.createElement("td");
+          const placeholder = node("span", "", "month-placeholder");
+          placeholder.setAttribute("aria-hidden", "true");
+          cell.append(placeholder); tr.append(cell);
+        }
+        body.append(tr);
+      }
+    };
     const load = async (nextYear = year, nextMonth = month, force = false) => {
       if (busy) return;
       busy = true; desired = { year: nextYear, month: nextMonth };
       controls.forEach(button => button.disabled = true); retry.hidden = true;
       table.setAttribute("aria-busy", "true"); this.classList.toggle("month-loading", !loaded);
+      if (!loaded) renderLoading();
       status.textContent = loaded ? "Refreshing the live calendar…" : "Loading the live calendar…";
       try {
         if (!client) throw new Error("Calendar not configured");
@@ -109,6 +144,7 @@ class MonthCalendar extends HTMLElement {
         render();
         status.textContent = events.length ? events.length + " scheduled events this month. Select a day for details." : "No events are scheduled for this month.";
       } catch {
+        if (!loaded) render();
         status.textContent = "We couldn’t refresh the live calendar right now." + (loaded ? " The displayed schedule has not been refreshed; dates may have changed." : "");
         retry.hidden = false;
       } finally {
@@ -124,7 +160,17 @@ class MonthCalendar extends HTMLElement {
       void load(Number(now.slice(0, 4)), Number(now.slice(5, 7)) - 1);
     });
     retry.addEventListener("click", () => void load(desired.year, desired.month, true));
-    render(); void load();
+    // Live upcoming cards may open an event date in a future calendar month.
+    this.addEventListener("ttngh:calendar-select", (event: Event) => {
+      const date = (event as CustomEvent<{ date?: string }>).detail?.date;
+      if (typeof date !== "string" || !/^20\d{2}-\d{2}-\d{2}$/.test(date) ||
+          !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) return;
+      selected = date;
+      void load(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1).then(() => {
+        this.querySelector<HTMLButtonElement>('[data-day="' + date + '"]')?.focus({ preventScroll: true });
+      });
+    });
+    void load();
     this.timer = setInterval(() => {
       const bounds = this.getBoundingClientRect();
       const cached = cache.get(monthRange(year, month).from);

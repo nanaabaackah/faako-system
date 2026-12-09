@@ -1,0 +1,27 @@
+---
+import Icon from "./Icon.jsx";
+import { eventPath, formatEventDate, eventRegistrationLabel } from "../lib/events.js";
+import "../styles/components/event-spotlight.css";
+const { event, previous = false } = Astro.props;
+const id = previous ? "previous-event" : "next-up";
+const location = event.format === "online" ? "Online" : event.venue || "See event details";
+const format = event.format === "online" ? "Online event" : "In-person event";
+---
+<section id={id} class:list={["event-spotlight", { "event-spotlight--previous": previous }]} data-reveal aria-labelledby={`${id}-title`}>
+  <div class="event-spotlight__layout">
+    <div class="event-spotlight__copy">
+      <p class="event-spotlight__label">{previous ? "Previous event" : "Featured event"}</p>
+      <h2 id={`${id}-title`}>{event.title}</h2>
+      <p>{event.summary}</p>
+      <a class="button button-primary" href={eventPath(event)} aria-label={`View event details: ${event.title}`}><span class="button-label">View event</span><span class="button-icon" aria-hidden="true"><Icon name="arrow-right" /></span></a>
+    </div>
+    <figure class="event-spotlight__image">
+      <img src={`${event.image.url}?w=1200&auto=format`} srcset={`${event.image.url}?w=640&auto=format 640w, ${event.image.url}?w=1200&auto=format 1200w`} sizes="(max-width: 780px) 100vw, 55vw" width={event.image.width} height={event.image.height} alt={event.image.alt} loading="lazy" decoding="async" />
+    </figure>
+    <dl class="event-spotlight__details">
+      <div><dt><Icon name="calendar" /> Date</dt><dd><time datetime={event.start}>{formatEventDate(event)}</time></dd></div>
+      <div><dt><Icon name="location" /> Location</dt><dd>{location}</dd></div>
+      <div><dt><Icon name="people" /> Attendance</dt><dd>{format} · {previous ? "Event completed" : eventRegistrationLabel(event)}</dd></div>
+    </dl>
+  </div>
+</section>

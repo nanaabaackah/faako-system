@@ -1,0 +1,81 @@
+.template-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--twe-space-grid);
+}
+.template-workspace > * {
+  min-width: 0;
+  padding: clamp(16px, 3vw, 28px);
+  background: var(--sys-surface);
+  border: 1px solid var(--sys-border);
+  border-radius: 8px;
+}
+.template-intro {
+  max-width: 70ch;
+}
+.template-workspace form {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+}
+.template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.template-preview iframe {
+  display: block;
+  width: 100%;
+  min-height: 760px;
+  border: 1px solid var(--sys-border);
+  background: white;
+}
+.email-templates p {
+  line-height: 1.65;
+}
+.email-templates h2 {
+  font-size: clamp(1.15rem, 2vw, 1.5rem);
+}
+@media (max-width: 1000px) {
+  .template-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.template-preview iframe.template-preview-desktop { max-width: 600px; margin-inline: auto; }
+.template-preview iframe.template-preview-mobile { max-width: 390px; margin-inline: auto; }
+.template-variables { margin: 0; font-size: 0.8rem; overflow-wrap: anywhere; }
+.template-variables code { white-space: nowrap; }
+.template-preview .template-actions { margin-block: 12px; }
+.template-preview .template-actions [aria-pressed="true"] { border-color: currentColor; font-weight: 600; }
+
+/* Communications and form builders: compact records, full-surface controls. */
+.portal-shell .twe-communications-workspace { display:grid; gap:var(--twe-space-section); min-width:0; }
+.portal-shell .template-intro { display:flex; align-items:end; flex-wrap:wrap; gap:10px; max-width:none; }
+.template-intro > :first-child { flex:1 1 240px; min-width:0; }
+.twe-template-catalogue { display:grid; gap:12px; min-width:0; border:1px solid var(--sys-border); background:var(--sys-surface); border-radius:var(--twe-radius-card); padding:14px; }
+.twe-template-catalogue h3 { margin:0 0 8px; }
+.twe-template-card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:8px; }
+.twe-template-card { display:grid; grid-template-columns:20px minmax(0,1fr) 20px; gap:10px; align-items:center; width:100%; min-height:48px; padding:12px; border:1px solid var(--sys-border); border-radius:10px; background:var(--sys-surface); color:var(--sys-text); font:inherit; text-align:start; cursor:pointer; overflow-wrap:anywhere; }
+.twe-template-card[aria-current] {
+  background: var(--sys-accent-soft);
+  border-color: var(--sys-accent);
+  color: var(--sys-text);
+  font-weight: 700;
+}
+.twe-template-card:disabled { opacity:.6; cursor:not-allowed; }
+.twe-communication-command-bar { position:sticky; top:0; z-index:12; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border:1px solid var(--sys-border); border-radius:var(--twe-radius-card); background:var(--sys-surface); }
+.twe-communication-command-bar p { margin:0; font-size:.8rem; color:var(--sys-muted); }
+.twe-communication-command-bar .template-actions,.twe-communication-command-bar .editor-actions { display:flex; flex-wrap:wrap; gap:8px; margin:0; }
+.twe-template-save-status { display:flex; align-items:center; gap:8px; }
+.twe-template-card:focus-visible { outline:3px solid var(--sys-info); outline-offset:2px; }
+.portal-shell .twe-communications-workspace .template-workspace > * { border-radius:var(--twe-radius-card); }
+@media(max-width:1199px){.template-workspace { grid-template-columns:minmax(0,1fr); }}
+@media(max-width:600px){
+ .twe-template-card-grid{grid-template-columns:minmax(0,1fr);}
+ .twe-communication-command-bar{padding:8px;}
+ .twe-communication-command-bar .template-actions,.twe-communication-command-bar .editor-actions{flex:1 1 100%;}
+ .twe-communication-command-bar button{flex:1 1 90px;min-width:0;font-size:.76rem;min-height:44px;padding:8px;}
+ .twe-communication-command-bar .twe-action-button:not(.is-loading) .action-icon{display:none;}
+ .portal-shell .twe-communication-command-bar .editor-actions > .ui-button{width:auto;flex:1 1 90px;}
+}

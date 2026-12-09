@@ -1,11 +1,13 @@
 {
   "name": "@faako/travel-with-ease-portal",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 5188",
+    "dev": "vite --host 127.0.0.1 --port 5188",
     "build": "vite build",
+    "railway:build": "vite build",
+    "railway:start": "pnpm --filter @faako/travel-with-ease-api run start:portal",
     "preview": "vite preview --port 5188",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -13,10 +15,11 @@
   },
   "dependencies": {
     "@faako/api-client": "workspace:*",
+    "@faako/api-contracts": "workspace:*",
+    "@faako/theme": "workspace:*",
     "@faako/ui": "workspace:*",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1",
-    "react-router-dom": "^7.18.0"
+    "react-dom": "^19.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",

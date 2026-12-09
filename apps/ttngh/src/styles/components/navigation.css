@@ -22,7 +22,9 @@
 .desktop-nav a { display: flex; align-items: center; min-height: 44px; font-size: .9rem; font-weight: 600; text-decoration: none; }
 .desktop-nav a:hover, .desktop-nav a[aria-current] { text-decoration: underline; text-underline-offset: .4em; }
 .header-search { grid-column: 3; grid-row: 1; justify-self: end; margin-right: 155px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: transparent; color: white; }
-.header-donate { grid-column: 3; grid-row: 1; justify-self: end; display: flex; align-items: center; gap: .7rem; min-height: 44px; padding: .8rem 1rem; border-radius: 999px; background: white; color: var(--brand-pink-dark); font-weight: 700; text-decoration: none; font-size: .85rem; }
+.header-donate { grid-column: 3; grid-row: 1; justify-self: end; display: flex; align-items: center; gap: .55rem; min-height: 44px; padding: .75rem 1rem; border-radius: 999px; background: white; color: var(--brand-pink-dark); font-weight: 700; text-decoration: none; font-size: .85rem; }
+.header-donate>.ttngh-icon:first-child { font-size:1.15rem; }
+.header-donate>span { display:grid; place-items:center; }
 .compact-menu { display: none; }
 .site-header :is(a,button,summary):focus-visible { outline: 3px solid white; outline-offset: 4px; }
 @media(max-width:1000px) {
