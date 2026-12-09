@@ -143,6 +143,7 @@ import {
 } from "./invoices/paymentSummary.js";
 import { registerInvoicePaymentRoutes } from "./invoices/paymentLedger.js";
 import { registerPaystackRoutes } from "./payments/paystack.routes.js";
+import { createPaystackReceiptDelivery } from "./payments/paystackReceipt.js";
 import {
   calculateCommercialTotals,
   parseCommercialLineItems,
@@ -8513,7 +8514,12 @@ registerInvoicePaymentRoutes(app, {
   isGlobalAdmin,
   serializeInvoice: (invoice) => serializeInvoice(invoice),
 });
-registerPaystackRoutes(app, { prisma, authMiddleware, requireAdmin, isGlobalAdmin, resolveOrganizationWriteScope, isProduction });
+const deliverPaystackReceipt = createPaystackReceiptDelivery({
+  prisma,
+  enabled: () => !isProduction && process.env.DEV_ERP_PAYSTACK_RECEIPT_EMAIL_ENABLED === "true",
+  sendEmail: (message) => sendEmail({ ...message, fromEmail: invoiceFromEmail }),
+});
+registerPaystackRoutes(app, { prisma, authMiddleware, requireAdmin, isGlobalAdmin, resolveOrganizationWriteScope, isProduction, deliverReceipt: deliverPaystackReceipt });
 
 const PROPOSAL_STATUSES = new Set([
   "draft",

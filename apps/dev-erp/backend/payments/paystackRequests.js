@@ -24,6 +24,7 @@ export const serializePaystackIntent = (intent) => ({
   reference: intent.reference, type: intent.type, invoiceId: intent.invoiceId,
   standalonePaymentId: intent.standalonePaymentId, amountPesewas: Number(intent.amountPesewas),
   currency: intent.currency, status: intent.status, checkoutUrl: intent.status === "PENDING" ? intent.checkoutUrl : null,
+  receiptEmailStatus: intent.receiptEmailStatus || "NOT_SENT",
 });
 
 // Scope and actor must come from the authenticated server, not untrusted request data.

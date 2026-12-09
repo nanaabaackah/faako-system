@@ -104,6 +104,19 @@ export default function PaystackLinks({
     finally { if (mounted.current) setBusy(""); }
   };
 
+  const sendReceipt = async link => {
+    if (busy) return;
+    setBusy("receipt:" + link.reference);
+    try {
+      const result = await apiPost("/api/invoice-payments/paystack/" + encodeURIComponent(link.reference) + "/receipt", {});
+      if (!mounted.current) return;
+      await load();
+      if (result.status === "SENT") callbacks.current.onNotice?.("Receipt email sent.");
+      else if (result.status === "REVIEW") callbacks.current.onError?.("Receipt delivery requires review.");
+    } catch (error) { if (mounted.current) callbacks.current.onError?.(error.message || "Unable to send receipt."); }
+    finally { if (mounted.current) setBusy(""); }
+  };
+
   const copy = async link => {
     try {
       await navigator.clipboard.writeText(link.checkoutUrl);
@@ -173,6 +186,9 @@ export default function PaystackLinks({
               <a className="button button-ghost" href={link.checkoutUrl} target="_blank" rel="noopener noreferrer">Open link</a>
             </> : null}
             {link.status === "PENDING" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>Verify payment</ERPSecondaryAction> : null}
+            {link.status === "SETTLED" && link.receiptEmailStatus === "NOT_SENT" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "receipt:" + link.reference} loadingLabel="Sending" onClick={() => sendReceipt(link)}>Email receipt</ERPSecondaryAction> : null}
+            {link.status === "SETTLED" && link.receiptEmailStatus === "SENT" ? <span className="status-pill is-success">Receipt sent</span> : null}
+            {link.status === "SETTLED" && ["SENDING", "REVIEW"].includes(link.receiptEmailStatus) ? <span className="status-pill is-warning">{link.receiptEmailStatus === "SENDING" ? "Receipt delivery pending" : "Receipt delivery needs review"}</span> : null}
           </div>
         </article>
       ))}
