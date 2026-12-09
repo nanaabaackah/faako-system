@@ -1,7 +1,7 @@
 import Button from "./ActionButton.jsx";
 import ProfileAvatar from "./ProfileAvatar.jsx";
 import { useEffect, useState } from "react";
-import { InlineNotice, StatusPill, ERPConfirmDialog, SelectField, TextField } from "@faako/ui";
+import { InlineNotice, StatusPill, ERPConfirmDialog, SelectField, TextField, useToast } from "@faako/ui";
 import { ADMIN_THEME_OPTIONS, readAdminPreferences, writeAdminPreferences } from "@faako/theme/adminPreferences";
 import "../styles/account-settings.css";
 
@@ -23,9 +23,14 @@ const panes = [
 
 export default function AccountSettings({ api, session, initialPane, onLogout, onHandoverCompleted, onSessionUpdate }) {
   const user = session.user;
+  const { pushToast } = useToast();
   const [pane,setPane]=useState(panes.some(([id]) => id === initialPane) ? initialPane : "profile");
   const [form,setForm]=useState({ firstName:user.firstName||"",lastName:user.lastName||"",preferredName:user.preferredName||"",telephone:user.telephone||"",appearance:user.appearance||"system" });
   const [state,setState]=useState({busy:false,message:"",error:""});
+  const finishProfileAction = (tone, title, message) => {
+    setState({busy:false,message:"",error:""});
+    pushToast({ tone, title, message });
+  };
   const [photoProgress, setPhotoProgress] = useState(null);
   const [handover, setHandover] = useState(null);
   const [handoverBusy, setHandoverBusy] = useState(false);
@@ -77,8 +82,8 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
     setState({busy:true,operation,message:"",error:""});
     try {
       const result=await api.post("/api/auth/profile",{json:next,responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});
-      applyProfile(result.profile); setState({busy:false,message:"Profile saved.",error:""}); return true;
-    } catch(error) { setState({busy:false,message:"",error:error.message||"Your profile could not be saved."}); return false; }
+      applyProfile(result.profile); finishProfileAction("success", operation === "appearance" ? "Appearance saved" : "Profile updated"); return true;
+    } catch(error) { finishProfileAction("error", operation === "appearance" ? "Appearance not saved" : "Profile not saved", error.message || "Your profile could not be saved."); return false; }
   };
   const expires = session.expiresAt ? new Date(session.expiresAt) : null;
   const expiresLabel = expires && !Number.isNaN(expires.getTime()) ? expires.toLocaleString() : "Check your session status";
@@ -93,26 +98,20 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
       {panes.map(([id,label])=><button key={id} type="button" aria-current={pane===id?"page":undefined} onClick={()=>setPane(id)}>{label}</button>)}
       <button type="button" onClick={()=>onLogout(false)}>Sign out</button>
     </nav>
-    {state.error && (
-      <InlineNotice tone="danger" title="Profile not saved" message={state.error}/>
-    )}
-    {state.message && (
-      <InlineNotice tone="success" title="Profile updated" message={state.message}/>
-    )}
     {pane==="profile" && <section className="workspace-panel profile-editor" aria-labelledby="my-profile-heading">
       <div className="profile-photo-editor">
         <ProfileAvatar user={user} size="large" />
         <div><h3 id="my-profile-heading">My profile</h3><p>Your photograph is private to the staff workspace.</p>
           <div className="editor-actions"><label className="ui-button profile-photo-button">Choose photograph<input type="file" accept="image/jpeg,image/png,image/webp" disabled={state.busy} onChange={async event=>{
             const file=event.target.files?.[0]; if(!file || state.busy)return;
-            if(file.size>3*1024*1024){setState({busy:false,message:"",error:"Choose a photograph up to 3 MiB."});return;}
+            if(file.size>3*1024*1024){finishProfileAction("warning", "Photograph too large", "Choose a photograph up to 3 MiB.");return;}
             setPhotoProgress(null);
             setState({busy:true,operation:"photo",message:"",error:""});
-            try{const result=await api.upload("/api/auth/profile/photo",{body:file,onProgress:setPhotoProgress,headers:{"Content-Type":file.type,"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);setState({busy:false,message:"Profile photograph updated.",error:""});}
-            catch(error){setState({busy:false,message:"",error:error.message||"The photograph could not be saved."});}
+            try{const result=await api.upload("/api/auth/profile/photo",{body:file,onProgress:setPhotoProgress,headers:{"Content-Type":file.type,"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);finishProfileAction("success", "Profile photograph updated");}
+            catch(error){finishProfileAction("error", "Photograph not saved", error.message || "The photograph could not be saved.");}
             event.target.value="";
           }}/></label>
-          {user.hasPhoto&&<Button type="button" variant="ghost" disabled={state.busy} loading={state.operation === "remove-photo"} loadingLabel="Removing photograph…" onClick={async()=>{if(state.busy)return;setState({busy:true,operation:"remove-photo",message:"",error:""});try{const result=await api.post("/api/auth/profile/photo/remove",{json:{},responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);setState({busy:false,message:"Profile photograph removed.",error:""});}catch(error){setState({busy:false,message:"",error:error.message||"The photograph could not be removed."});}}}>Remove photograph</Button>}</div>
+          {user.hasPhoto&&<Button type="button" variant="ghost" disabled={state.busy} loading={state.operation === "remove-photo"} loadingLabel="Removing photograph…" onClick={async()=>{if(state.busy)return;setState({busy:true,operation:"remove-photo",message:"",error:""});try{const result=await api.post("/api/auth/profile/photo/remove",{json:{},responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);finishProfileAction("success", "Profile photograph removed");}catch(error){finishProfileAction("error", "Photograph not removed", error.message || "The photograph could not be removed.");}}}>Remove photograph</Button>}</div>
           {state.operation === "photo" && <div className="profile-photo-progress" role="status" aria-live="polite">{photoProgress === 100 ? <><span className="twe-action-spinner" aria-hidden="true"/>Processing photograph…</> : <><span>Uploading photograph</span><progress aria-label="Photograph transfer progress" max="100" value={photoProgress ?? undefined}/>{photoProgress != null && <strong>{photoProgress}%</strong>}</>}</div>}
         </div>
       </div>
@@ -139,6 +138,6 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
     </section>}
     {pane==="security" && <section className="workspace-panel account-security" aria-labelledby="security-heading"><h3 id="security-heading">Sign-in and security</h3><p>Your verified identity and sign-in controls are managed through your approved work account.</p><p>Current session expires: {expiresLabel}</p><div className="editor-actions"><Button type="button" icon="logout" onClick={()=>onLogout(false)}>Sign out this device</Button><Button type="button" variant="danger" icon="logout" onClick={()=>setConfirmation({kind:"logout",title:"Sign out all devices?",message:"Every active Travel With Ease portal session for this account will end.",label:"Sign out all devices"})}>Sign out all devices</Button></div></section>}
     {handover && <section className="workspace-panel account-security" aria-labelledby="handover-approval-heading"><h3 id="handover-approval-heading">Staging developer handover</h3><p>Approval reference: <strong>{handover.approval_reference}</strong></p><p>You become Owner; the developer becomes Superadmin. Both sessions end.</p><p>Expires {new Date(handover.expires_at).toLocaleString()}.</p>{handover.can_approve?<Button type="button" variant="primary" disabled={handoverBusy} loading={handoverBusy} onClick={()=>setConfirmation({kind:"handover",title:"Approve staging handover?",message:"You will become Owner, the developer will become Superadmin, and both application sessions will end.",label:"Approve and sign out"})}>Approve handover and sign out</Button>:<p>Awaiting approval from the selected client. Do not share sign-in codes.</p>}</section>}
-    <ERPConfirmDialog open={Boolean(confirmation)} title={confirmation?.title} message={confirmation?.message} confirmLabel={confirmation?.label} loading={handoverBusy} onCancel={()=>setConfirmation(null)} onConfirm={async()=>{const kind=confirmation?.kind;setConfirmation(null);if(kind==="logout"){onLogout(true);return;}if(kind==="handover"){setHandoverBusy(true);try{await api.post(`/api/agent/administration/handover/${handover.reference}/approve`,{json:{approved:true},responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});onHandoverCompleted();}catch(error){setState({busy:false,message:"",error:error.message||"The approval was not completed."});}finally{setHandoverBusy(false);}}}}/>
+    <ERPConfirmDialog open={Boolean(confirmation)} title={confirmation?.title} message={confirmation?.message} confirmLabel={confirmation?.label} loading={handoverBusy} onCancel={()=>setConfirmation(null)} onConfirm={async()=>{const kind=confirmation?.kind;setConfirmation(null);if(kind==="logout"){onLogout(true);return;}if(kind==="handover"){setHandoverBusy(true);try{await api.post(`/api/agent/administration/handover/${handover.reference}/approve`,{json:{approved:true},responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});onHandoverCompleted();}catch(error){finishProfileAction("error", "Handover not approved", error.message || "The approval was not completed.");}finally{setHandoverBusy(false);}}}}/>
   </section>;
 }

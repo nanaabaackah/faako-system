@@ -19,7 +19,8 @@ test("CMS exposes cancellation only for stale pending publications, without retr
   assert.match(editor, /publication-jobs\/\$\{job\.reference\}\/cancel/);
   assert.match(editor, /X-CSRF-Token/);
   assert.match(editor, /job\.last_error!=='cancelled_by_operator'/);
-  assert.match(editor, /Pending publication cancelled\. Your saved drafts are unchanged/);
+  assert.match(editor, /pushToast\(\{ tone: "success", title: "Publication cancelled", message: "Your saved drafts are unchanged\." \}\)/);
+  assert.doesNotMatch(editor, /message: "Pending publication cancelled\. Your saved drafts are unchanged\."/);
 });
 
 test("primary publication includes every saved website draft and identifies the scope before confirmation", () => {
