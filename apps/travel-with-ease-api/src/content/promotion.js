@@ -138,12 +138,23 @@ export async function exportPromotionBundle({ publication, media, source, approv
   });
 }
 
+// An explicit, production-only operator approval for a single reviewed bundle.
+export function readContentPromotionApproval(raw) {
+  if (!raw) return null;
+  let approval;
+  try { approval = JSON.parse(raw); } catch { throw new Error("Invalid content promotion approval JSON."); }
+  if (!approval || Object.keys(approval).sort().join("|") !== "fingerprint|sourceOrganisationId|targetOrganisationId" ||
+    !uuid.test(approval.sourceOrganisationId || "") || !uuid.test(approval.targetOrganisationId || "") ||
+    !hex.test(approval.fingerprint || "")) throw new Error("Invalid content promotion approval.");
+  return Object.freeze(approval);
+}
+
 export class ContentPromotionImporter {
-  constructor(pool, store, { organisationId, actorId, publicationSourceSha, transact = transaction }) {
+  constructor(pool, store, { organisationId, actorId, publicationSourceSha, approval = null, transact = transaction }) {
     if (!pool || !store || !uuid.test(organisationId || "") || !uuid.test(actorId || ""))
       throw new Error("Promotion importer configuration is incomplete.");
     if (publicationSourceSha !== undefined && !/^[a-f0-9]{40}$/.test(publicationSourceSha)) throw new Error("Promotion requires a reviewed production source.");
-    Object.assign(this, { pool, store, organisationId, actorId, publicationSourceSha, transact });
+    Object.assign(this, { pool, store, organisationId, actorId, publicationSourceSha, approval, transact });
   }
 
   // A replay is accepted only when the original import is recorded and every
@@ -189,8 +200,14 @@ export class ContentPromotionImporter {
 
   async apply(input, requestId = randomUUID()) {
     const bundle = verifyPromotionBundle(input);
-    if (bundle.source.organisationId !== this.organisationId)
-      throw new Error("Promotion source organisation does not match production.");
+    if (this.approval) {
+      if (this.approval.sourceOrganisationId !== bundle.source.organisationId ||
+          this.approval.targetOrganisationId !== this.organisationId ||
+          this.approval.fingerprint !== bundle.fingerprint)
+        throw new Error("Promotion source organisation, production target or reviewed bundle fingerprint does not match approval.");
+    } else if (bundle.source.organisationId !== this.organisationId) {
+      throw new Error("Promotion source organisation does not match production; explicit bundle approval is required.");
+    }
     if (this.publicationSourceSha && bundle.source.approvedBaselineFingerprint !== fingerprint(approvedRelease.pages))
       throw new Error("Production release baseline does not match the verified staging export.");
     const keys = [];
@@ -252,7 +269,7 @@ export class ContentPromotionImporter {
             (id, organisation_id, object_key, mime_type, byte_size, width, height, alt_text, rights, derivatives, created_by)
             VALUES ($1,$2,$3,'image/webp',$4,$5,$6,$7,$8,$9,$10)`,
           [media.id, this.organisationId, derivatives.at(-1).key, Buffer.from(largest.bytes, "base64").length,
-            largest.width, largest.height, media.altText, media.rights, derivatives, this.actorId]);
+            largest.width, largest.height, media.altText, media.rights, JSON.stringify(derivatives), this.actorId]);
         }
         const publicationPages = [];
         for (const slug of pageNames) {

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { publishOne } from "../src/content/publication-worker.js";
+import { ApprovedBaselineReviewRequired } from "../src/content/publication.js";
 import { deploymentOriginForProject, PagesProvider, readPagesConfiguration } from "../src/content/pages-provider.js";
 
 const sha = "a".repeat(40);
@@ -398,4 +399,14 @@ test("command failures expose only an allowlisted classification while preservin
   assert.equal(logs[0].reason, "command_timeout");
   assert.equal(JSON.stringify(logs).includes("synthetic private provider message"), false);
   assert.equal(f.events.includes("failed"), false);
+});
+
+test("legal baseline conflict waits without claiming a job or exposing exceptions", async () => {
+  const f = fixture();
+  f.options.publication.coordinateSource = async () => { throw new ApprovedBaselineReviewRequired(); };
+  f.options.publication.claim = async () => { throw new Error("must not claim"); };
+  assert.deepEqual(await publishOne(f.options), {status:"legal_review_required"});
+  assert.deepEqual(f.events, []);
+  f.options.publication.coordinateSource = async () => { throw new Error("unexpected DB failure"); };
+  await assert.rejects(publishOne(f.options), /unexpected DB failure/);
 });

@@ -132,8 +132,8 @@ export default function StaffAccess({ api, session }) {
               onClick={() => setExpandedStaff(current => current === user.reference ? null : user.reference)}>
               <NavigationIcon name="staff"/>
               <span className="staff-identity">
-                <strong>{user.displayName}</strong>
-                <small>{user.email ? `${user.email} · ` : ""}{user.role === "platform_admin" ? "Superadmin" : user.role.replaceAll("_", " ")}{user.displayName === session.user.displayName ? " · Your account" : ""}</small>
+                <strong title={user.displayName}>{user.displayName}</strong>
+                <small>{user.email && <span className="staff-row-email">{user.email} · </span>}{user.role === "platform_admin" ? "Superadmin" : user.role.replaceAll("_", " ")}{user.displayName === session.user.displayName ? " · Your account" : ""}</small>
               </span>
               <StatusPill tone={user.active ? "success" : "neutral"}>{user.active ? "Active" : "Inactive"}</StatusPill>
               <NavigationIcon name={expandedStaff === user.reference ? "down" : "arrow"}/>

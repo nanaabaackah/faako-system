@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AccountPromotion, readAccountPromotionConfig } from "../src/onboarding/account-promotion.js";
+import { AccountPromotion, readAccountPromotionConfig, accountPromotionConfigIssue } from "../src/onboarding/account-promotion.js";
 
 const source = { organisationId: "10000000-0000-4000-8000-000000000001", issuer: "https://synthetic.cloudflareaccess.com", audience: "a".repeat(64) };
 const target = { ...source, organisationId: "10000000-0000-4000-8000-000000000002", audience: "b".repeat(64) };
@@ -90,4 +90,25 @@ test("existing production staff prevents initial migration", async () => {
   const { bundle } = await f.exportFor(admin);
   await assert.rejects(f.importFor(admin, bundle), { status: 403 });
   assert.equal(f.staff.length, 1);
+});
+
+test("configuration diagnostics disclose fixed reason codes, not secret inputs", () => {
+  const auth = authorization();
+  const good = { TWE_ACCOUNT_PROMOTION_KEY: auth.key.toString("base64url"), TWE_ACCOUNT_PROMOTION_CONFIG: JSON.stringify(auth.config) };
+  assert.equal(accountPromotionConfigIssue(good), null);
+  assert.equal(accountPromotionConfigIssue({}), "not_configured");
+  assert.equal(accountPromotionConfigIssue({ ...good, TWE_ACCOUNT_PROMOTION_KEY: "private-invalid-key" }), "invalid_key");
+  assert.equal(accountPromotionConfigIssue({ ...good, TWE_ACCOUNT_PROMOTION_CONFIG: "private-invalid-json" }), "invalid_json");
+  for (const scope of ["source", "target"]) {
+    const bad = { ...auth.config, [scope]: { ...auth.config[scope], audience: "unresolved-reference" } };
+    assert.equal(accountPromotionConfigIssue({ ...good, TWE_ACCOUNT_PROMOTION_CONFIG: JSON.stringify(bad) }), "invalid_" + scope + "_scope");
+  }
+  assert.equal(accountPromotionConfigIssue({ ...good, TWE_ACCOUNT_PROMOTION_CONFIG: JSON.stringify({ ...auth.config, target: source }) }), "same_audience");
+  const service = fixture(null).exporter;
+  service.configIssue = "invalid_key";
+  const actor = { ...admin, organisationId: source.organisationId };
+  assert.deepEqual(service.exportStatus(actor, identity(admin, source, "admin")), { available: false, reason: "invalid_key" });
+  assert.deepEqual(service.exportStatus(actor, { ...identity(admin, source, "admin"), email: "other@example.invalid" }), { available: false });
+  service.configIssue = "not_configured";
+  assert.deepEqual(service.exportStatus(actor, identity(admin, source, "admin")), { available: false });
 });

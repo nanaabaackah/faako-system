@@ -13,8 +13,10 @@ export function uploadWithProgress(path, { body, headers = {}, onProgress } = {}
     Object.entries(headers).forEach(([name, value]) => request.setRequestHeader(name, String(value)));
     request.upload.addEventListener("progress", event => {
       if (!event.lengthComputable || !event.total) return;
-      onProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      onProgress?.(Math.min(99, Math.floor((event.loaded / event.total) * 100)));
     });
+    // The upload load event marks completion of the transfer, not the server response.
+    request.upload.addEventListener("load", () => onProgress?.(100));
     request.addEventListener("load", () => {
       let payload = null;
       try { payload = request.responseText ? JSON.parse(request.responseText) : null; }

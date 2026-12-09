@@ -2,7 +2,7 @@
 import "../styles/components/traveller-reviews.css";
 import RichText from "./RichText.astro";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { StarIcon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, StarIcon } from "@hugeicons/core-free-icons";
 
 import { publishedPage } from "../lib/published.js";
 import { siteCopy } from "../lib/editorial-copy.js";
@@ -54,7 +54,7 @@ const reviewValue = (review: TravellerReview) => review.fullReview
       <dialog class="traveller-reviews__dialog" data-review-dialog={index} aria-labelledby={`traveller-review-dialog-${index}-title`}>
         <div class="traveller-reviews__dialog-header">
           <h3 id={`traveller-review-dialog-${index}-title`}>Traveller review</h3>
-          <button type="button" data-review-close>Close</button>
+          <button type="button" data-review-close><HugeiconsIcon icon={Cancel01Icon} size={18} strokeWidth={1.8} aria-hidden="true"/>Close</button>
         </div>
         {review.rating && <div class="traveller-reviews__rating" role="img" aria-label={`${review.rating} out of 5 stars`}>
           {Array.from({ length: review.rating }, () => <HugeiconsIcon icon={StarIcon} size={20} strokeWidth={1.8} />)}
@@ -110,7 +110,9 @@ const reviewValue = (review: TravellerReview) => review.fullReview
     button.addEventListener("click", () => dialog.showModal());
     dialog.querySelector<HTMLButtonElement>("[data-review-close]")?.addEventListener("click", () => dialog.close());
     dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) dialog.close();
+      if (event.target !== dialog) return;
+      const bounds = dialog.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
     });
     dialog.addEventListener("close", () => button.focus());
   });

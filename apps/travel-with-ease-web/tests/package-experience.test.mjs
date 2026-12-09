@@ -95,7 +95,8 @@ test("updated how-it-works separates package and bespoke planning flows with app
   assert.match(planningText, /Travel Fund Request/);
   assert.match(planningText, /Italy/);
   assert.doesNotMatch(process + tabs, /Package deposit terms do not automatically apply|approximate total budget/i);
-  const terms = source("components/PublishedContent.astro");
+  assert.match(source("components/PublishedContent.astro"), /legalSections\(content, terms\)/);
+  const terms = source("lib/legal-content.js");
   assert.match(terms, /"planning-terms"/);
   assert.match(terms, /"package-terms"/);
 });

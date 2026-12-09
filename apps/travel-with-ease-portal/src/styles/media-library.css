@@ -75,3 +75,21 @@
 .twe-media-upload-progress .twe-action-spinner { width:18px; height:18px; }
 @media(max-width:480px){.twe-media-upload-progress{grid-template-columns:minmax(0,1fr) auto}.twe-media-upload-progress progress{grid-column:1/-1;grid-row:2}.twe-media-upload-progress .twe-action-spinner+span{grid-column:2}}
 @media(max-width:600px){.portal-shell .media-workspace .twe-asset-list--grid{grid-template-columns:repeat(2,minmax(0,1fr));}.twe-asset-list--grid .twe-asset-primary{grid-template-columns:minmax(0,1fr) 16px;}.twe-asset-list--grid .twe-asset-image{grid-column:1/-1;}.twe-asset-list--grid .twe-asset-copy small{display:none;}.twe-asset-list--grid .twe-asset-primary > svg{width:16px;}.twe-asset-list--grid .twe-asset-actions summary{padding:8px;}}
+
+/* Keep compact rows scannable; the accessible button name retains the full label. */
+.twe-asset-list--list .twe-asset-copy strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Keep selected-file actions reachable above the mobile navigation. */
+@media (max-width: 900px) {
+  .twe-drive-selection-bar { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 600px) {
+  .twe-drive-file-copy strong, .twe-asset-copy strong, .twe-drive-folder > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .twe-drive-file-copy small { overflow-wrap: anywhere; }
+  .twe-drive-selection-bar { padding: 10px; }
+  .twe-drive-selection-fields { max-height: min(32dvh, 240px); }
+  .twe-media-toolbar > .ui-field, .twe-media-toolbar > .ui-dropdown-field { min-width: 0; max-width: 100%; }
+}
+@media (max-height: 480px) and (max-width: 900px) {
+  .twe-drive-selection-bar { position: static; }
+}
