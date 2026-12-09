@@ -8,6 +8,7 @@ import {
   pageNames,
 } from "./schema.js";
 import { validateEnvironment } from "../config.js";
+import { compareContent } from "./change-comparison.js";
 import approvedRelease from "../../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
 
 export const manifestDigest = (manifest) => {
@@ -106,6 +107,32 @@ export class PublicationRepository {
         attempts: row.attempts,
       } } : {}),
     }));
+  }
+  async comparePublication(reference, actor) {
+    const id = await this.resolveReference(reference, actor);
+    const { rows } = await this.pool.query(`SELECT j.status,j.manifest,j.completed_at,
+      previous.manifest AS previous_manifest, previous.completed_at AS previous_completed_at
+      FROM twe.publication_jobs j LEFT JOIN LATERAL (
+        SELECT manifest,completed_at FROM twe.publication_jobs
+        WHERE organisation_id=j.organisation_id AND environment=j.environment AND status='live'
+          AND (completed_at,id)<(j.completed_at,j.id)
+        ORDER BY completed_at DESC,id DESC LIMIT 1
+      ) previous ON true
+      WHERE j.organisation_id=$1 AND j.environment=$2 AND j.id=$3`,
+      [this.organisationId,this.environment,id]);
+    const row=rows[0];
+    if (!row) throw new ContentError(404,"not_found","Publication not found.");
+    if (row.status !== "live" || !row.previous_manifest)
+      return { available:false, reason:row.status !== "live" ? "This publication was not verified as live." : "No earlier verified publication is available.", changes:[] };
+    const snapshot = manifest => {
+      if (!Array.isArray(manifest?.pages) || !manifest.baseline || (manifest.schemaVersion || 1)<2) return null;
+      return { ...manifest.baseline, ...Object.fromEntries(manifest.pages.map(page => [page.slug,page.body])) };
+    };
+    const before=snapshot(row.previous_manifest), after=snapshot(row.manifest);
+    if (!before || !after) return { available:false, reason:"A complete historical snapshot is unavailable.", changes:[] };
+    const changes=[...new Set([...Object.keys(before),...Object.keys(after)])].flatMap(page =>
+      compareContent(page,before[page],after[page]).map(change=>({...change,page})));
+    return { available:true,beforeLabel:"Previous publication",afterLabel:"Published version",changes };
   }
   async resolveReference(reference, actor) {
     if (actor?.role === "platform_admin" && /^[a-f0-9-]{36}$/i.test(reference)) return reference;
