@@ -1674,6 +1674,8 @@ model DevErpPaystackPaymentIntent {
   status                String    @default("PENDING")
   checkoutUrl           String?
   providerVerifiedAt    DateTime?
+  lastProviderStatus    String?
+  lastProviderCheckedAt DateTime?
   settledAt             DateTime?
   receiptEmailStatus    String    @default("NOT_SENT")
   receiptEmailClaimedAt DateTime?

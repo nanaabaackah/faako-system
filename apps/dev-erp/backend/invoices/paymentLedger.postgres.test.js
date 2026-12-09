@@ -184,6 +184,11 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   const firstRef = `STANDALONE-${suffix}`;
   await createStandaloneIntent(firstRef, 3000n);
   assert.equal((await settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000, "pending"), reference: firstRef })).settled, false);
+  assert.equal((await settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000, "failed"), reference: firstRef })).settled, false);
+  const failed = await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference: firstRef } });
+  assert.equal(failed.status, "PENDING");
+  assert.equal(failed.lastProviderStatus, "failed");
+  assert.ok(failed.lastProviderCheckedAt);
   await assert.rejects(settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 2999), reference: firstRef }), /amount mismatch/i);
   const results = await Promise.all([1, 2].map(() => settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000), reference: firstRef })));
   assert.equal(results[0].accountingEntryId, results[1].accountingEntryId);
@@ -191,6 +196,11 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   const partial = await prisma.devErpStandalonePaymentRequest.findUniqueOrThrow({ where: { id: standalone.id } });
   assert.equal(partial.receivedPesewas, 3000n);
   assert.equal(partial.status, "PARTIAL");
+  assert.equal((await settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000, "reversed"), reference: firstRef })).settled, false);
+  const reversal = await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference: firstRef } });
+  assert.equal(reversal.status, "SETTLED");
+  assert.equal(reversal.lastProviderStatus, "reversed");
+  assert.equal((await prisma.devErpStandalonePaymentRequest.findUniqueOrThrow({ where: { id: standalone.id } })).receivedPesewas, 3000n);
   const crossRef = `CROSS-${suffix}`;
   await createStandaloneIntent(crossRef, 2000n, otherOrganization.id);
   await assert.rejects(settlePaystackStandalone({ prisma, gateway: gatewayFor(crossRef, 2000), reference: crossRef }), /reconciliation/i);

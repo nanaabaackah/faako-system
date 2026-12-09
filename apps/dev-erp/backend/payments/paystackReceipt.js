@@ -31,7 +31,7 @@ export const createPaystackReceiptDelivery = ({ prisma, enabled, sendEmail }) =>
     where: { reference },
     include: { organization: { select: { name: true } }, invoice: { select: { invoiceNumber: true, clientName: true, organizationId: true } }, standalonePayment: { select: { description: true, customerName: true, organizationId: true } } },
   });
-  if (!intent || intent.status !== "SETTLED" || !intent.settledAt) return null;
+  if (!intent || intent.status !== "SETTLED" || !intent.settledAt || ["reversed", "reversal_pending"].includes(intent.lastProviderStatus)) return null;
   if (intent.receiptEmailStatus !== "NOT_SENT") return { status: intent.receiptEmailStatus };
   const target = intent.type === "INVOICE" ? intent.invoice : intent.standalonePayment;
   if (!target || target.organizationId !== intent.organizationId || !intent.customerEmail) return null;

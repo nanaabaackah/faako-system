@@ -293,6 +293,19 @@ const handleError = async (res, error, replay) => {
   throw error;
 };
 
+// Retain provider observations without releasing an outstanding checkout or
+// altering a settled ledger entry on the strength of a non-success status.
+const recordPaystackObservation = async (tx, intent, providerStatus) => {
+  const known = new Set(["abandoned", "failed", "ongoing", "pending", "processing", "queued", "reversed", "reversal_pending"]);
+  const status = known.has(providerStatus) ? providerStatus : "unknown";
+  if (intent.status === "SETTLED" && !["reversed", "reversal_pending"].includes(status)) return;
+  if (!["PENDING", "SETTLED"].includes(intent.status)) return;
+  await tx.devErpPaystackPaymentIntent.updateMany({
+    where: { id: intent.id, status: intent.status },
+    data: { lastProviderStatus: status, lastProviderCheckedAt: new Date() },
+  });
+};
+
 // Provider settlement is internal only: callers supply a trusted, server-created gateway.
 // Never use webhook or browser-supplied amounts as financial evidence.
 export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
@@ -307,7 +320,10 @@ export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
       throw new PaymentError(409, "Payment request changed during verification.");
     }
     const decision = validateVerifiedPaystackPayment({ intent, transaction });
-    if (!decision.settled) return { settled: false, providerStatus: decision.providerStatus };
+    if (!decision.settled) {
+      await recordPaystackObservation(tx, intent, decision.providerStatus);
+      return { settled: false, providerStatus: decision.providerStatus };
+    }
     const externalReferenceKey = buildExternalReferenceKey({ method: "CARD_GATEWAY", provider: "Paystack", externalReference: reference });
     const existing = await tx.invoicePayment.findUnique({
       where: { organizationId_externalReferenceKey: { organizationId: intent.organizationId, externalReferenceKey } },
@@ -341,7 +357,7 @@ export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
       metadata: { provider: "PAYSTACK", reference, verifiedBy: "provider", paidAt: paidAt.toISOString() },
     });
     await tx.devErpPaystackPaymentIntent.update({ where: { id: intent.id }, data: {
-      status: "SETTLED", providerVerifiedAt: new Date(), settledAt: new Date(),
+      status: "SETTLED", providerVerifiedAt: new Date(), settledAt: new Date(), lastProviderStatus: "success", lastProviderCheckedAt: new Date(),
     } });
     await audit(tx, { user: { userId: intent.createdByUserId, fullName: "Paystack verification" } }, invoice,
       "INVOICE_PAYMENT_PROVIDER_SETTLED", `Verified Paystack payment for invoice ${invoice.invoiceNumber}.`,
@@ -363,7 +379,10 @@ export const settlePaystackStandalone = async ({ prisma, gateway, reference }) =
       throw new PaymentError(409, "Payment request changed during verification.");
     }
     const decision = validateVerifiedPaystackPayment({ intent, transaction });
-    if (!decision.settled) return { settled: false, providerStatus: decision.providerStatus };
+    if (!decision.settled) {
+      await recordPaystackObservation(tx, intent, decision.providerStatus);
+      return { settled: false, providerStatus: decision.providerStatus };
+    }
     const request = await tx.devErpStandalonePaymentRequest.findFirst({ where: { id: intent.standalonePaymentId, organizationId: intent.organizationId } });
     if (!request || request.currency !== decision.currency) throw new PaymentError(409, "Payment request requires reconciliation.");
     const amount = BigInt(decision.amountPesewas);
@@ -391,7 +410,7 @@ export const settlePaystackStandalone = async ({ prisma, gateway, reference }) =
       receivedPesewas: received, status: received === request.requestedPesewas ? "PAID" : "PARTIAL",
     } });
     await tx.devErpPaystackPaymentIntent.update({ where: { id: intent.id }, data: {
-      status: "SETTLED", providerVerifiedAt: new Date(), settledAt: new Date(),
+      status: "SETTLED", providerVerifiedAt: new Date(), settledAt: new Date(), lastProviderStatus: "success", lastProviderCheckedAt: new Date(),
     } });
     await tx.auditLog.create({ data: {
       userId: intent.createdByUserId, organizationId: request.organizationId, action: "STANDALONE_PAYMENT_PROVIDER_SETTLED",

@@ -4,6 +4,16 @@ import { AnimatedLoadingState, ERPPrimaryAction, ERPSecondaryAction } from "@faa
 import { apiGet, apiPost } from "../api/client";
 
 const statusLabels = { PENDING: "Awaiting payment", SETTLED: "Paid", CANCELLED: "Cancelled", EXPIRED: "Expired" };
+const providerReview = link => ["reversed", "reversal_pending"].includes(link.lastProviderStatus);
+const paymentStatusLabel = link => {
+  if (providerReview(link)) return "Reversal needs review";
+  if (link.status === "PENDING") {
+    if (!link.checkoutUrl) return "Needs reconciliation";
+    if (link.lastProviderStatus === "failed") return "Payment failed";
+    if (link.lastProviderStatus === "abandoned") return "Payment incomplete";
+  }
+  return statusLabels[link.status] || link.status;
+};
 const money = (pesewas) => new Intl.NumberFormat("en-GH", { style: "currency", currency: "GHS" }).format(pesewas / 100);
 const emptyForm = (balance) => ({ amount: balance > 0 ? Number(balance).toFixed(2) : "", customerName: "", customerEmail: "", description: "" });
 
@@ -101,7 +111,8 @@ export default function PaystackLinks({
       if (result.settled) await callbacks.current.onSettled?.();
       if (mounted.current) {
         if (result.settled) callbacks.current.onNotice?.("Payment confirmed.");
-        else if (["failed", "abandoned", "reversed"].includes(result.providerStatus)) callbacks.current.onError?.("Payment not confirmed. Reconciliation is required before issuing a replacement link.");
+        else if (["reversed", "reversal_pending"].includes(result.providerStatus)) callbacks.current.onError?.("A provider reversal requires review.");
+        else if (["failed", "abandoned"].includes(result.providerStatus)) callbacks.current.onError?.("Payment incomplete. Review the existing link before creating a replacement.");
         else callbacks.current.onNotice?.("Payment not yet confirmed.");
       }
     } catch (error) { if (mounted.current) callbacks.current.onError?.(error.message || "Unable to verify payment."); }
@@ -180,17 +191,17 @@ export default function PaystackLinks({
             {link.createdAt ? <small>{new Date(link.createdAt).toLocaleDateString("en-GB")}</small> : null}
           </div>
           <div className="invoice-payment-history__actions">
-            <span className={"status-pill is-" + (link.status === "SETTLED" ? "success" : link.status === "PENDING" ? "warning" : "info")}>
-              {link.status === "PENDING" && !link.checkoutUrl ? "Needs reconciliation" : statusLabels[link.status] || link.status}
+            <span className={"status-pill is-" + (providerReview(link) ? "warning" : link.status === "SETTLED" ? "success" : link.status === "PENDING" ? "warning" : "info")}>
+              {paymentStatusLabel(link)}
             </span>
-            {link.checkoutUrl && link.status === "PENDING" ? <>
+            {link.checkoutUrl && link.status === "PENDING" && !providerReview(link) ? <>
               <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => copy(link)}>
                 <FiCopy aria-hidden="true" /> {copied === link.reference ? "Copied" : "Copy link"}
               </ERPSecondaryAction>
               <a className="button button-ghost" href={link.checkoutUrl} target="_blank" rel="noopener noreferrer">Open link</a>
             </> : null}
-            {link.status === "PENDING" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>Verify payment</ERPSecondaryAction> : null}
-            {link.status === "SETTLED" && link.receiptEmailStatus === "NOT_SENT" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "receipt:" + link.reference} loadingLabel="Sending" onClick={() => sendReceipt(link)}>Email receipt</ERPSecondaryAction> : null}
+            {["PENDING", "SETTLED"].includes(link.status) ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>Verify payment</ERPSecondaryAction> : null}
+            {link.status === "SETTLED" && !providerReview(link) && link.receiptEmailStatus === "NOT_SENT" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "receipt:" + link.reference} loadingLabel="Sending" onClick={() => sendReceipt(link)}>Email receipt</ERPSecondaryAction> : null}
             {link.status === "SETTLED" && link.receiptEmailStatus === "SENT" ? <span className="status-pill is-success">Receipt sent</span> : null}
             {link.status === "SETTLED" && ["SENDING", "REVIEW"].includes(link.receiptEmailStatus) ? <span className="status-pill is-warning">{link.receiptEmailStatus === "SENDING" ? "Receipt delivery pending" : "Receipt delivery needs review"}</span> : null}
           </div>
