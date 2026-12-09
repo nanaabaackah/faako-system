@@ -137,7 +137,7 @@ test("mobile navigation keeps main modules in the sidebar and contextual tabs on
   await page.getByRole("button", { name: "Open navigation" }).click();
   await expect(page.getByRole("navigation", { name: "Projects sections" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "All admin modules" })).toBeVisible();
-  await page.getByRole("button", { name: "Close navigation" }).click();
+  await page.locator("#erp-sidebar").getByRole("button", { name: "Close navigation" }).click();
   const tabs = page.getByRole("navigation", { name: "Projects page tabs" });
   await expect(tabs).toBeVisible();
   await expect(tabs.getByRole("link", { name: "Board" })).toBeVisible();
