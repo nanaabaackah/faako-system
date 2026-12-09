@@ -142,6 +142,7 @@ import {
   parseInvoicePaidAmount,
 } from "./invoices/paymentSummary.js";
 import { registerInvoicePaymentRoutes } from "./invoices/paymentLedger.js";
+import { registerPaystackRoutes } from "./payments/paystack.routes.js";
 import {
   calculateCommercialTotals,
   parseCommercialLineItems,
@@ -8512,6 +8513,7 @@ registerInvoicePaymentRoutes(app, {
   isGlobalAdmin,
   serializeInvoice: (invoice) => serializeInvoice(invoice),
 });
+registerPaystackRoutes(app, { prisma, authMiddleware, requireAdmin, isGlobalAdmin, resolveOrganizationWriteScope, isProduction });
 
 const PROPOSAL_STATUSES = new Set([
   "draft",

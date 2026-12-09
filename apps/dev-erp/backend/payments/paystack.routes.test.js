@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import test from "node:test";
+import { createPaystackHandlers, resolvePaystackTestConfig } from "./paystack.routes.js";
+
+const reference = "DEV-" + "a".repeat(64);
+const config = { secretKey: "sk_test_example", callbackUrl: "https://example.invalid/api/public/paystack/callback" };
+const user = { userId: 1, organizationId: 7 };
+const intent = { reference, organizationId: 7, provider: "PAYSTACK", type: "INVOICE", status: "PENDING", amountPesewas: 1000n };
+const response = () => ({
+  statusCode: 200, body: null,
+  set() { return this; }, type() { return this; },
+  status(code) { this.statusCode = code; return this; },
+  json(body) { this.body = body; return this; },
+  send(body) { this.body = body; return this; },
+  sendStatus(code) { this.statusCode = code; return this; },
+});
+const setup = (overrides = {}) => {
+  let settlements = 0;
+  let lookups = 0;
+  const handlers = createPaystackHandlers({
+    prisma: { devErpPaystackPaymentIntent: { findFirst: async ({ where }) => {
+      lookups++;
+      return where.reference === reference && (where.organizationId === undefined || where.organizationId === intent.organizationId) ? intent : null;
+    } } },
+    isGlobalAdmin: () => false, getConfig: () => config,
+    gatewayFactory: () => ({}), settleInvoice: async () => { settlements++; return { settled: true }; },
+    ...overrides,
+  });
+  return { handlers, settlements: () => settlements, lookups: () => lookups };
+};
+const next = (error) => { throw error; };
+
+test("Paystack configuration is explicit, test-only, and fails closed", () => {
+  const env = { DEV_ERP_PAYSTACK_ENABLED: "true", DEV_ERP_PAYSTACK_SECRET_KEY: config.secretKey, DEV_ERP_PAYSTACK_CALLBACK_URL: config.callbackUrl };
+  assert.deepEqual(resolvePaystackTestConfig(env, false), config);
+  assert.equal(resolvePaystackTestConfig(env, true), null);
+  assert.equal(resolvePaystackTestConfig({ ...env, DEV_ERP_PAYSTACK_ENABLED: "false" }, false), null);
+  assert.equal(resolvePaystackTestConfig({ ...env, DEV_ERP_PAYSTACK_SECRET_KEY: "sk_live_example" }, false), null);
+  assert.equal(resolvePaystackTestConfig({ ...env, DEV_ERP_PAYSTACK_CALLBACK_URL: "http://example.invalid/api/public/paystack/callback" }, false), null);
+});
+
+test("staff read and reconciliation reject cross-organization references before settlement", async () => {
+  const s = setup();
+  for (const handler of [s.handlers.read, s.handlers.reconcile]) {
+    const res = response();
+    await handler({ user: { ...user, organizationId: 8 }, params: { reference } }, res, next);
+    assert.equal(res.statusCode, 404);
+  }
+  assert.equal(s.settlements(), 0);
+  const res = response();
+  await s.handlers.reconcile({ user, params: { reference } }, res, next);
+  assert.equal(res.statusCode, 200);
+  assert.equal(s.settlements(), 1);
+});
+
+test("webhook rejects tampering before lookup and independently settles signed events", async () => {
+  const s = setup();
+  const body = { event: "charge.success", data: { reference, amount: 1 } };
+  const rawBody = Buffer.from(JSON.stringify(body));
+  const signature = crypto.createHmac("sha512", config.secretKey).update(rawBody).digest("hex");
+  const req = { body, rawBody, get: () => signature };
+  const invalid = response();
+  await s.handlers.webhook({ ...req, rawBody: Buffer.from("modified") }, invalid, next);
+  assert.equal(invalid.statusCode, 401);
+  assert.equal(s.lookups(), 0);
+  const valid = response();
+  await s.handlers.webhook(req, valid, next);
+  assert.equal(valid.statusCode, 200);
+  assert.equal(s.settlements(), 1);
+});
+
+test("public callback never settles or discloses payment information", () => {
+  const s = setup();
+  const res = response();
+  s.handlers.callback({ query: { reference } }, res);
+  assert.equal(s.lookups(), 0);
+  assert.equal(s.settlements(), 0);
+  assert.equal(res.body.includes(reference), false);
+});
+
+test("invoice link creation uses the persisted organization, not the request body", async () => {
+  let received;
+  const s = setup({
+    prisma: { invoice: { findFirst: async ({ where }) => {
+      assert.deepEqual(where, { id: 11, archivedAt: null, organizationId: 7 });
+      return { organizationId: 7 };
+    } } },
+    createLink: async (args) => { received = args; return { reference }; },
+  });
+  const res = response();
+  await s.handlers.createInvoice({ user, params: { id: "11" }, body: { organizationId: 8, amount: "10" }, get: () => "idempotency-key-123" }, res, next);
+  assert.equal(res.statusCode, 200);
+  assert.equal(received.organizationId, 7);
+  assert.equal(received.invoiceId, 11);
+  assert.equal(received.userId, 1);
+});
+
+test("standalone link creation respects the shared organization write guard", async () => {
+  const s = setup({
+    resolveOrganizationWriteScope: async () => ({ error: "Forbidden", status: 403 }),
+    createLink: async () => { assert.fail("must not initialize"); },
+  });
+  const res = response();
+  await s.handlers.createStandalone({ user, body: { organizationId: 8 } }, res, next);
+  assert.equal(res.statusCode, 403);
+});
