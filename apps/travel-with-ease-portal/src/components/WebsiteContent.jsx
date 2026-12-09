@@ -17,6 +17,7 @@ import {
 } from "@faako/ui";
 import MediaLibrary from "./MediaLibrary.jsx";
 import BrandAppearance from "./BrandAppearance.jsx";
+import ImagePlacements from "./ImagePlacements.jsx";
 import PackageEditor from "./PackageEditor.jsx";
 import ExperienceEditor from "./ExperienceEditor.jsx";
 import reviewDrafts from "../../../../docs/apps/travel-with-ease/content-review-drafts.json";
@@ -47,7 +48,7 @@ const sentenceCase = (value = "") => {
   return words ? words[0].toUpperCase() + words.slice(1) : words;
 };
 const sectionLabel = (name) =>
-  name === "site-appearance" ? "Brand & appearance" : sentenceCase(name);
+  name === "site-appearance" ? "Brand & Assets" : sentenceCase(name);
 const emptyBody = () => ({
   heading: "",
   body: "",
@@ -76,6 +77,9 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   // Testimonials are edited as the homepage review section. Travel Tips retain
   // their own collection and must not be silently redirected to Journal.
   const [page, setPage] = useState(initialPage === "testimonials" ? "home" : pages.includes(initialPage) ? initialPage : "home");
+  // These two editors share the existing versioned global content record.
+  const contentPage = page === "navigation" ? "site-appearance" : page;
+  const globalEditor = contentPage === "site-appearance";
   const [recordSlug, setRecordSlug] = useState("");
   const [draftPages, setDraftPages] = useState(null);
   const [draftListError, setDraftListError] = useState("");
@@ -115,7 +119,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   const canWrite = session.user.permissions?.includes("content.write") === true;
   const sectionTargets = sectionsForPage(page)
     .map(section => [section.id, section.label])
-    .concat([["seo", "SEO"], ["publication", "Publication"], ["versions", "Version history"]]);
+    .concat(globalEditor ? [["publication", "Publication"], ["versions", "Version history"]] : [["seo", "SEO"], ["publication", "Publication"], ["versions", "Version history"]]);
   const jumpTo = target => {
     setSectionTarget(target);
     setEditorView("editor");
@@ -176,12 +180,12 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   useEffect(() => {
     let active = true;
     const autosave = createDraftAutosave({
-      save: (draft, expectedVersion) => api.post(`/api/agent/content/${page}/draft`, {
+      save: (draft, expectedVersion) => api.post(`/api/agent/content/${contentPage}/draft`, {
         responseMode: "data", silent: true, json: { body: draft, expectedVersion },
         headers: { "X-CSRF-Token": session.csrfToken },
       }),
       read: async () => {
-        try { return await api.get(`/api/agent/content/${page}`, { responseMode: "data" }); }
+        try { return await api.get(`/api/agent/content/${contentPage}`, { responseMode: "data" }); }
         catch (error) { if (error.status === 404) return { body: emptyBody(), version: 0 }; throw error; }
       },
       onState: result => { if (active) { setSaveState(result); setDirty(result.dirty); onDirtyChange(result.dirty); } },
@@ -191,7 +195,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         setVersion(result.version);
         // A history refresh failure must not turn an acknowledged save into a
         // failed mutation or cause the same draft to be written again.
-        void api.get(`/api/agent/content/${page}/revisions`, { responseMode: "data" })
+        void api.get(`/api/agent/content/${contentPage}/revisions`, { responseMode: "data" })
           .then(value => { if (active) setHistory(value.items); }).catch(() => {});
       },
     });
@@ -208,14 +212,14 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       try {
         let item;
         try {
-          item = await api.get(`/api/agent/content/${page}`, {
+          item = await api.get(`/api/agent/content/${contentPage}`, {
             responseMode: "data",
           });
         } catch (error) {
           if (error.status !== 404) throw error;
         }
         const revisions = await api.get(
-          `/api/agent/content/${page}/revisions`,
+          `/api/agent/content/${contentPage}/revisions`,
           { responseMode: "data" },
         );
         const publications = await api.get(
@@ -246,7 +250,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         if (page === "how-it-works" && draft.processFlows) draft.processFlows = withUpdatedPackageFlow(draft.processFlows);
         draft.entries=draft.entries.map(entry=>({...entry,id:entry.id||crypto.randomUUID(),...(page==="services" && !entry.serviceSlug && serviceSlug(entry.heading) ? {serviceSlug:serviceSlug(entry.heading)} : {})}));
         if(page==="home"&&!draft.ctaLabel)draft.ctaLabel="Plan your trip";
-        if(page==='site-appearance'&&!item){draft.heading='Shared website imagery';draft.seoTitle='Website appearance';draft.seoDescription='Internal shared imagery settings.';}
+        if(contentPage==='site-appearance'&&!item){draft.heading='Shared website imagery';draft.seoTitle='Website appearance';draft.seoDescription='Internal shared imagery settings.';}
         if(page==='footer'&&!item){draft.heading='Travel With Ease';draft.body='';draft.seoTitle='Website footer';draft.seoDescription='Footer contact, navigation and business information.';}
         bodyRef.current = draft;
         setBody(draft);
@@ -294,11 +298,11 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   async function showPreview() {
     setState({ loading: true, error: "", message: "" });
     try {
-      const item = await api.get(`/api/agent/content/${page}/preview`, {
+      const item = await api.get(`/api/agent/content/${contentPage}/preview`, {
         responseMode: "data",
       });
       setPreview(item.body);
-      setVisualPreview(await api.post(`/api/agent/content/${page}/visual-preview`, {
+      setVisualPreview(await api.post(`/api/agent/content/${contentPage}/visual-preview`, {
         responseMode: "data", json: { expectedVersion: version },
         headers: { "X-CSRF-Token": session.csrfToken },
       }));
@@ -315,7 +319,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   async function revert(id) {
     setState({ loading: true, error: "", message: "" });
     try {
-      const result = await api.post(`/api/agent/content/${page}/revert/${id}`, {
+      const result = await api.post(`/api/agent/content/${contentPage}/revert/${id}`, {
         responseMode: "data",
         json: { expectedVersion: version },
         headers: { "X-CSRF-Token": session.csrfToken },
@@ -349,7 +353,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         await api.post(
           id
             ? `/api/agent/content/publication-jobs/${id}/retry`
-            : `/api/agent/content/${page}/${action}`,
+            : `/api/agent/content/${contentPage}/${action}`,
           {
             responseMode: "data",
             ...(id ? {} : { json: { expectedVersion: version, ...(recordSlug ? { recordSlug } : {}) } }),
@@ -581,11 +585,15 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
       {!state.loading && page==='footer' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
         assetKeys={['footerLogoId']} showFonts={false} disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
-      {!state.loading&&page==='site-appearance'&&<fieldset className="twe-cms-image-fieldset" disabled={!canWrite || Boolean(publicationBusy)}><PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage}/></fieldset>}
+      {!state.loading && page === 'site-appearance' && <fieldset className="twe-cms-image-fieldset twe-cms-anchor" data-cms-section="shared-imagery" tabIndex={-1} disabled={!canWrite || Boolean(publicationBusy)}><ImagePlacements page={page} body={body} change={change} api={api} session={session} title="Shared website graphics" includeCollections={false}/></fieldset>}
       </div>
       <div className="twe-cms-editor-form">
-      {page==='site-appearance'&&<form id="twe-content-draft-form" onSubmit={save} onInvalidCapture={revealInvalidField}><fieldset disabled={state.loading || !canWrite || Boolean(publicationBusy)}><EditorialFields page={page} body={body} change={change}/></fieldset></form>}
-      {page!=='site-appearance'&&<form id="twe-content-draft-form" data-tour="content-draft" onSubmit={save} onInvalidCapture={revealInvalidField}>
+      {globalEditor && <form id="twe-content-draft-form" onSubmit={save} onInvalidCapture={revealInvalidField}>
+        {!state.loading && page === 'navigation' && <fieldset className="cms-editor-group twe-cms-anchor" data-cms-section="navigation" tabIndex={-1} disabled={!canWrite || Boolean(publicationBusy)}>
+          <legend>Navigation labels</legend><EditorialFields page="site-appearance" body={body} change={change} fieldKeys={['navPackages','navServices','navProcess','navJournal','navAbout','navCta']} showReviews={false}/>
+        </fieldset>}
+      </form>}
+      {!globalEditor&&<form id="twe-content-draft-form" data-tour="content-draft" onSubmit={save} onInvalidCapture={revealInvalidField}>
         <fieldset className="twe-cms-main-fieldset" disabled={state.loading || !canWrite || Boolean(publicationBusy)}>
           <legend className="twe-visually-hidden">{sectionLabel(page)} content</legend>
           {page !== "site-appearance" && <PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage} />}
@@ -1440,7 +1448,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </section>
       )}
       <section className="workspace-panel twe-cms-anchor" data-cms-section="versions" tabIndex={-1}>
-        <HistoryDisclosure title="Version history" count={history.length}>
+        <HistoryDisclosure title={globalEditor ? "Shared brand and navigation version history" : "Version history"} count={history.length}>
           <ActivityList title="Content revision history" items={history.map(revision=>({...revision,action:`Saved revision ${revision.version}`}))}
           renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || Boolean(publicationBusy)} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.reference) })}>Restore version {revision.version}</Button>}/>
         </HistoryDisclosure>

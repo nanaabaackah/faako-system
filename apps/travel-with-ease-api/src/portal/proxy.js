@@ -41,7 +41,7 @@ const routes = [
   ["POST", new RegExp(`^/api/agent/content/${page}/visual-preview$`)],
   ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${publicationReference}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${revisionReference}))$`)],
   ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],
-  ["POST", new RegExp(`^/api/agent/media/(?:upload|logo/upload|drive/import(?:-batch)?|${id}/(?:replace|archive))$`)],
+  ["POST", new RegExp(`^/api/agent/media/(?:upload|logo/upload|drive/import(?:-batch)?|${id}/(?:replace|archive|classify))$`)],
 ];
 
 export const isAllowedPortalApiRoute = (method, pathname) =>

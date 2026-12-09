@@ -39,7 +39,7 @@ export function mediaRoutes({ service, auth }) {
   const id = (value) => z.string().uuid().parse(value);
   router.get("/", async (req, res) =>
     res.json(
-      createSuccessResponse(await service.list(), { requestId: req.requestId }),
+      createSuccessResponse(await service.list(z.enum(["photo", "brand"]).optional().parse(req.query.kind)), { requestId: req.requestId }),
     ),
   );
   router.get(
@@ -182,6 +182,15 @@ export function mediaRoutes({ service, auth }) {
     auth.requirePermission("media.write"),
     express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES, inflate: false }),
     upload,
+  );
+  router.post(
+    "/:id/classify",
+    auth.requireMutation,
+    auth.requirePermission("media.write"),
+    async (req, res) => {
+      const { kind } = z.object({ kind: z.enum(["photo", "brand"]) }).strict().parse(req.body);
+      res.json(createSuccessResponse(await service.classify(id(req.params.id), kind, req.staff, req.requestId), { requestId: req.requestId }));
+    },
   );
   router.post(
     "/:id/archive",

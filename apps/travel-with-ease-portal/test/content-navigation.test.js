@@ -56,6 +56,7 @@ test("CMS page flow follows the public website before supporting surfaces", asyn
     "terms",
     "cookies",
     "footer",
+    "navigation",
     "site-appearance",
   ]);
 });
@@ -83,4 +84,12 @@ test("Services, Terms and navigation expose independent editing surfaces", () =>
   assert.match(terms, /Section B · Package bookings/);
   assert.match(dashboard, /twe-kpi-link/);
   assert.match(enquiries, /enquiry-row-action/);
+});
+
+test("navigation has a separate editor while retaining the existing global record", () => {
+  const editor = readFileSync(new URL("../src/components/WebsiteContent.jsx", import.meta.url), "utf8");
+  assert.match(editor, /const contentPage = page === "navigation" \? "site-appearance" : page/);
+  assert.match(editor, /data-cms-section="navigation"/);
+  assert.match(editor, /fieldKeys=\{\['navPackages','navServices','navProcess','navJournal','navAbout','navCta'\]\}/);
+  assert.doesNotMatch(editor, /page==='site-appearance'&&<form[^\n]*<EditorialFields/);
 });
