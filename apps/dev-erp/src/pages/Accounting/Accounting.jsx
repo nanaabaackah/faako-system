@@ -294,8 +294,10 @@ const Accounting = () => {
         setLoading(true);
       }
       setError("");
-      setActionNotice("");
-      setActionLink(null);
+      if (!silent) {
+        setActionNotice("");
+        setActionLink(null);
+      }
 
       try {
         const query = new URLSearchParams({ range: timeRange });
