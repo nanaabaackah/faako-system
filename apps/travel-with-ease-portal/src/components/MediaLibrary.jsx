@@ -27,7 +27,7 @@ const driveDiagnosticLabels = Object.freeze({
 });
 
 // Authenticated API transport, even when the API and portal use different origins.
-export function AssetThumbnail({ api, id, configured, drive = false, logo = false, crop = null }) {
+export function AssetThumbnail({ api, id, configured, drive = false, logo = false, crop = null, revision = 0 }) {
   const host = useRef(null);
   const [visible, setVisible] = useState(false);
   const [src, setSrc] = useState("");
@@ -52,8 +52,8 @@ export function AssetThumbnail({ api, id, configured, drive = false, logo = fals
       setSrc(objectUrl);
     }).catch(() => {});
     return () => { current = false; if (objectUrl) URL.revokeObjectURL(objectUrl); setSrc(""); };
-  }, [api, id, configured, drive, visible]);
-  return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}${logo ? " twe-asset-image--logo" : ""}`}><NavigationIcon name="media"/>{src && <img src={src} alt="" style={crop ? { clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`, transform: `rotate(${crop.rotation}deg)` } : undefined} onError={() => setSrc("")}/>}</span>;
+  }, [api, id, configured, drive, visible, revision]);
+  return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}${logo ? " twe-asset-image--logo" : ""}`}>{!src && <NavigationIcon name="media"/>}{src && <img src={src} alt="" style={crop ? { clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`, transform: `rotate(${crop.rotation}deg)` } : undefined} onError={() => setSrc("")}/>}</span>;
 }
 
 export default function MediaLibrary({ api, session, onSelect, logoMode = false, assetKind = logoMode ? "brand" : "photo", initialMediaId, initialMediaTitle }) {
@@ -351,9 +351,9 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
     try {
       const { width, ...settings } = crop;
       const saved = await api.post(`/api/agent/media/${editTarget.id}/edit-brand`, { responseMode: "data", json: { ...settings, ...(width ? { width: Number(width) } : {}) }, headers: { "X-CSRF-Token": session.csrfToken } });
-      setItems(current => [saved, ...current]);
+      setItems(current => current.map(item => item.id === saved.id ? { ...item, ...saved, previewRevision: (item.previewRevision || 0) + 1 } : item));
       setEditTarget(null);
-      pushToast({ tone: "success", title: "Edited brand asset saved", message: "The original is retained." });
+      pushToast({ tone: "success", title: "Brand asset updated" });
     } catch (error) { pushToast({ tone: "error", title: "Asset could not be edited", message: error.message }); }
     finally { setAssetBusy(false); }
   }
@@ -612,32 +612,36 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             <button type="button" className="twe-asset-primary" disabled={previewBusy === item.id || (!onSelect && !configured)} aria-busy={previewBusy === item.id || undefined}
               aria-label={onSelect ? `Use ${item.alt_text}` : `Preview ${item.alt_text}`}
               onClick={() => onSelect ? onSelect(item) : showPreview(item)}>
-              <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured} logo={assetKind === "brand"}/>
+              <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured} logo={assetKind === "brand"} revision={item.previewRevision || 0}/>
               <span className="twe-asset-copy"><strong title={item.alt_text}>{item.alt_text}</strong>{canViewDimensions && item.width && item.height ? <small>{item.width} × {item.height}px</small> : null}</span>
               {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name="arrow"/>}
             </button>
             {(!pickerMode || assetKind === "brand") && canWrite && <details className="twe-asset-actions">
               <summary><span>More actions</span><NavigationIcon name="arrow"/></summary>
-              <div className="editor-actions">
+              <div className="editor-actions twe-asset-short-actions">
               {canWrite && <>
-              {assetKind === "brand" && <Button type="button" icon="media" disabled={assetBusy} onClick={() => openEdit(item)}>Edit {item.alt_text}</Button>}
-              <Button type="button" disabled={assetBusy} onClick={() => classify(item, assetKind === "brand" ? "photo" : "brand")}>{assetKind === "brand" ? "Move to photos" : "Move to Brand & Assets"}</Button>
+              {assetKind === "brand" && <Button type="button" icon={null} aria-label={`Edit ${item.alt_text}`} disabled={assetBusy} onClick={() => openEdit(item)}>Edit</Button>}
+              <Button type="button" icon={null} title={assetKind === "brand" ? "Move to photos" : "Move to Brand & Assets"} aria-label={`Move ${item.alt_text} to ${assetKind === "brand" ? "photos" : "Brand & Assets"}`} disabled={assetBusy} onClick={() => classify(item, assetKind === "brand" ? "photo" : "brand")}>Move</Button>
               {assetKind === "photo" && !pickerMode && <Button
                 type="button"
+                icon={null}
+                aria-label={`Replace ${item.alt_text}`}
                 disabled={archiveBusy || !configured}
                 onClick={() => {
                   setReplacement(item.id);
                   form.current?.querySelector("input")?.focus();
                 }}
               >
-                Replace {item.alt_text}
+                Replace
               </Button>}
               <Button
                 type="button"
+                icon={null}
+                aria-label={`Archive ${item.alt_text}`}
                 disabled={archiveBusy}
                 onClick={() => setArchiveTarget(item)}
               >
-                Archive {item.alt_text}
+                Archive
               </Button>
               </>}
               </div>
@@ -676,12 +680,12 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         <div className="brand-appearance__fonts">
           {["left", "top", "right", "bottom"].map(edge => <TextField key={edge} label={`Crop ${edge} (%)`} type="number" min="0" max="99" step="1" value={crop[edge]} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, [edge]: Math.max(0, Math.min(99, Number(event.target.value))) }))}/>)}
           <TextField label="Output width (px, optional)" type="number" min="1" max="1920" value={crop.width} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, width: event.target.value }))}/>
-          <Button type="button" disabled={assetBusy} onClick={() => setCrop(old => ({ ...old, rotation: (old.rotation + 90) % 360 }))}>Rotate {crop.rotation}°</Button>
+          <Button type="button" icon="refresh" iconPosition="start" disabled={assetBusy} onClick={() => setCrop(old => ({ ...old, rotation: (old.rotation + 90) % 360 }))}>Rotate {crop.rotation}°</Button>
           <label><input type="checkbox" checked={crop.removeBackground} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, removeBackground: event.target.checked }))}/> Remove uniform background</label>
         </div>
-        <div className="editor-actions">
-          <Button type="button" disabled={assetBusy} onClick={() => setEditTarget(null)}>Cancel</Button>
-          <Button type="button" variant="primary" icon="save" disabled={assetBusy || crop.left + crop.right >= 100 || crop.top + crop.bottom >= 100 || (crop.width !== "" && (Number(crop.width) < 1 || Number(crop.width) > 1920))} onClick={saveEdit}>{assetBusy ? "Saving…" : "Save as new version"}</Button>
+        <div className="editor-actions twe-brand-edit-actions">
+          <Button type="button" icon={null} disabled={assetBusy} onClick={() => setEditTarget(null)}>Cancel</Button>
+          <Button type="button" variant="primary" icon="save" iconPosition="start" loading={assetBusy} loadingLabel="Saving…" disabled={assetBusy || crop.left + crop.right >= 100 || crop.top + crop.bottom >= 100 || (crop.width !== "" && (Number(crop.width) < 1 || Number(crop.width) > 1920))} onClick={saveEdit}>Save</Button>
         </div>
       </ERPModal>}
       <ERPConfirmDialog open={Boolean(archiveTarget)} title="Archive this image?" message="Images referenced by content history cannot be archived. Stored files are retained; nothing is permanently deleted." confirmLabel="Archive image" loading={archiveBusy}
