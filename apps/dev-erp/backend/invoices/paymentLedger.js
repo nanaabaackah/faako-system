@@ -114,7 +114,7 @@ const lockInvoice = async (tx, invoiceId) => {
   else if (typeof tx.$executeRawUnsafe === "function") await tx.$executeRawUnsafe('SELECT 1 FROM "Invoice" WHERE "id" = $1 FOR UPDATE', invoiceId);
 };
 
-const retryTransaction = async (prisma, work) => {
+export const retryTransaction = async (prisma, work) => {
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt += 1) {
     try {
       return await prisma.$transaction(work, { isolationLevel: "Serializable" });

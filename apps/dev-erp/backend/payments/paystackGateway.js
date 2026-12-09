@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 
 const PAYSTACK_ORIGIN = "https://api.paystack.co";
-const REFERENCE_PATTERN = /^[A-Za-z0-9._=-]{8,120}$/;
+const REFERENCE_PATTERN = /^[A-Za-z0-9.=-]{8,120}$/;
 
 export class PaystackGatewayError extends Error {
   constructor(message, status = 502) {
@@ -23,7 +23,7 @@ export const parseGhsPesewas = (amount) => {
   if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(text)) throw new PaystackGatewayError("Invalid GHS amount", 400);
   const [whole, fraction = ""] = text.split(".");
   const pesewas = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
-  if (pesewas < 100n || pesewas > BigInt(Number.MAX_SAFE_INTEGER)) throw new PaystackGatewayError("Payment amount is outside supported limits", 400);
+  if (pesewas < 100n || pesewas > 99999999999999n) throw new PaystackGatewayError("Payment amount is outside supported limits", 400);
   return Number(pesewas);
 };
 
@@ -46,7 +46,7 @@ export const createPaystackGateway = ({ secretKey, fetchImpl = fetch, timeoutMs 
       if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new PaystackGatewayError("Valid customer email required", 400);
       const callback = new URL(callbackUrl);
       if (callback.protocol !== "https:") throw new PaystackGatewayError("HTTPS callback required", 400);
-      const data = await request("/transaction/initialize", { method: "POST", body: JSON.stringify({ reference, amount: amountPesewas, email, currency: "GHS", callback_url: callback.toString(), metadata }) });
+      const data = await request("/transaction/initialize", { method: "POST", body: JSON.stringify({ reference, amount: String(amountPesewas), email, currency: "GHS", callback_url: callback.toString(), metadata }) });
       const checkout = new URL(data.authorization_url);
       if (checkout.protocol !== "https:" || !(checkout.hostname === "checkout.paystack.com" || checkout.hostname.endsWith(".checkout.paystack.com"))) throw new PaystackGatewayError("Untrusted checkout URL");
       if (data.reference !== reference) throw new PaystackGatewayError("Paystack reference mismatch");

@@ -8,6 +8,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
 import { createInvoicePaymentHandlers, settlePaystackInvoice, settlePaystackStandalone } from "./paymentLedger.js";
+import { createPaystackPaymentLink } from "../payments/paystackRequests.js";
 
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
@@ -204,6 +205,34 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   await assert.rejects(settlePaystackStandalone({ prisma, gateway: gatewayFor(overflowRef, 100), reference: overflowRef }), /overpay/i);
   assert.equal(await prisma.accountingEntry.count({ where: { organizationId: organization.id, source: "PAYSTACK_STANDALONE", sourceRef: { in: [`paystack:${firstRef}`, `paystack:${finalRef}`] } } }), 2);
   assert.equal(await prisma.accountingEntry.count({ where: { source: "PAYSTACK_STANDALONE", sourceRef: { in: [`paystack:${overflowRef}`, `paystack:${crossRef}`] } } }), 0);
+
+  const linkInvoice = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `LINK-${suffix}`, status: "SENT", currency: "GHS", issueDate: new Date(),
+    clientName: "Link test", clientEmail: "client@example.invalid", subtotal: "20.00", total: "20.00",
+  } });
+  let initializations = 0;
+  const checkoutGateway = { initialize: async ({ reference }) => {
+    initializations += 1;
+    return { reference, authorizationUrl: "https://checkout.paystack.com/example" };
+  } };
+  const linkParams = { prisma, gateway: checkoutGateway, callbackUrl: "https://example.invalid/callback", organizationId: organization.id, userId: users[0].id };
+  const invoiceParams = { ...linkParams, invoiceId: linkInvoice.id, amount: "10.00", idempotencyKey: "invoice-link-test-" + suffix };
+  await assert.rejects(createPaystackPaymentLink({ ...invoiceParams, organizationId: otherOrganization.id }), /not found/i);
+  await assert.rejects(createPaystackPaymentLink({ ...invoiceParams, amount: "21.00" }), /outstanding/i);
+  const link = await createPaystackPaymentLink(invoiceParams);
+  assert.equal(link.checkoutUrl, "https://checkout.paystack.com/example");
+  assert.deepEqual(await createPaystackPaymentLink(invoiceParams), link);
+  await assert.rejects(createPaystackPaymentLink({ ...invoiceParams, amount: "11.00" }), /idempotency/i);
+  await assert.rejects(createPaystackPaymentLink({ ...invoiceParams, idempotencyKey: "another-invoice-" + suffix }), /existing payment link/i);
+  const standaloneParams = { ...linkParams, idempotencyKey: "standalone-link-" + suffix, amount: "12.50", standalone: { customerName: "Customer", customerEmail: "client@example.invalid", description: "Consultation" } };
+  const standaloneLink = await createPaystackPaymentLink(standaloneParams);
+  assert.deepEqual(await createPaystackPaymentLink(standaloneParams), standaloneLink);
+  assert.equal(initializations, 2);
+  const uncertain = { ...standaloneParams, idempotencyKey: "uncertain-link-" + suffix, gateway: { initialize: async () => { throw Error("timeout"); } } };
+  await assert.rejects(createPaystackPaymentLink(uncertain), /timeout/i);
+  await assert.rejects(createPaystackPaymentLink({ ...uncertain, gateway: checkoutGateway }), /reconciliation/i);
+  assert.equal(initializations, 2);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: linkInvoice.id } })).paidAmount), 0);
 
   const posted = await prisma.invoicePaymentLedgerEntry.findFirstOrThrow({ where: { paymentId, entryType: "PAYMENT" } });
   await assert.rejects(prisma.invoicePaymentLedgerEntry.update({ where: { id: posted.id }, data: { reason: "mutation attempt" } }), /immutable/i);
