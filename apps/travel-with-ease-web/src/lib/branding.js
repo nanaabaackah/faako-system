@@ -1,3 +1,4 @@
+import { logoPlacementWidth } from "../../../travel-with-ease-api/src/content/placement-catalogue.js";
 // CMS-driven branding is deliberately constrained to approved hosted font
 // families and media produced by the private R2 publication pipeline.
 const headingFonts = Object.freeze({
@@ -22,8 +23,11 @@ export function siteBranding(appearance) {
   const logo = (key, fallback) =>
     typeof branding[key]?.src === "string" && localAssetPattern.test(branding[key].src)
       ? branding[key].src : fallback;
+  const width = (slot,device) => logoPlacementWidth(branding,slot,device);
+  const logoVariables = `--twe-header-logo-desktop: ${width("headerLogoId","desktop")}px; --twe-header-logo-mobile: ${width("headerLogoId","mobile")}px; --twe-scrolled-logo-desktop: ${width("scrolledLogoId","desktop")}px; --twe-scrolled-logo-mobile: ${width("scrolledLogoId","mobile")}px;`;
   return {
-    cssVariables: `--font-display: ${headingFont}; --font-body: ${bodyFont}; --font-display-weight: ${headingKey === "poiret-one" ? 400 : 700}; --font-display-stroke: ${headingKey === "poiret-one" ? "0.024em" : "0"}; --font-hero-stroke: ${headingKey === "poiret-one" ? "0.03em" : "0"};`,
+    footerLogoVariables: `--twe-footer-logo-desktop: ${width("footerLogoId","desktop")}px; --twe-footer-logo-mobile: ${width("footerLogoId","mobile")}px;`,
+    cssVariables: `--font-display: ${headingFont}; --font-body: ${bodyFont}; --font-display-weight: ${headingKey === "poiret-one" ? 400 : 700}; --font-display-stroke: ${headingKey === "poiret-one" ? "0.024em" : "0"}; --font-hero-stroke: ${headingKey === "poiret-one" ? "0.03em" : "0"}; ${logoVariables}`,
     headerLogo: logo("headerLogo", "/brand/Primary gold.webp"),
     scrolledLogo: logo("scrolledLogo", "/brand/dark mode symbol.webp"),
     footerLogo: logo("footerLogo", "/brand/midnight primary.webp"),

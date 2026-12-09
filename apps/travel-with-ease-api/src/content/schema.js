@@ -2,7 +2,7 @@ import { z } from "zod";
 import { packageOccasions, serviceSlug } from "./catalogue-constants.js";
 import { editorialFields } from "./editorial-fields.js";
 import { withUpdatedPackageFlow } from "./process-flow.js";
-import { placementSlots } from './placement-catalogue.js';
+import { placementSlots, logoPlacementWidths } from './placement-catalogue.js';
 
 export const pageNames = [
   "home",
@@ -170,6 +170,10 @@ export const contentBodySchema = z
       footerLogoId: z.string().uuid().nullable().default(null),
       faviconId: z.string().uuid().nullable().default(null),
       socialImageId: z.string().uuid().nullable().default(null),
+      logoWidths: z.object(Object.fromEntries(Object.entries(logoPlacementWidths).map(([slot,limits]) => [
+        slot, z.object({ desktop:z.number().int().min(limits.min).max(limits.desktop).optional(),
+          mobile:z.number().int().min(limits.min).max(limits.mobile).optional() }).strict().optional(),
+      ]))).strict().optional(),
     }).strict().default({}),
     editorialCopy: z.record(text(2000).min(1)).default({}),
     reviews: z.array(z.object({

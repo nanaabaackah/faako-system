@@ -39,7 +39,8 @@
   display: block;
 }
 .twe-public-footer .brand img {
-  width: 190px;
+  width: var(--twe-footer-logo-desktop, 190px);
+  max-width: 100%;
   height: auto;
   padding: 12px;
   background: var(--brand-navy);
@@ -271,3 +272,5 @@
   font-size: 0.8rem;
   line-height: 1.6;
 }
+
+@media(max-width:900px){.twe-public-footer .brand img{width:var(--twe-footer-logo-mobile,190px)}}

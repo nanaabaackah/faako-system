@@ -238,7 +238,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             seoDescription: "Footer contact, navigation and business information.",
             contactEmail: legacyContact?.body?.contactEmail || "",
             contactPhone: legacyContact?.body?.contactPhone || "",
-            branding: { footerLogoId: legacyAppearance?.body?.branding?.footerLogoId || null },
+            branding: { footerLogoId: legacyAppearance?.body?.branding?.footerLogoId || null, ...(legacyAppearance?.body?.branding?.logoWidths?.footerLogoId ? { logoWidths: { footerLogoId: legacyAppearance.body.branding.logoWidths.footerLogoId } } : {}) },
             imagePlacements: legacyAppearance?.body?.imagePlacements?.["footer-background"] ? { "footer-background": legacyAppearance.body.imagePlacements["footer-background"] } : {},
             editorialCopy: Object.fromEntries(Object.entries(legacyAppearance?.body?.editorialCopy || {}).filter(([key]) => footerKeys.has(key))),
           };

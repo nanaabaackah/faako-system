@@ -40,3 +40,11 @@ test("Removing a custom placement is also reserved for Superadmin", () => {
   assert.throws(() => assertImageLayoutAuthority(old, next, owner), /Only Superadmin/);
   assert.doesNotThrow(() => assertImageLayoutAuthority(old, next, admin));
 });
+
+test("Only Superadmin can modify or reset logo widths", () => {
+  const branding = { logoWidths:{ headerLogoId:{desktop:120,mobile:100} } };
+  assert.throws(()=>assertImageLayoutAuthority({}, {branding}, editor), /Only Superadmin/);
+  assert.throws(()=>assertImageLayoutAuthority({branding}, {}, owner), /Only Superadmin/);
+  assert.doesNotThrow(()=>assertImageLayoutAuthority({}, {branding}, admin));
+  assert.doesNotThrow(()=>assertImageLayoutAuthority({}, {branding:{logoWidths:{headerLogoId:{desktop:160,mobile:116}}}}, editor));
+});

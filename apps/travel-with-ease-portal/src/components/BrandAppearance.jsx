@@ -3,6 +3,7 @@ import { SelectField } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import "../styles/brand-appearance.css";
 import MediaLibrary from "./MediaLibrary.jsx";
+import { logoPlacementWidths, logoPlacementWidth } from "../../../travel-with-ease-api/src/content/placement-catalogue.js";
 
 const slots = [
   ["headerLogoId", "Header logo"],
@@ -24,6 +25,10 @@ export default function BrandAppearance({ branding, change, api, session, disabl
   const [picker, setPicker] = useState("");
   const value = { ...defaults, ...branding };
   const update = (key, next) => change("branding", { ...value, [key]: next });
+  const canSize = session.user.role === "platform_admin";
+  const updateWidth = (slot, device, width) => update("logoWidths", {
+    ...value.logoWidths, [slot]: { ...value.logoWidths?.[slot], [device]: width },
+  });
   return (
     <section className="workspace-panel brand-appearance" aria-label="Brand and appearance">
       <h3>Brand and appearance</h3>
@@ -61,6 +66,16 @@ export default function BrandAppearance({ branding, change, api, session, disabl
               {value[key] && <Button type="button" icon="refresh" disabled={disabled}
                 onClick={() => update(key, null)}>Use default</Button>}
             </div>
+            {canSize && logoPlacementWidths[key] && <div className="brand-appearance__sizes">
+              {["desktop","mobile"].map(device => <label key={device}>
+                <span>{device === "desktop" ? "Desktop" : "Mobile"} width · {logoPlacementWidth(value,key,device)}px</span>
+                <input type="range" min={logoPlacementWidths[key].min} max={logoPlacementWidths[key][device]} step="1"
+                  value={logoPlacementWidth(value,key,device)} disabled={disabled}
+                  onChange={event => updateWidth(key,device,Number(event.target.value))}/>
+              </label>)}
+              <Button type="button" icon="refresh" disabled={disabled || ["desktop","mobile"].every(device => logoPlacementWidth(value,key,device) === logoPlacementWidths[key][device])}
+                onClick={() => { const widths={...value.logoWidths}; delete widths[key]; update("logoWidths", widths); }}>Reset size</Button>
+            </div>}
           </div>
         ))}
       </div>

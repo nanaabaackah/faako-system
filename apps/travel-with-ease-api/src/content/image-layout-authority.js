@@ -1,4 +1,5 @@
 import { ContentError } from "./schema.js";
+import { logoPlacementWidths, logoPlacementWidth } from "./placement-catalogue.js";
 
 // Image selection and alt text remain editorial. Geometry and page layouts are
 // technical decisions restricted to the TWE Superadmin, including direct API saves.
@@ -17,6 +18,12 @@ function recordKey(record, index) {
 
 export function assertImageLayoutAuthority(previous, next, actor) {
   if (actor?.role === "platform_admin") return;
+  for (const slot of Object.keys(logoPlacementWidths)) {
+    for (const device of ["desktop", "mobile"]) {
+      if (logoPlacementWidth(previous?.branding, slot, device) !== logoPlacementWidth(next?.branding, slot, device))
+        throw new ContentError(403, "permission_error", "Only Superadmin can change logo placement sizes.");
+    }
+  }
   const oldSlots = previous?.imagePlacements || {};
   const newSlots = next.imagePlacements || {};
   for (const key of new Set([...Object.keys(oldSlots), ...Object.keys(newSlots)])) {

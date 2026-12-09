@@ -44,8 +44,10 @@ body.cinematic-page .site-header-shell .site-header:not(.is-scrolled) {
 /* Full approved gold wordmark at the top; dark-mode symbol on scroll. */
 body .site-header-shell .site-header .brand__wordmark--gold {
   display: block;
-  width: 160px;
+  width: var(--twe-header-logo-desktop, 160px);
   height: auto;
+  max-height: 64px;
+  object-fit: contain;
   padding: 0;
   opacity: 1;
   visibility: visible;
@@ -68,8 +70,8 @@ body .site-header-shell .site-header .brand__symbol--scrolled {
   display: block;
   position: absolute;
   inset: 50% auto auto 50%;
-  width: 48px;
-  height: 48px;
+  width: var(--twe-scrolled-logo-desktop, 48px);
+  height: var(--twe-scrolled-logo-desktop, 48px);
   padding: 0;
   object-fit: contain;
   object-position: center;
@@ -86,8 +88,8 @@ body .site-header-shell .site-header.is-scrolled .brand__wordmark--gold {
 }
 body .site-header-shell .site-header.is-scrolled .brand__symbol--scrolled {
   display: block;
-  width: 48px;
-  height: 48px;
+  width: var(--twe-scrolled-logo-desktop, 48px);
+  height: var(--twe-scrolled-logo-desktop, 48px);
   padding: 0;
   object-fit: contain;
   object-position: center;
@@ -221,11 +223,12 @@ body .site-header-shell .site-header .menu-toggle:is(:hover, :active) {
     color: var(--brand-cream);
   }
   body .site-header-shell .site-header .brand__wordmark--gold {
-    width: 116px;
+    width: var(--twe-header-logo-mobile, 116px);
+    max-height: 56px;
   }
   body .site-header-shell .site-header.is-scrolled .brand__symbol--scrolled {
-    width: 44px;
-    height: 44px;
+    width: var(--twe-scrolled-logo-mobile, 44px);
+    height: var(--twe-scrolled-logo-mobile, 44px);
   }
   body .site-header-shell .site-header.is-scrolled {
     left: 12px;

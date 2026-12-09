@@ -209,3 +209,17 @@ test("public modal controls use the existing Hugeicons assets and preserve actio
   const gallery = read("../src/components/ImageGallery.astro");
   for (const icon of ["Cancel01Icon", "ArrowLeft01Icon", "ArrowRight01Icon"]) assert.ok(gallery.includes("icon={" + icon + "}"));
 });
+
+test("logo sizing retains the approved limits and rejects arbitrary CSS values", () => {
+  const standard=siteBranding();
+  assert.match(standard.cssVariables,/--twe-header-logo-desktop: 160px;/);
+  assert.match(standard.cssVariables,/--twe-header-logo-mobile: 116px;/);
+  const custom=siteBranding({branding:{logoWidths:{headerLogoId:{desktop:120,mobile:88},scrolledLogoId:{desktop:36,mobile:32},footerLogoId:{desktop:140,mobile:100}}}});
+  assert.match(custom.cssVariables,/--twe-header-logo-desktop: 120px;/);
+  assert.match(custom.cssVariables,/--twe-scrolled-logo-mobile: 32px;/);
+  assert.match(custom.footerLogoVariables,/--twe-footer-logo-mobile: 100px;/);
+  const rejected=siteBranding({branding:{logoWidths:{headerLogoId:{desktop:500,mobile:"100px; color:red"}}}});
+  assert.match(rejected.cssVariables,/--twe-header-logo-desktop: 160px;/);
+  assert.match(rejected.cssVariables,/--twe-header-logo-mobile: 116px;/);
+  assert.doesNotMatch(rejected.cssVariables,/color:red/);
+});

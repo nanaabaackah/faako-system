@@ -64,3 +64,16 @@ export function placementSlots(page) {
     { id: "header", label: "Page header", shape: "Landscape", minWidth: 1280 },
   ];
 }
+
+// Logo widths are bounded by the approved layout, preserving navbar height
+// and the surrounding navigation. Height follows the image aspect ratio.
+export const logoPlacementWidths = Object.freeze({
+  headerLogoId: { desktop:160, mobile:116, min:60 },
+  scrolledLogoId: { desktop:48, mobile:44, min:24 },
+  footerLogoId: { desktop:190, mobile:190, min:60 },
+});
+export function logoPlacementWidth(branding, slot, device) {
+  const limits = logoPlacementWidths[slot];
+  const value = branding?.logoWidths?.[slot]?.[device];
+  return Number.isInteger(value) && value >= limits.min && value <= limits[device] ? value : limits[device];
+}
