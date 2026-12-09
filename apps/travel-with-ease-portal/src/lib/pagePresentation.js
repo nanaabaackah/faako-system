@@ -53,7 +53,8 @@ export const pagePresentation = Object.freeze({
   terms: [section("introduction", "Terms introduction", { imageSlots: ["header"] }), section("planning-terms", "Planning terms", { collection: "entries" }), section("package-terms", "Package terms", { collection: "entries" })],
   cookies: [section("introduction", "Cookie information introduction", { imageSlots: ["header"] }), section("cookie-sections", "Cookie information", { collection: "entries" })],
   footer: [section("footer-content", "Footer content", { imageSlots: ["footer-background"] }), section("footer-navigation", "Navigation and contact links", { collection: "footerLinks" })],
-  "site-appearance": [section("brand", "Brand and shared assets"), section("shared-imagery", "Shared CTA imagery", { imageSlots: ["footer-background", "cta-headphones", "cta-tablet", "cta-laptop", "cta-phone", "cta-camera"] })],
+  navigation: [section("navigation", "Navigation labels")],
+  "site-appearance": [section("brand", "Brand assets"), section("shared-imagery", "Shared CTA imagery", { imageSlots: ["footer-background", "cta-headphones", "cta-tablet", "cta-laptop", "cta-phone", "cta-camera"] })],
 });
 
 // Kept out of the normal page selector because /travel-tips now redirects to

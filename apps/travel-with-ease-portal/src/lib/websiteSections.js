@@ -15,5 +15,6 @@ export const websiteSectionOrder = [
   "terms",
   "cookies",
   "footer",
+  "navigation",
   "site-appearance",
 ];

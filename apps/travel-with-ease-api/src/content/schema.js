@@ -170,6 +170,14 @@ export const contentBodySchema = z
       footerLogoId: z.string().uuid().nullable().default(null),
       faviconId: z.string().uuid().nullable().default(null),
       socialImageId: z.string().uuid().nullable().default(null),
+      logoSizes: z.object({
+        headerDesktop: z.number().int().min(60).max(180).optional(),
+        headerMobile: z.number().int().min(60).max(160).optional(),
+        scrolledDesktop: z.number().int().min(24).max(52).optional(),
+        scrolledMobile: z.number().int().min(24).max(48).optional(),
+        footerDesktop: z.number().int().min(80).max(240).optional(),
+        footerMobile: z.number().int().min(80).max(240).optional(),
+      }).strict().optional(),
     }).strict().default({}),
     editorialCopy: z.record(text(2000).min(1)).default({}),
     reviews: z.array(z.object({

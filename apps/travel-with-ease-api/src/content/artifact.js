@@ -105,6 +105,7 @@ export async function preparePublication(job, media, directory, { approvedBaseli
     const branding = {
       headingFont: body.branding.headingFont,
       bodyFont: body.branding.bodyFont,
+      ...(body.branding.logoSizes ? { logoSizes: body.branding.logoSizes } : {}),
       headerLogo: (await imageFor(body.branding.headerLogoId)).image,
       scrolledLogo: (await imageFor(body.branding.scrolledLogoId)).image,
       footerLogo: (await imageFor(body.branding.footerLogoId)).image,

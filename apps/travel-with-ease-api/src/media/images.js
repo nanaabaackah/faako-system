@@ -168,3 +168,17 @@ export async function prepareLogoBackground(bytes, contentType) {
     throw new ContentError(400, "validation_error", "This logo could not be processed. Check the file and try again.");
   }
 }
+
+/** Crop a stored asset at its highest retained resolution, preserving alpha. */
+export async function editBrandImage(bytes, { left, top, right, bottom, width, rotation = 0, removeBackground = false }) {
+  const info = await sharp(bytes, imageOptions).metadata();
+  const x = Math.floor(info.width * left / 100), y = Math.floor(info.height * top / 100);
+  const w = Math.max(1, Math.floor(info.width * (100 - right) / 100) - x);
+  const h = Math.max(1, Math.floor(info.height * (100 - bottom) / 100) - y);
+  let result = await sharp(bytes, imageOptions).extract({ left: x, top: y, width: w, height: h }).rotate(rotation).resize({ width: width || undefined, withoutEnlargement: true }).webp({ lossless: true }).toBuffer();
+  if (removeBackground) {
+    const prepared = await prepareLogoBackground(result, "image/webp");
+    if (prepared.changed) result = prepared.bytes;
+  }
+  return result;
+}

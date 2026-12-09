@@ -17,6 +17,11 @@ function recordKey(record, index) {
 
 export function assertImageLayoutAuthority(previous, next, actor) {
   if (actor?.role === "platform_admin") return;
+  const sizeDefaults = { headerDesktop: 160, headerMobile: 116, scrolledDesktop: 48, scrolledMobile: 44, footerDesktop: 190, footerMobile: 190 };
+  for (const [key, fallback] of Object.entries(sizeDefaults)) {
+    if ((previous?.branding?.logoSizes?.[key] ?? fallback) !== (next.branding?.logoSizes?.[key] ?? fallback))
+      throw new ContentError(403, "permission_error", "Only Superadmin can change website logo placement dimensions.");
+  }
   const oldSlots = previous?.imagePlacements || {};
   const newSlots = next.imagePlacements || {};
   for (const key of new Set([...Object.keys(oldSlots), ...Object.keys(newSlots)])) {

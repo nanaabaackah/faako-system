@@ -3,7 +3,7 @@ import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { ContentError } from "../content/schema.js";
-import { prepareImage, prepareImagePreview, prepareLogoBackground } from "./images.js";
+import { prepareImage, prepareImagePreview, prepareLogoBackground, editBrandImage } from "./images.js";
 
 export const mediaMetadataSchema = z
   .object({
@@ -23,10 +23,10 @@ export class MediaService {
     this.driveImporting = false;
     this.syncStatus = null;
   }
-  async list() {
+  async list(kind = null) {
     const { rows } = await this.pool.query(
-      "SELECT id, alt_text, rights, width, height, byte_size, created_at FROM twe.media WHERE organisation_id = $1 AND archived_at IS NULL ORDER BY created_at DESC LIMIT 100",
-      [this.organisationId],
+      "SELECT id, alt_text, rights, width, height, byte_size, created_at, asset_kind FROM twe.media WHERE organisation_id = $1 AND archived_at IS NULL AND ($2::text IS NULL OR asset_kind = $2) ORDER BY created_at DESC LIMIT 100",
+      [this.organisationId, kind],
     );
     return {
       configured: Boolean(this.store),
@@ -52,6 +52,7 @@ export class MediaService {
     replaceId,
     source = null,
     automatic = false,
+    assetKind = "photo",
   ) {
     if (!this.store)
       throw new ContentError(
@@ -78,7 +79,7 @@ export class MediaService {
     const keys = [];
     try {
       // Reserve capacity before the first await, including replacement lookup.
-      if (replaceId) await this.get(replaceId);
+      if (replaceId) assetKind = (await this.get(replaceId)).asset_kind || assetKind;
       const outputs = await prepareImage(bytes, type);
       const id = randomUUID();
       const variants = [];
@@ -96,8 +97,8 @@ export class MediaService {
       const original = outputs.at(-1);
       await transaction(this.pool, async (client) => {
         await client.query(
-          `INSERT INTO twe.media (id, organisation_id, object_key, mime_type, byte_size, width, height, alt_text, rights, derivatives, created_by, source_folder_id, source_file_id, source_version, source_checksum)
-          VALUES ($1, $2, $3, 'image/webp', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+          `INSERT INTO twe.media (id, organisation_id, object_key, mime_type, byte_size, width, height, alt_text, rights, derivatives, created_by, source_folder_id, source_file_id, source_version, source_checksum, asset_kind)
+          VALUES ($1, $2, $3, 'image/webp', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
           [
             id,
             this.organisationId,
@@ -113,6 +114,7 @@ export class MediaService {
             source?.fileId ?? null,
             source?.version ?? null,
             source?.checksum ?? null,
+            assetKind,
           ],
         );
         await appendAudit(client, {
@@ -134,6 +136,7 @@ export class MediaService {
         width: original.width,
         height: original.height,
         replacedId: replaceId || null,
+        asset_kind: assetKind,
       };
     } catch (error) {
       for (const key of keys) {
@@ -160,7 +163,7 @@ export class MediaService {
       fields,
       actor,
       requestId,
-      null,
+      null, null, false, "brand",
     );
     if (!prepared.changed) {
       return {
@@ -176,7 +179,7 @@ export class MediaService {
         { ...fields, alt: `${fields.alt} — transparent background` },
         actor,
         requestId,
-        null,
+        null, null, false, "brand",
       );
       return {
         original,
@@ -334,6 +337,31 @@ export class MediaService {
     } finally {
       this.driveImporting = false;
     }
+  }
+  async editBrand(id, settings, actor, requestId) {
+    if (actor.organisationId !== this.organisationId)
+      throw new ContentError(403, "permission_error", "Organisation access denied.");
+    if (!this.store) throw new ContentError(503, "service_unavailable", "Private image storage is not configured.");
+    const original = await this.get(id);
+    if (original.asset_kind !== "brand" || original.archived_at)
+      throw new ContentError(400, "validation_error", "Choose an active brand asset.");
+    if (this.processing >= 2) throw new ContentError(429, "rate_limited", "Image processing is busy. Please retry shortly.");
+    this.processing += 1;
+    let bytes;
+    try {
+      bytes = await editBrandImage(await this.store.get(original.object_key), settings);
+    } finally { this.processing -= 1; }
+    return this.upload(bytes, "image/webp", { alt: original.alt_text, rights: original.rights }, actor, requestId, id, null, false, "brand");
+  }
+  async classify(id, kind, actor, requestId) {
+    if (actor.organisationId !== this.organisationId)
+      throw new ContentError(403, "permission_error", "Organisation access denied.");
+    await transaction(this.pool, async client => {
+      const result = await client.query("UPDATE twe.media SET asset_kind = $3 WHERE organisation_id = $1 AND id = $2 AND archived_at IS NULL RETURNING id", [this.organisationId, id, kind]);
+      if (!result.rowCount) throw new ContentError(404, "not_found", "Image not found.");
+      await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: kind === "brand" ? "media.classified_brand" : "media.classified_photo", recordId: id, requestId });
+    });
+    return { id, asset_kind: kind };
   }
   async archive(id, actor, requestId) {
     if (actor.organisationId !== this.organisationId)

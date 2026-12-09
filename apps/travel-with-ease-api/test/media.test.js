@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import sharp from "sharp";
-import { prepareImage, prepareImagePreview, prepareLogoBackground, MAX_INPUT_PIXELS, MAX_UPLOAD_BYTES } from "../src/media/images.js";
+import { prepareImage, prepareImagePreview, prepareLogoBackground, editBrandImage, MAX_INPUT_PIXELS, MAX_UPLOAD_BYTES } from "../src/media/images.js";
 import { MediaService } from "../src/media/service.js";
 import { readR2Config } from "../src/media/r2.js";
 import { createApp, createLimiter } from "../src/app.js";
@@ -206,4 +206,14 @@ test("media requires staff sessions and upload CORS retains exact origin checks"
   assert.match(preflight.headers.get("access-control-allow-headers"), /X-Media-Alt, X-Media-Rights/);
   const foreign = await fetch(base + "/upload", { method: "OPTIONS", headers: { origin: "https://untrusted.invalid" } });
   assert.equal(foreign.headers.get("access-control-allow-origin"), null);
+});
+
+test("stored brand artwork can be cropped and resized without removing alpha", async () => {
+  const input = await sharp({ create: { width: 200, height: 100, channels: 4, background: {r:10,g:20,b:30,alpha:0.5} } }).webp().toBuffer();
+  const edited = await editBrandImage(input, { left: 25, right: 25, top: 10, bottom: 10, width: 50 });
+  const result = await sharp(edited).metadata();
+  assert.equal(result.width, 50);
+  assert.equal(result.height, 40);
+  assert.equal(result.hasAlpha, true);
+  assert.equal((await sharp(input).metadata()).width, 200);
 });

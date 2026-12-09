@@ -39,7 +39,8 @@
   display: block;
 }
 .twe-public-footer .brand img {
-  width: 190px;
+  width: var(--twe-logo-footer-desktop, 190px);
+  max-width: 100%;
   height: auto;
   padding: 12px;
   background: var(--brand-navy);
@@ -237,6 +238,7 @@
   }
 }
 @media (max-width: 600px) {
+  .twe-public-footer .brand img { width: var(--twe-logo-footer-mobile, 190px); }
   .footer-top,
   .twe-public-footer--cinematic .footer-top {
     grid-template-columns: 1fr;
