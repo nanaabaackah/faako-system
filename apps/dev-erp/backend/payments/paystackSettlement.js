@@ -1,6 +1,7 @@
 import { PaystackGatewayError } from "./paystackGateway.js";
 
 const isIntegerAmount = (value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+const normalizeIntentAmount = (value) => typeof value === "bigint" && value > 0n && value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : value;
 
 /**
  * Validate an independently verified Paystack transaction against the immutable
@@ -13,7 +14,8 @@ export const validateVerifiedPaystackPayment = ({ intent, transaction }) => {
   if (typeof intent.reference !== "string" || intent.reference !== transaction.reference) throw new PaystackGatewayError("Payment reference mismatch", 409);
   if (transaction.status !== "success") return { settled: false, providerStatus: transaction.status || "unknown" };
   if (intent.currency !== "GHS" || transaction.currency !== "GHS") throw new PaystackGatewayError("Payment currency mismatch", 409);
-  if (!isIntegerAmount(intent.amountPesewas) || !isIntegerAmount(transaction.amountPesewas) || intent.amountPesewas !== transaction.amountPesewas) {
+  const intentAmount = normalizeIntentAmount(intent.amountPesewas);
+  if (!isIntegerAmount(intentAmount) || !isIntegerAmount(transaction.amountPesewas) || intentAmount !== transaction.amountPesewas) {
     throw new PaystackGatewayError("Payment amount mismatch", 409);
   }
   if (!["INVOICE", "STANDALONE"].includes(intent.type)) throw new PaystackGatewayError("Unsupported payment request type", 409);

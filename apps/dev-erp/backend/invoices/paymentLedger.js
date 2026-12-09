@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { validateVerifiedPaystackPayment } from "../payments/paystackSettlement.js";
 
 const METHODS = new Set(["MOBILE_MONEY", "BANK_TRANSFER", "CASH", "CARD_GATEWAY", "OTHER"]);
 const ADJUSTMENT_TYPES = new Set(["CORRECTION", "RECONCILIATION_ADJUSTMENT"]);
@@ -215,7 +216,7 @@ const updateInvoiceProjection = async (tx, invoice, effectiveAt) => {
   return { invoice: updated, accountingEntry };
 };
 
-const postConfirmedPayment = async (tx, { invoice, payment, userId }) => {
+const postConfirmedPayment = async (tx, { invoice, payment, userId, verifiedByUserId = userId, metadata }) => {
   if (payment.verificationStatus !== "PENDING_VERIFICATION") throw new PaymentError(409, "Only pending payments can be posted.", "INVALID_PAYMENT_STATE");
   if (["VOID", "DECLINED", "QUOTATION"].includes(invoice.status)) throw new PaymentError(400, "Payments can only be posted for active invoices.");
   const currentOpening = centsFrom((invoice.legacyPaidAmount ?? invoice.paidAmount ?? 0).toString());
@@ -223,9 +224,9 @@ const postConfirmedPayment = async (tx, { invoice, payment, userId }) => {
   if (currentOpening + currentLedger + centsFrom(payment.amount.toString()) > centsFrom(invoice.total.toString())) throw new PaymentError(409, "Posting this payment would overpay the invoice.", "OVERPAYMENT");
   const ledgerEntry = await tx.invoicePaymentLedgerEntry.create({ data: {
     organizationId: invoice.organizationId, invoiceId: invoice.id, paymentId: payment.id, entryType: "PAYMENT", signedAmount: payment.amount, currency: payment.currency,
-    method: payment.method, externalReference: payment.externalReference, effectiveAt: payment.paymentDate, actorUserId: userId,
+    method: payment.method, externalReference: payment.externalReference, effectiveAt: payment.paymentDate, actorUserId: userId, ...(metadata ? { metadata } : {}),
   } });
-  await tx.invoicePayment.update({ where: { id: payment.id }, data: { verificationStatus: "VERIFIED", verifiedByUserId: userId, verifiedAt: new Date() } });
+  await tx.invoicePayment.update({ where: { id: payment.id }, data: { verificationStatus: "VERIFIED", verifiedByUserId, verifiedAt: new Date() } });
   const projection = await updateInvoiceProjection(tx, invoice, payment.paymentDate);
   return { ledgerEntry, projection };
 };
@@ -288,6 +289,63 @@ const handleError = async (res, error, replay) => {
   }
   if (error instanceof PaymentError) return send(res, { error: error.message, code: error.code }, error.status);
   throw error;
+};
+
+// Provider settlement is internal only: callers supply a trusted, server-created gateway.
+// Never use webhook or browser-supplied amounts as financial evidence.
+export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
+  const snapshot = await prisma.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
+  if (!snapshot || snapshot.type !== "INVOICE") throw new PaymentError(404, "Payment request not found.");
+  const transaction = await gateway.verify(snapshot.reference);
+  return retryTransaction(prisma, async (tx) => {
+    // Use the same invoice lock and serializable retry as the manual ledger.
+    await lockInvoice(tx, snapshot.invoiceId);
+    const intent = await tx.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
+    if (!intent || intent.invoiceId !== snapshot.invoiceId || intent.organizationId !== snapshot.organizationId) {
+      throw new PaymentError(409, "Payment request changed during verification.");
+    }
+    const decision = validateVerifiedPaystackPayment({ intent, transaction });
+    if (!decision.settled) return { settled: false, providerStatus: decision.providerStatus };
+    const externalReferenceKey = buildExternalReferenceKey({ method: "CARD_GATEWAY", provider: "Paystack", externalReference: reference });
+    const existing = await tx.invoicePayment.findUnique({
+      where: { organizationId_externalReferenceKey: { organizationId: intent.organizationId, externalReferenceKey } },
+    });
+    if (intent.status === "SETTLED") {
+      if (!existing || existing.invoiceId !== intent.invoiceId || centsFrom(existing.amount.toString()) !== BigInt(decision.amountPesewas) || existing.currency !== decision.currency) {
+        throw new PaymentError(409, "Payment requires reconciliation.");
+      }
+      const posted = await tx.invoicePaymentLedgerEntry.findFirst({ where: { paymentId: existing.id, entryType: "PAYMENT", status: "POSTED" } });
+      if (!posted) throw new PaymentError(409, "Payment ledger requires reconciliation.");
+      return { settled: true, paymentId: existing.id, idempotentReplay: true };
+    }
+    if (intent.status !== "PENDING" || existing) throw new PaymentError(409, "Payment requires reconciliation.");
+    const invoice = await tx.invoice.findFirst({ where: { id: intent.invoiceId, organizationId: intent.organizationId, archivedAt: null } });
+    if (!invoice || invoice.currency !== decision.currency || !["SENT", "ACCEPTED", "OVERDUE", "PAID"].includes(invoice.status)) {
+      throw new PaymentError(409, "Invoice requires reconciliation.");
+    }
+    // A late payment may still have succeeded at the provider. Do not discard it
+    // or post an overpayment: leave the intent unresolved for reconciliation.
+    const paidAt = new Date(transaction.paidAt || "");
+    if (Number.isNaN(paidAt.getTime())) throw new PaymentError(409, "Provider payment date is missing or invalid.");
+    const payment = await tx.invoicePayment.create({ data: {
+      organizationId: invoice.organizationId, invoiceId: invoice.id, customerName: invoice.clientName,
+      amount: decimalFromCents(BigInt(decision.amountPesewas)), currency: invoice.currency,
+      method: "CARD_GATEWAY", provider: "Paystack", externalReference: reference, externalReferenceKey,
+      paymentDate: dateOnly(paidAt), recordedByUserId: intent.createdByUserId,
+      note: "Independently verified Paystack payment.",
+    } });
+    const { ledgerEntry } = await postConfirmedPayment(tx, {
+      invoice, payment, userId: intent.createdByUserId, verifiedByUserId: null,
+      metadata: { provider: "PAYSTACK", reference, verifiedBy: "provider", paidAt: paidAt.toISOString() },
+    });
+    await tx.devErpPaystackPaymentIntent.update({ where: { id: intent.id }, data: {
+      status: "SETTLED", providerVerifiedAt: new Date(), settledAt: new Date(),
+    } });
+    await audit(tx, { user: { userId: intent.createdByUserId, fullName: "Paystack verification" } }, invoice,
+      "INVOICE_PAYMENT_PROVIDER_SETTLED", `Verified Paystack payment for invoice ${invoice.invoiceNumber}.`,
+      { paymentId: payment.id, ledgerEntryId: ledgerEntry.id, provider: "PAYSTACK", reference });
+    return { settled: true, paymentId: payment.id, idempotentReplay: false };
+  });
 };
 
 export const createInvoicePaymentHandlers = ({ prisma, isGlobalAdmin, serializeInvoice }) => {

@@ -25,3 +25,10 @@ test("reject mismatched reference, amount, currency and cancelled intents", () =
   }
   assert.throws(() => validateVerifiedPaystackPayment({ intent: { ...intent, status: "CANCELLED" }, transaction }));
 });
+
+test("Prisma BigInt intent amounts are compared exactly without accepting string or unsafe values", () => {
+  assert.equal(validateVerifiedPaystackPayment({ intent: { ...intent, amountPesewas: 15000n }, transaction }).settled, true);
+  for (const amountPesewas of ["15000", 9007199254740992n, 0n]) {
+    assert.throws(() => validateVerifiedPaystackPayment({ intent: { ...intent, amountPesewas }, transaction }), /amount mismatch/i);
+  }
+});
