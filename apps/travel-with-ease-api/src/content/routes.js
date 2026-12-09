@@ -25,12 +25,15 @@ export function contentRoutes({ repository, publication, preview, auth }) {
     res.send(file.bytes);
   });
   router.get("/publication-jobs", async (req, res) => send(req, res, { items: await publishing().list(req.staff) }));
+  router.get("/publication-jobs/:id/changes", async (req, res) => send(req, res, await publishing().comparePublication(req.params.id,req.staff)));
   router.post("/publication-jobs/:id/retry", auth.requireMutation, auth.requirePermission("content.publish"), async (req, res) => send(req, res, await publishing().retry(await publishing().resolveReference(req.params.id,req.staff), req.staff, req.requestId)));
   router.post("/publication-jobs/:id/cancel", auth.requireMutation, auth.requirePermission("content.publish"), async (req, res) => send(req, res, await publishing().cancelPending(await publishing().resolveReference(req.params.id,req.staff), req.staff, req.requestId)));
   router.get("/", async (req, res) => send(req, res, { items: await repository.list() }));
   router.get("/:page", async (req, res) => send(req, res, found(await repository.get(pageSchema.parse(req.params.page)))));
   router.get("/:page/preview", async (req, res) => send(req, res, found(await repository.get(pageSchema.parse(req.params.page)))));
   router.get("/:page/revisions", async (req, res) => send(req, res, { items: await repository.history(pageSchema.parse(req.params.page),req.staff) }));
+  router.get("/:page/revisions/:reference/changes", async (req, res) => send(req, res, await repository.compareRevision(pageSchema.parse(req.params.page),req.params.reference,req.staff)));
+  router.get("/:page/draft/changes", async (req, res) => send(req, res, await repository.compareDraft(pageSchema.parse(req.params.page),z.coerce.number().int().positive().parse(req.query.version))));
   router.post("/:page/draft", auth.requireMutation, auth.requirePermission("content.write"), async (req, res) => {
     const { body, expectedVersion } = saveContentSchema.parse(req.body);
     send(req, res, await repository.save(pageSchema.parse(req.params.page), body, expectedVersion, req.staff, req.requestId));
