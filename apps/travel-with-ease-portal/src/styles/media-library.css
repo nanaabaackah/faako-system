@@ -92,3 +92,13 @@
 @media (max-height: 480px) and (max-width: 900px) {
   .twe-drive-selection-bar { position: static; }
 }
+
+.twe-logo-crop { display:grid; gap:16px; min-width:0; }
+.twe-logo-crop__canvas { display:grid; place-items:center; min-width:0; }
+.twe-logo-crop__image { position:relative; display:inline-block; max-width:100%; overflow:hidden; background:repeating-conic-gradient(var(--sys-surface-subtle,#eef0f4) 0% 25%,var(--sys-surface,#fff) 0% 50%) 0 0/16px 16px; }
+.twe-logo-crop__image img { display:block; width:auto; max-width:100%; max-height:35vh; object-fit:contain; }
+.twe-logo-crop__selection { position:absolute; border:2px solid var(--sys-accent); box-shadow:0 0 0 100vmax rgb(0 0 0 / 50%); pointer-events:none; }
+.twe-logo-crop__controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.twe-logo-crop__controls label { display:grid; gap:6px; min-width:0; font-size:.85rem; }
+.twe-logo-crop__controls input { width:100%; min-width:0; accent-color:var(--sys-accent); }
+.twe-logo-crop-action { padding:0 10px 10px; }

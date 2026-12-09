@@ -3,7 +3,7 @@ import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { ContentError } from "../content/schema.js";
-import { prepareImage, prepareImagePreview, prepareLogoBackground } from "./images.js";
+import { prepareImage, prepareImagePreview, prepareLogoBackground, cropStoredLogo } from "./images.js";
 
 export const mediaMetadataSchema = z
   .object({
@@ -150,6 +150,16 @@ export class MediaService {
     } finally {
       this.processing -= 1;
     }
+  }
+  async cropLogo(id, margins, actor, requestId) {
+    if (actor?.organisationId !== this.organisationId || actor?.role !== "platform_admin")
+      throw new ContentError(403, "permission_error", "Only Superadmin can crop logos.");
+    if (!this.store) throw new ContentError(503, "service_unavailable", "Private image storage is not configured.");
+    const source = await this.get(id);
+    if (source.archived_at) throw new ContentError(409, "conflict", "Choose an active logo.");
+    const bytes = await this.store.get(source.derivatives.at(-1).key);
+    const cropped = await cropStoredLogo(bytes, margins);
+    return this.upload(cropped, "image/webp", { alt: source.alt_text, rights: source.rights }, actor, requestId, id);
   }
   async uploadLogo(bytes, type, metadata, actor, requestId) {
     const fields = mediaMetadataSchema.parse(metadata);

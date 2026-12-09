@@ -7,6 +7,7 @@ import {
   TextField,
    AnimatedLoadingState,
   ERPConfirmDialog,
+  ERPModal,
   useToast,
 } from "@faako/ui";
 
@@ -87,6 +88,11 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const [preview, setPreview] = useState(null);
   const [archiveTarget, setArchiveTarget] = useState(null);
   const [logoResult, setLogoResult] = useState(null);
+  const [crop, setCrop] = useState(null);
+  const [cropBusy, setCropBusy] = useState(false);
+  const [cropMargins, setCropMargins] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
+  const canCrop = logoMode && pickerMode && canWrite && canViewDimensions;
+  useEffect(() => () => { if (crop?.url) URL.revokeObjectURL(crop.url); }, [crop]);
   const form = useRef(null);
   const notice = useRef(null);
   const openedSearchAsset = useRef(null);
@@ -122,6 +128,38 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   useEffect(() => {
     if (state.error) notice.current?.focus();
   }, [state.error]);
+
+  async function openCrop(item) {
+    setCropBusy(true);
+    try {
+      const blob = await api.get(`/api/agent/media/${item.id}/preview`, { responseMode: "blob" });
+      if (!(blob instanceof Blob) || blob.type !== "image/webp") throw new Error("The logo preview is unavailable.");
+      setCropMargins({ left: 0, right: 0, top: 0, bottom: 0 });
+      setCrop({ item, url: URL.createObjectURL(blob) });
+    } catch (error) {
+      pushToast({ tone: "error", title: "Crop unavailable", message: error.message });
+    } finally {
+      setCropBusy(false);
+    }
+  }
+  async function saveCrop() {
+    if (!crop || cropBusy) return;
+    setCropBusy(true);
+    try {
+      const saved = await api.post(`/api/agent/media/${crop.item.id}/crop`, {
+        responseMode: "data",
+        headers: { "X-CSRF-Token": session.csrfToken },
+        json: cropMargins,
+      });
+      setCrop(null);
+      pushToast({ tone: "success", title: "Cropped logo saved" });
+      onSelect(saved);
+    } catch (error) {
+      pushToast({ tone: "error", title: "Crop failed", message: error.message });
+    } finally {
+      setCropBusy(false);
+    }
+  }
 
   async function upload(event) {
     event.preventDefault();
@@ -564,6 +602,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             {canViewDimensions && logoResult.original.width && logoResult.original.height ? <small>{logoResult.original.width} × {logoResult.original.height}px</small> : null}
             <span>Background unchanged</span>
             <Button type="button" onClick={() => onSelect?.(logoResult.original)}>Use original</Button>
+            {canCrop && <Button type="button" disabled={cropBusy} onClick={() => openCrop(logoResult.original)}>Crop original</Button>}
           </article>
           {logoResult.processed && <article>
             <AssetThumbnail api={api} id={logoResult.processed.id} configured={configured} logo/>
@@ -571,6 +610,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             {canViewDimensions && logoResult.processed.width && logoResult.processed.height ? <small>{logoResult.processed.width} × {logoResult.processed.height}px</small> : null}
             <span>Uniform outer background removed</span>
             <Button type="button" onClick={() => onSelect?.(logoResult.processed)}>Use transparent</Button>
+            {canCrop && <Button type="button" disabled={cropBusy} onClick={() => openCrop(logoResult.processed)}>Crop transparent</Button>}
           </article>}
         </div>
       </section>}
@@ -592,6 +632,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
               <span className="twe-asset-copy"><strong title={item.alt_text}>{item.alt_text}</strong>{canViewDimensions && item.width && item.height ? <small>{item.width} × {item.height}px</small> : null}</span>
               {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name="arrow"/>}
             </button>
+            {canCrop && <div className="editor-actions twe-logo-crop-action"><Button type="button" disabled={cropBusy} onClick={() => openCrop(item)}>Crop logo</Button></div>}
             {!pickerMode && canWrite && <details className="twe-asset-actions">
               <summary><span>More actions</span><NavigationIcon name="arrow"/></summary>
               <div className="editor-actions">
@@ -643,6 +684,24 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           </Button>
         </figure>
       )}
+      <ERPModal open={Boolean(crop)} title="Crop logo" size="md" closeDisabled={cropBusy} onClose={() => setCrop(null)}
+        footer={<><Button type="button" disabled={cropBusy} onClick={() => setCrop(null)}>Cancel</Button><Button type="button" loading={cropBusy} loadingLabel="Saving…" disabled={!Object.values(cropMargins).some(Boolean)} onClick={saveCrop}>Save cropped logo</Button></>}>
+        {crop && <div className="twe-logo-crop">
+          <div className="twe-logo-crop__canvas"><div className="twe-logo-crop__image">
+            <img src={crop.url} alt={crop.item.alt_text || "Logo"} />
+            <span aria-hidden="true" className="twe-logo-crop__selection" style={{ inset: `${cropMargins.top}% ${cropMargins.right}% ${cropMargins.bottom}% ${cropMargins.left}%` }}/>
+          </div></div>
+          <div className="twe-logo-crop__controls">
+            {Object.entries({ left: "Left", right: "Right", top: "Top", bottom: "Bottom" }).map(([key, label]) => <label key={key}>
+              <span>{label} · {cropMargins[key]}%</span>
+              <input type="range" min="0" max={95 - cropMargins[{ left: "right", right: "left", top: "bottom", bottom: "top" }[key]]} step="1" value={cropMargins[key]} disabled={cropBusy}
+                onChange={event => setCropMargins(current => ({ ...current, [key]: Number(event.target.value) }))}/>
+            </label>)}
+          </div>
+          {crop.item.width && crop.item.height && <small>{crop.item.width - Math.floor(crop.item.width * cropMargins.left / 100) - Math.floor(crop.item.width * cropMargins.right / 100)} × {crop.item.height - Math.floor(crop.item.height * cropMargins.top / 100) - Math.floor(crop.item.height * cropMargins.bottom / 100)}px</small>}
+          <Button type="button" icon="refresh" disabled={cropBusy} onClick={() => setCropMargins({ left: 0, right: 0, top: 0, bottom: 0 })}>Reset crop</Button>
+        </div>}
+      </ERPModal>
       <ERPConfirmDialog open={Boolean(archiveTarget)} title="Archive this image?" message="Images referenced by content history cannot be archived. Stored files are retained; nothing is permanently deleted." confirmLabel="Archive image" loading={archiveBusy}
         onCancel={() => setArchiveTarget(null)} onConfirm={async () => { const item = archiveTarget; setArchiveTarget(null); await archive(item); }} />
     </section>

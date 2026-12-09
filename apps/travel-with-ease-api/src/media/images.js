@@ -66,6 +66,28 @@ export async function prepareImagePreview(bytes, contentType) {
   }
 }
 
+// The crop is expressed as percentage margins so a small preview can select
+// the same region from the largest stored derivative without losing resolution.
+export async function cropStoredLogo(bytes, margins) {
+  try {
+    await validatedImage(bytes, "image/webp");
+    const { left, right, top, bottom } = margins;
+    if (![left, right, top, bottom].every(value => Number.isFinite(value) && value >= 0 && value <= 95)
+      || left + right > 95 || top + bottom > 95)
+      throw new ContentError(400, "validation_error", "Keep at least five percent of the image on each axis.");
+    const { width, height } = await sharp(bytes, imageOptions).metadata();
+    const x = Math.floor(width * left / 100);
+    const y = Math.floor(height * top / 100);
+    const w = Math.max(1, width - x - Math.floor(width * right / 100));
+    const h = Math.max(1, height - y - Math.floor(height * bottom / 100));
+    return await sharp(bytes, imageOptions).extract({ left: x, top: y, width: w, height: h })
+      .webp({ lossless: true }).toBuffer();
+  } catch (error) {
+    if (error instanceof ContentError) throw error;
+    throw new ContentError(400, "validation_error", "This logo could not be cropped.");
+  }
+}
+
 const colourDistance = (data, offset, colour) =>
   Math.max(
     Math.abs(data[offset] - colour.r),

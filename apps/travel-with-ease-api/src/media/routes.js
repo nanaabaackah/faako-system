@@ -177,6 +177,19 @@ export function mediaRoutes({ service, auth }) {
     },
   );
   router.post(
+    "/:id/crop",
+    auth.requireMutation,
+    auth.requirePermission("media.write"),
+    async (req, res) => {
+      const margin = z.number().min(0).max(95);
+      const margins = z.object({ left: margin, right: margin, top: margin, bottom: margin }).strict()
+        .refine(value => value.left + value.right <= 95 && value.top + value.bottom <= 95)
+        .parse(req.body);
+      const result = await service.cropLogo(id(req.params.id), margins, req.staff, req.requestId);
+      res.status(201).json(createSuccessResponse(result, { requestId: req.requestId }));
+    },
+  );
+  router.post(
     "/:id/replace",
     auth.requireMutation,
     auth.requirePermission("media.write"),

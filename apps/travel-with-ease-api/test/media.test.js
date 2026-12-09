@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import sharp from "sharp";
-import { prepareImage, prepareImagePreview, prepareLogoBackground, MAX_INPUT_PIXELS, MAX_UPLOAD_BYTES } from "../src/media/images.js";
+import { prepareImage, prepareImagePreview, prepareLogoBackground, cropStoredLogo, MAX_INPUT_PIXELS, MAX_UPLOAD_BYTES } from "../src/media/images.js";
 import { MediaService } from "../src/media/service.js";
 import { readR2Config } from "../src/media/r2.js";
 import { createApp, createLimiter } from "../src/app.js";
@@ -206,4 +206,32 @@ test("media requires staff sessions and upload CORS retains exact origin checks"
   assert.match(preflight.headers.get("access-control-allow-headers"), /X-Media-Alt, X-Media-Rights/);
   const foreign = await fetch(base + "/upload", { method: "OPTIONS", headers: { origin: "https://untrusted.invalid" } });
   assert.equal(foreign.headers.get("access-control-allow-origin"), null);
+});
+
+
+test("logo crop uses the selected rectangle and preserves alpha and source dimensions", async () => {
+  const original = await sharp({ create: { width: 100, height: 80, channels: 4, background: { r: 12, g: 20, b: 50, alpha: .4 } } }).webp({ lossless: true }).toBuffer();
+  const result = await cropStoredLogo(original, { left: 10, right: 20, top: 25, bottom: 0 });
+  const meta = await sharp(result).metadata();
+  assert.equal(meta.width, 70);
+  assert.equal(meta.height, 60);
+  assert.equal(meta.hasAlpha, true);
+  assert.equal((await sharp(original).metadata()).width, 100);
+  await assert.rejects(cropStoredLogo(original, { left: 60, right: 40, top: 0, bottom: 0 }), { status: 400 });
+});
+
+test("logo crop creates a new asset from the largest derivative and restricts authority", async () => {
+  const bytes = await sharp({ create: { width: 100, height: 80, channels: 4, background: "transparent" } }).webp().toBuffer();
+  const service = new MediaService(null, "org", { get: async key => { assert.equal(key, "large"); return bytes; } });
+  service.get = async () => ({ derivatives: [{ key: "small" }, { key: "large" }], alt_text: "Logo", rights: "TWE" });
+  service.upload = async (buffer, type, metadata, actor, requestId, replaceId) => {
+    assert.equal(type, "image/webp");
+    assert.equal(metadata.rights, "TWE");
+    assert.equal(replaceId, "original");
+    assert.equal((await sharp(buffer).metadata()).width, 80);
+    return { id: "new" };
+  };
+  const margins = { left: 10, right: 10, top: 0, bottom: 0 };
+  await assert.rejects(service.cropLogo("original", margins, { organisationId: "org", role: "editor" }, "request"), { status: 403 });
+  assert.equal((await service.cropLogo("original", margins, { organisationId: "org", role: "platform_admin" }, "request")).id, "new");
 });
