@@ -243,6 +243,7 @@ try {
       assert.equal(body.questionnaireId, "twe-smart-enquiry");
       assert.equal(body.questionnaireVersion, "2026-11-21.1");
       assert.equal(body.answers["541981576"], "Singapore");
+      assert.equal(body.answers["2025794352"], "Flexible dates");
       assert.equal(body.contact.email, "browser@example.invalid");
       return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ ok: true,
         data: { inquiryId: "30000000-0000-4000-8000-000000000099", status: "completed", replayed: false },
@@ -252,7 +253,16 @@ try {
     const wizard = page.locator(".smart-enquiry-form");
     await wizard.getByText("Adding details for Singapore", { exact: true }).waitFor();
     await wizard.getByLabel("Destination(s) you are considering").fill("Singapore");
-    await wizard.getByLabel("Proposed travel dates (or flexible timeframe)").fill("Exploring next year");
+    const departure = wizard.getByRole("button", { name: "Departure date", exact: true });
+    const returning = wizard.getByRole("button", { name: "Return date", exact: true });
+    await expect(departure).toBeVisible();
+    await expect(returning).toBeVisible();
+    await departure.click();
+    await expect(page.locator(".ui-date-field__popover")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await wizard.getByLabel("My dates are flexible").check();
+    await expect(departure).toBeDisabled();
+    await expect(returning).toBeDisabled();
     await wizard.getByLabel("Leisure/Holiday").check();
     await wizard.getByLabel(/How many people are currently planning to travel/).fill("2");
     await wizard.getByLabel("No", { exact: true }).check();
