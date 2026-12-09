@@ -93,3 +93,12 @@ test("navigation has a separate editor while retaining the existing global recor
   assert.match(editor, /fieldKeys=\{\['navPackages','navServices','navProcess','navJournal','navAbout','navCta'\]\}/);
   assert.doesNotMatch(editor, /page==='site-appearance'&&<form[^\n]*<EditorialFields/);
 });
+
+test("brand editor does not expose retired device mockups or duplicate footer imagery", async () => {
+  const { sectionsForPage } = await import("../src/lib/pagePresentation.js");
+  assert.deepEqual(sectionsForPage("site-appearance").map(section => section.id), ["brand"]);
+  assert.equal(sectionsForPage("footer").flatMap(section => section.imageSlots || []).filter(id => id === "footer-background").length, 1);
+  const editor = readFileSync(new URL("../src/components/WebsiteContent.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(editor, /data-cms-section="shared-imagery"/);
+  assert.match(editor, /page !== "footer" && <fieldset[^\n]+data-cms-section="seo"/);
+});
