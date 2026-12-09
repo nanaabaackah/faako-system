@@ -115,6 +115,33 @@ test("interactive proposal remains within a mobile viewport", async ({ page }) =
   expect(widths.document).toBeLessThanOrEqual(widths.viewport);
 });
 
+test("public proposal controls follow the dark theme and retain keyboard semantics on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("theme", "dark"));
+  await installProposalApi(page);
+  await page.goto(`/proposal/interactive/${token}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Website delivery" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  const colors = await page.locator(".interactive-proposal-page").evaluate((element) => {
+    const body = getComputedStyle(document.body);
+    const proposal = getComputedStyle(element);
+    return { page: proposal.backgroundColor, body: body.backgroundColor, text: proposal.color, bodyText: body.color };
+  });
+  expect(colors.page).toBe(colors.body);
+  expect(colors.text).toBe(colors.bodyText);
+  await page.getByText("SEO", { exact: true }).click();
+  const option = page.getByLabel("Include this option");
+  await expect(option).toHaveCSS("appearance", "none");
+  await option.focus();
+  await page.keyboard.press("Space");
+  await expect(option).toBeChecked();
+  await expect(page.getByLabel("Quantity")).toBeEnabled();
+  const consent = page.getByLabel(/I agree to the commercial terms/);
+  await expect(consent).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Accept proposal" })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test("admin selects a form client, configures tiers, and generates editable proposal copy", async ({ page }) => {
   const adminUser = { id: 1, userId: 1, organizationId: 1, fullName: "Admin User", email: "admin@example.com", roleName: "Admin", role: { name: "Admin", permissions: null } };
   const website = { kind: "SERVICE", name: "Website Development", category: "Web & Digital", systemKey: "website-development", tiers: [{ name: "Website + Leads", priceModel: "FIXED", faakoSetupFee: 2500, providerCurrency: "GHS", displayPrice: "GHS 2,500 setup", billingFrequency: "NONE", sourceUrl: "https://example.com/pricing", lastVerifiedAt: "2026-10-16", includedFeatures: ["CMS setup"], isDefault: true }] };

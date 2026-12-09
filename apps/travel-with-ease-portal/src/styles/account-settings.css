@@ -157,3 +157,7 @@
 .portal-shell .account-summary h3 { margin:0 0 4px; }
 .portal-shell .account-summary p { overflow-wrap:anywhere; }
 @media(max-width:600px){.portal-shell .account-summary{padding:14px;gap:10px;}.portal-shell .account-summary__icon{width:36px;height:36px;}.portal-shell .account-grid{gap:12px;}.profile-photo-editor{grid-template-columns:minmax(0,1fr);}.profile-fields{grid-template-columns:minmax(0,1fr);}}
+
+.profile-photo-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; color: var(--sys-muted); }
+.profile-photo-progress progress { flex: 1 1 100px; min-width: 0; accent-color: var(--sys-accent); }
+.profile-photo-button:has(input:disabled) { opacity: .6; cursor: not-allowed; }

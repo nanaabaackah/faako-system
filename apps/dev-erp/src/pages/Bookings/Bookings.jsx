@@ -1,5 +1,6 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useEffect, useMemo, useState } from "react";
-import { AnimatedLoadingState, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiGet, apiPatch, apiPost } from "../../api/client";
 import { formatDateTime } from "../../utils/formatters";
 import { getHolidayLabelsForDate, listUpcomingHolidays } from "../../utils/holidays";
@@ -45,11 +46,12 @@ const Bookings = () => {
   const [bookings, setBookings] = useState([]);
   const [organizationSlug, setOrganizationSlug] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(isLoading);
   const [status, setStatus] = useState({ tone: "", message: "" });
   const [selectedDay, setSelectedDay] = useState(null);
   const [selectedBookingId, setSelectedBookingId] = useState(null);
   const [draft, setDraft] = useState({ meetingPlatform: "GOOGLE_MEET", meetingLink: "" });
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(null);
   const [search, setSearch] = useState("");
   const [copyLabel, setCopyLabel] = useState("Copy booking link");
   const [creating, setCreating] = useState(false);
@@ -100,8 +102,8 @@ const Bookings = () => {
     items.map((item) => item.id === nextBooking.id ? nextBooking : item)
   );
   const saveLink = async () => {
-    if (!selectedBooking) return;
-    setBusy(true);
+    if (!selectedBooking || busy) return;
+    setBusy("save");
     setStatus({ tone: "", message: "" });
     try {
       const updated = await apiPatch(`/api/bookings/${selectedBooking.id}`, draft, {
@@ -111,11 +113,11 @@ const Bookings = () => {
       setStatus({ tone: "success", message: "Meeting details saved. You can now send the link." });
     } catch (error) {
       setStatus({ tone: "error", message: error.message });
-    } finally { setBusy(false); }
+    } finally { setBusy(null); }
   };
   const sendLink = async () => {
-    if (!selectedBooking) return;
-    setBusy(true);
+    if (!selectedBooking || busy) return;
+    setBusy("send");
     setStatus({ tone: "", message: "" });
     try {
       const updated = await apiPost(`/api/bookings/${selectedBooking.id}/send-link`, {
@@ -127,7 +129,7 @@ const Bookings = () => {
         : { tone: "success", message: "Meeting link was submitted for email delivery to the attendee." });
     } catch (error) {
       setStatus({ tone: "error", message: error.message });
-    } finally { setBusy(false); }
+    } finally { setBusy(null); }
   };
   const hasUnsavedMeetingChanges = Boolean(selectedBooking) && (
     draft.meetingPlatform !== (selectedBooking.meetingPlatform || "GOOGLE_MEET")
@@ -148,6 +150,8 @@ const Bookings = () => {
     waiting: upcoming.filter((item) => !item.meetingLink).length,
   };
 
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading appointments" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page bookings-page">
       <header className="page-header">
@@ -166,7 +170,7 @@ const Bookings = () => {
         </div>
       </header>
 
-      {status.message && <div className={`notice is-${status.tone || "info"}`} role="status">{status.message}</div>}
+      {!selectedBooking && status.message && <div className={`notice is-${status.tone || "info"}`} role={status.tone === "error" ? "alert" : "status"}>{status.message}</div>}
 
       <div id="bookings-summary" className="panel-grid bookings-summary-grid">
         {[
@@ -277,7 +281,7 @@ const Bookings = () => {
           <aside className="bookings-drawer" role="dialog" aria-modal="true" aria-labelledby="booking-detail-title">
             <header className="bookings-drawer__header">
               <div><p className="eyebrow">Appointment details</p><h2 id="booking-detail-title">{selectedBooking.title || "Appointment"}</h2></div>
-              <button type="button" className="button button-ghost" onClick={() => setSelectedBookingId(null)} aria-label="Close appointment details">Close</button>
+              <button type="button" className="button button-ghost" onClick={() => { setSelectedBookingId(null); setStatus({ tone: "", message: "" }); }} disabled={Boolean(busy)} aria-label="Close appointment details">Close</button>
             </header>
             <div className="bookings-drawer__content">
               <p className="muted">Client</p><strong>{selectedBooking.attendeeName || selectedBooking.attendeeEmail || "Client"}</strong>
@@ -289,11 +293,11 @@ const Bookings = () => {
                 <div className="notice">Historical Google Calendar booking. Original record remains read-only.</div>
               ) : (
                 <>
-                  <SelectField fieldClassName="form-field" label="Meeting platform" value={draft.meetingPlatform} onChange={(event) => setDraft((previous) => ({ ...previous, meetingPlatform: event.target.value, meetingLink: "" }))}>
+                  <SelectField fieldClassName="form-field" label="Meeting platform" disabled={Boolean(busy)} value={draft.meetingPlatform} onChange={(event) => setDraft((previous) => ({ ...previous, meetingPlatform: event.target.value, meetingLink: "" }))}>
                     {PROVIDERS.map((provider) => <option value={provider.value} key={provider.value}>{provider.label}</option>)}
                   </SelectField>
                   <label className="form-field"><span>Meeting link (HTTPS)</span>
-                    <input className="input" type="url" maxLength={2000}
+                    <input className="input" type="url" maxLength={2000} disabled={Boolean(busy)}
                       placeholder="Paste the provider's call link"
                       value={draft.meetingLink}
                       onChange={(event) => setDraft((previous) => ({ ...previous, meetingLink: event.target.value }))} />
@@ -301,18 +305,18 @@ const Bookings = () => {
                   
                   {hasUnsavedMeetingChanges ? <p className="notice is-warning">Save your edits before sending the joining link.</p> : null}
                   <div className="booking-actions">
-                    <button className="button button-primary" type="button" onClick={saveLink} disabled={busy}>{busy ? "Saving..." : "Save meeting details"}</button>
-                    <button className="button button-ghost" type="button" onClick={sendLink}
-                      disabled={busy || hasUnsavedMeetingChanges || !selectedBooking.meetingLink || !selectedBooking.attendeeEmail || selectedBooking.status === "CANCELED"}>
+                    <ERPPrimaryAction className="button button-primary" onClick={saveLink} disabled={Boolean(busy)} loading={busy === "save"} loadingLabel="Saving">Save meeting details</ERPPrimaryAction>
+                    <ERPSecondaryAction className="button button-ghost" onClick={sendLink} loading={busy === "send"} loadingLabel="Sending"
+                      disabled={Boolean(busy) || hasUnsavedMeetingChanges || !selectedBooking.meetingLink || !selectedBooking.attendeeEmail || selectedBooking.status === "CANCELED"}>
                       {selectedBooking.meetingLinkDeliveryStatus === "SENT" ? "Resend email" : "Send meeting link"}
-                    </button>
+                    </ERPSecondaryAction>
                   </div>
                 </>
               )}
               {selectedBooking.meetingLinkSentAt && (
                 <p className="muted">Last sent: {formatDateTime(selectedBooking.meetingLinkSentAt)}</p>
               )}
-              {status.message && <div className={`notice is-${status.tone || "info"}`} role="status">{status.message}</div>}
+              {status.message && <div className={`notice is-${status.tone || "info"}`} role={status.tone === "error" ? "alert" : "status"}>{status.message}</div>}
             </div>
           </aside>
         </div>

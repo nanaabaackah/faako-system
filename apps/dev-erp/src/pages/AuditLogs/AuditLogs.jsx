@@ -1,5 +1,6 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AnimatedLoadingState, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import TerminalLogStream from "../../components/TerminalLogStream/TerminalLogStream";
 import { apiGet } from "../../api/client";
 import downloadCsv from "../../utils/exportCsv";
@@ -61,6 +62,7 @@ const AuditLogs = () => {
     actors: 0,
   });
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [analytics, setAnalytics] = useState(null);
@@ -250,6 +252,8 @@ const AuditLogs = () => {
     downloadCsv(`audit_report_${appliedFilters.range}.csv`, rows);
   };
 
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading audit logs" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page audit-logs-page">
       <header className="page-header">
@@ -258,14 +262,14 @@ const AuditLogs = () => {
           
         </div>
         <div className="header-actions">
-          <button
+          <ERPSecondaryAction
             className="button button-ghost"
-            type="button"
             onClick={() => loadAuditLogs({ silent: true })}
-            disabled={loading || refreshing}
+            disabled={loading}
+            loading={refreshing}
           >
-            {refreshing ? "Refreshing..." : "Refresh"}
-          </button>
+            Refresh
+          </ERPSecondaryAction>
           <button
             className="button button-primary"
             type="button"
@@ -276,10 +280,6 @@ const AuditLogs = () => {
           </button>
         </div>
       </header>
-
-      {loading ? (
-        <AnimatedLoadingState compact className="panel" title="Loading audit logs" />
-      ) : null}
 
       {error ? (
         <div className="notice is-error" role="alert">
@@ -398,9 +398,9 @@ const AuditLogs = () => {
             />
           </label>
           <div className="audit-filters__actions">
-            <button className="button button-primary" type="submit" disabled={loading}>
+            <ERPPrimaryAction className="button button-primary" type="submit" loading={loading} disabled={refreshing}>
               Apply
-            </button>
+            </ERPPrimaryAction>
           </div>
         </form>
       </section>
@@ -417,7 +417,7 @@ const AuditLogs = () => {
               entries={recentIncidentEntries}
               emptyMessage="No incidents recorded in this window."
               isLive
-              isRefreshing={refreshing}
+              isRefreshing={false}
               lastUpdatedAt={lastUpdatedAt}
               ariaLabel="Recent incident terminal log"
             />
@@ -470,13 +470,13 @@ const AuditLogs = () => {
             <p className="muted">
               {entries.length
                 ? `${entries.length} event${entries.length === 1 ? "" : "s"} in the current result set`
-                : "No audit events match the current filters."}
+                : ""}
             </p>
           </div>
         </div>
         <TerminalLogStream
           entries={terminalEntries}
-          emptyMessage={loading ? "Loading audit logs..." : "No audit logs yet."}
+          emptyMessage={loading || refreshing ? "" : "No audit logs yet."}
           isLive
           isRefreshing={refreshing}
           lastUpdatedAt={lastUpdatedAt}

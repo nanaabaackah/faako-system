@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { sanitizeCheckResult } from "../monitoring.security.js";
 import { runDatabaseCheck } from "./database.check.js";
 import { runHttpCheck } from "./http.check.js";
 import { classifyCertificateDays } from "./ssl.check.js";
@@ -41,4 +42,21 @@ test("SSL and worker thresholds follow the monitoring contract", async () => {
   assert.equal(classifyWorkerHeartbeat({ heartbeatAt: new Date(now - 120_000), expectedIntervalSeconds: 60, now }), "DEGRADED");
   assert.equal(classifyWorkerHeartbeat({ heartbeatAt: new Date(now - 400_000), expectedIntervalSeconds: 60, now }), "DOWN");
   assert.equal((await runWorkerCheck({})).status, "UNKNOWN");
+});
+
+test("missing monitoring measurements remain null while real zero latency is preserved", () => {
+  for (const value of [undefined, null, "", "   ", false, true, [], NaN, Infinity]) {
+    const result = sanitizeCheckResult({ latencyMs: value, httpStatus: value });
+    assert.equal(result.latencyMs, null);
+    assert.equal(result.httpStatus, null);
+  }
+  const measured = sanitizeCheckResult({ latencyMs: 0, httpStatus: 200 });
+  assert.equal(measured.latencyMs, 0);
+  assert.equal(measured.httpStatus, 200);
+  const numeric = sanitizeCheckResult({ latencyMs: "12.6", httpStatus: "503" });
+  assert.equal(numeric.latencyMs, 13);
+  assert.equal(numeric.httpStatus, 503);
+  const missing = sanitizeCheckResult(sanitizeCheckResult({ status: "UNKNOWN" }));
+  assert.equal(missing.latencyMs, null);
+  assert.equal(missing.httpStatus, null);
 });

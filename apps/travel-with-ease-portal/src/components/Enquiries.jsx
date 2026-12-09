@@ -42,12 +42,12 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
   const busy = listBusy || detailBusy;
   const detailRef = useRef(null);
   const rowRef = useRef(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
   const [manual, setManual] = useState(() => ({ idempotencyKey: crypto.randomUUID(), name: "", email: "", phone: "", channel: "whatsapp", summary: "" }));
   useEffect(() => {
-    onRefreshBlockedChange?.(busy || saving);
+    onRefreshBlockedChange?.(busy || Boolean(saving));
     return () => onRefreshBlockedChange?.(false);
   }, [busy, saving, onRefreshBlockedChange]);
   // Keep the list mounted independently of the selected detail. Changing
@@ -96,7 +96,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
     requestAnimationFrame(() => rowRef.current?.focus());
   };
   async function changeStatus(nextStatus) {
-    setSaving(true);
+    if (saving || busy || !selected || selected.status === nextStatus) return;
+    setSaving(nextStatus);
     setError("");
     try {
       await api.post(`/api/agent/inquiries/${selected.id}/status`, {
@@ -107,14 +108,15 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       pushToast({ tone: "success", title: "Enquiry updated", message: `Marked ${displayLabel(nextStatus)}. No message was sent to the traveller.` });
       setRevision((value) => value + 1);
     } catch (err) {
-      setError(err.message);
+      pushToast({ tone: "error", title: "Enquiry status not updated", message: err.message });
     } finally {
-      setSaving(false);
+      setSaving("");
     }
   }
   async function createManualEnquiry(event) {
     event.preventDefault();
-    setSaving(true);
+    if (saving) return;
+    setSaving("manual");
     setError("");
     try {
       const created = await api.post("/api/agent/inquiries", {
@@ -128,9 +130,9 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       setRevision(value => value + 1);
       pushToast({ tone: "success", title: "Enquiry recorded", message: "Added to the traveller inbox. No customer email was sent." });
     } catch (err) {
-      setError(err.message);
+      pushToast({ tone: "error", title: "Enquiry not recorded", message: err.message });
     } finally {
-      setSaving(false);
+      setSaving("");
     }
   }
   return (
@@ -300,8 +302,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                         key={value}
                         type="button"
                         disabled={busy || saving || selected.status === value}
-                        loading={saving}
-                        loadingLabel="Saving status…"
+                        loading={saving === value}
+                        loadingLabel={`Marking ${displayLabel(value).toLowerCase()}…`}
                         onClick={() => changeStatus(value)}
                       >
                         Mark {displayLabel(value)}
@@ -341,8 +343,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
               {result.items.map((item) => (
                 <li key={item.id}>
                   <button className="enquiry-row-action" type="button" disabled={saving} aria-current={selectedId === item.id ? "true" : undefined} onClick={event => chooseEnquiry(item.id, event)} aria-label={`Open enquiry from ${item.contact.name || "Traveller"}`}>
-                    <strong className="enquiry-row-action__name">{item.demo ? "[STAGING DEMO] " : ""}{item.contact.name || "Traveller"}</strong>
-                    <span className="enquiry-summary">{item.package || item.service || item.category}</span>
+                    <strong className="enquiry-row-action__name" title={item.contact.name || "Traveller"}>{item.demo ? "[STAGING DEMO] " : ""}{item.contact.name || "Traveller"}</strong>
+                    <span className="enquiry-summary" title={item.package || item.service || item.category}>{item.package || item.service || item.category}</span>
                     <span className="enquiry-meta">
                     <StatusPill
                       tone={
@@ -386,8 +388,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
         </div>
       </div>
       <ERPModal open={manualOpen} title="Record customer enquiry" description="For enquiries received outside the website. This records the request without emailing the customer."
-        size="md" onClose={() => { if (!saving) setManualOpen(false); }}>
-        <form className="manual-enquiry-form" onSubmit={createManualEnquiry}>
+        size="md" closeDisabled={Boolean(saving)} onClose={() => { if (!saving) setManualOpen(false); }}>
+        <form className="manual-enquiry-form" onSubmit={createManualEnquiry} aria-busy={saving === "manual"}>
           <TextField label="Customer name" required maxLength={120} value={manual.name} onChange={event => setManual(value => ({ ...value, name: event.target.value }))}/>
           <div className="manual-enquiry-form__contacts">
             <TextField label="Email address" type="email" maxLength={254} value={manual.email} onChange={event => setManual(value => ({ ...value, email: event.target.value }))}/>
@@ -398,12 +400,11 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
           <TextareaField label="Enquiry summary" required maxLength={4000} value={manual.summary} onChange={event => setManual(value => ({ ...value, summary: event.target.value }))}/>
           <div className="editor-actions">
             <Button type="button" variant="ghost" disabled={saving} onClick={() => setManualOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="primary" loading={saving} loadingLabel="Recording enquiry…"
+            <Button type="submit" variant="primary" loading={saving === "manual"} loadingLabel="Recording enquiry…"
               disabled={!manual.name.trim() || (!manual.email.trim() && !manual.phone.trim()) || !manual.summary.trim()}>Record enquiry</Button>
           </div>
         </form>
       </ERPModal>
-      {saving && <AnimatedLoadingState compact title="Saving status"/>}
     </section>
   );
 }

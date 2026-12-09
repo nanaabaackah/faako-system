@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { TextField, InlineNotice, SelectField } from "@faako/ui";
+import { TextField, InlineNotice, SelectField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import { ActivityList } from "./ActivityView.jsx";
@@ -11,6 +11,7 @@ const deliveryLabels = {
 };
 
 export default function Invitations({ api, session, installer = false }) {
+  const { pushToast } = useToast();
   // First-Owner bootstrap retains its existing independently approved subject
   // flow. All routine staff invitations require only a recipient email.
   const [subject, setSubject] = useState("");
@@ -56,9 +57,12 @@ export default function Invitations({ api, session, installer = false }) {
         if (!installer) setEmail("");
       } else if (issued && url.includes(issued.id)) setIssued(null);
       // Do not tell administrators issuance failed if only history refresh fails.
-      await refresh().catch(() => setError("Invitation action succeeded, but history could not be refreshed."));
+      try { await refresh(); }
+      catch { pushToast({ tone: "warning", title: "Invitation action recorded", message: "History could not be refreshed. Check it before retrying." }); return; }
+      if (!installer) pushToast({ tone: "success", title: result.delivery === "queued" ? "Invitation queued" : url.endsWith("/revoke") ? "Invitation revoked" : "Invitation action recorded" });
     } catch {
-      setError("Invitation not confirmed. Check invitation history before retrying.");
+      if (installer) setError("Invitation not confirmed. Check invitation history before retrying.");
+      else pushToast({ tone: "error", title: "Invitation not confirmed", message: "Check invitation history before retrying." });
     } finally {
       setBusy(false);
     }

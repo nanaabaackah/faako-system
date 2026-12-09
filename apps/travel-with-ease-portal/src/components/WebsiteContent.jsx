@@ -47,7 +47,7 @@ const sentenceCase = (value = "") => {
   return words ? words[0].toUpperCase() + words.slice(1) : words;
 };
 const sectionLabel = (name) =>
-  name === "site-appearance" ? "Brand & appearance" : sentenceCase(name);
+  name === "site-appearance" ? "Brand & Assets" : sentenceCase(name);
 const emptyBody = () => ({
   heading: "",
   body: "",
@@ -76,6 +76,9 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   // Testimonials are edited as the homepage review section. Travel Tips retain
   // their own collection and must not be silently redirected to Journal.
   const [page, setPage] = useState(initialPage === "testimonials" ? "home" : pages.includes(initialPage) ? initialPage : "home");
+  // These two editors share the existing versioned global content record.
+  const contentPage = page === "navigation" ? "site-appearance" : page;
+  const globalEditor = contentPage === "site-appearance";
   const [recordSlug, setRecordSlug] = useState("");
   const [draftPages, setDraftPages] = useState(null);
   const [draftListError, setDraftListError] = useState("");
@@ -103,7 +106,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   const [collectionImage, setCollectionImage] = useState(null);
   const [state, setState] = useState({ loading: true, error: "", message: "" });
   const [saveState, setSaveState] = useState({ status: "saved", dirty: false, error: "" });
-  const [publicationBusy, setPublicationBusy] = useState(false);
+  const [publicationBusy, setPublicationBusy] = useState("");
   const [publicationProgressOpen, setPublicationProgressOpen] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
   const [sectionTarget, setSectionTarget] = useState("");
@@ -115,7 +118,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   const canWrite = session.user.permissions?.includes("content.write") === true;
   const sectionTargets = sectionsForPage(page)
     .map(section => [section.id, section.label])
-    .concat([["seo", "SEO"], ["publication", "Publication"], ["versions", "Version history"]]);
+    .concat(globalEditor || page === "footer" ? [["publication", "Publication"], ["versions", "Version history"]] : [["seo", "SEO"], ["publication", "Publication"], ["versions", "Version history"]]);
   const jumpTo = target => {
     setSectionTarget(target);
     setEditorView("editor");
@@ -161,7 +164,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
   useEffect(() => {
-    onRefreshBlockedChange?.(dirty || saveState.status === "saving" || state.loading || publicationBusy || chooseImage || Boolean(confirmAction));
+    onRefreshBlockedChange?.(dirty || saveState.status === "saving" || state.loading || Boolean(publicationBusy) || chooseImage || Boolean(confirmAction));
     return () => onRefreshBlockedChange?.(false);
   }, [dirty, saveState.status, state.loading, publicationBusy, chooseImage, confirmAction, onRefreshBlockedChange]);
   useEffect(() => {
@@ -176,12 +179,12 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   useEffect(() => {
     let active = true;
     const autosave = createDraftAutosave({
-      save: (draft, expectedVersion) => api.post(`/api/agent/content/${page}/draft`, {
+      save: (draft, expectedVersion) => api.post(`/api/agent/content/${contentPage}/draft`, {
         responseMode: "data", silent: true, json: { body: draft, expectedVersion },
         headers: { "X-CSRF-Token": session.csrfToken },
       }),
       read: async () => {
-        try { return await api.get(`/api/agent/content/${page}`, { responseMode: "data" }); }
+        try { return await api.get(`/api/agent/content/${contentPage}`, { responseMode: "data" }); }
         catch (error) { if (error.status === 404) return { body: emptyBody(), version: 0 }; throw error; }
       },
       onState: result => { if (active) { setSaveState(result); setDirty(result.dirty); onDirtyChange(result.dirty); } },
@@ -191,7 +194,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         setVersion(result.version);
         // A history refresh failure must not turn an acknowledged save into a
         // failed mutation or cause the same draft to be written again.
-        void api.get(`/api/agent/content/${page}/revisions`, { responseMode: "data" })
+        void api.get(`/api/agent/content/${contentPage}/revisions`, { responseMode: "data" })
           .then(value => { if (active) setHistory(value.items); }).catch(() => {});
       },
     });
@@ -208,14 +211,14 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       try {
         let item;
         try {
-          item = await api.get(`/api/agent/content/${page}`, {
+          item = await api.get(`/api/agent/content/${contentPage}`, {
             responseMode: "data",
           });
         } catch (error) {
           if (error.status !== 404) throw error;
         }
         const revisions = await api.get(
-          `/api/agent/content/${page}/revisions`,
+          `/api/agent/content/${contentPage}/revisions`,
           { responseMode: "data" },
         );
         const publications = await api.get(
@@ -246,7 +249,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         if (page === "how-it-works" && draft.processFlows) draft.processFlows = withUpdatedPackageFlow(draft.processFlows);
         draft.entries=draft.entries.map(entry=>({...entry,id:entry.id||crypto.randomUUID(),...(page==="services" && !entry.serviceSlug && serviceSlug(entry.heading) ? {serviceSlug:serviceSlug(entry.heading)} : {})}));
         if(page==="home"&&!draft.ctaLabel)draft.ctaLabel="Plan your trip";
-        if(page==='site-appearance'&&!item){draft.heading='Shared website imagery';draft.seoTitle='Website appearance';draft.seoDescription='Internal shared imagery settings.';}
+        if(contentPage==='site-appearance'&&!item){draft.heading='Shared website imagery';draft.seoTitle='Website appearance';draft.seoDescription='Internal shared imagery settings.';}
         if(page==='footer'&&!item){draft.heading='Travel With Ease';draft.body='';draft.seoTitle='Website footer';draft.seoDescription='Footer contact, navigation and business information.';}
         bodyRef.current = draft;
         setBody(draft);
@@ -271,7 +274,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       autosave.dispose();
       if (writer.current === autosave) writer.current = null;
     };
-  }, [api, page, session.csrfToken, onDirtyChange]);
+  }, [api, page, contentPage, session.csrfToken, onDirtyChange]);
   const change = (key, value) => {
     if(key==='entries')value=value.map(entry=>({...entry,id:entry.id||crypto.randomUUID(),...(page==="services" && !entry.serviceSlug && serviceSlug(entry.heading) && entry.text.trim() ? {serviceSlug:serviceSlug(entry.heading)} : {})}));
     if (["packages", "articles"].includes(key)) {
@@ -294,11 +297,11 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   async function showPreview() {
     setState({ loading: true, error: "", message: "" });
     try {
-      const item = await api.get(`/api/agent/content/${page}/preview`, {
+      const item = await api.get(`/api/agent/content/${contentPage}/preview`, {
         responseMode: "data",
       });
       setPreview(item.body);
-      setVisualPreview(await api.post(`/api/agent/content/${page}/visual-preview`, {
+      setVisualPreview(await api.post(`/api/agent/content/${contentPage}/visual-preview`, {
         responseMode: "data", json: { expectedVersion: version },
         headers: { "X-CSRF-Token": session.csrfToken },
       }));
@@ -315,7 +318,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   async function revert(id) {
     setState({ loading: true, error: "", message: "" });
     try {
-      const result = await api.post(`/api/agent/content/${page}/revert/${id}`, {
+      const result = await api.post(`/api/agent/content/${contentPage}/revert/${id}`, {
         responseMode: "data",
         json: { expectedVersion: version },
         headers: { "X-CSRF-Token": session.csrfToken },
@@ -334,25 +337,22 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         },
         ...current,
       ]);
-      setState({
-        loading: false,
-        error: "",
-        message:
-          "Revision restored as a new draft. Nothing has been published.",
-      });
+      setState({ loading: false, error: "", message: "" });
+      pushToast({ tone: "success", title: "Revision restored", message: "Restored as a new draft. Nothing has been published." });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
     }
   }
   async function publication(action, id) {
-    setPublicationBusy(true);
+    if (publicationBusy) return;
+    setPublicationBusy(action);
     setState(current => ({ ...current, error: "", message: "" }));
     try {
       if (action !== "refresh")
         await api.post(
           id
             ? `/api/agent/content/publication-jobs/${id}/retry`
-            : `/api/agent/content/${page}/${action}`,
+            : `/api/agent/content/${contentPage}/${action}`,
           {
             responseMode: "data",
             ...(id ? {} : { json: { expectedVersion: version, ...(recordSlug ? { recordSlug } : {}) } }),
@@ -364,24 +364,18 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       });
       setJobs(result.items);
       if (action !== "refresh") setPublicationProgressOpen(true);
-      setState({
-        loading: false,
-        error: "",
-        message:
-          action === "refresh"
-            ? "Publication status refreshed."
-            : "Request queued. The site changes only after a successful deployment is verified.",
-      });
+      setState({ loading: false, error: "", message: "" });
       if (action === "refresh") pushToast({ tone: "success", title: "Publication status refreshed", message: "The latest worker status is now shown." });
     } catch (error) {
       setState(current => ({ ...current, error: error.message, message: "" }));
     } finally {
-      setPublicationBusy(false);
+      setPublicationBusy("");
     }
   }
 
   async function cancelStalePublication(job) {
-    setPublicationBusy(true);
+    if (publicationBusy) return;
+    setPublicationBusy("cancel");
     setState(current => ({ ...current, error: "", message: "" }));
     try {
       await api.post(`/api/agent/content/publication-jobs/${job.reference}/cancel`, {
@@ -390,12 +384,12 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       });
       const result = await api.get("/api/agent/content/publication-jobs", { responseMode: "data" });
       setJobs(result.items);
-      setState(current => ({ ...current, error: "", message: "Pending publication cancelled. Your saved drafts are unchanged." }));
+      setState(current => ({ ...current, error: "", message: "" }));
       pushToast({ tone: "success", title: "Publication cancelled", message: "Your saved drafts are unchanged." });
     } catch (error) {
       setState(current => ({ ...current, error: error.message, message: "" }));
     } finally {
-      setPublicationBusy(false);
+      setPublicationBusy("");
     }
   }
 
@@ -416,7 +410,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   };
 
   const saveAndSwitchPage = async nextPage => {
-    if (!pages.includes(nextPage) || nextPage === page || state.loading || publicationBusy) return;
+    if (!pages.includes(nextPage) || nextPage === page || state.loading || Boolean(publicationBusy)) return;
     const saved = await writer.current?.flush();
     if (!saved) {
       heading.current?.focus();
@@ -427,7 +421,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   };
 
   async function requestPublication() {
-    setPublicationBusy(true);
+    if (publicationBusy) return;
+    setPublicationBusy("check");
     setState(current => ({ ...current, error: "", message: "" }));
     try {
       const result = await api.get("/api/agent/content", { responseMode: "data" });
@@ -449,7 +444,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     } catch (error) {
       setState(current => ({ ...current, error: error.message, message: "" }));
     } finally {
-      setPublicationBusy(false);
+      setPublicationBusy("");
     }
   }
 
@@ -503,21 +498,20 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             </option>
           ))}
         </SelectField>
-        <Button type="button" variant="ghost" icon="content" disabled={state.loading || dirty || publicationBusy}
+        <Button type="button" variant="ghost" icon="content" disabled={state.loading || dirty || Boolean(publicationBusy)}
           onClick={() => setDraftListVisible(true)}>Pages with drafts</Button>
       </div>
       <div className="twe-cms-command-bar">
         <p role="status" aria-live="polite" className="draft-save-status" data-save-state={saveState.status}>
-          {saveState.status === "saving" && <span className="twe-action-spinner" aria-hidden="true"/>}
-          {state.loading ? "Loading…" : saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Error — unsaved edits retained" : dirty ? "Unsaved" : `Saved · version ${version}`}
+          {!state.loading && (saveState.status === "saving" || Boolean(publicationBusy)) && <span className="twe-action-spinner" aria-hidden="true"/>}
+          {state.loading ? "Loading…" : publicationBusy ? ({ check: "Checking saved changes…", refresh: "Refreshing publication status…", publish: "Requesting publication…", unpublish: "Requesting unpublish…", retry: "Retrying publication…", cancel: "Cancelling publication…" }[publicationBusy] || "Updating publication…") : saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Error — unsaved edits retained" : dirty ? "Unsaved" : `Saved · version ${version}`}
         </p>
         <div className="twe-cms-command-actions">
           <Button icon="save" variant="primary" type="submit" form="twe-content-draft-form"
-            disabled={!canWrite || state.loading || publicationBusy || saveState.status === "saving" || editorView === "preview"}>Save draft</Button>
-          <Button icon="preview" type="button" disabled={state.loading || !version || dirty || publicationBusy} onClick={showPreview}>Preview saved content</Button>
-          <Button icon="arrow" variant="primary" type="button" loading={publicationBusy}
-            loadingLabel="Checking saved changes…"
-            disabled={!canPublish || state.loading || publicationBusy || Boolean(activePublication) || dirty || !version}
+            disabled={!canWrite || state.loading || Boolean(publicationBusy) || saveState.status === "saving" || editorView === "preview"}>Save draft</Button>
+          <Button icon="preview" type="button" disabled={state.loading || !version || dirty || Boolean(publicationBusy)} onClick={showPreview}>Preview saved content</Button>
+          <Button icon="arrow" variant="primary" type="button"
+            disabled={!canPublish || state.loading || Boolean(publicationBusy) || Boolean(activePublication) || dirty || !version}
             onClick={requestPublication}>
             {import.meta.env.MODE === "staging" ? "Publish to staging" : "Publish saved changes"}
           </Button>
@@ -566,7 +560,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           <strong>{approvedRelease.pages[page] ? "Approved company copy" : "Starter copy for review"}</strong>
           <Button
             type="button"
-            disabled={state.loading || !canWrite || publicationBusy}
+            disabled={state.loading || !canWrite || Boolean(publicationBusy)}
             onClick={() => {
               const replace = () => {
                 const draft = { ...emptyBody(), ...(approvedRelease.pages[page] ? approvedEditorCopy(approvedRelease.pages[page]) : structuredClone(reviewDrafts[page])) };
@@ -587,15 +581,19 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       )}
       <div className="twe-cms-anchor" data-cms-section={page === "site-appearance" ? "brand" : "images"} tabIndex={-1}>
       {!state.loading && page==='site-appearance' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
-        disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
+        assetKeys={['headerLogoId','scrolledLogoId','faviconId','socialImageId']} disabled={!canWrite || state.loading || Boolean(publicationBusy)}/>}
+      {!state.loading && page==='site-appearance' && <Button type="button" icon="arrow" onClick={() => void saveAndSwitchPage("footer")} disabled={Boolean(publicationBusy)}>Manage footer logo placement</Button>}
       {!state.loading && page==='footer' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
-        assetKeys={['footerLogoId']} showFonts={false} disabled={!session.user.permissions?.includes("content.write") || state.loading}/>}
-      {!state.loading&&page==='site-appearance'&&<fieldset className="twe-cms-image-fieldset" disabled={!canWrite || publicationBusy}><PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage}/></fieldset>}
+        assetKeys={['footerLogoId']} showFonts={false} disabled={!canWrite || state.loading || Boolean(publicationBusy)}/>}
       </div>
       <div className="twe-cms-editor-form">
-      {page==='site-appearance'&&<form id="twe-content-draft-form" onSubmit={save} onInvalidCapture={revealInvalidField}><fieldset disabled={state.loading || !canWrite || publicationBusy}><EditorialFields page={page} body={body} change={change}/></fieldset></form>}
-      {page!=='site-appearance'&&<form id="twe-content-draft-form" data-tour="content-draft" onSubmit={save} onInvalidCapture={revealInvalidField}>
-        <fieldset className="twe-cms-main-fieldset" disabled={state.loading || !canWrite || publicationBusy}>
+      {globalEditor && <form id="twe-content-draft-form" onSubmit={save} onInvalidCapture={revealInvalidField}>
+        {!state.loading && page === 'navigation' && <fieldset className="cms-editor-group twe-cms-anchor" data-cms-section="navigation" tabIndex={-1} disabled={!canWrite || Boolean(publicationBusy)}>
+          <legend>Navigation labels</legend><EditorialFields page="site-appearance" body={body} change={change} fieldKeys={['navPackages','navServices','navProcess','navJournal','navAbout','navCta']} showReviews={false}/>
+        </fieldset>}
+      </form>}
+      {!globalEditor&&<form id="twe-content-draft-form" data-tour="content-draft" onSubmit={save} onInvalidCapture={revealInvalidField}>
+        <fieldset className="twe-cms-main-fieldset" disabled={state.loading || !canWrite || Boolean(publicationBusy)}>
           <legend className="twe-visually-hidden">{sectionLabel(page)} content</legend>
           {page !== "site-appearance" && <PageSectionEditors page={page} body={body} change={change} api={api} session={session} onNavigate={switchPage} />}
           {page === "footer" && (
@@ -1247,7 +1245,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             onChange={entries => change("entries", entries)} />}
           {page === "terms" && <TermsEditor entries={body.entries}
             onChange={entries => change("entries", entries)} />}
-          <fieldset className="cms-editor-group twe-cms-anchor" data-cms-section="seo" tabIndex={-1}>
+          {page !== "footer" && <fieldset className="cms-editor-group twe-cms-anchor" data-cms-section="seo" tabIndex={-1}>
           <legend>Search engine optimisation</legend>
           <TextField
             label="SEO title"
@@ -1263,7 +1261,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             required
             onChange={(e) => change("seoDescription", e.target.value)}
           />
-          </fieldset>
+          </fieldset>}
         </fieldset>
       </form>}
       </div>
@@ -1353,25 +1351,21 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         <div className="editor-actions">
           <Button
             type="button"
-            loading={publicationBusy}
-            loadingLabel="Requesting publication…"
-            disabled={!canPublish || state.loading || publicationBusy || Boolean(activePublication) || dirty || !version}
+            disabled={!canPublish || state.loading || Boolean(publicationBusy) || Boolean(activePublication) || dirty || !version}
             onClick={requestPublication}
           >
             {import.meta.env.MODE === "staging" ? "Publish to staging" : "Publish saved changes"}
           </Button>
-          <Button
+          {page !== "navigation" && <Button
             type="button"
-            disabled={!canPublish || state.loading || publicationBusy || Boolean(activePublication) || dirty || !version}
+            disabled={!canPublish || state.loading || Boolean(publicationBusy) || Boolean(activePublication) || dirty || !version}
             onClick={() => setConfirmAction({ kind: "unpublish", title: "Request unpublish?", message: "This requests removal of the selected page or record in the next verified public build.", label: "Request unpublish", run: () => publication("unpublish") })}
           >
             Request unpublish
-          </Button>
+          </Button>}
           <Button
             type="button"
-            loading={publicationBusy}
-            loadingLabel="Refreshing…"
-            disabled={state.loading || publicationBusy}
+            disabled={state.loading || Boolean(publicationBusy)}
             onClick={() => publication("refresh")}
           >
             Refresh publication status
@@ -1383,12 +1377,12 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             {job.needs_reconciliation && <p>Verification delayed — deployment reconciliation required. New publications remain blocked until the exact release is verified.</p>}
             {job.statusMessage&&<p>{job.statusMessage}</p>}
             {job.target&&<p>Saved version: {job.target.version}{job.target.recordSlug&&` · ${job.target.recordSlug}`}</p>}
-            {job.status==='pending' && job.can_cancel === true && canPublish && <Button type="button" disabled={state.loading || publicationBusy} onClick={()=>setConfirmAction({ kind: "cancel", title: "Cancel pending publication?", message: "It will not deploy. Saved drafts and publication history will be preserved.", label: "Cancel publication", run: () => cancelStalePublication(job) })}>Cancel stale publication</Button>}
+            {job.status==='pending' && job.can_cancel === true && canPublish && <Button type="button" disabled={state.loading || Boolean(publicationBusy)} onClick={()=>setConfirmAction({ kind: "cancel", title: "Cancel pending publication?", message: "It will not deploy. Saved drafts and publication history will be preserved.", label: "Cancel publication", run: () => cancelStalePublication(job) })}>Cancel stale publication</Button>}
             {job.status==='failed'&&job.last_error!=='cancelled_by_operator'&&job.reference===jobs[0]?.reference&&<Button type="button" disabled={!canPublish||state.loading||publicationBusy} onClick={()=>setConfirmAction({ kind: "retry", title: "Retry failed publication?", message: "This retries the existing failed job without creating a duplicate publication request.", label: "Retry publication", run: () => publication('retry',job.reference) })}>Retry failed publication</Button>}
           </>}/>
         </HistoryDisclosure>
       </section>
-      <ERPConfirmDialog open={Boolean(confirmAction)} title={confirmAction?.title} message={confirmAction?.message} confirmLabel={confirmAction?.label || "Confirm"} confirmTone={confirmAction?.kind === "cancel" || confirmAction?.kind === "unpublish" ? "danger" : "primary"} loading={publicationBusy} onCancel={() => setConfirmAction(null)} onConfirm={async () => { const action = confirmAction; setConfirmAction(null); await action?.run(); }} />
+      <ERPConfirmDialog open={Boolean(confirmAction)} title={confirmAction?.title} message={confirmAction?.message} confirmLabel={confirmAction?.label || "Confirm"} confirmTone={confirmAction?.kind === "cancel" || confirmAction?.kind === "unpublish" ? "danger" : "primary"} loading={Boolean(publicationBusy)} onCancel={() => setConfirmAction(null)} onConfirm={async () => { const action = confirmAction; setConfirmAction(null); await action?.run(); }} />
       <ERPModal open={publicationProgressOpen} title="Publication progress" description="You can close this window while publishing continues." onClose={() => setPublicationProgressOpen(false)} size="sm" footer={<Button type="button" onClick={() => setPublicationProgressOpen(false)}>Continue working</Button>}>
         <div className="publication-progress" role="status" aria-live="polite">
           <p><strong>{activePublication ? sentenceCase(activePublication.status) : jobs[0]?.status ? sentenceCase(jobs[0].status) : "Request accepted"}</strong></p>
@@ -1453,16 +1447,16 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </section>
       )}
       <section className="workspace-panel twe-cms-anchor" data-cms-section="versions" tabIndex={-1}>
-        <HistoryDisclosure title="Version history" count={history.length}>
+        <HistoryDisclosure title={globalEditor ? "Shared brand and navigation version history" : "Version history"} count={history.length}>
           <ActivityList title="Content revision history" items={history.map(revision=>({...revision,action:`Saved revision ${revision.version}`}))}
-          renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || publicationBusy} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.reference) })}>Restore version {revision.version}</Button>}/>
+          renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || Boolean(publicationBusy)} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.reference) })}>Restore version {revision.version}</Button>}/>
         </HistoryDisclosure>
       </section>
       <nav className="twe-cms-page-navigation" aria-label="Website page navigation">
-        <Button type="button" variant="ghost" icon="back" disabled={state.loading || publicationBusy || page === pages[0]}
+        <Button type="button" variant="ghost" icon="back" disabled={state.loading || Boolean(publicationBusy) || page === pages[0]}
           onClick={() => void saveAndSwitchPage(pages[pages.indexOf(page) - 1])}>Previous page</Button>
         <span>{pages.indexOf(page) + 1} of {pages.length} · {sectionLabel(page)}</span>
-        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || publicationBusy || page === pages.at(-1)}
+        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || Boolean(publicationBusy) || page === pages.at(-1)}
           onClick={() => void saveAndSwitchPage(pages[pages.indexOf(page) + 1])}>Next page</Button>
       </nav>
       </div>

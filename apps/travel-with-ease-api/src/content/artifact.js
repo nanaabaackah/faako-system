@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { manifestDigest } from "./publication.js";
 import { contentForPage, pageSchema } from "./schema.js";
 import sharp from "sharp";
+import { createHash } from "node:crypto";
 
 export async function preparePublication(job, media, directory, { approvedBaseline = false } = {}) {
   const publicDirectory = path.join(directory, "public");
@@ -55,6 +56,7 @@ export async function preparePublication(job, media, directory, { approvedBaseli
         width: variant.width,
         height: variant.height,
         sources,
+        revision: createHash("sha256").update(source).digest("hex").slice(0, 16),
       };
       const socialFilename = `${imageId}-social.jpg`;
       await sharp(source)
@@ -105,9 +107,11 @@ export async function preparePublication(job, media, directory, { approvedBaseli
     const branding = {
       headingFont: body.branding.headingFont,
       bodyFont: body.branding.bodyFont,
+      ...(body.branding.logoSizes ? { logoSizes: body.branding.logoSizes } : {}),
       headerLogo: (await imageFor(body.branding.headerLogoId)).image,
       scrolledLogo: (await imageFor(body.branding.scrolledLogoId)).image,
       footerLogo: (await imageFor(body.branding.footerLogoId)).image,
+      ...(body.branding.footerLogoSet === true ? { footerLogoSet: true } : {}),
       favicon: (await imageFor(body.branding.faviconId)).image,
       socialImage: (await imageFor(body.branding.socialImageId)).socialImage,
     };

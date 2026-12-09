@@ -8,6 +8,7 @@ import {
   AnimatedLoadingState,
   SelectField,
   ERPConfirmDialog,
+  useToast,
 } from "@faako/ui";
 import Invitations from "./Invitations.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
@@ -15,6 +16,7 @@ import "../styles/activity.css";
 import "../styles/activation.css";
 
 export default function StaffAccess({ api, session }) {
+  const { pushToast } = useToast();
   const [staff, setStaff] = useState([]),
     [subject, setSubject] = useState(""),
     [reason, setReason] = useState(""),
@@ -75,15 +77,11 @@ export default function StaffAccess({ api, session }) {
       // A successful mutation must not be mistaken for a failed write when
       // refreshing the roster fails.
       try { await load(); }
-      catch { setMessage("Action recorded. Refresh staff before making another change."); return true; }
-      setMessage(
-        path === "support-grants" ? "Support access approved for 15 minutes." : "Action recorded.",
-      );
+      catch { pushToast({ tone: "warning", title: "Action recorded", message: "Refresh staff before making another change." }); return true; }
+      pushToast({ tone: "success", title: path === "support-grants" ? "Support access approved" : path === "handover" ? "Handover requested" : "Staff access updated", message: path === "support-grants" ? "Access approved for 15 minutes." : path === "handover" ? "The selected client must approve it in Account settings within 10 minutes." : undefined });
       return true;
     } catch (error) {
-      setMessage(
-        error.message || "Action was not completed. Your permission or session may have changed; refresh before retrying.",
-      );
+      pushToast({ tone: "error", title: "Staff action unsuccessful", message: error.message || "Action was not completed. Your permission or session may have changed; refresh before retrying." });
       return false;
     } finally {
       setBusy(false);
@@ -117,7 +115,7 @@ export default function StaffAccess({ api, session }) {
         </div>
       )}
       {message && (
-        <InlineNotice title="Staff access result" message={message} />
+        <InlineNotice tone="danger" title="Staff information unavailable" message={message} />
       )}
       <div className="twe-admin-toolbar">
         <TextField label="Search staff" value={search} onChange={event => setSearch(event.target.value)}/>
@@ -132,8 +130,8 @@ export default function StaffAccess({ api, session }) {
               onClick={() => setExpandedStaff(current => current === user.reference ? null : user.reference)}>
               <NavigationIcon name="staff"/>
               <span className="staff-identity">
-                <strong>{user.displayName}</strong>
-                <small>{user.email ? `${user.email} · ` : ""}{user.role === "platform_admin" ? "Superadmin" : user.role.replaceAll("_", " ")}{user.displayName === session.user.displayName ? " · Your account" : ""}</small>
+                <strong title={user.displayName}>{user.displayName}</strong>
+                <small>{user.email && <span className="staff-row-email">{user.email} · </span>}{user.role === "platform_admin" ? "Superadmin" : user.role.replaceAll("_", " ")}{user.displayName === session.user.displayName ? " · Your account" : ""}</small>
               </span>
               <StatusPill tone={user.active ? "success" : "neutral"}>{user.active ? "Active" : "Inactive"}</StatusPill>
               <NavigationIcon name={expandedStaff === user.reference ? "down" : "arrow"}/>
@@ -201,7 +199,6 @@ export default function StaffAccess({ api, session }) {
             event.preventDefault();
             if (await mutate("handover", { clientReference: handoverClient, approvalReference: handoverReference })) {
               setHandoverReference("");
-              setMessage("Handover requested. The selected client must approve it in Account settings within 10 minutes.");
             }
           }}
         >

@@ -1,6 +1,7 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiEye, FiEyeOff, FiMail, FiSave, FiTrash2 } from "react-icons/fi";
-import { AnimatedLoadingState, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { roleFormSchema, userAccessFormSchema } from "@faako/validation";
 import { accessApi } from "../../api/access";
 import { readStoredSessionUser } from "../../utils/authSession";
@@ -29,6 +30,7 @@ const UserControl = () => {
   const [createForm, setCreateForm] = useState(DEFAULT_CREATE_FORM);
   const createFormHasPassword = Boolean(String(createForm.password || "").trim());
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -221,6 +223,7 @@ const UserControl = () => {
   };
 
   const saveRole = async (role) => {
+    if (savingRoleId !== null) return;
     const draft = roleDrafts[role.id] || {};
     const modules = String(draft.modulesInput || "")
       .split(/[\s,]+/)
@@ -434,6 +437,8 @@ const UserControl = () => {
     );
   }
 
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading user control" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page user-control-page">
       <header className="page-header">
@@ -443,14 +448,7 @@ const UserControl = () => {
           
         </div>
         <div className="header-actions">
-          <button
-            className="button button-ghost"
-            type="button"
-            onClick={() => loadData({ silent: true })}
-            disabled={loading || isRefreshing}
-          >
-            {isRefreshing ? "Refreshing..." : "Refresh"}
-          </button>
+          <ERPSecondaryAction className="button button-ghost" onClick={() => loadData({ silent: true })} disabled={loading} loading={isRefreshing} loadingLabel="Refreshing">Refresh</ERPSecondaryAction>
         </div>
       </header>
 
@@ -513,14 +511,7 @@ const UserControl = () => {
                       />
                     </td>
                     <td className="user-control-action-cell" data-label="Action">
-                      <button
-                        className="button button-ghost"
-                        type="button"
-                        onClick={() => saveRole(role)}
-                        disabled={savingRoleId === role.id}
-                      >
-                        {savingRoleId === role.id ? "Saving..." : "Save role"}
-                      </button>
+                      <ERPSecondaryAction className="button button-ghost" onClick={() => saveRole(role)} disabled={savingRoleId !== null} loading={savingRoleId === role.id} loadingLabel="Saving">Save role</ERPSecondaryAction>
                     </td>
                   </tr>
                 );

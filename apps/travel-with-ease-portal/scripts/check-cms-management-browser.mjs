@@ -125,6 +125,10 @@ try {
     const staffRow = page.locator(".twe-admin-staff-row").filter({
       has: page.locator(".staff-identity small", { hasText: "editor" }),
     }).first();
+    assert.equal(await staffRow.evaluate(node => node.getBoundingClientRect().width >= node.parentElement.clientWidth - 2), true, "Staff row remains a full-width action");
+    if (width <= 600) {
+      assert.equal(await staffRow.locator(".staff-row-email").evaluate(node => getComputedStyle(node).display), "none", "Compact rows prioritise role over email");
+    }
     await staffRow.click();
     assert.equal(await staffRow.getAttribute("aria-expanded"), "true");
     await page
@@ -198,6 +202,7 @@ try {
     await visible("Import 1 selected image").click();
     const mediaCard = visible("Preview Synthetic placement image");
     await mediaCard.waitFor();
+    assert.equal(await mediaCard.evaluate(node => node.getBoundingClientRect().width >= node.parentElement.clientWidth - 2), true, "Media card remains a full-width action");
     assert.equal(await mediaCard.isDisabled(), true, "Offline fixture does not allow media preview");
     await navigate("Content");
     const hero = page.locator('[data-cms-section="hero"]');

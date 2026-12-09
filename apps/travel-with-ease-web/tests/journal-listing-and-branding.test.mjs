@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { siteBranding } from "../src/lib/branding.js";
+import { siteBranding, footerBranding } from "../src/lib/branding.js";
 import approved from "../content/approved-public-release.json" with { type: "json" };
 const read = name => readFileSync(new URL("../src/" + name, import.meta.url), "utf8");
 
@@ -87,9 +87,9 @@ test("CMS Brand & Appearance uses existing private media library and publication
   const editor = readFileSync(new URL("../../travel-with-ease-portal/src/components/WebsiteContent.jsx",import.meta.url), "utf8");
   const base = read("layouts/BaseLayout.astro");
   const footer = read("components/PublicFooter.astro");
-  assert.match(control,/Brand and appearance/);
+  assert.match(control,/Brand assets/);
   assert.match(control,/Open asset library/);
-  assert.match(control,/<MediaLibrary api=\{api\} session=\{session\}/);
+  assert.match(control,/<MediaLibrary key=\{picker\} api=\{api\} session=\{session\} assetKind="brand"/);
   assert.match(control,/Heading font/);
   assert.match(control,/Body font/);
   assert.match(editor,/featuredOnJournal/);
@@ -98,4 +98,23 @@ test("CMS Brand & Appearance uses existing private media library and publication
   assert.match(base,/src=\{branding\.scrolledLogo\}/);
   assert.match(base,/style=\{branding\.cssVariables\}/);
   assert.match(footer,/src=\{branding\.footerLogo\}/);
+});
+
+test("logo dimensions are independently bounded and safe in published CSS", () => {
+  const chosen = siteBranding({ branding: { logoSizes: { headerDesktop: 170, headerMobile: 100, scrolledDesktop: 50, scrolledMobile: 40, footerDesktop: 220, footerMobile: 140 } } });
+  assert.match(chosen.cssVariables, /--twe-logo-header-desktop: 170px/);
+  assert.match(chosen.cssVariables, /--twe-logo-header-mobile: 100px/);
+  assert.match(chosen.logoVariables, /--twe-logo-footer-mobile: 140px/);
+  assert.match(siteBranding({branding:{logoSizes:{headerDesktop:"bad",scrolledMobile:200}}}).logoVariables, /--twe-logo-header-desktop: 160px/);
+});
+
+test("footer respects saved selection, explicit reset, legacy fallback and cache revision", () => {
+  const first = "/media/11111111-1111-4111-8111-111111111111.webp";
+  const second = "/media/22222222-2222-4222-8222-222222222222.webp";
+  const legacy = { branding: { footerLogo: { src: first }, logoSizes: { footerDesktop: 200 } } };
+  assert.equal(footerBranding(null, legacy).footerLogo, first);
+  assert.equal(footerBranding({ branding: {} }, legacy).footerLogo, first);
+  assert.equal(footerBranding({ branding: { footerLogo: { src: second, revision: "abcdef1234567890" } } }, legacy).footerLogo, second + "?v=abcdef1234567890");
+  assert.equal(footerBranding({ branding: { footerLogoSet: true, footerLogo: null } }, legacy).footerLogo, "/brand/midnight primary.webp");
+  assert.match(footerBranding({ branding: { logoSizes: { footerMobile: 140 } } }, legacy).logoVariables, /--twe-logo-footer-mobile: 140px/);
 });

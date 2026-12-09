@@ -48,7 +48,7 @@ body .portal-shell :is(h1,h2,h3) {
   letter-spacing: -.025em;
   line-height: 1.18;
 }
-body .portal-shell :is(h4,h5,h6,legend) { font-family: var(--twe-font-body); font-weight: 600; line-height: 1.3; }
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(h4,h5,h6,legend) { font-family: var(--twe-font-body); font-weight: 600; line-height: 1.3; }
 body .portal-shell :is(.dashboard-panel h2,.workspace-panel h3,.workspace-panel h4,.twe-admin-toolbar h2,.enquiry-workspace-toolbar h2) {
   font-family: var(--twe-font-body);
   font-weight: 700;
@@ -63,5 +63,5 @@ body .twe-menu-drawer nav button {
 }
 body .portal-shell .ui-kpi-card__value { font-family: var(--twe-font-impact); font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) {
-  body .portal-shell :is(input:not([type=checkbox]):not([type=radio]),textarea,.ui-dropdown-field__trigger) { font-size: 16px; }
+  body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(input:not([type=checkbox]):not([type=radio]),textarea,.ui-dropdown-field__trigger) { font-size: 16px; }
 }

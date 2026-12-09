@@ -19,7 +19,8 @@ test("CMS exposes cancellation only for stale pending publications, without retr
   assert.match(editor, /publication-jobs\/\$\{job\.reference\}\/cancel/);
   assert.match(editor, /X-CSRF-Token/);
   assert.match(editor, /job\.last_error!=='cancelled_by_operator'/);
-  assert.match(editor, /Pending publication cancelled\. Your saved drafts are unchanged/);
+  assert.match(editor, /pushToast\(\{ tone: "success", title: "Publication cancelled", message: "Your saved drafts are unchanged\." \}\)/);
+  assert.doesNotMatch(editor, /message: "Pending publication cancelled\. Your saved drafts are unchanged\."/);
 });
 
 test("primary publication includes every saved website draft and identifies the scope before confirmation", () => {
@@ -55,6 +56,7 @@ test("CMS page flow follows the public website before supporting surfaces", asyn
     "terms",
     "cookies",
     "footer",
+    "navigation",
     "site-appearance",
   ]);
 });
@@ -82,4 +84,21 @@ test("Services, Terms and navigation expose independent editing surfaces", () =>
   assert.match(terms, /Section B · Package bookings/);
   assert.match(dashboard, /twe-kpi-link/);
   assert.match(enquiries, /enquiry-row-action/);
+});
+
+test("navigation has a separate editor while retaining the existing global record", () => {
+  const editor = readFileSync(new URL("../src/components/WebsiteContent.jsx", import.meta.url), "utf8");
+  assert.match(editor, /const contentPage = page === "navigation" \? "site-appearance" : page/);
+  assert.match(editor, /data-cms-section="navigation"/);
+  assert.match(editor, /fieldKeys=\{\['navPackages','navServices','navProcess','navJournal','navAbout','navCta'\]\}/);
+  assert.doesNotMatch(editor, /page==='site-appearance'&&<form[^\n]*<EditorialFields/);
+});
+
+test("brand editor does not expose retired device mockups or duplicate footer imagery", async () => {
+  const { sectionsForPage } = await import("../src/lib/pagePresentation.js");
+  assert.deepEqual(sectionsForPage("site-appearance").map(section => section.id), ["brand"]);
+  assert.equal(sectionsForPage("footer").flatMap(section => section.imageSlots || []).filter(id => id === "footer-background").length, 1);
+  const editor = readFileSync(new URL("../src/components/WebsiteContent.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(editor, /data-cms-section="shared-imagery"/);
+  assert.match(editor, /page !== "footer" && <fieldset[^\n]+data-cms-section="seo"/);
 });

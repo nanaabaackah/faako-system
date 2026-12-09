@@ -155,7 +155,8 @@ try {
       "Terms",
       "Cookies",
       "Footer",
-      "Brand & appearance",
+      "Navigation",
+      "Brand & Assets",
     ], "CMS pages follow the public website journey before supporting surfaces");
     await page.getByRole("option", { name: "Home", exact: true }).click();
     // Public Travel Tips redirects to Journal; the legacy records are not
@@ -290,16 +291,22 @@ try {
     });
     // Toasts also expire automatically; a dismissal racing that expiry is
     // successful cleanup, not a failed user action. Keep genuine failures fatal.
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const before = await notifications.count();
-      if (!before) break;
-      try {
-        await notifications.first().click({ timeout: 2000 });
-      } catch (error) {
-        if (error.name !== "TimeoutError" || await notifications.count() >= before) throw error;
+    const dismissNotifications = async () => {
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const before = await notifications.count();
+        if (!before) break;
+        try {
+          await notifications.first().click({ timeout: 2000 });
+        } catch (error) {
+          if (error.name !== "TimeoutError" || await notifications.count() >= before) throw error;
+        }
+        // The exit animation retains a disabled dismiss button until removal.
+        // Wait for actual removal before targeting another notification.
+        await expect.poll(() => notifications.count(), { timeout: 2500 }).toBeLessThan(before);
       }
-    }
-    await expect(notifications).toHaveCount(0);
+      await expect(notifications).toHaveCount(0);
+    };
+    await dismissNotifications();
     await page.screenshot({
       path: path.join(output, `drive-media-${width}.png`),
       fullPage: true,
@@ -377,7 +384,7 @@ try {
     });
     await approveTemplate.click();
     await page.getByText("Draft revision 2 · Approved revision 1", { exact: true }).waitFor();
-    while (await notifications.count()) await notifications.first().click();
+    await dismissNotifications();
     await page.screenshot({ path: path.join(output, `invitation-template-${width}.png`), fullPage: true });
     await emailType.click();
     await page.getByRole("option", { name: "Enquiry acknowledgement", exact: true }).click();
@@ -385,7 +392,7 @@ try {
     await page.getByText("Draft revision 2 · Active revision 1", { exact: true }).waitFor();
     await expect(page.getByLabel(/^Heading/)).toHaveValue("Synthetic acknowledgement");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    while (await notifications.count()) await notifications.first().click();
+    await dismissNotifications();
     await page.screenshot({ path: path.join(output, `templates-${width}.png`), fullPage: true });
     await emailType.click();
     await page.getByRole("option", { name: "Package — Sample journey", exact: true }).click();

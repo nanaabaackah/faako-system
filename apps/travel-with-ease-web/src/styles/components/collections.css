@@ -214,17 +214,20 @@
   border: 0;
   padding: 20px;
   max-width: min(1100px, 94vw);
-  max-height: 94svh;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  overflow: auto;
+  border-radius: var(--twe-dialog-radius);
   background: #000a1f;
   color: #f4ede3;
 }
 .collection-lightbox::backdrop {
-  background: rgb(0 10 31 / 85%);
+  background: var(--twe-dialog-backdrop);
 }
 .collection-lightbox > img {
   display: block;
   max-width: 100%;
-  max-height: 70svh;
+  max-height: min(70svh, max(100px, calc(100dvh - 180px)));
   width: auto;
   height: auto;
   margin: auto;
@@ -239,7 +242,7 @@
   margin-block: 12px;
 }
 .collection-lightbox button {
-  min-height: 44px;
+  min-height: var(--twe-dialog-control-size);
   padding: 10px 16px;
   color: #010c33;
   background: var(--brand-gold);
@@ -247,7 +250,7 @@
   border-radius: 5px;
 }
 .collection-lightbox button:focus-visible {
-  outline: 3px solid #7ab8ff;
+  outline: 3px solid var(--twe-dialog-focus);
   outline-offset: 3px;
 }
 @media (max-width: 760px) {

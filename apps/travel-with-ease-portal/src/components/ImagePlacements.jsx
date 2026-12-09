@@ -107,7 +107,7 @@ export default function ImagePlacements({ page, body, change, api, session, slot
       />
       {target && (
         <>
-          <p>Recommended width: {target.minWidth}px · {target.shape}</p>
+          {canEditGeometry && <p>Recommended width: {target.minWidth}px · {target.shape}</p>}
           <div className="image-placement-preview">
             {value.imageId ? (
               <img
@@ -120,7 +120,7 @@ export default function ImagePlacements({ page, body, change, api, session, slot
                 Using the approved default image.
               </p>
             )}
-            {chosen[value.imageId] && (
+            {canEditGeometry && chosen[value.imageId] && (
               <p>
                 {chosen[value.imageId].width} × {chosen[value.imageId].height}px
               </p>
@@ -163,7 +163,7 @@ export default function ImagePlacements({ page, body, change, api, session, slot
                   loading="lazy"
                 />
               )}
-              {chosen[value.mobileImageId] && (
+              {canEditGeometry && chosen[value.mobileImageId] && (
                 <p>
                   Mobile: {chosen[value.mobileImageId].width} ×{" "}
                   {chosen[value.mobileImageId].height}px
@@ -222,7 +222,6 @@ export default function ImagePlacements({ page, body, change, api, session, slot
                 hint="Optional accessibility override, not a visible caption."
               />
             )}
-          {!canEditGeometry && <p className="workspace-caption">Image layout and focal-point adjustments are managed by Superadmin.</p>}
           {picker && (
             <div>
               <h4>
@@ -232,13 +231,14 @@ export default function ImagePlacements({ page, body, change, api, session, slot
                 Close image library
               </Button>
               <MediaLibrary
+                assetKind={target.id?.startsWith("cta-") ? "brand" : "photo"}
                 api={api}
                 session={session}
                 onSelect={(item) => {
                   setChosen((current) => ({ ...current, [item.id]: item }));
                   setWarning(
                     item.width < target.minWidth
-                      ? `This image is ${item.width}px wide; ${target.minWidth}px is recommended. It will not be enlarged during processing.`
+                      ? canEditGeometry ? `This image is ${item.width}px wide; ${target.minWidth}px is recommended. It will not be enlarged during processing.` : "Choose a higher-resolution image for a sharper result."
                       : "",
                   );
                   update(

@@ -40,7 +40,7 @@ const safeHttpTarget = (value, path = "") => {
 
 const baseDefinition = (options, definition) => ({
   enabled: true,
-  intervalSeconds: definition.critical ? 60 : definition.category === "INFRASTRUCTURE" ? 600 : 300,
+  intervalSeconds: definition.critical ? 60 : ["INFRASTRUCTURE", "EXTERNAL"].includes(definition.category) ? 900 : definition.category === "WORKER" ? 300 : 600,
   timeoutMs: options.defaultTimeoutMs,
   retryCount: definition.critical ? 1 : 0,
   critical: false,
@@ -104,7 +104,7 @@ export const buildMonitoringRegistry = (env = process.env) => {
     httpDefinition(options, { key: "railway", name: "Railway", category: "INFRASTRUCTURE", environment, provider: "Railway" }, env.MONITOR_RAILWAY_STATUS_URL),
     baseDefinition(options, { key: "redis", name: "Redis", category: "INFRASTRUCTURE", environment, provider: "Redis", checkType: "TCP" }),
     httpDefinition(options, { key: "storage", name: "Storage", category: "INFRASTRUCTURE", environment, provider: "Storage" }, env.MONITOR_STORAGE_STATUS_URL),
-    baseDefinition(options, { key: "ssl", name: "SSL", category: "INFRASTRUCTURE", environment, provider: "TLS", checkType: "SSL", intervalSeconds: 3600, safeTargetLabel: safeHostname(frontendUrl), runtimeTarget: safeHostname(frontendUrl) ? { hostname: safeHostname(frontendUrl), port: 443 } : null }),
+    baseDefinition(options, { key: "ssl", name: "SSL", category: "INFRASTRUCTURE", environment, provider: "TLS", checkType: "SSL", intervalSeconds: 43200, safeTargetLabel: safeHostname(frontendUrl), runtimeTarget: safeHostname(frontendUrl) ? { hostname: safeHostname(frontendUrl), port: 443 } : null }),
     baseDefinition(options, { key: "dns", name: "DNS", category: "INFRASTRUCTURE", environment, provider: "DNS", checkType: "DNS", safeTargetLabel: safeHostname(frontendUrl), runtimeTarget: safeHostname(frontendUrl) ? { hostname: safeHostname(frontendUrl) } : null }),
 
     httpDefinition(options, { key: "paystack", name: "Paystack", category: "EXTERNAL", environment, provider: "Paystack" }, env.MONITOR_PAYSTACK_STATUS_URL),

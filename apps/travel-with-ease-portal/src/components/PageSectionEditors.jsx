@@ -46,14 +46,14 @@ export default function PageSectionEditors({ page, body, change, api, session, o
       return <div key={section.id} className="twe-cms-anchor" data-cms-section={section.id} tabIndex={-1}>
         <BuilderDisclosure title={section.label} detail={`${index + 1} of ${sectionsForPage(page).length}`} initiallyOpen={index === 0}>
           {index === 0 && <fieldset className="cms-editor-group">
-            <legend>Page introduction</legend>
-            <TextField
+            <legend>{page === "footer" ? "Footer description" : "Page introduction"}</legend>
+            {page !== "footer" && <TextField
               label="Heading"
               value={body.heading}
               maxLength={120}
               required
               onChange={event => change("heading", event.target.value)}
-            />
+            />}
             <RichTextField
               label="Body text"
               value={body.body}

@@ -121,11 +121,11 @@ export default function PackageEditor({ items, onChange, onChooseImage }) {
             onClick={() => update(index, "tiers", [...(item.tiers || []), {
               id: "", label: "", description: "", amountMinor: null, currency: "GHS",
             }])}>Add tier</Button>
-          <fieldset>
+          <fieldset className="twe-package-occasions">
             <legend>Occasions</legend>
             
             {packageOccasions.map((occasion) => (
-              <label key={occasion.value}>
+              <label className="twe-native-choice" key={occasion.value}>
                 <input type="checkbox" checked={(item.occasions || []).includes(occasion.value)}
                   onChange={(event) => update(index, "occasions", event.target.checked
                     ? [...(item.occasions || []), occasion.value]
@@ -133,7 +133,7 @@ export default function PackageEditor({ items, onChange, onChooseImage }) {
                 {occasion.label}
               </label>
             ))}
-            <label>
+            <label className="twe-native-choice">
               <input type="checkbox" checked={item.groupFriendly === true}
                 onChange={(event) => update(index, "groupFriendly", event.target.checked)} />
               Group-friendly

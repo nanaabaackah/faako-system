@@ -1,3 +1,4 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   SYNC_STATES,
@@ -6,7 +7,7 @@ import {
   useOnlineStatus,
 } from "@faako/offline-sync";
 import { FiArrowUpRight, FiTrash2 } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, MonthField, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, DateField, MonthField, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import {
@@ -174,6 +175,7 @@ const Rent = () => {
   const isOnline = useOnlineStatus();
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
+  const initialPageLoading = useInitialPageLoading(loading);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [tenantForm, setTenantForm] = useState(() => buildDefaultTenantForm());
@@ -837,6 +839,8 @@ const Rent = () => {
   const singleTenant = tenants.length === 1 ? tenants[0] : null;
   const isSingleTenantView = Boolean(singleTenant);
 
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading rent dashboard" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page rent-page">
       <header className="page-header">
@@ -846,17 +850,17 @@ const Rent = () => {
           
         </div>
         <div className="header-actions">
-          <button
+          <ERPSecondaryAction
             className="button button-ghost"
-            type="button"
             onClick={() => {
               loadDashboard({ silent: true });
               loadPayments({ silent: true });
             }}
-            disabled={loading || isRefreshing}
+            disabled={loading}
+            loading={isRefreshing}
           >
-            {isRefreshing ? "Refreshing..." : "Refresh"}
-          </button>
+            Refresh
+          </ERPSecondaryAction>
         </div>
       </header>
 
@@ -1386,17 +1390,14 @@ const Rent = () => {
               </label>
 
               <div className="rent-form-actions">
-                <button
+                <ERPPrimaryAction
                   className="button button-primary"
                   type="submit"
-                  disabled={isTenantSaving || Boolean(deletingTenantId)}
+                  loading={isTenantSaving}
+                  disabled={Boolean(deletingTenantId)}
                 >
-                  {isTenantSaving
-                    ? "Saving..."
-                    : editingTenantId
-                      ? "Save changes"
-                      : "Add tenant"}
-                </button>
+                  {editingTenantId ? "Save changes" : "Add tenant"}
+                </ERPPrimaryAction>
                 {editingTenantId ? (
                   <button
                     className="button button-ghost"
@@ -1534,15 +1535,9 @@ const Rent = () => {
               ) : null}
 
               <div className="rent-payment-actions">
-                <button className="button button-primary" type="submit" disabled={isPaymentSaving}>
-                  {isPaymentSaving
-                    ? "Saving..."
-                    : editingPaymentId
-                      ? "Save payment changes"
-                      : isOnline
-                        ? "Record payment"
-                        : "Save offline payment"}
-                </button>
+                <ERPPrimaryAction className="button button-primary" type="submit" loading={isPaymentSaving}>
+                  {editingPaymentId ? "Save payment changes" : isOnline ? "Record payment" : "Save offline payment"}
+                </ERPPrimaryAction>
                 {editingPaymentId ? (
                   <button
                     className="button button-ghost"

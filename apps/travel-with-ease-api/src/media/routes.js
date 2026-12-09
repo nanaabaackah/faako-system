@@ -39,7 +39,7 @@ export function mediaRoutes({ service, auth }) {
   const id = (value) => z.string().uuid().parse(value);
   router.get("/", async (req, res) =>
     res.json(
-      createSuccessResponse(await service.list(), { requestId: req.requestId }),
+      createSuccessResponse(await service.list(z.enum(["photo", "brand"]).optional().parse(req.query.kind)), { requestId: req.requestId }),
     ),
   );
   router.get(
@@ -114,6 +114,7 @@ export function mediaRoutes({ service, auth }) {
     const bytes = await service.preview(id(req.params.id));
     res.setHeader("Content-Type", "image/webp");
     res.setHeader("Content-Disposition", "inline; filename=preview.webp");
+    res.setHeader("Cache-Control", "private, no-store");
     res.send(bytes);
   });
   const upload = async (req, res) => {
@@ -182,6 +183,26 @@ export function mediaRoutes({ service, auth }) {
     auth.requirePermission("media.write"),
     express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES, inflate: false }),
     upload,
+  );
+  router.post(
+    "/:id/edit-brand",
+    auth.requireMutation,
+    auth.requirePermission("media.write"),
+    async (req, res) => {
+      const margin = z.number().min(0).max(99);
+      const settings = z.object({ left: margin, top: margin, right: margin, bottom: margin, width: z.number().int().min(1).max(1920).optional(), rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0), removeBackground: z.boolean().default(false) }).strict()
+        .refine(value => value.left + value.right < 100 && value.top + value.bottom < 100).parse(req.body);
+      res.status(200).json(createSuccessResponse(await service.editBrand(id(req.params.id), settings, req.staff, req.requestId), { requestId: req.requestId }));
+    },
+  );
+  router.post(
+    "/:id/classify",
+    auth.requireMutation,
+    auth.requirePermission("media.write"),
+    async (req, res) => {
+      const { kind } = z.object({ kind: z.enum(["photo", "brand"]) }).strict().parse(req.body);
+      res.json(createSuccessResponse(await service.classify(id(req.params.id), kind, req.staff, req.requestId), { requestId: req.requestId }));
+    },
   );
   router.post(
     "/:id/archive",

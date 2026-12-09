@@ -16,3 +16,17 @@ test("TWE toast timers pause for hover/focus and persist loading/errors",()=>{
   assert.match(source,/window\.clearTimeout\(timer\)/);
   assert.match(source,/onBlurCapture/);
 });
+
+test("TWE popup expands above the capsule and respects safe areas and reduced motion", () => {
+  const css = readFileSync(new URL("../src/twe-feedback.css", import.meta.url), "utf8");
+  assert.match(css, /top: auto; left: auto/);
+  assert.match(css, /bottom: calc\(16px \+ env\(safe-area-inset-bottom/);
+  assert.match(css, /body:has\(\.floating-actions\)/);
+  assert.match(css, /body:has\(\.twe-bottom-nav\)/);
+  assert.match(css, /grid-template-rows: 0fr/);
+  assert.match(css, /grid-template-rows: 1fr/);
+  assert.match(css, /transform-origin: bottom right/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.match(source, /data-expanded=\{expanded && !closing/);
+  assert.match(source, /data-closing=\{closing\}/);
+});

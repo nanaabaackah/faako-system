@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatedLoadingState, InlineNotice, TextField, SelectField, ERPConfirmDialog } from "@faako/ui";
+import { AnimatedLoadingState, InlineNotice, TextField, SelectField, ERPConfirmDialog, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import BuilderDisclosure from "./BuilderDisclosure.jsx";
@@ -24,15 +24,16 @@ const reorder = (items, index, delta) => {
 };
 
 export default function IntakeFormEditor({ api, session, onDirtyChange, onRefreshBlockedChange, detailed = false }) {
+  const { pushToast } = useToast();
   const endpoint = "/api/agent/enquiry-forms/" + (detailed ? "detailed" : "intake");
   const [reload, setReload] = useState(0);
   const [record, setRecord] = useState(null);
   const [definition, setDefinition] = useState(null);
   const [saveState, setSaveState] = useState({ status: "saved", dirty: false, error: "" });
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState("");
+  const busy = Boolean(operation);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [history, setHistory] = useState([]);
   const [confirmation, setConfirmation] = useState(null);
   const [preview, setPreview] = useState(false);
@@ -85,21 +86,21 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
     const next = transform(bodyRef.current);
     bodyRef.current = next;
     setDefinition(next);
-    setNotice("");
     writer.current?.edit(next);
   }
   function fieldEdit(group, id, transform) {
     edit(body => ({ ...body, [group]: body[group].map(field => field.id === id ? transform(field) : field) }));
   }
   async function loadHistory() {
-    setBusy(true); setError("");
+    if (busy) return;
+    setOperation("history"); setError("");
     try { const result = await api.get(endpoint + "/history", { responseMode: "data" }); setHistory(result.items); }
     catch (error) { setError(error.message); }
-    finally { setBusy(false); }
+    finally { setOperation(""); }
   }
   async function apply(action, version) {
     if (busy || saving || saveState.dirty || (action === "activate" && !canPublish)) return;
-    setBusy(true); setError(""); setNotice("");
+    setOperation(action); setError("");
     try {
       const result = await api.post(endpoint + "/" + action, {
         responseMode: "data", headers,
@@ -109,9 +110,9 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
       setDefinition(result.draft); setRecord(result);
       writer.current?.reset(result.draft, result.revision);
       setHistory([]);
-      setNotice(action === "activate" ? "Form version activated." : "Version restored as a draft.");
-    } catch (error) { setError(error.message); }
-    finally { setBusy(false); }
+      pushToast({ tone: "success", title: action === "activate" ? "Form version activated" : "Form version restored", message: action === "restore" ? "Restored as a draft; the active form is unchanged." : undefined });
+    } catch (error) { pushToast({ tone: "error", title: "Form action unsuccessful", message: error.message }); }
+    finally { setOperation(""); }
   }
   function orderControls(group, field, index) {
     return <div className="editor-actions">
@@ -139,10 +140,9 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
   return <section className="workspace-panel content-editor twe-form-editor" aria-label={detailed ? "Detailed questionnaire" : "Initial enquiry form"}>
     {error && <InlineNotice tone="danger" title="Form action unsuccessful" message={error}/>}
     {!loading && error && !record && <Button type="button" icon="refresh" onClick={() => { setError(""); setReload(value => value + 1); }}>Retry</Button>}
-    {notice && <p role="status">{notice}</p>}
     {loading ? <AnimatedLoadingState compact title="Loading enquiry form"/> : definition && record && <>
       <div className="twe-communication-command-bar">
-      <p className="twe-editor-status" role="status">Active version {record.activeVersion} · {saving ? "Saving draft…" : saveState.dirty ? "Unsaved changes" : "Draft saved"}</p>
+      <p className="twe-editor-status" role="status">Active version {record.activeVersion} · {(saving || busy) && <span className="twe-action-spinner" aria-hidden="true"/>} {operation ? ({ history: "Loading history…", activate: "Activating form…", restore: "Restoring draft…" }[operation] || "Working…") : saving ? "Saving draft…" : saveState.dirty ? "Unsaved changes" : "Draft saved"}</p>
       <div className="editor-actions">
         <Button type="button" icon="preview" aria-expanded={preview} onClick={() => setPreview(value => !value)}>{preview ? "Close preview" : "Preview draft"}</Button>
         <Button type="button" icon="save" disabled={blocked || saving || !saveState.dirty} onClick={() => writer.current?.flush()}>Save draft</Button>

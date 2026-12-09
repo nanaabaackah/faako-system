@@ -859,6 +859,18 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   assert.equal((await content.get("home")).body.imageId, asset.id);
   await media.archive(replacement.id, actor, "archive-unused");
   assert.equal((await media.list()).items.some((item) => item.id === replacement.id), false);
+  await context.test("brand edits update the existing asset without a duplicate library entry", async () => {
+    const logo = await media.upload(image, "image/png", { alt: "Editable logo", rights: "Test fixture" }, actor, "brand-upload", null, null, false, "brand");
+    const before = await media.get(logo.id);
+    const edited = await media.editBrand(logo.id, { left: 25, top: 0, right: 25, bottom: 0 }, actor, "brand-edit");
+    assert.equal(edited.id, logo.id);
+    assert.equal(edited.width, 8);
+    assert.equal(edited.height, 12);
+    assert.equal((await media.list("brand")).items.filter(item => item.id === logo.id).length, 1);
+    assert.equal((await sharp(await media.preview(logo.id)).metadata()).width, 8);
+    assert.notEqual((await media.get(logo.id)).object_key, before.object_key);
+    assert.equal(objects.has(before.object_key), true);
+  });
   await context.test("placement references survive revisions and public artifacts, reject archived and foreign media",async()=>{
     const entryId=randomUUID();
     const input={...body,entries:[{id:entryId,heading:'Service fixture',text:'Test',imagePlacement:{imageId:asset.id,mobileImageId:asset.id}}]};

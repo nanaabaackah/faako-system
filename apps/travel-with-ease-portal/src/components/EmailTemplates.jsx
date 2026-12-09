@@ -41,9 +41,9 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
   const [record, setRecord] = useState(null);
   const [copy, setCopy] = useState(null);
   const [preview, setPreview] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState("");
+  const busy = Boolean(operation);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [dirty, setDirty] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   const [history, setHistory] = useState([]);
@@ -143,7 +143,6 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
     onDirtyChange(false);
     setPreview(null);
     setError("");
-    setNotice("");
     // Hide the previous template before the selected type changes. A delayed
     // response must never leave its copy editable under another template name.
     setRecord(null);
@@ -157,14 +156,12 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
     setCopy(next);
     writer.current?.edit(next);
     setPreview(null);
-    setNotice("");
   }
   async function action(kind, revision) {
     if (busy || (kind === "activate" && !canActivate) || (["activate", "restore", "test"].includes(kind) && (dirty || saving))) return;
     if (kind === "draft") { await writer.current?.flush(); return; }
-    setBusy(true);
+    setOperation(kind);
     setError("");
-    setNotice("");
     try {
       const result = await api.post(`/api/agent/templates/${slug}/${kind}`, {
         headers,
@@ -176,28 +173,21 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
       });
       if (kind === "preview") {
         setPreview(result);
-        setNotice("Preview only. No email was sent.");
+        pushToast({ tone: "info", title: "Preview ready", message: "Preview only. No email was sent." });
       } else if (kind === "test") {
         if (result.status !== "provider_accepted") throw new Error("Test email delivery was not confirmed.");
-        setNotice(`Test email accepted by provider for ${result.recipient}.`);
+        pushToast({ tone: "success", title: "Test email accepted by provider", message: `Accepted by provider for ${result.recipient}.` });
       } else {
         setRecord(result);
         copyRef.current = result.draft;
         setCopy(result.draft);
         writer.current?.reset(result.draft, result.version);
-        setNotice(
-          kind === "restore"
-              ? "Revision restored as a draft. Outgoing emails have not changed."
-              : definition.automated
-                ? "Template activated."
-                : "Invitation template approved.",
-        );
         pushToast({ tone: "success", title: kind === "restore" ? "Template draft restored" : definition.automated ? "Template activated" : "Template approved", message: kind === "restore" ? "Outgoing emails have not changed." : "No email was sent by this action." });
       }
     } catch (error) {
-      setError(error.message);
+      pushToast({ tone: "error", title: "Template action unsuccessful", message: error.message });
     } finally {
-      setBusy(false);
+      setOperation("");
     }
   }
   return (
@@ -224,7 +214,6 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
           message={error}
         />
       )}
-      {notice && <p role="status">{notice}</p>}
       {!copy ? (
         error ? (
           <Button type="button" icon="refresh" onClick={() => { setError(""); setReload(value => value + 1); }}>Retry</Button>
@@ -242,7 +231,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
                   : "Default invitation copy"
                 : `${definition.automated ? "Active" : "Approved"} revision ${record.active_version}`}
             </p>
-            <p role="status" className="twe-template-save-status">{saving && <span className="twe-action-spinner" aria-hidden="true"/>}{saving ? "Saving draft…" : dirty ? "Unsaved changes" : "Draft saved"}</p></div>
+            <p role="status" className="twe-template-save-status">{(saving || busy) && <span className="twe-action-spinner" aria-hidden="true"/>}{operation ? ({ preview: "Building preview…", test: "Sending test email…", activate: "Applying template…", restore: "Restoring draft…" }[operation] || "Working…") : saving ? "Saving draft…" : dirty ? "Unsaved changes" : "Draft saved"}</p></div>
           <div className="template-actions">
             <Button type="button" icon="preview" disabled={busy || Boolean(confirmation)} onClick={() => action("preview")}>Preview email</Button>
             <Button type="submit" form="twe-email-copy-form" icon="save" disabled={busy || saving || !dirty || Boolean(confirmation)}>Save draft</Button>
@@ -334,7 +323,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
         </>
       )}
       {record && <HistoryDisclosure title="Version history" count={history.length}>
-        <Button type="button" icon="refresh" disabled={busy || saving || historyLoading} onClick={loadHistory}>{historyLoading ? "Loading…" : "Load history"}</Button>
+        <Button type="button" icon="refresh" loading={historyLoading} loadingLabel="Loading history…" disabled={busy || saving || historyLoading} onClick={loadHistory}>Load history</Button>
         {historyError && <InlineNotice tone="danger" title="History unavailable" message={historyError}/>}
         {history.map(item => <div key={item.version} className="editor-actions">
           <span>Revision {item.version} · {item.kind} · {new Date(item.created_at).toLocaleString()}</span>

@@ -154,3 +154,33 @@ test("project detail displays saved fields and updates through the shared form",
     body: { progressPercent: 75, health: "AT_RISK" },
   });
 });
+
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`initial project loading fills the content area at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await installProjectApi(page);
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    await page.route((url) => url.pathname === "/api/projects", async (route) => {
+      await pending;
+      await route.fallback();
+    });
+    try {
+      await page.goto("/projects", { waitUntil: "domcontentloaded" });
+      const skeleton = page.locator(".erp-page-body > .dev-erp-page-skeleton");
+      await expect(skeleton).toBeVisible();
+      await expect(skeleton).toHaveAttribute("aria-busy", "true");
+      await expect(skeleton.locator(".ui-animated-loading-state__skeleton-sidebar")).toHaveCount(0);
+      const bounds = await skeleton.boundingBox();
+      const content = await page.locator(".erp-page-body").boundingBox();
+      expect(bounds.width).toBeGreaterThanOrEqual(content.width - 2);
+      expect(bounds.height).toBeGreaterThan(400);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+    } finally {
+      release();
+    }
+    await expect(page.getByRole("link", { name: "View Foundation project project details" })).toBeVisible();
+    await expect(page.locator(".dev-erp-page-skeleton")).toHaveCount(0);
+  });
+}
