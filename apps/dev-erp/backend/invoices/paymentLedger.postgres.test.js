@@ -238,9 +238,13 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   const standaloneLink = await createPaystackPaymentLink(standaloneParams);
   assert.deepEqual(await createPaystackPaymentLink(standaloneParams), standaloneLink);
   assert.equal(initializations, 2);
-  const uncertain = { ...standaloneParams, idempotencyKey: "uncertain-link-" + suffix, gateway: { initialize: async () => { throw Error("timeout"); } } };
-  await assert.rejects(createPaystackPaymentLink(uncertain), /timeout/i);
-  await assert.rejects(createPaystackPaymentLink({ ...uncertain, gateway: checkoutGateway }), /reconciliation/i);
+  await assert.rejects(createPaystackPaymentLink({ ...standaloneParams, idempotencyKey: "duplicate-standalone-" + suffix }), /identical payment request/i);
+  const uncertain = { ...standaloneParams, standalone: { ...standaloneParams.standalone, description: "Second consultation" }, idempotencyKey: "uncertain-link-" + suffix, gateway: { initialize: async () => { throw Error("timeout"); } } };
+  const uncertainResult = await createPaystackPaymentLink(uncertain);
+  assert.equal(uncertainResult.status, "PENDING");
+  assert.equal(uncertainResult.checkoutUrl, null);
+  await assert.rejects(createPaystackPaymentLink({ ...uncertain, idempotencyKey: "duplicate-uncertain-" + suffix, gateway: checkoutGateway }), /identical payment request/i);
+  assert.deepEqual(await createPaystackPaymentLink({ ...uncertain, gateway: checkoutGateway }), uncertainResult);
   assert.equal(initializations, 2);
   assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: linkInvoice.id } })).paidAmount), 0);
 

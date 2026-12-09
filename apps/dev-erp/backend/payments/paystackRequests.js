@@ -53,6 +53,7 @@ export const createPaystackPaymentLink = async ({ prisma, gateway, callbackUrl, 
   try {
     prepared = await retryTransaction(prisma, async tx => {
       if (invoiceId) await tx.$queryRawUnsafe('SELECT "id" FROM "Invoice" WHERE "id" = $1 AND "organizationId" = $2 FOR UPDATE', invoiceId, organizationId);
+      else await tx.$queryRawUnsafe('SELECT "id" FROM "Organization" WHERE "id" = $1 FOR UPDATE', organizationId);
       const existing = await tx.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
       if (existing) return checkReplay(tx, existing);
       let customerEmail, standalonePaymentId = null;
@@ -67,6 +68,17 @@ export const createPaystackPaymentLink = async ({ prisma, gateway, callbackUrl, 
         customerEmail = email(invoice.clientEmail);
       } else {
         customerEmail = customer.customerEmail;
+        // Prevent accidental duplicates after a lost response or browser reload.
+        // Distinct orders should have distinct descriptions.
+        const pending = await tx.devErpPaystackPaymentIntent.findFirst({
+          where: {
+            organizationId, type: "STANDALONE", provider: "PAYSTACK", status: "PENDING",
+            amountPesewas: requested, customerEmail,
+            standalonePayment: { is: { organizationId, ...customer } },
+          },
+          select: { id: true },
+        });
+        if (pending) fail("An identical payment request is still outstanding. Review its existing link.", 409);
         const request = await tx.devErpStandalonePaymentRequest.create({ data: { organizationId, createdByUserId: userId, ...customer, currency: "GHS", requestedPesewas: requested } });
         standalonePaymentId = request.id;
       }
@@ -82,12 +94,17 @@ export const createPaystackPaymentLink = async ({ prisma, gateway, callbackUrl, 
     if (!existing) throw error;
     prepared = await checkReplay(prisma, existing);
   }
-  if (!prepared.created) {
-    if (prepared.intent.status === "PENDING" && !prepared.intent.checkoutUrl) fail("Payment initialization requires reconciliation. Reuse the same request reference.", 409);
-    return serializePaystackIntent(prepared.intent);
+  if (!prepared.created) return serializePaystackIntent(prepared.intent);
+  // External calls must stay outside retryable database transactions. If
+  // initialization has an uncertain outcome, return the durable request
+  // rather than issuing another checkout or encouraging a fresh request.
+  let checkout;
+  try {
+    checkout = await gateway.initialize({ reference, amountPesewas: Number(requested), email: prepared.intent.customerEmail, callbackUrl: callback.toString() });
+  } catch {
+    const current = await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference } });
+    return serializePaystackIntent(current);
   }
-  // External calls must stay outside retryable database transactions.
-  const checkout = await gateway.initialize({ reference, amountPesewas: Number(requested), email: prepared.intent.customerEmail, callbackUrl: callback.toString() });
   const updated = await prisma.devErpPaystackPaymentIntent.update({ where: { id: prepared.intent.id }, data: { checkoutUrl: checkout.authorizationUrl } });
   return serializePaystackIntent(updated);
 };

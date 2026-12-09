@@ -90,13 +90,14 @@ export default function PaystackLinks({
       setForm(emptyForm(balance));
       setExpanded(false);
       setLinks(previous => [created, ...previous.filter(item => item.reference !== created.reference)]);
-      callbacks.current.onNotice?.("Payment link created.");
-      await load();
+      if (created.status === "PENDING" && !created.checkoutUrl) callbacks.current.onError?.("Payment request saved. Verify its status before creating another link.");
+      else callbacks.current.onNotice?.(created.status === "PENDING" ? "Payment link ready." : "Payment request recovered.");
+      await load().catch(error => callbacks.current.onError?.(error.message || "Unable to refresh payment links."));
     } catch (error) {
       if (mounted.current) {
         // Preserve the same payload/key when initialization may have reached
         // the provider. Do not automatically generate another payment.
-        if ([400, 401, 403, 404, 422].includes(error.status)) request.current = null;
+        if ([400, 401, 403, 404, 409, 422].includes(error.status)) request.current = null;
         callbacks.current.onError?.(error.message || "Unable to create payment link.");
         await load().catch(() => {});
       }
@@ -152,12 +153,12 @@ export default function PaystackLinks({
     finally { if (mounted.current) setBusy(""); }
   };
 
-  const copy = async link => {
+  const copy = async (link, referenceOnly = false) => {
     try {
-      await navigator.clipboard.writeText(link.checkoutUrl);
-      if (mounted.current) setCopied(link.reference);
-      if (mounted.current) callbacks.current.onNotice?.("Payment link copied.");
-    } catch { callbacks.current.onError?.("Unable to copy the payment link. Open the link to copy its address."); }
+      await navigator.clipboard.writeText(referenceOnly ? link.reference : link.checkoutUrl);
+      if (mounted.current) setCopied((referenceOnly ? "ref:" : "") + link.reference);
+      if (mounted.current) callbacks.current.onNotice?.(referenceOnly ? "Payment reference copied." : "Payment link copied.");
+    } catch { callbacks.current.onError?.(referenceOnly ? "Unable to copy payment reference." : "Unable to copy the payment link. Open the link to copy its address."); }
   };
 
   const refresh = async (before = null) => {
@@ -183,7 +184,7 @@ export default function PaystackLinks({
           <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "refresh"} loadingLabel="Refreshing" onClick={() => refresh()}>
             <FiRefreshCw aria-hidden="true" /> Refresh
           </ERPSecondaryAction>
-          {mayCreate ? <ERPPrimaryAction className="button button-primary" disabled={locked} onClick={() => { setForm(emptyForm(balance)); setExpanded(value => !value); }}>
+          {(mayCreate || expanded) ? <ERPPrimaryAction className="button button-primary" disabled={locked} onClick={() => { setForm(emptyForm(balance)); setExpanded(value => !value); }}>
             <FiLink aria-hidden="true" /> {expanded ? "Cancel" : "Create link"}
           </ERPPrimaryAction> : null}
         </div>
@@ -220,6 +221,9 @@ export default function PaystackLinks({
               </ERPSecondaryAction>
               <a className="button button-ghost" href={link.checkoutUrl} target="_blank" rel="noopener noreferrer">Open link</a>
             </> : null}
+            <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => copy(link, true)} aria-label="Copy payment reference">
+              <FiCopy aria-hidden="true" /> {copied === "ref:" + link.reference ? "Copied" : "Copy reference"}
+            </ERPSecondaryAction>
             {["PENDING", "SETTLED"].includes(link.status) ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>Verify payment</ERPSecondaryAction> : null}
             {link.status === "SETTLED" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => { setRefundLink(refundLink === link.reference ? "" : link.reference); setRefundId(""); }}>Reconcile refund</ERPSecondaryAction> : null}
             {link.status === "SETTLED" && refundLink === link.reference ? <form className="stack" onSubmit={event => reconcileRefund(event, link)}>
