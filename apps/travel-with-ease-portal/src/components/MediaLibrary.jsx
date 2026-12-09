@@ -26,7 +26,7 @@ const driveDiagnosticLabels = Object.freeze({
 });
 
 // Authenticated API transport, even when the API and portal use different origins.
-function AssetThumbnail({ api, id, configured, drive = false, logo = false }) {
+export function AssetThumbnail({ api, id, configured, drive = false, logo = false }) {
   const host = useRef(null);
   const [visible, setVisible] = useState(false);
   const [src, setSrc] = useState("");
