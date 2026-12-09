@@ -2,7 +2,7 @@ import { z } from "zod";
 import { emailSchema, phoneSchema } from "@faako/validation";
 import {
   QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, SERVICE_OPTIONS,
-  applicableQuestionIds, branching, questions, selectedServiceFromAnswers, questionnaireRoute,
+  applicableQuestionIds, branching, questions, selectedServiceFromAnswers, questionnaireRoute, isValidTravelDateRange,
 } from "./questionnaires/index.js";
 
 import { detailedApplicableIds, detailedDefinitionSchema } from "./questionnaires/configuration.js";
@@ -72,6 +72,7 @@ function validateAnswers(data, validation, applicableIds, questionMap) {
     } else if (["MULTIPLE_CHOICE", "DROPDOWN"].includes(question.type) && !question.options.includes(value) && !question.allowOther) {
       validation.addIssue({ code: z.ZodIssueCode.custom, path: ["answers", id], message: "Choose a listed option." });
     }
+    if (question.type === "DATE_RANGE" && !isValidTravelDateRange(value)) validation.addIssue({ code: z.ZodIssueCode.custom, path: ["answers", id], message: "Choose a valid departure and return date, or indicate flexible dates." });
     if (question.type === "DATE" && typeof value === "string") {
       const date = new Date(value + "T00:00:00Z");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== value) validation.addIssue({ code: z.ZodIssueCode.custom, path: ["answers", id], message: "Choose a valid date." });

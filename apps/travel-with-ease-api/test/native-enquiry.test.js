@@ -32,6 +32,7 @@ function continuationPayload(contact, submissionId = randomUUID()) {
     else if (id === "214964047") answers[id] = contact.email;
     else if (id === "836507955") answers[id] = "2";
     else if (id === "502234433") answers[id] = "No";
+    else if (question.type === "DATE_RANGE") answers[id] = "2027-06-01 to 2027-06-08";
     else if (question.type === "CHECKBOX") answers[id] = question.options.slice(0, 1);
     else if (question.type === "MULTIPLE_CHOICE") answers[id] = question.options[0];
     else answers[id] = "Synthetic answer";

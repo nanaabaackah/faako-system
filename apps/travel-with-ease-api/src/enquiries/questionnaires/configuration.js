@@ -25,7 +25,7 @@ const editableQuestion = z.object({
   id: questionId,
   label,
   description: z.string().trim().max(2000),
-  type: z.enum(["TEXT", "PARAGRAPH_TEXT", "MULTIPLE_CHOICE", "CHECKBOX", "DATE", "NUMBER", "DROPDOWN"]),
+  type: z.enum(["TEXT", "PARAGRAPH_TEXT", "MULTIPLE_CHOICE", "CHECKBOX", "DATE", "DATE_RANGE", "NUMBER", "DROPDOWN"]),
   required: z.boolean(),
   options: z.array(label).max(30),
   condition: condition.optional(),
