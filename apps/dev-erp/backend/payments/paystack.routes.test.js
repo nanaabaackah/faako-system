@@ -142,3 +142,20 @@ test("disabled payment links do not query the database", async () => {
   await s.handlers.listInvoice({ user, params: { id: "11" } }, res, next);
   assert.deepEqual(res.body, { enabled: false, links: [], hasMore: false });
 });
+
+test("refund reconciliation denies cross-organization references before provider access", async () => {
+  let calls = 0;
+  const s = setup({ reconcileRefund: async args => { calls++; assert.equal(args.refundId, 7); return { processed: true }; } });
+  const forbidden = response();
+  await s.handlers.refund({ user: { ...user, organizationId: 8 }, params: { reference }, body: { refundId: "7" } }, forbidden, next);
+  assert.equal(forbidden.statusCode, 404);
+  assert.equal(calls, 0);
+  const invalid = response();
+  await s.handlers.refund({ user, params: { reference }, body: { refundId: "invalid" } }, invalid, next);
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(calls, 0);
+  const allowed = response();
+  await s.handlers.refund({ user, params: { reference }, body: { refundId: "7" } }, allowed, next);
+  assert.equal(allowed.body.processed, true);
+  assert.equal(calls, 1);
+});

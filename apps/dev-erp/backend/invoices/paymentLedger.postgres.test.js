@@ -7,7 +7,7 @@ import prismaPkg from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
-import { createInvoicePaymentHandlers, settlePaystackInvoice, settlePaystackStandalone } from "./paymentLedger.js";
+import { createInvoicePaymentHandlers, settlePaystackInvoice, settlePaystackStandalone, reconcilePaystackRefund } from "./paymentLedger.js";
 import { createPaystackPaymentLink } from "../payments/paystackRequests.js";
 
 const execFileAsync = promisify(execFile);
@@ -243,6 +243,29 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   await assert.rejects(createPaystackPaymentLink({ ...uncertain, gateway: checkoutGateway }), /reconciliation/i);
   assert.equal(initializations, 2);
   assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: linkInvoice.id } })).paidAmount), 0);
+
+  const verifiedRefundGateway = (ref, amount, transactionId, refundId, status = "processed") => ({
+    verify: async () => ({ reference: ref, transactionId, amountPesewas: amount, currency: "GHS", status: "reversed" }),
+    fetchRefund: async () => ({ id: refundId, transactionId, amountPesewas: amount, currency: "GHS", status, processedAt: "2026-12-09T10:00:00Z" }),
+  });
+  const refundArgs = { prisma, reference, refundId: 10001, userId: users[0].id };
+  const pendingRefund = await reconcilePaystackRefund({ ...refundArgs, gateway: verifiedRefundGateway(reference, 3500, 20001, 10001, "pending") });
+  assert.equal(pendingRefund.processed, false);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: legacyInvoice.id } })).paidAmount), 50);
+  const refundGateway = verifiedRefundGateway(reference, 3500, 20001, 10001);
+  const refunded = await Promise.all([1, 2].map(() => reconcilePaystackRefund({ ...refundArgs, gateway: refundGateway })));
+  assert.deepEqual(refunded.map(item => item.idempotentReplay).sort(), [false, true]);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: legacyInvoice.id } })).paidAmount), 15);
+  assert.equal(await prisma.invoicePaymentLedgerEntry.count({ where: { paymentId: providerPayment.id, entryType: "REFUND" } }), 1);
+  assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference } })).status, "REFUNDED");
+
+  const standaloneRefundArgs = { prisma, reference: firstRef, refundId: 10002, userId: users[0].id, gateway: verifiedRefundGateway(firstRef, 3000, 20002, 10002) };
+  const standaloneRefunded = await Promise.all([1, 2].map(() => reconcilePaystackRefund(standaloneRefundArgs)));
+  assert.deepEqual(standaloneRefunded.map(item => item.idempotentReplay).sort(), [false, true]);
+  assert.equal((await prisma.devErpStandalonePaymentRequest.findUniqueOrThrow({ where: { id: standalone.id } })).receivedPesewas, 2000n);
+  const refundEntry = await prisma.accountingEntry.findFirstOrThrow({ where: { source: "PAYSTACK_STANDALONE", sourceRef: "paystack:refund:10002" } });
+  assert.equal(Number(refundEntry.amount), -30);
+  assert.equal(await prisma.accountingEntry.count({ where: { source: "PAYSTACK_STANDALONE", sourceRef: "paystack:refund:10002" } }), 1);
 
   const posted = await prisma.invoicePaymentLedgerEntry.findFirstOrThrow({ where: { paymentId, entryType: "PAYMENT" } });
   await assert.rejects(prisma.invoicePaymentLedgerEntry.update({ where: { id: posted.id }, data: { reason: "mutation attempt" } }), /immutable/i);

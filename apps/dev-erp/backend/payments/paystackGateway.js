@@ -59,7 +59,7 @@ export const createPaystackGateway = ({ secretKey, fetchImpl = fetch, timeoutMs 
       if (data.id !== id || (secretKey.startsWith("sk_test_") && data.domain !== "test")) throw new PaystackGatewayError("Paystack refund identity mismatch", 409);
       return {
         id: data.id, transactionId: data.transaction, amountPesewas: data.amount,
-        currency: data.currency, status: data.status, processedAt: data.updatedAt || data.refunded_at || null,
+        currency: data.currency, status: data.status, processedAt: data.refunded_at || null,
       };
     },
     async verify(reference) {
