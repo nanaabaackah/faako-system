@@ -51,5 +51,6 @@ test("Dev ERP reuses the shared expandable TWE toast without duplicate finance b
   assert.doesNotMatch(accounting, /\{(?:actionNotice|error) \? \(\s*<div className="notice/);
   assert.doesNotMatch(paymentLinks, /AnimatedLoadingState/);
   assert.match(paymentLinks, /loading=\{busy === "more"\}/);
-  assert.match(css, /body:has\(\.mobile-tabbar\) \.ui-toast-viewport--twe/);
+  assert.match(css, /:root \.ui-toast-viewport--twe \{\s*top: calc\(16px \+ env\(safe-area-inset-top, 0px\)\);\s*bottom: auto;/);
+  assert.match(css, /\.ui-toast__copy \{\s*order: 1;\s*transform-origin: top right;/);
 });

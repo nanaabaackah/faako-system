@@ -4483,7 +4483,10 @@ textarea.input {
 
 /* Shared expandable toast presentation, with the Dev ERP palette. */
 :root .ui-toast-viewport--twe {
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  bottom: auto;
   font-family: inherit;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 }
 :root .ui-toast-viewport--twe .ui-toast {
   --twe-toast-surface: #3b2f2f;
@@ -4506,9 +4509,46 @@ textarea.input {
 :root .ui-toast-viewport--twe button:focus-visible {
   outline-color: #a8cfa2;
 }
-@media (max-width: 900px) {
-  body:has(.mobile-tabbar) .ui-toast-viewport--twe {
-    bottom: calc(var(--mobile-tabbar-clearance) + 16px);
+/* Expand below the capsule, away from the top viewport edge. */
+:root .ui-toast-viewport--twe .ui-toast {
+  animation-name: dev-erp-toast-arrive;
+}
+:root .ui-toast-viewport--twe .ui-toast__capsule {
+  order: 0;
+}
+:root .ui-toast-viewport--twe .ui-toast__copy {
+  order: 1;
+  transform-origin: top right;
+}
+:root .ui-toast-viewport--twe .ui-toast__context-clip {
+  border-radius: 18px 0 18px 18px;
+}
+:root .ui-toast-viewport--twe .ui-toast[data-expanded="true"] .ui-toast__capsule {
+  border-top-right-radius: 24px;
+  border-top-left-radius: 24px;
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+:root .ui-toast-viewport--twe .ui-toast__capsule::before {
+  top: auto;
+  bottom: 0;
+  background: radial-gradient(circle at top left, transparent 14px, var(--twe-toast-surface) 14.5px);
+}
+:root .ui-toast-viewport--twe .ui-toast[data-closing="true"] .ui-toast__capsule {
+  animation-name: dev-erp-toast-leave;
+}
+@keyframes dev-erp-toast-arrive {
+  from { opacity: 0; transform: translateY(-12px) scale(.84); transform-origin: top right; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dev-erp-toast-leave {
+  0%,40% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-10px) scale(.85); transform-origin: top right; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root .ui-toast-viewport--twe .ui-toast,
+  :root .ui-toast-viewport--twe .ui-toast[data-closing="true"] .ui-toast__capsule {
+    animation: none !important;
   }
 }
 
