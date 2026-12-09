@@ -3,7 +3,7 @@ import { createBrowserApiClient } from "@faako/api-client/browser";
 import { Button, SelectField, TextField, TextareaField, DateField, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal, ToastProvider, useToast } from "@faako/ui";
 import {
   QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, branching,
-  questionnaireRoute, questionnaireSteps, questions, selectedServiceFromAnswers,
+  questionnaireRoute, questionnaireSteps, questions, selectedServiceFromAnswers, isTravelDateRangeQuestion, isValidTravelDateRange, FLEXIBLE_TRAVEL_DATES,
 } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
 import { detailedDefinitionSchema, detailedApplicableIds } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import TurnstileChallenge from "./TurnstileChallenge.jsx";
@@ -18,6 +18,7 @@ function questionError(question, value, answers) {
     || question.id === branching.groupDestinationDetailsQuestionId
     || question.id === branching.groupCostCoverageDetailsQuestionId;
   if ((question.required || conditional) && empty(value)) return "Answer this question to continue.";
+  if (isTravelDateRangeQuestion(question) && !empty(value) && !isValidTravelDateRange(value)) return "Choose a valid departure and return date, or indicate flexible dates.";
   if (question.maxSelections && Array.isArray(value) && value.length > question.maxSelections) return `Choose no more than ${question.maxSelections}.`;
   if (question.integer && !empty(value)) {
     const number = Number(value);
@@ -29,7 +30,27 @@ function questionError(question, value, answers) {
   return "";
 }
 
+function TravelDateRange({ question, value, onChange, error }) {
+  const id = `question-${question.id}`;
+  const flexible = value === FLEXIBLE_TRAVEL_DATES;
+  const [start = "", end = ""] = !flexible && typeof value === "string" ? value.split(" to ") : [];
+  const departure = /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : "";
+  const returning = /^\d{4}-\d{2}-\d{2}$/.test(end) ? end : "";
+  const update = (from, to) => onChange(from || to ? `${from} to ${to}` : "");
+  return <fieldset className="question-date-range" aria-describedby={error ? `${id}-error` : undefined}>
+    <legend>{question.label}{question.required && <span aria-hidden="true"> *</span>}</legend>
+    {question.description && <p className="question-hint">{question.description}</p>}
+    <div className="enquiry-fields-pair">
+      <DateField id={id} label="Departure date" value={departure} disabled={flexible} required={question.required && !flexible} onChangeValue={next => update(next, returning && next && returning < next ? "" : returning)} />
+      <DateField id={`${id}-return`} label="Return date" value={returning} min={departure || undefined} disabled={flexible} required={question.required && !flexible} onChangeValue={next => update(departure, next)} />
+    </div>
+    <label className="enquiry-consent"><input type="checkbox" checked={flexible} onChange={event => onChange(event.target.checked ? FLEXIBLE_TRAVEL_DATES : "")}/><span>My dates are flexible</span></label>
+    {error && <p id={`${id}-error`} className="question-error" role="alert">{error}</p>}
+  </fieldset>;
+}
+
 export function Question({ question, value, onChange, error }) {
+  if (isTravelDateRangeQuestion(question)) return <div className="question-field"><TravelDateRange question={question} value={value} onChange={onChange} error={error}/></div>;
   const describedBy = `${question.id}-hint${error ? ` ${question.id}-error` : ""}`;
   if (question.type === "CHECKBOX") {
     const selected = Array.isArray(value) ? value : [];
@@ -146,7 +167,8 @@ function EnquiryWizardContent() {
       const found = Object.fromEntries(currentStep.questionIds.map((id) => [id, questionError(questionMap[id], answers[id], answers)]).filter(([, message]) => message));
       if (Object.keys(found).length) {
         setErrors(found);
-        document.getElementById(`question-${Object.keys(found)[0]}`)?.focus();
+        const invalidId = `question-${Object.keys(found)[0]}`;
+        (document.getElementById(`${invalidId}-trigger`) || document.getElementById(invalidId))?.focus();
         return;
       }
     }
