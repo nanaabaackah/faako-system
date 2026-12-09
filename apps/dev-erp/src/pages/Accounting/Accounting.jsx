@@ -780,7 +780,7 @@ const Accounting = () => {
   );
 
   const renderLedgerRow = (entry) => {
-    const dateLabel = entry.status === "PAID" ? "Paid date" : "Due date";
+    const dateLabel = entry.isOpeningBalance ? "Opening balance" : entry.status === "PAID" ? "Paid date" : "Due date";
     const cadenceLabel = entry.recurringInterval
       ? `Recurring ${entry.recurringInterval.toLowerCase()}`
       : null;
@@ -836,7 +836,7 @@ const Accounting = () => {
         )}
         <span>{entry.type}</span>
         <div>
-          <div className="table-strong">{formatDate(resolveEntryDate(entry))}</div>
+          <div className="table-strong">{entry.isOpeningBalance ? "Unverified" : formatDate(resolveEntryDate(entry))}</div>
           <span className="muted">{dateLabel}</span>
         </div>
         <span className="table-strong">{formatAmountAsGhs(entry.amount, entry.currency)}</span>
