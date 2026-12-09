@@ -4,7 +4,7 @@ import SharedFaakoFooter from "./SharedFaakoFooter.jsx";
 import CurrencySwitcher from "./CurrencySwitcher.jsx";
 import { displayCurrencyPolicyHeading } from "../lib/currency-display.js";
 import { publishedPage } from "../lib/published.js";
-import { siteBranding } from "../lib/branding.js";
+import { footerBranding } from "../lib/branding.js";
 import { siteCopy } from "../lib/editorial-copy.js";
 import photography from "../lib/assigned-photography.json";
 const { cinematic = false } = Astro.props;
@@ -15,7 +15,7 @@ const footer = publishedPage("footer");
 type FooterLink = { id: string; group: "explore" | "social" | "contact" | "legal"; label: string; href: string; visible: boolean; order: number };
 const footerLinks = (footer?.footerLinks || []) as FooterLink[];
 const copy = footer ? siteCopy("footer") : siteCopy("site-appearance");
-const branding = siteBranding(footer || publishedPage("site-appearance"));
+const branding = footerBranding(footer, publishedPage("site-appearance"));
 const currencyNoticePublished = publishedPage("terms")?.entries?.some(
   (entry: { heading: string }) => entry.heading === displayCurrencyPolicyHeading,
 );
