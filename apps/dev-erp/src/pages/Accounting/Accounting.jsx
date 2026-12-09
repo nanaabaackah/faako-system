@@ -64,6 +64,7 @@ const SOURCE_LABELS = {
   MANUAL: "Manual",
   FAAKO_SUBSCRIPTION: "Faako subscription",
   INVOICE_PAYMENT: "Invoice payment",
+  PAYSTACK_STANDALONE: "Paystack payment",
   INVOICE_RECEIVABLE: "Invoice receivable",
 };
 

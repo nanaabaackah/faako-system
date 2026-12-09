@@ -348,6 +348,59 @@ export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
   });
 };
 
+// Each independently verified standalone intent posts one protected receipt.
+// Reuse the ledger's serializable retry strategy for concurrent callbacks.
+export const settlePaystackStandalone = async ({ prisma, gateway, reference }) => {
+  const snapshot = await prisma.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
+  if (!snapshot || snapshot.type !== "STANDALONE" || !snapshot.standalonePaymentId) throw new PaymentError(404, "Payment request not found.");
+  const transaction = await gateway.verify(snapshot.reference);
+  return retryTransaction(prisma, async (tx) => {
+    await tx.$queryRawUnsafe('SELECT "id" FROM "DevErpStandalonePaymentRequest" WHERE "id" = $1 FOR UPDATE', snapshot.standalonePaymentId);
+    const intent = await tx.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
+    if (!intent || intent.standalonePaymentId !== snapshot.standalonePaymentId || intent.organizationId !== snapshot.organizationId) {
+      throw new PaymentError(409, "Payment request changed during verification.");
+    }
+    const decision = validateVerifiedPaystackPayment({ intent, transaction });
+    if (!decision.settled) return { settled: false, providerStatus: decision.providerStatus };
+    const request = await tx.devErpStandalonePaymentRequest.findFirst({ where: { id: intent.standalonePaymentId, organizationId: intent.organizationId } });
+    if (!request || request.currency !== decision.currency) throw new PaymentError(409, "Payment request requires reconciliation.");
+    const amount = BigInt(decision.amountPesewas);
+    const sourceRef = `paystack:${reference}`;
+    const existing = await tx.accountingEntry.findFirst({ where: { organizationId: intent.organizationId, source: "PAYSTACK_STANDALONE", sourceRef } });
+    if (intent.status === "SETTLED") {
+      if (!existing || existing.archivedAt || existing.status !== "PAID" || existing.type !== "REVENUE" || existing.currency !== decision.currency || centsFrom(existing.amount.toString()) !== amount) {
+        throw new PaymentError(409, "Payment receipt requires reconciliation.");
+      }
+      return { settled: true, accountingEntryId: existing.id, idempotentReplay: true };
+    }
+    if (intent.status !== "PENDING" || existing || request.cancelledAt || !["OPEN", "PARTIAL", "PAID"].includes(request.status)) {
+      throw new PaymentError(409, "Payment request requires reconciliation.");
+    }
+    const received = request.receivedPesewas + amount;
+    if (received > request.requestedPesewas) throw new PaymentError(409, "Posting this payment would overpay the request.", "OVERPAYMENT");
+    const paidAt = new Date(transaction.paidAt || "");
+    if (Number.isNaN(paidAt.getTime())) throw new PaymentError(409, "Provider payment date is missing or invalid.");
+    const entry = await tx.accountingEntry.create({ data: {
+      organizationId: request.organizationId, type: "REVENUE", status: "PAID", source: "PAYSTACK_STANDALONE", sourceRef,
+      currency: request.currency, amount: decimalFromCents(amount), serviceName: request.description,
+      paidAt, detail: "Verified Paystack standalone payment.",
+    } });
+    await tx.devErpStandalonePaymentRequest.update({ where: { id: request.id }, data: {
+      receivedPesewas: received, status: received === request.requestedPesewas ? "PAID" : "PARTIAL",
+    } });
+    await tx.devErpPaystackPaymentIntent.update({ where: { id: intent.id }, data: {
+      status: "SETTLED", providerVerifiedAt: new Date(), settledAt: new Date(),
+    } });
+    await tx.auditLog.create({ data: {
+      userId: intent.createdByUserId, organizationId: request.organizationId, action: "STANDALONE_PAYMENT_PROVIDER_SETTLED",
+      targetType: "standalone-payment", targetId: String(request.id), source: "api", category: "financial", severity: "info", status: "ok",
+      summary: "Verified Paystack standalone payment.", actorType: "system", actorLabel: "Paystack verification",
+      metadata: { reference, accountingEntryId: entry.id, amountPesewas: decision.amountPesewas, currency: decision.currency },
+    } });
+    return { settled: true, accountingEntryId: entry.id, idempotentReplay: false };
+  });
+};
+
 export const createInvoicePaymentHandlers = ({ prisma, isGlobalAdmin, serializeInvoice }) => {
   const reconciliationReport = async (req, res) => {
     const organizationId = isGlobalAdmin(req.user) && Number.isInteger(Number(req.query?.organizationId))

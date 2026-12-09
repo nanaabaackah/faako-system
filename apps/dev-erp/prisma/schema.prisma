@@ -1304,6 +1304,7 @@ enum AccountingStatus {
 enum AccountingSource {
   MANUAL
   INVOICE_PAYMENT
+  PAYSTACK_STANDALONE
   FAAKO_SUBSCRIPTION
 }
 
