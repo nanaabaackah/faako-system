@@ -27,3 +27,6 @@
 .twe-brand-edit-preview { display:grid; place-items:center; margin-block:12px; }
 .twe-brand-edit-preview .twe-asset-image { width:min(100%,320px); height:180px; }
 .twe-brand-edit-preview .twe-asset-image img { object-fit:contain; }
+
+.brand-appearance__placement { flex: 1 0 100%; width:100%; }
+.brand-appearance__asset .twe-asset-image { display:block; margin-top:8px; width:120px; height:64px; }

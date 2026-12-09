@@ -27,7 +27,7 @@ const driveDiagnosticLabels = Object.freeze({
 });
 
 // Authenticated API transport, even when the API and portal use different origins.
-function AssetThumbnail({ api, id, configured, drive = false, logo = false }) {
+export function AssetThumbnail({ api, id, configured, drive = false, logo = false, crop = null }) {
   const host = useRef(null);
   const [visible, setVisible] = useState(false);
   const [src, setSrc] = useState("");
@@ -53,7 +53,7 @@ function AssetThumbnail({ api, id, configured, drive = false, logo = false }) {
     }).catch(() => {});
     return () => { current = false; if (objectUrl) URL.revokeObjectURL(objectUrl); setSrc(""); };
   }, [api, id, configured, drive, visible]);
-  return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}${logo ? " twe-asset-image--logo" : ""}`}><NavigationIcon name="media"/>{src && <img src={src} alt="" onError={() => setSrc("")}/>}</span>;
+  return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}${logo ? " twe-asset-image--logo" : ""}`}><NavigationIcon name="media"/>{src && <img src={src} alt="" style={crop ? { clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`, transform: `rotate(${crop.rotation}deg)` } : undefined} onError={() => setSrc("")}/>}</span>;
 }
 
 export default function MediaLibrary({ api, session, onSelect, logoMode = false, assetKind = logoMode ? "brand" : "photo", initialMediaId, initialMediaTitle }) {
@@ -578,7 +578,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           )}
         </fieldset>
       </form>}
-      {assetKind === "brand" && logoResult?.original && <section className="twe-logo-comparison" aria-labelledby="logo-comparison-heading">
+      {assetKind === "brand" && pickerMode && logoResult?.original && <section className="twe-logo-comparison" aria-labelledby="logo-comparison-heading">
         <div>
           <h3 id="logo-comparison-heading">Choose the logo version</h3>
           <p>The original is always retained. A transparent copy is offered only when the outer background can be removed safely.</p>
@@ -670,8 +670,8 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         </figure>
       )}
       {editTarget && <ERPModal open={Boolean(editTarget)} title="Edit brand asset" onClose={() => !assetBusy && setEditTarget(null)}>
-        <div className="twe-brand-edit-preview" style={{ clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)` }}>
-          <AssetThumbnail api={api} id={editTarget.id} configured={configured} logo/>
+        <div className="twe-brand-edit-preview">
+          <AssetThumbnail api={api} id={editTarget.id} configured={configured} logo crop={crop}/>
         </div>
         <div className="brand-appearance__fonts">
           {["left", "top", "right", "bottom"].map(edge => <TextField key={edge} label={`Crop ${edge} (%)`} type="number" min="0" max="99" step="1" value={crop[edge]} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, [edge]: Math.max(0, Math.min(99, Number(event.target.value))) }))}/>)}
