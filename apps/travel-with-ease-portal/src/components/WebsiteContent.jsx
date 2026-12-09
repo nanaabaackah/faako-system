@@ -17,7 +17,6 @@ import {
 } from "@faako/ui";
 import MediaLibrary from "./MediaLibrary.jsx";
 import BrandAppearance from "./BrandAppearance.jsx";
-import ImagePlacements from "./ImagePlacements.jsx";
 import PackageEditor from "./PackageEditor.jsx";
 import ExperienceEditor from "./ExperienceEditor.jsx";
 import reviewDrafts from "../../../../docs/apps/travel-with-ease/content-review-drafts.json";
@@ -119,7 +118,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   const canWrite = session.user.permissions?.includes("content.write") === true;
   const sectionTargets = sectionsForPage(page)
     .map(section => [section.id, section.label])
-    .concat(globalEditor ? [["publication", "Publication"], ["versions", "Version history"]] : [["seo", "SEO"], ["publication", "Publication"], ["versions", "Version history"]]);
+    .concat(globalEditor || page === "footer" ? [["publication", "Publication"], ["versions", "Version history"]] : [["seo", "SEO"], ["publication", "Publication"], ["versions", "Version history"]]);
   const jumpTo = target => {
     setSectionTarget(target);
     setEditorView("editor");
@@ -586,7 +585,6 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       {!state.loading && page==='site-appearance' && <Button type="button" icon="arrow" onClick={() => void saveAndSwitchPage("footer")} disabled={Boolean(publicationBusy)}>Manage footer logo placement</Button>}
       {!state.loading && page==='footer' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
         assetKeys={['footerLogoId']} showFonts={false} disabled={!canWrite || state.loading || Boolean(publicationBusy)}/>}
-      {!state.loading && page === 'site-appearance' && <fieldset className="twe-cms-image-fieldset twe-cms-anchor" data-cms-section="shared-imagery" tabIndex={-1} disabled={!canWrite || Boolean(publicationBusy)}><ImagePlacements page={page} body={body} change={change} api={api} session={session} title="Shared website graphics" includeCollections={false}/></fieldset>}
       </div>
       <div className="twe-cms-editor-form">
       {globalEditor && <form id="twe-content-draft-form" onSubmit={save} onInvalidCapture={revealInvalidField}>
@@ -1247,7 +1245,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             onChange={entries => change("entries", entries)} />}
           {page === "terms" && <TermsEditor entries={body.entries}
             onChange={entries => change("entries", entries)} />}
-          <fieldset className="cms-editor-group twe-cms-anchor" data-cms-section="seo" tabIndex={-1}>
+          {page !== "footer" && <fieldset className="cms-editor-group twe-cms-anchor" data-cms-section="seo" tabIndex={-1}>
           <legend>Search engine optimisation</legend>
           <TextField
             label="SEO title"
@@ -1263,7 +1261,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             required
             onChange={(e) => change("seoDescription", e.target.value)}
           />
-          </fieldset>
+          </fieldset>}
         </fieldset>
       </form>}
       </div>

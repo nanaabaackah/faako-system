@@ -28,7 +28,7 @@ const defaults = {
 export default function BrandAppearance({ branding, change, api, session, disabled = false, assetKeys = null, showFonts = true }) {
   const [picker, setPicker] = useState("");
   const value = { ...defaults, ...branding };
-  const update = (key, next) => change("branding", { ...value, [key]: next });
+  const update = (key, next) => change("branding", { ...value, [key]: next, ...(key === "footerLogoId" ? { footerLogoSet: true } : {}) });
   const canResize = session.user.role === "platform_admin";
   return (
     <section className="workspace-panel brand-appearance" aria-label="Brand assets">

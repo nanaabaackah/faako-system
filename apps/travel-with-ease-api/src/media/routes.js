@@ -114,6 +114,7 @@ export function mediaRoutes({ service, auth }) {
     const bytes = await service.preview(id(req.params.id));
     res.setHeader("Content-Type", "image/webp");
     res.setHeader("Content-Disposition", "inline; filename=preview.webp");
+    res.setHeader("Cache-Control", "private, no-store");
     res.send(bytes);
   });
   const upload = async (req, res) => {
@@ -191,7 +192,7 @@ export function mediaRoutes({ service, auth }) {
       const margin = z.number().min(0).max(99);
       const settings = z.object({ left: margin, top: margin, right: margin, bottom: margin, width: z.number().int().min(1).max(1920).optional(), rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0), removeBackground: z.boolean().default(false) }).strict()
         .refine(value => value.left + value.right < 100 && value.top + value.bottom < 100).parse(req.body);
-      res.status(201).json(createSuccessResponse(await service.editBrand(id(req.params.id), settings, req.staff, req.requestId), { requestId: req.requestId }));
+      res.status(200).json(createSuccessResponse(await service.editBrand(id(req.params.id), settings, req.staff, req.requestId), { requestId: req.requestId }));
     },
   );
   router.post(

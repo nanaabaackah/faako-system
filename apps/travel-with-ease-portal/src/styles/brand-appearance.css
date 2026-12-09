@@ -30,3 +30,9 @@
 
 .brand-appearance__placement { flex: 1 0 100%; width:100%; }
 .brand-appearance__asset .twe-asset-image { display:block; margin-top:8px; width:120px; height:64px; }
+
+.twe-brand-edit-actions { display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:16px; flex-wrap:wrap; }
+.twe-brand-edit-actions .twe-action-button, .twe-asset-short-actions .twe-action-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+.twe-brand-edit-actions .action-icon--start { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+.twe-asset-short-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.twe-asset-short-actions > .twe-action-button { flex:0 0 auto; width:auto; min-width:0; padding-inline:12px; }

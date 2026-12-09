@@ -346,12 +346,40 @@ export class MediaService {
     if (original.asset_kind !== "brand" || original.archived_at)
       throw new ContentError(400, "validation_error", "Choose an active brand asset.");
     if (this.processing >= 2) throw new ContentError(429, "rate_limited", "Image processing is busy. Please retry shortly.");
+    if (!actor.id) throw new ContentError(403, "permission_error", "Media editor is required.");
     this.processing += 1;
-    let bytes;
+    const keys = [];
     try {
-      bytes = await editBrandImage(await this.store.get(original.object_key), settings);
+      const bytes = await editBrandImage(await this.store.get(original.object_key), settings);
+      const outputs = await prepareImage(bytes, "image/webp");
+      const generation = randomUUID();
+      const variants = [];
+      // Stage every derivative before atomically updating the existing media record.
+      for (const output of outputs) {
+        const key = `${this.organisationId}/${id}/${generation}/${output.variant}.webp`;
+        keys.push(key);
+        await this.store.put(key, output.bytes);
+        variants.push({ key, width: output.width, height: output.height, variant: output.variant });
+      }
+      const largest = outputs.at(-1);
+      await transaction(this.pool, async client => {
+        const updated = await client.query(
+          "UPDATE twe.media SET object_key = $3, derivatives = $4, width = $5, height = $6, byte_size = $7 WHERE organisation_id = $1 AND id = $2 AND object_key = $8 AND asset_kind = 'brand' AND archived_at IS NULL RETURNING id",
+          [this.organisationId, id, variants.at(-1).key, JSON.stringify(variants), largest.width, largest.height, largest.bytes.length, original.object_key],
+        );
+        if (!updated.rowCount) throw new ContentError(409, "conflict", "This asset changed while you were editing. Reopen it and try again.");
+        await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "media.brand_edited", recordId: id, requestId });
+      });
+      // Preserve previous objects for any publication already reading them.
+      return { id, alt_text: original.alt_text, rights: original.rights, width: largest.width, height: largest.height, byte_size: largest.bytes.length, created_at: original.created_at, asset_kind: "brand" };
+    } catch (error) {
+      for (const key of keys) {
+        try { await this.store.remove(key); } catch {
+          this.logger?.error({ eventName: "media.orphan_cleanup_failed", requestId }, "Image cleanup needs operator review");
+        }
+      }
+      throw error;
     } finally { this.processing -= 1; }
-    return this.upload(bytes, "image/webp", { alt: original.alt_text, rights: original.rights }, actor, requestId, id, null, false, "brand");
   }
   async classify(id, kind, actor, requestId) {
     if (actor.organisationId !== this.organisationId)

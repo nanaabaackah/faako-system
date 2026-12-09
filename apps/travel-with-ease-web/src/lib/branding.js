@@ -21,7 +21,7 @@ export function siteBranding(appearance) {
   const socialImagePattern = /^\/media\/[a-f0-9-]{36}-social\.jpg$/;
   const logo = (key, fallback) =>
     typeof branding[key]?.src === "string" && localAssetPattern.test(branding[key].src)
-      ? branding[key].src : fallback;
+      ? branding[key].src + (typeof branding[key].revision === "string" && /^[a-f0-9]{16}$/.test(branding[key].revision) ? "?v=" + branding[key].revision : "") : fallback;
   const sizeSpecs = { headerDesktop: [160, 60, 180], headerMobile: [116, 60, 160], scrolledDesktop: [48, 24, 52], scrolledMobile: [44, 24, 48], footerDesktop: [190, 80, 240], footerMobile: [190, 80, 240] };
   const logoSize = key => {
     const [fallback, min, max] = sizeSpecs[key];
@@ -39,4 +39,17 @@ export function siteBranding(appearance) {
     socialImage: typeof branding.socialImage?.src === "string" && socialImagePattern.test(branding.socialImage.src) ? branding.socialImage : null,
     fonts: { heading: headingKey, body: bodyKey },
   };
+}
+
+/** A dedicated footer assignment wins, including an explicit reset to default.
+ * Older records without a footer logo retain the legacy published assignment. */
+export function footerBranding(footer, appearance) {
+  if (!footer) return siteBranding(appearance);
+  const current = footer.branding || {};
+  const legacy = appearance?.branding || {};
+  return siteBranding({ branding: {
+    ...current,
+    footerLogo: current.footerLogoSet || current.footerLogo ? current.footerLogo : legacy.footerLogo,
+    logoSizes: { ...legacy.logoSizes, ...current.logoSizes },
+  } });
 }
