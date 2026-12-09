@@ -18,6 +18,7 @@ function answerFor(question) {
   if (question.id === "502234433") return "No";
   if (question.id === "300000009") return "Not yet, we need ideas";
   if (question.id === "300000026") return "No, everyone pays their own way";
+  if (question.type === "DATE_RANGE") return "2027-06-01 to 2027-06-08";
   if (question.type === "CHECKBOX") return question.options.slice(0, 1);
   if (question.type === "MULTIPLE_CHOICE") return question.options[0];
   return "Synthetic answer";
