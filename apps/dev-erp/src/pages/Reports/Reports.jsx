@@ -1,5 +1,6 @@
+import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AnimatedLoadingState, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiGet, apiPatch, apiPost } from "../../api/client";
 import { formatDateTime } from "../../utils/formatters";
 import "./Reports.css";
@@ -77,6 +78,8 @@ const buildDraftFromReport = (report) => ({
 const Reports = () => {
   const [reports, setReports] = useState([]);
   const [reportsLoading, setReportsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const initialPageLoading = useInitialPageLoading(reportsLoading);
   const [reportsError, setReportsError] = useState("");
   const [status, setStatus] = useState({ tone: "", message: "" });
   const [editingKey, setEditingKey] = useState("");
@@ -118,8 +121,11 @@ const Reports = () => {
     loadReports();
   }, [loadReports]);
 
-  const handleRefresh = () => {
-    loadReports({ silent: true });
+  const handleRefresh = async () => {
+    if (reportsLoading || isRefreshing) return;
+    setIsRefreshing(true);
+    try { await loadReports({ silent: true }); }
+    finally { setIsRefreshing(false); }
   };
 
   const handleEditToggle = (report) => {
@@ -150,6 +156,7 @@ const Reports = () => {
   };
 
   const handleSaveReport = async (report) => {
+    if (savingKey) return;
     setSavingKey(report.key);
     setStatus({ tone: "", message: "" });
 
@@ -212,6 +219,7 @@ const Reports = () => {
   };
 
   const handleSendNow = async (report) => {
+    if (sendingKey) return;
     setSendingKey(report.key);
     setStatus({ tone: "", message: "" });
 
@@ -239,6 +247,8 @@ const Reports = () => {
     }
   };
 
+  if (initialPageLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading reports" message="" className="dev-erp-page-skeleton" />;
+
   return (
     <section className="page reports-page">
       <header className="page-header">
@@ -248,14 +258,7 @@ const Reports = () => {
           
         </div>
         <div className="header-actions">
-          <button
-            className="button button-ghost"
-            type="button"
-            onClick={handleRefresh}
-            disabled={reportsLoading}
-          >
-            {reportsLoading ? "Refreshing..." : "Refresh"}
-          </button>
+          <ERPSecondaryAction className="button button-ghost" onClick={handleRefresh} disabled={reportsLoading} loading={isRefreshing} loadingLabel="Refreshing">Refresh</ERPSecondaryAction>
         </div>
       </header>
 
@@ -390,17 +393,10 @@ const Reports = () => {
                       ? "Disable report"
                       : "Enable report"}
                 </button>
-                <button
-                  className="button button-primary"
-                  type="button"
-                  onClick={(event) => {
+                <ERPPrimaryAction className="button button-primary" onClick={(event) => {
                     event.stopPropagation();
                     handleSendNow(report);
-                  }}
-                  disabled={isSending}
-                >
-                  {isSending ? "Sending..." : "Send now"}
-                </button>
+                  }} disabled={Boolean(sendingKey)} loading={isSending} loadingLabel="Sending">Send now</ERPPrimaryAction>
               </div>
 
               {isEditing ? (
@@ -597,14 +593,7 @@ const Reports = () => {
                     >
                       Cancel
                     </button>
-                    <button
-                      className="button button-primary"
-                      type="button"
-                      onClick={() => handleSaveReport(report)}
-                      disabled={isSaving}
-                    >
-                      {isSaving ? "Saving..." : "Save changes"}
-                    </button>
+                    <ERPPrimaryAction className="button button-primary" onClick={() => handleSaveReport(report)} disabled={Boolean(savingKey)} loading={isSaving} loadingLabel="Saving">Save changes</ERPPrimaryAction>
                   </div>
                 </div>
               ) : null}

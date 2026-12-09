@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { DateField, SelectField, TimeField } from "@faako/ui";
 import { CloseCircle, ExportSquare, Notification, TickCircle } from "iconsax-react";
 import { buildApiUrl } from "../../api-url";
@@ -71,18 +72,22 @@ const MaintenanceAdmin = ({ windows, services, canManage, acting, onCreate, onCa
 };
 
 export const IncidentResponsePanel = ({ response, services, canManage }) => {
+  const { search, key: locationKey } = useLocation();
   const linkedIncidentId = useMemo(() => {
-    if (typeof window === "undefined") return null;
-    const parsed = Number(new URLSearchParams(window.location.search).get("incident"));
+    const parsed = Number(new URLSearchParams(search).get("incident"));
     return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-  }, []);
-  const openedLinkedIncidentRef = useRef(false);
+  }, [search]);
+  const openedLinkedIncidentRef = useRef(null);
   const [tab, setTab] = useState("incidents"); const [selectedId, setSelectedId] = useState(linkedIncidentId); const [filters, setFilters] = useState({ search: "", status: "all", severity: "all" });
   useEffect(() => {
-    if (!linkedIncidentId || response.loading || openedLinkedIncidentRef.current) return;
-    openedLinkedIncidentRef.current = true;
+    if (!linkedIncidentId) { openedLinkedIncidentRef.current = null; return; }
+    const linkKey = `${locationKey}:${linkedIncidentId}`;
+    if (response.loading || openedLinkedIncidentRef.current === linkKey) return;
+    openedLinkedIncidentRef.current = linkKey;
+    setTab("incidents");
+    setSelectedId(linkedIncidentId);
     void response.openIncident(linkedIncidentId);
-  }, [linkedIncidentId, response]);
+  }, [linkedIncidentId, locationKey, response]);
   const selected = response.incidentDetail?.id === selectedId ? response.incidentDetail : null;
   const incidentSummary = summarizeIncidents(response.incidents); const visibleIncidents = filterIncidents(response.incidents, filters); const activeCount = incidentSummary.active;
   const tabs = [{ id: "incidents", label: `Incidents (${activeCount})` }, ...(canManage ? [{ id: "rules", label: "Alert rules" }, { id: "channels", label: `Channels${response.unreadCount ? ` · ${response.unreadCount} unread` : ""}` }] : []), { id: "maintenance", label: "Maintenance" }];

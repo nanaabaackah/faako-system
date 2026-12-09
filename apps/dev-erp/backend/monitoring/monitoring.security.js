@@ -19,10 +19,12 @@ export const sanitizeMonitoringDetails = (details, depth = 0) => {
   return Object.fromEntries(safeEntries);
 };
 
+const hasMeasurement = (value) => (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) && Number.isFinite(Number(value));
+
 export const sanitizeCheckResult = (result = {}) => ({
   status: ["HEALTHY", "DEGRADED", "DOWN", "UNKNOWN"].includes(result.status) ? result.status : "UNKNOWN",
-  latencyMs: Number.isFinite(Number(result.latencyMs)) ? Math.max(0, Math.round(Number(result.latencyMs))) : null,
-  httpStatus: Number.isInteger(Number(result.httpStatus)) ? Number(result.httpStatus) : null,
+  latencyMs: hasMeasurement(result.latencyMs) ? Math.max(0, Math.round(Number(result.latencyMs))) : null,
+  httpStatus: hasMeasurement(result.httpStatus) && Number.isInteger(Number(result.httpStatus)) ? Number(result.httpStatus) : null,
   startedAt: new Date(result.startedAt || Date.now()).toISOString(),
   completedAt: new Date(result.completedAt || Date.now()).toISOString(),
   errorCode: sanitizeText(result.errorCode, 60),

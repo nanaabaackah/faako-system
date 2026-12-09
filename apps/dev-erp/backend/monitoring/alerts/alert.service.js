@@ -56,12 +56,12 @@ export const createAlertAdministrationService = ({ prisma, channelCrypto, option
       const channel = await prisma.monitoringNotificationChannel.update({ where: { id }, data: { name: data.name, enabled: data.enabled, safeDisplay: data.safeDisplay, encryptedConfig } });
       await audit("MONITORING_CHANNEL_UPDATED", "MonitoringNotificationChannel", id, user); return safeChannel(channel);
     },
-    async testChannel(id, incident, user) {
-      const channel = await prisma.monitoringNotificationChannel.findFirst({ where: { id, ...scope(user) } }); if (!channel) throw Object.assign(new Error("Notification channel not found."), { status: 404 });
-      const safeIncident = incident || { id: 0, organizationId: channel.organizationId, severity: "INFO", status: "OPEN", title: "Monitoring channel test", summary: "This is a Dev ERP monitoring channel test.", service: { name: "Dev ERP monitoring" } };
-      const event = await prisma.alertEvent.findFirst({ where: { channelId: id }, orderBy: { createdAt: "desc" } });
-      if (!event) throw Object.assign(new Error("Channel testing requires an existing safe alert event."), { status: 409 });
-      const result = await delivery.deliverEvent(event, channel, safeIncident); await audit("MONITORING_CHANNEL_TESTED", "MonitoringNotificationChannel", id, user); return { status: result.deliveryStatus, errorSummary: sanitizeText(result.errorSummary, 180) };
+    async testChannel(id, user) {
+      const channel = await prisma.monitoringNotificationChannel.findFirst({ where: { id, ...scope(user) } });
+      if (!channel) throw Object.assign(new Error("Notification channel not found."), { status: 404 });
+      const result = await delivery.testChannel(channel);
+      await audit("MONITORING_CHANNEL_TESTED", "MonitoringNotificationChannel", id, user);
+      return { status: result.status, errorSummary: sanitizeText(result.errorSummary, 180) };
     },
     async listPolicies(user) { return prisma.escalationPolicy.findMany({ where: scope(user), include: { steps: { orderBy: { position: "asc" } } }, orderBy: { name: "asc" } }); },
     async createPolicy(data, user) { const { steps, ...policy } = data; await validateEscalationSteps(steps, user); const created = await prisma.escalationPolicy.create({ data: { ...policy, organizationId: isGlobalAdmin(user) ? null : Number(user.organizationId), createdByUserId: Number(user.userId) || null, steps: { create: steps } }, include: { steps: true } }); await audit("MONITORING_ESCALATION_POLICY_CREATED", "EscalationPolicy", created.id, user); return created; },

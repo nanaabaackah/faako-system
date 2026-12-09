@@ -212,11 +212,32 @@ pnpm --filter @faako/dev-erp run build
 
 The publish folder is `apps/dev-erp/dist`. Set Cloudflare Pages `VITE_API_BASE` explicitly to the deployed Railway API URL. For a same-site API hostname, add the custom domain to the Railway backend first, then point its DNS CNAME to Railway's provided target. Do not map the API hostname to the Cloudflare Pages frontend.
 
-The backend deploys separately through Railway using the repo root `nixpacks.toml`. Set the Railway service env to `RAILWAY_WORKSPACE=@faako/dev-erp`; the root launcher will run the workspace build/start scripts. For a standalone backend start:
+The backend deploys separately through Railway. The live service uses Railpack with explicit command overrides. The backend does not serve the frontend bundle. At the next approved release, configure the existing scripts as follows:
 
-```bash
-pnpm --filter @faako/dev-erp run start
-```
+| Railway phase | Command |
+| --- | --- |
+| Build | `pnpm --filter @faako/dev-erp run db:generate` |
+| Pre-deploy | `pnpm --filter @faako/dev-erp run db:deploy:prod` |
+| Start | `pnpm --filter @faako/dev-erp run server:prod` |
+
+Generate Prisma during build, deploy migrations against the intended database before starting the new API, and start the API without repeating the build or migration. Keep the existing Cloudflare Pages build unchanged until its independent build verification is complete. Do not provide database credentials to Cloudflare or cache authenticated API responses at the edge.
+
+The root `nixpacks.toml` and workspace launcher remain compatible with standalone installations. The existing `start` script includes migration and client generation intentionally for standalone deployments without a pre-deploy phase; do not use it in the split Railway configuration above.
+
+Before changing live Railway commands, verify the backend-only build artifact, the migration against a disposable PostgreSQL database, the target environment, API health, authentication and payment flows, and rollback to the previously successful deployment. Keep the current production settings until the release is explicitly approved. No production configuration change is implied by this runbook.
+
+### Database resource limits
+
+The API uses a primary PostgreSQL pool (default maximum 10 connections) and optional REEBS, Faako and Stroane pools (default maximum 2 connections each). The pool maximums and connection/idle timeouts are configurable using the existing `.env.example` names. These are per-process ceilings, not reserved connections. Verify authentication, concurrent writes, reports and integration reads under load before reducing the primary limit.
+
+The 2026-12-08 read-only production index review found the following:
+
+- `HealthCheck_serviceId_startedAt_idx`: heavily used; retain for time-bounded monitoring queries.
+- `HealthCheck_status_startedAt_idx`: approximately 74 MB with zero recorded scans. Candidate for removal only after representative query-plan validation on a disposable PostgreSQL database and release approval.
+- `AlertEvent_deduplicationKey_key`: unique; retain regardless of scan count to preserve delivery deduplication.
+- Notification and incident indexes: reassess after the new inbox, retention and monitoring queries are deployed and measured. Do not remove based on a single usage snapshot.
+
+Do not run index drops, blanket reindexing, full vacuum, or production pool reconfiguration as part of this branch. Validate query plans, retention and migration safety first. The live index snapshot lacks statement-level statistics, so zero recorded scans alone does not establish that an index is unnecessary.
 
 ## More Detail
 

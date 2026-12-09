@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { AnimatedLoadingState, ComboboxField, DateField, FormGroup, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, ComboboxField, DateField, ERPPrimaryAction, ERPSecondaryAction, FormGroup, SelectField } from "@faako/ui";
 import { TickCircle } from "iconsax-react";
 import { apiGet, apiPatch, apiPost } from "../../api/client";
 import {
@@ -114,6 +114,7 @@ function ReviewStep({
   clientRequests,
   record,
   busy,
+  pendingAction,
   onSave,
   onPublish,
   onCreateLink,
@@ -152,16 +153,16 @@ function ReviewStep({
       </div>
       <PricingSummary commercial={effective} />
       <div className="structured-publish-actions">
-        <button type="button" className="button button-ghost" onClick={onSave} disabled={busy || version?.status === "ACCEPTED"}>Save & validate</button>
-        <button type="button" className="button" onClick={onPublish} disabled={busy || ["PUBLISHED", "ACCEPTED"].includes(version?.status)}>{version?.status === "ACCEPTED" ? "Accepted" : version?.status === "PUBLISHED" ? "Published" : "Publish immutable version"}</button>
-        <button type="button" className="button button-ghost" onClick={onCreateLink} disabled={busy || version?.status !== "PUBLISHED"}>Generate secure link</button>
-        {version?.status === "PUBLISHED" ? <button type="button" className="button button-ghost" onClick={onWithdraw} disabled={busy}>Withdraw version</button> : null}
+        <ERPSecondaryAction className="button button-ghost" onClick={() => onSave("validate")} disabled={busy || version?.status === "ACCEPTED"} loading={pendingAction === "validate"}>Save & validate</ERPSecondaryAction>
+        <ERPPrimaryAction className="button" onClick={onPublish} disabled={busy || ["PUBLISHED", "ACCEPTED"].includes(version?.status)} loading={pendingAction === "publish"}>{version?.status === "ACCEPTED" ? "Accepted" : version?.status === "PUBLISHED" ? "Published" : "Publish immutable version"}</ERPPrimaryAction>
+        <ERPSecondaryAction className="button button-ghost" onClick={onCreateLink} disabled={busy || version?.status !== "PUBLISHED"} loading={pendingAction === "link"}>Generate secure link</ERPSecondaryAction>
+        {version?.status === "PUBLISHED" ? <ERPSecondaryAction className="button button-ghost" onClick={onWithdraw} disabled={busy} loading={pendingAction === "withdraw"}>Withdraw version</ERPSecondaryAction> : null}
       </div>
       {access ? (
         <div className="structured-share">
           <code>{`${window.location.origin}${access.path}`}</code>
           <button type="button" className="button" onClick={() => navigator.clipboard.writeText(`${window.location.origin}${access.path}`)}>Copy link</button>
-          <button type="button" className="button button-ghost" onClick={onRevokeLink}>Revoke link</button>
+          <ERPSecondaryAction className="button button-ghost" onClick={onRevokeLink} disabled={busy} loading={pendingAction === "revoke"}>Revoke link</ERPSecondaryAction>
         </div>
       ) : null}
       {version?.status === "PUBLISHED" ? (
@@ -178,7 +179,7 @@ function ReviewStep({
           </div>
           {version.delivery?.lastSentAt ? <p className="structured-send-panel__status">Last sent to <strong>{version.delivery.sentTo}</strong> on {new Date(version.delivery.lastSentAt).toLocaleString()}.</p> : null}
           {version.delivery?.lastSentAt ? <small>Resending disables the previous link.</small> : null}
-          <button type="button" className="button" disabled={busy || !sendRecipient.trim()} onClick={onSend}>{busy ? "Sending…" : version.delivery?.lastSentAt ? "Resend proposal" : "Send proposal"}</button>
+          <ERPPrimaryAction className="button" disabled={busy || !sendRecipient.trim()} loading={pendingAction === "send"} onClick={onSend}>{version.delivery?.lastSentAt ? "Resend proposal" : "Send proposal"}</ERPPrimaryAction>
         </section>
       ) : null}
       {version?.status === "ACCEPTED" ? (
@@ -193,17 +194,17 @@ function ReviewStep({
                 <div><strong>{entry.label}</strong><small>{entry.type} · {entry.status}</small><span>{formatProposalMoney(entry.amount, version.currency)}{entry.type === "RECURRING" ? ` / ${entry.billingFrequency.toLowerCase()}` : ""}</span></div>
                 <div><span>Billed {formatProposalMoney(billed, version.currency)}</span><span>Paid {formatProposalMoney(paid, version.currency)}</span>{entry.nextBillingDate ? <small>Next {entry.nextBillingDate}</small> : null}</div>
                 <div>
-                  {!invoices.length || entry.type === "RECURRING" ? <button type="button" className="button button-ghost" disabled={busy || ["PAUSED", "CANCELLED", "COMPLETED"].includes(entry.status)} onClick={() => onGenerateInvoice(entry)}>Generate draft invoice</button> : null}
-                  {entry.type === "RECURRING" && entry.status === "ACTIVE" ? <button type="button" className="button button-ghost" onClick={() => onUpdateBillingStatus(entry, "PAUSED")}>Pause</button> : null}
-                  {entry.type === "RECURRING" && entry.status === "PAUSED" ? <button type="button" className="button button-ghost" onClick={() => onUpdateBillingStatus(entry, "ACTIVE")}>Resume</button> : null}
-                  {entry.type === "RECURRING" && !["CANCELLED", "COMPLETED"].includes(entry.status) ? <button type="button" className="button button-ghost" onClick={() => onUpdateBillingStatus(entry, "CANCELLED")}>Cancel</button> : null}
+                  {!invoices.length || entry.type === "RECURRING" ? <ERPSecondaryAction className="button button-ghost" disabled={busy || ["PAUSED", "CANCELLED", "COMPLETED"].includes(entry.status)} loading={pendingAction === `invoice:${entry.id}`} onClick={() => onGenerateInvoice(entry)}>Generate draft invoice</ERPSecondaryAction> : null}
+                  {entry.type === "RECURRING" && entry.status === "ACTIVE" ? <ERPSecondaryAction className="button button-ghost" disabled={busy} loading={pendingAction === `billing:${entry.id}:PAUSED`} onClick={() => onUpdateBillingStatus(entry, "PAUSED")}>Pause</ERPSecondaryAction> : null}
+                  {entry.type === "RECURRING" && entry.status === "PAUSED" ? <ERPSecondaryAction className="button button-ghost" disabled={busy} loading={pendingAction === `billing:${entry.id}:ACTIVE`} onClick={() => onUpdateBillingStatus(entry, "ACTIVE")}>Resume</ERPSecondaryAction> : null}
+                  {entry.type === "RECURRING" && !["CANCELLED", "COMPLETED"].includes(entry.status) ? <ERPSecondaryAction className="button button-ghost" disabled={busy} loading={pendingAction === `billing:${entry.id}:CANCELLED`} onClick={() => onUpdateBillingStatus(entry, "CANCELLED")}>Cancel</ERPSecondaryAction> : null}
                 </div>
               </article>
             );
           })}
           <div className="structured-project-handoff">
             <strong>{record?.projectId ? `Linked project: ${record.project?.title || record.projectId}` : "No linked delivery project"}</strong>
-            {!record?.projectId ? <button type="button" className="button button-ghost" disabled={busy} onClick={onCreateProject}>Create project and import deliverables</button> : null}
+            {!record?.projectId ? <ERPSecondaryAction className="button button-ghost" disabled={busy} onClick={onCreateProject} loading={pendingAction === "project"}>Create project and import deliverables</ERPSecondaryAction> : null}
           </div>
         </section>
       ) : null}
@@ -227,7 +228,19 @@ function StructuredBuilder() {
   const [projects, setProjects] = useState([]);
   const [users, setUsers] = useState([]);
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState("");
+  const actionLock = useRef(false);
+  const busy = Boolean(pendingAction);
+  const beginAction = (action) => {
+    if (actionLock.current) return false;
+    actionLock.current = true;
+    setPendingAction(action);
+    return true;
+  };
+  const endAction = () => {
+    actionLock.current = false;
+    setPendingAction("");
+  };
   const [access, setAccess] = useState(null);
   const [sendRecipient, setSendRecipient] = useState("");
   const [sendMessage, setSendMessage] = useState("");
@@ -363,7 +376,7 @@ function StructuredBuilder() {
         items: current.items.map((item) => detailsByKey.has(item.key) ? { ...item, deliverables: detailsByKey.get(item.key) } : item),
         aiGeneration: { ...(current.aiGeneration || {}), scope: { sourceFingerprint: response.sourceFingerprint, generatedAt: response.generatedAt, manuallyEdited: false } },
       }));
-      setNotice("Scope & Delivery draft generated. Review and edit it before publishing.");
+      setNotice("Scope and delivery generated.");
     } catch (error) { setNotice(error.message); } finally { setAiBusy(false); }
   }, [commercial, requestAi]);
 
@@ -375,9 +388,8 @@ function StructuredBuilder() {
     scopeAttempts.current.add(fingerprint);
     void generateScope({ explicit: false });
   }, [aiBusy, commercial, generateScope, step]);
-  const saveDraft = async () => {
+  const persistDraft = async () => {
     if (!commercial.items.length) { setNotice("Add at least one service or integration before saving."); return null; }
-    setBusy(true);
     try {
       let savedRecord = record;
       if (!savedRecord) {
@@ -401,48 +413,53 @@ function StructuredBuilder() {
       setVersionHistory((current) => [savedVersion, ...current.filter((entry) => entry.id !== savedVersion.id)]);
       setCommercial(savedVersion.commercial || commercial);
       setServerCommercial(savedVersion.commercial || commercial);
-      setNotice(`Draft version ${savedVersion.versionNumber} saved and reconciled.`);
+      setNotice(`Draft version ${savedVersion.versionNumber} saved.`);
       if (!proposalId) navigate(`/proposals/${savedRecord.id}/edit`, { replace: true });
       return { record: savedRecord, version: savedVersion };
-    } catch (error) { setNotice(error.message); return null; } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); return null; }
+  };
+
+  const saveDraft = async (source = "save") => {
+    if (!beginAction(source)) return null;
+    try { return await persistDraft(); } finally { endAction(); }
   };
 
   const publish = async () => {
-    const saved = await saveDraft();
-    if (!saved) return;
-    setBusy(true);
+    if (!beginAction("publish")) return;
     try {
+      const saved = await persistDraft();
+      if (!saved) return;
       const response = await apiPost(`/api/proposals/${saved.record.id}/versions/${saved.version.id}/publish`, {});
       setVersion(response.version);
       setVersionHistory((current) => current.map((entry) => entry.id === response.version.id ? response.version : entry));
       setNotice(`Version ${response.version.versionNumber} published. Published terms are now immutable.`);
       setSendRecipient(response.version.customer?.email || commercial.customer?.email || "");
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const createLink = async () => {
     if (version?.status !== "PUBLISHED") return;
-    setBusy(true);
+    if (!beginAction("link")) return;
     try {
       const response = await apiPost(`/api/proposals/${record.id}/versions/${version.id}/access-links`, { ttlHours: 336 });
       setAccess(response.access);
-      setNotice("Secure link created. The raw token is shown only in this response.");
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+      setNotice("Secure link created. Copy it now.");
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const revokeLink = async () => {
     if (!access?.id || !record?.id || !version?.id) return;
-    setBusy(true);
+    if (!beginAction("revoke")) return;
     try {
       await apiPatch(`/api/proposals/${record.id}/versions/${version.id}/access-links/${access.id}/revoke`, {});
       setAccess(null);
       setNotice("The secure proposal link has been revoked.");
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const sendProposal = async () => {
     if (!record?.id || !version?.id || version.status !== "PUBLISHED") return;
-    setBusy(true);
+    if (!beginAction("send")) return;
     try {
       const response = await apiPost(
         `/api/proposals/${record.id}/versions/${version.id}/send`,
@@ -456,19 +473,19 @@ function StructuredBuilder() {
       setVersion((current) => ({ ...current, delivery: { ...response.delivery, lastSentAt: response.delivery.sentAt } }));
       setSendMessage("");
       setNotice(`Proposal sent to ${response.delivery.sentTo}. Older links were revoked.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const withdrawVersion = async () => {
     if (!record?.id || !version?.id || version.status !== "PUBLISHED") return;
-    setBusy(true);
+    if (!beginAction("withdraw")) return;
     try {
       const response = await apiPost(`/api/proposals/${record.id}/versions/${version.id}/withdraw`, {});
       setVersion(response.version);
       setVersionHistory((current) => current.map((entry) => entry.id === response.version.id ? response.version : entry));
       setAccess(null);
       setNotice(`Version ${response.version.versionNumber} was withdrawn and its client links were revoked.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const savePackage = async () => {
@@ -476,7 +493,7 @@ function StructuredBuilder() {
     const items = commercial.items.filter((item) => item.catalogueItemId);
     if (!name) { setNotice("Enter a package name first."); return; }
     if (!items.length) { setNotice("A reusable package needs at least one catalogue-backed item."); return; }
-    setBusy(true);
+    if (!beginAction("package")) return;
     try {
       const response = await apiPost("/api/proposals/packages", {
         name,
@@ -492,7 +509,7 @@ function StructuredBuilder() {
       setPackages((current) => [...current, response.package].sort((left, right) => left.name.localeCompare(right.name)));
       setPackageName("");
       setNotice(`${name} saved as a reusable package.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const resolveClientRequest = async (requestId, status) => {
@@ -516,7 +533,7 @@ function StructuredBuilder() {
   };
 
   const generateInvoice = async (billingItem) => {
-    setBusy(true);
+    if (!beginAction(`invoice:${billingItem.id}`)) return;
     try {
       const response = await apiPost(`/api/proposals/${record.id}/versions/${version.id}/billing/${billingItem.id}/invoice`, {
         triggerConfirmed: billingItem.generationRule === "MANUAL",
@@ -524,20 +541,20 @@ function StructuredBuilder() {
       });
       await reloadVersions();
       setNotice(`${response.created ? "Created" : "Found existing"} draft invoice ${response.invoice.invoiceNumber}. Review it in Invoicing before sending.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const updateBillingStatus = async (billingItem, status) => {
-    setBusy(true);
+    if (!beginAction(`billing:${billingItem.id}:${status}`)) return;
     try {
       await apiPatch(`/api/proposals/${record.id}/versions/${version.id}/billing/${billingItem.id}`, { status });
       await reloadVersions();
       setNotice(`${billingItem.label} billing is now ${status.toLowerCase()}.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const createAcceptedProject = async () => {
-    setBusy(true);
+    if (!beginAction("project")) return;
     try {
       const response = await apiPost(`/api/proposals/${record.id}/versions/${version.id}/project`, {
         importDeliverables: true,
@@ -545,7 +562,7 @@ function StructuredBuilder() {
       });
       setRecord((current) => ({ ...current, projectId: response.project.id, project: response.project }));
       setNotice(`Linked project ${response.project.title} and imported accepted deliverables.`);
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { setNotice(error.message); } finally { endAction(); }
   };
 
   const saveCustom = async (input) => {
@@ -560,7 +577,7 @@ function StructuredBuilder() {
   const effective = serverCommercial || commercial;
   return (
     <main className="page structured-proposal-page">
-      <header className="structured-page-header"><div><h1>{record ? commercial.title : "Create proposal"}</h1></div><div><button type="button" className="button button-ghost" onClick={() => navigate("/proposals")}>Back to proposals</button><button type="button" className="button" onClick={saveDraft} disabled={busy}>{busy ? "Working…" : version?.status === "ACCEPTED" ? "Create amendment draft" : "Save draft"}</button></div></header>
+      <header className="structured-page-header"><div><h1>{record ? commercial.title : "Create proposal"}</h1></div><div><button type="button" className="button button-ghost" onClick={() => navigate("/proposals")}>Back to proposals</button><ERPPrimaryAction className="button" onClick={() => saveDraft("save")} disabled={busy} loading={pendingAction === "save"}>{version?.status === "ACCEPTED" ? "Create amendment draft" : "Save draft"}</ERPPrimaryAction></div></header>
       {notice ? <div className="notice is-info" role="status">{notice}</div> : null}
       <nav className="structured-stepper" aria-label="Proposal builder steps">{PROPOSAL_STEPS.map((label, index) => <button type="button" aria-current={step === index ? "step" : undefined} className={step === index ? "is-active" : ""} onClick={() => setStep(index)} key={label}><span>{index + 1}</span>{label}</button>)}</nav>
       <div className="structured-builder-layout">
@@ -577,7 +594,7 @@ function StructuredBuilder() {
             <DateField label="Valid until" value={commercial.validUntil || ""} onChange={(event) => patchCommercial({ validUntil: event.target.value })} />
             {aiUsage ? <p className="structured-ai-usage">AI requests left: {aiUsage.remaining}</p> : null}
           </div> : null}
-          {step === 1 ? <><CatalogueStep kind="SERVICE" commercial={commercial} catalogue={catalogue} packages={packages} onChange={patchCommercial} onSaveCustom={saveCustom} /><div className="structured-package-create"><input className="input" value={packageName} onChange={(event) => setPackageName(event.target.value)} placeholder="Reusable package name" /><button type="button" className="button button-ghost" disabled={busy || !packageName.trim()} onClick={savePackage}>Save current catalogue items as package</button></div></> : null}
+          {step === 1 ? <><CatalogueStep kind="SERVICE" commercial={commercial} catalogue={catalogue} packages={packages} onChange={patchCommercial} onSaveCustom={saveCustom} /><div className="structured-package-create"><input className="input" value={packageName} onChange={(event) => setPackageName(event.target.value)} placeholder="Reusable package name" /><ERPSecondaryAction className="button button-ghost" disabled={busy || !packageName.trim()} onClick={savePackage} loading={pendingAction === "package"}>Save current catalogue items as package</ERPSecondaryAction></div></> : null}
           {step === 2 ? <CatalogueStep kind="INTEGRATION" commercial={commercial} catalogue={catalogue} packages={[]} onChange={patchCommercial} onSaveCustom={saveCustom} /> : null}
           {step === 3 ? <div className="structured-form-grid"><FormGroup label="Tax rate (%)"><input className="input" type="number" min="0" max="100" step="0.01" value={commercial.taxRate} onChange={(event) => patchCommercial({ taxRate: event.target.value })} /></FormGroup><FormGroup label="Proposal discount"><input className="input" type="number" min="0" step="0.01" value={commercial.discount} onChange={(event) => patchCommercial({ discount: event.target.value })} /></FormGroup><SelectField label="Deposit method" value={commercial.depositType || "PERCENTAGE"} onChange={(event) => patchCommercial({ depositType: event.target.value })}><option value="PERCENTAGE">Percentage</option><option value="FIXED">Fixed amount</option></SelectField>{commercial.depositType === "FIXED" ? <FormGroup label="Fixed deposit amount"><input className="input" type="number" min="0" step="0.01" value={commercial.fixedDepositAmount || 0} onChange={(event) => patchCommercial({ fixedDepositAmount: event.target.value })} /></FormGroup> : <FormGroup label="Deposit (%)"><input className="input" type="number" min="0" max="100" step="0.01" value={commercial.depositPercent} onChange={(event) => patchCommercial({ depositPercent: event.target.value })} /></FormGroup>}<FormGroup label="Payment milestones (label | percent | due rule)"><textarea className="input" value={(commercial.paymentMilestones || []).map((entry) => `${entry.label} | ${entry.percentage} | ${entry.dueRule || ""}`).join("\n")} onChange={(event) => patchCommercial({ paymentMilestones: parseLines(event.target.value).map((line) => { const [label, percentage, dueRule] = line.split("|").map((part) => part.trim()); return { label, percentage: Number(percentage), dueRule }; }) })} placeholder="Design approval | 25 | On approval" /></FormGroup><PricingSummary commercial={effective} compact /></div> : null}
           {step === 4 ? <div className="structured-scope-step">
@@ -585,7 +602,7 @@ function StructuredBuilder() {
             <div className="structured-form-grid"><FormGroup label="Scope"><textarea className="input structured-textarea-lg" value={commercial.scope || ""} onChange={(event) => patchCommercial({ scope: event.target.value, aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup><FormGroup label="Estimated delivery"><input className="input" value={commercial.delivery?.estimatedDelivery || ""} onChange={(event) => patchCommercial({ delivery: { ...(commercial.delivery || {}), estimatedDelivery: event.target.value }, aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup><FormGroup label="Exclusions (one per line)"><textarea className="input" value={joinLines(commercial.exclusions)} onChange={(event) => patchCommercial({ exclusions: parseLines(event.target.value), aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup><FormGroup label="Payment and delivery terms (one per line)"><textarea className="input" value={joinLines(commercial.terms)} onChange={(event) => patchCommercial({ terms: parseLines(event.target.value), aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup></div>
             {aiUsage ? <p className="structured-ai-usage">AI requests left: {aiUsage.remaining}</p> : null}
           </div> : null}
-          {step === 5 ? <ReviewStep commercial={commercial} effective={effective} version={version} versionHistory={versionHistory} access={access} clientRequests={clientRequests} record={record} busy={busy} onSave={saveDraft} onPublish={publish} onCreateLink={createLink} onSend={sendProposal} onRevokeLink={revokeLink} onWithdraw={withdrawVersion} onResolveRequest={resolveClientRequest} onGenerateInvoice={generateInvoice} onUpdateBillingStatus={updateBillingStatus} onCreateProject={createAcceptedProject} sendRecipient={sendRecipient} setSendRecipient={setSendRecipient} sendMessage={sendMessage} setSendMessage={setSendMessage} sendTtlHours={sendTtlHours} setSendTtlHours={setSendTtlHours} /> : null}
+          {step === 5 ? <ReviewStep commercial={commercial} effective={effective} version={version} versionHistory={versionHistory} access={access} clientRequests={clientRequests} record={record} busy={busy} pendingAction={pendingAction} onSave={saveDraft} onPublish={publish} onCreateLink={createLink} onSend={sendProposal} onRevokeLink={revokeLink} onWithdraw={withdrawVersion} onResolveRequest={resolveClientRequest} onGenerateInvoice={generateInvoice} onUpdateBillingStatus={updateBillingStatus} onCreateProject={createAcceptedProject} sendRecipient={sendRecipient} setSendRecipient={setSendRecipient} sendMessage={sendMessage} setSendMessage={setSendMessage} sendTtlHours={sendTtlHours} setSendTtlHours={setSendTtlHours} /> : null}
           <footer className="structured-step-actions"><button type="button" className="button button-ghost" disabled={step === 0} onClick={() => setStep((current) => Math.max(current - 1, 0))}>Previous</button><span>Step {step + 1} of {PROPOSAL_STEPS.length}</span><button type="button" className="button" disabled={step === PROPOSAL_STEPS.length - 1} onClick={() => setStep((current) => Math.min(current + 1, PROPOSAL_STEPS.length - 1))}>Continue</button></footer>
         </section>
         <PricingSummary commercial={effective} />
@@ -599,25 +616,33 @@ function CatalogueManagement() {
   const [items, setItems] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
   const [editing, setEditing] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [notice, setNotice] = useState("");
   const load = useCallback(async () => {
     try { const payload = await apiGet("/api/proposals/catalogue"); setItems(payload.items || []); setSuggestions(payload.suggestions || []); }
     catch (error) { setNotice(error.message); }
+    finally { setInitialLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   const save = async () => {
+    if (!editing || saving) return;
+    setSaving(true);
     try {
       const payload = editing.id ? await apiPatch(`/api/proposals/catalogue/${editing.id}`, editing) : await apiPost("/api/proposals/catalogue", editing);
       setEditing(null); setNotice(`${payload.item.name} catalogue pricing saved.`); await load();
     } catch (error) { setNotice(error.message); }
+    finally { setSaving(false); }
   };
   const patchTier = (index, patch) => setEditing((current) => ({ ...current, tiers: (current.tiers || []).map((tier, tierIndex) => tierIndex === index ? { ...tier, ...patch } : tier) }));
-  return <main className="page structured-proposal-page"><header className="structured-page-header"><div><p className="eyebrow">Commercial settings</p><h1>Service & integration catalogue</h1></div><button type="button" className="button button-ghost" onClick={() => navigate("/proposals")}>Back to proposals</button></header>{notice ? <div className="notice is-info" role="status">{notice}</div> : null}<section className="structured-catalogue-admin"><h2>Configured items</h2>{items.map((item) => <article key={item.id}><div><span className="structured-item-kind is-required">{item.kind}</span><strong>{item.name}</strong><small>{item.tiers?.length || 0} tier(s) · Faako default {formatProposalMoney(item.defaultUnitPrice || 0)}</small></div><button type="button" className="button button-ghost" onClick={() => setEditing({ ...item, tiers: (item.tiers || []).map((tier) => ({ ...tier })) })}>Configure</button></article>)}<h2>Curated catalogue</h2>{suggestions.map((item) => <article key={`${item.kind}-${item.name}`}><div><span className="structured-item-kind is-optional">{item.kind}</span><strong>{item.name}</strong><small>{item.tiers?.length || 0} curated tier(s){item.sourceUrl ? " · Official source linked" : ""}</small></div><button type="button" className="button button-ghost" onClick={() => setEditing({ ...item, defaultUnitPrice: item.tiers?.find((tier) => tier.isDefault)?.faakoSetupFee || 0, defaultBillingType: "ONE_TIME", defaultBillingFrequency: "NONE", defaultCostOwnership: "FAAKO_BILLED", active: true })}>Add & configure</button></article>)}</section>{editing ? <div className="structured-modal" role="dialog" aria-modal="true" aria-labelledby="catalogue-editor-title"><div className="structured-modal__panel"><header><div><p className="eyebrow">Catalogue item</p><h2 id="catalogue-editor-title">Configure {editing.name}</h2></div><button type="button" className="button button-ghost" onClick={() => setEditing(null)}>Close</button></header><div className="structured-form-grid"><FormGroup label="Name"><input className="input" value={editing.name} onChange={(event) => setEditing((current) => ({ ...current, name: event.target.value }))} /></FormGroup><SelectField label="Availability" value={editing.active === false ? "inactive" : "active"} onChange={(event) => setEditing((current) => ({ ...current, active: event.target.value === "active" }))}><option value="active">Available</option><option value="inactive">Unavailable</option></SelectField><FormGroup label="Category"><input className="input" value={editing.category || ""} onChange={(event) => setEditing((current) => ({ ...current, category: event.target.value }))} /></FormGroup><FormGroup label="Default Faako fee"><input className="input" type="number" min="0" value={editing.defaultUnitPrice || 0} onChange={(event) => setEditing((current) => ({ ...current, defaultUnitPrice: event.target.value }))} /></FormGroup><FormGroup label="Official pricing source"><input className="input" type="url" value={editing.sourceUrl || ""} onChange={(event) => setEditing((current) => ({ ...current, sourceUrl: event.target.value }))} /></FormGroup></div><div className="structured-tier-list"><div className="structured-tier-heading"><h3>Tiers</h3><button type="button" className="button button-ghost" onClick={() => setEditing((current) => ({ ...current, tiers: [...(current.tiers || []), { name: "New tier", priceModel: "CUSTOM_QUOTE", providerAmount: null, providerCurrency: "", displayPrice: "Custom quote", faakoSetupFee: 0, billingFrequency: "NONE", sourceUrl: current.sourceUrl || "", lastVerifiedAt: "", includedFeatures: [], active: true, isDefault: !(current.tiers || []).length }] }))}>Add tier</button></div>{(editing.tiers || []).map((tier, index) => <article key={`${index}-${tier.name}`}><FormGroup label="Tier name"><input className="input" value={tier.name} onChange={(event) => patchTier(index, { name: event.target.value })} /></FormGroup><SelectField label="Provider price model" value={tier.priceModel || "CUSTOM_QUOTE"} onChange={(event) => patchTier(index, { priceModel: event.target.value })}><option value="FIXED">Fixed</option><option value="PERCENTAGE">Percentage</option><option value="USAGE">Usage-based</option><option value="CUSTOM_QUOTE">Custom quote</option></SelectField><FormGroup label="Provider display price"><input className="input" value={tier.displayPrice || ""} onChange={(event) => patchTier(index, { displayPrice: event.target.value })} /></FormGroup><FormGroup label="Provider currency"><input className="input" value={tier.providerCurrency || ""} onChange={(event) => patchTier(index, { providerCurrency: event.target.value })} /></FormGroup><FormGroup label="Provider amount"><input className="input" type="number" min="0" value={tier.providerAmount ?? ""} onChange={(event) => patchTier(index, { providerAmount: event.target.value })} /></FormGroup><FormGroup label="Faako setup fee"><input className="input" type="number" min="0" value={tier.faakoSetupFee || 0} onChange={(event) => patchTier(index, { faakoSetupFee: event.target.value })} /></FormGroup><SelectField label="Billing cadence" value={tier.billingFrequency || "NONE"} onChange={(event) => patchTier(index, { billingFrequency: event.target.value })}><option value="NONE">One-time / none</option><option value="MONTHLY">Monthly</option><option value="QUARTERLY">Quarterly</option><option value="ANNUAL">Annual</option></SelectField><DateField label="Last verified" value={tier.lastVerifiedAt || ""} onChange={(event) => patchTier(index, { lastVerifiedAt: event.target.value })} /><FormGroup label="Source URL"><input className="input" type="url" value={tier.sourceUrl || ""} onChange={(event) => patchTier(index, { sourceUrl: event.target.value })} /></FormGroup><label className="structured-inline-check"><input type="radio" name="default-tier" checked={tier.isDefault === true} onChange={() => setEditing((current) => ({ ...current, tiers: current.tiers.map((entry, tierIndex) => ({ ...entry, isDefault: tierIndex === index })) }))} /> Default tier</label><button type="button" className="button button-ghost" onClick={() => setEditing((current) => ({ ...current, tiers: current.tiers.filter((_, tierIndex) => tierIndex !== index) }))}>Remove tier</button>{tier.needsReview ? <span className="status-pill is-warning">Older than 90 days — review</span> : null}</article>)}</div><footer className="structured-step-actions"><button type="button" className="button" onClick={save}>Save catalogue item</button></footer></div></div> : null}</main>;
+  if (initialLoading) return <AnimatedLoadingState page embedded variant="dashboard" title="Loading catalogue" message="" className="dev-erp-page-skeleton" />;
+  return <main className="page structured-proposal-page"><header className="structured-page-header"><div><h1>Service & integration catalogue</h1></div><button type="button" className="button button-ghost" onClick={() => navigate("/proposals")}>Back to proposals</button></header>{notice ? <div className="notice is-info" role="status">{notice}</div> : null}<section className="structured-catalogue-admin"><h2>Configured items</h2>{items.map((item) => <article key={item.id}><div><span className="structured-item-kind is-required">{item.kind}</span><strong>{item.name}</strong><small>{item.tiers?.length || 0} tier(s) · Faako default {formatProposalMoney(item.defaultUnitPrice || 0)}</small></div><button type="button" className="button button-ghost" onClick={() => setEditing({ ...item, tiers: (item.tiers || []).map((tier) => ({ ...tier })) })}>Configure</button></article>)}<h2>Curated catalogue</h2>{suggestions.map((item) => <article key={`${item.kind}-${item.name}`}><div><span className="structured-item-kind is-optional">{item.kind}</span><strong>{item.name}</strong><small>{item.tiers?.length || 0} curated tier(s){item.sourceUrl ? " · Official source linked" : ""}</small></div><button type="button" className="button button-ghost" onClick={() => setEditing({ ...item, defaultUnitPrice: item.tiers?.find((tier) => tier.isDefault)?.faakoSetupFee || 0, defaultBillingType: "ONE_TIME", defaultBillingFrequency: "NONE", defaultCostOwnership: "FAAKO_BILLED", active: true })}>Add & configure</button></article>)}</section>{editing ? <div className="structured-modal" role="dialog" aria-modal="true" aria-labelledby="catalogue-editor-title"><div className="structured-modal__panel"><header><div><h2 id="catalogue-editor-title">Configure {editing.name}</h2></div><button type="button" className="button button-ghost" onClick={() => setEditing(null)} disabled={saving}>Close</button></header><div className="structured-form-grid"><FormGroup label="Name"><input className="input" value={editing.name} onChange={(event) => setEditing((current) => ({ ...current, name: event.target.value }))} /></FormGroup><SelectField label="Availability" value={editing.active === false ? "inactive" : "active"} onChange={(event) => setEditing((current) => ({ ...current, active: event.target.value === "active" }))}><option value="active">Available</option><option value="inactive">Unavailable</option></SelectField><FormGroup label="Category"><input className="input" value={editing.category || ""} onChange={(event) => setEditing((current) => ({ ...current, category: event.target.value }))} /></FormGroup><FormGroup label="Default Faako fee"><input className="input" type="number" min="0" value={editing.defaultUnitPrice || 0} onChange={(event) => setEditing((current) => ({ ...current, defaultUnitPrice: event.target.value }))} /></FormGroup><FormGroup label="Official pricing source"><input className="input" type="url" value={editing.sourceUrl || ""} onChange={(event) => setEditing((current) => ({ ...current, sourceUrl: event.target.value }))} /></FormGroup></div><div className="structured-tier-list"><div className="structured-tier-heading"><h3>Tiers</h3><button type="button" className="button button-ghost" onClick={() => setEditing((current) => ({ ...current, tiers: [...(current.tiers || []), { name: "New tier", priceModel: "CUSTOM_QUOTE", providerAmount: null, providerCurrency: "", displayPrice: "Custom quote", faakoSetupFee: 0, billingFrequency: "NONE", sourceUrl: current.sourceUrl || "", lastVerifiedAt: "", includedFeatures: [], active: true, isDefault: !(current.tiers || []).length }] }))}>Add tier</button></div>{(editing.tiers || []).map((tier, index) => <article key={`${index}-${tier.name}`}><FormGroup label="Tier name"><input className="input" value={tier.name} onChange={(event) => patchTier(index, { name: event.target.value })} /></FormGroup><SelectField label="Provider price model" value={tier.priceModel || "CUSTOM_QUOTE"} onChange={(event) => patchTier(index, { priceModel: event.target.value })}><option value="FIXED">Fixed</option><option value="PERCENTAGE">Percentage</option><option value="USAGE">Usage-based</option><option value="CUSTOM_QUOTE">Custom quote</option></SelectField><FormGroup label="Provider display price"><input className="input" value={tier.displayPrice || ""} onChange={(event) => patchTier(index, { displayPrice: event.target.value })} /></FormGroup><FormGroup label="Provider currency"><input className="input" value={tier.providerCurrency || ""} onChange={(event) => patchTier(index, { providerCurrency: event.target.value })} /></FormGroup><FormGroup label="Provider amount"><input className="input" type="number" min="0" value={tier.providerAmount ?? ""} onChange={(event) => patchTier(index, { providerAmount: event.target.value })} /></FormGroup><FormGroup label="Faako setup fee"><input className="input" type="number" min="0" value={tier.faakoSetupFee || 0} onChange={(event) => patchTier(index, { faakoSetupFee: event.target.value })} /></FormGroup><SelectField label="Billing cadence" value={tier.billingFrequency || "NONE"} onChange={(event) => patchTier(index, { billingFrequency: event.target.value })}><option value="NONE">One-time / none</option><option value="MONTHLY">Monthly</option><option value="QUARTERLY">Quarterly</option><option value="ANNUAL">Annual</option></SelectField><DateField label="Last verified" value={tier.lastVerifiedAt || ""} onChange={(event) => patchTier(index, { lastVerifiedAt: event.target.value })} /><FormGroup label="Source URL"><input className="input" type="url" value={tier.sourceUrl || ""} onChange={(event) => patchTier(index, { sourceUrl: event.target.value })} /></FormGroup><label className="structured-inline-check"><input type="radio" name="default-tier" checked={tier.isDefault === true} onChange={() => setEditing((current) => ({ ...current, tiers: current.tiers.map((entry, tierIndex) => ({ ...entry, isDefault: tierIndex === index })) }))} /> Default tier</label><button type="button" className="button button-ghost" onClick={() => setEditing((current) => ({ ...current, tiers: current.tiers.filter((_, tierIndex) => tierIndex !== index) }))}>Remove tier</button>{tier.needsReview ? <span className="status-pill is-warning">Older than 90 days — review</span> : null}</article>)}</div><footer className="structured-step-actions"><ERPPrimaryAction className="button" onClick={save} loading={saving} loadingLabel="Saving">Save catalogue item</ERPPrimaryAction></footer></div></div> : null}</main>;
 }
 
 function ProposalManagement() {
   const navigate = useNavigate();
   const [proposals, setProposals] = useState([]);
+  const [duplicatingId, setDuplicatingId] = useState(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
@@ -639,17 +664,20 @@ function ProposalManagement() {
   }, [search, status]);
   useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 250); return () => window.clearTimeout(timer); }, [load]);
   const duplicate = async (proposal) => {
+    if (duplicatingId !== null) return;
     const source = proposal.currentVersion?.commercial;
     if (!source) { setNotice("Open this legacy proposal in the previous editor before duplicating it."); return; }
+    setDuplicatingId(proposal.id);
     try {
       const commercial = { ...source, title: `${source.title} (Copy)` };
       const created = await apiPost("/api/proposals", buildLegacyProposalPayload(commercial));
       await apiPost(`/api/proposals/${created.proposal.id}/versions`, { commercial });
       navigate(`/proposals/${created.proposal.id}/edit`);
     } catch (error) { setNotice(error.message); }
+    finally { setDuplicatingId(null); }
   };
   const userById = new Map(users.map((user) => [Number(user.id), user]));
-  return <main className="page structured-proposal-page"><header className="structured-page-header"><div><p className="eyebrow">Commercial workspace</p><h1>Proposals</h1></div><div><button className="button button-ghost" type="button" onClick={() => navigate("/proposals/catalogue")}>Catalogue pricing</button><button className="button" type="button" onClick={() => navigate("/proposals/new")}>New proposal</button></div></header>{notice ? <div className="notice is-warning" role="status">{notice}</div> : null}<div className="structured-management-tools"><input className="input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search customer or proposal" aria-label="Search proposals" /><SelectField value={status} onChange={(event) => setStatus(event.target.value)} ariaLabel="Filter proposal status"><option value="">All statuses</option><option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option><option value="SENT">Sent</option><option value="VIEWED">Viewed</option><option value="CHANGES_REQUESTED">Changes requested</option><option value="ACCEPTED">Accepted</option><option value="DECLINED">Declined</option><option value="EXPIRED">Expired</option><option value="SUPERSEDED">Superseded</option><option value="WITHDRAWN">Withdrawn</option></SelectField></div>{loading ? <AnimatedLoadingState title="Loading proposals"  /> : <div className="structured-proposal-table" role="table" aria-label="Proposals"><div className="structured-proposal-table__head" role="row"><span>Proposal</span><span>Customer / project</span><span>Status</span><span>Value / expiry</span><span>Activity</span><span>Actions</span></div>{proposals.map((proposal) => { const current = proposal.currentVersion; const owner = userById.get(Number(current?.commercial?.internalOwnerUserId)); const invoices = current?.billingProgress?.invoices || []; const outstanding = invoices.reduce((sum, invoice) => sum + Number(invoice.balanceDue || 0), 0); const displayStatus = current?.lifecycleStatus || current?.status || proposal.legacyStatus; return <div className="structured-proposal-table__row" role="row" key={proposal.id}><div><strong>{proposal.title}</strong><small>Version {current?.versionNumber || "Legacy"}</small></div><div><span>{current?.customer?.name || proposal.clientName || "No customer"}</span><small>{current?.deliveryProject?.title || current?.project?.title || proposal.project?.title || "No project"}</small></div><div><span className={`status-pill is-${["PUBLISHED", "SENT", "VIEWED", "ACCEPTED"].includes(displayStatus) ? "success" : "info"}`}>{displayStatus}</span></div><div><strong>{formatProposalMoney(current?.totals?.oneTimeTotal, current?.currency || "GHS")}</strong><small>{current?.validUntil ? `Expires ${current.validUntil}` : "No expiry"}</small></div><div><span>{proposal.openRequests?.length || 0} open requests</span><small>Owner: {owner?.fullName || owner?.email || "Unassigned"}</small>{invoices.length ? <small>{invoices.length} invoice(s) · {formatProposalMoney(outstanding, current.currency)} outstanding</small> : null}{proposal.relatedInvoice ? <small>Legacy invoice {proposal.relatedInvoice.number || proposal.relatedInvoice.id}</small> : null}</div><div className="structured-row-actions"><button className="button button-ghost" type="button" onClick={() => navigate(`/proposals/${proposal.id}/edit`)}>Open</button><button className="button button-ghost" type="button" onClick={() => duplicate(proposal)}>Duplicate</button>{!current ? <button className="button button-ghost" type="button" onClick={() => navigate(`/proposals/${proposal.id}/preview`)}>Legacy editor</button> : null}</div></div>; })}{!proposals.length ? <div className="structured-empty"><strong>No proposals match this view.</strong><span>Start a structured proposal or adjust the filters.</span></div> : null}</div>}</main>;
+  return <main className="page structured-proposal-page"><header className="structured-page-header"><div><h1>Proposals</h1></div><div><button className="button button-ghost" type="button" onClick={() => navigate("/proposals/catalogue")}>Catalogue pricing</button><button className="button" type="button" onClick={() => navigate("/proposals/new")}>New proposal</button></div></header>{notice ? <div className="notice is-warning" role="status">{notice}</div> : null}<div className="structured-management-tools"><input className="input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search customer or proposal" aria-label="Search proposals" /><SelectField value={status} onChange={(event) => setStatus(event.target.value)} ariaLabel="Filter proposal status"><option value="">All statuses</option><option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option><option value="SENT">Sent</option><option value="VIEWED">Viewed</option><option value="CHANGES_REQUESTED">Changes requested</option><option value="ACCEPTED">Accepted</option><option value="DECLINED">Declined</option><option value="EXPIRED">Expired</option><option value="SUPERSEDED">Superseded</option><option value="WITHDRAWN">Withdrawn</option></SelectField></div>{loading ? <AnimatedLoadingState title="Loading proposals"  /> : <div className="structured-proposal-table" role="table" aria-label="Proposals"><div className="structured-proposal-table__head" role="row"><span>Proposal</span><span>Customer / project</span><span>Status</span><span>Value / expiry</span><span>Activity</span><span>Actions</span></div>{proposals.map((proposal) => { const current = proposal.currentVersion; const owner = userById.get(Number(current?.commercial?.internalOwnerUserId)); const invoices = current?.billingProgress?.invoices || []; const outstanding = invoices.reduce((sum, invoice) => sum + Number(invoice.balanceDue || 0), 0); const displayStatus = current?.lifecycleStatus || current?.status || proposal.legacyStatus; return <div className="structured-proposal-table__row" role="row" key={proposal.id}><div><strong>{proposal.title}</strong><small>Version {current?.versionNumber || "Legacy"}</small></div><div><span>{current?.customer?.name || proposal.clientName || "No customer"}</span><small>{current?.deliveryProject?.title || current?.project?.title || proposal.project?.title || "No project"}</small></div><div><span className={`status-pill is-${["PUBLISHED", "SENT", "VIEWED", "ACCEPTED"].includes(displayStatus) ? "success" : "info"}`}>{displayStatus}</span></div><div><strong>{formatProposalMoney(current?.totals?.oneTimeTotal, current?.currency || "GHS")}</strong><small>{current?.validUntil ? `Expires ${current.validUntil}` : "No expiry"}</small></div><div><span>{proposal.openRequests?.length || 0} open requests</span><small>Owner: {owner?.fullName || owner?.email || "Unassigned"}</small>{invoices.length ? <small>{invoices.length} invoice(s) · {formatProposalMoney(outstanding, current.currency)} outstanding</small> : null}{proposal.relatedInvoice ? <small>Legacy invoice {proposal.relatedInvoice.number || proposal.relatedInvoice.id}</small> : null}</div><div className="structured-row-actions"><button className="button button-ghost" type="button" onClick={() => navigate(`/proposals/${proposal.id}/edit`)}>Open</button><ERPSecondaryAction className="button button-ghost" disabled={duplicatingId !== null} loading={duplicatingId === proposal.id} loadingLabel="Duplicating" onClick={() => duplicate(proposal)}>Duplicate</ERPSecondaryAction>{!current ? <button className="button button-ghost" type="button" onClick={() => navigate(`/proposals/${proposal.id}/preview`)}>Legacy editor</button> : null}</div></div>; })}{!proposals.length ? <div className="structured-empty"><strong>No proposals match this view.</strong><span>Start a structured proposal or adjust the filters.</span></div> : null}</div>}</main>;
 }
 
 export default function StructuredProposalWorkspace() {

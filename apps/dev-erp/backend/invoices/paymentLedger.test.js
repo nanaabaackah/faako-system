@@ -136,6 +136,62 @@ test("identical retries return the original posted payment and do not create dup
   assert.equal(state.invoice.paidAmount, "25.00");
 });
 
+for (const [label, message, meta] of [
+  ["legacy metadata", "could not serialize access due to concurrent update", { code: "40001" }],
+  ["driver adapter metadata", "could not serialize access due to concurrent update", { driverAdapterError: { cause: { originalCode: "40001" } } }],
+  ["raw-query message", 'Raw query failed. Code: `40001`. Message: `could not serialize access due to concurrent update`', {}],
+]) {
+  test(`wrapped PostgreSQL serialization failures retry the whole payment transaction (${label})`, async () => {
+    const { prisma, state } = buildPrisma();
+    const transaction = prisma.$transaction;
+    let attempts = 0;
+    prisma.$transaction = async (callback, options) => {
+      attempts += 1;
+      assert.equal(options.isolationLevel, "Serializable");
+      if (attempts === 1) throw Object.assign(new Error(message), { code: "P2010", meta });
+      return transaction(callback);
+    };
+    const res = createResponse();
+    await handlersFor(prisma).record(request({ params: { id: "10" }, body: { amount: "25.00", method: "CASH", paidAt: "2026-10-18" } }), res);
+    assert.equal(res.statusCode, 201);
+    assert.equal(attempts, 2);
+    assert.equal(state.payments.length, 1);
+    assert.equal(state.ledger.length, 1);
+    assert.equal(state.invoice.paidAmount, "25.00");
+  });
+}
+
+test("unrelated raw SQL errors are not retried", async () => {
+  const { prisma, state } = buildPrisma();
+  let attempts = 0;
+  const failure = Object.assign(new Error('Raw query failed. Code: `23503`.'), { code: "P2010", meta: { code: "23503" } });
+  prisma.$transaction = async () => {
+    attempts += 1;
+    throw failure;
+  };
+  await assert.rejects(handlersFor(prisma).record(request({ params: { id: "10" }, body: { amount: "25.00", method: "CASH", paidAt: "2026-10-18" } }), createResponse()), (error) => error === failure);
+  assert.equal(attempts, 1);
+  assert.equal(state.payments.length, 0);
+});
+
+test("exhausted serialization retries return a safe retry response without posting", async () => {
+  const { prisma, state } = buildPrisma();
+  let attempts = 0;
+  prisma.$transaction = async () => {
+    attempts += 1;
+    throw Object.assign(new Error("could not serialize access due to concurrent update"), {
+      code: "P2010", meta: { code: "40001" },
+    });
+  };
+  const res = createResponse();
+  await handlersFor(prisma).record(request({ params: { id: "10" }, body: { amount: "25.00", method: "CASH", paidAt: "2026-10-18" } }), res);
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.code, "PAYMENT_TRANSACTION_RETRY");
+  assert.equal(attempts, 3);
+  assert.equal(state.payments.length, 0);
+  assert.equal(state.ledger.length, 0);
+});
+
 test("one owner can record and reverse a payment", async () => {
   const { prisma, state } = buildPrisma();
   const handlers = handlersFor(prisma);

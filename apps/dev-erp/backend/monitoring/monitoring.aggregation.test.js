@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aggregateTimeline, calculateLatencyMetrics, calculatePlatformHealth } from "./monitoring.aggregation.js";
+import { aggregateTimeline, calculateLatencyMetrics, calculatePlatformHealth, calculateUptimePercentage } from "./monitoring.aggregation.js";
 import { getEffectiveStatus, resolveEffectiveStatuses } from "./monitoring.dependencies.js";
 
 test("timeline aggregation returns fixed chronological ranges and worst bucket status", () => {
@@ -44,4 +44,33 @@ test("health score applies category weights once regardless of service count", (
     { category: "API", effectiveStatus: "DOWN", critical: false },
   ];
   assert.equal(calculatePlatformHealth(services).score, 58);
+});
+
+
+test("aggregation retains chronological current value, nearest-rank p95, and unknown handling", () => {
+  const checks = [
+    { latencyMs: 100, status: "HEALTHY" },
+    { latencyMs: null, status: "UNKNOWN" },
+    { latencyMs: 300, status: "DOWN" },
+    { latencyMs: 200, status: "DEGRADED" },
+  ];
+  assert.deepEqual(calculateLatencyMetrics(checks), { current: 200, minimum: 100, maximum: 300, average: 200, p95: 300, trend: "up" });
+  assert.equal(calculateUptimePercentage(checks), 66.67);
+  assert.equal(calculateUptimePercentage([{ status: "UNKNOWN" }]), null);
+  assert.deepEqual(calculateLatencyMetrics([]), { current: null, minimum: null, maximum: null, average: null, p95: null, trend: "stable" });
+});
+
+test("timeline ignores out-of-range and invalid dates while preserving sample counts and worst status", () => {
+  const now = new Date("2026-12-01T12:00:00Z");
+  const checks = [
+    { startedAt: "invalid", status: "DOWN" },
+    { startedAt: "2026-12-01T10:59:00Z", status: "DOWN" },
+    { startedAt: "2026-12-01T11:59:10Z", status: "HEALTHY", latencyMs: 100, httpStatus: 200 },
+    { startedAt: "2026-12-01T11:59:20Z", status: "DOWN", latencyMs: 300, httpStatus: 503 },
+    { startedAt: "2026-12-01T11:59:30Z", status: "DOWN", latencyMs: null, httpStatus: 504 },
+    { startedAt: "2026-12-01T12:00:00Z", status: "DOWN" },
+  ];
+  const timeline = aggregateTimeline(checks, "1h", now);
+  assert.equal(timeline.reduce((sum, bucket) => sum + bucket.sampleCount, 0), 3);
+  assert.deepEqual(timeline.at(-1), { index: 59, startedAt: "2026-12-01T11:59:00.000Z", completedAt: "2026-12-01T12:00:00.000Z", status: "DOWN", latencyMs: 200, httpStatus: 503, incidentId: null, sampleCount: 3 });
 });

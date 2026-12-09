@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from "react-router-dom";
 import { InlineNotice } from "@faako/ui";
 import { contactInputSchema } from "@faako/validation";
@@ -8,6 +8,13 @@ export default function Contact() {
   const [emailDraftOpened, setEmailDraftOpened] = useState(false);
   const [validationMessage, setValidationMessage] = useState("");
   const submitLockRef = useRef(false);
+  const [formReady, setFormReady] = useState(false);
+
+  // Keep the native form fallback before hydration. Once React is ready,
+  // route native and shared-schema validation through the same inline notice.
+  useEffect(() => {
+    setFormReady(true);
+  }, []);
 
   const handleChange = () => {
     setEmailDraftOpened(false);
@@ -20,7 +27,8 @@ export default function Contact() {
       return;
     }
 
-    const formData = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const formData = new FormData(form);
     const honeypot = String(formData.get("website") || "");
 
     if (honeypot) {
@@ -30,6 +38,17 @@ export default function Contact() {
       window.setTimeout(() => {
         submitLockRef.current = false;
       }, 1500);
+      return;
+    }
+
+    const invalidField = Array.from(form.elements).find(
+      (field) => field.willValidate && !field.validity.valid,
+    );
+    if (invalidField) {
+      event.preventDefault();
+      setEmailDraftOpened(false);
+      setValidationMessage(invalidField.validationMessage || "Check the contact details and try again.");
+      invalidField.focus();
       return;
     }
 
@@ -44,6 +63,7 @@ export default function Contact() {
 
     if (!result.success) {
       event.preventDefault();
+      setEmailDraftOpened(false);
       setValidationMessage(
         result.error.issues[0]?.message ||
           "Check the contact details and try again.",
@@ -106,6 +126,8 @@ export default function Contact() {
           action="mailto:hello@faako.nanaabaackah.com"
           method="post"
           encType="text/plain"
+          data-form-ready={formReady ? "true" : "false"}
+          noValidate={formReady}
           onChange={handleChange}
           onSubmit={handleSubmit}
         >

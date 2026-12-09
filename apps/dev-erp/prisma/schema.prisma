@@ -975,6 +975,7 @@ model MonitoredService {
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
   checks             HealthCheck[]
+  checkRollups       MonitoringCheckRollup[]
   incidents          MonitoringIncident[]
   dependencies       ServiceDependency[]  @relation("ServiceDependencies")
   dependents         ServiceDependency[]  @relation("DependencyDependents")
@@ -1002,6 +1003,23 @@ model HealthCheck {
 
   @@index([serviceId, startedAt])
   @@index([status, startedAt])
+}
+
+// Historical aggregates contain operational counts only, not raw diagnostics.
+model MonitoringCheckRollup {
+  serviceId    Int
+  service      MonitoredService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  granularity  String
+  bucketStart  DateTime
+  status       MonitoringStatus
+  sampleCount  BigInt
+  latencyCount BigInt
+  latencySum   BigInt
+  minLatencyMs Int?
+  maxLatencyMs Int?
+
+  @@id([serviceId, granularity, bucketStart, status])
+  @@index([granularity, bucketStart])
 }
 
 model MonitoringIncident {

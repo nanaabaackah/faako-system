@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { DateField, SelectField, TimeField } from "@faako/ui";
+import { DateField, ERPPrimaryAction, SelectField, TimeField } from "@faako/ui";
 import { apiPost } from "../../api/client";
 
 const PROVIDERS = [
@@ -38,6 +38,7 @@ const NewAppointmentDrawer = ({ onClose, onCreated }) => {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (saving) return;
     const start = new Date(form.startAt);
     const end = new Date(form.endAt);
     if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
@@ -73,7 +74,7 @@ const NewAppointmentDrawer = ({ onClose, onCreated }) => {
             
             <h2 id="new-appointment-heading">New appointment</h2>
           </div>
-          <button className="button button-ghost" type="button" onClick={onClose}>Close</button>
+          <button className="button button-ghost" type="button" onClick={onClose} disabled={saving}>Close</button>
         </header>
         <form className="bookings-drawer__content" onSubmit={submit}>
           <label className="form-field">
@@ -105,9 +106,7 @@ const NewAppointmentDrawer = ({ onClose, onCreated }) => {
           </label>
           <p className="muted">Times use your device timezone.</p>
           {status && <div className="notice is-error" role="alert">{status}</div>}
-          <button className="button button-primary" type="submit" disabled={saving}>
-            {saving ? "Creating..." : "Create appointment"}
-          </button>
+          <ERPPrimaryAction className="button button-primary" type="submit" loading={saving} loadingLabel="Creating">Create appointment</ERPPrimaryAction>
         </form>
       </aside>
     </div>
