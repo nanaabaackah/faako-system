@@ -1,0 +1,121 @@
+import { createPaystackGateway, verifyPaystackSignature } from "./paystackGateway.js";
+import { createPaystackPaymentLink, serializePaystackIntent } from "./paystackRequests.js";
+import { settlePaystackInvoice, settlePaystackStandalone } from "../invoices/paymentLedger.js";
+
+const validReference = (value) => typeof value === "string" && /^DEV-[a-f0-9]{64}$/.test(value);
+const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
+
+// Fail closed until merchant test-mode acceptance and explicit production activation.
+export const resolvePaystackTestConfig = (env, isProduction) => {
+  if (isProduction || env.DEV_ERP_PAYSTACK_ENABLED !== "true" || !/^sk_test_[A-Za-z0-9]+$/.test(env.DEV_ERP_PAYSTACK_SECRET_KEY || "")) return null;
+  try {
+    const callback = new URL(env.DEV_ERP_PAYSTACK_CALLBACK_URL);
+    if (callback.protocol !== "https:" || callback.username || callback.password || callback.search || callback.hash || callback.pathname !== "/api/public/paystack/callback") return null;
+    return { secretKey: env.DEV_ERP_PAYSTACK_SECRET_KEY, callbackUrl: callback.toString() };
+  } catch { return null; }
+};
+
+export const createPaystackHandlers = ({
+  prisma, isGlobalAdmin, resolveOrganizationWriteScope, getConfig,
+  gatewayFactory = createPaystackGateway, settleInvoice = settlePaystackInvoice,
+  settleStandalone = settlePaystackStandalone, createLink = createPaystackPaymentLink,
+}) => {
+  const unavailable = (res) => res.status(503).json({ error: "Paystack payments are not available." });
+  const noCache = (res) => res.set("Cache-Control", "no-store");
+  const scope = (user) => isGlobalAdmin(user) ? {} : { organizationId: user.organizationId };
+  const allowed = (user) => positiveId(user?.userId) && positiveId(user?.organizationId);
+  const lookup = (reference, filter = {}) => prisma.devErpPaystackPaymentIntent.findFirst({
+    where: { reference, provider: "PAYSTACK", ...filter },
+  });
+  const settle = (intent, config) => {
+    const gateway = gatewayFactory({ secretKey: config.secretKey });
+    const args = { prisma, gateway, reference: intent.reference };
+    return intent.type === "INVOICE" ? settleInvoice(args) : settleStandalone(args);
+  };
+  const safe = (fn) => async (req, res, next) => {
+    noCache(res);
+    try { return await fn(req, res); }
+    catch (error) {
+      if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 500) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      // Avoid exposing provider responses, authorization headers or customer details.
+      return next(Object.assign(new Error("Payment operation failed."), { status: 503 }));
+    }
+  };
+  const create = (type) => safe(async (req, res) => {
+    if (!allowed(req.user)) return res.status(403).json({ error: "Organization access is required." });
+    const config = getConfig();
+    if (!config) return unavailable(res);
+    let organizationId, invoiceId = null;
+    if (type === "INVOICE") {
+      invoiceId = Number(req.params.id);
+      if (!positiveId(invoiceId)) return res.status(400).json({ error: "Invalid invoice ID." });
+      const invoice = await prisma.invoice.findFirst({ where: { id: invoiceId, archivedAt: null, ...scope(req.user) }, select: { organizationId: true } });
+      if (!invoice) return res.status(404).json({ error: "Invoice not found." });
+      organizationId = invoice.organizationId;
+    } else {
+      const result = await resolveOrganizationWriteScope({ user: req.user, organizationId: req.body?.organizationId });
+      if (result.error) return res.status(result.status).json({ error: result.error });
+      organizationId = result.organizationId;
+    }
+    const result = await createLink({
+      prisma, gateway: gatewayFactory({ secretKey: config.secretKey }), callbackUrl: config.callbackUrl,
+      organizationId, userId: req.user.userId, idempotencyKey: req.get("Idempotency-Key"),
+      invoiceId, standalone: type === "STANDALONE" ? {
+        customerName: req.body?.customerName, customerEmail: req.body?.customerEmail, description: req.body?.description,
+      } : null, amount: req.body?.amount,
+    });
+    return res.status(200).json(result);
+  });
+  const read = safe(async (req, res) => {
+    if (!allowed(req.user)) return res.status(403).json({ error: "Organization access is required." });
+    if (!validReference(req.params.reference)) return res.status(404).json({ error: "Payment request not found." });
+    const intent = await lookup(req.params.reference, scope(req.user));
+    if (!intent) return res.status(404).json({ error: "Payment request not found." });
+    return res.json(serializePaystackIntent(intent));
+  });
+  const reconcile = safe(async (req, res) => {
+    if (!allowed(req.user)) return res.status(403).json({ error: "Organization access is required." });
+    if (!validReference(req.params.reference)) return res.status(404).json({ error: "Payment request not found." });
+    const intent = await lookup(req.params.reference, scope(req.user));
+    if (!intent) return res.status(404).json({ error: "Payment request not found." });
+    const config = getConfig();
+    if (!config) return unavailable(res);
+    return res.json(await settle(intent, config));
+  });
+  const webhook = async (req, res, next) => {
+    noCache(res);
+    const config = getConfig();
+    if (!config) return unavailable(res);
+    if (!verifyPaystackSignature(req.rawBody, req.get("x-paystack-signature"), config.secretKey)) {
+      return res.status(401).json({ error: "Invalid webhook signature." });
+    }
+    try {
+      if (req.body?.event !== "charge.success" || !validReference(req.body?.data?.reference)) return res.sendStatus(200);
+      const intent = await lookup(req.body.data.reference);
+      if (!intent) return res.sendStatus(200);
+      const result = await settle(intent, config);
+      return res.sendStatus(result.settled ? 200 : 503);
+    } catch {
+      return next(Object.assign(new Error("Payment webhook reconciliation failed."), { status: 503 }));
+    }
+  };
+  const callback = (_req, res) => {
+    noCache(res);
+    return res.type("text/plain").send("Payment submitted. Confirmation is pending independent verification. You may close this page.");
+  };
+  return { createInvoice: create("INVOICE"), createStandalone: create("STANDALONE"), read, reconcile, webhook, callback };
+};
+
+export const registerPaystackRoutes = (app, dependencies) => {
+  const { authMiddleware, requireAdmin, isProduction } = dependencies;
+  const handlers = createPaystackHandlers({ ...dependencies, getConfig: () => resolvePaystackTestConfig(process.env, isProduction) });
+  app.post("/api/invoices/:id/paystack-links", authMiddleware, requireAdmin, handlers.createInvoice);
+  app.post("/api/accounting/paystack-links", authMiddleware, requireAdmin, handlers.createStandalone);
+  app.get("/api/invoice-payments/paystack/:reference", authMiddleware, requireAdmin, handlers.read);
+  app.post("/api/invoice-payments/paystack/:reference/reconcile", authMiddleware, requireAdmin, handlers.reconcile);
+  app.post("/api/webhooks/paystack", handlers.webhook);
+  app.get("/api/public/paystack/callback", handlers.callback);
+  return handlers;
+};
