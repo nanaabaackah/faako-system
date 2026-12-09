@@ -82,6 +82,8 @@ test.beforeEach(async ({ page }) => {
     if (url.pathname === "/api/monitoring/incidents") return fulfill(route, { incidents: [incident] });
     if (url.pathname === "/api/monitoring/maintenance-windows") return fulfill(route, { maintenanceWindows: [] });
     if (url.pathname === "/api/monitoring/notifications") return fulfill(route, { notifications: [], unreadCount: 0 });
+    if (url.pathname === "/api/notifications/summary") return fulfill(route, { counts: {}, incidentUnreadCount: 0 });
+    if (url.pathname === "/api/monitoring/published-apps") return fulfill(route, { apps: [{ id: "dev-erp", name: "Dev ERP", url: "https://example.com", category: "erp", status: "online" }] });
     if (url.pathname === "/api/monitoring/alert-rules") return fulfill(route, { alertRules: [] });
     if (url.pathname === "/api/monitoring/channels") return fulfill(route, { channels: [], providerStatus: { whatsapp: "disabled", webhook: "disabled" } });
     if (url.pathname === "/api/monitoring/escalation-policies") return fulfill(route, { escalationPolicies: [] });
@@ -139,4 +141,55 @@ test("system health remains within the mobile viewport", async ({ page }) => {
     scrollWidth: document.documentElement.scrollWidth,
   }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 1);
+});
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 600 }, { width: 1440, height: 900 }]) {
+  test(`notification panel is actionable at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/system-health", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "System health", exact: true })).toBeVisible();
+    const trigger = page.getByRole("button", { name: /^Notifications,/ });
+    await trigger.click();
+    const panel = page.getByRole("region", { name: "Notifications" });
+    await expect(panel).toBeVisible();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const bounds = await panel.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.y).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width + 1);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height + 1);
+    await panel.getByRole("button", { name: "Close notifications" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await trigger.click();
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+  });
+}
+
+test("mobile navigation contains main modules only, with page tabs retained", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto("/system-health", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "System health", exact: true })).toBeVisible();
+  const appLink = page.getByRole("link", { name: "Open Dev ERP in a new tab" });
+  await expect(appLink).toBeVisible();
+  await expect(appLink.locator("svg")).toHaveCount(1);
+  await expect(appLink).toHaveText("Open application");
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const sidebar = page.locator("#erp-sidebar");
+  await expect(sidebar).toHaveClass(/is-open/);
+  await expect(sidebar.locator(".erp-sidebar__context-nav, .erp-sidebar__published-apps, .erp-nav-apps")).toHaveCount(0);
+  const modules = sidebar.getByRole("navigation", { name: "All admin modules" });
+  await expect(modules).toBeVisible();
+  const scroll = await modules.evaluate((node) => {
+    const before = node.scrollTop;
+    node.scrollTop = node.scrollHeight;
+    return { before, after: node.scrollTop, height: node.clientHeight, total: node.scrollHeight };
+  });
+  expect(scroll.height).toBeGreaterThan(0);
+  expect(scroll.total).toBeGreaterThan(scroll.height);
+  expect(scroll.after).toBeGreaterThan(scroll.before);
+  await sidebar.getByRole("button", { name: "Close navigation" }).click();
+  await expect(page.getByRole("navigation", { name: /System Health page tabs/i })).toBeVisible();
 });

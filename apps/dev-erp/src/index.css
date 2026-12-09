@@ -3854,7 +3854,7 @@ textarea.input {
   background:var(--accent);border:1px solid var(--card);
 }
 .erp-workspace-alerts__popover {
-  position:absolute;top:calc(100% + .7rem);right:0;z-index:120;
+  position:fixed;z-index:125;
   width:min(92vw,410px);max-height:min(560px,calc(100dvh - var(--topbar-height,72px) - 1.5rem));overflow:auto;
   padding:1rem;background:var(--card);color:var(--ink);border:1px solid var(--border);border-radius:12px;
   box-shadow:var(--shadow);display:grid;gap:.75rem;overscroll-behavior:contain;
@@ -3892,10 +3892,9 @@ textarea.input {
 .erp-notification-centre__unread {width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:var(--accent);}
 .erp-notification-centre__row > svg {flex-shrink:0;color:var(--muted);}
 .erp-notification-centre__footer {flex-wrap:wrap;}
-@media(max-width:750px) {
+@media(max-width:900px) {
   .erp-workspace-alerts__popover {
-    position:fixed;top:calc(var(--topbar-height,72px) + .5rem);left:.75rem;right:.75rem;width:auto;
-    max-height:calc(100dvh - var(--topbar-height,72px) - 5.5rem);padding:.75rem;
+    width:auto;padding:.75rem;
   }
   .erp-notification-centre__row {min-height:56px;}
 }
@@ -4420,7 +4419,10 @@ textarea.input {
   .erp-sidebar__browse-toggle { display: none; }
   .erp-sidebar .erp-nav,
   .erp-sidebar .erp-nav.is-expanded { display: grid; flex: 1 1 auto; }
-  .erp-sidebar__context-nav { padding-bottom: .5rem; }
+  .erp-sidebar__panel > .erp-nav { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; align-content: start; }
+  .erp-sidebar__panel > .erp-sidebar__header,
+  .erp-sidebar__panel > .erp-sidebar__search,
+  .erp-sidebar__panel > .erp-sidebar__footer { flex-shrink: 0; }
   .erp-main.has-workspace-tabs .erp-workspace-tabs {
     position: sticky;
     z-index: 60;
