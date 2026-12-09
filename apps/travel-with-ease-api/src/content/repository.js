@@ -12,7 +12,10 @@ export class ContentRepository {
 
   async list() {
     const { rows } = await this.pool.query(`SELECT c.id, c.slug, c.version, c.draft_revision_id, c.published_revision_id, c.publication_initialized,
-      c.updated_at, r.body FROM twe.content_items c LEFT JOIN twe.content_revisions r
+      c.updated_at, r.body,
+      (c.draft_revision_id IS NOT NULL AND (c.draft_revision_id IS DISTINCT FROM c.published_revision_id
+        OR (c.published_body IS NOT NULL AND r.body IS DISTINCT FROM c.published_body))) AS "hasUnpublishedChanges"
+      FROM twe.content_items c LEFT JOIN twe.content_revisions r
       ON r.id = c.draft_revision_id AND r.organisation_id = c.organisation_id
       WHERE c.organisation_id = $1 AND c.kind = 'page' ORDER BY c.slug`, [this.organisationId]);
     return rows;
@@ -39,6 +42,24 @@ export class ContentRepository {
       actorName: row.preferred_name || [row.first_name,row.last_name].filter(Boolean).join(" ") || (row.editor_id ? "Staff member" : "System"),
       ...(actor?.role === "platform_admin" ? { technicalDetails: { revisionId:row.id, editorId:row.editor_id } } : {}),
     }));
+  }
+
+  async compareDraft(page, version) {
+    pageSchema.parse(page);
+    const { rows } = await this.pool.query(`SELECT c.version, c.publication_initialized, c.published_revision_id,
+      draft.body AS draft_body, COALESCE(c.published_body, live.body) AS published_body
+      FROM twe.content_items c
+      JOIN twe.content_revisions draft ON draft.id=c.draft_revision_id AND draft.organisation_id=c.organisation_id
+      LEFT JOIN twe.content_revisions live ON live.id=c.published_revision_id AND live.organisation_id=c.organisation_id
+      WHERE c.organisation_id=$1 AND c.kind='page' AND c.slug=$2`, [this.organisationId,page]);
+    const row=rows[0];
+    if (!row) throw new ContentError(404,"not_found","Saved draft not found.");
+    if (row.version !== version) throw new ContentError(409,"conflict","The saved draft changed. Refresh the draft list.");
+    if (!row.published_body && !row.publication_initialized)
+      return { available:false, reason:"No verified CMS publication is available for this page.", changes:[] };
+    if (!row.published_body && row.published_revision_id)
+      return { available:false, reason:"The published snapshot is unavailable.", changes:[] };
+    return { available:true, beforeLabel:row.published_body ? "Published" : "Unpublished", afterLabel:`Saved draft v${row.version}`, changes:compareContent(page,row.published_body,row.draft_body) };
   }
 
   async compareRevision(page, reference, actor) {
