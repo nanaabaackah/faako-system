@@ -1,4 +1,5 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import PaystackLinks from "../../components/PaystackLinks";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DocumentDownload, NoteText, ReceiptItem } from "iconsax-react";
@@ -982,6 +983,17 @@ const Accounting = () => {
         <div className="notice" role="status">
           Faako subscription sync status: {faakoStatus.replace(/_/g, " ")}.
         </div>
+      ) : null}
+
+      {isAdmin && (selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId) ? (
+        <PaystackLinks
+          key={selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId}
+          organizationId={selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId}
+          organizationName={organizations.find(org => String(org.id) === (selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId))?.name || ""}
+          onError={setError}
+          onNotice={setActionNotice}
+          onSettled={() => loadEntries({ silent: true })}
+        />
       ) : null}
 
       {showForm ? (

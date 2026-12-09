@@ -1,0 +1,182 @@
+import React, { useEffect, useRef, useState } from "react";
+import { FiCopy, FiLink, FiRefreshCw } from "react-icons/fi";
+import { AnimatedLoadingState, ERPPrimaryAction, ERPSecondaryAction } from "@faako/ui";
+import { apiGet, apiPost } from "../api/client";
+
+const statusLabels = { PENDING: "Awaiting payment", SETTLED: "Paid", CANCELLED: "Cancelled", EXPIRED: "Expired" };
+const money = (pesewas) => new Intl.NumberFormat("en-GH", { style: "currency", currency: "GHS" }).format(pesewas / 100);
+const emptyForm = (balance) => ({ amount: balance > 0 ? Number(balance).toFixed(2) : "", customerName: "", customerEmail: "", description: "" });
+
+// Shared view for invoices and standalone requests. Server decides whether
+// payment links are enabled and which organization can access each record.
+export default function PaystackLinks({
+  invoiceId, organizationId, organizationName, balance = 0, canCreate = true,
+  onError, onNotice, onSettled,
+}) {
+  const endpoint = invoiceId ? "/api/invoices/" + invoiceId + "/paystack-links" : "/api/accounting/paystack-links";
+  const query = organizationId ? "?organizationId=" + encodeURIComponent(organizationId) : "";
+  const [enabled, setEnabled] = useState(null);
+  const [links, setLinks] = useState([]);
+  const [nextBefore, setNextBefore] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+  const [form, setForm] = useState(() => emptyForm(balance));
+  const [busy, setBusy] = useState("");
+  const [copied, setCopied] = useState("");
+  const request = useRef(null);
+  const mounted = useRef(false);
+  const sequence = useRef(0);
+  const callbacks = useRef({ onError, onNotice, onSettled });
+  useEffect(() => { callbacks.current = { onError, onNotice, onSettled }; }, [onError, onNotice, onSettled]);
+
+  const load = async (before = null) => {
+    const token = ++sequence.current;
+    const url = endpoint + query + (before ? (query ? "&" : "?") + "before=" + before : "");
+    const data = await apiGet(url, { fallbackMessage: "Unable to load payment links." });
+    if (!mounted.current || token !== sequence.current) return;
+    setEnabled(data?.enabled === true);
+    setLinks(previous => before ? [...previous, ...(data.links || []).filter(item => !previous.some(link => link.reference === item.reference))] : data.links || []);
+    setNextBefore(data.nextBefore || null);
+  };
+
+  useEffect(() => {
+    mounted.current = true;
+    load().catch(error => {
+      if (mounted.current) {
+        setEnabled(false);
+        if (error.status !== 404) callbacks.current.onError?.(error.message);
+      }
+    });
+    return () => { mounted.current = false; sequence.current++; };
+    // The parent keys this shared component by invoice or organization.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endpoint, query]);
+
+  const update = (field, value) => setForm(previous => ({ ...previous, [field]: value }));
+  const create = async event => {
+    event.preventDefault();
+    if (busy) return;
+    const amount = Number(form.amount);
+    if (!Number.isFinite(amount) || amount < 1 || (invoiceId && amount > balance)) {
+      callbacks.current.onError?.("Enter a valid payment amount.");
+      return;
+    }
+    const payload = invoiceId ? { amount: form.amount } : { ...form, organizationId: Number(organizationId) };
+    if (!request.current) {
+      if (!globalThis.crypto?.randomUUID) {
+        callbacks.current.onError?.("Payment links require a secure browser connection.");
+        return;
+      }
+      request.current = { key: globalThis.crypto.randomUUID(), payload };
+    }
+    setBusy("create");
+    try {
+      const created = await apiPost(endpoint, request.current.payload, {
+        headers: { "Idempotency-Key": request.current.key }, fallbackMessage: "Unable to create payment link.",
+      });
+      if (!mounted.current) return;
+      request.current = null;
+      setForm(emptyForm(balance));
+      setExpanded(false);
+      setLinks(previous => [created, ...previous.filter(item => item.reference !== created.reference)]);
+      callbacks.current.onNotice?.("Payment link created.");
+      await load();
+    } catch (error) {
+      if (mounted.current) {
+        // Preserve the same payload/key when initialization may have reached
+        // the provider. Do not automatically generate another payment.
+        if ([400, 401, 403, 404, 422].includes(error.status)) request.current = null;
+        callbacks.current.onError?.(error.message || "Unable to create payment link.");
+        await load().catch(() => {});
+      }
+    } finally { if (mounted.current) setBusy(""); }
+  };
+
+  const reconcile = async link => {
+    if (busy) return;
+    setBusy(link.reference);
+    try {
+      const result = await apiPost("/api/invoice-payments/paystack/" + encodeURIComponent(link.reference) + "/reconcile", {});
+      if (!mounted.current) return;
+      await load();
+      if (result.settled) await callbacks.current.onSettled?.();
+      if (mounted.current) callbacks.current.onNotice?.(result.settled ? "Payment confirmed." : "Payment not yet confirmed.");
+    } catch (error) { if (mounted.current) callbacks.current.onError?.(error.message || "Unable to verify payment."); }
+    finally { if (mounted.current) setBusy(""); }
+  };
+
+  const copy = async link => {
+    try {
+      await navigator.clipboard.writeText(link.checkoutUrl);
+      if (mounted.current) setCopied(link.reference);
+      if (mounted.current) callbacks.current.onNotice?.("Payment link copied.");
+    } catch { callbacks.current.onError?.("Unable to copy the payment link. Open the link to copy its address."); }
+  };
+
+  const refresh = async (before = null) => {
+    if (busy) return;
+    setBusy("refresh");
+    try { await load(before); }
+    catch (error) { if (mounted.current) callbacks.current.onError?.(error.message); }
+    finally { if (mounted.current) setBusy(""); }
+  };
+
+  if (enabled !== true) return null;
+  const pending = links.some(item => item.status === "PENDING");
+  const mayCreate = canCreate && (!invoiceId || (balance >= 1 && !pending));
+  const locked = Boolean(busy || request.current);
+  return (
+    <section className={invoiceId ? "invoice-preview-card stack" : "panel stack"}>
+      <div className="panel-header">
+        <div>
+          <h4>Payment links</h4>
+          {!invoiceId && organizationName ? <p className="muted">{organizationName}</p> : null}
+        </div>
+        <div className="header-actions">
+          <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "refresh"} loadingLabel="Refreshing" onClick={() => refresh()}>
+            <FiRefreshCw aria-hidden="true" /> Refresh
+          </ERPSecondaryAction>
+          {mayCreate ? <ERPPrimaryAction className="button button-primary" disabled={locked} onClick={() => { setForm(emptyForm(balance)); setExpanded(value => !value); }}>
+            <FiLink aria-hidden="true" /> {expanded ? "Cancel" : "Create link"}
+          </ERPPrimaryAction> : null}
+        </div>
+      </div>
+      {expanded ? (
+        <form className="stack" onSubmit={create}>
+          {!invoiceId ? <>
+            <label className="form-field"><span>Customer name</span><input className="input" required maxLength={160} value={form.customerName} disabled={locked} onChange={event => update("customerName", event.target.value)} /></label>
+            <label className="form-field"><span>Customer email</span><input className="input" type="email" required maxLength={254} value={form.customerEmail} disabled={locked} onChange={event => update("customerEmail", event.target.value)} /></label>
+            <label className="form-field"><span>Description</span><input className="input" required maxLength={240} value={form.description} disabled={locked} onChange={event => update("description", event.target.value)} /></label>
+          </> : null}
+          <label className="form-field"><span>Amount (GHS)</span><input className="input" type="number" inputMode="decimal" required min="1" max={invoiceId ? balance : undefined} step="0.01" value={form.amount} disabled={locked} onChange={event => update("amount", event.target.value)} /></label>
+          <ERPPrimaryAction className="button button-primary" type="submit" disabled={Boolean(busy)} loading={busy === "create"} loadingLabel="Creating">
+            {request.current && !busy ? "Retry request" : "Generate payment link"}
+          </ERPPrimaryAction>
+        </form>
+      ) : null}
+      {!links.length && busy === "refresh" ? <AnimatedLoadingState compact title="Loading payment links" /> : null}
+      {links.map(link => (
+        <article key={link.reference} className="invoice-payment-history__entry">
+          <div>
+            <strong>{money(link.amountPesewas)}</strong>
+            {link.customerName ? <p className="muted">{link.customerName}</p> : null}
+            {link.description ? <p className="muted">{link.description}</p> : null}
+            {link.createdAt ? <small>{new Date(link.createdAt).toLocaleDateString("en-GB")}</small> : null}
+          </div>
+          <div className="invoice-payment-history__actions">
+            <span className={"status-pill is-" + (link.status === "SETTLED" ? "success" : link.status === "PENDING" ? "warning" : "info")}>
+              {link.status === "PENDING" && !link.checkoutUrl ? "Needs reconciliation" : statusLabels[link.status] || link.status}
+            </span>
+            {link.checkoutUrl && link.status === "PENDING" ? <>
+              <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => copy(link)}>
+                <FiCopy aria-hidden="true" /> {copied === link.reference ? "Copied" : "Copy link"}
+              </ERPSecondaryAction>
+              <a className="button button-ghost" href={link.checkoutUrl} target="_blank" rel="noopener noreferrer">Open link</a>
+            </> : null}
+            {link.status === "PENDING" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>Verify payment</ERPSecondaryAction> : null}
+          </div>
+        </article>
+      ))}
+      {nextBefore ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => refresh(nextBefore)}>Load more</ERPSecondaryAction> : null}
+    </section>
+  );
+}

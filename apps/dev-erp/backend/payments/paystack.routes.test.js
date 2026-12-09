@@ -105,3 +105,40 @@ test("standalone link creation respects the shared organization write guard", as
   await s.handlers.createStandalone({ user, body: { organizationId: 8 } }, res, next);
   assert.equal(res.statusCode, 403);
 });
+
+
+test("invoice link list scopes the database query and returns bounded pages", async () => {
+  let args;
+  const s = setup({ prisma: {
+    invoice: { findFirst: async ({ where }) => {
+      assert.equal(where.organizationId, 7);
+      return { organizationId: 7 };
+    } },
+    devErpPaystackPaymentIntent: { findMany: async (query) => {
+      args = query;
+      return Array.from({ length: 26 }, (_, i) => ({ ...intent, id: 100-i, invoiceId: 11, createdAt: new Date("2026-11-01") }));
+    } },
+  } });
+  const res = response();
+  await s.handlers.listInvoice({ user, params: { id: "11" }, query: { before: "101" } }, res, next);
+  assert.equal(res.body.links.length, 25);
+  assert.equal(res.body.nextBefore, 76);
+  assert.equal(args.where.organizationId, 7);
+  assert.equal(args.where.invoiceId, 11);
+  assert.equal(args.where.id.lt, 101);
+  assert.equal(args.take, 26);
+});
+
+test("standalone list denies another organization's scope before listing", async () => {
+  const s = setup({ resolveOrganizationWriteScope: async () => ({ error: "Forbidden", status: 403 }) });
+  const res = response();
+  await s.handlers.listStandalone({ user, query: { organizationId: "8" } }, res, next);
+  assert.equal(res.statusCode, 403);
+});
+
+test("disabled payment links do not query the database", async () => {
+  const s = setup({ getConfig: () => null, prisma: {} });
+  const res = response();
+  await s.handlers.listInvoice({ user, params: { id: "11" } }, res, next);
+  assert.deepEqual(res.body, { enabled: false, links: [], hasMore: false });
+});

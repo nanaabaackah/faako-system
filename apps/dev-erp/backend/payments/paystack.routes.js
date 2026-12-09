@@ -68,6 +68,38 @@ export const createPaystackHandlers = ({
     });
     return res.status(200).json(result);
   });
+  const list = (type) => safe(async (req, res) => {
+    if (!allowed(req.user)) return res.status(403).json({ error: "Organization access is required." });
+    if (!getConfig()) return res.json({ enabled: false, links: [], hasMore: false });
+    let filter;
+    if (type === "INVOICE") {
+      const invoiceId = Number(req.params.id);
+      if (!positiveId(invoiceId)) return res.status(400).json({ error: "Invalid invoice ID." });
+      const invoice = await prisma.invoice.findFirst({ where: { id: invoiceId, archivedAt: null, ...scope(req.user) }, select: { organizationId: true } });
+      if (!invoice) return res.status(404).json({ error: "Invoice not found." });
+      filter = { invoiceId, organizationId: invoice.organizationId };
+    } else {
+      const result = await resolveOrganizationWriteScope({ user: req.user, organizationId: req.query?.organizationId });
+      if (result.error) return res.status(result.status).json({ error: result.error });
+      filter = { organizationId: result.organizationId };
+    }
+    const before = req.query?.before === undefined ? null : Number(req.query.before);
+    if (before !== null && !positiveId(before)) return res.status(400).json({ error: "Invalid payment page." });
+    const rows = await prisma.devErpPaystackPaymentIntent.findMany({
+      where: { ...filter, type, provider: "PAYSTACK", ...(before === null ? {} : { id: { lt: before } }) },
+      orderBy: { id: "desc" }, take: 26,
+      include: { standalonePayment: { select: { customerName: true, description: true } } },
+    });
+    const page = rows.slice(0, 25);
+    return res.json({
+      enabled: true, hasMore: rows.length > 25, nextBefore: rows.length > 25 ? page.at(-1).id : null,
+      links: page.map(row => ({
+        ...serializePaystackIntent(row), createdAt: row.createdAt,
+        customerName: row.standalonePayment?.customerName ?? null,
+        description: row.standalonePayment?.description ?? null,
+      })),
+    });
+  });
   const read = safe(async (req, res) => {
     if (!allowed(req.user)) return res.status(403).json({ error: "Organization access is required." });
     if (!validReference(req.params.reference)) return res.status(404).json({ error: "Payment request not found." });
@@ -105,13 +137,15 @@ export const createPaystackHandlers = ({
     noCache(res);
     return res.type("text/plain").send("Payment submitted. Confirmation is pending independent verification. You may close this page.");
   };
-  return { createInvoice: create("INVOICE"), createStandalone: create("STANDALONE"), read, reconcile, webhook, callback };
+  return { createInvoice: create("INVOICE"), createStandalone: create("STANDALONE"), listInvoice: list("INVOICE"), listStandalone: list("STANDALONE"), read, reconcile, webhook, callback };
 };
 
 export const registerPaystackRoutes = (app, dependencies) => {
   const { authMiddleware, requireAdmin, isProduction } = dependencies;
   const handlers = createPaystackHandlers({ ...dependencies, getConfig: () => resolvePaystackTestConfig(process.env, isProduction) });
+  app.get("/api/invoices/:id/paystack-links", authMiddleware, requireAdmin, handlers.listInvoice);
   app.post("/api/invoices/:id/paystack-links", authMiddleware, requireAdmin, handlers.createInvoice);
+  app.get("/api/accounting/paystack-links", authMiddleware, requireAdmin, handlers.listStandalone);
   app.post("/api/accounting/paystack-links", authMiddleware, requireAdmin, handlers.createStandalone);
   app.get("/api/invoice-payments/paystack/:reference", authMiddleware, requireAdmin, handlers.read);
   app.post("/api/invoice-payments/paystack/:reference/reconcile", authMiddleware, requireAdmin, handlers.reconcile);

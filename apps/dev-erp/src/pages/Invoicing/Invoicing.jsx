@@ -1,4 +1,5 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import PaystackLinks from "../../components/PaystackLinks";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FINANCE_STATUS_LABELS,
@@ -1514,6 +1515,29 @@ const Invoicing = () => {
                     </div>
                     <p className="invoice-preview-note">{selectedInvoice.notes}</p>
                   </section>
+                ) : null}
+
+                {isAdmin && selectedInvoice.currency === "GHS" ? (
+                  <PaystackLinks
+                    key={selectedInvoice.id}
+                    invoiceId={selectedInvoice.id}
+                    balance={selectedInvoicePayment.balanceDue}
+                    canCreate={["SENT", "ACCEPTED", "OVERDUE"].includes(selectedInvoice.status)}
+                    onError={setError}
+                    onNotice={setNotice}
+                    onSettled={async () => {
+                      const id = selectedInvoice.id;
+                      const query = new URLSearchParams({ organizationId: String(selectedInvoice.organization?.id || selectedInvoice.organizationId || userOrgId) });
+                      const [history, updated] = await Promise.all([
+                        apiGet(`/api/invoices/${id}/payments`),
+                        apiGet(`/api/invoices?${query.toString()}`),
+                      ]);
+                      const current = updated?.invoices?.find(item => item.id === id);
+                      setSelectedInvoice(previous => previous?.id === id && current ? current : previous);
+                      setPaymentHistory(previous => Array.isArray(history?.payments) ? history.payments : previous);
+                      await loadInvoices({ silent: true });
+                    }}
+                  />
                 ) : null}
 
                 {isAdmin ? (
