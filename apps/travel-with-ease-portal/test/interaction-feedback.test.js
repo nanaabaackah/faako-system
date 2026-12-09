@@ -148,3 +148,18 @@ test("portal builds guard static entry and individual asset sizes without counti
   assert.match(config, /initialJs > 180000 \|\| largestJs > 160000 \|\| largestCss > 40000/);
   assert.match(config, /plugins: \[react\(\), portalPerformanceBudget\(\)\]/);
 });
+
+test("routine CMS action outcomes use shared toasts without duplicate inline result sentences", () => {
+  for (const file of ["MediaLibrary", "AccountSettings", "StaffAccess", "Invitations", "IntakeFormEditor", "EmailTemplates", "WebsiteContent", "Enquiries"]) {
+    assert.match(source("components/" + file + ".jsx"), /useToast/);
+    assert.match(source("components/" + file + ".jsx"), /pushToast/);
+  }
+  for (const file of ["MediaLibrary", "EmailTemplates", "IntakeFormEditor"]) {
+    assert.doesNotMatch(source("components/" + file + ".jsx"), /<p role="status">\{(?:state\.message|notice)\}<\/p>/);
+  }
+  assert.doesNotMatch(source("components/AccountSettings.jsx"), /title="Profile updated" message=/);
+  assert.match(source("components/MediaLibrary.jsx"), /title: failed\.length \? "Some images could not be imported" : "Drive import complete"/);
+  assert.match(source("components/EmailTemplates.jsx"), /title: "Test email accepted by provider"/);
+  assert.match(source("components/Enquiries.jsx"), /title: "Enquiry not recorded"/);
+  assert.match(source("components/Invitations.jsx"), /Single-use invitation code/);
+});

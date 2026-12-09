@@ -334,12 +334,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         },
         ...current,
       ]);
-      setState({
-        loading: false,
-        error: "",
-        message:
-          "Revision restored as a new draft. Nothing has been published.",
-      });
+      setState({ loading: false, error: "", message: "" });
+      pushToast({ tone: "success", title: "Revision restored", message: "Restored as a new draft. Nothing has been published." });
     } catch (error) {
       setState({ loading: false, error: error.message, message: "" });
     }
@@ -365,14 +361,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       });
       setJobs(result.items);
       if (action !== "refresh") setPublicationProgressOpen(true);
-      setState({
-        loading: false,
-        error: "",
-        message:
-          action === "refresh"
-            ? "Publication status refreshed."
-            : "Request queued. The site changes only after a successful deployment is verified.",
-      });
+      setState({ loading: false, error: "", message: "" });
       if (action === "refresh") pushToast({ tone: "success", title: "Publication status refreshed", message: "The latest worker status is now shown." });
     } catch (error) {
       setState(current => ({ ...current, error: error.message, message: "" }));
@@ -392,7 +381,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       });
       const result = await api.get("/api/agent/content/publication-jobs", { responseMode: "data" });
       setJobs(result.items);
-      setState(current => ({ ...current, error: "", message: "Pending publication cancelled. Your saved drafts are unchanged." }));
+      setState(current => ({ ...current, error: "", message: "" }));
       pushToast({ tone: "success", title: "Publication cancelled", message: "Your saved drafts are unchanged." });
     } catch (error) {
       setState(current => ({ ...current, error: error.message, message: "" }));
