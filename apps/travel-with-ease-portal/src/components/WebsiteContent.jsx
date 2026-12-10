@@ -1266,11 +1266,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       </form>}
       </div>
       {chooseImage && (
-        <section className="workspace-panel twe-cms-image-picker" aria-label="Choose an image">
-          <div className="workspace-panel__heading">
-            <div>
-              <h3>
-                {collectionImage?.gallery
+        <MediaLibrary
+          modalTitle={collectionImage?.gallery
                   ? "Add a gallery image"
                   : collectionImage?.collection === "packages"
                     ? "Choose a package image"
@@ -1279,18 +1276,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
                       : tipImage !== null
                         ? "Choose a travel tip image"
                         : "Choose an image"}
-              </h3>
-              <p>Select an approved image from the media library.</p>
-            </div>
-            <Button type="button" variant="ghost" onClick={() => {
-              setChooseImage(false);
-              setTipImage(null);
-              setCollectionImage(null);
-            }}>
-              Close image library
-            </Button>
-          </div>
-        <MediaLibrary
+          onClose={() => { setChooseImage(false); setTipImage(null); setCollectionImage(null); }}
           api={api}
           session={session}
           onSelect={(item) => {
@@ -1328,10 +1314,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             setTipImage(null);
             setCollectionImage(null);
             setChooseImage(false);
-            heading.current?.focus();
           }}
         />
-        </section>
       )}
       <section className="workspace-panel twe-cms-anchor" data-cms-section="publication" data-tour="content-publication" ref={publicationPanel} tabIndex={-1}>
         <h3>Publication</h3>
