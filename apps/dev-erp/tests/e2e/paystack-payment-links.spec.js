@@ -76,7 +76,16 @@ test("payment links use top-right expandable toast and retain correct states on 
   const context = await error.locator(".ui-toast__copy").boundingBox();
   expect(context.y).toBeGreaterThanOrEqual(capsule.y + capsule.height - 1);
   await expect(panel.getByText("Awaiting payment", { exact: true })).toBeVisible();
-  await error.getByRole("button", { name: "Dismiss notification" }).click();
+  const dismissButton = error.getByRole("button", { name: "Dismiss notification" });
+  await expect(dismissButton.locator("svg")).toHaveCSS("pointer-events", "none");
+  // Verify a real pointer interaction on the icon's centre, not a
+  // synthetic dispatch or forced click that could hide a broken hit target.
+  await dismissButton.scrollIntoViewIfNeeded();
+  expect(await dismissButton.evaluate(button => {
+    const bounds = button.getBoundingClientRect();
+    return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === button;
+  })).toBe(true);
+  await dismissButton.click();
   await expect(error).toHaveCount(0);
   await panel.getByRole("button", { name: "Verify payment" }).click();
   await expect(panel.getByText("Paid", { exact: true })).toBeVisible();

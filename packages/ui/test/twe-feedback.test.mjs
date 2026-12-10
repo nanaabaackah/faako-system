@@ -35,3 +35,9 @@ test("TWE popup expands above the capsule and respects safe areas and reduced mo
 test("reduced-motion dismissal removes the toast directly without an animation timer", () => {
   assert.match(source, /const dismiss = useCallback\(\(\) => \{\s*\/\/[^\n]+\n\s*if \(window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\) \{\s*onDismiss\(toast\.id\);\s*return;/);
 });
+
+
+test("the dismiss icon cannot intercept native button pointer events", () => {
+  const css = readFileSync(new URL("../src/twe-feedback.css", import.meta.url), "utf8");
+  assert.match(css, /\.ui-toast-viewport--twe \.ui-toast__dismiss svg,\s*\.ui-toast-viewport--twe \.ui-toast__dismiss svg \* \{ pointer-events: none; \}/);
+});
