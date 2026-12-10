@@ -80,7 +80,7 @@ export default function PackageTicketCard({
         containerHeight="100%"
         imageWidth="100%"
         imageHeight="100%"
-        radius={8}
+        radius={12}
         rotateAmplitude={9}
         scaleOnHover={1.025}
         smoothness={0.65}

@@ -706,7 +706,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         <div className="brand-appearance__fonts">
           {["left", "top", "right", "bottom"].map(edge => <TextField key={edge} label={`Crop ${edge} (%)`} type="number" min="0" max="99" step="1" value={crop[edge]} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, [edge]: Math.max(0, Math.min(99, Number(event.target.value))) }))}/>)}
           <TextField label="Output width (px, optional)" type="number" min="1" max="1920" value={crop.width} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, width: event.target.value }))}/>
-          <Button type="button" icon="refresh" iconPosition="start" disabled={assetBusy} onClick={() => setCrop(old => ({ ...old, rotation: (old.rotation + 90) % 360 }))}>Rotate {crop.rotation}°</Button>
+          <Button className="twe-brand-edit-rotate" type="button" icon="refresh" iconPosition="start" disabled={assetBusy} onClick={() => setCrop(old => ({ ...old, rotation: (old.rotation + 90) % 360 }))}>Rotate {crop.rotation}°</Button>
           <label><input type="checkbox" checked={crop.removeBackground} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, removeBackground: event.target.checked }))}/> Remove uniform background</label>
         </div>
         <div className="editor-actions twe-brand-edit-actions">

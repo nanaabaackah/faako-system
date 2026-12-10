@@ -133,6 +133,7 @@ test("package tickets reuse the React Bits ticket with visible headings, currenc
   assert.match(packageTicket, /data-twe-money=\{segment.minor\}/);
   assert.match(packageTicket, /backContent=\{/);
   assert.match(packageTicket, /rotateAmplitude=\{9\}/);
+  assert.match(packageTicket, /radius=\{12\}/);
   assert.match(packageTicket, /flipped=\{flipped\}/);
   assert.match(packageTicket, /<Heading><a href=\{href\}>\{title\}<\/a><\/Heading>/);
   assert.match(packageTicket, /import \{ ArrowRight4, IconsaxIcon \} from "@faako\/ui"/);
@@ -147,6 +148,10 @@ test("package tickets reuse the React Bits ticket with visible headings, currenc
   assert.doesNotMatch(ticketSkin, /background-color: var\(--brand-cream\)/);
   assert.match(ticketSkin, /backdrop-filter: blur\(20px\) saturate\(115%\)/);
   assert.match(ticketSkin, /--tc-rim-color: var\(--twe-ticket-glass-border\)/);
+  assert.match(ticketSkin, /--twe-ticket-radius: 12px/);
+  assert.match(ticketSkin, /--twe-ticket-cutout: var\(--brand-canvas, #fff\)/);
+  assert.match(ticketSkin, /box-shadow: 0 0 0 1px rgb\(1 12 51 \/ 16%\)/);
+  assert.match(ticketSkin, /\.twe-ticket--front \.twe-ticket__stub\s*\{[\s\S]*?border-radius: 0 var\(--twe-ticket-radius\) var\(--twe-ticket-radius\) 0;/);
   assert.match(ticketSkin, /twe-package-ticket/);
   assert.match(reactBitsTilt, /const TiltedCard =/);
 });
