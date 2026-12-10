@@ -198,3 +198,11 @@ html[data-admin-theme="dark"] .twe-menu-drawer nav button[aria-current="page"]:i
 .twe-drawer-identity small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .twe-drawer-identity small { margin-top:3px; color:var(--sys-muted); text-transform:capitalize; }
 .twe-release-label { display: block; padding: 4px 8px; color: inherit; opacity: .75; font-size: .72rem; line-height: 1.4; overflow-wrap: anywhere; text-align: center; }
+
+/* Mobile combines Content and Brand & Assets; desktop uses its sidebar. */
+.twe-mobile-content-tabs { display:none; }
+@media (max-width:900px) {
+  .twe-mobile-content-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-bottom:1px solid var(--sys-border); margin-bottom:var(--twe-space-section); }
+  .twe-mobile-content-tabs > button { min-width:0; min-height:44px; border:0; border-radius:0; border-bottom:2px solid transparent; color:var(--sys-muted); background:transparent; justify-content:center; text-align:center; padding:10px 6px; }
+  .twe-mobile-content-tabs > button[aria-current="page"] { color:var(--sys-text); border-bottom-color:var(--sys-accent); font-weight:700; }
+}

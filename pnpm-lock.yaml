@@ -1124,6 +1124,9 @@ importers:
       '@faako/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@faako/validation':
+        specifier: workspace:*
+        version: link:../../packages/validation
       react:
         specifier: ^19.1.1
         version: 19.3.0

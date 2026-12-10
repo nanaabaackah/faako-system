@@ -11,7 +11,8 @@ Superadmin.
 
 1. Open your staff portal and sign in with the Google account invited to the
    workspace. Complete Cloudflare verification/MFA and account activation.
-2. Open Website Content and choose the page or collection to edit.
+2. Open **Content**. On desktop, choose a website page from the Content submenu;
+   on mobile, use the **Website Content** tab and then choose the section.
 3. Update text, choose approved library images and check alternative text.
 4. Drafts autosave after you pause typing. Wait for Saved before leaving. Save
    Draft is also available. If saving fails, your input remains: use Save Draft
@@ -59,13 +60,14 @@ A replacement is a new revision; existing published content is not overwritten.
 Images are held privately until a permitted editor selects them and publishes a
 saved content revision.
 
-In Website Content → **Brand & appearance**, select from the curated heading
-and body fonts or assign uploaded images to the header wordmark, scrolled logo,
-footer logo, favicon and default social preview. The approved defaults remain
-Poiret One for headings, Quicksand for body, and the existing TWE logos. The same
-section contains the shared image-placement controls for the footer background
-and device mockups. Other page and article images remain editable on their
-respective CMS sections.
+Open the standalone **Brand & Assets** workspace from the desktop Content submenu
+or the mobile Content tabs. Select from the curated heading and body fonts or
+assign uploaded images to the header wordmark, scrolled logo, footer logo,
+favicon and default social preview. Logo and brand-image pickers require an
+explicit selection confirmation before the draft changes. The approved defaults
+remain Poiret One for headings, Quicksand for body, and the existing TWE logos.
+Footer logo placement remains in the Footer content section; other page and
+article images remain editable in their respective Content sections.
 
 Only licensed, preapproved font families are selectable; uploading arbitrary
 font, SVG, executable or document files is intentionally not supported by the

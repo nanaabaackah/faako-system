@@ -6,6 +6,77 @@ The current executable planning reference is the
 Trello cards to two implementation groups; the older phases/technical decision
 IDs below remain history, not new launch scope or Trello completion evidence.
 
+## Reconciled release sequence — 10 December 2026
+
+The historical phases below explain the architecture but no longer describe the
+next release order. Complete and accept the
+[1.0.1 stabilization patch](./release-1.0.1.md) before beginning feature work.
+Do not mix Travel Pack schema or UI changes into that patch.
+
+### 1.1.0 — Travel Pack module
+
+Travel Packs are private operational records, independent of public CMS
+publication. Staff can create a pack directly or from an existing enquiry without
+mutating the enquiry. Creation and editing must never queue or trigger a public
+website deployment.
+
+The release scope is:
+
+- reusable branded templates and independently editable sections for trip
+  details, bookings, itinerary, accommodation, transport, activities, budgets,
+  travel documents, recommendations, packing lists and emergency information;
+- autosave with the existing conflict-safe/idempotent write pattern, section
+  editing, duplication, live preview, version history and delivery tracking;
+- responsive digital delivery, branded PDF export, secure expiring sharing and
+  an explicit offline projection allowlist;
+- private R2 objects, short-lived server-authorised access, tenant- and
+  role-scoped API permissions, audit events and redacted structured logs; and
+- focused migration, contract, permission-denial, tenant-isolation, version,
+  PDF, share-expiry, offline-cache and browser tests.
+
+Implementation order:
+
+1. Approve the domain/API contracts, permission matrix, data classification,
+   offline allowlist and reversible environment-scoped migration.
+2. Implement tenant-scoped pack/template/version repositories and audit events
+   in the existing TWE API and PostgreSQL service boundary.
+3. Add private R2 document metadata and expiring access without exposing storage
+   credentials or public object URLs.
+4. Build create-from-scratch and create-from-enquiry workflows using existing
+   portal controls, tokens, autosave and feedback utilities.
+5. Add preview, version restoration, duplication, delivery tracking, PDF export
+   and bounded offline access in that order.
+6. Complete local/isolated verification, staging acceptance and documentation
+   before promotion.
+
+Google Drive import/synchronization remains a provider-controlled enhancement.
+Do not make Google approval a dependency for the core pack editor, and do not
+enable scheduled Drive-to-R2 synchronization until OAuth approval and hosted
+acceptance are recorded.
+
+### Subsequent compatible releases
+
+Prioritize shared domain foundations before integrations:
+
+1. **Group-trip and itinerary management:** extend Travel Pack trip/traveller,
+   itinerary and collaboration contracts rather than creating a parallel trip
+   model.
+2. **Customer portal and CRM:** expose only server-authorised traveller views,
+   consent, communication history and tasks over the same tenant-scoped records.
+3. **Payments and financial operations:** add reviewed processor agreements,
+   server-derived amounts, idempotent webhooks, refunds/reconciliation and audit
+   controls only after booking/CRM ownership is stable.
+4. **Advanced analytics:** use the shared analytics architecture, contracts,
+   metric catalogue, data-quality and privacy standards; do not create a TWE-only
+   Python analytics service or duplicate operational calculations.
+5. **Social integrations and AI-assisted planning:** keep provider ports,
+   consent and attribution explicit. AI may draft from minimized data but never
+   publish, book, pay or send without human approval.
+
+Each release needs a separately accepted brief and migration/security delta.
+Items in this sequence are priorities, not authorization to implement all of
+them or evidence that a Trello card is complete.
+
 ## Current product baseline
 
 **6 November follow-up:** the user approved a footer-based global

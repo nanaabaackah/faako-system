@@ -1,5 +1,12 @@
 # Travel With Ease production-readiness audit — 29 November 2026
 
+> Historical decision record. The repository later registered `twe-v1.0.0` at
+> `7e1a1a8b63af0df521be7bfe26813d71ad9b88c9` on 9 December 2026. That tag does
+> not retroactively satisfy the hosted authentication, publication, email or
+> recovery evidence that was absent from this audit. Use
+> [the 1.0.0 release record](../../release-1.0.0.md) and the current patch notes
+> for release history; retain the gates below until separately evidenced.
+
 ## Decision
 
 **NOT READY** for the first production release.

@@ -5,6 +5,32 @@ const PHONE_PATTERN = /^\+?[0-9][0-9\s().-]{6,24}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DECIMAL_PATTERN = /^\d+(?:\.\d{1,4})?$/;
+const APPROVED_EDITOR_FIELDS = [
+  "heading", "body", "ctaLabel", "ctaPath", "seoTitle", "seoDescription",
+  "imageId", "entries", "editorialCopy", "reviews", "processFlows",
+  "contactEmail", "contactPhone", "footerLinks", "articles", "tips",
+  "packages", "footprint", "experienceCountries",
+];
+const RESOLVED_ASSET_FIELDS = new Set(["image", "socialImage", "gallery"]);
+
+// Resolved public asset URLs are not database Media UUIDs. Selecting an R2
+// image remains a separate explicit editor action.
+export function approvedEditorCopy(source) {
+  const clean = (value) => Array.isArray(value)
+    ? value.map(clean)
+    : value && typeof value === "object"
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([key]) => !RESOLVED_ASSET_FIELDS.has(key))
+            .map(([key, item]) => [key, clean(item)]),
+        )
+      : value;
+  return clean(Object.fromEntries(
+    APPROVED_EDITOR_FIELDS
+      .filter((key) => Object.hasOwn(source, key))
+      .map((key) => [key, structuredClone(source[key])]),
+  ));
+}
 
 const requiredText = (maxLength, minLength = 1) =>
   z.string().trim().min(minLength).max(maxLength);

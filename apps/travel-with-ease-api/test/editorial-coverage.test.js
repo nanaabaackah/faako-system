@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { contentForPage } from "../src/content/schema.js";
 import { editorialFields, editorialValues, approvedTravellerReviews } from "../src/content/editorial-fields.js";
-import { approvedEditorCopy } from "../../travel-with-ease-portal/src/lib/approved-copy.js";
+import { approvedEditorCopy } from "@faako/validation";
 
 const release = JSON.parse(readFileSync(new URL("../../travel-with-ease-web/content/approved-public-release.json", import.meta.url)));
 const base = { heading:"Fixture", body:"", seoTitle:"Fixture", seoDescription:"Synthetic only" };

@@ -6,7 +6,8 @@
   overflow-y: auto;
   border: 1px solid var(--brand-gold);
   border-radius: var(--twe-dialog-radius);
-  background: var(--brand-surface);
+  /* Consent is a focused system surface, not another cream editorial card. */
+  background: #fff;
   color: var(--brand-navy);
 }
 .cookie-notice:not([open]) {
@@ -33,7 +34,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin: 24px 0;
+  margin: 24px 0 12px;
 }
 .cookie-notice button {
   min-height: var(--twe-dialog-control-size);
@@ -64,5 +65,15 @@
   height: 20px;
 }
 .cookie-notice__close {
-  margin-top: 20px;
+  margin-top: 0;
+}
+@media (max-width: 640px) {
+  .cookie-notice__actions {
+    flex-direction: column;
+    margin-top: 20px;
+  }
+  .cookie-notice__actions button,
+  .cookie-notice__close {
+    width: 100%;
+  }
 }

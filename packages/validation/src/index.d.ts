@@ -1,5 +1,9 @@
 import type { z } from "zod";
 
+export declare function approvedEditorCopy(
+  source: Record<string, unknown>,
+): Record<string, unknown>;
+
 export declare const domainIdSchema: z.ZodType<string | number>;
 export declare const emailSchema: z.ZodType<string>;
 export declare const optionalEmailSchema: z.ZodType<string | undefined>;

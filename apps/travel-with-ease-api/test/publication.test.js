@@ -6,7 +6,7 @@ import {
   reconcileApprovedBaseline,
 } from "../src/content/publication.js";
 import { verifyPublishedMarker } from "../src/content/artifact.js";
-import { approvedEditorCopy } from "../src/content/approved-copy.js";
+import { approvedEditorCopy } from "@faako/validation";
 import approved from "../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
 
 test("publication digest is stable across PostgreSQL jsonb key ordering", () => {

@@ -106,8 +106,18 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(output, `account-${width}.png`), fullPage: true });
     await navigate("Content");
-    for (const label of ["Packages", "Journal", "Travel Tips", "Footprint"]) {
-      assert.equal(await page.locator(".portal-shell > aside nav").getByRole("button", { name: label, exact: true }).count(), 0, "Collections stay inside Content");
+    const desktopNavigation = page.getByRole("navigation", { name: "Staff navigation" });
+    if (width > 900) {
+      const contentPages = desktopNavigation.getByRole("group", { name: "Content sections" });
+      for (const label of ["Packages", "Journal", "Travel Footprint"]) {
+        await expect(contentPages.getByRole("button", { name: label, exact: true })).toBeVisible();
+        await expect(desktopNavigation.getByRole("button", { name: label, exact: true })).toHaveCount(1);
+      }
+      await expect(desktopNavigation.getByRole("button", { name: "Travel Tips", exact: true })).toHaveCount(0);
+    } else {
+      for (const label of ["Packages", "Journal", "Travel Tips", "Travel Footprint"]) {
+        await expect(page.getByRole("navigation", { name: "Workspace shortcuts" }).getByRole("button", { name: label, exact: true })).toHaveCount(0);
+      }
     }
     const commands = page.locator(".twe-cms-command-bar");
     await expect(commands.getByRole("button", { name: "Save draft", exact: true })).toBeVisible();
@@ -156,7 +166,6 @@ try {
       "Cookies",
       "Footer",
       "Navigation",
-      "Brand & Assets",
     ], "CMS pages follow the public website journey before supporting surfaces");
     await page.getByRole("option", { name: "Home", exact: true }).click();
     // Public Travel Tips redirects to Journal; the legacy records are not
@@ -326,9 +335,19 @@ try {
     const hero = page.locator('[data-cms-section="hero"]');
     const heroDisclosure = hero.locator(":scope > details");
     if (!(await heroDisclosure.evaluate(node => node.open))) await heroDisclosure.locator(":scope > summary").click();
-    await hero.getByRole("button", { name: "Choose desktop image", exact: true }).click();
-    await expect(hero.getByRole("button", { name: "Refresh Drive folder", exact: true })).toHaveCount(0);
-    await hero.getByRole("button", { name: "Use Drive interface fixture", exact: true }).click();
+    const openPicker = hero.getByRole("button", { name: "Choose desktop image", exact: true });
+    await openPicker.click();
+    const picker = page.getByRole("dialog", { name: "Desktop image library" });
+    await picker.waitFor();
+    await expect(picker.getByRole("button", { name: "Refresh Drive folder", exact: true })).toHaveCount(0);
+    await picker.getByRole("button", { name: "Select Drive interface fixture", exact: true }).click();
+    await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(picker).toBeHidden();
+    await expect(openPicker).toBeFocused();
+    await openPicker.click();
+    await picker.getByRole("button", { name: "Select Drive interface fixture", exact: true }).click();
+    await picker.getByRole("button", { name: "Use selected image", exact: true }).click();
+    await expect(picker).toBeHidden();
     // Selection is confirmed by the real section image preview and replace action.
     await expect(hero.getByRole("img", { name: "Selected draft image", exact: true })).toBeVisible();
     await expect(hero.getByRole("button", { name: "Replace desktop image", exact: true })).toBeVisible();
