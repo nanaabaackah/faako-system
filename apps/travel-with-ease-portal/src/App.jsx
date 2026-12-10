@@ -140,7 +140,7 @@ function StaffWorkspace() {
   const openDestination = (next, options = {}) => {
     if (next === "content" && options.page === "site-appearance") next = "appearance";
     if (next === "content" || next === "appearance") {
-      const page = next === "appearance" ? "site-appearance" : options.page || lastWebsitePage.current;
+      const page = next === "appearance" ? "site-appearance" : options.page || "home";
       options = { ...options, page };
       setActiveContentPage(page);
       if (next === "content") lastWebsitePage.current = page;
