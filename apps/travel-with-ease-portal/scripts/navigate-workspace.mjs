@@ -2,7 +2,7 @@
 export async function navigateWorkspace(page, name) {
   const sidebar = page.getByRole("navigation", { name: "Staff navigation" });
   if (await sidebar.isVisible()) {
-    const groups = { Content: ["Website"], Appearance: ["Website", "Brand & appearance"],
+    const groups = { Content: ["Content"], Appearance: ["Brand & Assets"],
       Templates: ["Communications"], Staff: ["Administration", "Staff access"],
       Activity: ["Administration", "Activity"], System: ["Administration", "System administration"],
       "Enquiry forms": ["Enquiries", "Enquiry forms"], "Detailed questionnaire": ["Enquiries", "Detailed questionnaire"],
@@ -14,6 +14,11 @@ export async function navigateWorkspace(page, name) {
     const [module, child] = groups[name] || [name];
     await sidebar.getByRole("button", { name: module, exact: true }).click();
     if (child) await sidebar.getByRole("button", { name: child, exact: true }).click();
+    return;
+  }
+  if (name === "Appearance") {
+    await navigateWorkspace(page, "Content");
+    await page.getByRole("navigation", { name: "Content workspace" }).getByRole("button", { name: "Brand & Assets", exact: true }).click();
     return;
   }
   const dock = page.getByRole("navigation", { name: "Workspace shortcuts" });
