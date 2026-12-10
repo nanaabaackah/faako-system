@@ -346,6 +346,13 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         });
         return { results };
       }
+      const archiveMedia = path.match(/^\/api\/agent\/media\/([^/]+)\/archive$/);
+      if (archiveMedia) {
+        const index = demoMedia.findIndex((item) => item.id === archiveMedia[1]);
+        if (index < 0) return fail(404, "Demo image not found.");
+        demoMedia.splice(index, 1);
+        return { archived: true };
+      }
       const enquiry = path.match(/^\/api\/agent\/inquiries\/([^/]+)\/status$/);
       if (enquiry) {
         const item = enquiries.find((value) => value.id === enquiry[1]);

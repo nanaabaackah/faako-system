@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  approvedEditorCopy,
   authenticationRegistrationInputSchema,
   bookingInputSchema,
   bookingStatusTransitionSchema,
@@ -28,6 +29,27 @@ import {
   reebsPaymentInitializationSchema,
   waterBusinessScopeSchema,
 } from "../src/index.js";
+
+test("approved editor copy keeps editable fields and removes resolved asset URLs", () => {
+  const source = {
+    heading: "Approved heading",
+    body: {
+      imageId: "media-id",
+      image: { src: "https://cdn.example.invalid/resolved.webp" },
+      entries: [{ gallery: ["resolved.webp"], label: "Keep me" }],
+    },
+    deploymentOnly: "do not copy",
+  };
+
+  const result = approvedEditorCopy(source);
+
+  assert.deepEqual(result, {
+    heading: "Approved heading",
+    body: { imageId: "media-id", entries: [{ label: "Keep me" }] },
+  });
+  result.body.entries[0].label = "Changed copy";
+  assert.equal(source.body.entries[0].label, "Keep me");
+});
 
 test("REEBS boundary schemas preserve username login and validate public bookings", () => {
   assert.equal(reebsLoginInputSchema.safeParse({ email: "operations", password: "secret" }).success, true);

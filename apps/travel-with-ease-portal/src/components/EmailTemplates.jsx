@@ -113,11 +113,12 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
     };
   }, [api, slug, session.csrfToken, onDirtyChange, reload]);
   useEffect(() => {
-    historyRequest.current++;
+    const requestRef = historyRequest;
+    requestRef.current++;
     setHistory([]);
     setHistoryError("");
     setHistoryLoading(false);
-    return () => { historyRequest.current++; };
+    return () => { requestRef.current++; };
   }, [slug, record?.version]);
   async function loadHistory() {
     const request = ++historyRequest.current;

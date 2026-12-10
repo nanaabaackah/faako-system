@@ -113,7 +113,7 @@
   border-radius: 99px;
 }
 .footer-signature {
-  color: var(--footer-gutter-color, var(--brand-cream));
+  color: #fff;
   opacity: 1;
   font:
     400 clamp(1.6rem, 7.6vw, 10rem) / 1 Georgia,
@@ -125,11 +125,11 @@
 }
 .twe-public-footer--cinematic {
   --footer-gutter: clamp(10px, 2vw, 20px);
-  --footer-gutter-color: var(--brand-cream);
+  --footer-gutter-color: #fff;
   isolation: isolate;
   background: transparent;
   color: var(--brand-cream);
-  border: 0 solid var(--brand-cream);
+  border: 0 solid var(--footer-gutter-color);
   /* Inset an overlay rather than resizing the footer: no scroll-height feedback. */
   box-shadow:
     inset calc(var(--footer-gutter) * var(--footer-progress, 0)) 0

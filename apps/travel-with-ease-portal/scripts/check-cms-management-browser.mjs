@@ -207,12 +207,15 @@ try {
     await navigate("Content");
     const hero = page.locator('[data-cms-section="hero"]');
     await hero.getByRole("heading", { name: "Hero image", exact: true }).waitFor();
-    await hero.getByRole("button", { name: "Choose desktop image", exact: true }).click();
-    assert.equal(await hero.getByRole("button", { name: "Refresh Drive folder", exact: true }).count(), 0);
+    const openPicker = hero.getByRole("button", { name: "Choose desktop image", exact: true });
+    await openPicker.click();
+    const picker = page.getByRole("dialog", { name: "Desktop image library" });
+    await picker.waitFor();
+    assert.equal(await picker.getByRole("button", { name: "Refresh Drive folder", exact: true }).count(), 0);
     // The offline media fixture disables standalone preview, but permits
     // selecting an imported asset in the existing placement picker.
-    const selectCard = hero.getByRole("button", { name: "Use Synthetic placement image", exact: true });
-    const librarySearch = hero.getByRole("textbox", { name: "Search library", exact: true });
+    const selectCard = picker.getByRole("button", { name: "Select Synthetic placement image", exact: true });
+    const librarySearch = picker.getByRole("textbox", { name: "Search library", exact: true });
     await librarySearch.fill("Synthetic placement image");
     await selectCard.waitFor();
     assert.equal(await selectCard.isEnabled(), true, "Placement picker permits selection in the isolated fixture");
@@ -220,6 +223,9 @@ try {
     assert.equal(await selectCard.evaluate(node => node === document.activeElement && node.matches(":focus-visible")), true, "Keyboard navigation exposes the media selection focus state");
     assert.equal(await selectCard.evaluate(node => { const style = getComputedStyle(node); return style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2; }), true, "Media card retains a visible keyboard focus indicator");
     await selectCard.press("Enter");
+    assert.equal(await selectCard.getAttribute("aria-pressed"), "true");
+    await picker.getByRole("button", { name: "Use selected image", exact: true }).click();
+    await picker.waitFor({ state: "hidden" });
     await page.waitForFunction(() =>
       document
         .querySelector(".draft-save-status")
@@ -230,6 +236,20 @@ try {
     await visible("Preview saved content").click();
     await hero.getByRole("button", { name: "Reset to approved image", exact: true }).click();
     await visible("Save draft").click();
+    await navigate("Appearance");
+    await page.getByRole("heading", { name: "Brand & Assets", exact: true }).last().waitFor();
+    await page.getByRole("button", { name: "Open asset library", exact: true }).click();
+    const assetLibrary = page.getByRole("dialog", { name: "Asset library", exact: true });
+    const assetActions = assetLibrary.locator(".twe-asset-actions").first();
+    await assetActions.locator("summary").click();
+    await assetActions.getByRole("button", { name: "Archive Synthetic placement image", exact: true }).click();
+    await page.getByRole("dialog", { name: "Archive this image?", exact: true })
+      .getByRole("button", { name: "Archive image", exact: true }).click();
+    const restoredAssetLibrary = page.getByRole("dialog", { name: "Asset library", exact: true });
+    const libraryPane = restoredAssetLibrary.locator(".twe-media-picker-library");
+    await expect(libraryPane).toBeFocused();
+    await expect(restoredAssetLibrary.getByText("Your library is empty", { exact: true })).toBeVisible();
+    await restoredAssetLibrary.getByRole("button", { name: "Close", exact: true }).click();
     await navigate("System");
     await page
       .getByRole("heading", { name: "Security activity", exact: true })

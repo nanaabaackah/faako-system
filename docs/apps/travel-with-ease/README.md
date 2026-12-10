@@ -1,6 +1,9 @@
 # Travel With Ease documentation
 
-Start with [current release preparation — 2026-11-25](./release-preparation-2026-11-25.md) and the [current readiness gates](./readiness-check.md). The operator confirmed staging Cloudflare and live acceptance after PRs #255/#256; production readiness is not yet established.
+Start with the [1.0.0 repository release record](./release-1.0.0.md), the
+[1.0.1 patch candidate](./release-1.0.1.md), and the
+[current readiness gates](./readiness-check.md). Repository release history and
+hosted operational acceptance are separate evidence sets.
 
 - [Design and engineering standard](./design-engineering-standard.md)
 - [Client CMS guide](./client-cms-guide.md)
@@ -10,14 +13,16 @@ Start with [current release preparation — 2026-11-25](./release-preparation-20
 - [Staging operations](./staging-operations.md), [email delivery](./email-test-flow.md) and [Drive/R2 media](./drive-r2-sync.md)
 - [Security](./security.md), [implementation plan](./implementation-plan.md) and [progress log](./progress-log.md)
 
-## Production-readiness audit — 2026-11-29
+## Production-readiness audit — 2026-11-29 (historical decision)
 
-The current [comprehensive production-readiness audit](./audits/2026-11-29-production-readiness/README.md)
+The dated [comprehensive production-readiness audit](./audits/2026-11-29-production-readiness/README.md)
 reconciles the recovered API/workers, current provider evidence, manual UAT,
 authentication, publishing, media compatibility, infrastructure, tests and release
-gates. Its decision is **NOT READY**: production health has recovered, but hosted
+gates. Its decision at that evidence baseline was **NOT READY**: production health had recovered, but hosted
 authentication, publication integrity, the critical enquiry/email journey, backup
-restoration and production cutover remain unaccepted. The
+restoration and production cutover were unaccepted. `twe-v1.0.0` was subsequently
+registered in the repository; the tag does not retroactively prove those hosted
+checks. The
 [22 November audit](./audits/2026-11-22-production-readiness/README.md) remains the
 historical record for the earlier failed deployment state.
 

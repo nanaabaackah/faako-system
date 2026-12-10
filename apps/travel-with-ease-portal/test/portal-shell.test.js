@@ -5,9 +5,11 @@ import { getPortalModules } from "../src/lib/portalModules.js";
 test("module groups contain only existing permitted destinations", () => {
   const navigation = [["overview","Overview"],["settings","Account"],["content","Content"],["appearance","Appearance"],["forms","Enquiry forms"],["media","Media"]];
   const modules = getPortalModules(navigation);
-  assert.deepEqual(modules.map(m=>m.id), ["overview","enquiries","website","media"]);
+  assert.deepEqual(modules.map(m=>m.id), ["overview","enquiries","content","appearance","media"]);
   assert.deepEqual(modules.find(m=>m.id==="enquiries").children.map(c=>c.id), ["forms"]);
-  assert.deepEqual(modules.find(m=>m.id==="website").children.map(c=>c.id), ["content","appearance"]);
+  assert.deepEqual(modules.find(m=>m.id==="content").children.map(c=>c.page), ["home","packages","services","how-it-works","journal","about","faqs","contact","travel-footprint","privacy","terms","cookies","footer","navigation"]);
+  assert.deepEqual(modules.find(m=>m.id==="appearance").children.map(c=>c.id), ["appearance"]);
+  assert.ok(!getPortalModules([["overview","Overview"]]).some(m=>["content","appearance"].includes(m.id)));
   assert.deepEqual(getPortalModules([["overview","Overview"],["settings","Account"]]).map(m=>m.id), ["overview"]);
 });
 test("portal shell uses shared primitives and site-matched font definitions without relaxing browser CSP", () => {
@@ -34,4 +36,14 @@ test("global search is predictive, grouped and uses server-authoritative results
   assert.match(search, /const groups = \["Pages", "Records", "Settings"\]/);
   assert.match(search, /sessionStorage/);
   assert.doesNotMatch(search, /permissions\.includes/);
+});
+
+test("mobile content navigation shares the active desktop editor and retains dirty navigation", () => {
+  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const nav = readFileSync(new URL("../src/components/PortalNavigation.jsx", import.meta.url), "utf8");
+  assert.equal((app.match(/<WebsiteContent\b/g) || []).length, 1);
+  assert.match(app, /twe-mobile-content-tabs/);
+  assert.match(app, /onPageChange=\{contentPageChanged\}/);
+  assert.match(app, /navigate\("appearance"\)/);
+  assert.match(nav, /contentPage === child.page/);
 });

@@ -86,18 +86,14 @@ export default function BrandAppearance({ branding, change, api, session, disabl
       <Button type="button" icon="media" disabled={disabled} onClick={() => setPicker("library")}>
         Open asset library
       </Button>
-      {picker && <div className="brand-appearance__picker">
-        <div className="editor-actions">
-          <h4>{picker === "library" ? "Asset library" : "Choose " + slots.find(slot => slot[0] === picker)?.[1]}</h4>
-          <Button type="button" icon="close" onClick={() => setPicker("")}>Close</Button>
-        </div>
-        <MediaLibrary key={picker} api={api} session={session} assetKind="brand"
-          logoMode
-          onSelect={picker === "library" ? undefined : item => {
+      {picker && <MediaLibrary key={picker} api={api} session={session} assetKind="brand"
+        logoMode modalTitle={picker === "library" ? "Asset library" : "Choose " + slots.find(slot => slot[0] === picker)?.[1].toLowerCase()}
+        onClose={() => setPicker("")}
+        onSelect={picker === "library" ? undefined : item => {
           update(picker, item.id);
           setPicker("");
-        }}/>
-      </div>}
+        }}/>}
+
     </section>
   );
 }

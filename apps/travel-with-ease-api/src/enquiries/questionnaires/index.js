@@ -22,6 +22,8 @@ const deferred = Object.freeze({
 });
 
 const metadata = Object.freeze({
+  "2025794352": { type: "DATE_RANGE" },
+  "300000011": { type: "DATE_RANGE", description: "Choose your proposed travel dates, or indicate that you are flexible." },
   "476632894": { inputMode: "text", autoComplete: "name", contactField: "name" },
   "1078451195": { inputMode: "tel", autoComplete: "tel", contactField: "phone" },
   "214964047": { inputMode: "email", autoComplete: "email", contactField: "email" },
@@ -166,6 +168,24 @@ export function applicableQuestionIds(context = {}, answers = {}) {
     if (index >= 0) ids.splice(index, 1);
   }
   return Object.freeze([...new Set(ids)]);
+}
+
+// Preserve the stored string answer contract and pinned TEXT definitions. New
+// definitions can explicitly use DATE_RANGE; historic text answers remain readable.
+export const FLEXIBLE_TRAVEL_DATES = "Flexible dates";
+export function isTravelDateRangeQuestion(question) {
+  return question.type === "DATE_RANGE" || (question.type === "TEXT" && ["2025794352", "300000011"].includes(question.id));
+}
+export function isValidTravelDateRange(value) {
+  if (value === FLEXIBLE_TRAVEL_DATES) return true;
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/.exec(value);
+  if (!match) return false;
+  const validDate = text => {
+    const date = new Date(text + "T00:00:00Z");
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === text;
+  };
+  return validDate(match[1]) && validDate(match[2]) && match[1] <= match[2];
 }
 
 export function publicQuestionnaireDefinition() {
