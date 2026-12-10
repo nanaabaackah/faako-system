@@ -64,15 +64,21 @@ try {
         await expect(nav).toBeHidden();
         const sidebar = page.getByRole("navigation", { name: "Staff navigation" });
         await expect(sidebar).toBeVisible();
-        await expect(sidebar.getByRole("button", { name: "Website", exact: true })).toBeVisible();
-        await sidebar.getByRole("button", { name: "Website", exact: true }).click();
-        await expect(sidebar.getByRole("group", { name: "Website sections" })).toBeVisible();
-        await expect(sidebar.getByRole("button", { name: "Brand & appearance", exact: true })).toBeVisible();
+        await expect(sidebar.getByRole("button", { name: "Content", exact: true })).toBeVisible();
+        await sidebar.getByRole("button", { name: "Content", exact: true }).click();
+        await expect(sidebar.getByRole("group", { name: "Content sections" })).toBeVisible();
+        await expect(sidebar.getByRole("button", { name: "Brand & Assets", exact: true })).toBeVisible();
         await page.getByRole("button", { name: "Collapse navigation", exact: true }).click();
         await expect(page.locator(".twe-faako-sidebar")).toHaveClass(/is-collapsed/);
-        await expect(sidebar.getByRole("group", { name: "Website sections" })).toHaveCount(0);
+        await expect(sidebar.getByRole("group", { name: "Content sections" })).toHaveCount(0);
         await page.getByRole("button", { name: "Expand navigation", exact: true }).click();
-        await expect(sidebar.getByRole("group", { name: "Website sections" })).toBeVisible();
+        await expect(sidebar.getByRole("group", { name: "Content sections" })).toBeVisible();
+        const contentGroup = sidebar.getByRole("group", { name: "Content sections" });
+        await contentGroup.getByRole("button", { name: "Packages", exact: true }).click();
+        await expect(contentGroup.getByRole("button", { name: "Packages", exact: true })).toHaveAttribute("aria-current", "page");
+        await sidebar.getByRole("button", { name: "Brand & Assets", exact: true }).click();
+        await expect(page.getByRole("heading", { name: "Brand & Assets", exact: true }).last()).toBeVisible();
+        await expect(page.locator(".twe-mobile-content-tabs")).toBeHidden();
         await sidebar.getByRole("button", { name: "Overview", exact: true }).click();
         assert.ok(await page.evaluate(async () => {
           await document.fonts.load('400 24px "Poiret One"');
@@ -161,6 +167,12 @@ try {
           assert.equal(await nav.locator("[aria-current]").count(), 0);
         }
         await nav.getByRole("button", { name: "Content", exact: true }).click();
+        const contentTabs = page.getByRole("navigation", { name: "Content workspace" });
+        await contentTabs.getByRole("button", { name: "Brand & Assets", exact: true }).click();
+        await expect(contentTabs.getByRole("button", { name: "Brand & Assets", exact: true })).toHaveAttribute("aria-current", "page");
+        await expect(nav.getByRole("button", { name: "Content", exact: true })).toHaveAttribute("aria-current", "page");
+        await contentTabs.getByRole("button", { name: "Website Content", exact: true }).click();
+        await expect(contentTabs.getByRole("button", { name: "Website Content", exact: true })).toHaveAttribute("aria-current", "page");
         // Hold a failed autosave so a genuine dirty edit cannot disappear before confirmation.
         await page.route("**/api/agent/content/*/draft", (route) => route.fulfill({
           status: 503, json: { ok: false, error: { code: "service_unavailable", message: "Synthetic autosave failure" } },
