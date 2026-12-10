@@ -223,14 +223,9 @@ export default function ImagePlacements({ page, body, change, api, session, slot
               />
             )}
           {picker && (
-            <div>
-              <h4>
-                {picker === "mobile" ? "Mobile" : "Desktop"} image library
-              </h4>
-              <Button icon="close" onClick={() => setPicker(null)}>
-                Close image library
-              </Button>
-              <MediaLibrary
+            <MediaLibrary
+                modalTitle={`${picker === "mobile" ? "Mobile" : "Desktop"} image library`}
+                onClose={() => setPicker(null)}
                 assetKind={target.id?.startsWith("cta-") ? "brand" : "photo"}
                 api={api}
                 session={session}
@@ -248,7 +243,6 @@ export default function ImagePlacements({ page, body, change, api, session, slot
                   setPicker(null);
                 }}
               />
-            </div>
           )}
         </>
       )}
