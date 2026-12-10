@@ -53,6 +53,7 @@ test("Contact heading uses the published display token and a responsive hierarch
 
 test("privacy preferences use native modal semantics, Escape support and a single consent preference", () => {
   const notice = read("../src/components/CookieNotice.astro");
+  const styles = read("../src/styles/components/cookie-notice.css");
   assert.match(notice, /<dialog/);
   assert.match(notice, /aria-labelledby="cookie-preferences-title"/);
   assert.match(notice, /notice.showModal\(\)/);
@@ -61,6 +62,9 @@ test("privacy preferences use native modal semantics, Escape support and a singl
   assert.match(notice, /Close without saving/);
   assert.match(notice, /twe-cookie-consent-v1/);
   assert.doesNotMatch(notice, /twe-demo-cookie/);
+  assert.match(styles, /background: #fff;/);
+  assert.doesNotMatch(styles, /background: var\(--brand-cream\)/);
+  assert.match(styles, /@media \(max-width: 640px\)[\s\S]*?\.cookie-notice__actions button,[\s\S]*?width: 100%/);
   assert.doesNotMatch(read("../src/components/PublicFooter.astro"), /<TravelFootprint/);
 });
 

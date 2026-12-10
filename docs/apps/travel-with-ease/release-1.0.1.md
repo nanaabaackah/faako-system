@@ -22,6 +22,13 @@ The API, portal and public web manifests move together from 1.0.0 to 1.0.1.
 This is a compatible bug-fix and stabilization release; it introduces no schema,
 authentication-provider, permission, payment or infrastructure change.
 
+The public Google tag remains on the approved stream `G-GVJ2HGT6YN` and uses
+Google's basic consent-mode pattern: the first-visit consent dialog appears, no
+Google tag is loaded before a visitor allows analytics, and the tag initializes
+after consent. Tag Assistant can therefore report the tag as absent until
+**Allow analytics** is selected. This privacy boundary is intentional; do not
+switch to advanced consent mode merely to make an unauthenticated detector pass.
+
 ## Verified local evidence
 
 - Portal lint and typecheck.
