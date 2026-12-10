@@ -1,6 +1,16 @@
-# TWE 1.0.0 — proposed production release
+# TWE 1.0.0 — repository release record
 
-Date: 6 December 2026. Status: release preparation only; NOT yet authorized for production cutover or tag registration.
+Prepared 6 December 2026. Repository release registered 9 December 2026.
+
+`main` merged `develop` through PR #313 at
+`7e1a1a8b63af0df521be7bfe26813d71ad9b88c9`, and the immutable repository tag
+`twe-v1.0.0` points to that commit. The tagged tree is identical to
+`develop` at `520c763952b4699a033316387564b5a8b45f745b`.
+
+This records repository history only. The repository does not contain complete
+independent proof for every hosted authentication, publication/rollback,
+inbox-delivery or restore-drill gate listed below. Do not infer those provider
+outcomes from the merge or tag.
 
 ## Accepted staging baseline
 
@@ -10,9 +20,13 @@ Date: 6 December 2026. Status: release preparation only; NOT yet authorized for 
 - Post-merge Faako CI, TWE foundation, TTNGH and Notebook workflows passed. TWE foundation includes isolated PostgreSQL and browser acceptance: https://github.com/nanaabaackah/faako-system/actions/runs/47679710474.
 - Trello UAT and release readiness cards have an evidence comment; keep controlled engineering and production checks open until evidenced.
 
-## Proposed release changes
+## Registered release changes
 
-Synchronize API, portal and public web manifests to 1.0.0. The scoped release-blocking authentication additions are one-time initial Superadmin activation and selective account promotion for the two approved staff accounts. No schema or provider changes. Re-run affected CI and confirm deployed final build identity; live role and migration acceptance remain required. See [account promotion](production-account-promotion.md).
+The API, portal and public web manifests were synchronized to 1.0.0. The scoped
+authentication additions were one-time initial Superadmin activation and
+selective account promotion for the approved staff accounts. Live role,
+migration and provider acceptance remain evidence-specific. See
+[account promotion](production-account-promotion.md).
 
 ## Scope
 
@@ -22,13 +36,14 @@ Public website, package/journal/tips presentation, responsive navigation and sea
 
 As of baseline, develop is 33 commits ahead and one behind main; comparison shows TWE source/docs, shared UI/theme changes, lockfile, and one DEV ERP test-fixture change. Open DEV ERP PRs #289 and #92 are not included. Recheck exact main/develop diff and shared dependency compatibility before proposing the production PR; do not indiscriminately promote subsequent changes.
 
-## Mandatory gates before production
+## Gates retained for hosted acceptance and future promotion
 
 - Confirm exact final candidate CI and staging deployment identity; record approved content digest.
 - Confirm production Access and role/migration/worker isolation, recovery and backup/restore evidence.
 - Validate approved staging content/media/config export offline and production target conflict/dry-run; exclude operational/test data and credentials.
 - Resolve or explicitly document supported deferrals and outstanding technical checklist evidence. No fabricated audit score or blanket pass.
 - Obtain explicit cutover/import approval. Keep the holding page until separately approved; verify production health, real-role authentication, email and publication markers before release acceptance.
-- Register immutable twe-v1.0.0 only after verified production acceptance; retain rollback references and record actual deployment IDs.
+- The immutable `twe-v1.0.0` tag is registered. Retain rollback references and
+  record actual deployment IDs; never use the tag itself as deployment proof.
 
 See [candidate plan](release-candidate-1.0.0-rc.1.md), [version contract](software-versioning.md), [release checklist](audits/2026-11-29-production-readiness/release-checklist.md), [UAT](https://trello.com/c/uMtsq7vq) and [readiness](https://trello.com/c/Hri5RyJ4).

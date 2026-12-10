@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { TextField, InlineNotice, SelectField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
-import { ActivityList } from "./ActivityView.jsx";
+import ActivityList from "./ActivityList.jsx";
 
 const deliveryLabels = {
   pending: "Email queued", processing: "Email processing",

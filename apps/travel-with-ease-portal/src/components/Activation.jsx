@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { TextField, InlineNotice } from "@faako/ui";
 import Button from "./ActionButton.jsx";
-import Invitations from "./Invitations.jsx";
+import Invitations from "./LazyInvitations.jsx";
 import "../styles/activation.css";
 
 export default function Activation({ status, api, onActivated, onSwitchAccount = () => {} }) {

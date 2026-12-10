@@ -67,6 +67,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const pickerMode = typeof onSelect === "function";
   const modalMode = typeof onClose === "function";
   const [selectedId, setSelectedId] = useState("");
+  const modalLibraryPane = useRef(null);
   const modalPane = useRef(null);
   const modalReturnFocus = useRef(null);
   const [configured, setConfigured] = useState(false);
@@ -107,8 +108,11 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
     if (subviewOpen) {
       modalReturnFocus.current = document.activeElement;
       modalPane.current?.focus({ preventScroll: true });
-    } else if (modalReturnFocus.current?.isConnected) {
-      modalReturnFocus.current.focus({ preventScroll: true });
+    } else if (modalReturnFocus.current) {
+      const returnTarget = modalReturnFocus.current.isConnected
+        ? modalReturnFocus.current
+        : modalLibraryPane.current;
+      returnTarget?.focus({ preventScroll: true });
       modalReturnFocus.current = null;
     }
   }, [modalMode, subviewOpen]);
@@ -718,7 +722,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       closeDisabled={modalBusy}
       footer={!subviewOpen && <><Button type="button" icon={null} disabled={modalBusy} onClick={onClose}>{pickerMode ? "Cancel" : "Close"}</Button>{pickerMode && <Button type="button" variant="primary" icon="check" disabled={!selectedAsset || modalBusy} onClick={() => selectedAsset && onSelect(selectedAsset)}>{assetKind === "brand" ? "Use selected asset" : "Use selected image"}</Button>}</>}
     >
-      <div hidden={subviewOpen} className="twe-media-picker-library">{libraryContent}</div>
+      <div ref={modalLibraryPane} tabIndex={-1} hidden={subviewOpen} className="twe-media-picker-library">{libraryContent}</div>
       {subviewOpen && <div ref={modalPane} tabIndex={-1} className="twe-media-picker-subview">
         {editContent}
         {archiveTarget && <><p>Images referenced by content history cannot be archived. Stored files are retained; nothing is permanently deleted.</p>

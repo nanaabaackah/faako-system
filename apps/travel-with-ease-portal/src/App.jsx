@@ -19,6 +19,7 @@ import { uploadWithProgress } from "./lib/upload.js";
 import PortalNavigation from './components/PortalNavigation.jsx';
 import ProfileAvatar from './components/ProfileAvatar.jsx';
 import Activation from "./components/Activation.jsx";
+import Invitations from "./components/LazyInvitations.jsx";
 import { ADMIN_PREFERENCES_CHANGE_EVENT, readAdminPreferences } from "@faako/theme/adminPreferences";
 import { applyPortalPreferences } from "./lib/admin-theme.js";
 
@@ -35,7 +36,6 @@ const Dashboard = lazy(() => import("./components/Dashboard.jsx"));
 const ActivityView = lazy(() => import("./components/ActivityView.jsx"));
 const TutorialWorkspace = lazy(() => import("./components/TutorialWorkspace.jsx"));
 const AccountSettings = lazy(() => import("./components/AccountSettings.jsx"));
-const Invitations = lazy(() => import("./components/Invitations.jsx"));
 
 // Staff authentication is same-origin in both Vite development and hosted mode.
 // Never embed an API origin that bypasses the Access-aware portal server.

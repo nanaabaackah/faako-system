@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { TextField, SelectField } from "@faako/ui";
 
+const EMPTY_OPTIONS = [];
+
 /**
  * @param {{
  *   scope: string,
@@ -10,7 +12,7 @@ import { TextField, SelectField } from "@faako/ui";
  *   occasions?: ReadonlyArray<{ value: string, label: string }>
  * }} props
  */
-export default function CollectionFilters({ scope, options, label, occasions = [], seriesOptions = [] }) {
+export default function CollectionFilters({ scope, options, label, occasions = EMPTY_OPTIONS, seriesOptions = EMPTY_OPTIONS }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [series, setSeries] = useState("");
@@ -29,7 +31,7 @@ export default function CollectionFilters({ scope, options, label, occasions = [
     if (linkedSeries && seriesOptions.includes(linkedSeries)) setSeries(linkedSeries);
     if (linkedOccasion && occasions.some((item) => item.value === linkedOccasion)) setOccasion(linkedOccasion);
     if (linkedGroup === "true") setGroupOnly(true);
-  }, [scope, options, seriesOptions]);
+  }, [scope, options, seriesOptions, occasions]);
   useEffect(() => {
     function applyPackageFilter(event) {
       const { occasion: nextOccasion = "", groupOnly: nextGroupOnly = false } = event.detail || {};

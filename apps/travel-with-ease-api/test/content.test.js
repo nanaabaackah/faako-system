@@ -10,7 +10,7 @@ import {
   saveContentSchema,
 } from "../src/content/schema.js";
 import { readFileSync } from "node:fs";
-import { approvedEditorCopy } from "../../travel-with-ease-portal/src/lib/approved-copy.js";
+import { approvedEditorCopy } from "@faako/validation";
 import { createApp } from "../src/app.js";
 import { isAllowedPortalApiRoute } from "../src/portal/proxy.js";
 

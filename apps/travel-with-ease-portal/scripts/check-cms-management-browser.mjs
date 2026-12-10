@@ -236,6 +236,20 @@ try {
     await visible("Preview saved content").click();
     await hero.getByRole("button", { name: "Reset to approved image", exact: true }).click();
     await visible("Save draft").click();
+    await navigate("Appearance");
+    await page.getByRole("heading", { name: "Brand & Assets", exact: true }).last().waitFor();
+    await page.getByRole("button", { name: "Open asset library", exact: true }).click();
+    const assetLibrary = page.getByRole("dialog", { name: "Asset library", exact: true });
+    const assetActions = assetLibrary.locator(".twe-asset-actions").first();
+    await assetActions.locator("summary").click();
+    await assetActions.getByRole("button", { name: "Archive Synthetic placement image", exact: true }).click();
+    await page.getByRole("dialog", { name: "Archive this image?", exact: true })
+      .getByRole("button", { name: "Archive image", exact: true }).click();
+    const restoredAssetLibrary = page.getByRole("dialog", { name: "Asset library", exact: true });
+    const libraryPane = restoredAssetLibrary.locator(".twe-media-picker-library");
+    await expect(libraryPane).toBeFocused();
+    await expect(restoredAssetLibrary.getByText("Your library is empty", { exact: true })).toBeVisible();
+    await restoredAssetLibrary.getByRole("button", { name: "Close", exact: true }).click();
     await navigate("System");
     await page
       .getByRole("heading", { name: "Security activity", exact: true })
