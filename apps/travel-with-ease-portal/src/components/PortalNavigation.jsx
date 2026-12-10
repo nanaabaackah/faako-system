@@ -24,6 +24,7 @@ const mobileShortcutIds = [
 export default function PortalNavigation({
   navigation,
   section,
+  contentPage = "home",
   navigate,
   session,
   api,
@@ -81,7 +82,7 @@ export default function PortalNavigation({
       key={id}
       type="button"
       className={mobile ? "twe-bottom-nav__tab" : undefined}
-      aria-current={section === id ? "page" : undefined}
+      aria-current={section === id || (id === "content" && section === "appearance") ? "page" : undefined}
       aria-label={label}
       onClick={() => choose(id)}
     >
@@ -102,7 +103,7 @@ export default function PortalNavigation({
       if (collapsed) setCollapsed(false);
       return;
     }
-    if (navigate(module.children[0].id) && collapsed && module.children.length > 1) setCollapsed(false);
+    if (navigate(module.children[0].id, module.children[0].page ? { page: module.children[0].page } : {}) && collapsed && module.children.length > 1) setCollapsed(false);
   };
   return (
     <>
@@ -125,9 +126,9 @@ export default function PortalNavigation({
           renderContext={item => item.children.length > 1 && (
             <div className="twe-context-nav" role="group" aria-label={item.label + " sections"}>
               {item.children.map(child => (
-                <button type="button" key={child.id} aria-current={section === child.id ? "page" : undefined}
-                  onClick={() => navigate(child.id)}>
-                  <NavigationIcon name={child.id}/><span>{child.label}</span>
+                <button type="button" key={child.page || child.id} aria-current={section === child.id && (!child.page || contentPage === child.page) ? "page" : undefined}
+                  onClick={() => navigate(child.id, child.page ? { page: child.page } : {})}>
+                  <NavigationIcon name={child.page || child.id}/><span>{child.label}</span>
                 </button>
               ))}
             </div>
@@ -185,7 +186,7 @@ export default function PortalNavigation({
           <ProfileAvatar user={session.user}/><span><strong>{session.user.displayName}</strong><small>{roleLabel(session.user.role)}</small></span>
         </div>}
         <nav aria-label="All workspace modules">
-          {navigation.map((item) => button(item))}
+          {navigation.filter(([id]) => id !== "appearance" || !navigation.some(([key]) => key === "content")).map((item) => button(item))}
           <button type="button" onClick={() => { close(); onSignOut(); }}>
             <NavigationIcon name="logout"/><span>Sign out</span>
           </button>
