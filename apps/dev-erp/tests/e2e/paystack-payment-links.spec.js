@@ -56,7 +56,8 @@ test("payment links use top-right expandable toast and retain correct states on 
   await panel.getByLabel("Amount (GHS)").fill("12.50");
   await panel.getByRole("button", { name: "Generate payment link" }).click();
   const viewport = page.locator(".ui-toast-viewport--twe");
-  await expect(viewport.locator(".ui-toast__capsule")).toContainText("Payment link ready.");
+  const createdToast = viewport.locator(".ui-toast--success").filter({ hasText: "Payment link ready." });
+  await expect(createdToast).toBeVisible();
   await expect(viewport).toHaveCSS("top", "16px");
   await expect(viewport).toHaveCSS("right", "16px");
   expect(await viewport.evaluate(el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(390);
@@ -64,8 +65,11 @@ test("payment links use top-right expandable toast and retain correct states on 
   expect(writes).toHaveLength(1);
   expect(writes[0].key).toMatch(/^[a-z0-9-]{36}$/i);
   expect(writes[0].body.organizationId).toBe(1);
+  // Let the first toast expire so its removal cannot move the error toast
+  // during the subsequent pointer interaction.
+  await expect(createdToast).toHaveCount(0);
   await panel.getByRole("button", { name: "Verify payment" }).click();
-  const error = viewport.locator(".ui-toast--error");
+  const error = viewport.locator(".ui-toast--error").filter({ hasText: "Unable to verify payment." });
   await expect(error).toContainText("Unable to verify payment.");
   await expect(error).toHaveAttribute("data-expanded", "true");
   const capsule = await error.locator(".ui-toast__capsule").boundingBox();
