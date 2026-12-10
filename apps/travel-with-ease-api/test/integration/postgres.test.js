@@ -28,7 +28,7 @@ import { defaultEnquiryCopy, defaultInvitationCopy } from "../../src/notificatio
 import { configuredSmartEnquirySchema, configuredQuestionnaireSnapshot, smartEnquirySchema } from "../../src/enquiries/questionnaire-validation.js";
 import { QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, questions } from "../../src/enquiries/questionnaires/index.js";
 import { ContentPromotionImporter, createPromotionBundle } from "../../src/content/promotion.js";
-import { approvedEditorCopy } from "../../src/content/approved-copy.js";
+import { approvedEditorCopy } from "@faako/validation";
 import { pageNames } from "../../src/content/schema.js";
 import approved from "../../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
 

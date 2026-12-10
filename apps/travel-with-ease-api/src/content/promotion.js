@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { contentForPage, contentMediaIds, pageNames } from "./schema.js";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
-import { approvedEditorCopy } from "./approved-copy.js";
+import { approvedEditorCopy } from "@faako/validation";
 import { INTAKE_FORM_ID, defaultIntakeDefinition, intakeDefinitionSchema } from "../enquiries/intake-definition.js";
 import { DETAILED_FORM_ID, defaultDetailedDefinition, detailedDefinitionSchema } from "../enquiries/questionnaires/configuration.js";
 import { templateCopySchema } from "../notifications/templates.js";

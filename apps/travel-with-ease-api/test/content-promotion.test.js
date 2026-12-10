@@ -6,7 +6,7 @@ import { ContentPromotionImporter, createPromotionBundle, exportPromotionBundle,
 import { INTAKE_FORM_ID, defaultIntakeDefinition } from "../src/enquiries/intake-definition.js";
 import { DETAILED_FORM_ID, defaultDetailedDefinition } from "../src/enquiries/questionnaires/configuration.js";
 import { pageNames } from "../src/content/schema.js";
-import { approvedEditorCopy } from "../src/content/approved-copy.js";
+import { approvedEditorCopy } from "@faako/validation";
 import { defaultTemplateCopies } from "../src/notifications/template-catalogue.js";
 
 const organisationId = "11111111-1111-4111-8111-111111111111";

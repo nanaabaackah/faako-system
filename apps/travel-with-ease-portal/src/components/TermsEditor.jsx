@@ -4,8 +4,8 @@ import RichTextField from "./RichTextField.jsx";
 
 // Match the public terms page's existing Section A / Section B order.
 // Old revisions have no section key; their original four-entry split is retained.
-export const sectionFor = (entry, index) => entry.section || (index < 4 ? "A" : "B");
-export const assignSections = entries => entries.map((entry, index) =>
+const sectionFor = (entry, index) => entry.section || (index < 4 ? "A" : "B");
+const assignSections = entries => entries.map((entry, index) =>
   ({ ...entry, section: sectionFor(entry, index) }));
 
 const groups = [
