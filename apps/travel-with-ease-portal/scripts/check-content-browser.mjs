@@ -326,9 +326,19 @@ try {
     const hero = page.locator('[data-cms-section="hero"]');
     const heroDisclosure = hero.locator(":scope > details");
     if (!(await heroDisclosure.evaluate(node => node.open))) await heroDisclosure.locator(":scope > summary").click();
-    await hero.getByRole("button", { name: "Choose desktop image", exact: true }).click();
-    await expect(hero.getByRole("button", { name: "Refresh Drive folder", exact: true })).toHaveCount(0);
-    await hero.getByRole("button", { name: "Use Drive interface fixture", exact: true }).click();
+    const openPicker = hero.getByRole("button", { name: "Choose desktop image", exact: true });
+    await openPicker.click();
+    const picker = page.getByRole("dialog", { name: "Desktop image library" });
+    await picker.waitFor();
+    await expect(picker.getByRole("button", { name: "Refresh Drive folder", exact: true })).toHaveCount(0);
+    await picker.getByRole("button", { name: "Select Drive interface fixture", exact: true }).click();
+    await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(picker).toBeHidden();
+    await expect(openPicker).toBeFocused();
+    await openPicker.click();
+    await picker.getByRole("button", { name: "Select Drive interface fixture", exact: true }).click();
+    await picker.getByRole("button", { name: "Use selected image", exact: true }).click();
+    await expect(picker).toBeHidden();
     // Selection is confirmed by the real section image preview and replace action.
     await expect(hero.getByRole("img", { name: "Selected draft image", exact: true })).toBeVisible();
     await expect(hero.getByRole("button", { name: "Replace desktop image", exact: true })).toBeVisible();
