@@ -69,7 +69,7 @@ const emptyBody = () => ({
   editorialCopy: {},
 });
 
-export default function WebsiteContent({ api, session, onDirtyChange, onRefreshBlockedChange, initialPage = "home", initialView }) {
+export default function WebsiteContent({ api, session, onDirtyChange, onRefreshBlockedChange, initialPage = "home", initialView, onPageChange }) {
   const { pushToast } = useToast();
   const canPublish =
     session.user.permissions?.includes("content.publish") === true;
@@ -78,6 +78,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   const [page, setPage] = useState(initialPage === "testimonials" ? "home" : pages.includes(initialPage) ? initialPage : "home");
   // These two editors share the existing versioned global content record.
   const contentPage = page === "navigation" ? "site-appearance" : page;
+  const websitePages = pages.filter(name => name !== "site-appearance");
+  useEffect(() => { onPageChange?.(page); }, [page, onPageChange]);
   const globalEditor = contentPage === "site-appearance";
   const [recordSlug, setRecordSlug] = useState("");
   const [draftPages, setDraftPages] = useState(null);
@@ -480,7 +482,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         {sectionLabel(page)}
       </h2>
       <div className="twe-cms-section-picker" data-tour="content-pages">
-        <SelectField
+        {page !== "site-appearance" && <SelectField
           label="Section"
           value={page}
           disabled={state.loading}
@@ -492,12 +494,12 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
             switchPage(nextPage);
           }}
         >
-          {pages.map((name) => (
+          {websitePages.map((name) => (
             <option key={name} value={name}>
               {sectionLabel(name)}
             </option>
           ))}
-        </SelectField>
+        </SelectField>}
         <Button type="button" variant="ghost" icon="content" disabled={state.loading || dirty || Boolean(publicationBusy)}
           onClick={() => setDraftListVisible(true)}>Pages with drafts</Button>
       </div>
@@ -1436,13 +1438,13 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           renderAction={revision=><Button type="button" disabled={state.loading || !canWrite || Boolean(publicationBusy)} onClick={()=>setConfirmAction({ kind: "restore", title: `Restore version ${revision.version}?`, message: "This creates a new draft from the selected revision. Nothing is published automatically.", label: "Restore version", run: () => revert(revision.reference) })}>Restore version {revision.version}</Button>}/>
         </HistoryDisclosure>
       </section>
-      <nav className="twe-cms-page-navigation" aria-label="Website page navigation">
-        <Button type="button" variant="ghost" icon="back" disabled={state.loading || Boolean(publicationBusy) || page === pages[0]}
-          onClick={() => void saveAndSwitchPage(pages[pages.indexOf(page) - 1])}>Previous page</Button>
-        <span>{pages.indexOf(page) + 1} of {pages.length} · {sectionLabel(page)}</span>
-        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || Boolean(publicationBusy) || page === pages.at(-1)}
-          onClick={() => void saveAndSwitchPage(pages[pages.indexOf(page) + 1])}>Next page</Button>
-      </nav>
+      {page !== "site-appearance" && <nav className="twe-cms-page-navigation" aria-label="Website page navigation">
+        <Button type="button" variant="ghost" icon="back" disabled={state.loading || Boolean(publicationBusy) || page === websitePages[0]}
+          onClick={() => void saveAndSwitchPage(websitePages[websitePages.indexOf(page) - 1])}>Previous page</Button>
+        <span>{websitePages.indexOf(page) + 1} of {websitePages.length} · {sectionLabel(page)}</span>
+        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || Boolean(publicationBusy) || page === websitePages.at(-1)}
+          onClick={() => void saveAndSwitchPage(websitePages[websitePages.indexOf(page) + 1])}>Next page</Button>
+      </nav>}
       </div>
       {visualPreview && preview && <VisualPreview key={visualPreview.id} job={visualPreview} api={api} body={preview} />}
       </div>
