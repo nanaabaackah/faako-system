@@ -106,8 +106,18 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: path.join(output, `account-${width}.png`), fullPage: true });
     await navigate("Content");
-    for (const label of ["Packages", "Journal", "Travel Tips", "Footprint"]) {
-      assert.equal(await page.locator(".portal-shell > aside nav").getByRole("button", { name: label, exact: true }).count(), 0, "Collections stay inside Content");
+    const desktopNavigation = page.getByRole("navigation", { name: "Staff navigation" });
+    if (width > 900) {
+      const contentPages = desktopNavigation.getByRole("group", { name: "Content sections" });
+      for (const label of ["Packages", "Journal", "Travel Footprint"]) {
+        await expect(contentPages.getByRole("button", { name: label, exact: true })).toBeVisible();
+        await expect(desktopNavigation.getByRole("button", { name: label, exact: true })).toHaveCount(1);
+      }
+      await expect(desktopNavigation.getByRole("button", { name: "Travel Tips", exact: true })).toHaveCount(0);
+    } else {
+      for (const label of ["Packages", "Journal", "Travel Tips", "Travel Footprint"]) {
+        await expect(page.getByRole("navigation", { name: "Workspace shortcuts" }).getByRole("button", { name: label, exact: true })).toHaveCount(0);
+      }
     }
     const commands = page.locator(".twe-cms-command-bar");
     await expect(commands.getByRole("button", { name: "Save draft", exact: true })).toBeVisible();
