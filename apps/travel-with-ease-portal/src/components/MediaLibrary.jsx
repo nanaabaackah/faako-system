@@ -56,7 +56,7 @@ export function AssetThumbnail({ api, id, configured, drive = false, logo = fals
   return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}${logo ? " twe-asset-image--logo" : ""}`}>{!src && <NavigationIcon name="media"/>}{src && <img src={src} alt="" style={crop ? { clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`, transform: `rotate(${crop.rotation}deg)` } : undefined} onError={() => setSrc("")}/>}</span>;
 }
 
-export default function MediaLibrary({ api, session, onSelect, logoMode = false, assetKind = logoMode ? "brand" : "photo", initialMediaId, initialMediaTitle }) {
+export default function MediaLibrary({ api, session, onSelect, logoMode = false, assetKind = logoMode ? "brand" : "photo", initialMediaId, initialMediaTitle, modalTitle, onClose }) {
   const { pushToast } = useToast();
   const [items, setItems] = useState([]);
   const [librarySearch, setLibrarySearch] = useState("");
@@ -65,6 +65,10 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const canWrite = session.user.permissions?.includes("media.write") === true;
   const canViewDimensions = session.user.role === "platform_admin";
   const pickerMode = typeof onSelect === "function";
+  const modalMode = typeof onClose === "function";
+  const [selectedId, setSelectedId] = useState("");
+  const modalPane = useRef(null);
+  const modalReturnFocus = useRef(null);
   const [configured, setConfigured] = useState(false);
   const [driveConfigured, setDriveConfigured] = useState(false);
   const [sync, setSync] = useState(null);
@@ -94,6 +98,20 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const form = useRef(null);
   const notice = useRef(null);
   const openedSearchAsset = useRef(null);
+  const selectedAsset = items.find(item => item.id === selectedId);
+  const modalBusy = Boolean(uploadStage || driveStage || assetBusy || archiveBusy);
+  const chooseAsset = item => modalMode ? setSelectedId(item.id) : onSelect?.(item);
+  const subviewOpen = Boolean(editTarget || archiveTarget);
+  useEffect(() => {
+    if (!modalMode) return;
+    if (subviewOpen) {
+      modalReturnFocus.current = document.activeElement;
+      modalPane.current?.focus({ preventScroll: true });
+    } else if (modalReturnFocus.current?.isConnected) {
+      modalReturnFocus.current.focus({ preventScroll: true });
+      modalReturnFocus.current = null;
+    }
+  }, [modalMode, subviewOpen]);
   const load = useCallback(async () => {
     const result = await api.get(`/api/agent/media?kind=${assetKind}`, { responseMode: "data" });
     if (!Array.isArray(result?.items) || typeof result.configured !== "boolean")
@@ -375,12 +393,12 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
     }
   }
 
-  return (
+  const libraryContent = (
     <section
       className="content-editor media-workspace"
       aria-labelledby="media-heading"
     >
-      <h2 id="media-heading">{assetKind === "brand" ? onSelect ? "Choose brand asset" : "Brand library" : onSelect ? "Choose image" : "Media library"}</h2>
+      <h2 id="media-heading" className={modalMode ? "twe-media-picker-heading" : undefined}>{assetKind === "brand" ? onSelect ? "Choose brand asset" : "Brand library" : onSelect ? "Choose image" : "Media library"}</h2>
       <div ref={notice} tabIndex={-1}>
         {state.error && (
           <InlineNotice
@@ -588,13 +606,13 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             <AssetThumbnail api={api} id={logoResult.original.id} configured={configured} logo/>
             <strong>Original</strong>
             <span>Background unchanged</span>
-            <Button type="button" onClick={() => onSelect?.(logoResult.original)}>Use original</Button>
+            <Button type="button" onClick={() => chooseAsset(logoResult.original)}>Use original</Button>
           </article>
           {logoResult.processed && <article>
             <AssetThumbnail api={api} id={logoResult.processed.id} configured={configured} logo/>
             <strong>Transparent</strong>
             <span>Uniform outer background removed</span>
-            <Button type="button" onClick={() => onSelect?.(logoResult.processed)}>Use transparent</Button>
+            <Button type="button" onClick={() => chooseAsset(logoResult.processed)}>Use transparent</Button>
           </article>}
         </div>
       </section>}
@@ -609,12 +627,13 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       <ul className={`media-list twe-asset-list twe-asset-list--${layout}`}>
         {items.filter(item => (item.alt_text || "").toLowerCase().includes(librarySearch.trim().toLowerCase())).map((item) => (
           <li key={item.id}>
-            <button type="button" className="twe-asset-primary" disabled={previewBusy === item.id || (!onSelect && !configured)} aria-busy={previewBusy === item.id || undefined}
-              aria-label={onSelect ? `Use ${item.alt_text}` : `Preview ${item.alt_text}`}
-              onClick={() => onSelect ? onSelect(item) : showPreview(item)}>
+            <button type="button" className="twe-asset-primary" disabled={previewBusy === item.id || (!onSelect && !configured) || (modalMode && modalBusy)} aria-busy={previewBusy === item.id || undefined}
+              aria-pressed={modalMode && pickerMode ? selectedId === item.id : undefined}
+              aria-label={onSelect ? `${modalMode ? "Select" : "Use"} ${item.alt_text}` : `Preview ${item.alt_text}`}
+              onClick={() => onSelect ? chooseAsset(item) : showPreview(item)}>
               <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured} logo={assetKind === "brand"} revision={item.previewRevision || 0}/>
               <span className="twe-asset-copy"><strong title={item.alt_text}>{item.alt_text}</strong>{canViewDimensions && item.width && item.height ? <small>{item.width} × {item.height}px</small> : null}</span>
-              {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name="arrow"/>}
+              {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name={modalMode && selectedId === item.id ? "check" : "arrow"}/>}
             </button>
             {(!pickerMode || assetKind === "brand") && canWrite && <details className="twe-asset-actions">
               <summary><span>More actions</span><NavigationIcon name="arrow"/></summary>
@@ -673,7 +692,10 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           </Button>
         </figure>
       )}
-      {editTarget && <ERPModal open={Boolean(editTarget)} title="Edit brand asset" onClose={() => !assetBusy && setEditTarget(null)}>
+    </section>
+  );
+
+  const editContent = editTarget && <>
         <div className="twe-brand-edit-preview">
           <AssetThumbnail api={api} id={editTarget.id} configured={configured} logo crop={crop}/>
         </div>
@@ -687,9 +709,28 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           <Button type="button" icon={null} disabled={assetBusy} onClick={() => setEditTarget(null)}>Cancel</Button>
           <Button type="button" variant="primary" icon="save" iconPosition="start" loading={assetBusy} loadingLabel="Saving…" disabled={assetBusy || crop.left + crop.right >= 100 || crop.top + crop.bottom >= 100 || (crop.width !== "" && (Number(crop.width) < 1 || Number(crop.width) > 1920))} onClick={saveEdit}>Save</Button>
         </div>
-      </ERPModal>}
+  </>;
+
+  if (modalMode) return (
+    <ERPModal open title={editTarget ? "Edit brand asset" : archiveTarget ? "Archive this image?" : modalTitle || "Media library"}
+      className="twe-media-picker-modal" size="xl"
+      onClose={() => { if (modalBusy) return; if (editTarget) setEditTarget(null); else if (archiveTarget) setArchiveTarget(null); else onClose(); }}
+      closeDisabled={modalBusy}
+      footer={!subviewOpen && <><Button type="button" icon={null} disabled={modalBusy} onClick={onClose}>{pickerMode ? "Cancel" : "Close"}</Button>{pickerMode && <Button type="button" variant="primary" icon="check" disabled={!selectedAsset || modalBusy} onClick={() => selectedAsset && onSelect(selectedAsset)}>{assetKind === "brand" ? "Use selected asset" : "Use selected image"}</Button>}</>}
+    >
+      <div hidden={subviewOpen} className="twe-media-picker-library">{libraryContent}</div>
+      {subviewOpen && <div ref={modalPane} tabIndex={-1} className="twe-media-picker-subview">
+        {editContent}
+        {archiveTarget && <><p>Images referenced by content history cannot be archived. Stored files are retained; nothing is permanently deleted.</p>
+          <div className="editor-actions"><Button type="button" icon={null} disabled={archiveBusy} onClick={() => setArchiveTarget(null)}>Cancel</Button>
+          <Button type="button" variant="danger" icon={null} loading={archiveBusy} loadingLabel="Archiving…" onClick={async () => { await archive(archiveTarget); setArchiveTarget(null); }}>Archive image</Button></div></>}
+      </div>}
+    </ERPModal>
+  );
+
+  return <>{libraryContent}
+    {editTarget && <ERPModal open={Boolean(editTarget)} title="Edit brand asset" onClose={() => !assetBusy && setEditTarget(null)} closeDisabled={assetBusy}>{editContent}</ERPModal>}
       <ERPConfirmDialog open={Boolean(archiveTarget)} title="Archive this image?" message="Images referenced by content history cannot be archived. Stored files are retained; nothing is permanently deleted." confirmLabel="Archive image" loading={archiveBusy}
         onCancel={() => setArchiveTarget(null)} onConfirm={async () => { const item = archiveTarget; setArchiveTarget(null); await archive(item); }} />
-    </section>
-  );
+  </>;
 }
