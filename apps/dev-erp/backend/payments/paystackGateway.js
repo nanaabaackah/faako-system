@@ -18,6 +18,46 @@ export const verifyPaystackSignature = (rawBody, signature, secret) => {
   return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
 };
 
+// Paystack's current webhook signing secret uses a timestamped signature. Keep
+// the legacy X-Paystack-Signature verifier above for integrations that have not
+// yet enabled the new header, but never downgrade when the new header is sent.
+export const verifyPaystackWebhookSigningSecret = (
+  rawBody,
+  header,
+  secret,
+  nowSeconds = Math.floor(Date.now() / 1000),
+) => {
+  if (!Buffer.isBuffer(rawBody) || typeof header !== "string" || !/^whsec_[A-Za-z0-9]+$/.test(secret || "")) return false;
+  let timestamp = null;
+  const signatures = [];
+  for (const part of header.split(",")) {
+    const separator = part.indexOf("=");
+    if (separator < 0) continue;
+    const key = part.slice(0, separator).trim();
+    const value = part.slice(separator + 1).trim();
+    if (key === "t") {
+      if (timestamp !== null || !/^\d+$/.test(value)) return false;
+      timestamp = Number(value);
+    } else if (key === "v1") {
+      const signatureSeparator = value.indexOf(":");
+      if (signatureSeparator > 0) signatures.push(value.slice(signatureSeparator + 1));
+    }
+  }
+  if (!Number.isSafeInteger(timestamp) || Math.abs(nowSeconds - timestamp) > 300 || !signatures.length) return false;
+  const expected = crypto.createHmac("sha512", secret).update(`${timestamp}.`).update(rawBody).digest();
+  return signatures.some((signature) => {
+    if (!/^[a-f0-9]{128}$/.test(signature)) return false;
+    const supplied = Buffer.from(signature, "hex");
+    return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
+  });
+};
+
+export const verifyPaystackWebhook = ({ rawBody, signingHeader, legacyHeader, webhookSecret, secretKey, nowSeconds }) => (
+  signingHeader
+    ? verifyPaystackWebhookSigningSecret(rawBody, signingHeader, webhookSecret, nowSeconds)
+    : verifyPaystackSignature(rawBody, legacyHeader, secretKey)
+);
+
 export const parseGhsPesewas = (amount) => {
   const text = String(amount ?? "").trim();
   if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(text)) throw new PaystackGatewayError("Invalid GHS amount", 400);

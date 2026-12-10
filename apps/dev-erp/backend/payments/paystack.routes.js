@@ -1,4 +1,4 @@
-import { createPaystackGateway, verifyPaystackSignature } from "./paystackGateway.js";
+import { createPaystackGateway, verifyPaystackWebhook } from "./paystackGateway.js";
 import { createPaystackPaymentLink, serializePaystackIntent } from "./paystackRequests.js";
 import { settlePaystackInvoice, settlePaystackStandalone, reconcilePaystackRefund } from "../invoices/paymentLedger.js";
 
@@ -11,7 +11,9 @@ export const resolvePaystackTestConfig = (env, isProduction) => {
   try {
     const callback = new URL(env.DEV_ERP_PAYSTACK_CALLBACK_URL);
     if (callback.protocol !== "https:" || callback.username || callback.password || callback.search || callback.hash || callback.pathname !== "/api/public/paystack/callback") return null;
-    return { secretKey: env.DEV_ERP_PAYSTACK_SECRET_KEY, callbackUrl: callback.toString() };
+    const webhookSecret = String(env.DEV_ERP_PAYSTACK_WEBHOOK_SECRET || "").trim();
+    if (webhookSecret && !/^whsec_[A-Za-z0-9]+$/.test(webhookSecret)) return null;
+    return { secretKey: env.DEV_ERP_PAYSTACK_SECRET_KEY, callbackUrl: callback.toString(), webhookSecret: webhookSecret || null };
   } catch { return null; }
 };
 
@@ -145,7 +147,13 @@ export const createPaystackHandlers = ({
     noCache(res);
     const config = getConfig();
     if (!config) return unavailable(res);
-    if (!verifyPaystackSignature(req.rawBody, req.get("x-paystack-signature"), config.secretKey)) {
+    if (!verifyPaystackWebhook({
+      rawBody: req.rawBody,
+      signingHeader: req.get("paystack-signature"),
+      legacyHeader: req.get("x-paystack-signature"),
+      webhookSecret: config.webhookSecret,
+      secretKey: config.secretKey,
+    })) {
       return res.status(401).json({ error: "Invalid webhook signature." });
     }
     try {

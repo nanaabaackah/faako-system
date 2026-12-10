@@ -58,7 +58,7 @@ export default function PaystackLinks({
         if (error.status !== 404) callbacks.current.onError?.(error.message);
       }
     });
-    return () => { mounted.current = false; sequence.current++; };
+    return () => { mounted.current = false; };
     // The parent keys this shared component by invoice or organization.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpoint, query]);

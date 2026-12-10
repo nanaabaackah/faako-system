@@ -4,7 +4,7 @@ import test from "node:test";
 import { createPaystackHandlers, resolvePaystackTestConfig } from "./paystack.routes.js";
 
 const reference = "DEV-" + "a".repeat(64);
-const config = { secretKey: "sk_test_example", callbackUrl: "https://example.invalid/api/public/paystack/callback" };
+const config = { secretKey: "sk_test_example", callbackUrl: "https://example.invalid/api/public/paystack/callback", webhookSecret: "whsec_testexample" };
 const user = { userId: 1, organizationId: 7 };
 const intent = { reference, organizationId: 7, provider: "PAYSTACK", type: "INVOICE", status: "PENDING", amountPesewas: 1000n };
 const response = () => ({
@@ -32,12 +32,13 @@ const setup = (overrides = {}) => {
 const next = (error) => { throw error; };
 
 test("Paystack configuration is explicit, test-only, and fails closed", () => {
-  const env = { DEV_ERP_PAYSTACK_ENABLED: "true", DEV_ERP_PAYSTACK_SECRET_KEY: config.secretKey, DEV_ERP_PAYSTACK_CALLBACK_URL: config.callbackUrl };
+  const env = { DEV_ERP_PAYSTACK_ENABLED: "true", DEV_ERP_PAYSTACK_SECRET_KEY: config.secretKey, DEV_ERP_PAYSTACK_CALLBACK_URL: config.callbackUrl, DEV_ERP_PAYSTACK_WEBHOOK_SECRET: config.webhookSecret };
   assert.deepEqual(resolvePaystackTestConfig(env, false), config);
   assert.equal(resolvePaystackTestConfig(env, true), null);
   assert.equal(resolvePaystackTestConfig({ ...env, DEV_ERP_PAYSTACK_ENABLED: "false" }, false), null);
   assert.equal(resolvePaystackTestConfig({ ...env, DEV_ERP_PAYSTACK_SECRET_KEY: "sk_live_example" }, false), null);
   assert.equal(resolvePaystackTestConfig({ ...env, DEV_ERP_PAYSTACK_CALLBACK_URL: "http://example.invalid/api/public/paystack/callback" }, false), null);
+  assert.equal(resolvePaystackTestConfig({ ...env, DEV_ERP_PAYSTACK_WEBHOOK_SECRET: "invalid" }, false), null);
 });
 
 test("staff read and reconciliation reject cross-organization references before settlement", async () => {
@@ -58,8 +59,9 @@ test("webhook rejects tampering before lookup and independently settles signed e
   const s = setup();
   const body = { event: "charge.success", data: { reference, amount: 1 } };
   const rawBody = Buffer.from(JSON.stringify(body));
-  const signature = crypto.createHmac("sha512", config.secretKey).update(rawBody).digest("hex");
-  const req = { body, rawBody, get: () => signature };
+  const now = Math.floor(Date.now() / 1000);
+  const signature = crypto.createHmac("sha512", config.webhookSecret).update(`${now}.`).update(rawBody).digest("hex");
+  const req = { body, rawBody, get: name => name === "paystack-signature" ? `t=${now},v1=whk_test:${signature}` : undefined };
   const invalid = response();
   await s.handlers.webhook({ ...req, rawBody: Buffer.from("modified") }, invalid, next);
   assert.equal(invalid.statusCode, 401);

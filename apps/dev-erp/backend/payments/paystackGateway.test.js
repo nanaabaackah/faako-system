@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import test from "node:test";
-import { createPaystackGateway, parseGhsPesewas, verifyPaystackSignature } from "./paystackGateway.js";
+import {
+  createPaystackGateway,
+  parseGhsPesewas,
+  verifyPaystackSignature,
+  verifyPaystackWebhook,
+  verifyPaystackWebhookSigningSecret,
+} from "./paystackGateway.js";
 
 test("GHS amounts use exact pesewas", () => {
   assert.equal(parseGhsPesewas("10.05"), 1005);
@@ -13,6 +19,29 @@ test("webhook signature requires matching raw body", () => {
   const sig = crypto.createHmac("sha512", "secret").update(raw).digest("hex");
   assert.equal(verifyPaystackSignature(raw, sig, "secret"), true);
   assert.equal(verifyPaystackSignature(Buffer.from("different"), sig, "secret"), false);
+});
+test("timestamped webhook signatures require the signing secret and reject replays", () => {
+  const raw = Buffer.from('{"event":"charge.success"}');
+  const secret = "whsec_testexample";
+  const now = 1765353600;
+  const signature = crypto.createHmac("sha512", secret).update(`${now}.`).update(raw).digest("hex");
+  const header = `t=${now},v1=whk_old:${"0".repeat(128)},v1=whk_current:${signature}`;
+  assert.equal(verifyPaystackWebhookSigningSecret(raw, header, secret, now), true);
+  assert.equal(verifyPaystackWebhookSigningSecret(raw, header, secret, now + 301), false);
+  assert.equal(verifyPaystackWebhookSigningSecret(Buffer.from("different"), header, secret, now), false);
+});
+test("new webhook header cannot downgrade to a valid legacy signature", () => {
+  const raw = Buffer.from('{"event":"charge.success"}');
+  const legacy = crypto.createHmac("sha512", "sk_test_example").update(raw).digest("hex");
+  assert.equal(verifyPaystackWebhook({
+    rawBody: raw,
+    signingHeader: `t=1765353600,v1=whk_current:${"0".repeat(128)}`,
+    legacyHeader: legacy,
+    webhookSecret: "whsec_testexample",
+    secretKey: "sk_test_example",
+    nowSeconds: 1765353600,
+  }), false);
+  assert.equal(verifyPaystackWebhook({ rawBody: raw, legacyHeader: legacy, secretKey: "sk_test_example" }), true);
 });
 test("initialize validates hosted checkout and reference", async () => {
   const gateway = createPaystackGateway({ secretKey: "test", fetchImpl: async () => ({
