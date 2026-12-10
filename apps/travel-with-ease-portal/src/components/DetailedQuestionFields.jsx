@@ -4,7 +4,7 @@ import BuilderDisclosure from "./BuilderDisclosure.jsx";
 import { detailedDefinitionSchema, protectedQuestionIds, DETAILED_ROUTES } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 
 const routeLabels = { router: "Undecided", planning: "Full planning / premium", safe_general: "Readiness", package: "Package", group: "Group planning" };
-const types = [["TEXT","Short text"],["PARAGRAPH_TEXT","Long text"],["MULTIPLE_CHOICE","Single choice"],["CHECKBOX","Multiple selection"],["DROPDOWN","Dropdown"],["DATE","Date"],["NUMBER","Number"]];
+const types = [["TEXT","Short text"],["PARAGRAPH_TEXT","Long text"],["MULTIPLE_CHOICE","Single choice"],["CHECKBOX","Multiple selection"],["DROPDOWN","Dropdown"],["DATE","Date"],["DATE_RANGE","Date range"],["NUMBER","Number"]];
 const choice = type => ["MULTIPLE_CHOICE","CHECKBOX","DROPDOWN"].includes(type);
 const reorder = (items, i, delta) => {
   const next = [...items];

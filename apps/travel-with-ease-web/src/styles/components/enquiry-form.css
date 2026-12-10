@@ -26,16 +26,11 @@
 .enquiry-progress progress { width: 100%; accent-color: #010c33; }
 .question-field { display: grid; gap: 0.5rem; margin-block: 0 1.25rem; }
 .question-field > label, .question-field > legend { font-weight: 700; }
-.question-field input:not([type="radio"]):not([type="checkbox"]),
-.question-field textarea {
-  box-sizing: border-box; width: 100%; min-height: 48px;
-  border: 1px solid #687386; border-radius: 0.75rem;
-  background: #fff; color: #010c33; padding: 0.75rem; font: inherit;
-}
-.question-field textarea { min-height: 7rem; resize: vertical; }
-.question-field input:focus-visible,
-.question-field textarea:focus-visible,
 .question-options input:focus-visible { outline: 3px solid #d4ac59; outline-offset: 2px; }
+.question-field .ui-field__input { font: inherit; }
+.question-field .ui-field__control { min-width: 0; }
+.question-date-range { min-width: 0; }
+.question-date-range .enquiry-fields-pair { margin-block: 0.5rem; }
 .question-options { display: grid; gap: 0.65rem; }
 .question-options label {
   display: flex; align-items: start; gap: 0.65rem; min-height: 44px;
