@@ -156,7 +156,6 @@ try {
       "Cookies",
       "Footer",
       "Navigation",
-      "Brand & Assets",
     ], "CMS pages follow the public website journey before supporting surfaces");
     await page.getByRole("option", { name: "Home", exact: true }).click();
     // Public Travel Tips redirects to Journal; the legacy records are not
