@@ -5,6 +5,8 @@
   --twe-ticket-glass: rgb(1 12 51 / 78%);
   --twe-ticket-glass-strong: rgb(1 12 51 / 88%);
   --twe-ticket-glass-border: rgb(244 237 227 / 24%);
+  --twe-ticket-radius: 12px;
+  --twe-ticket-cutout: var(--brand-canvas, #fff);
   position: relative;
   width: 100%;
   height: clamp(345px, 34vw, 390px);
@@ -32,22 +34,24 @@
 .twe-package-ticket .tilted-card__edge { display: none; }
 .twe-package-ticket .tilted-card__front { background-color: var(--brand-navy); }
 .twe-package-ticket .tilted-card__back { background-color: transparent; }
-/* The page-coloured semicircles simulate ticket perforations without clipping content. */
+/* Page-matched cut-outs preserve Safari's 3-D face rendering while keeping the
+   perforation silhouette visibly identical on both sides. */
 .twe-package-ticket .tilted-card__face::before,
 .twe-package-ticket .tilted-card__face::after {
   content: "";
   position: absolute;
   left: calc(100% - var(--twe-ticket-stub));
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: var(--page-bg, #fff);
+  background: var(--twe-ticket-cutout);
+  box-shadow: 0 0 0 1px rgb(1 12 51 / 16%);
   transform: translateX(-50%);
   z-index: 8;
   pointer-events: none;
 }
-.twe-package-ticket .tilted-card__face::before { top: -9px; }
-.twe-package-ticket .tilted-card__face::after { bottom: -9px; }
+.twe-package-ticket .tilted-card__face::before { top: -10px; }
+.twe-package-ticket .tilted-card__face::after { bottom: -10px; }
 .twe-package-ticket .tilted-card__back::before,
 .twe-package-ticket .tilted-card__back::after { left: var(--twe-ticket-stub); }
 
@@ -70,6 +74,12 @@
   background: var(--twe-ticket-glass);
   -webkit-backdrop-filter: blur(18px) saturate(115%);
   backdrop-filter: blur(18px) saturate(115%);
+}
+.twe-ticket--front .twe-ticket__main {
+  border-radius: var(--twe-ticket-radius) 0 0 var(--twe-ticket-radius);
+}
+.twe-ticket--front .twe-ticket__stub {
+  border-radius: 0 var(--twe-ticket-radius) var(--twe-ticket-radius) 0;
 }
 .twe-package-ticket .twe-ticket__main {
   position: relative;
@@ -214,6 +224,12 @@
   border-right: 1px dashed rgb(244 237 227 / 38%);
   background: rgb(1 12 51 / 62%);
   color: var(--brand-cream);
+}
+.twe-ticket--back .twe-ticket__stub {
+  border-radius: var(--twe-ticket-radius) 0 0 var(--twe-ticket-radius);
+}
+.twe-ticket--back .twe-ticket__back-main {
+  border-radius: 0 var(--twe-ticket-radius) var(--twe-ticket-radius) 0;
 }
 .twe-ticket__back-main {
   display: flex;

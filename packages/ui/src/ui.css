@@ -331,6 +331,10 @@
 }
 
 .ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   border: 1px solid transparent;
   border-radius: 999px;
   padding: 0.72rem 1rem;
@@ -338,6 +342,14 @@
   cursor: pointer;
   touch-action: manipulation;
   transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+
+.ui-button svg,
+.ui-icon-button svg,
+.ui-erp-action svg,
+.ui-erp-icon-action svg {
+  display: block;
+  flex: 0 0 auto;
 }
 
 .ui-button:hover,
@@ -1410,9 +1422,17 @@
 }
 
 .ui-dropdown-field__caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
   color: var(--sys-muted);
   font-size: 0.9rem;
+  line-height: 0;
+}
+
+.ui-dropdown-field__caret svg {
+  display: block;
 }
 
 .ui-dropdown-field__popover {
