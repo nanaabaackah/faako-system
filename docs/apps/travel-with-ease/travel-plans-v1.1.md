@@ -71,4 +71,3 @@ Foundation local evidence on 11 December 2026:
 These are local implementation checks, not staging acceptance or deployment
 approval. CI runs, staging artifacts and UAT decisions must be added as each
 slice is promoted.
-

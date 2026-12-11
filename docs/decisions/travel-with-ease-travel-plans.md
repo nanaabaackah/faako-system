@@ -1,6 +1,6 @@
 # ADR: Travel With Ease Travel Plans domain
 
-Date: 2026-12-11  
+Date: 2026-12-11
 Status: Accepted for v1.1.0 implementation
 
 ## Context
@@ -55,4 +55,3 @@ the new tables, triggers and indexes can be dropped in reverse dependency order.
 After data exists, rollback means reverting application routing while preserving
 the tables and immutable history; production records must not be dropped as a
 routine rollback.
-
