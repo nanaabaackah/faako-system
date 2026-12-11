@@ -10,7 +10,7 @@ import {
   ERPConfirmDialog,
   useToast,
 } from "@faako/ui";
-import Invitations from "./Invitations.jsx";
+import Invitations from "./LazyInvitations.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import "../styles/activity.css";
 import "../styles/activation.css";

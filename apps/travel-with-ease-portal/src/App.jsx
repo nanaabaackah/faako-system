@@ -19,6 +19,7 @@ import { uploadWithProgress } from "./lib/upload.js";
 import PortalNavigation from './components/PortalNavigation.jsx';
 import ProfileAvatar from './components/ProfileAvatar.jsx';
 import Activation from "./components/Activation.jsx";
+import Invitations from "./components/LazyInvitations.jsx";
 import { ADMIN_PREFERENCES_CHANGE_EVENT, readAdminPreferences } from "@faako/theme/adminPreferences";
 import { applyPortalPreferences } from "./lib/admin-theme.js";
 
@@ -35,7 +36,6 @@ const Dashboard = lazy(() => import("./components/Dashboard.jsx"));
 const ActivityView = lazy(() => import("./components/ActivityView.jsx"));
 const TutorialWorkspace = lazy(() => import("./components/TutorialWorkspace.jsx"));
 const AccountSettings = lazy(() => import("./components/AccountSettings.jsx"));
-const Invitations = lazy(() => import("./components/Invitations.jsx"));
 
 // Staff authentication is same-origin in both Vite development and hosted mode.
 // Never embed an API origin that bypasses the Access-aware portal server.
@@ -95,6 +95,13 @@ function StaffWorkspace() {
   const [activation, setActivation] = useState(null);
   const [section, setSection] = useState("overview");
   const [destination, setDestination] = useState({});
+  const [activeContentPage, setActiveContentPage] = useState("home");
+  const lastWebsitePage = useRef("home");
+  const contentPageChanged = useCallback(page => {
+    setActiveContentPage(page);
+    if (page !== "site-appearance") lastWebsitePage.current = page;
+    setSection(page === "site-appearance" ? "appearance" : "content");
+  }, []);
   const [navigationRevision, setNavigationRevision] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [remember, setRemember] = useState(false);
@@ -131,6 +138,13 @@ function StaffWorkspace() {
     };
   }, [session?.user?.reference, session?.user?.appearance]);
   const openDestination = (next, options = {}) => {
+    if (next === "content" && options.page === "site-appearance") next = "appearance";
+    if (next === "content" || next === "appearance") {
+      const page = next === "appearance" ? "site-appearance" : options.page || "home";
+      options = { ...options, page };
+      setActiveContentPage(page);
+      if (next === "content") lastWebsitePage.current = page;
+    }
     setDestination(options);
     setSection(next);
     setNavigationRevision(value => value + 1);
@@ -297,7 +311,7 @@ function StaffWorkspace() {
       session?.user.permissions?.includes("enquiries.read"),
     ],
     ["content", "Content", session?.user.permissions?.includes("content.read")],
-    ["appearance", "Appearance", session?.user.permissions?.includes("content.read")],
+    ["appearance", "Brand & Assets", session?.user.permissions?.includes("content.read")],
     ["media", "Media", session?.user.permissions?.includes("media.read")],
     ["templates", "Templates", session?.user.permissions?.includes("templates.draft")],
     ["forms", "Enquiry forms", session?.user.permissions?.includes("content.write")],
@@ -318,13 +332,13 @@ function StaffWorkspace() {
   const refreshBlocked = loggingOut || sessionStatus !== "active" || dirty || editorBusy || pendingWrites > 0 || state.loading || Boolean(pendingExit) || transientWorkspace;
   return (
     <div className="portal-shell">
-      <PortalNavigation navigation={navigation} section={section} navigate={navigate} session={session} api={api} onSignOut={() => logout(false)}/>
+      <PortalNavigation navigation={navigation} section={section} contentPage={activeContentPage} navigate={navigate} session={session} api={api} onSignOut={() => logout(false)}/>
       <PageShell>
         {session ? (
           <ErpShellTopbar className="session-toolbar twe-workspace-topbar" aria-label="Your session"
             title={<h1>{section === "overview" ? "Dashboard" : {
-              settings: "Account settings", enquiries: "Enquiries", content: "Website content",
-              appearance: "Brand & appearance", media: "Media library", templates: "Email templates",
+              settings: "Account settings", enquiries: "Enquiries", content: "Content",
+              appearance: "Brand & Assets", media: "Media library", templates: "Email templates",
               forms: "Enquiry forms", questionnaire: "Detailed questionnaire", staff: "Staff access",
               activity: "Workspace activity", system: "System administration",
             }[section]}</h1>}
@@ -473,28 +487,26 @@ function StaffWorkspace() {
               }}
             />
           )}
-          {!state.loading &&
-            session?.user.permissions?.includes("content.read") &&
-            section === "content" && (
-              <WebsiteContent
-                key={`content-${navigationRevision}`}
-                initialPage={destination.page || "home"}
-                initialView={destination.view}
-                api={api}
-                session={session}
-                onDirtyChange={setDirty}
-                onRefreshBlockedChange={setEditorBusy}
-              />
-            )}
           {!state.loading && session?.user.permissions?.includes("content.read") &&
-            section === "appearance" && (
-              <WebsiteContent
-                api={api}
-                session={session}
-                initialPage="site-appearance"
-                onDirtyChange={setDirty}
-                onRefreshBlockedChange={setEditorBusy}
-              />
+            ["content", "appearance"].includes(section) && (
+              <>
+                <nav className="twe-mobile-content-tabs" aria-label="Content workspace">
+                  <Button type="button" icon={null} variant="ghost" aria-current={section === "content" ? "page" : undefined}
+                    onClick={() => { if (section !== "content") navigate("content", { page: lastWebsitePage.current }); }}>Website Content</Button>
+                  <Button type="button" icon={null} variant="ghost" aria-current={section === "appearance" ? "page" : undefined}
+                    onClick={() => { if (section !== "appearance") navigate("appearance"); }}>Brand &amp; Assets</Button>
+                </nav>
+                <WebsiteContent
+                  key={`content-${navigationRevision}`}
+                  initialPage={destination.page || (section === "appearance" ? "site-appearance" : "home")}
+                  initialView={destination.view}
+                  api={api}
+                  session={session}
+                  onPageChange={contentPageChanged}
+                  onDirtyChange={setDirty}
+                  onRefreshBlockedChange={setEditorBusy}
+                />
+              </>
             )}
           {!state.loading && session && section === "overview" && (
             <Dashboard
