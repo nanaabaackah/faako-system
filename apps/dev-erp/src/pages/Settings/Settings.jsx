@@ -29,6 +29,7 @@ import {
 import { apiGet, apiPost, ApiError } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import { formatDateTime } from "../../utils/formatters";
+import { useTransientToast } from "../../hooks/useTransientToast";
 
 const DEFAULT_PREFS = {
   email: false,
@@ -44,6 +45,11 @@ const DEFAULT_PREFS = {
 const Settings = () => {
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
   const [status, setStatus] = useState({ tone: "", message: "" });
+  useTransientToast({
+    id: "settings-action",
+    feedback: status,
+    setFeedback: setStatus,
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [isTestingEmail, setIsTestingEmail] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);

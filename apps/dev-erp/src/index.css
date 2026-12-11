@@ -38,6 +38,62 @@
   color: var(--ink);
 }
 
+/* Shared expandable toast presentation, positioned away from the mobile tab bar. */
+:root .ui-toast-viewport--twe {
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+  font-family: inherit;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+:root .ui-toast-viewport--twe .ui-toast {
+  --twe-toast-surface: #3b2f2f;
+  --twe-toast-ink: #f6f1e8;
+  --twe-toast-tone: #f6f1e8;
+  animation-name: dev-erp-toast-arrive;
+}
+
+:root .ui-toast-viewport--twe .ui-toast--success { --twe-toast-tone: #a8cfa2; }
+:root .ui-toast-viewport--twe .ui-toast--error { --twe-toast-tone: #ffc1c5; }
+:root .ui-toast-viewport--twe .ui-toast--warning,
+:root .ui-toast-viewport--twe .ui-toast--loading { --twe-toast-tone: #f0cf87; }
+:root .ui-toast-viewport--twe .ui-toast__dismiss { color: var(--twe-toast-ink); }
+:root .ui-toast-viewport--twe button:focus-visible { outline-color: #a8cfa2; }
+:root .ui-toast-viewport--twe .ui-toast__capsule { order: 0; }
+:root .ui-toast-viewport--twe .ui-toast__copy {
+  order: 1;
+  transform-origin: top right;
+}
+:root .ui-toast-viewport--twe .ui-toast__context-clip { border-radius: 18px 0 18px 18px; }
+:root .ui-toast-viewport--twe .ui-toast[data-expanded="true"] .ui-toast__capsule {
+  border-radius: 24px 24px 0 0;
+}
+:root .ui-toast-viewport--twe .ui-toast__capsule::before {
+  top: auto;
+  bottom: 0;
+  background: radial-gradient(circle at top left, transparent 14px, var(--twe-toast-surface) 14.5px);
+}
+:root .ui-toast-viewport--twe .ui-toast[data-closing="true"] .ui-toast__capsule {
+  animation-name: dev-erp-toast-leave;
+}
+
+@keyframes dev-erp-toast-arrive {
+  from { opacity: 0; transform: translateY(-12px) scale(.84); transform-origin: top right; }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes dev-erp-toast-leave {
+  0%, 40% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-10px) scale(.85); transform-origin: top right; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .ui-toast-viewport--twe .ui-toast,
+  :root .ui-toast-viewport--twe .ui-toast[data-closing="true"] .ui-toast__capsule {
+    animation: none !important;
+  }
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
   --ink: #f6f1e8;
@@ -3854,7 +3910,7 @@ textarea.input {
   background:var(--accent);border:1px solid var(--card);
 }
 .erp-workspace-alerts__popover {
-  position:absolute;top:calc(100% + .7rem);right:0;z-index:120;
+  position:fixed;z-index:125;
   width:min(92vw,410px);max-height:min(560px,calc(100dvh - var(--topbar-height,72px) - 1.5rem));overflow:auto;
   padding:1rem;background:var(--card);color:var(--ink);border:1px solid var(--border);border-radius:12px;
   box-shadow:var(--shadow);display:grid;gap:.75rem;overscroll-behavior:contain;
@@ -3892,10 +3948,9 @@ textarea.input {
 .erp-notification-centre__unread {width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:var(--accent);}
 .erp-notification-centre__row > svg {flex-shrink:0;color:var(--muted);}
 .erp-notification-centre__footer {flex-wrap:wrap;}
-@media(max-width:750px) {
+@media(max-width:900px) {
   .erp-workspace-alerts__popover {
-    position:fixed;top:calc(var(--topbar-height,72px) + .5rem);left:.75rem;right:.75rem;width:auto;
-    max-height:calc(100dvh - var(--topbar-height,72px) - 5.5rem);padding:.75rem;
+    width:auto;padding:.75rem;
   }
   .erp-notification-centre__row {min-height:56px;}
 }
@@ -4420,7 +4475,10 @@ textarea.input {
   .erp-sidebar__browse-toggle { display: none; }
   .erp-sidebar .erp-nav,
   .erp-sidebar .erp-nav.is-expanded { display: grid; flex: 1 1 auto; }
-  .erp-sidebar__context-nav { padding-bottom: .5rem; }
+  .erp-sidebar__panel > .erp-nav { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; align-content: start; }
+  .erp-sidebar__panel > .erp-sidebar__header,
+  .erp-sidebar__panel > .erp-sidebar__search,
+  .erp-sidebar__panel > .erp-sidebar__footer { flex-shrink: 0; }
   .erp-main.has-workspace-tabs .erp-workspace-tabs {
     position: sticky;
     z-index: 60;

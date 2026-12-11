@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { FiArchive, FiEdit2, FiExternalLink, FiGrid, FiList, FiPlus, FiRefreshCw } from "react-icons/fi";
 import { AnimatedLoadingState, SelectField } from "@faako/ui";
 import { apiGet, apiPatch, apiPost } from "../../api/client";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import ProjectTaskFormModal from "./ProjectTaskFormModal";
 import {
   PROJECT_TASK_STATUS_OPTIONS,
@@ -28,6 +29,11 @@ export default function ProjectTasksSection({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useTransientToast({
+    id: "project-tasks-action",
+    feedback: notice,
+    setFeedback: setNotice,
+  });
   const [showForm, setShowForm] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState(null);
   const [form, setForm] = useState(buildProjectTaskForm);
@@ -56,12 +62,6 @@ export default function ProjectTasksSection({
   useEffect(() => {
     loadTasks();
   }, [loadTasks]);
-
-  useEffect(() => {
-    if (!notice) return undefined;
-    const timeout = window.setTimeout(() => setNotice(""), 2600);
-    return () => window.clearTimeout(timeout);
-  }, [notice]);
 
   const openCreate = () => {
     setEditingTaskId(null);
@@ -219,7 +219,6 @@ export default function ProjectTasksSection({
 
       {loading ? <AnimatedLoadingState compact title="Loading tasks" /> : null}
       {error ? <div className="notice is-error" role="alert">{error}</div> : null}
-      {notice ? <div className="notice is-success" role="status">{notice}</div> : null}
 
       {!loading && !tasks.length ? (
         <div className="project-tasks-empty">

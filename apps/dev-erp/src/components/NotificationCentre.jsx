@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatedLoadingState, ERPButtonGroup, ERPIconAction, ERPNotice, ERPSecondaryAction } from "@faako/ui";
 import { FiAlertCircle, FiAlertTriangle, FiBell, FiCheckCircle, FiChevronRight, FiX } from "react-icons/fi";
 import { apiGet, apiPost } from "../api/client";
@@ -26,9 +27,40 @@ export default function NotificationCentre({ items, counts, unreadCount, canRead
   const actionRef = useRef(false);
   const mountedRef = useRef(false);
 
+  // Render outside the clipped mobile topbar (and its backdrop-filter containing block).
+  useLayoutEffect(() => {
+    const position = () => {
+      const panel = panelRef.current;
+      const trigger = triggerRef.current;
+      if (!panel || !trigger) return;
+      const mobile = window.matchMedia("(max-width: 900px)").matches;
+      const anchor = (mobile ? trigger.closest(".erp-topbar") || trigger : trigger).getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const height = viewport?.height ?? window.innerHeight;
+      const width = document.documentElement.clientWidth;
+      const top = Math.max(8, anchor.bottom + 8);
+      const bottomNav = mobile ? document.querySelector(".mobile-tabbar")?.getBoundingClientRect().height || 0 : 0;
+      Object.assign(panel.style, {
+        top: `${top}px`,
+        left: mobile ? "12px" : "auto",
+        right: mobile ? "12px" : `${Math.max(12, width - anchor.right)}px`,
+        maxHeight: `${Math.max(0, Math.min(mobile ? height : 560, height - top - bottomNav - 12))}px`,
+      });
+    };
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    window.visualViewport?.addEventListener("resize", position);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+      window.visualViewport?.removeEventListener("resize", position);
+    };
+  }, [triggerRef]);
+
   useEffect(() => {
     mountedRef.current = true;
-    closeRef.current?.focus();
+    closeRef.current?.focus({ preventScroll: true });
     const outside = (event) => {
       if (!panelRef.current?.contains(event.target) && !triggerRef.current?.contains(event.target)) onClose();
     };
@@ -130,7 +162,7 @@ export default function NotificationCentre({ items, counts, unreadCount, canRead
   const effectiveFilter = canReadIncidents ? filter : "attention";
   const hasRows = loadedFilter === effectiveFilter && rows.length > 0;
   const showInitial = busy === "list" && loadedFilter !== effectiveFilter;
-  return (
+  return createPortal(
     <section ref={panelRef} id="workspace-notification-centre" className="erp-workspace-alerts__popover erp-notification-centre" aria-labelledby="workspace-notification-title">
       <header className="erp-notification-centre__header">
         <div><h2 id="workspace-notification-title">Notifications</h2><p>{canReadIncidents && unreadCount !== null ? `${formatNotificationCount(unreadCount)} unread incident messages` : "Outstanding actions"}</p></div>
@@ -171,6 +203,7 @@ export default function NotificationCentre({ items, counts, unreadCount, canRead
           {nextBeforeId && loadedFilter === effectiveFilter ? <ERPSecondaryAction size="sm" disabled={offline || Boolean(busy)} loading={busy === "more"} onClick={() => void load({ before: nextBeforeId })}>Load more</ERPSecondaryAction> : <ERPSecondaryAction size="sm" disabled={offline || Boolean(busy)} onClick={() => void load()}>{error ? "Retry" : "Refresh"}</ERPSecondaryAction>}
         </footer>
       </>}
-    </section>
+    </section>,
+    document.body,
   );
 }

@@ -5,6 +5,7 @@ import App from './App.jsx'
 import appSystem from '../appSystem.js'
 import './index.css'
 import '@faako/ui/compat.css'
+import '@faako/ui/twe-feedback.css'
 import {
   normalizeLegacySessionToken,
 } from './utils/authSession'
@@ -23,7 +24,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <UiSystemProvider appSystem={appSystem}>
+    <UiSystemProvider appSystem={appSystem} toastPresentation="twe">
       <App />
     </UiSystemProvider>
   </React.StrictMode>,

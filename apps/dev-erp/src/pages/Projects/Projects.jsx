@@ -1,4 +1,5 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import { useTransientToast } from "../../hooks/useTransientToast";
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiArchive, FiArrowLeft, FiArrowRight, FiEdit2, FiPlus, FiRotateCcw } from "react-icons/fi";
@@ -87,6 +88,11 @@ export default function Projects() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useTransientToast({
+    id: "projects-action",
+    feedback: notice,
+    setFeedback: setNotice,
+  });
   const [draggedProjectId, setDraggedProjectId] = useState(null);
   const [dragOverStage, setDragOverStage] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -181,12 +187,6 @@ export default function Projects() {
       active = false;
     };
   }, [projectId]);
-
-  useEffect(() => {
-    if (!notice) return undefined;
-    const timeout = window.setTimeout(() => setNotice(""), 2600);
-    return () => window.clearTimeout(timeout);
-  }, [notice]);
 
   useEffect(() => {
     if (!showForm) return undefined;
@@ -440,7 +440,6 @@ export default function Projects() {
 
         {detailLoading ? <AnimatedLoadingState compact className="panel" title="Loading project" /> : null}
         {detailError ? <div className="notice is-error" role="alert">{detailError}</div> : null}
-        {notice ? <div className="notice is-success" role="status">{notice}</div> : null}
 
         {selectedProject?.archivedAt ? (
           <div className="notice project-archive-notice" role="status">
@@ -659,11 +658,6 @@ export default function Projects() {
         </div>
       ) : null}
 
-      {notice ? (
-        <div className="notice is-success" role="status">
-          {notice}
-        </div>
-      ) : null}
 
       <div id="projects-summary" className="projects-summary-grid">
         {[

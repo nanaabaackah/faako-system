@@ -359,7 +359,7 @@ test("administrator connects a Trello board and maps all task statuses", async (
   await page.getByLabel("Application secret").fill("app-secret");
   await page.getByLabel("Board ID").fill("board-1");
   await page.getByRole("button", { name: "Load board lists" }).click();
-  await expect(page.getByText("Loaded Delivery Board.")).toBeVisible();
+  await expect(page.locator(".ui-toast__capsule strong", { hasText: "Loaded Delivery Board." })).toBeVisible();
 
   const mappings = [
     ["Backlog", "Backlog"],
