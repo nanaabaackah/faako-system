@@ -1,4 +1,5 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import PaystackLinks from "../../components/PaystackLinks";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FINANCE_STATUS_LABELS,
@@ -16,7 +17,7 @@ import {
   FiSlash,
   FiTrash2,
 } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField, useToast } from "@faako/ui";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import {
@@ -304,6 +305,7 @@ const Invoicing = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const { pushToast } = useToast();
 
   const [showForm, setShowForm] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
@@ -399,10 +401,16 @@ const Invoicing = () => {
   }, [invoices]);
 
   useEffect(() => {
-    if (!notice) return undefined;
-    const timeout = window.setTimeout(() => setNotice(""), 2400);
-    return () => window.clearTimeout(timeout);
-  }, [notice]);
+    if (!notice) return;
+    pushToast({ id: "invoicing-action-success", tone: "success", title: notice });
+    setNotice("");
+  }, [notice, pushToast]);
+
+  useEffect(() => {
+    if (!error) return;
+    pushToast({ id: "invoicing-action-error", tone: "error", title: "Action needed", message: error });
+    setError("");
+  }, [error, pushToast]);
 
   useEffect(() => {
     if (!showForm && !selectedInvoice && !paymentInvoice) return undefined;
@@ -1173,8 +1181,6 @@ const Invoicing = () => {
       </header>
 
       {organizationError ? <div className="notice">{organizationError}</div> : null}
-      {!selectedInvoice && error ? <div className="notice is-error" role="alert">{error}</div> : null}
-      {!selectedInvoice && notice ? <div className="notice is-success" role="status">{notice}</div> : null}
       {!isAdmin ? (
         <div className="notice">Read-only mode: only admins can create or update invoices.</div>
       ) : null}
@@ -1439,8 +1445,6 @@ const Invoicing = () => {
               </button>
             </div>
 
-            {error ? <div className="notice is-error" role="alert">{error}</div> : null}
-            {notice ? <div className="notice is-success" role="status">{notice}</div> : null}
 
             <div className="invoice-preview-hero">
               <div className="invoice-preview-hero__main">
@@ -1516,6 +1520,29 @@ const Invoicing = () => {
                   </section>
                 ) : null}
 
+                {isAdmin && selectedInvoice.currency === "GHS" ? (
+                  <PaystackLinks
+                    key={selectedInvoice.id}
+                    invoiceId={selectedInvoice.id}
+                    balance={selectedInvoicePayment.balanceDue}
+                    canCreate={["SENT", "ACCEPTED", "OVERDUE"].includes(selectedInvoice.status)}
+                    onError={setError}
+                    onNotice={setNotice}
+                    onSettled={async () => {
+                      const id = selectedInvoice.id;
+                      const query = new URLSearchParams({ organizationId: String(selectedInvoice.organization?.id || selectedInvoice.organizationId || userOrgId) });
+                      const [history, updated] = await Promise.all([
+                        apiGet(`/api/invoices/${id}/payments`),
+                        apiGet(`/api/invoices?${query.toString()}`),
+                      ]);
+                      const current = updated?.invoices?.find(item => item.id === id);
+                      setSelectedInvoice(previous => previous?.id === id && current ? current : previous);
+                      setPaymentHistory(previous => Array.isArray(history?.payments) ? history.payments : previous);
+                      await loadInvoices({ silent: true });
+                    }}
+                  />
+                ) : null}
+
                 {isAdmin ? (
                   <section className="invoice-preview-card invoice-payment-history">
                     <div className="invoice-preview-card__header">
@@ -1547,7 +1574,7 @@ const Invoicing = () => {
                                   <ERPSecondaryAction className="button button-ghost" disabled={Boolean(paymentAction)} loading={paymentAction?.id === payment.id && paymentAction.action === "reject"} loadingLabel="Rejecting" onClick={() => handlePaymentAction(payment, "reject")}>Reject</ERPSecondaryAction>
                                 </>
                               ) : null}
-                              {payment.verificationStatus === "VERIFIED" ? (
+                              {payment.verificationStatus === "VERIFIED" && !/^DEV-[a-f0-9]{64}$/i.test(payment.externalReference || "") ? (
                                 <ERPSecondaryAction className="button button-ghost" disabled={Boolean(paymentAction)} loading={paymentAction?.id === payment.id && paymentAction.action === "reverse"} loadingLabel="Reversing" onClick={() => handlePaymentAction(payment, "reverse")}>Reverse</ERPSecondaryAction>
                               ) : null}
                             </div>

@@ -683,7 +683,14 @@ function TweToast({ toast, onDismiss, defaultDurationMs }: { toast: ToastRecord;
   const [closing, setClosing] = useState(false);
   const remaining = useRef(toast.durationMs ?? defaultDurationMs);
   const title = toast.title || NOTICE_META[toast.tone].title;
-  const dismiss = useCallback(() => setClosing(true), []);
+  const dismiss = useCallback(() => {
+    // Reduced-motion users should not wait for an exit animation that is disabled.
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onDismiss(toast.id);
+      return;
+    }
+    setClosing(true);
+  }, [onDismiss, toast.id]);
   useEffect(() => {
     remaining.current = toast.durationMs ?? defaultDurationMs;
     const frame = window.requestAnimationFrame(() => setExpanded(Boolean(toast.message)));

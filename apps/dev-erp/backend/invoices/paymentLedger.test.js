@@ -258,3 +258,32 @@ test("the payment migration is additive, constrained, and protects posted ledger
   assert.match(migration, /InvoicePaymentLedgerEntry_no_delete/);
   assert.doesNotMatch(migration, /UPDATE "Invoice" SET|DELETE FROM "Invoice"|TRUNCATE/i);
 });
+
+test("manual recording cannot post a managed Paystack reference under any payment method", async () => {
+  const { prisma, state } = buildPrisma();
+  for (const method of ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD_GATEWAY", "OTHER"]) {
+    const res = createResponse();
+    await handlersFor(prisma).record(request({ params: { id: "10" }, body: {
+      amount: "10.00", method, provider: "Paystack", externalReference: "dev-" + "A".repeat(64),
+    } }), res);
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.code, "PROVIDER_VERIFICATION_REQUIRED");
+  }
+  assert.equal(state.payments.length, 0);
+  assert.equal(state.ledger.length, 0);
+});
+
+test("managed Paystack payments cannot be manually verified or reversed", async () => {
+  const { prisma, state } = buildPrisma();
+  const payment = await prisma.invoicePayment.create({ data: {
+    invoiceId: 10, organizationId: 2, method: "CARD_GATEWAY", provider: "Paystack",
+    externalReference: "DEV-" + "a".repeat(64), amount: "10.00", currency: "GHS", recordedByUserId: 1,
+  } });
+  for (const operation of ["verify", "reject", "reverse"]) {
+    const res = createResponse();
+    await handlersFor(prisma)[operation](request({ params: { id: "10", paymentId: String(payment.id) }, body: { reason: "Manual correction" } }), res);
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.code, "PROVIDER_VERIFICATION_REQUIRED");
+  }
+  assert.equal(state.ledger.length, 0);
+});

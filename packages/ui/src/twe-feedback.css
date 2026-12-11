@@ -42,6 +42,10 @@ body:has(.floating-actions) .ui-toast-viewport--twe { bottom: calc(84px + env(sa
   margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #dce2ee; cursor: pointer;
 }
 .ui-toast-viewport--twe .ui-toast__dismiss svg { width: 18px; height: 18px; }
+/* Focus can rerender the inline SVG between pointer-down and pointer-up.
+   Keep the native button, rather than a replaced path, as the event target. */
+.ui-toast-viewport--twe .ui-toast__dismiss svg,
+.ui-toast-viewport--twe .ui-toast__dismiss svg * { pointer-events: none; }
 .ui-toast-viewport--twe .ui-toast__copy {
   position: relative; display: grid; grid-template-rows: 0fr; gap: 0; width: 100%; min-width: 0;
   padding: 0; opacity: 0; transform: scale(.7,.3); transform-origin: bottom right;

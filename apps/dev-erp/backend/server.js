@@ -17,6 +17,7 @@ import { google } from "googleapis";
 import { createRequestLogger } from "./observability/requestLogger.js";
 import { createSecurityHeadersMiddleware } from "./security/securityHeaders.js";
 import { processAutopayExpense, runRecurringAutopaySweep } from "./accounting/recurringAutopay.js";
+import { buildDatedInvoicePayments, invoiceAccountingKey, isInvoiceLedgerProjection } from "./accounting/invoicePaymentReporting.js";
 import { createSecretCrypto } from "./security/secretCrypto.js";
 import {
   createAuthMiddleware,
@@ -142,6 +143,8 @@ import {
   parseInvoicePaidAmount,
 } from "./invoices/paymentSummary.js";
 import { registerInvoicePaymentRoutes } from "./invoices/paymentLedger.js";
+import { registerPaystackRoutes } from "./payments/paystack.routes.js";
+import { createPaystackReceiptDelivery } from "./payments/paystackReceipt.js";
 import {
   calculateCommercialTotals,
   parseCommercialLineItems,
@@ -7206,11 +7209,6 @@ const toIsoOrNull = (value) => {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
 
-const isWithinAccountingPaidWindow = (date, { start, end }) => {
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
-  return date >= start && date <= end;
-};
-
 const isWithinAccountingOpenWindow = (date, { start }) => {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
   return date >= start;
@@ -7222,7 +7220,6 @@ const buildInvoiceAccountingEntries = (invoices = [], { start, end }) => {
     const total = roundCurrencyAmount(resolveAccountingAmount(invoice.total));
     const paidAmount = roundCurrencyAmount(resolveAccountingAmount(invoice.paidAmount));
     const paymentSummary = buildInvoicePaymentSummary({ total, paidAmount });
-    const paymentDate = invoice.paidAt || invoice.updatedAt || invoice.createdAt || invoice.issueDate;
     const dueDate = invoice.dueDate || invoice.issueDate || invoice.createdAt;
     const detailParts = [
       invoice.clientName ? `Client: ${invoice.clientName}` : null,
@@ -7247,23 +7244,24 @@ const buildInvoiceAccountingEntries = (invoices = [], { start, end }) => {
     };
 
     const rows = [];
-    if (paidAmount > 0 && isWithinAccountingPaidWindow(paymentDate, { start, end })) {
+    for (const payment of buildDatedInvoicePayments(invoice, { start, end })) {
       rows.push({
         ...baseEntry,
-        id: `invoice-payment-${invoice.id}`,
+        id: payment.id,
         source: "INVOICE_PAYMENT",
-        sourceRef: `invoice:${invoice.id}:payment`,
+        sourceRef: payment.sourceRef,
         status: "PAID",
-        amount: paidAmount,
-        serviceName: `Invoice ${invoice.invoiceNumber} payment`,
-        detail: detailParts.join(" • "),
-        paidAt: toIsoOrNull(paymentDate),
+        amount: payment.amount,
+        serviceName: payment.label,
+        detail: payment.detail || detailParts.join(" • "),
+        paidAt: toIsoOrNull(payment.date),
         dueAt: null,
+        isOpeningBalance: payment.isOpeningBalance || false,
       });
     }
 
     if (
-      ACTIVE_INVOICE_RECEIVABLE_STATUSES.has(invoice.status) &&
+      !invoice.archivedAt && ACTIVE_INVOICE_RECEIVABLE_STATUSES.has(invoice.status) &&
       paymentSummary.balanceDue > 0 &&
       isWithinAccountingOpenWindow(dueDate, { start })
     ) {
@@ -7377,24 +7375,28 @@ app.get("/api/accounting/entries", authMiddleware, async (req, res) => {
     prisma.invoice.findMany({
       where: {
         ...organizationFilter,
-        archivedAt: null,
+        OR: [{ archivedAt: null }, { paymentLedgerActivatedAt: { not: null } }],
       },
-      include: { organization: { select: { id: true, name: true, slug: true } } },
+      include: {
+        organization: { select: { id: true, name: true, slug: true } },
+        paymentLedgerEntries: {
+          where: { status: "POSTED", effectiveAt: { gte: start, lte: end } },
+          select: { id: true, signedAmount: true, effectiveAt: true, entryType: true, status: true },
+        },
+      },
       orderBy: [{ paidAt: "desc" }, { dueDate: "asc" }, { issueDate: "desc" }],
     }),
     fetchFaakoSubscriptionEntries({ start, end }),
   ]);
 
-  const invoiceNumbers = new Set(
-    invoices.map((invoice) => String(invoice.invoiceNumber || "").trim()).filter(Boolean)
-  );
+  const invoiceNumbers = new Set(invoices.map(invoiceAccountingKey));
 
   const manualEntries = rawEntries
     .filter((entry) => {
       if (
         entry.type === "REVENUE" &&
         entry.invoiceNumber &&
-        invoiceNumbers.has(String(entry.invoiceNumber).trim())
+        invoiceNumbers.has(invoiceAccountingKey(entry))
       ) {
         return false;
       }
@@ -8512,6 +8514,12 @@ registerInvoicePaymentRoutes(app, {
   isGlobalAdmin,
   serializeInvoice: (invoice) => serializeInvoice(invoice),
 });
+const deliverPaystackReceipt = createPaystackReceiptDelivery({
+  prisma,
+  enabled: () => !isProduction && process.env.DEV_ERP_PAYSTACK_RECEIPT_EMAIL_ENABLED === "true",
+  sendEmail: (message) => sendEmail({ ...message, fromEmail: invoiceFromEmail }),
+});
+registerPaystackRoutes(app, { prisma, authMiddleware, requireAdmin, isGlobalAdmin, resolveOrganizationWriteScope, isProduction, deliverReceipt: deliverPaystackReceipt });
 
 const PROPOSAL_STATUSES = new Set([
   "draft",
@@ -11778,23 +11786,33 @@ const resolveDecimalAmount = (value) => {
 
 const sumPaidRevenueGhs = async ({ start, end }) => {
   await refreshDisplayCurrencyRate();
-  const entries = await prisma.accountingEntry.findMany({
-    select: {
-      amount: true,
-      currency: true,
-    },
-    where: {
-      type: "REVENUE",
-      status: "PAID",
-      archivedAt: null,
-      OR: [
-        { paidAt: { gte: start, lte: end } },
-        { paidAt: null, createdAt: { gte: start, lte: end } },
-      ],
-    },
-  });
+  const [entries, ledgerInvoices] = await Promise.all([
+    prisma.accountingEntry.findMany({
+      select: { amount: true, currency: true, source: true, sourceRef: true, organizationId: true, invoiceNumber: true },
+      where: {
+        type: "REVENUE", status: "PAID", archivedAt: null,
+        OR: [
+          { paidAt: { gte: start, lte: end } },
+          { paidAt: null, createdAt: { gte: start, lte: end } },
+        ],
+      },
+    }),
+    prisma.invoice.findMany({
+      where: { paymentLedgerActivatedAt: { not: null } },
+      select: {
+        id: true, organizationId: true, invoiceNumber: true, currency: true,
+        paymentLedgerActivatedAt: true, legacyPaidAmount: true,
+        paymentLedgerEntries: {
+          where: { status: "POSTED", effectiveAt: { gte: start, lte: end } },
+          select: { id: true, signedAmount: true, effectiveAt: true, entryType: true, status: true },
+        },
+      },
+    }),
+  ]);
+  const ledgerKeys = new Set(ledgerInvoices.map(invoiceAccountingKey));
+  const dated = ledgerInvoices.flatMap(invoice => buildDatedInvoicePayments(invoice, { start, end }).map(payment => ({ amount: payment.amount, currency: invoice.currency })));
   const sum = sumAmountsAsDisplayGhs(
-    entries,
+    [...entries.filter(entry => !isInvoiceLedgerProjection(entry, ledgerKeys)), ...dated],
     (entry) => resolveDecimalAmount(entry.amount),
     (entry) => entry.currency
   );
