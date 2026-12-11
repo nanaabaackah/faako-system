@@ -18,6 +18,7 @@ import { estimateSchema, inquirySchema, nativeInquirySchema, smartEnquirySchema 
 import { TurnstileError } from "./enquiries/turnstile.js";
 import { currencyDisplayRoutes } from "./currency/display-routes.js";
 import { z } from "zod";
+import { travelPlanRoutes } from "./travel-plans/routes.js";
 import packageManifest from "../package.json" with { type: "json" };
 
 const safeEqual = (left, right) => {
@@ -53,10 +54,11 @@ export const createLimiter = ({ limit, windowMs, maxClients = 10_000, clock = Da
 
 const issuesFor = (error) => error.issues.map((issue) => ({ field: issue.path.join("."), code: issue.code, message: issue.message }));
 
-export const createApp = ({ repository, estimatorService, currencyService, contentRepository, publicationRepository, previewService, mediaService, allowedOrigins = [], agentToken = "", staffAuth, startupReceipt, portal = null, environment = "test", trustedProxyHops = 0, turnstileVerifier = null, continuationLinks = null, templateTestSenderFactory = null, logger = createLogger("travel-with-ease-api") }) => {
+export const createApp = ({ repository, estimatorService, currencyService, contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, allowedOrigins = [], agentToken = "", staffAuth, startupReceipt, portal = null, environment = "test", trustedProxyHops = 0, turnstileVerifier = null, continuationLinks = null, templateTestSenderFactory = null, logger = createLogger("travel-with-ease-api") }) => {
   assertApiStartup({ environment, repository, staffAuth, allowedOrigins, agentToken, startupReceipt });
   if (contentRepository && !staffAuth) throw new Error("CMS requires staff sessions.");
   if (mediaService && !staffAuth) throw new Error("Media requires staff sessions.");
+  if (travelPlanRepository && !staffAuth) throw new Error("Travel Plans require staff sessions.");
   // This route must never be enabled on production, even if copied env vars exist.
 
   const app = express();
@@ -88,6 +90,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
   if (mediaService) app.use("/api/agent/media", mediaRoutes({ service: mediaService, auth: staffAuth }));
   if (repository?.pool && staffAuth) app.use("/api/agent/templates", emailTemplateRoutes(new EmailTemplates(repository.pool, repository.organisationId, templateTestSenderFactory), staffAuth));
   if (repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/search", portalSearchRoutes({ pool: repository.pool, organisationId: repository.organisationId }));
+  if (travelPlanRepository) app.use("/api/agent/travel-plans", travelPlanRoutes({ repository: travelPlanRepository, auth: staffAuth }));
 
   const intakeConfiguration = repository?.pool && repository?.organisationId
     ? new IntakeConfiguration(repository.pool, repository.organisationId) : null;

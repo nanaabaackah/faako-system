@@ -8,6 +8,7 @@ const staffReference = "STAFF-[A-F0-9]{12}";
 const handoverReference = "HND-[A-F0-9]{12}";
 const publicationReference = "PUB-[0-9]{8}-[A-F0-9]{12}";
 const revisionReference = "REV-[0-9]{8}-[A-F0-9]{12}";
+const travelPlanReference = "TP-[A-F0-9]{12}";
 const driveFileId = "[A-Za-z0-9_-]{10,200}";
 const page = `(?:${pageNames.join("|")})`;
 const template = "(?:enquiry-acknowledgement|staff-invitation|enquiry-(?:gift|group|celebration|package|service-(?:readiness|full-planning|premium|group))|enquiry-package-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})";
@@ -40,6 +41,8 @@ const routes = [
   ["GET", new RegExp(`^/api/agent/content/previews/${id}(?:/files/(?!.*(?:\\.\\.|//))(?:[a-zA-Z0-9_./-]|%20){1,500})?$`)],
   ["POST", new RegExp(`^/api/agent/content/${page}/visual-preview$`)],
   ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${publicationReference}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${revisionReference}))$`)],
+  ["GET", new RegExp(`^/api/agent/travel-plans(?:/${travelPlanReference}(?:/revisions)?)?/?$`)],
+  ["POST", new RegExp(`^/api/agent/travel-plans(?:/${travelPlanReference}/(?:draft|submit-review|approve|convert))?/?$`)],
   ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],
   ["POST", new RegExp(`^/api/agent/media/(?:upload|logo/upload|drive/import(?:-batch)?|${id}/(?:replace|archive|classify|edit-brand))$`)],
 ];
