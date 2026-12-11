@@ -30,6 +30,7 @@ import { QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, questio
 import { ContentPromotionImporter, createPromotionBundle } from "../../src/content/promotion.js";
 import { approvedEditorCopy } from "@faako/validation";
 import { pageNames } from "../../src/content/schema.js";
+import { TravelPlanRepository } from "../../src/travel-plans/repository.js";
 import approved from "../../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
 
 function progressiveAnswers(contact) {
@@ -102,8 +103,8 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   await migrate(pool, { ...options, initialise: true, organisationName: "Do not rename existing", runtimeRole: "twe_test_runtime" });
   assert.equal((await pool.query("SELECT name FROM twe.organisations WHERE id=$1", [organisationId])).rows[0].name, "Synthetic TWE");
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE action='organisation.provisioned'")).rows[0].n, 1);
-  const permissions = await pool.query("SELECT has_table_privilege('twe_test_runtime','twe.enquiries','INSERT') AS can_enquire, has_table_privilege('twe_test_runtime','twe.audit_records','UPDATE') AS can_rewrite_audit, has_schema_privilege('twe_test_runtime','twe','CREATE') AS can_create, has_table_privilege('twe_test_runtime','twe.enquiries','TRUNCATE') AS can_truncate");
-  assert.deepEqual(permissions.rows[0], { can_enquire: true, can_rewrite_audit: false, can_create: false, can_truncate: false });
+  const permissions = await pool.query("SELECT has_table_privilege('twe_test_runtime','twe.enquiries','INSERT') AS can_enquire, has_table_privilege('twe_test_runtime','twe.travel_plans','INSERT') AS can_create_plan, has_table_privilege('twe_test_runtime','twe.travel_plan_revisions','UPDATE') AS can_rewrite_plan_history, has_table_privilege('twe_test_runtime','twe.audit_records','UPDATE') AS can_rewrite_audit, has_schema_privilege('twe_test_runtime','twe','CREATE') AS can_create, has_table_privilege('twe_test_runtime','twe.enquiries','TRUNCATE') AS can_truncate");
+  assert.deepEqual(permissions.rows[0], { can_enquire: true, can_create_plan: true, can_rewrite_plan_history: false, can_rewrite_audit: false, can_create: false, can_truncate: false });
   await assert.rejects(migrate(pool, { ...options, runtimeRole: "missing_role" }), /missing or privileged/);
   await assert.rejects(migrate(pool, { ...options, runtimeRole: "bad;role" }), /simple PostgreSQL/);
   assert.equal((await pool.query("SELECT role FROM twe.staff_users WHERE id=$1",[preservedUser])).rows[0].role,"editor");
@@ -250,6 +251,43 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     }), (error) => error.code === "enquiry_continuation_conflict");
     await pool.query("DELETE FROM twe.notification_outbox WHERE enquiry_id=$1", [created.inquiryId]);
     await pool.query("DELETE FROM twe.enquiries WHERE id=$1", [created.inquiryId]);
+  });
+
+  await context.test("Travel Plans preserve tenant scope, immutable revisions, optimistic writes and proposal conversion", async () => {
+    const actor = { id: preservedUser, role: "editor", organisationId };
+    const repository = new TravelPlanRepository(pool, organisationId);
+    const sectionId = randomUUID();
+    const planBody = (title = "Synthetic Istanbul") => ({
+      schemaVersion: 1,
+      trip: { title, destination: "Istanbul", startDate: "2027-09-20", endDate: "2027-09-25", currency: "USD" },
+      cover: { layout: "editorial", headline: title, heroMediaId: null },
+      sections: [{ id: sectionId, type: "overview", title: "Overview", visible: true, layout: "editorial", content: { summary: "Synthetic test trip", highlights: [] } }],
+      closing: { visible: true, heading: "Ready", message: "Synthetic closing", action: "confirm", mediaId: null },
+    });
+    const created = await repository.create({ sourceKind: "scratch", sourceId: null, body: planBody() }, actor, "plan-create");
+    assert.match(created.reference, /^TP-[A-F0-9]{12}$/);
+    assert.equal((await repository.list({ stage: "proposal" })).some((plan) => plan.reference === created.reference), true);
+    await assert.rejects(repository.save(created.reference, planBody("Stale edit"), 0, actor, "plan-stale"), (error) => error.status === 409);
+    const saved = await repository.save(created.reference, planBody("Revised Istanbul"), 1, actor, "plan-save");
+    assert.equal(saved.version, 2);
+    assert.equal((await repository.submitForReview(created.reference, 2, actor, "plan-review")).status, "ready_for_review");
+    const approved = await repository.approve(created.reference, 2, actor, "plan-approve");
+    assert.equal(approved.status, "approved");
+    const approvedRecord = await repository.get(created.reference);
+    assert.equal(approvedRecord.approved_revision_id, approvedRecord.draft_revision_id);
+    // Recipient confirmation is implemented in the sharing slice. Set the
+    // resulting state directly here to exercise the already-reviewed conversion boundary.
+    await pool.query("UPDATE twe.travel_plans SET status='accepted' WHERE organisation_id=$1 AND id=$2", [organisationId, created.id]);
+    assert.equal((await repository.convertAcceptedProposal(created.reference, 2, actor, "plan-convert")).stage, "pack");
+    const pack = await repository.get(created.reference);
+    assert.equal(pack.stage, "pack");
+    assert.equal(pack.status, "draft");
+    assert.equal(pack.approved_revision_id, null);
+    assert.equal(pack.proposal_snapshot_revision_id, approvedRecord.approved_revision_id);
+    assert.equal((await new TravelPlanRepository(pool, otherOrg).get(created.reference)), null);
+    assert.equal((await repository.history(created.reference)).length, 2);
+    await assert.rejects(pool.query("UPDATE twe.travel_plan_revisions SET body='{}'::jsonb WHERE organisation_id=$1 AND plan_id=$2", [organisationId, created.id]), /append-only/);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND record_id=$2 AND action LIKE 'travel_plan.%'", [organisationId, created.id])).rows[0].n, 5);
   });
 
   await context.test("activation is identity-bound, atomic, single-use and audited; tutorials survive service recreation", async () => {

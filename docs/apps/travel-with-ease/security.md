@@ -89,6 +89,20 @@ The API's conventional `src/security/securityHeaders.js` adapter delegates to
 `@faako/security`. Its baseline and denied-origin behavior are tested. No header,
 authentication or CORS check is bypassed to satisfy the repository security gate.
 
+## Travel Plans security update — 2026-12-11
+
+The v1.1.0 foundation adds organisation-scoped Travel Plan records, explicit
+`plans.*` staff permissions, append-only revisions/transitions and classified
+private-document metadata. Editors can draft plans but cannot approve, deliver,
+read plan audit history or administer documents. Owner and Superadmin hold those
+authorities within the TWE organisation only.
+
+Document metadata does not make an object downloadable. Upload verification,
+malware scanning, recipient grants and short-lived object access are mandatory
+before a document can be delivered. Client capability links, recipient OTP and
+access activity are later reviewed slices. Until then there is no public Travel
+Plan read route and no offline document cache.
+
 ## Data classification matrix
 
 | Classification | Examples | Controls |

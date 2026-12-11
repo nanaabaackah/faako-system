@@ -2,9 +2,9 @@
 // platform_admin identifier remains stable; it is displayed as Superadmin.
 // This grants TWE application authority, never other tenants or infrastructure.
 export const ROLE_PERMISSIONS = Object.freeze({
-  platform_admin: Object.freeze(["system.read", "security.read", "staff.stage", "staff.revoke", "staff.roles.manage", "audit.business.read", "maintenance.revoke_sessions", "support.request", "content.read", "content.write", "content.publish", "media.read", "media.write", "enquiries.read", "enquiries.write", "staff.manage", "templates.manage", "templates.draft"]),
-  owner: Object.freeze(["content.read", "content.write", "content.publish", "media.read", "media.write", "enquiries.read", "enquiries.write", "staff.manage", "audit.business.read", "support.approve", "templates.manage", "templates.draft"]),
-  editor: Object.freeze(["content.read", "content.write", "media.read", "media.write", "enquiries.read", "enquiries.write", "templates.draft"]),
+  platform_admin: Object.freeze(["system.read", "security.read", "staff.stage", "staff.revoke", "staff.roles.manage", "audit.business.read", "maintenance.revoke_sessions", "support.request", "content.read", "content.write", "content.publish", "media.read", "media.write", "enquiries.read", "enquiries.write", "staff.manage", "templates.manage", "templates.draft", "plans.read", "plans.write", "plans.approve", "plans.deliver", "plans.templates.write", "plans.templates.manage", "plans.resources.write", "plans.resources.manage", "plans.documents.write", "plans.documents.manage", "plans.audit.read"]),
+  owner: Object.freeze(["content.read", "content.write", "content.publish", "media.read", "media.write", "enquiries.read", "enquiries.write", "staff.manage", "audit.business.read", "support.approve", "templates.manage", "templates.draft", "plans.read", "plans.write", "plans.approve", "plans.deliver", "plans.templates.write", "plans.templates.manage", "plans.resources.write", "plans.resources.manage", "plans.documents.write", "plans.documents.manage", "plans.audit.read"]),
+  editor: Object.freeze(["content.read", "content.write", "media.read", "media.write", "enquiries.read", "enquiries.write", "templates.draft", "plans.read", "plans.write", "plans.templates.write", "plans.resources.write"]),
 });
 
 /**

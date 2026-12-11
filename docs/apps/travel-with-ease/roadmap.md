@@ -13,12 +13,14 @@ next release order. Complete and accept the
 [1.0.1 stabilization patch](./release-1.0.1.md) before beginning feature work.
 Do not mix Travel Pack schema or UI changes into that patch.
 
-### 1.1.0 — Travel Pack module
+### 1.1.0 — Travel Plans module
 
-Travel Packs are private operational records, independent of public CMS
-publication. Staff can create a pack directly or from an existing enquiry without
-mutating the enquiry. Creation and editing must never queue or trigger a public
-website deployment.
+Travel Plans are private operational records with Proposal and confirmed Travel
+Pack stages, independent of public CMS publication. Staff can create a proposal
+or pack from scratch, an approved template or an existing enquiry without
+mutating the enquiry. One builder, domain model and renderer serve both stages;
+accepted proposal revisions are preserved during conversion. Creation, editing,
+approval and delivery must never queue or trigger a public website deployment.
 
 The release scope is:
 
@@ -48,6 +50,11 @@ Implementation order:
    and bounded offline access in that order.
 6. Complete local/isolated verification, staging acceptance and documentation
    before promotion.
+
+The approved domain and security decision is recorded in
+[`travel-with-ease-travel-plans.md`](../../decisions/travel-with-ease-travel-plans.md).
+Verified implementation evidence is tracked in
+[`travel-plans-v1.1.md`](./travel-plans-v1.1.md).
 
 Google Drive import/synchronization remains a provider-controlled enhancement.
 Do not make Google approval a dependency for the core pack editor, and do not
