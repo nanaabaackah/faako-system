@@ -761,9 +761,13 @@ select:focus-visible {
 .publication-progress progress { width: 100%; accent-color: var(--sys-accent); }
 .action-icon {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
+  line-height: 0;
 }
 .action-icon svg {
+  display: block;
   width: 18px;
   height: 18px;
 }
