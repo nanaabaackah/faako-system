@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatedLoadingState, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiGet, apiPatch, apiPost } from "../../api/client";
 import { formatDateTime } from "../../utils/formatters";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import "./Reports.css";
 
 const EMPTY_TEMPLATE = {
@@ -82,6 +83,12 @@ const Reports = () => {
   const initialPageLoading = useInitialPageLoading(reportsLoading);
   const [reportsError, setReportsError] = useState("");
   const [status, setStatus] = useState({ tone: "", message: "" });
+  useTransientToast({
+    id: "reports-action",
+    feedback: status,
+    setFeedback: setStatus,
+    consumeTones: ["success", "error", "warning"],
+  });
   const [editingKey, setEditingKey] = useState("");
   const [draft, setDraft] = useState(EMPTY_TEMPLATE);
   const [sendingKey, setSendingKey] = useState("");
@@ -261,10 +268,6 @@ const Reports = () => {
           <ERPSecondaryAction className="button button-ghost" onClick={handleRefresh} disabled={reportsLoading} loading={isRefreshing} loadingLabel="Refreshing">Refresh</ERPSecondaryAction>
         </div>
       </header>
-
-      {status.message ? (
-        <div className={`notice ${status.tone ? `is-${status.tone}` : ""}`.trim()}>{status.message}</div>
-      ) : null}
 
       {reportsLoading ? (
         <AnimatedLoadingState compact className="panel" title="Loading report data" />

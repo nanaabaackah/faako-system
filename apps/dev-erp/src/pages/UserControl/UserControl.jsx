@@ -1,4 +1,5 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiEye, FiEyeOff, FiMail, FiSave, FiTrash2 } from "react-icons/fi";
 import { AnimatedLoadingState, ERPSecondaryAction, SelectField } from "@faako/ui";
@@ -34,6 +35,11 @@ const UserControl = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useTransientToast({
+    id: "user-control-action",
+    feedback: notice,
+    setFeedback: setNotice,
+  });
   const [createError, setCreateError] = useState("");
   const [createNotice, setCreateNotice] = useState("");
   const [savingRoleId, setSavingRoleId] = useState(null);
@@ -461,7 +467,6 @@ const UserControl = () => {
           {error}
         </div>
       ) : null}
-      {notice ? <div className="notice is-success">{notice}</div> : null}
 
       <article className="panel">
         <div className="panel-header">

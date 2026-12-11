@@ -1,4 +1,5 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FINANCE_STATUS_LABELS,
@@ -304,6 +305,11 @@ const Invoicing = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useTransientToast({
+    id: "invoicing-action",
+    feedback: notice,
+    setFeedback: setNotice,
+  });
 
   const [showForm, setShowForm] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
@@ -397,12 +403,6 @@ const Invoicing = () => {
       return next.size === current.size ? current : next;
     });
   }, [invoices]);
-
-  useEffect(() => {
-    if (!notice) return undefined;
-    const timeout = window.setTimeout(() => setNotice(""), 2400);
-    return () => window.clearTimeout(timeout);
-  }, [notice]);
 
   useEffect(() => {
     if (!showForm && !selectedInvoice && !paymentInvoice) return undefined;
@@ -1174,7 +1174,6 @@ const Invoicing = () => {
 
       {organizationError ? <div className="notice">{organizationError}</div> : null}
       {!selectedInvoice && error ? <div className="notice is-error" role="alert">{error}</div> : null}
-      {!selectedInvoice && notice ? <div className="notice is-success" role="status">{notice}</div> : null}
       {!isAdmin ? (
         <div className="notice">Read-only mode: only admins can create or update invoices.</div>
       ) : null}
@@ -1440,7 +1439,6 @@ const Invoicing = () => {
             </div>
 
             {error ? <div className="notice is-error" role="alert">{error}</div> : null}
-            {notice ? <div className="notice is-success" role="status">{notice}</div> : null}
 
             <div className="invoice-preview-hero">
               <div className="invoice-preview-hero__main">

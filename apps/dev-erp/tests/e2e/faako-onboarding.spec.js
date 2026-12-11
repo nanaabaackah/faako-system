@@ -272,14 +272,25 @@ test("Faako onboarding list opens detail and saves management updates", async ({
   await managementPanel.getByLabel("Internal notes").fill("Follow up after proposal review.");
   await managementPanel.getByRole("button", { name: "Save updates" }).click();
 
-  await expect(page.getByText("Faako onboarding submission updated.")).toBeVisible();
+  const updatedToast = page.locator(".ui-toast__capsule strong", { hasText: "Faako onboarding submission updated." });
+  await expect(updatedToast).toBeVisible();
+  const toastViewport = page.locator(".ui-toast-viewport--twe");
+  const [viewportBox, viewportSize] = await Promise.all([
+    toastViewport.boundingBox(),
+    page.evaluate(() => ({ width: window.innerWidth, safeTop: window.visualViewport?.offsetTop || 0 })),
+  ]);
+  expect(viewportBox).not.toBeNull();
+  expect(viewportBox.x + viewportBox.width).toBeGreaterThan(viewportSize.width - 24);
+  expect(viewportBox.y).toBeGreaterThanOrEqual(viewportSize.safeTop);
+  await expect(page.locator(".ui-toast__capsule")).toHaveCSS("order", "0");
+  await expect(page.locator(".ui-toast__copy")).toHaveCSS("order", "1");
   await expect(submissionRow.getByText("Contacted")).toBeVisible();
   await expect(dialog.getByText("Status changed")).toBeVisible();
   await expect(managementPanel.getByLabel("Internal notes")).toHaveValue("Follow up after proposal review.");
 
   page.once("dialog", (confirmDialog) => confirmDialog.accept());
   await managementPanel.getByRole("button", { name: "Archive submission" }).click();
-  await expect(page.getByText("Faako onboarding submission archived.")).toBeVisible();
+  await expect(page.locator(".ui-toast__capsule strong", { hasText: "Faako onboarding submission archived." })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(submissionRow).toHaveCount(0);
 });

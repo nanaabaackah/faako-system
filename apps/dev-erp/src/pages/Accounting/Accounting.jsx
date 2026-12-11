@@ -1,4 +1,5 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DocumentDownload, NoteText, ReceiptItem } from "iconsax-react";
@@ -139,6 +140,11 @@ const Accounting = () => {
   const [selectedEntryIds, setSelectedEntryIds] = useState(() => new Set());
   const [isBulkEntryActionRunning, setIsBulkEntryActionRunning] = useState(false);
   const [actionNotice, setActionNotice] = useState("");
+  useTransientToast({
+    id: "accounting-action",
+    feedback: actionNotice,
+    setFeedback: setActionNotice,
+  });
   const [actionLink, setActionLink] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -960,14 +966,9 @@ const Accounting = () => {
         </div>
       ) : null}
 
-      {actionNotice ? (
-        <div className="notice is-success" role="status">
-          <span>{actionNotice}</span>
-          {actionLink ? (
-            <Link className="notice-link" to={actionLink.to}>
-              {actionLink.label}
-            </Link>
-          ) : null}
+      {actionLink ? (
+        <div className="header-actions">
+          <Link className="button button-ghost" to={actionLink.to}>{actionLink.label}</Link>
         </div>
       ) : null}
 
