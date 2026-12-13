@@ -116,9 +116,11 @@ registrations. Open/click tracking is not approved in this slice. Migration 026
 now establishes the additive data boundary for enquiry archive/versioning,
 append-only enquiry revisions, questionnaire assignments/links/submission
 revisions and central communication messages/delivery events. Questionnaire and
-communication repositories/routes, webhook verification, delivery reduction and
-their interfaces remain planned. Enquiry lifecycle routes and their staff
-interface are now implemented.
+communication queries and interfaces remain planned. Enquiry lifecycle routes
+and their staff interface are now implemented. The existing enquiry outbox now
+persists both Resend provider IDs, and the API implements raw-body signature
+verification, immutable idempotent event recording and out-of-order delivery
+status reduction. Other sender integrations and hosted receipt remain open.
 
 ## Acceptance evidence
 
@@ -172,6 +174,18 @@ Enquiry workspace lifecycle evidence on 13 December 2026:
 - portal performance budget: `initialJs` and `largestJs` 120588 gzip bytes,
   `largestCss` 28176 and one static initial chunk; and
 - repository security hook and whitespace checks: passed.
+
+Resend delivery webhook local evidence on 13 December 2026:
+
+- exact raw-body signature, timestamp freshness, unsupported-event, replay,
+  out-of-order and unmatched-message retry tests: passed;
+- full TWE API regression suite: 290/290 passed;
+- API lint, typecheck and production build: passed;
+- isolated PostgreSQL 17.11 suite: 20/20 passed, including atomic originating
+  message persistence, restricted runtime grants, restart persistence and exact
+  logical restore across 40 tables and 497 synthetic rows; and
+- no shared, staging or production database was modified. Hosted webhook receipt,
+  central history UI and production acceptance remain open gates.
 
 PR [#317](https://github.com/nanaabaackah/faako-system/pull/317) remains open
 against `develop`. It was mergeable and its new CI run was pending when this

@@ -113,15 +113,21 @@ Additional implemented names (values belong in provider secret stores):
   Remove it after initial Owner activation; see [onboarding](./workspace-onboarding.md).
 - Notification worker: `TWE_RESEND_API_KEY` (secret), `TWE_EMAIL_FROM`, `APP_ENV`.
   Development/staging sends only to testing@travelwitheasegh.com; production
-  acknowledges the saved customer and CCs notifications@travelwitheasegh.com.
+  acknowledges the saved customer and sends a separate staff notification to
+  notifications@travelwitheasegh.com.
   `TWE_EMAIL_RECIPIENT` and `TWE_EMAIL_TEST_RECIPIENTS` are obsolete and ignored.
   `TWE_PORTAL_ORIGIN` remains required for authentication, not acknowledgement mail.
 - Resend delivery events: `TWE_RESEND_WEBHOOK_SECRET` is a server-only,
   environment-specific signing secret. Staging and production require separate
-  Resend webhook registrations pointed at their exact API origins. The webhook
-  handler must verify the raw body and Svix ID/timestamp/signature headers before
-  parsing. Subscribe only to sent, delivered, delayed, bounced, failed,
-  suppressed and complained events for v1.1.0; open/click tracking remains off.
+  Resend webhook registrations at
+  `https://staging-api.travelwitheasegh.com/api/webhooks/resend` and
+  `https://api.travelwitheasegh.com/api/webhooks/resend`. The implemented handler
+  verifies the exact raw body and Svix ID/timestamp/signature headers before
+  parsing, bounds signature freshness to five minutes and stores idempotent,
+  append-only delivery events. Subscribe only to sent, delivered, delayed,
+  bounced, failed, suppressed and complained events for v1.1.0; open/click
+  tracking remains off. A valid event whose provider message has not yet been
+  committed returns a temporary failure so Resend retries it; there is no polling.
 - Progressive enquiry: `TWE_ENQUIRY_CONTINUATION_SECRET` is an environment-specific,
   server-only base64url secret containing at least 32 random bytes. The API and
   notification worker use it to sign and verify 14-day questionnaire links.

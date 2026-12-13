@@ -93,8 +93,15 @@ and visible correction history. Existing enquiry workflow status remains
 independent and all mutations retain the existing permission, CSRF and audit
 boundaries.
 
-Questionnaire lifecycle routes, linked-record activity, communication
-repositories, verified Resend webhooks and centralized email history remain
-planned. Acceptance of this decision does not claim those later slices or hosted
-configuration are complete.
+The existing enquiry outbox now records its customer and staff provider message
+IDs as tenant- and environment-scoped communication messages. The TWE API hosts
+the raw-body verified Resend route, enforces signature freshness, stores
+idempotent immutable delivery events and deterministically reduces replayed or
+out-of-order events. A valid event racing the provider-ID commit receives a
+temporary failure for Resend retry rather than being acknowledged and lost.
+
+Questionnaire lifecycle routes, linked-record activity, centralized email
+queries/UI and the remaining Staff Access/Travel Plan sender integrations remain
+planned. Local verification does not claim hosted webhook receipt or production
+acceptance.
 
