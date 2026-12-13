@@ -6,7 +6,7 @@ The current executable planning reference is the
 Trello cards to two implementation groups; the older phases/technical decision
 IDs below remain history, not new launch scope or Trello completion evidence.
 
-## Reconciled release sequence — 10 December 2026
+## Reconciled release sequence — 13 December 2026
 
 The historical phases below explain the architecture but no longer describe the
 next release order. Complete and accept the
@@ -36,20 +36,49 @@ The release scope is:
 - focused migration, contract, permission-denial, tenant-isolation, version,
   PDF, share-expiry, offline-cache and browser tests.
 
+The release also includes the shared foundations required to deliver and
+support those plans:
+
+- Enquiry Details becomes the central staff workspace with optimistic editing,
+  archive/restore, archived filtering and linked questionnaires, Travel Plans,
+  communications and audit activity;
+- detailed questionnaire assignment, secure-link lifecycle, manual
+  send/resend/copy/regenerate/revoke controls, independent submission tracking
+  and append-only correction history;
+- server-owned Travel Proposal and Travel Pack creation from an enquiry using
+  available enquiry data without merging enquiry/questionnaire/plan statuses;
+- a central tenant-scoped email message and append-only delivery-event history
+  covering enquiries, questionnaires, Travel Plans, Staff Access and later
+  communication surfaces; and
+- the shared Faako 4-point spacing foundation, favouring 8-point increments for
+  routine layouts and adopted progressively rather than through redesign.
+
 Implementation order:
 
 1. Approve the domain/API contracts, permission matrix, data classification,
    offline allowlist and reversible environment-scoped migration.
 2. Implement tenant-scoped pack/template/version repositories and audit events
    in the existing TWE API and PostgreSQL service boundary.
-3. Add private R2 document metadata and expiring access without exposing storage
+3. Add enquiry revisions/archive and independent questionnaire assignments,
+   secure links and immutable submission revisions.
+4. Generalise communication history around the existing outbox/Resend sender,
+   then add verified idempotent webhooks and central delivery queries. Do not
+   add polling or a new Railway service.
+5. Add private R2 document metadata and expiring access without exposing storage
    credentials or public object URLs.
-4. Build create-from-scratch and create-from-enquiry workflows using existing
+6. Build create-from-scratch and create-from-enquiry workflows using existing
    portal controls, tokens, autosave and feedback utilities.
-5. Add preview, version restoration, duplication, delivery tracking, PDF export
+7. Add preview, version restoration, duplication, delivery tracking, PDF export
    and bounded offline access in that order.
-6. Complete local/isolated verification, staging acceptance and documentation
+8. Complete local/isolated verification, staging acceptance and documentation
    before promotion.
+
+The architectural reconciliation for enquiry history, questionnaire lifecycle,
+central communication tracking and spacing ownership is recorded in
+[`twe-enquiry-communications-foundation.md`](../../decisions/twe-enquiry-communications-foundation.md).
+Its status is proposed until the migration and route contracts pass focused
+review. Open/click tracking is explicitly outside v1.1.0 pending privacy and
+secure-link compatibility assessment.
 
 The approved domain and security decision is recorded in
 [`travel-with-ease-travel-plans.md`](../../decisions/travel-with-ease-travel-plans.md).

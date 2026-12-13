@@ -68,11 +68,39 @@ remain incomplete and must not be presented as delivered.
 1. Foundation migration, domain repository and API contracts.
 2. Portal lists, creation sources and autosave builder. Revision history is
    visible; explicit restore remains pending.
-3. Template/resource management and private document upload verification.
-4. Approved client projection and responsive microsite.
-5. Sharing, recipient verification, Resend delivery and access activity.
-6. Bounded PDF generation and explicit offline delivery.
-7. Staging security/accessibility UAT, handover and release preparation.
+3. Shared spacing tokens and progressive TWE portal adoption without visual
+   redesign.
+4. Enquiry revisions/archive, independent questionnaire assignments and linked
+   Enquiry Details activity.
+5. Central communication records, verified Resend delivery events and failure
+   actions reused by Travel Plan delivery.
+6. Template/resource management and private document upload verification.
+7. Approved client projection and responsive microsite.
+8. Sharing, recipient verification, Resend delivery and access activity.
+9. Bounded PDF generation and explicit offline delivery.
+10. Staging security/accessibility UAT, handover and release preparation.
+
+## Reconciled dependency additions — 13 December 2026
+
+The added enquiry and email requirements extend the release but do not replace
+the implemented Travel Plans aggregate or portal builder. They introduce these
+prerequisites before client delivery:
+
+- enquiry archive is separate from enquiry workflow status;
+- original questionnaire submissions remain immutable and staff corrections
+  create attributed revisions;
+- questionnaire assignment, link and submission states remain independent from
+  the enquiry and Travel Plan;
+- source-enquiry Travel Plan prepopulation is generated server-side;
+- delivery queues remain transport mechanisms while a new communication record
+  owns cross-product history; and
+- Resend webhook processing is signature-verified, idempotent and tolerant of
+  replayed or out-of-order events.
+
+Required hosted configuration is an environment-specific
+`TWE_RESEND_WEBHOOK_SECRET` and separate staging/production Resend webhook
+registrations. Open/click tracking is not approved in this slice. These additions
+are planned, not implemented or verified.
 
 ## Acceptance evidence
 

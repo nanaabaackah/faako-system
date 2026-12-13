@@ -1,7 +1,7 @@
 # Design token system
 
-Status: target standard documented on 2026-07-26. No application styles,
-components, token values, or visuals were changed by this task.
+Status: target standard documented on 2026-07-26; spacing scale reconciled on
+2026-12-13. Implementation remains progressive and requires visual evidence.
 
 Related standards:
 
@@ -270,7 +270,6 @@ replace existing application values in bulk.
 | `--sys-space-2` | `0.5rem` | Compact control/icon gap |
 | `--sys-space-3` | `0.75rem` | Compact padding |
 | `--sys-space-4` | `1rem` | Default gap/padding |
-| `--sys-space-5` | `1.25rem` | Card/control group |
 | `--sys-space-6` | `1.5rem` | Section/card padding |
 | `--sys-space-8` | `2rem` | Page subsection |
 | `--sys-space-10` | `2.5rem` | Large section gap |
@@ -278,6 +277,11 @@ replace existing application values in bulk.
 | `--sys-space-16` | `4rem` | Large page rhythm |
 | `--sys-space-20` | `5rem` | Hero/marketing rhythm |
 | `--sys-space-24` | `6rem` | Major public-page section |
+
+`--sys-space-5` (`20px`) is not part of the canonical scale. Existing uses may
+remain during compatibility migration but new shared and application work must
+use the documented values. Prefer 8-point increments for standard layout;
+4px and 12px are reserved for compact and optical relationships.
 
 Rules:
 
