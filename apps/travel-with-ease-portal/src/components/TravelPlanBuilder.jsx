@@ -4,6 +4,7 @@ import Button from "./ActionButton.jsx";
 import ActivityList from "./ActivityList.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import TravelPlanPreview from "./TravelPlanPreview.jsx";
+import TravelPlanSectionEditor from "./TravelPlanSectionEditor.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import { createTravelPlanSection, travelPlanSectionOptions } from "../lib/travelPlanDraft.js";
 
@@ -139,7 +140,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       <section className="travel-plan-editor-panel" aria-labelledby="plan-sections-heading"><div className="travel-plan-editor-panel__title"><div><p>Structure</p><h3 id="plan-sections-heading">Plan sections</h3></div><div className="travel-plan-add-section"><SelectField label="Section type" value={newSectionType} onChange={event => setNewSectionType(event.target.value)}>{travelPlanSectionOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</SelectField><Button type="button" icon="plus" onClick={addSection}>Add section</Button></div></div>
         <ol className="travel-plan-section-list">{body.sections.map((section, index) => <li key={section.id}>
           <div className="travel-plan-section-list__heading"><div><small>{label(section.type)}</small><TextField label="Section title" hideLabel value={section.title} maxLength={120} onChange={event => editSection(section.id, item => ({ ...item, title: event.target.value }))}/></div><span>{section.visible ? "Visible" : "Hidden"}</span></div>
-          {section.type === "overview" && <TextareaField label="Summary" maxLength={4000} value={section.content.summary} onChange={event => editSection(section.id, item => ({ ...item, content: { ...item.content, summary: event.target.value } }))}/>} 
+          <TravelPlanSectionEditor section={section} trip={body.trip} onChange={next => editSection(section.id, () => next)}/>
           <div className="travel-plan-section-list__controls"><SelectField label="Layout" value={section.layout} onChange={event => editSection(section.id, item => ({ ...item, layout: event.target.value }))}>{layouts.map(item => <option key={item} value={item}>{label(item)}</option>)}</SelectField>
             <Button type="button" variant="ghost" icon={section.visible ? "preview" : "close"} onClick={() => editSection(section.id, item => ({ ...item, visible: !item.visible }))}>{section.visible ? "Hide" : "Show"}</Button>
             <Button type="button" variant="ghost" icon="plus" onClick={() => duplicateSection(section)}>Duplicate</Button>

@@ -14,9 +14,20 @@ test("new Travel Plans use the shared versioned body and valid section defaults"
   assert.equal(draft.sections[0].type, "overview");
   const itinerary = createTravelPlanSection("itinerary", draft.trip.startDate);
   assert.equal(itinerary.content.days[0].date, draft.trip.startDate);
-  const budget = createTravelPlanSection("budget", draft.trip.startDate);
+  const budget = createTravelPlanSection("budget", draft.trip.startDate, "GHS");
+  assert.equal(budget.content.currency, "GHS");
   assert.equal(budget.content.options[0].lines.length, 1);
   assert.equal(formatTravelPlanMoney(260000, "USD"), "US$2,600.00");
+});
+
+test("Travel Plan section editor covers every structured content family", () => {
+  const editor = source("components/TravelPlanSectionEditor.jsx");
+  for (const component of ["Overview", "Flights", "Accommodation", "Itinerary", "Budget", "Entries", "Checklist", "Safety"]) {
+    assert.match(editor, new RegExp(`function ${component}\\(`));
+  }
+  assert.match(editor, /Add experience/);
+  assert.match(editor, /Protected documents are added from the Travel Plans resource library/);
+  assert.doesNotMatch(editor, /gamma\.app|🇹🇷|✈️|✅|❌|💰/u);
 });
 
 test("portal navigation exposes one Travel Plans workspace with proposal and pack children", () => {
