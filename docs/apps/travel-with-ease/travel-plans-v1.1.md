@@ -1,6 +1,6 @@
 # Travel Plans v1.1.0 implementation record
 
-Updated: 11 December 2026
+Updated: 13 December 2026
 
 This record distinguishes verified implementation from approved scope. It does
 not claim staging or production acceptance.
@@ -29,9 +29,28 @@ The first implementation slice provides:
   events and explicit role permissions; and
 - hosted portal route allowlisting and restricted runtime database grants.
 
-This slice does not yet provide portal screens, template/resource CRUD,
-document upload, client sharing, recipient confirmation, PDF generation or
-delivery. Those items must not be presented as complete.
+## Portal builder slice
+
+The second implementation slice now provides:
+
+- one permission-gated Travel Plans workspace with Proposal and Travel Pack
+  views, without adding parallel top-level product modules;
+- proposal creation from scratch or an authorised existing enquiry;
+- a shared autosave builder with optimistic version checks, explicit manual
+  save, revision history, review submission and approval actions;
+- section visibility, duplication, ordering, removal and schema-approved layout
+  choices;
+- structured editors for trip and cover details, flights, accommodation,
+  itinerary days and experiences, budgets, dining, transportation,
+  recommendations, inclusions, requirements, packing, safety and closing
+  content; and
+- a responsive, brand-aligned editorial preview using the existing Faako UI,
+  tokens, icons, loading states and toast system.
+
+The portal does not publish through the public website pipeline. Template and
+resource CRUD, protected media/document selection, client sharing, recipient
+confirmation, PDF generation, delivery tracking and staging visual acceptance
+remain incomplete and must not be presented as delivered.
 
 ## Data classification
 
@@ -47,7 +66,8 @@ delivery. Those items must not be presented as complete.
 ## Planned slices
 
 1. Foundation migration, domain repository and API contracts.
-2. Portal lists, creation sources, autosave builder and revision restore.
+2. Portal lists, creation sources and autosave builder. Revision history is
+   visible; explicit restore remains pending.
 3. Template/resource management and private document upload verification.
 4. Approved client projection and responsive microsite.
 5. Sharing, recipient verification, Resend delivery and access activity.
@@ -71,3 +91,20 @@ Foundation local evidence on 11 December 2026:
 These are local implementation checks, not staging acceptance or deployment
 approval. CI runs, staging artifacts and UAT decisions must be added as each
 slice is promoted.
+
+Portal builder local evidence on 13 December 2026:
+
+- portal regression suite: 75/75 passed;
+- portal lint and typecheck: passed;
+- portal production build: passed;
+- performance budget: `initialJs` 120539 gzip bytes, `largestJs` 120539,
+  `largestCss` 28086 and one static initial chunk;
+- Travel Plans remained lazy-loaded (`36.03 kB`, `9.11 kB` gzip after the
+  structured editors); and
+- repository security hook and whitespace checks: passed for both portal
+  commits.
+
+PR [#317](https://github.com/nanaabaackah/faako-system/pull/317) remains open
+against `develop`. It was mergeable and its new CI run was pending when this
+record was updated. Responsive visual QA, CI completion and staging acceptance
+are therefore still open gates.
