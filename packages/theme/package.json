@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "lint": "eslint src",
+    "test": "node --test test/*.test.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
