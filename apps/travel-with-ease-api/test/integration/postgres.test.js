@@ -103,8 +103,8 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   await migrate(pool, { ...options, initialise: true, organisationName: "Do not rename existing", runtimeRole: "twe_test_runtime" });
   assert.equal((await pool.query("SELECT name FROM twe.organisations WHERE id=$1", [organisationId])).rows[0].name, "Synthetic TWE");
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE action='organisation.provisioned'")).rows[0].n, 1);
-  const permissions = await pool.query("SELECT has_table_privilege('twe_test_runtime','twe.enquiries','INSERT') AS can_enquire, has_table_privilege('twe_test_runtime','twe.travel_plans','INSERT') AS can_create_plan, has_table_privilege('twe_test_runtime','twe.travel_plan_revisions','UPDATE') AS can_rewrite_plan_history, has_table_privilege('twe_test_runtime','twe.audit_records','UPDATE') AS can_rewrite_audit, has_schema_privilege('twe_test_runtime','twe','CREATE') AS can_create, has_table_privilege('twe_test_runtime','twe.enquiries','TRUNCATE') AS can_truncate");
-  assert.deepEqual(permissions.rows[0], { can_enquire: true, can_create_plan: true, can_rewrite_plan_history: false, can_rewrite_audit: false, can_create: false, can_truncate: false });
+  const permissions = await pool.query("SELECT has_table_privilege('twe_test_runtime','twe.enquiries','INSERT') AS can_enquire, has_table_privilege('twe_test_runtime','twe.travel_plans','INSERT') AS can_create_plan, has_table_privilege('twe_test_runtime','twe.questionnaire_assignments','UPDATE') AS can_manage_questionnaires, has_table_privilege('twe_test_runtime','twe.communication_delivery_events','INSERT') AS can_record_delivery, has_table_privilege('twe_test_runtime','twe.communication_delivery_events','UPDATE') AS can_rewrite_delivery, has_table_privilege('twe_test_runtime','twe.travel_plan_revisions','UPDATE') AS can_rewrite_plan_history, has_table_privilege('twe_test_runtime','twe.audit_records','UPDATE') AS can_rewrite_audit, has_schema_privilege('twe_test_runtime','twe','CREATE') AS can_create, has_table_privilege('twe_test_runtime','twe.enquiries','TRUNCATE') AS can_truncate");
+  assert.deepEqual(permissions.rows[0], { can_enquire: true, can_create_plan: true, can_manage_questionnaires: true, can_record_delivery: true, can_rewrite_delivery: false, can_rewrite_plan_history: false, can_rewrite_audit: false, can_create: false, can_truncate: false });
   await assert.rejects(migrate(pool, { ...options, runtimeRole: "missing_role" }), /missing or privileged/);
   await assert.rejects(migrate(pool, { ...options, runtimeRole: "bad;role" }), /simple PostgreSQL/);
   assert.equal((await pool.query("SELECT role FROM twe.staff_users WHERE id=$1",[preservedUser])).rows[0].role,"editor");
@@ -116,6 +116,88 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   assert.equal((await pool.query("SELECT to_regclass('twe.must_rollback') AS table_name")).rows[0].table_name, null);
   assert.deepEqual(await migrate(pool, options), []);
   await verifyDatabaseIdentity(pool, options);
+
+  await context.test("enquiry, questionnaire and communication history is tenant-scoped and append-only", async () => {
+    const enquiryId = randomUUID();
+    const originalEnquiryRevisionId = randomUUID();
+    const assignmentId = randomUUID();
+    const linkId = randomUUID();
+    const originalSubmissionId = randomUUID();
+    const correctedSubmissionId = randomUUID();
+    const messageId = randomUUID();
+    const deliveryEventId = randomUUID();
+    await pool.query(
+      "INSERT INTO twe.enquiry_form_drafts (organisation_id,form_id,updated_by) VALUES ($1,'twe-detailed-questionnaire',$2) ON CONFLICT DO NOTHING",
+      [organisationId, preservedUser],
+    );
+    await pool.query(
+      "INSERT INTO twe.enquiry_form_versions (organisation_id,form_id,version,definition,activated_by) VALUES ($1,'twe-detailed-questionnaire',1,$3,$2) ON CONFLICT DO NOTHING",
+      [organisationId, preservedUser, defaultDetailedDefinition()],
+    );
+    await pool.query(
+      "INSERT INTO twe.enquiries (id,organisation_id,kind,contact,details,notice_at) VALUES ($1,$2,'personalised',$3,$4,now())",
+      [enquiryId, organisationId, { name: "History Traveller", email: "history@example.invalid" }, { service: "group_trip" }],
+    );
+    await pool.query(
+      "INSERT INTO twe.enquiry_revisions (id,organisation_id,enquiry_id,version,contact,details,change_kind,request_id) VALUES ($1,$2,$3,0,$4,$5,'original','history-original')",
+      [originalEnquiryRevisionId, organisationId, enquiryId, { name: "History Traveller", email: "history@example.invalid" }, { service: "group_trip" }],
+    );
+    await assert.rejects(
+      pool.query("UPDATE twe.enquiry_revisions SET details='{}'::jsonb WHERE id=$1", [originalEnquiryRevisionId]),
+      /append-only/,
+    );
+    await pool.query(
+      "INSERT INTO twe.questionnaire_assignments (id,organisation_id,enquiry_id,form_id,form_version,status,selection_context,created_by,updated_by) VALUES ($1,$2,$3,'twe-detailed-questionnaire',1,'ready',$4,$5,$5)",
+      [assignmentId, organisationId, enquiryId, { service: "group_trip", tripType: "friends" }, preservedUser],
+    );
+    await assert.rejects(
+      pool.query(
+        "INSERT INTO twe.questionnaire_assignments (id,organisation_id,enquiry_id,form_id,form_version,status) VALUES ($1,$2,$3,'twe-detailed-questionnaire',1,'draft')",
+        [randomUUID(), otherOrg, enquiryId],
+      ),
+      /foreign key/,
+    );
+    await pool.query(
+      "INSERT INTO twe.questionnaire_links (id,organisation_id,assignment_id,generation,token_hash,expires_at,created_by) VALUES ($1,$2,$3,1,$4,now()+interval '1 day',$5)",
+      [linkId, organisationId, assignmentId, "a".repeat(64), preservedUser],
+    );
+    await pool.query(
+      "INSERT INTO twe.questionnaire_submissions (id,organisation_id,assignment_id,revision,kind,body,request_id) VALUES ($1,$2,$3,1,'original',$4,'submission-original')",
+      [originalSubmissionId, organisationId, assignmentId, { passportName: "History Traveller" }],
+    );
+    await pool.query(
+      "INSERT INTO twe.questionnaire_submissions (id,organisation_id,assignment_id,revision,kind,body,supersedes_id,reason,actor_id,request_id) VALUES ($1,$2,$3,2,'staff_correction',$4,$5,'Corrected with traveller confirmation',$6,'submission-correction')",
+      [correctedSubmissionId, organisationId, assignmentId, { passportName: "History Traveller Updated" }, originalSubmissionId, preservedUser],
+    );
+    await assert.rejects(
+      pool.query("DELETE FROM twe.questionnaire_submissions WHERE id=$1", [originalSubmissionId]),
+      /append-only/,
+    );
+    await pool.query(
+      "INSERT INTO twe.communication_messages (id,organisation_id,environment,business_record_type,business_record_id,recipient_email,template_key,subject,status,provider_id) VALUES ($1,$2,'test','questionnaire',$3,'history@example.invalid','questionnaire-link','Your questionnaire','sent','resend-history-1')",
+      [messageId, organisationId, assignmentId],
+    );
+    await pool.query(
+      "INSERT INTO twe.communication_delivery_events (id,organisation_id,message_id,provider_event_id,event_type,occurred_at,details) VALUES ($1,$2,$3,'svix-history-1','delivered',now(),$4)",
+      [deliveryEventId, organisationId, messageId, { providerId: "resend-history-1" }],
+    );
+    await assert.rejects(
+      pool.query(
+        "INSERT INTO twe.communication_delivery_events (id,organisation_id,message_id,provider_event_id,event_type,occurred_at) VALUES ($1,$2,$3,'svix-history-1','delivered',now())",
+        [randomUUID(), organisationId, messageId],
+      ),
+      /unique/,
+    );
+    await assert.rejects(
+      pool.query("UPDATE twe.communication_delivery_events SET event_type='failed' WHERE id=$1", [deliveryEventId]),
+      /append-only/,
+    );
+    const history = await pool.query(
+      "SELECT revision,kind FROM twe.questionnaire_submissions WHERE organisation_id=$1 AND assignment_id=$2 ORDER BY revision",
+      [organisationId, assignmentId],
+    );
+    assert.deepEqual(history.rows, [{ revision: 1, kind: "original" }, { revision: 2, kind: "staff_correction" }]);
+  });
 
   await context.test("initial production promotion is tenant-scoped, audited and safely replayable", async () => {
     const promotionOrg = "10000000-0000-4000-8000-000000000003";
