@@ -1,5 +1,6 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
+import PaystackLinks from "../../components/PaystackLinks";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DocumentDownload, NoteText, ReceiptItem } from "iconsax-react";
@@ -65,6 +66,7 @@ const SOURCE_LABELS = {
   MANUAL: "Manual",
   FAAKO_SUBSCRIPTION: "Faako subscription",
   INVOICE_PAYMENT: "Invoice payment",
+  PAYSTACK_STANDALONE: "Paystack payment",
   INVOICE_RECEIVABLE: "Invoice receivable",
 };
 
@@ -140,10 +142,17 @@ const Accounting = () => {
   const [selectedEntryIds, setSelectedEntryIds] = useState(() => new Set());
   const [isBulkEntryActionRunning, setIsBulkEntryActionRunning] = useState(false);
   const [actionNotice, setActionNotice] = useState("");
+  const [paymentFeedback, setPaymentFeedback] = useState({ tone: "", message: "" });
   useTransientToast({
     id: "accounting-action",
     feedback: actionNotice,
     setFeedback: setActionNotice,
+  });
+  useTransientToast({
+    id: "accounting-payment-action",
+    feedback: paymentFeedback,
+    setFeedback: setPaymentFeedback,
+    consumeTones: ["success", "error"],
   });
   const [actionLink, setActionLink] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -287,8 +296,10 @@ const Accounting = () => {
         setLoading(true);
       }
       setError("");
-      setActionNotice("");
-      setActionLink(null);
+      if (!silent) {
+        setActionNotice("");
+        setActionLink(null);
+      }
 
       try {
         const query = new URLSearchParams({ range: timeRange });
@@ -784,7 +795,7 @@ const Accounting = () => {
   );
 
   const renderLedgerRow = (entry) => {
-    const dateLabel = entry.status === "PAID" ? "Paid date" : "Due date";
+    const dateLabel = entry.isOpeningBalance ? "Opening balance" : entry.status === "PAID" ? "Paid date" : "Due date";
     const cadenceLabel = entry.recurringInterval
       ? `Recurring ${entry.recurringInterval.toLowerCase()}`
       : null;
@@ -840,7 +851,7 @@ const Accounting = () => {
         )}
         <span>{entry.type}</span>
         <div>
-          <div className="table-strong">{formatDate(resolveEntryDate(entry))}</div>
+          <div className="table-strong">{entry.isOpeningBalance ? "Unverified" : formatDate(resolveEntryDate(entry))}</div>
           <span className="muted">{dateLabel}</span>
         </div>
         <span className="table-strong">{formatAmountAsGhs(entry.amount, entry.currency)}</span>
@@ -965,7 +976,6 @@ const Accounting = () => {
           {error}
         </div>
       ) : null}
-
       {actionLink ? (
         <div className="header-actions">
           <Link className="button button-ghost" to={actionLink.to}>{actionLink.label}</Link>
@@ -982,6 +992,17 @@ const Accounting = () => {
         <div className="notice" role="status">
           Faako subscription sync status: {faakoStatus.replace(/_/g, " ")}.
         </div>
+      ) : null}
+
+      {isAdmin && (selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId) ? (
+        <PaystackLinks
+          key={selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId}
+          organizationId={selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId}
+          organizationName={organizations.find(org => String(org.id) === (selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId))?.name || ""}
+          onError={(message) => setPaymentFeedback({ tone: "error", message })}
+          onNotice={(message) => setPaymentFeedback({ tone: "success", message })}
+          onSettled={() => loadEntries({ silent: true })}
+        />
       ) : null}
 
       {showForm ? (

@@ -1,5 +1,6 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
+import PaystackLinks from "../../components/PaystackLinks";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FINANCE_STATUS_LABELS,
@@ -305,10 +306,17 @@ const Invoicing = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [paymentFeedback, setPaymentFeedback] = useState({ tone: "", message: "" });
   useTransientToast({
     id: "invoicing-action",
     feedback: notice,
     setFeedback: setNotice,
+  });
+  useTransientToast({
+    id: "invoicing-payment-action",
+    feedback: paymentFeedback,
+    setFeedback: setPaymentFeedback,
+    consumeTones: ["success", "error"],
   });
 
   const [showForm, setShowForm] = useState(false);
@@ -1514,6 +1522,29 @@ const Invoicing = () => {
                   </section>
                 ) : null}
 
+                {isAdmin && selectedInvoice.currency === "GHS" ? (
+                  <PaystackLinks
+                    key={selectedInvoice.id}
+                    invoiceId={selectedInvoice.id}
+                    balance={selectedInvoicePayment.balanceDue}
+                    canCreate={["SENT", "ACCEPTED", "OVERDUE"].includes(selectedInvoice.status)}
+                    onError={(message) => setPaymentFeedback({ tone: "error", message })}
+                    onNotice={(message) => setPaymentFeedback({ tone: "success", message })}
+                    onSettled={async () => {
+                      const id = selectedInvoice.id;
+                      const query = new URLSearchParams({ organizationId: String(selectedInvoice.organization?.id || selectedInvoice.organizationId || userOrgId) });
+                      const [history, updated] = await Promise.all([
+                        apiGet(`/api/invoices/${id}/payments`),
+                        apiGet(`/api/invoices?${query.toString()}`),
+                      ]);
+                      const current = updated?.invoices?.find(item => item.id === id);
+                      setSelectedInvoice(previous => previous?.id === id && current ? current : previous);
+                      setPaymentHistory(previous => Array.isArray(history?.payments) ? history.payments : previous);
+                      await loadInvoices({ silent: true });
+                    }}
+                  />
+                ) : null}
+
                 {isAdmin ? (
                   <section className="invoice-preview-card invoice-payment-history">
                     <div className="invoice-preview-card__header">
@@ -1545,7 +1576,7 @@ const Invoicing = () => {
                                   <ERPSecondaryAction className="button button-ghost" disabled={Boolean(paymentAction)} loading={paymentAction?.id === payment.id && paymentAction.action === "reject"} loadingLabel="Rejecting" onClick={() => handlePaymentAction(payment, "reject")}>Reject</ERPSecondaryAction>
                                 </>
                               ) : null}
-                              {payment.verificationStatus === "VERIFIED" ? (
+                              {payment.verificationStatus === "VERIFIED" && !/^DEV-[a-f0-9]{64}$/i.test(payment.externalReference || "") ? (
                                 <ERPSecondaryAction className="button button-ghost" disabled={Boolean(paymentAction)} loading={paymentAction?.id === payment.id && paymentAction.action === "reverse"} loadingLabel="Reversing" onClick={() => handlePaymentAction(payment, "reverse")}>Reverse</ERPSecondaryAction>
                               ) : null}
                             </div>

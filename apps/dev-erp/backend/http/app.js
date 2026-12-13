@@ -42,7 +42,8 @@ export const configureBaseHttpMiddleware = (
     express.json({
       limit: "1mb",
       verify: (req, _res, buffer) => {
-        if (String(req.originalUrl || req.url || "").startsWith("/api/webhooks/trello/")) {
+        const path = String(req.url || "").split("?")[0];
+        if (String(req.originalUrl || req.url || "").startsWith("/api/webhooks/trello/") || path === "/api/webhooks/paystack") {
           req.rawBody = Buffer.from(buffer);
         }
       },

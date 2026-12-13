@@ -66,4 +66,11 @@ test("DEV ERP uses the shared top-right expandable toast for transient module fe
     const source = await readFile(path.join(srcRoot, filename), "utf8");
     assert.match(source, /useTransientToast\(\{/, `${filename} must use shared transient feedback`);
   }
+  const [paymentLinks, invoice, accounting] = await Promise.all(
+    ["components/PaystackLinks.jsx", "pages/Invoicing/Invoicing.jsx", "pages/Accounting/Accounting.jsx"].map(file => readFile(path.join(srcRoot, file), "utf8"))
+  );
+  assert.doesNotMatch(invoice, /\{notice \? <div className="notice/);
+  assert.doesNotMatch(accounting, /\{actionNotice \? \(\s*<div className="notice/);
+  assert.doesNotMatch(paymentLinks, /AnimatedLoadingState/);
+  assert.match(paymentLinks, /loading=\{busy === "more"\}/);
 });
