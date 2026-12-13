@@ -1,5 +1,21 @@
 # Travel With Ease progress log
 
+## 2026-12-13 — Enquiry workspace lifecycle
+
+- Added tenant-scoped active/archived filtering, optimistic enquiry correction,
+  archive/restore and immutable correction history to the existing Enquiry
+  Details workspace; enquiry, questionnaire and Travel Plan statuses remain
+  independent.
+- Reused the existing permission, CSRF, audit, API client, Faako form/dialog,
+  icon, spacing and toast boundaries. No public deployment, customer message or
+  production database mutation is triggered by these staff operations.
+- Full API regression passed 286/286; portal regression passed 76/76. API and
+  portal lint, typecheck and production builds passed, including the portal
+  performance budget and repository security hook.
+- Questionnaire controls, linked Travel Plan creation, communications/activity
+  panels, Resend webhooks and central email history remain subsequent verified
+  slices rather than claimed completion.
+
 ## 2026-11-08 — Portal structure, isolated workspace and delivery refinements
 
 - Split portal React components, styles and utilities; vertically formatted

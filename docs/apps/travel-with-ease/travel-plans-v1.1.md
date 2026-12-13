@@ -52,6 +52,19 @@ resource CRUD, protected media/document selection, client sharing, recipient
 confirmation, PDF generation, delivery tracking and staging visual acceptance
 remain incomplete and must not be presented as delivered.
 
+## Enquiry workspace lifecycle slice
+
+Enquiry Details now supports server-authoritative corrections with a required
+reason, optimistic integer versions and append-only original/correction
+snapshots. Authorised staff can archive and restore an enquiry without changing
+its workflow status, filter active/combined/archived lists and inspect correction
+history. The portal reuses the shared fields, dialogs, spacing tokens, loading
+states and toast system; PATCH writes now use the same session and pending-write
+guard as POST writes.
+
+Questionnaire assignment and secure-link controls, linked Travel Plan creation,
+communications/activity panels and central email history are not yet connected.
+
 ## Data classification
 
 | Data | Classification | Default client/offline treatment |
@@ -102,8 +115,10 @@ Required hosted configuration is an environment-specific
 registrations. Open/click tracking is not approved in this slice. Migration 026
 now establishes the additive data boundary for enquiry archive/versioning,
 append-only enquiry revisions, questionnaire assignments/links/submission
-revisions and central communication messages/delivery events. Repositories,
-routes, webhook verification, delivery reduction and interfaces remain planned.
+revisions and central communication messages/delivery events. Questionnaire and
+communication repositories/routes, webhook verification, delivery reduction and
+their interfaces remain planned. Enquiry lifecycle routes and their staff
+interface are now implemented.
 
 ## Acceptance evidence
 
@@ -146,6 +161,17 @@ Enquiry and communication schema evidence on 13 December 2026:
 - restart persistence and logical dump/restore equality: passed across 40
   tables and 496 synthetic rows; and
 - no shared, staging or production database was modified.
+
+Enquiry workspace lifecycle evidence on 13 December 2026:
+
+- focused enquiry and Travel Plan API tests: 6/6 passed;
+- full TWE API regression suite: 286/286 passed;
+- portal regression suite: 76/76 passed, including the real isolated HTTP
+  workspace test;
+- API and portal lint, typecheck and production builds: passed;
+- portal performance budget: `initialJs` and `largestJs` 120588 gzip bytes,
+  `largestCss` 28176 and one static initial chunk; and
+- repository security hook and whitespace checks: passed.
 
 PR [#317](https://github.com/nanaabaackah/faako-system/pull/317) remains open
 against `develop`. It was mergeable and its new CI run was pending when this

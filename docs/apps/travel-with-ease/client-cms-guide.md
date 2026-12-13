@@ -84,11 +84,14 @@ agency trip totals remain separate data; do not add personal visits into them.
 
 ## Enquiries and access
 
-Authorised staff can open enquiries and update their status. Website enquiry
-confirmation is not a booking confirmation. Do not copy personal details into
-public articles or analytics. Inbox lists show only the traveller name and an
-operational summary; email, phone and questionnaire details load only after an
-authorised staff member opens the individual enquiry.
+Authorised staff can open enquiries, update their status, correct contact or
+summary details with a recorded reason, and inspect the retained correction
+history. Archive removes an enquiry from the active inbox without deleting it or
+changing its status; use the Archive filter to review or restore it. Website
+enquiry confirmation is not a booking confirmation. Do not copy personal details
+into public articles or analytics. Inbox lists show only the traveller name and
+an operational summary; email, phone and questionnaire details load only after
+an authorised staff member opens the individual enquiry.
 
 Use Account to manage available personal preferences and Tutorial Mode. Ask your
 Owner about staff access; application roles do not grant Cloudflare, Railway,

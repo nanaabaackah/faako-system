@@ -1,6 +1,6 @@
 # ADR: TWE enquiry and communications foundation
 
-Status: Proposed for v1.1.0 implementation
+Status: Accepted for incremental v1.1.0 implementation
 
 Date: 13 December 2026
 
@@ -82,4 +82,19 @@ applications contain many compatible raw values.
   not create duplicate toast/notification feedback.
 - Staging must verify raw-body signatures, duplicate delivery, replay and
   out-of-order event handling before production webhook registration.
+
+## Implementation evidence
+
+Migration 026 implements the additive tenant-scoped enquiry version/archive,
+immutable enquiry/questionnaire history and communication delivery-event data
+boundaries. The staff API and portal now implement enquiry correction with a
+required reason, optimistic version checks, archive/restore, archived filtering
+and visible correction history. Existing enquiry workflow status remains
+independent and all mutations retain the existing permission, CSRF and audit
+boundaries.
+
+Questionnaire lifecycle routes, linked-record activity, communication
+repositories, verified Resend webhooks and centralized email history remain
+planned. Acceptance of this decision does not claim those later slices or hosted
+configuration are complete.
 

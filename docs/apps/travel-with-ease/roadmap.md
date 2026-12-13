@@ -76,9 +76,11 @@ Implementation order:
 The architectural reconciliation for enquiry history, questionnaire lifecycle,
 central communication tracking and spacing ownership is recorded in
 [`twe-enquiry-communications-foundation.md`](../../decisions/twe-enquiry-communications-foundation.md).
-Its status is proposed until the migration and route contracts pass focused
-review. Open/click tracking is explicitly outside v1.1.0 pending privacy and
-secure-link compatibility assessment.
+Its decision is accepted after the additive migration and first enquiry route
+contracts passed focused review. The questionnaire and communication routes,
+verified webhooks and hosted acceptance remain incomplete. Open/click tracking
+is explicitly outside v1.1.0 pending privacy and secure-link compatibility
+assessment.
 
 The approved domain and security decision is recorded in
 [`travel-with-ease-travel-plans.md`](../../decisions/travel-with-ease-travel-plans.md).
