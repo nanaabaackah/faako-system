@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { createTravelPlanDraft, createTravelPlanSection, formatTravelPlanMoney } from "../src/lib/travelPlanDraft.js";
+import { createWorkspaceFixture } from "./fixtures/workspace.js";
+
+const source = path => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
+
+test("new Travel Plans use the shared versioned body and valid section defaults", () => {
+  const draft = createTravelPlanDraft({ start: new Date("2026-09-20T00:00:00Z"), durationDays: 6 });
+  assert.equal(draft.schemaVersion, 1);
+  assert.equal(draft.trip.startDate, "2026-09-20");
+  assert.equal(draft.trip.endDate, "2026-09-25");
+  assert.equal(draft.sections[0].type, "overview");
+  const itinerary = createTravelPlanSection("itinerary", draft.trip.startDate);
+  assert.equal(itinerary.content.days[0].date, draft.trip.startDate);
+  const budget = createTravelPlanSection("budget", draft.trip.startDate);
+  assert.equal(budget.content.options[0].lines.length, 1);
+  assert.equal(formatTravelPlanMoney(260000, "USD"), "US$2,600.00");
+});
+
+test("portal navigation exposes one Travel Plans workspace with proposal and pack children", () => {
+  const app = source("App.jsx");
+  const modules = source("lib/portalModules.js");
+  const navigation = source("components/PortalNavigation.jsx");
+  assert.match(app, /\["plans", "Proposals", session\?\.user\.permissions\?\.includes\("plans\.read"\)\]/);
+  assert.match(app, /\["packs", "Travel Packs", session\?\.user\.permissions\?\.includes\("plans\.read"\)\]/);
+  assert.match(modules, /\["travel-plans", "Travel Plans", "plans", \[\["plans", "Proposals"\], \["packs", "Travel Packs"\]\]\]/);
+  assert.match(navigation, /"plans",\s+"content"/);
+});
+
+test("Travel Plans workspace connects live list, create, autosave, revision and approval routes", () => {
+  const workspace = source("components/TravelPlans.jsx");
+  const builder = source("components/TravelPlanBuilder.jsx");
+  assert.match(workspace, /\/api\/agent\/travel-plans\?stage=/);
+  assert.match(workspace, /api\.post\("\/api\/agent\/travel-plans"/);
+  assert.match(workspace, /\/api\/agent\/inquiries/);
+  assert.match(builder, /createDraftAutosave/);
+  assert.match(builder, /\/draft`/);
+  assert.match(builder, /\/revisions`/);
+  assert.match(builder, /transition\("submit-review"\)/);
+  assert.match(builder, /transition\("approve"\)/);
+  for (const operation of ["duplicateSection", "removeSection", "moveSection", "visible: !item.visible", "createTravelPlanSection"]) assert.match(builder, new RegExp(operation.replaceAll("!", "\\!")));
+});
+
+test("Travel Plan preview uses TWE editorial content without Gamma branding or emoji glyphs", () => {
+  const preview = source("components/TravelPlanPreview.jsx");
+  const styles = source("styles/travel-plans.css");
+  assert.doesNotMatch(preview, /gamma\.app|🇹🇷|✈️|✅|❌|💰/u);
+  assert.match(preview, /travel-plan-preview__timeline/);
+  assert.match(preview, /travel-plan-preview__pricing/);
+  assert.match(styles, /html\[data-admin-theme="dark"\]/);
+  assert.match(styles, /@media \(max-width: 760px\)/);
+});
+
+test("isolated workspace preview keeps Travel Plan creation and autosave in memory", async () => {
+  const fixture = createWorkspaceFixture({ role: "owner", interactivePreview: true });
+  const initial = await fixture.get("/api/agent/travel-plans?stage=proposal");
+  assert.equal(initial.items.length, 1);
+  const body = createTravelPlanDraft({ start: new Date("2027-01-10T00:00:00Z") });
+  const created = await fixture.post("/api/agent/travel-plans", { json: { sourceKind: "scratch", sourceId: null, body } });
+  const saved = await fixture.post(`/api/agent/travel-plans/${created.reference}/draft`, { json: { expectedVersion: 1, body: { ...body, trip: { ...body.trip, title: "Saved locally" } } } });
+  assert.equal(saved.version, 2);
+  assert.equal(saved.body.trip.title, "Saved locally");
+  assert.equal((await fixture.get(`/api/agent/travel-plans/${created.reference}/revisions`)).items.length, 2);
+});

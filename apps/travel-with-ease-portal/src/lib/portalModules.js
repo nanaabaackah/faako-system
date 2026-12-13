@@ -4,6 +4,7 @@ import { websiteSectionOrder } from "./websiteSections.js";
 const definitions = [
   ["overview", "Overview", "overview", [["overview", "Overview"]]],
   ["enquiries", "Enquiries", "enquiries", [["enquiries", "All enquiries"], ["forms", "Enquiry forms"], ["questionnaire", "Detailed questionnaire"]]],
+  ["travel-plans", "Travel Plans", "plans", [["plans", "Proposals"], ["packs", "Travel Packs"]]],
   ["content", "Content", "content", [["content", "Content"]]],
   ["appearance", "Brand & Assets", "appearance", [["appearance", "Brand & Assets"]]],
   ["media", "Media", "media", [["media", "Media library"]]],

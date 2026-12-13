@@ -17,8 +17,8 @@ const roleLabel = role => role === "platform_admin" ? "Superadmin" : String(role
 const mobileShortcutIds = [
   "overview",
   "enquiries",
+  "plans",
   "content",
-  "media",
   "settings",
 ];
 export default function PortalNavigation({
