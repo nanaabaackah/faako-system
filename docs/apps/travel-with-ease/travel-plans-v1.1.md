@@ -99,8 +99,11 @@ prerequisites before client delivery:
 
 Required hosted configuration is an environment-specific
 `TWE_RESEND_WEBHOOK_SECRET` and separate staging/production Resend webhook
-registrations. Open/click tracking is not approved in this slice. These additions
-are planned, not implemented or verified.
+registrations. Open/click tracking is not approved in this slice. Migration 026
+now establishes the additive data boundary for enquiry archive/versioning,
+append-only enquiry revisions, questionnaire assignments/links/submission
+revisions and central communication messages/delivery events. Repositories,
+routes, webhook verification, delivery reduction and interfaces remain planned.
 
 ## Acceptance evidence
 
@@ -131,6 +134,18 @@ Portal builder local evidence on 13 December 2026:
   structured editors); and
 - repository security hook and whitespace checks: passed for both portal
   commits.
+
+Enquiry and communication schema evidence on 13 December 2026:
+
+- migration inventory and additive/history source checks: 6/6 passed;
+- full TWE API regression suite: 286/286 passed;
+- API lint, typecheck and production build: passed;
+- isolated PostgreSQL 17.11 suite: 20/20 passed, including tenant-scoped
+  questionnaire assignment, immutable enquiry/submission/delivery history,
+  duplicate provider-event rejection and restricted runtime grants;
+- restart persistence and logical dump/restore equality: passed across 40
+  tables and 496 synthetic rows; and
+- no shared, staging or production database was modified.
 
 PR [#317](https://github.com/nanaabaackah/faako-system/pull/317) remains open
 against `develop`. It was mergeable and its new CI run was pending when this
