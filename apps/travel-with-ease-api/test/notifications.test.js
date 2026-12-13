@@ -5,7 +5,7 @@ import {
   ResendSender,
 } from "../src/notifications/resend.js";
 import { defaultEnquiryCopy, enquiryTemplate } from "../src/notifications/enquiry-template.js";
-import { deliverOne } from "../src/notifications/outbox.js";
+import { NotificationOutbox, deliverOne } from "../src/notifications/outbox.js";
 import { createContinuationLinks } from "../src/enquiries/continuation-links.js";
 
 const env = {
@@ -144,7 +144,7 @@ test("partial provider failure retries the same two requests without changing th
   const enquiryId = "57f9be65-c7aa-4bf8-97ce-e60fdb8e3c33";
   const job = { id: "retry-job", enquiry_id: enquiryId, delivery_payload: sender.payload({ id: enquiryId, contact: { email: "customer@example.invalid" } }) };
   await assert.rejects(sender.send(job), /provider_rejected/);
-  assert.equal(await sender.send(job), "provider-0");
+  assert.deepEqual(await sender.send(job), { customer: "provider-0", staff: "provider-1" });
   assert.equal(accepted.size, 2);
   assert.deepEqual(calls.slice(0, 2), calls.slice(2));
 });
@@ -238,4 +238,40 @@ test("failure preserves durable retry policy without logging provider details", 
   sender.send = async () => "synthetic-provider-id";
   await deliverOne(outbox, sender);
   assert.deepEqual(actions, ["fail", "finish"]);
+});
+
+test("finishing an enquiry delivery records both provider messages atomically", async () => {
+  const queries = [];
+  const client = {
+    async query(sql, values) {
+      queries.push({ sql, values });
+      if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql)) return { rows: [] };
+      if (sql.includes("UPDATE twe.notification_outbox")) return { rowCount: 1, rows: [] };
+      if (sql.includes("INSERT INTO twe.communication_messages")) return { rowCount: 1, rows: [] };
+      throw new Error("Unexpected query");
+    },
+    release() {},
+  };
+  const outbox = new NotificationOutbox(
+    { async connect() { return client; } },
+    "10000000-0000-4000-8000-000000000001",
+    "staging",
+  );
+  const job = {
+    id: "10000000-0000-4000-8000-000000000002",
+    enquiry_id: "10000000-0000-4000-8000-000000000003",
+    lease_token: "10000000-0000-4000-8000-000000000004",
+    delivery_payload: {
+      to: ["testing@travelwitheasegh.com"], subject: "Your enquiry",
+      staff: { to: ["testing@travelwitheasegh.com"], subject: "New enquiry" },
+    },
+  };
+  assert.equal(await outbox.finish(job, { customer: "resend-customer", staff: "resend-staff" }), true);
+  const inserts = queries.filter(({ sql }) => sql.includes("INSERT INTO twe.communication_messages"));
+  assert.equal(inserts.length, 2);
+  assert.deepEqual(inserts.map(({ values }) => values.slice(2)), [
+    ["staging", job.enquiry_id, "testing@travelwitheasegh.com", "enquiry-acknowledgement", "Your enquiry", "resend-customer"],
+    ["staging", job.enquiry_id, "testing@travelwitheasegh.com", "enquiry-staff-notification", "New enquiry", "resend-staff"],
+  ]);
+  assert.equal(queries.at(-1).sql, "COMMIT");
 });

@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { transaction } from "../db/database.js";
 
 export class NotificationOutbox {
-  constructor(pool, organisationId) {
+  constructor(pool, organisationId, environment = "test") {
     this.pool = pool;
     this.organisationId = organisationId;
+    this.environment = environment;
   }
   async claim(payload) {
     return transaction(this.pool, async (client) => {
@@ -71,15 +72,32 @@ export class NotificationOutbox {
       return job;
     });
   }
-  async finish(job, providerId) {
-    const result = await this.pool.query(
-      `UPDATE twe.notification_outbox SET status = 'sent', provider_id = $1,
-      delivery_payload = NULL, lease_until = NULL, lease_token = NULL, last_error = NULL
-      WHERE organisation_id = $2 AND id = $3
-      AND status = 'processing' AND lease_token = $4`,
-      [providerId, this.organisationId, job.id, job.lease_token],
-    );
-    return result.rowCount === 1;
+  async finish(job, providerIds) {
+    const ids = typeof providerIds === "string" ? { customer: providerIds, staff: null } : providerIds;
+    return transaction(this.pool, async client => {
+      const result = await client.query(
+        `UPDATE twe.notification_outbox SET status = 'sent', provider_id = $1,
+        delivery_payload = NULL, lease_until = NULL, lease_token = NULL, last_error = NULL
+        WHERE organisation_id = $2 AND id = $3
+        AND status = 'processing' AND lease_token = $4`,
+        [ids.customer, this.organisationId, job.id, job.lease_token],
+      );
+      if (result.rowCount !== 1) return false;
+      const messages = [
+        { providerId: ids.customer, template: "enquiry-acknowledgement", payload: job.delivery_payload },
+        { providerId: ids.staff, template: "enquiry-staff-notification", payload: job.delivery_payload?.staff },
+      ].filter(item => item.providerId && item.payload);
+      for (const item of messages) await client.query(
+        `INSERT INTO twe.communication_messages
+           (id,organisation_id,environment,business_record_type,business_record_id,
+            recipient_email,template_key,subject,status,provider_id)
+         VALUES ($1,$2,$3,'enquiry',$4,$5,$6,$7,'sent',$8)
+         ON CONFLICT (environment,provider_id) WHERE provider_id IS NOT NULL DO NOTHING`,
+        [randomUUID(), this.organisationId, this.environment, job.enquiry_id,
+          item.payload.to[0], item.template, item.payload.subject, item.providerId],
+      );
+      return true;
+    });
   }
   async fail(job, reason = "delivery_failed") {
     await this.pool.query(
@@ -96,8 +114,8 @@ export async function deliverOne(outbox, sender, logger) {
   const job = await outbox.claim((contact, client) => sender.preparePayload ? sender.preparePayload(contact, client) : sender.payload(contact));
   if (!job) return false;
   try {
-    const providerId = await sender.send(job);
-    if (!(await outbox.finish(job, providerId)))
+    const providerIds = await sender.send(job);
+    if (!(await outbox.finish(job, providerIds)))
       logger?.warn(
         { eventName: "notification.lease_lost", jobId: job.id },
         "Notification needs reconciliation",

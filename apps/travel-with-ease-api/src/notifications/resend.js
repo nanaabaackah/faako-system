@@ -160,7 +160,7 @@ export class ResendSender {
     // Explicit field order is stable even after a jsonb round trip.
     const message = ({ from, to, subject, text, html }) => ({ from, to, subject, text, html });
     const providerId = await this.sendMessage(message(customer), key);
-    if (staff) await this.sendMessage(message(staff), key + "-staff");
-    return providerId;
+    const staffProviderId = staff ? await this.sendMessage(message(staff), key + "-staff") : null;
+    return { customer: providerId, staff: staffProviderId };
   }
 }

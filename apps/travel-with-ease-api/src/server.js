@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { access } from "node:fs/promises";
 import { createApp, createLimiter } from "./app.js";
 import { readNotificationConfig, ResendSender } from "./notifications/resend.js";
+import { readResendWebhookSecret, ResendDeliveryEvents } from "./notifications/resend-webhook.js";
 import { ExchangeRateApiProvider } from "./currency/provider.js";
 import { CurrencyService } from "./currency/service.js";
 import { FileLeadRepository } from "./crm/repository.js";
@@ -113,7 +114,9 @@ const previewService = pool && process.env.TWE_CMS_PREVIEW_ENABLED === "true" ? 
 }) : null;
 const continuationSettings = readContinuationConfig(process.env);
 const continuationLinks = continuationSettings ? createContinuationLinks(continuationSettings) : null;
+const resendWebhookSecret = readResendWebhookSecret(process.env);
 const app = createApp({ repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, allowedOrigins, staffAuth, startupReceipt, environment, logger,
+  resendWebhook: resendWebhookSecret && pool ? { secret: resendWebhookSecret, delivery: new ResendDeliveryEvents(pool, process.env.TWE_ORGANISATION_ID, environment) } : null,
   trustedProxyHops,
   continuationLinks,
   templateTestSenderFactory: () => {

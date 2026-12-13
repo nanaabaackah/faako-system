@@ -19,6 +19,7 @@ import { TurnstileError } from "./enquiries/turnstile.js";
 import { currencyDisplayRoutes } from "./currency/display-routes.js";
 import { z } from "zod";
 import { travelPlanRoutes } from "./travel-plans/routes.js";
+import { resendWebhookRoutes } from "./notifications/resend-webhook.js";
 import packageManifest from "../package.json" with { type: "json" };
 
 const safeEqual = (left, right) => {
@@ -54,7 +55,7 @@ export const createLimiter = ({ limit, windowMs, maxClients = 10_000, clock = Da
 
 const issuesFor = (error) => error.issues.map((issue) => ({ field: issue.path.join("."), code: issue.code, message: issue.message }));
 
-export const createApp = ({ repository, estimatorService, currencyService, contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, allowedOrigins = [], agentToken = "", staffAuth, startupReceipt, portal = null, environment = "test", trustedProxyHops = 0, turnstileVerifier = null, continuationLinks = null, templateTestSenderFactory = null, logger = createLogger("travel-with-ease-api") }) => {
+export const createApp = ({ repository, estimatorService, currencyService, contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, resendWebhook = null, allowedOrigins = [], agentToken = "", staffAuth, startupReceipt, portal = null, environment = "test", trustedProxyHops = 0, turnstileVerifier = null, continuationLinks = null, templateTestSenderFactory = null, logger = createLogger("travel-with-ease-api") }) => {
   assertApiStartup({ environment, repository, staffAuth, allowedOrigins, agentToken, startupReceipt });
   if (contentRepository && !staffAuth) throw new Error("CMS requires staff sessions.");
   if (mediaService && !staffAuth) throw new Error("Media requires staff sessions.");
@@ -76,6 +77,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
   const inlinePortal = portal ? createInlinePortal({ ...portal, logger }) : null;
   if (inlinePortal) app.use(inlinePortal.guard);
   app.options(/^\/.*$/, (_req, res) => res.sendStatus(204));
+  if (resendWebhook) app.use("/api/webhooks/resend", resendWebhookRoutes({ ...resendWebhook, logger }));
   const standardJson = express.json({ limit: "32kb" });
   const accountImportJson = express.json({ limit: "1mb", inflate: false });
   app.use((req, res, next) => (req.method === "POST" && req.path === "/api/auth/activation/import-account" ? accountImportJson : standardJson)(req, res, next));

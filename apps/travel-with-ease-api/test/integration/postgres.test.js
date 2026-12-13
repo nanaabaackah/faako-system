@@ -1192,6 +1192,15 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   assert.deepEqual(sent, {
     status: "sent", provider_id: "synthetic-provider-id", delivery_payload: null,
   });
+  const trackedMessage = (await pool.query(
+    "SELECT environment, business_record_type, business_record_id, recipient_email, template_key, subject, status, provider_id FROM twe.communication_messages WHERE organisation_id=$1 AND provider_id=$2",
+    [organisationId, "synthetic-provider-id"],
+  )).rows[0];
+  assert.deepEqual(trackedMessage, {
+    environment: "test", business_record_type: "enquiry", business_record_id: sentEnquiryId,
+    recipient_email: "sink@example.invalid", template_key: "enquiry-acknowledgement",
+    subject: "Synthetic", status: "sent", provider_id: "synthetic-provider-id",
+  });
 
   // The raw SQL revision fixture above has no saved draft pointer and must not
   // enter a publication artifact. Valid saved drafts are included site-wide.

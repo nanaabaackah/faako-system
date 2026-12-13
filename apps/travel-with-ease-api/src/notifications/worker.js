@@ -42,7 +42,7 @@ try {
   await verifyDatabaseIdentity(pool, { environment, organisationId: process.env.TWE_ORGANISATION_ID });
   if (deployed) await verifyHostedDatabase(pool, { environment, organisationId: process.env.TWE_ORGANISATION_ID });
   const templates = new EmailTemplates(pool, process.env.TWE_ORGANISATION_ID);
-  const outbox = new NotificationOutbox(pool, process.env.TWE_ORGANISATION_ID);
+  const outbox = new NotificationOutbox(pool, process.env.TWE_ORGANISATION_ID, environment);
   const invitationOutbox = invitationConfig
     ? new InvitationDeliveryOutbox(pool, process.env.TWE_ORGANISATION_ID, environment) : null;
   const invitationSender = invitationConfig
