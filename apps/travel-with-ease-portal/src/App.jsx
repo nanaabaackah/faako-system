@@ -60,38 +60,42 @@ function StaffWorkspace() {
     setSessionStatus(next);
   }, []);
   // Module-specific notices already show precise success and error outcomes.
-  const api = useMemo(() => ({
-    ...baseApi,
-    get: async (...args) => {
-      try { return await baseApi.get(...args); }
-      catch (error) {
-        if (String(args[0]).startsWith("/api/agent/") && error.status === 401) updateSessionStatus("expired");
-        throw error;
-      }
-    },
-    post: async (...args) => {
+  const api = useMemo(() => {
+    const mutate = async (method, ...args) => {
       if (String(args[0]).startsWith("/api/agent/") && sessionGuard.current !== "active") throw new Error("Check your session before saving. Your edits are retained.");
       const options = { ...args[1] };
       delete options.silent;
       setPendingWrites(count => count + 1);
-      try { return await baseApi.post(args[0], options); }
+      try { return await baseApi[method](args[0], options); }
       catch (error) {
         if (error.status === 401 && String(args[0]).startsWith("/api/agent/")) updateSessionStatus("expired");
         throw error;
       }
       finally { setPendingWrites(count => count - 1); }
-    },
-    upload: async (path, options) => {
-      if (String(path).startsWith("/api/agent/") && sessionGuard.current !== "active") throw new Error("Check your session before saving. Your edits are retained.");
-      setPendingWrites(count => count + 1);
-      try { return await uploadWithProgress(path, options); }
-      catch (error) {
-        if (error.status === 401 && String(path).startsWith("/api/agent/")) updateSessionStatus("expired");
-        throw error;
-      }
-      finally { setPendingWrites(count => count - 1); }
-    },
-  }), [updateSessionStatus]);
+    };
+    return {
+      ...baseApi,
+      get: async (...args) => {
+        try { return await baseApi.get(...args); }
+        catch (error) {
+          if (String(args[0]).startsWith("/api/agent/") && error.status === 401) updateSessionStatus("expired");
+          throw error;
+        }
+      },
+      post: (...args) => mutate("post", ...args),
+      patch: (...args) => mutate("patch", ...args),
+      upload: async (path, options) => {
+        if (String(path).startsWith("/api/agent/") && sessionGuard.current !== "active") throw new Error("Check your session before saving. Your edits are retained.");
+        setPendingWrites(count => count + 1);
+        try { return await uploadWithProgress(path, options); }
+        catch (error) {
+          if (error.status === 401 && String(path).startsWith("/api/agent/")) updateSessionStatus("expired");
+          throw error;
+        }
+        finally { setPendingWrites(count => count - 1); }
+      },
+    };
+  }, [updateSessionStatus]);
   const [session, setSession] = useState(null);
   const [activation, setActivation] = useState(null);
   const [section, setSection] = useState("overview");
