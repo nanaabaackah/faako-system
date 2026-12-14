@@ -41,6 +41,8 @@
 .ui-file-upload::file-selector-button { font:inherit; font-weight:600; border:0; border-radius:var(--sys-radius-sm); background:var(--sys-accent); color:var(--sys-accent-contrast); padding:var(--sys-space-2,8px) var(--sys-space-3,12px); margin-inline-end:var(--sys-space-2,8px); cursor:pointer; }
 .ui-file-upload:disabled::file-selector-button { opacity:.5; cursor:not-allowed; }
 .ui-value-field :is(input,button):focus-visible { outline:2px solid var(--sys-accent); outline-offset:3px; }
+/* File selection can receive focus through a label or programmatic return from the picker. */
+.ui-value-field .ui-file-upload:focus { outline:2px solid var(--sys-accent); outline-offset:3px; }
 .ui-datetime-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sys-space-3,12px); }
 @media (max-width:480px) { .ui-datetime-fields { grid-template-columns:minmax(0,1fr); } }
 @media (forced-colors:active) {
