@@ -49,6 +49,18 @@ export function createTravelPlanSection(type, tripStartDate, currency = "USD") {
   return { id: crypto.randomUUID(), type: sectionType, title, visible: true, layout, content };
 }
 
+// Preserve existing sections, order and content. Add missing supported types only.
+export function addMissingTravelPlanSections(body) {
+  const present = new Set(body.sections.map(section => section.type));
+  const missing = travelPlanSectionOptions.filter(([type]) => !present.has(type));
+  const available = 80 - body.sections.length;
+  if (!missing.length || missing.length > available) return body;
+  return {
+    ...body,
+    sections: [...body.sections, ...missing.map(([type]) => createTravelPlanSection(type, body.trip.startDate, body.trip.currency))],
+  };
+}
+
 export function createTravelPlanDraft({ start = new Date(), durationDays = 6 } = {}) {
   const startDate = isoDate(start);
   const endDate = isoDate(new Date(start.getTime() + Math.max(0, durationDays - 1) * day));

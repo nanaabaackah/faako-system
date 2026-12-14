@@ -109,7 +109,10 @@ test("package selection uses shared accessible choice controls", () => {
   assert.match(editor, /<Checkbox key=\{occasion.value\} label=\{occasion.label\}/);
   assert.match(editor, /<Checkbox label="Group-friendly"/);
   assert.doesNotMatch(editor, /type="checkbox"/);
-  assert.match(css, /input:not\(\.ui-field__input\):not\(\[type="checkbox"\]\):not\(\[type="radio"\]\)/);
+  const nativeEditorInput = css.match(/\.content-editor input[^,\n]+/)[0];
+  for (const excluded of [".ui-field__input", ".ui-date-field__native", '[type="checkbox"]', '[type="radio"]']) {
+    assert.ok(nativeEditorInput.includes(":not(" + excluded + ")"), "Legacy input rules exclude " + excluded);
+  }
   const theme = source("lib/admin-theme.js");
   const shared = readFileSync(new URL("../../../packages/ui/src/form-controls.css", import.meta.url), "utf8");
   assert.match(theme, /root\.style\.colorScheme = root\.getAttribute\("data-admin-theme"\) === "dark" \? "dark" : "light"/);
