@@ -1,6 +1,7 @@
 import "@faako/theme/system.css";
 import "@faako/theme/erp-shell.css";
 import "./ui.css";
+import "./form-controls.css";
 
 export type {
   DataTableColumn,
