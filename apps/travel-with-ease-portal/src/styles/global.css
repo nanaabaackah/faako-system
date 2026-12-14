@@ -263,7 +263,7 @@ body {
   gap: 8px;
   margin: 16px 0;
 }
-.content-editor input:not(.ui-field__input):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+.content-editor input:not(.ui-field__input):not(.ui-date-field__native):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
 .content-editor select:not(.ui-dropdown-field__native),
 .content-editor textarea:not(.ui-field__input) {
   padding: 10px;
@@ -1189,48 +1189,50 @@ select:focus-visible {
     flex: 1 1 0;
   }
 }
-.portal-shell .ui-field__control,
-.portal-shell .ui-dropdown-field__trigger,
-.portal-shell .ui-combobox-field__control {
-  border: 1px solid #858a94;
+/* Shared form geometry applies to the workspace and portalled dialogs. */
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control,.ui-dropdown-field__trigger,.ui-combobox-field__control,.ui-date-field__trigger) {
+  border: 1px solid var(--sys-border-strong);
   border-radius: 7px;
   min-height: 48px;
-  font-size: 1rem;
+  font-size: 16px;
   line-height: 1.6;
 }
-.portal-shell .ui-field__control {
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__control {
   padding: 0 14px;
 }
-.portal-shell .ui-field__control > .ui-field__input,
-.portal-shell .ui-combobox-field__control > .ui-combobox-field__input {
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control > .ui-field__input,.ui-combobox-field__control > .ui-combobox-field__input) {
   border: 0;
   border-radius: 0;
-  background: transparent;
+  background-color: transparent;
   box-shadow: none;
   outline: none;
   min-height: 46px;
   padding: 10px 0;
   margin: 0;
   font: inherit;
-  font-size: 1rem;
+  font-size: 16px;
   line-height: 1.6;
 }
-.portal-shell .ui-field__control > .ui-field__textarea {
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__control > .ui-field__input:is([type="date"],[type="time"],[type="datetime-local"],[type="month"]) {
+  padding-inline-end: 2.75rem;
+}
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__control > .ui-field__textarea {
   min-height: 128px;
 }
-.portal-shell .ui-field__control:focus-within,
-.portal-shell .ui-dropdown-field__trigger:focus-visible,
-.portal-shell .ui-combobox-field__control:focus-within {
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control:focus-within,.ui-dropdown-field__trigger:focus-visible,.ui-combobox-field__control:focus-within,.ui-date-field__trigger:focus-visible) {
   outline: 3px solid #7ab8ff;
   outline-offset: 2px;
 }
-.portal-shell .ui-field.is-error .ui-field__control {
-  border-color: #982c28;
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field.is-error :is(.ui-field__control,.ui-date-field__trigger,.ui-dropdown-field__trigger) {
+  border-color: var(--sys-danger);
 }
-.portal-shell .ui-field__label,
-.ui-dropdown-field__option {
-  font-size: 1rem;
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__label {
+  font-size: 14px;
 }
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__message {
+  font-size: 13px;
+}
+.ui-dropdown-field__option { font-size: 16px; }
 
 /* CMS editing hierarchy: each visual surface has its own grouped fields.
    Use the existing Faako colours, input primitives, and button treatments. */
