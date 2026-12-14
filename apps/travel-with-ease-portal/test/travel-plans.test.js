@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createTravelPlanDraft, createTravelPlanSection, formatTravelPlanMoney, formatTravelPlanDate, getTravelPlanLayouts, formatTravelPlanLabel } from "../src/lib/travelPlanDraft.js";
+import { createTravelPlanDraft, createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptions, formatTravelPlanMoney, formatTravelPlanDate, getTravelPlanLayouts, formatTravelPlanLabel } from "../src/lib/travelPlanDraft.js";
 import { createWorkspaceFixture } from "./fixtures/workspace.js";
 
 const source = path => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
@@ -138,4 +138,32 @@ test("Travel Plan mutations use JSON serialization and creation uses shared date
   assert.match(workspace, /<DateField label="End date" clearable=\{false\} required min=\{draft.trip.startDate\}/);
   assert.doesNotMatch(workspace, /type="date"/);
   assert.doesNotMatch(source("styles/travel-plans.css"), /\.travel-plans-workspace__header span\s*\{/);
+});
+
+
+test("Add all sections preserves existing content, order, defaults and the section limit", () => {
+  const draft = createTravelPlanDraft({ start: new Date("2027-03-15T00:00:00Z") });
+  draft.trip.currency = "GHS";
+  draft.sections[0].content.summary = "Existing staff content";
+  draft.sections.push(createTravelPlanSection("flights", draft.trip.startDate, draft.trip.currency));
+  const expanded = addMissingTravelPlanSections(draft);
+  assert.deepEqual(expanded.sections.slice(0, 2), draft.sections);
+  assert.deepEqual(new Set(expanded.sections.map(section => section.type)), new Set(travelPlanSectionOptions.map(([type]) => type)));
+  assert.equal(expanded.sections.length, travelPlanSectionOptions.length);
+  assert.equal(new Set(expanded.sections.map(section => section.id)).size, expanded.sections.length);
+  assert.equal(expanded.sections.find(section => section.type === "budget").content.currency, "GHS");
+  assert.equal(expanded.sections.find(section => section.type === "itinerary").content.days[0].date, draft.trip.startDate);
+  assert.equal(addMissingTravelPlanSections(expanded), expanded);
+  const full = { ...draft, sections: Array.from({ length: 80 }, () => createTravelPlanSection("overview", draft.trip.startDate)) };
+  assert.equal(addMissingTravelPlanSections(full), full);
+});
+
+test("Builder view controls are part of the sticky command bar", () => {
+  const builder = source("components/TravelPlanBuilder.jsx");
+  const command = builder.slice(builder.indexOf('className="travel-plan-builder__command"'), builder.indexOf("{error &&"));
+  assert.match(command, /travel-plan-builder__view-switch/);
+  assert.match(command, /setView\("edit"\)/);
+  assert.match(command, /setView\("preview"\)/);
+  assert.match(builder, /onClick=\{addAllSections\}>Add all sections/);
+  assert.match(source("styles/travel-plans.css"), /\.travel-plan-builder__command\s*\{[^}]*position: sticky/);
 });
