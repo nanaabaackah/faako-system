@@ -1,14 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatedLoadingState, ERPModal, InlineNotice, SelectField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import TravelPlanBuilder from "./TravelPlanBuilder.jsx";
-import { createTravelPlanDraft, formatTravelPlanDate } from "../lib/travelPlanDraft.js";
+import { createTravelPlanDraft, formatTravelPlanDate, formatTravelPlanLabel as label } from "../lib/travelPlanDraft.js";
 import "../styles/travel-plans.css";
 
 const pageSize = 25;
 const viewStage = { proposals: "proposal", packs: "pack" };
 const titleFor = view => view === "packs" ? "Travel Packs" : "Proposals";
-const label = value => String(value || "").replaceAll("_", " ").replace(/^./, character => character.toUpperCase());
 
 export default function TravelPlans({ api, session, initialView = "proposals", onDirtyChange, onRefreshBlockedChange }) {
   const { pushToast } = useToast();
@@ -22,6 +21,7 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
   const [selected, setSelected] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const createLock = useRef(false);
   const [sourceKind, setSourceKind] = useState("scratch");
   const [sourceId, setSourceId] = useState("");
   const [enquiries, setEnquiries] = useState([]);
@@ -57,7 +57,9 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
     if (enquiry?.contact?.name) setDraft(current => ({ ...current, trip: { ...current.trip, travellerLabel: enquiry.contact.name } }));
   };
   const create = async event => {
-    event.preventDefault(); setCreating(true); setError("");
+    event.preventDefault();
+    if (createLock.current) return;
+    createLock.current = true; setCreating(true); setError("");
     try {
       const result = await api.post("/api/agent/travel-plans", {
         responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken },
@@ -65,8 +67,8 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
       });
       setCreateOpen(false); setSelected(result.reference);
       pushToast({ tone: "success", title: "Travel proposal created", message: `${result.reference} is saved as a private draft.` });
-    } catch (nextError) { setError(nextError.message); pushToast({ tone: "error", title: "Travel proposal not created", message: nextError.message }); }
-    finally { setCreating(false); }
+    } catch (nextError) { pushToast({ tone: "error", title: "Travel proposal not created", message: nextError.message }); }
+    finally { createLock.current = false; setCreating(false); }
   };
 
   if (selected) return <TravelPlanBuilder api={api} session={session} reference={selected} onBack={() => { setSelected(null); setRevision(value => value + 1); }} onDirtyChange={onDirtyChange} onBusyChange={onRefreshBlockedChange}/>;
@@ -86,7 +88,7 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
     </div>}
     <ERPModal open={createOpen} title="Create travel proposal" description="Start privately. Nothing is sent to the client or published to the website." onClose={() => !creating && setCreateOpen(false)} closeDisabled={creating} size="lg" footer={<><Button type="button" variant="ghost" icon={null} disabled={creating} onClick={() => setCreateOpen(false)}>Cancel</Button><Button form="create-travel-plan" type="submit" variant="primary" loading={creating} loadingLabel="Creating…">Create proposal</Button></>}>
       <form id="create-travel-plan" className="travel-plan-create" onSubmit={create}>
-        <SelectField label="Start from" value={sourceKind} onChange={event => { setSourceKind(event.target.value); setSourceId(""); }}><option value="scratch">Scratch</option>{session.user.permissions.includes("enquiries.read") && <option value="enquiry">Existing enquiry</option>}</SelectField>
+        <SelectField label="Start from" value={sourceKind} onChange={event => { setSourceKind(event.target.value); setSourceId(""); setDraft(current => ({ ...current, trip: { ...current.trip, travellerLabel: "" } })); }}><option value="scratch">Scratch</option>{session.user.permissions.includes("enquiries.read") && <option value="enquiry">Existing enquiry</option>}</SelectField>
         {sourceKind === "enquiry" && <SelectField label="Enquiry" required value={sourceId} onChange={event => changeSource(event.target.value)}><option value="">Choose an enquiry</option>{enquiries.map(item => <option key={item.id} value={item.id}>{item.contact.name || "Traveller"} · {formatTravelPlanDate(item.created_at?.slice(0, 10))}</option>)}</SelectField>}
         <div className="travel-plan-create__grid"><TextField label="Plan title" required maxLength={160} value={draft.trip.title} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, title: event.target.value } }))}/><TextField label="Destination" required maxLength={160} value={draft.trip.destination} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, destination: event.target.value } }))}/><TextField label="Start date" type="date" required value={draft.trip.startDate} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, startDate: event.target.value }, sections: current.sections.map(section => section.type === "itinerary" ? { ...section, content: { ...section.content, days: section.content.days.map((day, index) => index === 0 ? { ...day, date: event.target.value } : day) } } : section) }))}/><TextField label="End date" type="date" required value={draft.trip.endDate} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, endDate: event.target.value } }))}/><TextField label="Prepared for" maxLength={160} value={draft.trip.travellerLabel || ""} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, travellerLabel: event.target.value } }))}/></div>
       </form>
