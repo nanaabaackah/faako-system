@@ -104,7 +104,11 @@ test("package selection uses shared accessible choice controls", () => {
   assert.match(editor, /<Checkbox label="Group-friendly"/);
   assert.doesNotMatch(editor, /type="checkbox"/);
   assert.match(css, /input:not\(\.ui-field__input\):not\(\[type="checkbox"\]\):not\(\[type="radio"\]\)/);
-  assert.match(css, /color-scheme: dark/);
+  const theme = source("lib/admin-theme.js");
+  const shared = readFileSync(new URL("../../../packages/ui/src/form-controls.css", import.meta.url), "utf8");
+  assert.match(theme, /root\.style\.colorScheme = root\.getAttribute\("data-admin-theme"\) === "dark" \? "dark" : "light"/);
+  assert.match(shared, /\.ui-choice--checkbox[^{}]*\{[^}]*background:var\(--sys-accent\)/);
+  assert.match(shared, /\.ui-choice__indicator\s*\{[^}]*color:var\(--sys-accent-contrast\)/);
 });
 test("form editors report the current operation instead of a saved state", () => {
   const form = source("components/IntakeFormEditor.jsx");
