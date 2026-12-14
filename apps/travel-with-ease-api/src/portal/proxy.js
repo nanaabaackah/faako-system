@@ -2,6 +2,7 @@ import express from "express";
 import { pageNames } from "../content/schema.js";
 import { createErrorResponse, errorCodeForStatus, resolveRequestId } from "@faako/api-contracts";
 import { buildSecurityHeaders } from "@faako/security";
+import { isTravelPlanWrite, TRAVEL_PLAN_JSON_LIMIT } from "../travel-plans/request-limits.js";
 
 const id = "[a-fA-F0-9-]{36}";
 const staffReference = "STAFF-[A-F0-9]{12}";
@@ -93,10 +94,10 @@ export function createPortalApp({ settings, upstream, distDirectory, verifier, l
     const pathname = req.url.split("?")[0];
     if (!isAllowedPortalApiRoute(req.method, pathname)) return fail(req, res, 404);
     if (req.url.length > 4096 || /[\\#]/.test(req.url)) return fail(req, res, 400);
-    if (req.method === "POST" && req.headers.origin !== settings.portalOrigin) return fail(req, res, 403);
+    if (["POST", "PATCH"].includes(req.method) && req.headers.origin !== settings.portalOrigin) return fail(req, res, 403);
     const mediaUpload = /\/media\/(?:upload|logo\/upload|[a-fA-F0-9-]{36}\/replace)$/.test(pathname);
     const profileUpload = pathname === "/api/auth/profile/photo";
-    express.raw({ type: () => true, limit: mediaUpload ? "8mb" : profileUpload ? "3mb" : pathname === "/api/auth/activation/import-account" ? "1mb" : "32kb", inflate: false })(req, res, next);
+    express.raw({ type: () => true, limit: mediaUpload ? "8mb" : profileUpload ? "3mb" : pathname === "/api/auth/activation/import-account" ? "1mb" : isTravelPlanWrite(req.method, pathname) ? TRAVEL_PLAN_JSON_LIMIT : "32kb", inflate: false })(req, res, next);
   });
   app.use(async (req, res, next) => {
     if (!req.url.startsWith("/api")) return next();
@@ -116,7 +117,7 @@ export function createPortalApp({ settings, upstream, distDirectory, verifier, l
     try {
       const response = await fetchImpl(`${upstream}${req.url}`, {
         method: req.method, headers, redirect: "manual", signal: controller.signal,
-        ...(req.method === "POST" ? { body: req.body } : {}),
+        ...(["POST", "PATCH"].includes(req.method) ? { body: req.body } : {}),
       });
       // Never follow or relay upstream redirects containing credential-bearing requests.
       if (response.status >= 300 && response.status < 400) { await response.body?.cancel(); return fail(req, res, 502); }
