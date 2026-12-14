@@ -45,6 +45,9 @@ test("Travel Plan body is strict, date-consistent and calculates integer-minor-u
     (value) => { value.sections.push(structuredClone(value.sections[0])); },
     (value) => { value.sections[0].content.days.push({ ...structuredClone(value.sections[0].content.days[0]), id: "10000000-0000-4000-8000-000000000010" }); },
     (value) => { value.trip.currency = "usd"; },
+    (value) => { value.sections[1].content.currency = "GHS"; },
+    (value) => { value.sections[1].content.options[0].lines[0].amountMinor = Number.MAX_SAFE_INTEGER; },
+    (value) => { const lines = value.sections[1].content.options[0].lines; lines[0].amountMinor = Number.MAX_SAFE_INTEGER; lines[0].quantity = 1; lines.push({ ...lines[0], id: "10000000-0000-4000-8000-000000000011", amountMinor: 1 }); },
     (value) => { value.scripts = ["alert(1)"]; },
   ]) {
     const invalid = body(); mutate(invalid);
