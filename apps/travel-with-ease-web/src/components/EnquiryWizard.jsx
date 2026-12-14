@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserApiClient } from "@faako/api-client/browser";
-import { Button, SelectField, TextField, TextareaField, DateField, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal, ToastProvider, useToast } from "@faako/ui";
+import { Button, Checkbox, Radio, SelectField, TextField, TextareaField, DateField, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal, ToastProvider, useToast } from "@faako/ui";
 import {
   QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, branching,
   questionnaireRoute, questionnaireSteps, questions, selectedServiceFromAnswers, isTravelDateRangeQuestion, isValidTravelDateRange, FLEXIBLE_TRAVEL_DATES,
@@ -44,7 +44,7 @@ function TravelDateRange({ question, value, onChange, error }) {
       <DateField id={id} label="Departure date" value={departure} disabled={flexible} required={question.required && !flexible} onChangeValue={next => update(next, returning && next && returning < next ? "" : returning)} />
       <DateField id={`${id}-return`} label="Return date" value={returning} min={departure || undefined} disabled={flexible} required={question.required && !flexible} onChangeValue={next => update(departure, next)} />
     </div>
-    <label className="enquiry-consent"><input type="checkbox" checked={flexible} onChange={event => onChange(event.target.checked ? FLEXIBLE_TRAVEL_DATES : "")}/><span>My dates are flexible</span></label>
+    <Checkbox className="enquiry-consent" label="My dates are flexible" checked={flexible} onChange={event => onChange(event.target.checked ? FLEXIBLE_TRAVEL_DATES : "")}/>
     {error && <p id={`${id}-error`} className="question-error" role="alert">{error}</p>}
   </fieldset>;
 }
@@ -58,10 +58,7 @@ export function Question({ question, value, onChange, error }) {
       <legend>{question.label}{question.required && <span aria-hidden="true"> *</span>}</legend>
       {question.description && <p id={`${question.id}-hint`} className="question-hint">{question.description}</p>}
       {question.maxSelections && <p className="question-hint">Choose up to {question.maxSelections}.</p>}
-      <div className="question-options">{question.options.map((option) => <label key={option}>
-        <input type="checkbox" checked={selected.includes(option)} onChange={(event) => onChange(event.target.checked ? [...selected, option] : selected.filter((item) => item !== option))} />
-        <span>{option}</span>
-      </label>)}</div>
+      <div className="question-options">{question.options.map(option => <Checkbox key={option} label={option} checked={selected.includes(option)} onChange={event => onChange(event.target.checked ? [...selected, option] : selected.filter(item => item !== option))}/>)}</div>
       {error && <p id={`${question.id}-error`} className="question-error" role="alert">{error}</p>}
     </fieldset>;
   }
@@ -69,10 +66,7 @@ export function Question({ question, value, onChange, error }) {
   if (question.type === "MULTIPLE_CHOICE") return <fieldset className="question-field" aria-describedby={describedBy}>
     <legend>{question.label}{question.required && <span aria-hidden="true"> *</span>}</legend>
     {question.description && <p id={`${question.id}-hint`} className="question-hint">{question.description}</p>}
-    <div className="question-options">{question.options.map((option) => <label key={option}>
-      <input type="radio" name={`question-${question.id}`} value={option} checked={value === option} onChange={() => onChange(option)} />
-      <span>{option}</span>
-    </label>)}</div>
+    <div className="question-options">{question.options.map(option => <Radio key={option} label={option} name={`question-${question.id}`} value={option} checked={value === option} onChange={() => onChange(option)}/>)}</div>
     {error && <p id={`${question.id}-error`} className="question-error" role="alert">{error}</p>}
   </fieldset>;
   const multiline = question.type === "PARAGRAPH_TEXT";
