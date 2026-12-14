@@ -96,13 +96,14 @@ test("template and profile operations have action-specific feedback", () => {
   assert.doesNotMatch(account, /loading=\{state\.busy\}/);
 });
 
-test("package selection retains compact accessible native checkboxes", () => {
+test("package selection uses shared accessible choice controls", () => {
   const editor = source("components/PackageEditor.jsx");
   const css = source("styles/global.css");
   assert.match(editor, /className="twe-package-occasions"/);
-  assert.match(editor, /className="twe-native-choice"/);
+  assert.match(editor, /<Checkbox key=\{occasion.value\} label=\{occasion.label\}/);
+  assert.match(editor, /<Checkbox label="Group-friendly"/);
+  assert.doesNotMatch(editor, /type="checkbox"/);
   assert.match(css, /input:not\(\.ui-field__input\):not\(\[type="checkbox"\]\):not\(\[type="radio"\]\)/);
-  assert.match(css, /label\.twe-native-choice\s*\{[\s\S]*?min-height: 44px/);
   assert.match(css, /color-scheme: dark/);
 });
 test("form editors report the current operation instead of a saved state", () => {
