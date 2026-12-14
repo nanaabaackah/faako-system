@@ -118,6 +118,76 @@ try {
       await page.keyboard.press("Escape");
       await search.waitFor({ state: "hidden" });
     }
+    if (width === 390) {
+      await navigate("Proposals");
+      const workspace = page.locator(".travel-plans-workspace");
+      await workspace.getByRole("heading", { name: "Proposals", exact: true }).waitFor();
+      const createAction = workspace.locator(".travel-plans-workspace__header").getByRole("button", { name: "Create proposal", exact: true });
+      assert.equal(await createAction.evaluate(node => getComputedStyle(node.querySelector(".action-label")).color), await createAction.evaluate(node => getComputedStyle(node).color), "Proposal action label inherits the primary button colour");
+      await createAction.click();
+      const modal = page.getByRole("dialog", { name: "Create travel proposal" });
+      await modal.waitFor();
+      await modal.getByLabel("Plan title", { exact: true }).fill("Browser acceptance trip");
+      await modal.getByLabel("Destination", { exact: true }).fill("Zanzibar");
+      for (const label of ["Start date", "End date"]) {
+        const trigger = modal.getByRole("button", { name: label, exact: true });
+        await expect(trigger).toBeVisible();
+        const geometry = await trigger.evaluate(node => ({
+          trigger: getComputedStyle(node).borderTopWidth,
+          shell: getComputedStyle(node.parentElement).borderTopWidth,
+          field: getComputedStyle(node.closest(".ui-field")).borderTopWidth,
+          nested: Boolean(node.closest(".ui-field__control")),
+        }));
+        assert.equal(geometry.nested, false, "Date trigger is not nested inside a text input border");
+        assert.equal(geometry.trigger, "1px");
+        assert.equal(geometry.shell, "0px");
+        assert.equal(geometry.field, "0px");
+      }
+      const startDate = modal.getByRole("button", { name: "Start date", exact: true });
+      await startDate.click();
+      const calendar = page.getByRole("dialog", { name: "Choose date", exact: true });
+      await calendar.waitFor();
+      await calendar.getByRole("button", { name: "Today", exact: true }).click();
+      await calendar.waitFor({ state: "hidden" });
+      const write = (suffix) => page.waitForResponse(response => {
+        const request = response.request();
+        return request.method() === "POST" && new URL(request.url()).pathname.match(/^\/api\/agent\/travel-plans(?:\/TP-[A-F0-9]{12}\/[^/]+)?$/) && new URL(request.url()).pathname.endsWith(suffix);
+      });
+      const created = write("/travel-plans");
+      await modal.getByRole("button", { name: "Create proposal", exact: true }).click();
+      const creation = await created;
+      assert.ok(creation.ok(), "Proposal creation succeeds over the browser HTTP boundary");
+      assert.match(creation.request().headers()["content-type"], /application\/json/i);
+      const payload = creation.request().postDataJSON();
+      assert.equal(payload.sourceKind, "scratch");
+      assert.equal(payload.sourceId, null);
+      assert.equal(payload.body.trip.destination, "Zanzibar");
+      await modal.waitFor({ state: "hidden" });
+      const builder = page.locator(".travel-plan-builder");
+      await builder.getByRole("heading", { name: "Browser acceptance trip", exact: true }).waitFor();
+      const saved = write("/draft");
+      await builder.getByLabel("Plan title", { exact: true }).fill("Browser acceptance updated");
+      await builder.getByRole("button", { name: "Save draft", exact: true }).click();
+      const saveResponse = await saved;
+      assert.ok(saveResponse.ok());
+      assert.match(saveResponse.request().headers()["content-type"], /application\/json/i);
+      assert.equal(saveResponse.request().postDataJSON().body.trip.title, "Browser acceptance updated");
+      await expect(builder.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+      const review = write("/submit-review");
+      await builder.getByRole("button", { name: "Send for review", exact: true }).click();
+      const reviewResponse = await review;
+      assert.ok(reviewResponse.ok());
+      assert.match(reviewResponse.request().headers()["content-type"], /application\/json/i);
+      assert.ok(Number.isInteger(reviewResponse.request().postDataJSON().expectedVersion));
+      const approval = write("/approve");
+      await builder.getByRole("button", { name: "Approve", exact: true }).click();
+      const approvalResponse = await approval;
+      assert.ok(approvalResponse.ok());
+      assert.match(approvalResponse.request().headers()["content-type"], /application\/json/i);
+      await expect(builder.locator(".travel-plan-builder__header p")).toContainText("Approved");
+      await builder.getByRole("button", { name: "Travel Plans", exact: true }).click();
+      await workspace.getByRole("heading", { name: "Proposals", exact: true }).waitFor();
+    }
     await navigate("Staff");
     await page
       .getByRole("heading", { name: "Staff accounts", exact: true })
