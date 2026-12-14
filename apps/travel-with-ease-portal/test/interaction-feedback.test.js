@@ -174,3 +174,19 @@ test("routine CMS action outcomes use shared toasts without duplicate inline res
   assert.match(source("components/Enquiries.jsx"), /title: "Enquiry not recorded"/);
   assert.match(source("components/Invitations.jsx"), /Single-use invitation code/);
 });
+
+
+test("TWE shared controls preserve consent, media file names and measured upload progress", () => {
+  const web = file => readFileSync(new URL("../../travel-with-ease-web/src/components/" + file, import.meta.url), "utf8");
+  assert.match(web("EnquiryForm.jsx"), /<Checkbox className="enquiry-consent" name="consent" checked=\{form.consent\} onChange=\{update\} required/);
+  assert.match(web("EnquiryWizard.jsx"), /<Checkbox className="enquiry-consent" checked=\{consent\}[\s\S]*?required label=\{route === "group"/);
+  const cookie = web("CookieNotice.astro");
+  assert.match(cookie, /@faako\/ui\/form-controls.css/);
+  assert.match(cookie, /type="checkbox" data-cookie-analytics-choice disabled=\{!privacyAvailable\}/);
+  assert.match(cookie, /save\(choiceInput.checked && !choiceInput.disabled\)/);
+  assert.doesNotMatch(cookie, /client:(?:load|idle|visible|only)/);
+  assert.match(source("components/MediaLibrary.jsx"), /<FileUpload label="Image" name="image"[^>]*required/);
+  assert.match(source("components/AccountSettings.jsx"), /<FileUpload className="profile-photo-picker"/);
+  assert.match(source("components/Activation.jsx"), /<FileUpload id="account-migration-file"/);
+  assert.doesNotMatch(source("styles/global.css"), /\.twe-native-choice|\.file-picker/);
+});
