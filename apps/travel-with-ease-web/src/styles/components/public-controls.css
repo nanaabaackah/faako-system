@@ -81,3 +81,15 @@ body .ui-dropdown-field__option:focus-visible {
   outline: 2px solid var(--brand-navy);
   outline-offset: -2px;
 }
+
+/* Shared choice primitives follow the public TWE skin even outside a React theme provider. */
+body .public-enquiry-form {
+  --sys-text: var(--brand-navy);
+  --sys-muted: #5d6372;
+  --sys-surface: var(--brand-surface);
+  --sys-border: #858a94;
+  --sys-accent: var(--brand-navy);
+  --sys-accent-contrast: #fff;
+  --sys-danger: #a32b2b;
+  --sys-font-body: inherit;
+}
