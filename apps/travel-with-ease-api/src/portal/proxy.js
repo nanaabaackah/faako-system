@@ -2,12 +2,14 @@ import express from "express";
 import { pageNames } from "../content/schema.js";
 import { createErrorResponse, errorCodeForStatus, resolveRequestId } from "@faako/api-contracts";
 import { buildSecurityHeaders } from "@faako/security";
+import { isTravelPlanWrite, TRAVEL_PLAN_JSON_LIMIT } from "../travel-plans/request-limits.js";
 
 const id = "[a-fA-F0-9-]{36}";
 const staffReference = "STAFF-[A-F0-9]{12}";
 const handoverReference = "HND-[A-F0-9]{12}";
 const publicationReference = "PUB-[0-9]{8}-[A-F0-9]{12}";
 const revisionReference = "REV-[0-9]{8}-[A-F0-9]{12}";
+const travelPlanReference = "TP-[A-F0-9]{12}";
 const driveFileId = "[A-Za-z0-9_-]{10,200}";
 const page = `(?:${pageNames.join("|")})`;
 const template = "(?:enquiry-acknowledgement|staff-invitation|enquiry-(?:gift|group|celebration|package|service-(?:readiness|full-planning|premium|group))|enquiry-package-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})";
@@ -29,8 +31,10 @@ const routes = [
   ["GET", /^\/api\/agent\/leads$/],
   ["GET", /^\/api\/agent\/search$/],
   ["GET", /^\/api\/agent\/inquiries(?:\/(?:summary|[a-fA-F0-9-]{36}))?$/],
+  ["GET", /^\/api\/agent\/inquiries\/[a-fA-F0-9-]{36}\/revisions$/],
   ["POST", /^\/api\/agent\/inquiries$/],
-  ["POST", /^\/api\/agent\/inquiries\/[a-fA-F0-9-]{36}\/status$/],
+  ["PATCH", /^\/api\/agent\/inquiries\/[a-fA-F0-9-]{36}$/],
+  ["POST", /^\/api\/agent\/inquiries\/[a-fA-F0-9-]{36}\/(?:status|archive)$/],
   ["GET", /^\/api\/agent\/administration\/(diagnostics|security-events|staff|staff-events|activity|security-activity|handover)$/],
   ["POST", /^\/api\/agent\/administration\/(staff|support-grants|handover)$/],
   ["POST", new RegExp(`^/api/agent/administration/handover/${handoverReference}/approve$`)],
@@ -40,6 +44,8 @@ const routes = [
   ["GET", new RegExp(`^/api/agent/content/previews/${id}(?:/files/(?!.*(?:\\.\\.|//))(?:[a-zA-Z0-9_./-]|%20){1,500})?$`)],
   ["POST", new RegExp(`^/api/agent/content/${page}/visual-preview$`)],
   ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${publicationReference}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${revisionReference}))$`)],
+  ["GET", new RegExp(`^/api/agent/travel-plans(?:/${travelPlanReference}(?:/revisions)?)?/?$`)],
+  ["POST", new RegExp(`^/api/agent/travel-plans(?:/${travelPlanReference}/(?:draft|submit-review|approve|convert))?/?$`)],
   ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],
   ["POST", new RegExp(`^/api/agent/media/(?:upload|logo/upload|drive/import(?:-batch)?|${id}/(?:replace|archive|classify|edit-brand))$`)],
 ];
@@ -88,10 +94,10 @@ export function createPortalApp({ settings, upstream, distDirectory, verifier, l
     const pathname = req.url.split("?")[0];
     if (!isAllowedPortalApiRoute(req.method, pathname)) return fail(req, res, 404);
     if (req.url.length > 4096 || /[\\#]/.test(req.url)) return fail(req, res, 400);
-    if (req.method === "POST" && req.headers.origin !== settings.portalOrigin) return fail(req, res, 403);
+    if (["POST", "PATCH"].includes(req.method) && req.headers.origin !== settings.portalOrigin) return fail(req, res, 403);
     const mediaUpload = /\/media\/(?:upload|logo\/upload|[a-fA-F0-9-]{36}\/replace)$/.test(pathname);
     const profileUpload = pathname === "/api/auth/profile/photo";
-    express.raw({ type: () => true, limit: mediaUpload ? "8mb" : profileUpload ? "3mb" : pathname === "/api/auth/activation/import-account" ? "1mb" : "32kb", inflate: false })(req, res, next);
+    express.raw({ type: () => true, limit: mediaUpload ? "8mb" : profileUpload ? "3mb" : pathname === "/api/auth/activation/import-account" ? "1mb" : isTravelPlanWrite(req.method, pathname) ? TRAVEL_PLAN_JSON_LIMIT : "32kb", inflate: false })(req, res, next);
   });
   app.use(async (req, res, next) => {
     if (!req.url.startsWith("/api")) return next();
@@ -111,7 +117,7 @@ export function createPortalApp({ settings, upstream, distDirectory, verifier, l
     try {
       const response = await fetchImpl(`${upstream}${req.url}`, {
         method: req.method, headers, redirect: "manual", signal: controller.signal,
-        ...(req.method === "POST" ? { body: req.body } : {}),
+        ...(["POST", "PATCH"].includes(req.method) ? { body: req.body } : {}),
       });
       // Never follow or relay upstream redirects containing credential-bearing requests.
       if (response.status >= 300 && response.status < 400) { await response.body?.cancel(); return fail(req, res, 502); }

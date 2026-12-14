@@ -1,5 +1,14 @@
 # Travel With Ease system architecture
 
+> Travel Plans update, 2026-12-11: v1.1.0 uses one tenant-scoped Travel Plan
+> aggregate with Proposal and Pack stages, immutable revisions and separate
+> draft/approved pointers. Additive migration `025_travel_plan_foundation.sql`
+> introduces the plan, template, resource and private-document metadata
+> boundaries. These operational writes are not CMS content and cannot enqueue
+> public publication jobs. See the [accepted ADR](../../decisions/travel-with-ease-travel-plans.md)
+> and [implementation record](./travel-plans-v1.1.md). Client sharing, document
+> upload and PDF generation remain later slices, not completed features.
+
 > Profile update, 2026-12-03: the existing React portal and Cloudflare Access
 > session model now include tenant-scoped staff profiles, private database-backed
 > photographs and cross-device appearance preferences. Public media remains a

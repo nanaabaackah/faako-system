@@ -46,8 +46,8 @@ try {
       assert.deepEqual(await bottom.locator("button").allTextContents(), [
         "Home",
         "Enquiries",
+        "Proposals",
         "Content",
-        "Media",
         "Account",
       ]);
       const menu = page.getByRole("button", { name: /^Menu/ });

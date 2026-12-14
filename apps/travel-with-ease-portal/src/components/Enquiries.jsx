@@ -11,6 +11,7 @@ import {
   AnimatedLoadingState,
   useToast,
   ERPModal,
+  ERPConfirmDialog,
 } from "@faako/ui";
 import { enquiryAnswerSections, formatEnquiryAnswer, initialEnquiryFields, legacyEnquiryFields, versionedIntakeFields } from "../lib/enquiryView.js";
 
@@ -30,6 +31,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
   const [service, setService] = useState("");
   const [packageFilter, setPackageFilter] = useState("");
   const [search, setSearch] = useState("");
+  const [archived, setArchivedFilter] = useState("exclude");
   const [advancedFilters, setAdvancedFilters] = useState(false);
   const [offset, setOffset] = useState(0);
   const [result, setResult] = useState({ items: [], nextOffset: null });
@@ -45,6 +47,10 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [edit, setEdit] = useState({ name: "", email: "", phone: "", summary: "", reason: "" });
+  const [confirmation, setConfirmation] = useState(null);
+  const [history, setHistory] = useState({ items: [], loading: false, error: "" });
   const [manual, setManual] = useState(() => ({ idempotencyKey: crypto.randomUUID(), name: "", email: "", phone: "", channel: "whatsapp", summary: "" }));
   useEffect(() => {
     onRefreshBlockedChange?.(busy || Boolean(saving));
@@ -63,13 +69,14 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       ...(service ? { service } : {}),
       ...(packageFilter ? { package: packageFilter } : {}),
       ...(search ? { search } : {}),
+      archived,
     });
     api.get(`/api/agent/inquiries?${query}`, { responseMode: "data" })
       .then(data => { if (active) setResult(data); })
       .catch(() => { if (active) setListError("Enquiries could not load. Try refreshing."); })
       .finally(() => { if (active) setListBusy(false); });
     return () => { active = false; };
-  }, [api, offset, status, category, service, packageFilter, search, revision]);
+  }, [api, offset, status, category, service, packageFilter, search, archived, revision]);
   useEffect(() => {
     let active = true;
     setError("");
@@ -80,6 +87,15 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       .then(data => { if (active) setSelected(data); })
       .catch(err => { if (active) setError(err.message); })
       .finally(() => { if (active) setDetailBusy(false); });
+    return () => { active = false; };
+  }, [api, selectedId, revision]);
+  useEffect(() => {
+    let active = true;
+    if (!selectedId) { setHistory({ items: [], loading: false, error: "" }); return; }
+    setHistory({ items: [], loading: true, error: "" });
+    api.get(`/api/agent/inquiries/${selectedId}/revisions`, { responseMode: "data" })
+      .then(data => { if (active) setHistory({ items: data.items || [], loading: false, error: "" }); })
+      .catch(() => { if (active) setHistory({ items: [], loading: false, error: "Correction history could not load." }); });
     return () => { active = false; };
   }, [api, selectedId, revision]);
   const chooseEnquiry = (id, event) => {
@@ -135,6 +151,61 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       setSaving("");
     }
   }
+  function openEdit() {
+    setEdit({
+      name: selected.contact.name || "",
+      email: selected.contact.email || "",
+      phone: selected.contact.phone || "",
+      summary: selected.details?.summary || "",
+      reason: "",
+    });
+    setEditOpen(true);
+  }
+  async function saveEdit(event) {
+    event.preventDefault();
+    if (saving || !selected) return;
+    setSaving("edit");
+    try {
+      await api.patch(`/api/agent/inquiries/${selected.id}`, {
+        responseMode: "data",
+        json: {
+          name: edit.name,
+          email: edit.email,
+          phone: edit.phone,
+          ...(edit.summary.trim() ? { summary: edit.summary } : {}),
+          reason: edit.reason,
+          expectedVersion: selected.version,
+        },
+        headers: { "X-CSRF-Token": session.csrfToken },
+      });
+      setEditOpen(false);
+      setRevision(value => value + 1);
+      pushToast({ tone: "success", title: "Enquiry corrected", message: "The original response and correction reason remain in revision history." });
+    } catch (err) {
+      pushToast({ tone: "error", title: "Enquiry not corrected", message: err.message });
+    } finally {
+      setSaving("");
+    }
+  }
+  async function changeArchiveState(nextArchived) {
+    if (saving || !selected) return;
+    setSaving(nextArchived ? "archive" : "restore");
+    try {
+      await api.post(`/api/agent/inquiries/${selected.id}/archive`, {
+        responseMode: "data",
+        json: { archived: nextArchived, expectedVersion: selected.version },
+        headers: { "X-CSRF-Token": session.csrfToken },
+      });
+      setConfirmation(null);
+      setSelectedId(null);
+      setRevision(value => value + 1);
+      pushToast({ tone: "success", title: nextArchived ? "Enquiry archived" : "Enquiry restored", message: nextArchived ? "It remains available in the archived enquiries filter." : "It is available in the active inbox again." });
+    } catch (err) {
+      pushToast({ tone: "error", title: nextArchived ? "Enquiry not archived" : "Enquiry not restored", message: err.message });
+    } finally {
+      setSaving("");
+    }
+  }
   return (
     <section
       className="content-editor enquiries-workspace"
@@ -173,6 +244,11 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
         <Button className="enquiry-more-filters" type="button" icon={advancedFilters ? "up" : "down"} aria-expanded={advancedFilters}
           onClick={() => setAdvancedFilters(value => !value)}>More filters{[category,service,packageFilter].filter(Boolean).length ? " (" + [category,service,packageFilter].filter(Boolean).length + ")" : ""}</Button>
         {advancedFilters && <>
+        <SelectField label="Archive" value={archived} onChange={(event) => { setArchivedFilter(event.target.value); setOffset(0); }}>
+          <option value="exclude">Active enquiries</option>
+          <option value="include">Active and archived</option>
+          <option value="only">Archived enquiries</option>
+        </SelectField>
         <SelectField
           label="Enquiry category"
           value={category}
@@ -222,7 +298,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                   <h3>{selected.contact.name || "Traveller"}</h3>
                   <p className="detail-reference">Reference: {selected.id}</p>
                 </div>
-                <StatusPill
+                <div className="enquiry-detail-heading__status"><StatusPill
                   tone={
                     selected.status === "new"
                       ? "warning"
@@ -232,8 +308,13 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                   }
                 >
                   {displayLabel(selected.status)}
-                </StatusPill>
+                </StatusPill>{selected.archived && <StatusPill tone="neutral">Archived</StatusPill>}</div>
               </header>
+              {session.user.permissions?.includes("enquiries.write") && <div className="editor-actions enquiry-record-actions">
+                <Button type="button" icon="save" disabled={busy || saving || selected.archived} onClick={openEdit}>Edit enquiry</Button>
+                <Button type="button" variant={selected.archived ? "primary" : "danger"} icon={selected.archived ? "refresh" : "close"} disabled={busy || saving}
+                  onClick={() => setConfirmation({ archived: !selected.archived })}>{selected.archived ? "Restore enquiry" : "Archive enquiry"}</Button>
+              </div>}
               <div className="detail-columns">
                 <section className="workspace-panel" aria-label="Trip request">
                   <h4>Trip request</h4>
@@ -286,6 +367,16 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                 <h4>{section.title}</h4>
                 <dl className="detail-fields">{section.items.map((item) => <div key={item.id}><dt>{item.label}</dt><dd className="preserve-lines">{formatEnquiryAnswer(item.value)}</dd></div>)}</dl>
               </section>)}
+              <section className="workspace-panel enquiry-revisions" aria-labelledby="enquiry-revisions-heading">
+                <h4 id="enquiry-revisions-heading">Correction history</h4>
+                {history.loading && <AnimatedLoadingState compact title="Loading correction history"/>}
+                {history.error && <InlineNotice tone="danger" title="History unavailable" message={history.error}/>}
+                {!history.loading && !history.error && history.items.length === 0 && <p className="workspace-caption">No staff corrections have been recorded.</p>}
+                {!history.loading && history.items.length > 0 && <ol className="enquiry-revision-list">{history.items.map(item => <li key={item.version}>
+                  <div><strong>{item.changeKind === "original" ? "Original response" : `Correction · version ${item.version}`}</strong><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString("en-GH", { timeZone: "Africa/Accra" })}</time></div>
+                  {item.reason && <p>{item.reason}</p>}
+                </li>)}</ol>}
+              </section>
               <section className="workspace-panel enquiry-progress">
                 <h4>Follow-up status</h4>
                 <p className="workspace-caption">
@@ -343,7 +434,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
               {result.items.map((item) => (
                 <li key={item.id}>
                   <button className="enquiry-row-action" type="button" disabled={saving} aria-current={selectedId === item.id ? "true" : undefined} onClick={event => chooseEnquiry(item.id, event)} aria-label={`Open enquiry from ${item.contact.name || "Traveller"}`}>
-                    <strong className="enquiry-row-action__name" title={item.contact.name || "Traveller"}>{item.demo ? "[STAGING DEMO] " : ""}{item.contact.name || "Traveller"}</strong>
+                    <strong className="enquiry-row-action__name" title={item.contact.name || "Traveller"}>{item.demo ? "[STAGING DEMO] " : ""}{item.contact.name || "Traveller"}{item.archived ? " · Archived" : ""}</strong>
                     <span className="enquiry-summary" title={item.package || item.service || item.category}>{item.package || item.service || item.category}</span>
                     <span className="enquiry-meta">
                     <StatusPill
@@ -405,6 +496,30 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
           </div>
         </form>
       </ERPModal>
+      <ERPModal open={editOpen} title="Correct enquiry details" description="The original response is retained. Record why this correction is needed."
+        size="md" closeDisabled={saving === "edit"} onClose={() => { if (!saving) setEditOpen(false); }}>
+        <form className="manual-enquiry-form" onSubmit={saveEdit} aria-busy={saving === "edit"}>
+          <TextField label="Customer name" required maxLength={120} value={edit.name} onChange={event => setEdit(value => ({ ...value, name: event.target.value }))}/>
+          <div className="manual-enquiry-form__contacts">
+            <TextField label="Email address" type="email" maxLength={254} value={edit.email} onChange={event => setEdit(value => ({ ...value, email: event.target.value }))}/>
+            <TextField label="Phone number" type="tel" maxLength={40} value={edit.phone} onChange={event => setEdit(value => ({ ...value, phone: event.target.value }))}/>
+          </div>
+          <TextareaField label="Enquiry summary" maxLength={4000} value={edit.summary} onChange={event => setEdit(value => ({ ...value, summary: event.target.value }))}/>
+          <TextareaField label="Reason for correction" required maxLength={1000} value={edit.reason} onChange={event => setEdit(value => ({ ...value, reason: event.target.value }))}/>
+          <div className="editor-actions">
+            <Button type="button" variant="ghost" disabled={saving === "edit"} onClick={() => setEditOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="primary" icon="save" loading={saving === "edit"} loadingLabel="Saving correction…"
+              disabled={!edit.name.trim() || (!edit.email.trim() && !edit.phone.trim()) || !edit.reason.trim()}>Save correction</Button>
+          </div>
+        </form>
+      </ERPModal>
+      <ERPConfirmDialog open={Boolean(confirmation)}
+        title={confirmation?.archived ? "Archive this enquiry?" : "Restore this enquiry?"}
+        message={confirmation?.archived ? "It will leave the active inbox but remain available through the archived filter." : "It will return to the active traveller inbox."}
+        confirmLabel={confirmation?.archived ? "Archive enquiry" : "Restore enquiry"}
+        confirmTone={confirmation?.archived ? "danger" : "primary"}
+        loading={saving === "archive" || saving === "restore"}
+        onCancel={() => setConfirmation(null)} onConfirm={() => changeArchiveState(Boolean(confirmation?.archived))}/>
     </section>
   );
 }

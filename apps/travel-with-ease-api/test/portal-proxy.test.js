@@ -130,6 +130,25 @@ test("portal verifies Access, restricts proxy routes and preserves only scoped c
     assert.equal(unavailable.status, 502);
     assert.doesNotMatch(unavailable.body, /upstream detail/);
     assert.equal(unavailable.headers["cache-control"], "private, no-store");
+    upstreamFailure = false;
+    upstreamStatus = 200;
+    const correctionPath = "/api/agent/inquiries/234c845f-49e7-4566-8752-a23a3ad0185c";
+    const correction = JSON.stringify({ expectedVersion: 1, reason: "Correct name" });
+    const mutationHeaders = { origin: settings.portalOrigin, "content-type": "application/json", "x-csrf-token": "fixture-csrf" };
+    assert.equal((await request(correctionPath, { method: "PATCH", body: correction, headers: mutationHeaders })).status, 200);
+    assert.equal(calls.at(-1).options.method, "PATCH");
+    assert.equal(calls.at(-1).options.body.toString(), correction);
+    assert.equal(calls.at(-1).options.headers["x-csrf-token"], "fixture-csrf");
+    const beforeRejected = calls.length;
+    assert.equal((await request(correctionPath, { method: "PATCH", body: correction, headers: { ...mutationHeaders, origin: "https://other.example.test" } })).status, 403);
+    assert.equal(calls.length, beforeRejected);
+    const planPath = "/api/agent/travel-plans/TP-ABCDEF123456/draft";
+    const largeBody = JSON.stringify({ body: { notes: "x".repeat(40_000) }, expectedVersion: 1 });
+    assert.equal((await request(planPath, { method: "POST", body: largeBody, headers: mutationHeaders })).status, 200);
+    assert.equal(calls.at(-1).options.body.toString(), largeBody);
+    const beforeOversized = calls.length;
+    assert.equal((await request(planPath, { method: "POST", body: "x".repeat(1_048_577), headers: mutationHeaders })).status, 413);
+    assert.equal(calls.length, beforeOversized);
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
 

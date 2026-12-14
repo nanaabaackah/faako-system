@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { createTravelPlanDraft, createTravelPlanSection, formatTravelPlanMoney, formatTravelPlanDate, getTravelPlanLayouts, formatTravelPlanLabel } from "../src/lib/travelPlanDraft.js";
+import { createWorkspaceFixture } from "./fixtures/workspace.js";
+
+const source = path => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
+
+test("new Travel Plans use the shared versioned body and valid section defaults", () => {
+  const draft = createTravelPlanDraft({ start: new Date("2026-09-20T00:00:00Z"), durationDays: 6 });
+  assert.equal(draft.schemaVersion, 1);
+  assert.equal(draft.trip.startDate, "2026-09-20");
+  assert.equal(draft.trip.endDate, "2026-09-25");
+  assert.equal(draft.sections[0].type, "overview");
+  const itinerary = createTravelPlanSection("itinerary", draft.trip.startDate);
+  assert.equal(itinerary.content.days[0].date, draft.trip.startDate);
+  const budget = createTravelPlanSection("budget", draft.trip.startDate, "GHS");
+  assert.equal(budget.content.currency, "GHS");
+  assert.equal(budget.content.options[0].lines.length, 1);
+  assert.equal(formatTravelPlanMoney(260000, "USD"), "US$2,600.00");
+});
+
+test("Travel Plan section editor covers every structured content family", () => {
+  const editor = source("components/TravelPlanSectionEditor.jsx");
+  for (const component of ["Overview", "Flights", "Accommodation", "Itinerary", "Budget", "Entries", "Checklist", "Safety"]) {
+    assert.match(editor, new RegExp(`function ${component}\\(`));
+  }
+  assert.match(editor, /Add experience/);
+  assert.match(editor, /Protected documents are added from the Travel Plans resource library/);
+  assert.doesNotMatch(editor, /gamma\.app|🇹🇷|✈️|✅|❌|💰/u);
+});
+
+test("portal navigation exposes one Travel Plans workspace with proposal and pack children", () => {
+  const app = source("App.jsx");
+  const modules = source("lib/portalModules.js");
+  const navigation = source("components/PortalNavigation.jsx");
+  assert.match(app, /\["plans", "Proposals", session\?\.user\.permissions\?\.includes\("plans\.read"\)\]/);
+  assert.match(app, /\["packs", "Travel Packs", session\?\.user\.permissions\?\.includes\("plans\.read"\)\]/);
+  assert.match(modules, /\["travel-plans", "Travel Plans", "plans", \[\["plans", "Proposals"\], \["packs", "Travel Packs"\]\]\]/);
+  assert.match(navigation, /"plans",\s+"content"/);
+});
+
+test("Travel Plans workspace connects live list, create, autosave, revision and approval routes", () => {
+  const workspace = source("components/TravelPlans.jsx");
+  const builder = source("components/TravelPlanBuilder.jsx");
+  assert.match(workspace, /\/api\/agent\/travel-plans\?stage=/);
+  assert.match(workspace, /pageSize = 25/);
+  assert.match(workspace, /if \(!active\) return/);
+  assert.match(workspace, /offset=\$\{offset\}/);
+  assert.match(workspace, /api\.post\("\/api\/agent\/travel-plans"/);
+  assert.match(workspace, /\/api\/agent\/inquiries/);
+  assert.match(builder, /createDraftAutosave/);
+  assert.match(builder, /onSaved: \(result, replace\) =>/);
+  assert.match(builder, /if \(replace && result\.body\)/);
+  assert.match(builder, /onClick=\{requestBack\}/);
+  assert.match(builder, /if \(saveState\.dirty\) setConfirmExit\(true\)/);
+  assert.match(builder, /<ERPConfirmDialog open=\{confirmExit\}/);
+  assert.match(builder, /\/draft`/);
+  assert.match(builder, /\/revisions`/);
+  assert.match(builder, /transition\("submit-review"\)/);
+  assert.match(builder, /transition\("approve"\)/);
+  for (const operation of ["duplicateSection", "removeSection", "moveSection", "visible: !item.visible", "createTravelPlanSection"]) assert.match(builder, new RegExp(operation.replaceAll("!", "\\!")));
+});
+
+test("Travel Plan preview uses TWE editorial content without Gamma branding or emoji glyphs", () => {
+  const preview = source("components/TravelPlanPreview.jsx");
+  const styles = source("styles/travel-plans.css");
+  assert.doesNotMatch(preview, /gamma\.app|🇹🇷|✈️|✅|❌|💰/u);
+  assert.match(preview, /travel-plan-preview__timeline/);
+  assert.match(preview, /travel-plan-preview__pricing/);
+  assert.match(preview, /draftTotal\(option\.lines\)/);
+  assert.match(preview, /day\.experiences\?\.map/);
+  assert.match(preview, /<FlightDetails item=\{item\}/);
+  assert.match(preview, /<AccommodationDetails item=\{item\}/);
+  assert.match(styles, /html\[data-admin-theme="dark"\]/);
+  assert.match(styles, /@media \(max-width: 760px\)/);
+});
+
+test("isolated workspace preview keeps Travel Plan creation and autosave in memory", async () => {
+  const fixture = createWorkspaceFixture({ role: "owner", interactivePreview: true });
+  const initial = await fixture.get("/api/agent/travel-plans?stage=proposal");
+  assert.equal(initial.items.length, 1);
+  const body = createTravelPlanDraft({ start: new Date("2027-01-10T00:00:00Z") });
+  const created = await fixture.post("/api/agent/travel-plans", { json: { sourceKind: "scratch", sourceId: null, body } });
+  const saved = await fixture.post(`/api/agent/travel-plans/${created.reference}/draft`, { json: { expectedVersion: 1, body: { ...body, trip: { ...body.trip, title: "Saved locally" } } } });
+  assert.equal(saved.version, 2);
+  assert.equal(saved.body.trip.title, "Saved locally");
+  assert.equal((await fixture.get(`/api/agent/travel-plans/${created.reference}/revisions`)).items.length, 2);
+});
+
+
+test("Travel Plans only advertise supported layouts and tolerate incomplete draft values", () => {
+  assert.deepEqual(getTravelPlanLayouts("flights"), ["editorial", "classic", "tickets"]);
+  assert.deepEqual(getTravelPlanLayouts("dining"), ["editorial", "classic", "split"]);
+  assert.equal(formatTravelPlanLabel("ready_for_review"), "Ready for review");
+  assert.equal(formatTravelPlanDate("invalid"), "Dates to confirm");
+  assert.equal(formatTravelPlanMoney(100, "U"), "Check pricing");
+  assert.equal(formatTravelPlanMoney(Number.MAX_SAFE_INTEGER + 1, "USD"), "Check pricing");
+  const builder = source("components/TravelPlanBuilder.jsx");
+  const workspace = source("components/TravelPlans.jsx");
+  assert.match(builder, /if \(actionLock\.current\) return/);
+  assert.match(workspace, /if \(createLock\.current\) return/);
+  const styles = source("styles/travel-plans.css");
+  for (const type of ["flights", "accommodation", "itinerary", "budget", "dining", "packing"]) {
+    for (const layout of getTravelPlanLayouts(type)) {
+      if (layout !== "timeline") assert.ok(styles.includes('data-layout="' + layout + '"'));
+    }
+  }
+});
+
+
+test("Travel Plan builder and section editors use shared checkbox and date controls", () => {
+  const builder = source("components/TravelPlanBuilder.jsx");
+  const editor = source("components/TravelPlanSectionEditor.jsx");
+  const styles = source("styles/travel-plans.css");
+  for (const label of ["Start date", "End date"]) {
+    assert.ok(builder.includes('<DateField label="' + label + '" clearable={false} required'));
+  }
+  for (const label of ["Check-in", "Check-out", "Date"]) {
+    assert.ok(editor.includes('<DateField label="' + label + '" clearable={false}'));
+  }
+  assert.match(editor, /<Checkbox className="travel-plan-check" label="Recommended" checked=\{option.recommended\}/);
+  assert.match(editor, /<Checkbox className="travel-plan-check" label="Required" checked=\{item.required\}/);
+  assert.doesNotMatch(editor, /type="checkbox"|type="date"/);
+  assert.doesNotMatch(styles, /\.travel-plan-check input/);
+});

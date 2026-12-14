@@ -21,6 +21,10 @@ test("default TWE development starts the complete workspace with a compatible al
   assert.equal(scripts["dev:twe:workspace"], scripts["dev:twe"]);
   assert.match(scripts["dev:twe:public"], /--parallel/);
   assert.match(scripts["dev:twe:public"], /@faako\/travel-with-ease-api/);
+  const launcher = readFileSync(new URL("../../../scripts/dev-twe-workspace.mjs", import.meta.url), "utf8");
+  assert.match(launcher, /TWE_WORKSPACE_API_PORT/);
+  assert.match(launcher, /TWE_PORTAL_PORT/);
+  assert.match(launcher, /TWE_PUBLIC_PORT/);
 });
 test("workspace preview refuses hosted runtimes, credentials and accidental activation", () => {
   assert.doesNotThrow(() => assertPreviewEnvironment(env));

@@ -2,6 +2,18 @@
   color-scheme: light;
   --sys-font-body: "IBM Plex Sans", "Segoe UI", sans-serif;
   --sys-font-display: "IBM Plex Sans", "Segoe UI", sans-serif;
+  --sys-space-0: 0;
+  --sys-space-1: 4px;
+  --sys-space-2: 8px;
+  --sys-space-3: 12px;
+  --sys-space-4: 16px;
+  --sys-space-6: 24px;
+  --sys-space-8: 32px;
+  --sys-space-10: 40px;
+  --sys-space-12: 48px;
+  --sys-space-16: 64px;
+  --sys-space-20: 80px;
+  --sys-space-24: 96px;
   --sys-shadow-sm: none;
   --sys-shadow-md: none;
   --sys-shadow-lg: none;

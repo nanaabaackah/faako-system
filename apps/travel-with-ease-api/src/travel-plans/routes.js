@@ -1,0 +1,55 @@
+import { Router } from "express";
+import { z } from "zod";
+import { createErrorResponse, createSuccessResponse } from "@faako/api-contracts";
+import {
+  createTravelPlanSchema, saveTravelPlanSchema, transitionTravelPlanSchema,
+  TravelPlanError, travelPlanReferenceSchema, travelPlanStageSchema, travelPlanStatusSchema,
+} from "./schema.js";
+
+const listSchema = z.object({
+  stage: travelPlanStageSchema.optional(),
+  status: travelPlanStatusSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+}).strict();
+
+export function travelPlanRoutes({ repository, auth }) {
+  const router = Router();
+  const send = (req, res, data, status = 200) => res.status(status).json(createSuccessResponse(data, { requestId: req.requestId }));
+  const found = (value) => { if (!value) throw new TravelPlanError(404, "not_found", "Travel plan not found."); return value; };
+  router.use(auth.requirePermission("plans.read"));
+
+  router.get("/", async (req, res) => send(req, res, { items: await repository.list(listSchema.parse(req.query)) }));
+  router.post("/", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
+    const input = createTravelPlanSchema.parse(req.body);
+    send(req, res, await repository.create(input, req.staff, req.requestId), 201);
+  });
+  router.get("/:reference", async (req, res) => send(req, res, found(await repository.get(travelPlanReferenceSchema.parse(req.params.reference)))));
+  router.get("/:reference/revisions", async (req, res) => send(req, res, { items: await repository.history(travelPlanReferenceSchema.parse(req.params.reference)) }));
+  router.post("/:reference/draft", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
+    const { body, expectedVersion } = saveTravelPlanSchema.parse(req.body);
+    send(req, res, await repository.save(travelPlanReferenceSchema.parse(req.params.reference), body, expectedVersion, req.staff, req.requestId));
+  });
+  router.post("/:reference/submit-review", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
+    const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
+    send(req, res, await repository.submitForReview(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
+  });
+  router.post("/:reference/approve", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) => {
+    const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
+    send(req, res, await repository.approve(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
+  });
+  router.post("/:reference/convert", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) => {
+    const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
+    send(req, res, await repository.convertAcceptedProposal(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
+  });
+
+  router.use((error, req, res, next) => {
+    if (!(error instanceof z.ZodError) && !(error instanceof TravelPlanError)) return next(error);
+    return res.status(error.status || 400).json(createErrorResponse({
+      code: error.code || "validation_error",
+      message: error instanceof z.ZodError ? "Check the travel plan fields." : error.message,
+      ...(error instanceof z.ZodError ? { issues: error.issues.map((issue) => ({ field: issue.path.join("."), code: issue.code, message: issue.message })) } : {}),
+    }, { requestId: req.requestId }));
+  });
+  return router;
+}

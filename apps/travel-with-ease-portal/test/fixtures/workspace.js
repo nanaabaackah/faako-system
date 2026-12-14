@@ -4,6 +4,7 @@ import { INTAKE_FORM_ID, defaultIntakeDefinition, intakeDefinitionSchema } from 
 import { DETAILED_FORM_ID, defaultDetailedDefinition, detailedDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import { ROLE_PERMISSIONS } from "../../../travel-with-ease-api/src/auth/permissions.js";
 import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
+import { createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
   if(!Object.hasOwn(ROLE_PERMISSIONS,role))role='owner';
   const templates = new Map(Object.entries(defaultTemplateCopies).map(([slug, defaults]) => [slug, { version: 0, draft: { ...defaults }, active: { ...defaults }, active_version: null }]));
@@ -52,6 +53,15 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   const demoMedia = [];
   const staff=[{reference:'STAFF-100000000002',displayName:'Demo Editor',email:'editor@example.invalid',role:'editor',active:true},{reference:'STAFF-100000000001',displayName:'Demo Owner',email:'owner@example.invalid',role,active:true}];
   const events=[{reference:'ACT-20261027-DEMO01',action:'content.saved',actorName:'Demo Owner',created_at:timestamp}];
+  const initialTravelBody = createTravelPlanDraft({ start: new Date("2026-09-20T00:00:00Z"), durationDays: 6 });
+  initialTravelBody.trip = { ...initialTravelBody.trip, title: "Istanbul with the Squad", destination: "Istanbul, Türkiye", travellerLabel: "Demo Traveller" };
+  initialTravelBody.cover = { ...initialTravelBody.cover, headline: "Istanbul with the Squad", subheading: "Six days of culture, food and time together." };
+  const travelPlans = new Map([["TP-A10000000001", {
+    id: "a1000000-0000-4000-8000-000000000001", reference: "TP-A10000000001", stage: "proposal", status: "draft", source_kind: "enquiry",
+    title: initialTravelBody.trip.title, destination: initialTravelBody.trip.destination, start_date: initialTravelBody.trip.startDate, end_date: initialTravelBody.trip.endDate,
+    currency: initialTravelBody.trip.currency, version: 1, body: initialTravelBody, updated_at: timestamp,
+    revisions: [{ version: 1, stage: "proposal", actorName: "Demo Owner", created_at: timestamp }],
+  }]]);
   let signedIn = true;
   const fail = (status, message) => {
     throw Object.assign(new Error(message), { status });
@@ -144,6 +154,16 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
             ),
           ) || fail(404, "Demo enquiry not found.")
         );
+      if (url.pathname === "/api/agent/travel-plans") {
+        const stage = url.searchParams.get("stage");
+        return copy({ items: [...travelPlans.values()].filter(item => !stage || item.stage === stage).map(({ body: _body, revisions: _revisions, ...item }) => item) });
+      }
+      const travelPlanMatch = url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})(\/revisions)?$/);
+      if (travelPlanMatch) {
+        const plan = travelPlans.get(travelPlanMatch[1]);
+        if (!plan) return fail(404, "Demo travel plan not found.");
+        return copy(travelPlanMatch[2] ? { items: plan.revisions } : plan);
+      }
       const formMatch = url.pathname.match(/^\/api\/agent\/enquiry-forms\/(intake|detailed)(\/history)?$/);
       if (formMatch) {
         const form = forms.get(formMatch[1]);
@@ -226,6 +246,36 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         return { signedOut: true };
       }
       if (!signedIn) return fail(401, "Demo signed out.");
+      if (path === "/api/agent/travel-plans") {
+        const reference = `TP-A1${String(travelPlans.size + 1).padStart(10, "0")}`;
+        const plan = {
+          id: `a1000000-0000-4000-8000-${String(travelPlans.size + 1).padStart(12, "0")}`, reference, stage: "proposal", status: "draft", source_kind: json.sourceKind,
+          title: json.body.trip.title, destination: json.body.trip.destination, start_date: json.body.trip.startDate, end_date: json.body.trip.endDate,
+          currency: json.body.trip.currency, version: 1, body: copy(json.body), updated_at: new Date().toISOString(),
+          revisions: [{ version: 1, stage: "proposal", actorName: session.user.displayName, created_at: new Date().toISOString() }],
+        };
+        travelPlans.set(reference, plan);
+        return copy(plan);
+      }
+      const travelPlanAction = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/(draft|submit-review|approve)$/);
+      if (travelPlanAction) {
+        const plan = travelPlans.get(travelPlanAction[1]);
+        if (!plan) return fail(404, "Demo travel plan not found.");
+        if (json.expectedVersion !== plan.version) return fail(409, "Demo travel plan changed. Reload.");
+        if (travelPlanAction[2] === "draft") {
+          plan.body = copy(json.body); plan.version++; plan.status = "draft";
+          Object.assign(plan, { title: plan.body.trip.title, destination: plan.body.trip.destination, start_date: plan.body.trip.startDate, end_date: plan.body.trip.endDate, currency: plan.body.trip.currency, updated_at: new Date().toISOString() });
+          plan.revisions.unshift({ version: plan.version, stage: plan.stage, actorName: session.user.displayName, created_at: plan.updated_at });
+        } else if (travelPlanAction[2] === "submit-review") {
+          if (plan.status !== "draft") return fail(409, "Demo plan must be a draft.");
+          plan.status = "ready_for_review";
+        } else {
+          if (!ROLE_PERMISSIONS[role].includes("plans.approve")) return fail(403, "Approval requires Owner or Superadmin.");
+          if (plan.status !== "ready_for_review") return fail(409, "Demo plan must be ready for review.");
+          plan.status = "approved";
+        }
+        return copy(plan);
+      }
       const restoration = path.match(/^\/api\/agent\/content\/([a-z]+(?:-[a-z]+)*)\/revert\/([^/]+)$/);
       if (interactivePreview && restoration) {
         const page = restoration[1], current = pages.get(page);

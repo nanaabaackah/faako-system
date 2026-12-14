@@ -79,10 +79,20 @@ Gold is not body text on cream. The current darker gold `#a27828` reaches only a
 
 ### Spacing and layout
 
-- Base spacing scale: `4, 8, 12, 16, 24, 32, 48, 64, 96, 128px`.
+- Canonical spacing scale: `4, 8, 12, 16, 24, 32, 40, 48, 64, 80 and 96px`,
+  plus zero. Prefer 8-point increments for standard layout and use 4/12px for
+  compact optical adjustment. Consume shared `--sys-space-*` tokens where
+  available; do not create app-local competing scales.
+- Use shared stack/cluster/grid primitives and CSS `gap` for relationships.
+  Apply the same scale to buttons, cards, forms, tables, modals, navigation and
+  page sections. Avoid scattered child margins when the parent owns layout.
+- Existing non-standard values are migrated progressively with responsive and
+  visual evidence. This rule does not authorise a mass rewrite or redesign.
 - Default content width: `min(1200px, calc(100% - 2 * gutter))`.
 - Use a 12-column desktop grid, 6-column tablet grid and 4-column mobile grid. Components may span asymmetrically; equal thirds are not the default.
-- Default section spacing is `64px` on mobile and `96px` on desktop. Use `128px` only for a deliberate major transition.
+- Default section spacing is `64px` on mobile and `96px` on desktop. Existing
+  128px major transitions are legacy exceptions and should move to 96px when
+  the affected composition is next visually verified.
 - Align adjacent headings, body copy and image edges to shared grid lines. Centred text is reserved for short, singular moments such as a final CTA—not entire pages.
 - Prefer borders, background contrast and spacing over shadows. Functional overlays may use one low-elevation shadow.
 - Corners should usually be square or `4–10px`. Pills are reserved for compact status or filter controls, not every button.

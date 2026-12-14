@@ -12,6 +12,15 @@ hosted operational acceptance are separate evidence sets.
 - [CMS publishing and production promotion](./cms-publishing-and-production-promotion-2026-11-20.md)
 - [Staging operations](./staging-operations.md), [email delivery](./email-test-flow.md) and [Drive/R2 media](./drive-r2-sync.md)
 - [Security](./security.md), [implementation plan](./implementation-plan.md) and [progress log](./progress-log.md)
+- [Travel Plans v1.1.0 implementation record](./travel-plans-v1.1.md) and
+  [accepted domain/security ADR](../../decisions/travel-with-ease-travel-plans.md)
+
+## Current development — Travel Plans v1.1.0
+
+The approved v1.1.0 module uses one Proposal/Travel Pack domain and renderer.
+The foundation slice is in implementation; portal screens, sharing, document
+upload, PDFs and delivery are not yet complete. Travel Plan operations remain
+separate from website CMS publication and do not trigger Pages deployments.
 
 ## Production-readiness audit — 2026-11-29 (historical decision)
 

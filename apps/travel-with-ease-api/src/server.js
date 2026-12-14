@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { access } from "node:fs/promises";
 import { createApp, createLimiter } from "./app.js";
 import { readNotificationConfig, ResendSender } from "./notifications/resend.js";
+import { readResendWebhookSecret, ResendDeliveryEvents } from "./notifications/resend-webhook.js";
 import { ExchangeRateApiProvider } from "./currency/provider.js";
 import { CurrencyService } from "./currency/service.js";
 import { FileLeadRepository } from "./crm/repository.js";
@@ -37,6 +38,7 @@ import { prepareHostedStartup } from "./staging-startup.js";
 import { readHostedPrerequisites, readinessFailureCode } from "./portal/readiness.js";
 import { createTurnstileVerifier } from "./enquiries/turnstile.js";
 import { createContinuationLinks, readContinuationConfig } from "./enquiries/continuation-links.js";
+import { TravelPlanRepository } from "./travel-plans/repository.js";
 
 const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { environment, deployed, allowedOrigins, port, trustedProxyHops } = readConfig();
@@ -92,6 +94,7 @@ if (pool && authSettings?.mode === "cloudflare_access") {
   staffAuth.router.use(accountPromotionRoutes(promotion, staffAuth));
 }
 const contentRepository = pool ? new ContentRepository(pool, process.env.TWE_ORGANISATION_ID) : null;
+const travelPlanRepository = pool ? new TravelPlanRepository(pool, process.env.TWE_ORGANISATION_ID) : null;
 const publicationRepository = pool ? new PublicationRepository(pool, { organisationId: process.env.TWE_ORGANISATION_ID, environment, sourceSha: railwaySourceSha(process.env) }) : null;
 const mediaSettings = readR2Config();
 if (mediaSettings && !pool) throw new Error("Media storage requires PostgreSQL.");
@@ -111,7 +114,9 @@ const previewService = pool && process.env.TWE_CMS_PREVIEW_ENABLED === "true" ? 
 }) : null;
 const continuationSettings = readContinuationConfig(process.env);
 const continuationLinks = continuationSettings ? createContinuationLinks(continuationSettings) : null;
-const app = createApp({ repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, allowedOrigins, staffAuth, startupReceipt, environment, logger,
+const resendWebhookSecret = readResendWebhookSecret(process.env);
+const app = createApp({ repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, allowedOrigins, staffAuth, startupReceipt, environment, logger,
+  resendWebhook: resendWebhookSecret && pool ? { secret: resendWebhookSecret, delivery: new ResendDeliveryEvents(pool, process.env.TWE_ORGANISATION_ID, environment) } : null,
   trustedProxyHops,
   continuationLinks,
   templateTestSenderFactory: () => {

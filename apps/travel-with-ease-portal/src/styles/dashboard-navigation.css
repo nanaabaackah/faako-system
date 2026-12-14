@@ -41,6 +41,14 @@
   color: var(--sys-text);
 }
 .portal-shell .enquiry-workspace-detail .detail-reference { overflow-wrap: anywhere; }
+.enquiry-detail-heading__status { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sys-space-2); }
+.portal-shell .enquiry-record-actions { justify-content: flex-end; margin: 0; }
+.enquiry-revision-list { list-style: none; display: grid; gap: var(--sys-space-3); margin: 0; padding: 0; }
+.enquiry-revision-list li { display: grid; gap: var(--sys-space-1); padding-block: var(--sys-space-3); border-bottom: 1px solid var(--sys-border); }
+.enquiry-revision-list li:last-child { border-bottom: 0; }
+.enquiry-revision-list li > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sys-space-2); }
+.enquiry-revision-list time, .enquiry-revision-list p { color: var(--sys-muted); }
+.enquiry-revision-list p { margin: 0; }
 @media (min-width: 1200px) {
   .enquiry-workspace-split { grid-template-columns: minmax(260px,.8fr) minmax(0,1.35fr); align-items: start; }
   .enquiry-workspace-list { grid-column: 1; grid-row: 1; }

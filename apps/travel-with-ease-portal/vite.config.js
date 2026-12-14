@@ -32,6 +32,10 @@ function portalPerformanceBudget() {
 }
 export default defineConfig(({ command, mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ""), ...process.env };
+  const portalPort = Number(env.TWE_PORTAL_PORT || 5188);
+  if (!Number.isInteger(portalPort) || portalPort < 1024 || portalPort > 65535) throw new Error("Choose a valid local portal port.");
+  const proxyTarget = env.TWE_API_PROXY_TARGET || "http://127.0.0.1:3090";
+  if (!/^http:\/\/127\.0\.0\.1:\d{4,5}$/.test(proxyTarget)) throw new Error("Local portal API proxy must use an explicit 127.0.0.1 port.");
   if ((command === "build" && (env.TWE_WORKSPACE_PREVIEW === "true" || env.VITE_TWE_LOCAL_WORKSPACE === "true")) ||
       (env.TWE_WORKSPACE_PREVIEW === "true" && (env.APP_ENV !== "development" || env.NODE_ENV === "production"))) {
     throw new Error("Workspace preview is only available through the local development server.");
@@ -43,10 +47,11 @@ export default defineConfig(({ command, mode }) => {
     plugins: [react(), portalPerformanceBudget()],
     server: {
       host: "127.0.0.1",
+      port: portalPort,
       strictPort: true,
       proxy: {
-        "/api": "http://127.0.0.1:3090",
-        ...(env.TWE_WORKSPACE_PREVIEW === "true" ? { "/__workspace": "http://127.0.0.1:3090" } : {}),
+        "/api": proxyTarget,
+        ...(env.TWE_WORKSPACE_PREVIEW === "true" ? { "/__workspace": proxyTarget } : {}),
       },
     },
   }));

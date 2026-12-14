@@ -1,5 +1,40 @@
 # Travel With Ease progress log
 
+## 2026-12-13 — Resend delivery webhook foundation
+
+- Added the existing TWE API route `/api/webhooks/resend` with exact raw-body
+  Svix signature verification, five-minute freshness enforcement and a strict
+  v1.1.0 delivery-event allowlist. Open/click events remain excluded.
+- Extended the existing enquiry notification worker to retain separate customer
+  and staff Resend IDs as tenant/environment-scoped communication messages in
+  the same transaction that completes the outbox job.
+- Delivery events are append-only and provider-event-idempotent. Current status
+  is reduced from the immutable event timeline, so delivery order cannot rewrite
+  history. A signed event racing message persistence receives a temporary
+  failure for Resend's retry path; no polling or additional service was added.
+- Full API regression passed 290/290; lint, typecheck and production build passed.
+  The isolated PostgreSQL 17.11 suite passed 20/20 with restart and exact logical
+  restore across 40 tables and 497 synthetic rows.
+- Staging webhook receipt/replay acceptance, central email history UI, actionable
+  dashboard failures and the remaining Questionnaire, Travel Plan and Staff
+  Access sender integrations are not yet claimed complete.
+
+## 2026-12-13 — Enquiry workspace lifecycle
+
+- Added tenant-scoped active/archived filtering, optimistic enquiry correction,
+  archive/restore and immutable correction history to the existing Enquiry
+  Details workspace; enquiry, questionnaire and Travel Plan statuses remain
+  independent.
+- Reused the existing permission, CSRF, audit, API client, Faako form/dialog,
+  icon, spacing and toast boundaries. No public deployment, customer message or
+  production database mutation is triggered by these staff operations.
+- Full API regression passed 286/286; portal regression passed 76/76. API and
+  portal lint, typecheck and production builds passed, including the portal
+  performance budget and repository security hook.
+- Questionnaire controls, linked Travel Plan creation, communications/activity
+  panels, Resend webhooks and central email history remain subsequent verified
+  slices rather than claimed completion.
+
 ## 2026-11-08 — Portal structure, isolated workspace and delivery refinements
 
 - Split portal React components, styles and utilities; vertically formatted

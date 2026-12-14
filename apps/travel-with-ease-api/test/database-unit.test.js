@@ -55,7 +55,25 @@ test("database identity refuses environment and organisation mismatch", async ()
 
 test("migration inventory is deterministic and excludes historical CRM SQL", async () => {
   const files = await readMigrations();
-  assert.deepEqual(files.map((file) => file.name), ["001_foundation.sql", "002_auth_flows.sql", "003_notification_delivery.sql", "004_publication_lifecycle.sql", "005_login_preference.sql", "006_access_roles.sql", "007_tutorial_progress.sql", "008_staff_invitations.sql", "009_drive_media_source.sql", "010_email_templates.sql", "011_email_template_options.sql", "012_cms_publication_runtime.sql", "013_staff_role_management.sql", "014_session_handover_approval.sql", "015_staff_invitation_email_delivery.sql", "016_notification_payload_retention.sql", "017_staff_email_invitation_binding.sql", "018_email_template_revisions.sql", "019_enquiry_form_versions.sql", "020_detailed_enquiry_form.sql", "021_contextual_email_templates.sql", "022_drive_sync_creator.sql", "023_staff_profiles.sql", "024_media_asset_kind.sql"]);
+  assert.deepEqual(files.map((file) => file.name), ["001_foundation.sql", "002_auth_flows.sql", "003_notification_delivery.sql", "004_publication_lifecycle.sql", "005_login_preference.sql", "006_access_roles.sql", "007_tutorial_progress.sql", "008_staff_invitations.sql", "009_drive_media_source.sql", "010_email_templates.sql", "011_email_template_options.sql", "012_cms_publication_runtime.sql", "013_staff_role_management.sql", "014_session_handover_approval.sql", "015_staff_invitation_email_delivery.sql", "016_notification_payload_retention.sql", "017_staff_email_invitation_binding.sql", "018_email_template_revisions.sql", "019_enquiry_form_versions.sql", "020_detailed_enquiry_form.sql", "021_contextual_email_templates.sql", "022_drive_sync_creator.sql", "023_staff_profiles.sql", "024_media_asset_kind.sql", "025_travel_plan_foundation.sql", "026_enquiry_communications_foundation.sql"]);
   assert.match(files[0].checksum, /^[a-f0-9]{64}$/);
   assert.deepEqual(await readMigrations(), files);
+});
+
+test("enquiry and communication migration is additive and preserves immutable history", async () => {
+  const migration = (await readMigrations()).at(-1);
+  assert.equal(migration.name, "026_enquiry_communications_foundation.sql");
+  assert.doesNotMatch(migration.sql, /^\s*(?:DROP|TRUNCATE|DELETE\s+FROM)\b/im);
+  for (const table of [
+    "enquiry_revisions",
+    "questionnaire_assignments",
+    "questionnaire_links",
+    "questionnaire_submissions",
+    "communication_messages",
+    "communication_delivery_events",
+  ]) assert.match(migration.sql, new RegExp(`CREATE TABLE twe\\.${table}\\b`));
+  for (const history of ["enquiry_revisions", "questionnaire_submissions", "communication_delivery_events"])
+    assert.match(migration.sql, new RegExp(`immutable_${history}[^;]+reject_history_mutation`, "s"));
+  assert.match(migration.sql, /status IN \('queued', 'sent', 'delivered', 'delayed', 'bounced', 'failed', 'suppressed', 'complained'\)/);
+  assert.match(migration.sql, /UNIQUE \(provider_event_id\)/);
 });

@@ -1,8 +1,8 @@
 :root {
   background: #f4ede3;
-  --twe-space-section: 16px;
-  --twe-space-grid: 16px;
-  --twe-space-compact: 12px;
+  --twe-space-section: var(--sys-space-4);
+  --twe-space-grid: var(--sys-space-4);
+  --twe-space-compact: var(--sys-space-3);
 }
 /* Shared Faako controls retain their keyboard, focus and validation behaviour. */
 .portal-shell .ui-button {

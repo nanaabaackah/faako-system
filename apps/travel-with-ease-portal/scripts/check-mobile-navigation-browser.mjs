@@ -91,8 +91,8 @@ try {
       } else {
         await expect(nav).toBeVisible();
         assert.deepEqual(await nav.getByRole("button").allTextContents(),
-          ["Home", "Enquiries", "Content", "Media", "Account"]);
-        for (const label of ["Home", "Enquiries", "Content", "Media", "Account"]) {
+          ["Home", "Enquiries", "Proposals", "Content", "Account"]);
+        for (const label of ["Home", "Enquiries", "Proposals", "Content", "Account"]) {
           const tab = nav.getByRole("button", { name: label, exact: true });
           await tab.click();
           await expect(tab).toHaveAttribute("aria-current", "page");
@@ -223,7 +223,7 @@ try {
     await page.goto(origin);
     await expect(page.locator("html")).toHaveAttribute("data-admin-theme", "dark");
     const nav = page.getByRole("navigation", { name: "Workspace shortcuts" });
-    for (const label of ["Home", "Enquiries", "Content", "Media", "Account"]) {
+    for (const label of ["Home", "Enquiries", "Proposals", "Content", "Account"]) {
       await nav.getByRole("button", { name: label, exact: true }).click();
       await expect(nav.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

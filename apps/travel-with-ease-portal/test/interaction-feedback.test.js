@@ -65,6 +65,12 @@ test("routine portal mutations use the shared toast system", () => {
   }
 });
 
+test("POST and PATCH portal writes share the session and pending-write guard", () => {
+  const app = source("App.jsx");
+  assert.match(app, /post: \(\.\.\.args\) => mutate\("post", \.\.\.args\)/);
+  assert.match(app, /patch: \(\.\.\.args\) => mutate\("patch", \.\.\.args\)/);
+});
+
 test("only the selected enquiry action animates; mutation does not show a page skeleton", () => {
   const enquiry = source("components/Enquiries.jsx");
   assert.match(enquiry, /setSaving\(nextStatus\)/);

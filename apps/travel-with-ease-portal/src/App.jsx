@@ -37,6 +37,7 @@ const Dashboard = lazy(() => import("./components/Dashboard.jsx"));
 const ActivityView = lazy(() => import("./components/ActivityView.jsx"));
 const TutorialWorkspace = lazy(() => import("./components/TutorialWorkspace.jsx"));
 const AccountSettings = lazy(() => import("./components/AccountSettings.jsx"));
+const TravelPlans = lazy(() => import("./components/TravelPlans.jsx"));
 
 // Staff authentication is same-origin in both Vite development and hosted mode.
 // Never embed an API origin that bypasses the Access-aware portal server.
@@ -60,38 +61,42 @@ function StaffWorkspace() {
     setSessionStatus(next);
   }, []);
   // Module-specific notices already show precise success and error outcomes.
-  const api = useMemo(() => ({
-    ...baseApi,
-    get: async (...args) => {
-      try { return await baseApi.get(...args); }
-      catch (error) {
-        if (String(args[0]).startsWith("/api/agent/") && error.status === 401) updateSessionStatus("expired");
-        throw error;
-      }
-    },
-    post: async (...args) => {
+  const api = useMemo(() => {
+    const mutate = async (method, ...args) => {
       if (String(args[0]).startsWith("/api/agent/") && sessionGuard.current !== "active") throw new Error("Check your session before saving. Your edits are retained.");
       const options = { ...args[1] };
       delete options.silent;
       setPendingWrites(count => count + 1);
-      try { return await baseApi.post(args[0], options); }
+      try { return await baseApi[method](args[0], options); }
       catch (error) {
         if (error.status === 401 && String(args[0]).startsWith("/api/agent/")) updateSessionStatus("expired");
         throw error;
       }
       finally { setPendingWrites(count => count - 1); }
-    },
-    upload: async (path, options) => {
-      if (String(path).startsWith("/api/agent/") && sessionGuard.current !== "active") throw new Error("Check your session before saving. Your edits are retained.");
-      setPendingWrites(count => count + 1);
-      try { return await uploadWithProgress(path, options); }
-      catch (error) {
-        if (error.status === 401 && String(path).startsWith("/api/agent/")) updateSessionStatus("expired");
-        throw error;
-      }
-      finally { setPendingWrites(count => count - 1); }
-    },
-  }), [updateSessionStatus]);
+    };
+    return {
+      ...baseApi,
+      get: async (...args) => {
+        try { return await baseApi.get(...args); }
+        catch (error) {
+          if (String(args[0]).startsWith("/api/agent/") && error.status === 401) updateSessionStatus("expired");
+          throw error;
+        }
+      },
+      post: (...args) => mutate("post", ...args),
+      patch: (...args) => mutate("patch", ...args),
+      upload: async (path, options) => {
+        if (String(path).startsWith("/api/agent/") && sessionGuard.current !== "active") throw new Error("Check your session before saving. Your edits are retained.");
+        setPendingWrites(count => count + 1);
+        try { return await uploadWithProgress(path, options); }
+        catch (error) {
+          if (error.status === 401 && String(path).startsWith("/api/agent/")) updateSessionStatus("expired");
+          throw error;
+        }
+        finally { setPendingWrites(count => count - 1); }
+      },
+    };
+  }, [updateSessionStatus]);
   const [session, setSession] = useState(null);
   const [activation, setActivation] = useState(null);
   const [section, setSection] = useState("overview");
@@ -311,6 +316,8 @@ function StaffWorkspace() {
       "Enquiries",
       session?.user.permissions?.includes("enquiries.read"),
     ],
+    ["plans", "Proposals", session?.user.permissions?.includes("plans.read")],
+    ["packs", "Travel Packs", session?.user.permissions?.includes("plans.read")],
     ["content", "Content", session?.user.permissions?.includes("content.read")],
     ["appearance", "Brand & Assets", session?.user.permissions?.includes("content.read")],
     ["media", "Media", session?.user.permissions?.includes("media.read")],
@@ -338,7 +345,7 @@ function StaffWorkspace() {
         {session ? (
           <ErpShellTopbar className="session-toolbar twe-workspace-topbar" aria-label="Your session"
             title={<h1>{section === "overview" ? "Dashboard" : {
-              settings: "Account settings", enquiries: "Enquiries", content: "Content",
+              settings: "Account settings", enquiries: "Enquiries", plans: "Travel Plans", packs: "Travel Plans", content: "Content",
               appearance: "Brand & Assets", media: "Media library", templates: "Email templates",
               forms: "Enquiry forms", questionnaire: "Detailed questionnaire", staff: "Staff access",
               activity: "Workspace activity", system: "System administration",
@@ -516,6 +523,9 @@ function StaffWorkspace() {
             section === "enquiries" && (
               <Enquiries key={`enquiries-${navigationRevision}`} api={api} session={session} initialStatus={destination.status} initialEnquiryId={destination.enquiryId} onRefreshBlockedChange={setEditorBusy} />
             )}
+          {!state.loading && session?.user.permissions?.includes("plans.read") && ["plans", "packs"].includes(section) && (
+            <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
+          )}
           {!state.loading && session?.user.permissions?.includes("templates.draft") && section === "templates" && (
             <EmailTemplates api={api} session={session} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy} />
           )}
