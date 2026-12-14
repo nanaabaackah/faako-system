@@ -12,28 +12,31 @@ const readJson = (filePath) => JSON.parse(fs.readFileSync(filePath, "utf8"));
 const requestedWorkspace =
   process.env.RAILWAY_WORKSPACE ||
   process.env.RAILWAY_PACKAGE ||
-  process.env.FAAKO_RAILWAY_WORKSPACE ||
-  "@faako/dev-erp";
+  process.env.FAAKO_RAILWAY_WORKSPACE;
 
 const resolveWorkspace = (value) => {
   const normalized = String(value || "").trim();
   if (!normalized) return null;
 
-  return graph.apps.find((project) => (
+  return graph.projects.find((project) => (project.kind !== "package" && (
     project.name === normalized ||
     project.dir === normalized ||
     project.dir === `apps/${normalized}` ||
     path.basename(project.dir) === normalized
-  )) || null;
+  ))) || null;
 };
-
-const project = resolveWorkspace(requestedWorkspace);
 
 if (!["build", "start"].includes(phase)) {
   console.error("Usage: node ./scripts/railway-service.mjs <build|start>");
   process.exit(1);
 }
 
+if (!String(requestedWorkspace || "").trim()) {
+  console.error("Railway workspace is required. Set RAILWAY_WORKSPACE (or RAILWAY_PACKAGE / FAAKO_RAILWAY_WORKSPACE).");
+  process.exit(1);
+}
+
+const project = resolveWorkspace(requestedWorkspace);
 if (!project) {
   console.error(`Could not resolve Railway workspace "${requestedWorkspace}".`);
   console.error("Set RAILWAY_WORKSPACE to a workspace package name, app key, or apps/<app> path.");
