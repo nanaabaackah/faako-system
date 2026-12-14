@@ -7,8 +7,8 @@ Status: incremental migration, not exhaustive. Initial inventory from repository
 | Shared UI | ERP table selection | Migrated to Checkbox; retain table ownership of selected IDs and row navigation. |
 | UI Workbench | New shared field examples | Implemented; browser acceptance pending. |
 | Dev ERP | Settings, reports, accounting, invoicing, proposals | Settings migrated. Remaining controls require workflow review. |
-| TWE portal | Intake preview, media library, sign-in, profile, activation, Travel Plans | Shared intake questions, media picker, crop option and sign-in migrated. Retain profile/activation specialized upload until contract reviewed. Travel Plans belongs to PR 317. |
-| TWE website | Intake, detailed questionnaire, consent, cookie notice | Choice questions and flexible dates migrated. Required consent and Astro cookie controls retained pending equivalent submission and hydration verification. |
+| TWE portal | Intake preview, media library, sign-in, profile, activation, Travel Plans | Shared intake choices and preview consent, package occasions/group-friendly, footer visibility, media/crop, profile photo, sign-in and account migration picker migrated. Existing upload transport retained. Travel Plans belongs to PR 317. |
+| TWE website | Intake, detailed questionnaire, consent, cookie notice | Choice questions, flexible dates and required consent migrated; static Astro cookie dialog uses shared CSS with existing native inputs, no added hydration. Browser verification remains pending. |
 | REEBS portal | Rental table selection, roles, login, documents, customer forms, settings | Rental selection migrated. Other controls pending. |
 | REEBS website | Checkout, booking, shop, authentication | Pending. Verify native required validation and payment/booking semantics. |
 | Faako website | Signup, client setup, consent | Pending. Consent changes require explicit verification. |
