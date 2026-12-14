@@ -479,7 +479,7 @@ export function ERPTable<Row>({
                     )}
                   >
                     {selectionEnabled ? (
-                      <td className="ui-erp-table__select-cell" data-label="Select">
+                      <td className="ui-erp-table__select-cell" data-label="Select" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
                         <Checkbox
                           compact
                           aria-label={getRowSelectLabel?.(row, rowIndex) || `Select row ${rowIndex + 1}`}
