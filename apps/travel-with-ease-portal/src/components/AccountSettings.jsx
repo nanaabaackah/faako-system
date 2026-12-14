@@ -1,7 +1,7 @@
 import Button from "./ActionButton.jsx";
 import ProfileAvatar from "./ProfileAvatar.jsx";
 import { useEffect, useState } from "react";
-import { InlineNotice, StatusPill, ERPConfirmDialog, SelectField, TextField, useToast } from "@faako/ui";
+import { InlineNotice, StatusPill, ERPConfirmDialog, SelectField, TextField, FileUpload, useToast } from "@faako/ui";
 import { ADMIN_THEME_OPTIONS, readAdminPreferences, writeAdminPreferences } from "@faako/theme/adminPreferences";
 import "../styles/account-settings.css";
 
@@ -102,15 +102,15 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
       <div className="profile-photo-editor">
         <ProfileAvatar user={user} size="large" />
         <div><h3 id="my-profile-heading">My profile</h3><p>Your photograph is private to the staff workspace.</p>
-          <div className="editor-actions"><label className="ui-button profile-photo-button">Choose photograph<input type="file" accept="image/jpeg,image/png,image/webp" disabled={state.busy} onChange={async event=>{
+          <div className="editor-actions"><FileUpload className="profile-photo-picker" label="Choose photograph" accept="image/jpeg,image/png,image/webp" disabled={state.busy} onChange={async event=>{
             const file=event.target.files?.[0]; if(!file || state.busy)return;
-            if(file.size>3*1024*1024){finishProfileAction("warning", "Photograph too large", "Choose a photograph up to 3 MiB.");return;}
+            if(file.size>3*1024*1024){event.target.value="";finishProfileAction("warning", "Photograph too large", "Choose a photograph up to 3 MiB.");return;}
             setPhotoProgress(null);
             setState({busy:true,operation:"photo",message:"",error:""});
             try{const result=await api.upload("/api/auth/profile/photo",{body:file,onProgress:setPhotoProgress,headers:{"Content-Type":file.type,"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);finishProfileAction("success", "Profile photograph updated");}
             catch(error){finishProfileAction("error", "Photograph not saved", error.message || "The photograph could not be saved.");}
             event.target.value="";
-          }}/></label>
+          }}/>
           {user.hasPhoto&&<Button type="button" variant="ghost" disabled={state.busy} loading={state.operation === "remove-photo"} loadingLabel="Removing photograph…" onClick={async()=>{if(state.busy)return;setState({busy:true,operation:"remove-photo",message:"",error:""});try{const result=await api.post("/api/auth/profile/photo/remove",{json:{},responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);finishProfileAction("success", "Profile photograph removed");}catch(error){finishProfileAction("error", "Photograph not removed", error.message || "The photograph could not be removed.");}}}>Remove photograph</Button>}</div>
           {state.operation === "photo" && <div className="profile-photo-progress" role="status" aria-live="polite">{photoProgress === 100 ? <><span className="twe-action-spinner" aria-hidden="true"/>Processing photograph…</> : <><span>Uploading photograph</span><progress aria-label="Photograph transfer progress" max="100" value={photoProgress ?? undefined}/>{photoProgress != null && <strong>{photoProgress}%</strong>}</>}</div>}
         </div>
