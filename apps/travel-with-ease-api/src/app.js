@@ -19,6 +19,7 @@ import { TurnstileError } from "./enquiries/turnstile.js";
 import { currencyDisplayRoutes } from "./currency/display-routes.js";
 import { z } from "zod";
 import { travelPlanRoutes } from "./travel-plans/routes.js";
+import { isTravelPlanWrite, TRAVEL_PLAN_JSON_LIMIT } from "./travel-plans/request-limits.js";
 import { resendWebhookRoutes } from "./notifications/resend-webhook.js";
 import packageManifest from "../package.json" with { type: "json" };
 
@@ -80,7 +81,8 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
   if (resendWebhook) app.use("/api/webhooks/resend", resendWebhookRoutes({ ...resendWebhook, logger }));
   const standardJson = express.json({ limit: "32kb" });
   const accountImportJson = express.json({ limit: "1mb", inflate: false });
-  app.use((req, res, next) => (req.method === "POST" && req.path === "/api/auth/activation/import-account" ? accountImportJson : standardJson)(req, res, next));
+  const travelPlanJson = express.json({ limit: TRAVEL_PLAN_JSON_LIMIT, inflate: false });
+  app.use((req, res, next) => (req.method === "POST" && req.path === "/api/auth/activation/import-account" ? accountImportJson : isTravelPlanWrite(req.method, req.path) ? travelPlanJson : standardJson)(req, res, next));
   if (staffAuth) {
     app.use("/api/auth", staffAuth.router);
     app.use("/api/agent", staffAuth.requireStaff);
