@@ -27,3 +27,33 @@ test("incident status reads project only status", async () => {
   assert.deepEqual(query.select, { status: true });
   assert.equal(query.take, 288);
 });
+
+test("dependency status reads use bounded single-service queries without history relations", async () => {
+  const serviceQueries = [];
+  const checkQueries = [];
+  const repository = createMonitoringRepository({ prisma: {
+    monitoredService: { findMany: async (args) => {
+      serviceQueries.push(args);
+      return [{ id: 7, key: "api" }, { id: 9, key: "database" }];
+    } },
+    healthCheck: { findFirst: async (args) => {
+      checkQueries.push(args);
+      return args.where.serviceId === 7 ? { status: "DOWN" } : null;
+    } },
+  } });
+  assert.deepEqual(await repository.getLatestStatusesByKeys([]), []);
+  assert.equal(serviceQueries.length, 0);
+  assert.deepEqual(await repository.getLatestStatusesByKeys(["api", "database", "missing"]), [
+    { key: "api", status: "DOWN" },
+    { key: "database", status: "UNKNOWN" },
+  ]);
+  assert.deepEqual(serviceQueries, [{
+    where: { key: { in: ["api", "database", "missing"] } },
+    select: { id: true, key: true },
+  }]);
+  assert.deepEqual(checkQueries, [7, 9].map((serviceId) => ({
+    where: { serviceId },
+    orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+    select: { status: true },
+  })));
+});
