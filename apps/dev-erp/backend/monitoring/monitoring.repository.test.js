@@ -34,24 +34,25 @@ test("dependency status reads use bounded single-service queries without history
   const repository = createMonitoringRepository({ prisma: {
     monitoredService: { findMany: async (args) => {
       serviceQueries.push(args);
-      return [{ id: 7, key: "api" }, { id: 9, key: "database" }];
+      return [{ id: 7, key: "api" }, { id: 9, key: "database" }, { id: 11, key: "worker" }];
     } },
     healthCheck: { findFirst: async (args) => {
       checkQueries.push(args);
-      return args.where.serviceId === 7 ? { status: "DOWN" } : null;
+      return args.where.serviceId === 7 ? { status: "DOWN" } : args.where.serviceId === 11 ? { status: "HEALTHY" } : null;
     } },
   } });
   assert.deepEqual(await repository.getLatestStatusesByKeys([]), []);
   assert.equal(serviceQueries.length, 0);
-  assert.deepEqual(await repository.getLatestStatusesByKeys(["api", "database", "missing"]), [
+  assert.deepEqual(await repository.getLatestStatusesByKeys(["api", "database", "worker", "missing"]), [
     { key: "api", status: "DOWN" },
     { key: "database", status: "UNKNOWN" },
+    { key: "worker", status: "HEALTHY" },
   ]);
   assert.deepEqual(serviceQueries, [{
-    where: { key: { in: ["api", "database", "missing"] } },
+    where: { key: { in: ["api", "database", "worker", "missing"] } },
     select: { id: true, key: true },
   }]);
-  assert.deepEqual(checkQueries, [7, 9].map((serviceId) => ({
+  assert.deepEqual(checkQueries, [7, 9, 11].map((serviceId) => ({
     where: { serviceId },
     orderBy: [{ startedAt: "desc" }, { id: "desc" }],
     select: { status: true },
