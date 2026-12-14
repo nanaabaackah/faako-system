@@ -139,8 +139,10 @@ try {
       await createAction.click();
       const modal = page.getByRole("dialog", { name: "Create travel proposal" });
       await modal.waitFor();
-      await modal.getByLabel("Plan title", { exact: true }).fill("Browser acceptance trip");
-      await modal.getByLabel("Destination", { exact: true }).fill("Zanzibar");
+      const planTitle = modal.getByRole("textbox", { name: /^Plan title\b/ });
+      await expect(planTitle).toHaveAttribute("required", "");
+      await planTitle.fill("Browser acceptance trip");
+      await modal.getByRole("textbox", { name: /^Destination\b/ }).fill("Zanzibar");
       for (const label of ["Start date", "End date"]) {
         const trigger = modal.getByRole("button", { name: label, exact: true });
         await expect(trigger).toBeVisible();
@@ -178,7 +180,7 @@ try {
       const builder = page.locator(".travel-plan-builder");
       await builder.getByRole("heading", { name: "Browser acceptance trip", exact: true }).waitFor();
       const saved = write("/draft");
-      await builder.getByLabel("Plan title", { exact: true }).fill("Browser acceptance updated");
+      await builder.getByRole("textbox", { name: /^Plan title\b/ }).fill("Browser acceptance updated");
       await builder.getByRole("button", { name: "Save draft", exact: true }).click();
       const saveResponse = await saved;
       assert.ok(saveResponse.ok());
