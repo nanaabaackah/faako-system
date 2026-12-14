@@ -8,14 +8,19 @@ function Overview({ section }) {
 
 function Itinerary({ section }) {
   return <ol className="travel-plan-preview__timeline">{section.content.days.map(day => <li key={day.id}>
-    <span>{day.day}</span><div><h4>{day.title}</h4><small>{formatTravelPlanDate(day.date)}</small>{day.summary && <p>{day.summary}</p>}</div>
+    <span>{day.day}</span><div><h4>{day.title}</h4><small>{formatTravelPlanDate(day.date)}</small>{day.summary && <p>{day.summary}</p>}{day.experiences?.map(experience => <div key={experience.id}><h5>{experience.heading}</h5>{experience.text && <p>{experience.text}</p>}</div>)}</div>
   </li>)}</ol>;
+}
+
+function draftTotal(lines) {
+  const total = lines.reduce((sum, line) => sum + line.amountMinor * line.quantity, 0);
+  return Number.isSafeInteger(total) && total >= 0 ? total : null;
 }
 
 function Budget({ section, currency }) {
   return <div className="travel-plan-preview__pricing">{section.content.options.map(option => <article key={option.id} data-recommended={option.recommended || undefined}>
     <div><h4>{option.name}</h4>{option.recommended && <small>Recommended</small>}</div>
-    <strong>{formatTravelPlanMoney(option.totalMinor, section.content.currency || currency)}</strong>
+    <strong>{draftTotal(option.lines) === null ? "Check pricing" : formatTravelPlanMoney(draftTotal(option.lines), section.content.currency || currency)}</strong>
     {option.description && <p>{option.description}</p>}
   </article>)}</div>;
 }
@@ -25,10 +30,18 @@ function Checklist({ section }) {
   return <div className="travel-plan-preview__checks">{groups.map(group => <div key={group.id}><h4>{group.title}</h4><ul>{group.items.map(item => <li key={item.id}>{item.label}</li>)}</ul></div>)}</div>;
 }
 
+function FlightDetails({ item }) {
+  return <><p>{item.departure.location} – {item.arrival.location}</p><p>{item.departure.dateTime.replace("T", " ")} – {item.arrival.dateTime.replace("T", " ")}</p>{item.flightNumber && <p>Flight {item.flightNumber}</p>}{item.cabin && <p>{item.cabin}</p>}{item.bookingReference && <p>Booking reference: {item.bookingReference}</p>}{item.notes && <p>{item.notes}</p>}</>;
+}
+
+function AccommodationDetails({ item }) {
+  return <><p>{item.location}</p><p>{formatTravelPlanDate(item.checkIn)} – {formatTravelPlanDate(item.checkOut)}</p>{item.room && <p>{item.room}</p>}{item.bookingReference && <p>Booking reference: {item.bookingReference}</p>}{item.notes && <p>{item.notes}</p>}</>;
+}
+
 function Collection({ section }) {
   const items = section.content.items || [];
   if (!items.length) return <p className="travel-plan-preview__empty">Details will appear here when added.</p>;
-  return <div className="travel-plan-preview__features">{items.map(item => <article key={item.id}><h4>{item.heading || item.name || item.label || item.carrier || "Trip detail"}</h4>{textFor(item) && <p>{textFor(item)}</p>}</article>)}</div>;
+  return <div className="travel-plan-preview__features">{items.map(item => <article key={item.id}><h4>{item.heading || item.name || item.label || item.carrier || "Trip detail"}</h4>{section.type === "flights" ? <FlightDetails item={item}/> : section.type === "accommodation" ? <AccommodationDetails item={item}/> : textFor(item) && <p>{textFor(item)}</p>}</article>)}</div>;
 }
 
 function SectionContent({ section, currency }) {
