@@ -1,4 +1,12 @@
 .cookie-notice {
+  --sys-text: var(--brand-navy);
+  --sys-muted: var(--brand-navy);
+  --sys-surface: #fff;
+  --sys-border: var(--brand-grey);
+  --sys-accent: var(--brand-navy);
+  --sys-accent-contrast: #fff;
+  --sys-radius-sm: 5px;
+  --sys-font-body: inherit;
   width: min(38rem, calc(100% - 2rem));
   max-height: calc(100dvh - 2rem);
   margin: auto;
@@ -54,16 +62,8 @@
 .cookie-notice [data-cookie-preferences][hidden] {
   display: none;
 }
-.cookie-notice label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-}
-.cookie-notice input {
-  width: 20px;
-  height: 20px;
-}
+.cookie-notice .ui-choice { display: flex; }
+.cookie-notice .ui-choice__label { width: fit-content; max-width: 100%; }
 .cookie-notice__close {
   margin-top: 0;
 }

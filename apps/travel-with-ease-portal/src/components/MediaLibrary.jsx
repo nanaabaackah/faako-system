@@ -4,6 +4,8 @@ import "../styles/media-library.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   InlineNotice,
+  Checkbox,
+  FileUpload,
   TextField,
    AnimatedLoadingState,
   ERPConfirmDialog,
@@ -565,15 +567,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
               ? "Upload replacement as a new asset"
               : "Upload a TWE image"}
           </legend>
-          <label className="file-picker">
-            Image
-            <input
-              name="image"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              required
-            />
-          </label>
+          <FileUpload label="Image" name="image" accept="image/jpeg,image/png,image/webp" required/>
           <TextField
             label="Alternative text"
             name="alt"
@@ -707,7 +701,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           {["left", "top", "right", "bottom"].map(edge => <TextField key={edge} label={`Crop ${edge} (%)`} type="number" min="0" max="99" step="1" value={crop[edge]} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, [edge]: Math.max(0, Math.min(99, Number(event.target.value))) }))}/>)}
           <TextField label="Output width (px, optional)" type="number" min="1" max="1920" value={crop.width} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, width: event.target.value }))}/>
           <Button className="twe-brand-edit-rotate" type="button" icon="refresh" iconPosition="start" disabled={assetBusy} onClick={() => setCrop(old => ({ ...old, rotation: (old.rotation + 90) % 360 }))}>Rotate {crop.rotation}°</Button>
-          <label><input type="checkbox" checked={crop.removeBackground} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, removeBackground: event.target.checked }))}/> Remove uniform background</label>
+          <Checkbox label="Remove uniform background" checked={crop.removeBackground} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, removeBackground: event.target.checked }))}/>
         </div>
         <div className="editor-actions twe-brand-edit-actions">
           <Button type="button" icon={null} disabled={assetBusy} onClick={() => setEditTarget(null)}>Cancel</Button>

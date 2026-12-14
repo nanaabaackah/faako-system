@@ -136,15 +136,7 @@
 .profile-photo-editor p { margin: 0; }
 .profile-photo-editor p { margin-top: 6px; color: var(--sys-muted); }
 .profile-photo-editor .editor-actions { margin-top: 12px; }
-.profile-photo-button { position: relative; overflow: hidden; cursor: pointer; }
-.profile-photo-button:focus-within { outline:3px solid var(--sys-info); outline-offset:3px; }
-.profile-photo-button input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
+.profile-photo-picker { flex: 1 1 220px; min-width: 0; }
 .profile-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .profile-fields .editor-actions { grid-column: 1 / -1; }
 @media (max-width: 900px) {
@@ -160,4 +152,4 @@
 
 .profile-photo-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; color: var(--sys-muted); }
 .profile-photo-progress progress { flex: 1 1 100px; min-width: 0; accent-color: var(--sys-accent); }
-.profile-photo-button:has(input:disabled) { opacity: .6; cursor: not-allowed; }
+

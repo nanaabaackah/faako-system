@@ -5,6 +5,7 @@ import type {
   ReactNode,
   TableHTMLAttributes,
 } from "react";
+import { Checkbox } from "./ChoiceFields";
 
 const joinClasses = (...values: Array<string | false | null | undefined>) =>
   values.filter(Boolean).join(" ");
@@ -435,10 +436,10 @@ export function ERPTable<Row>({
               <tr>
                 {selectionEnabled ? (
                   <th className="ui-erp-table__select-column" scope="col">
-                    <input
-                      type="checkbox"
+                    <Checkbox
+                      compact
                       aria-label={selectAllLabel}
-                      aria-checked={partiallySelected ? "mixed" : allSelectableRowsSelected}
+                      indeterminate={partiallySelected}
                       checked={allSelectableRowsSelected}
                       disabled={!selectableRowKeys.length}
                       onChange={toggleAllRows}
@@ -478,9 +479,9 @@ export function ERPTable<Row>({
                     )}
                   >
                     {selectionEnabled ? (
-                      <td className="ui-erp-table__select-cell" data-label="Select">
-                        <input
-                          type="checkbox"
+                      <td className="ui-erp-table__select-cell" data-label="Select" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+                        <Checkbox
+                          compact
                           aria-label={getRowSelectLabel?.(row, rowIndex) || `Select row ${rowIndex + 1}`}
                           checked={rowSelected}
                           disabled={rowSelectionDisabled}

@@ -2,7 +2,7 @@ import Button from "./ActionButton.jsx";
 import BuilderDisclosure from "./BuilderDisclosure.jsx";
 import RichTextField from "./RichTextField.jsx";
 import GalleryOrder from './GalleryOrder.jsx';
-import { TextField, TextareaField, SelectField } from "@faako/ui";
+import { TextField, TextareaField, SelectField, Checkbox } from "@faako/ui";
 import { packageOccasions } from "../../../travel-with-ease-api/src/content/catalogue-constants.js";
 
 export default function PackageEditor({ items, onChange, onChooseImage }) {
@@ -125,19 +125,13 @@ export default function PackageEditor({ items, onChange, onChooseImage }) {
             <legend>Occasions</legend>
             
             {packageOccasions.map((occasion) => (
-              <label className="twe-native-choice" key={occasion.value}>
-                <input type="checkbox" checked={(item.occasions || []).includes(occasion.value)}
-                  onChange={(event) => update(index, "occasions", event.target.checked
-                    ? [...(item.occasions || []), occasion.value]
-                    : (item.occasions || []).filter(value => value !== occasion.value))} />
-                {occasion.label}
-              </label>
+              <Checkbox key={occasion.value} label={occasion.label} checked={(item.occasions || []).includes(occasion.value)}
+                onChange={(event) => update(index, "occasions", event.target.checked
+                  ? [...(item.occasions || []), occasion.value]
+                  : (item.occasions || []).filter(value => value !== occasion.value))}/> 
             ))}
-            <label className="twe-native-choice">
-              <input type="checkbox" checked={item.groupFriendly === true}
-                onChange={(event) => update(index, "groupFriendly", event.target.checked)} />
-              Group-friendly
-            </label>
+            <Checkbox label="Group-friendly" checked={item.groupFriendly === true}
+              onChange={(event) => update(index, "groupFriendly", event.target.checked)}/>
           </fieldset>
           <SelectField
             label="Package availability"

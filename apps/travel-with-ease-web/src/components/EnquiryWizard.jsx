@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserApiClient } from "@faako/api-client/browser";
-import { Button, SelectField, TextField, TextareaField, DateField, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal, ToastProvider, useToast } from "@faako/ui";
+import { Button, Checkbox, Radio, SelectField, TextField, TextareaField, DateField, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal, ToastProvider, useToast } from "@faako/ui";
 import {
   QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, branching,
   questionnaireRoute, questionnaireSteps, questions, selectedServiceFromAnswers, isTravelDateRangeQuestion, isValidTravelDateRange, FLEXIBLE_TRAVEL_DATES,
@@ -44,7 +44,7 @@ function TravelDateRange({ question, value, onChange, error }) {
       <DateField id={id} label="Departure date" value={departure} disabled={flexible} required={question.required && !flexible} onChangeValue={next => update(next, returning && next && returning < next ? "" : returning)} />
       <DateField id={`${id}-return`} label="Return date" value={returning} min={departure || undefined} disabled={flexible} required={question.required && !flexible} onChangeValue={next => update(departure, next)} />
     </div>
-    <label className="enquiry-consent"><input type="checkbox" checked={flexible} onChange={event => onChange(event.target.checked ? FLEXIBLE_TRAVEL_DATES : "")}/><span>My dates are flexible</span></label>
+    <Checkbox className="enquiry-consent" label="My dates are flexible" checked={flexible} onChange={event => onChange(event.target.checked ? FLEXIBLE_TRAVEL_DATES : "")}/>
     {error && <p id={`${id}-error`} className="question-error" role="alert">{error}</p>}
   </fieldset>;
 }
@@ -58,10 +58,7 @@ export function Question({ question, value, onChange, error }) {
       <legend>{question.label}{question.required && <span aria-hidden="true"> *</span>}</legend>
       {question.description && <p id={`${question.id}-hint`} className="question-hint">{question.description}</p>}
       {question.maxSelections && <p className="question-hint">Choose up to {question.maxSelections}.</p>}
-      <div className="question-options">{question.options.map((option) => <label key={option}>
-        <input type="checkbox" checked={selected.includes(option)} onChange={(event) => onChange(event.target.checked ? [...selected, option] : selected.filter((item) => item !== option))} />
-        <span>{option}</span>
-      </label>)}</div>
+      <div className="question-options">{question.options.map(option => <Checkbox key={option} label={option} checked={selected.includes(option)} onChange={event => onChange(event.target.checked ? [...selected, option] : selected.filter(item => item !== option))}/>)}</div>
       {error && <p id={`${question.id}-error`} className="question-error" role="alert">{error}</p>}
     </fieldset>;
   }
@@ -69,10 +66,7 @@ export function Question({ question, value, onChange, error }) {
   if (question.type === "MULTIPLE_CHOICE") return <fieldset className="question-field" aria-describedby={describedBy}>
     <legend>{question.label}{question.required && <span aria-hidden="true"> *</span>}</legend>
     {question.description && <p id={`${question.id}-hint`} className="question-hint">{question.description}</p>}
-    <div className="question-options">{question.options.map((option) => <label key={option}>
-      <input type="radio" name={`question-${question.id}`} value={option} checked={value === option} onChange={() => onChange(option)} />
-      <span>{option}</span>
-    </label>)}</div>
+    <div className="question-options">{question.options.map(option => <Radio key={option} label={option} name={`question-${question.id}`} value={option} checked={value === option} onChange={() => onChange(option)}/>)}</div>
     {error && <p id={`${question.id}-error`} className="question-error" role="alert">{error}</p>}
   </fieldset>;
   const multiline = question.type === "PARAGRAPH_TEXT";
@@ -246,7 +240,7 @@ function EnquiryWizardContent() {
       {safeIndex === steps.length - 1 && <>
         <div className="enquiry-honeypot" aria-hidden="true"><label>Leave this blank<input name="website" value={website} onChange={(event) => setWebsite(event.target.value)} tabIndex={-1} autoComplete="off" /></label></div>
         <p className="enquiry-privacy-note">Do not include passport numbers, dates of birth, medical information, passwords or payment details. <a href="/privacy">Privacy notice</a></p>
-        <label className="enquiry-consent"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required /><span>{route === "group" ? "I confirm that I am authorised to share these group trip details and agree that Travel With Ease may use them to respond to this enquiry." : "I agree that Travel With Ease may use these details to respond to my enquiry."}</span></label>
+        <Checkbox className="enquiry-consent" checked={consent} onChange={event => setConsent(event.target.checked)} required label={route === "group" ? "I confirm that I am authorised to share these group trip details and agree that Travel With Ease may use them to respond to this enquiry." : "I agree that Travel With Ease may use these details to respond to my enquiry."}/>
         {siteKey && <TurnstileChallenge siteKey={siteKey} resetCount={resetCount} onToken={setTurnstileToken} />}
         {hosted && !siteKey && <p>Online enquiries are temporarily unavailable. Contact us on WhatsApp.</p>}
       </>}
