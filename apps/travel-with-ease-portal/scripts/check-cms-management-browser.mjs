@@ -123,7 +123,19 @@ try {
       const workspace = page.locator(".travel-plans-workspace");
       await workspace.getByRole("heading", { name: "Proposals", exact: true }).waitFor();
       const createAction = workspace.locator(".travel-plans-workspace__header").getByRole("button", { name: "Create proposal", exact: true });
-      assert.equal(await createAction.evaluate(node => getComputedStyle(node.querySelector(".action-label")).color), await createAction.evaluate(node => getComputedStyle(node).color), "Proposal action label inherits the primary button colour");
+      const contrast = await createAction.evaluate(node => {
+        const luminance = value => {
+          const [r, g, b] = value.match(/[\d.]+/g).slice(0, 3).map(Number).map(channel => {
+            const s = channel / 255;
+            return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const foreground = luminance(getComputedStyle(node.querySelector(".action-label")).color);
+        const background = luminance(getComputedStyle(node).backgroundColor);
+        return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+      });
+      assert.ok(contrast >= 4.5, "Proposal action text must have accessible contrast");
       await createAction.click();
       const modal = page.getByRole("dialog", { name: "Create travel proposal" });
       await modal.waitFor();
