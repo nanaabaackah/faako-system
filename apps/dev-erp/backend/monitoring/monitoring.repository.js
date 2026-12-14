@@ -76,8 +76,22 @@ export const createMonitoringRepository = ({ prisma }) => ({
 
   async getLatestStatusesByKeys(keys = []) {
     if (!keys.length) return [];
-    const services = await prisma.monitoredService.findMany({ where: { key: { in: keys } }, select: { key: true, checks: { orderBy: { startedAt: "desc" }, take: 1, select: { status: true } } } });
-    return services.map((service) => ({ key: service.key, status: service.checks[0]?.status || "UNKNOWN" }));
+    // Prisma's nested relation take can load all matching checks before
+    // applying the per-service limit. Use independent, index-backed LIMIT 1 reads.
+    const services = await prisma.monitoredService.findMany({
+      where: { key: { in: keys } },
+      select: { id: true, key: true },
+    });
+    const statuses = [];
+    for (const service of services) {
+      const check = await prisma.healthCheck.findFirst({
+        where: { serviceId: service.id },
+        orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+        select: { status: true },
+      });
+      statuses.push({ key: service.key, status: check?.status || "UNKNOWN" });
+    }
+    return statuses;
   },
 
   async recordCheck(serviceId, rawResult) {
