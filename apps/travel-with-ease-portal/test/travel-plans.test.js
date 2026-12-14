@@ -47,6 +47,11 @@ test("Travel Plans workspace connects live list, create, autosave, revision and 
   assert.match(workspace, /api\.post\("\/api\/agent\/travel-plans"/);
   assert.match(workspace, /\/api\/agent\/inquiries/);
   assert.match(builder, /createDraftAutosave/);
+  assert.match(builder, /onSaved: \(result, replace\) =>/);
+  assert.match(builder, /if \(replace && result\.body\)/);
+  assert.match(builder, /onClick=\{requestBack\}/);
+  assert.match(builder, /if \(saveState\.dirty\) setConfirmExit\(true\)/);
+  assert.match(builder, /<ERPConfirmDialog open=\{confirmExit\}/);
   assert.match(builder, /\/draft`/);
   assert.match(builder, /\/revisions`/);
   assert.match(builder, /transition\("submit-review"\)/);
