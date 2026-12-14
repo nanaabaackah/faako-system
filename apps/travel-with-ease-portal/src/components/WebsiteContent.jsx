@@ -6,6 +6,7 @@ import RichText from "../../../travel-with-ease-web/src/components/RichText.jsx"
 import { useEffect, useRef, useState } from "react";
 import {
   SelectField,
+  Checkbox,
   TextField,
   TextareaField,
   DateField,
@@ -611,7 +612,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
                 </SelectField>
                 <TextField label="Link label" value={link.label} maxLength={120} onChange={event => change("footerLinks", body.footerLinks.map(item => item.id === link.id ? {...item, label:event.target.value} : item))}/>
                 <TextField label="Link destination" value={link.href} maxLength={500} onChange={event => change("footerLinks", body.footerLinks.map(item => item.id === link.id ? {...item, href:event.target.value} : item))}/>
-                <label><input type="checkbox" checked={link.visible} onChange={event => change("footerLinks", body.footerLinks.map(item => item.id === link.id ? {...item, visible:event.target.checked} : item))}/> Show this link</label>
+                <Checkbox label="Show this link" checked={link.visible} onChange={event => change("footerLinks", body.footerLinks.map(item => item.id === link.id ? {...item, visible:event.target.checked} : item))}/>
                 <Button type="button" disabled={index === 0} onClick={() => { const items=[...body.footerLinks].sort((a,b)=>a.order-b.order); [items[index-1],items[index]]=[items[index],items[index-1]]; change("footerLinks", items.map((item,order)=>({...item,order}))); }}>Move up</Button>
                 <Button type="button" disabled={index === body.footerLinks.length - 1} onClick={() => { const items=[...body.footerLinks].sort((a,b)=>a.order-b.order); [items[index],items[index+1]]=[items[index+1],items[index]]; change("footerLinks", items.map((item,order)=>({...item,order}))); }}>Move down</Button>
                 <Button type="button" onClick={() => change("footerLinks", body.footerLinks.filter(item => item.id !== link.id))}>Remove link</Button>
