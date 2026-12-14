@@ -68,8 +68,7 @@
 .travel-plan-experience { display: grid; grid-template-columns: minmax(160px, .8fr) minmax(0, 1.4fr) auto; align-items: end; gap: var(--sys-space-3); }
 .travel-plan-item > legend { padding: 0 var(--sys-space-2); color: var(--twe-navy); font-weight: 750; }
 .travel-plan-item > .ui-button:last-child { justify-self: end; }
-.travel-plan-check { display: flex; min-height: 44px; align-items: center; gap: var(--sys-space-2); color: var(--twe-navy); font-weight: 650; }
-.travel-plan-check input { width: 18px; height: 18px; accent-color: var(--twe-navy); }
+.travel-plan-check { align-self: end; justify-self: start; font-weight: 650; }
 .travel-plan-section-note { margin: 0; color: var(--twe-muted); line-height: 1.6; }
 .travel-plan-preview { max-width: 980px; width: 100%; margin: 0 auto; overflow: hidden; border: 1px solid #d4cbbd; border-radius: 24px; background: #fff; box-shadow: 0 24px 60px rgba(1,12,51,.08); color: #1b2130; }
 .travel-plan-preview__cover { min-height: 430px; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(var(--sys-space-8), 7vw, var(--sys-space-20)); background: var(--twe-navy); color: var(--twe-cream); }
@@ -122,7 +121,6 @@
 .travel-plan-preview__contents > section[data-layout="comparison"] .travel-plan-preview__pricing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .travel-plan-preview { overflow-wrap: anywhere; }
 .travel-plan-preview__cover h2 { overflow-wrap: anywhere; }
-.travel-plan-check input:focus-visible { outline: 2px solid #4b6fb0; outline-offset: 3px; }
 
 html[data-admin-theme="dark"] .travel-plan-list,
 html[data-admin-theme="dark"] .travel-plan-empty,
@@ -140,9 +138,7 @@ html[data-admin-theme="dark"] .travel-plan-empty h3 { color: #f3eee7; }
 html[data-admin-theme="dark"] .travel-plan-builder__command { background: color-mix(in srgb, #151a24 94%, transparent); border-color: #353c4a; }
 html[data-admin-theme="dark"] .travel-plan-item { border-color: #353c4a; }
 html[data-admin-theme="dark"] .travel-plan-field-list__heading h4,
-html[data-admin-theme="dark"] .travel-plan-item > legend,
-html[data-admin-theme="dark"] .travel-plan-check { color: #f3eee7; }
-html[data-admin-theme="dark"] .travel-plan-check input { accent-color: #d8ba81; }
+html[data-admin-theme="dark"] .travel-plan-item > legend { color: #f3eee7; }
 html[data-admin-theme="dark"] .travel-plan-editor-panel__title p,
 html[data-admin-theme="dark"] .travel-plans-workspace__header p,
 html[data-admin-theme="dark"] .travel-plan-builder__header p { color: #d8ba81; }
