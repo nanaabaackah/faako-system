@@ -28,6 +28,8 @@ export * from "./components/IconsaxIcon";
 export * from "./components/SystemProvider";
 export * from "./components/Primitives";
 export * from "./components/Fields";
+export * from "./components/ChoiceFields";
+export * from "./components/ValueFields";
 export * from "./components/ComboboxField";
 export * from "./components/Feedback";
 export * from "./components/DataTable";
