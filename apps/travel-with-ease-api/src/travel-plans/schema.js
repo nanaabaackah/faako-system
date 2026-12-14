@@ -117,7 +117,13 @@ export const travelPlanBodySchema = z.object({
   for (const [index, section] of body.sections.entries()) {
     if (sectionIds.has(section.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ["sections", index, "id"], message: "Section IDs must be unique." });
     sectionIds.add(section.id);
-    if (section.type === "budget") recommended.push(...section.content.options.filter((option) => option.recommended));
+    if (section.type === "budget") {
+      if (section.content.currency !== body.trip.currency) context.addIssue({ code: z.ZodIssueCode.custom, path: ["sections", index, "content", "currency"], message: "Budget currency must match trip currency." });
+      for (const [optionIndex, option] of section.content.options.entries()) {
+        if (!Number.isSafeInteger(option.totalMinor)) context.addIssue({ code: z.ZodIssueCode.custom, path: ["sections", index, "content", "options", optionIndex, "lines"], message: "Pricing total exceeds the supported range." });
+      }
+      recommended.push(...section.content.options.filter((option) => option.recommended));
+    }
     if (section.type === "itinerary") {
       const days = new Set();
       for (const [dayIndex, day] of section.content.days.entries()) {
