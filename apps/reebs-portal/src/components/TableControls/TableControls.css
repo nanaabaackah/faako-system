@@ -13,20 +13,6 @@
 
 .table-sort-control svg { flex-shrink: 0; }
 
-.table-selection-control {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-}
-
-.table-selection-control input {
-  width: 1rem;
-  height: 1rem;
-  accent-color: var(--accent, var(--sys-accent));
-}
-
 .table-bulk-actions {
   display: flex;
   flex-wrap: wrap;
