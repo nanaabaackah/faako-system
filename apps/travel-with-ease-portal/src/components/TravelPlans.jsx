@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatedLoadingState, ERPModal, InlineNotice, SelectField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import TravelPlanBuilder from "./TravelPlanBuilder.jsx";
 import { createTravelPlanDraft, formatTravelPlanDate } from "../lib/travelPlanDraft.js";
 import "../styles/travel-plans.css";
 
+const pageSize = 25;
 const viewStage = { proposals: "proposal", packs: "pack" };
 const titleFor = view => view === "packs" ? "Travel Packs" : "Proposals";
 const label = value => String(value || "").replaceAll("_", " ").replace(/^./, character => character.toUpperCase());
@@ -13,6 +14,9 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
   const { pushToast } = useToast();
   const [view, setView] = useState(Object.hasOwn(viewStage, initialView) ? initialView : "proposals");
   const [items, setItems] = useState([]);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
@@ -23,15 +27,22 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
   const [enquiries, setEnquiries] = useState([]);
   const [draft, setDraft] = useState(() => createTravelPlanDraft());
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
+    if (selected) return () => { active = false; };
     setLoading(true); setError("");
-    try {
-      const result = await api.get(`/api/agent/travel-plans?stage=${viewStage[view]}&limit=100`, { responseMode: "data" });
-      setItems(result.items || []);
-    } catch (nextError) { setError(nextError.message); }
-    finally { setLoading(false); }
-  }, [api, view]);
-  useEffect(() => { void load(); }, [load]);
+    api.get(`/api/agent/travel-plans?stage=${viewStage[view]}&limit=${pageSize + 1}&offset=${offset}`, { responseMode: "data" })
+      .then(result => {
+        if (!active) return;
+        const rows = result.items || [];
+        if (!rows.length && offset > 0) { setOffset(value => Math.max(0, value - pageSize)); return; }
+        setItems(rows.slice(0, pageSize));
+        setHasMore(rows.length > pageSize && offset + pageSize <= 100_000);
+      })
+      .catch(nextError => { if (active) { setError(nextError.message); setItems([]); setHasMore(false); } })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [api, view, offset, selected, revision]);
   useEffect(() => { onRefreshBlockedChange?.(loading || creating); return () => onRefreshBlockedChange?.(false); }, [loading, creating, onRefreshBlockedChange]);
 
   const openCreate = async () => {
@@ -58,17 +69,21 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
     finally { setCreating(false); }
   };
 
-  if (selected) return <TravelPlanBuilder api={api} session={session} reference={selected} onBack={() => { setSelected(null); void load(); }} onDirtyChange={onDirtyChange} onBusyChange={onRefreshBlockedChange}/>;
+  if (selected) return <TravelPlanBuilder api={api} session={session} reference={selected} onBack={() => { setSelected(null); setRevision(value => value + 1); }} onDirtyChange={onDirtyChange} onBusyChange={onRefreshBlockedChange}/>;
 
   return <section className="travel-plans-workspace">
     <header className="travel-plans-workspace__header"><div><p>Travel Plans</p><h2>{titleFor(view)}</h2><span>{view === "packs" ? "Confirmed trip information and delivery-ready documents." : "Pricing, itinerary and trip ideas before client confirmation."}</span></div>
       {view === "proposals" && session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" variant="primary" onClick={openCreate}>Create proposal</Button>}
     </header>
-    <nav className="travel-plans-tabs" aria-label="Travel Plans workspace"><Button type="button" icon={null} variant={view === "proposals" ? "primary" : "ghost"} aria-current={view === "proposals" ? "page" : undefined} onClick={() => setView("proposals")}>Proposals</Button><Button type="button" icon={null} variant={view === "packs" ? "primary" : "ghost"} aria-current={view === "packs" ? "page" : undefined} onClick={() => setView("packs")}>Travel Packs</Button></nav>
+    <nav className="travel-plans-tabs" aria-label="Travel Plans workspace"><Button type="button" icon={null} variant={view === "proposals" ? "primary" : "ghost"} aria-current={view === "proposals" ? "page" : undefined} onClick={() => { setView("proposals"); setOffset(0); }}>Proposals</Button><Button type="button" icon={null} variant={view === "packs" ? "primary" : "ghost"} aria-current={view === "packs" ? "page" : undefined} onClick={() => { setView("packs"); setOffset(0); }}>Travel Packs</Button></nav>
     {error && <InlineNotice tone="danger" title="Travel Plans request unsuccessful" message={error}/>} 
     {loading ? <AnimatedLoadingState compact title={`Loading ${titleFor(view).toLowerCase()}`} message="Preparing the latest saved plans…"/> : items.length ? <div className="travel-plan-list" role="list">{items.map(item => <article role="listitem" key={item.id}>
       <button type="button" onClick={() => setSelected(item.reference)} aria-label={`Open ${item.title}`}><div><small>{item.reference}</small><h3>{item.title}</h3><p>{item.destination}</p></div><div className="travel-plan-list__meta"><span data-status={item.status}>{label(item.status)}</span><p>{formatTravelPlanDate(item.start_date)} – {formatTravelPlanDate(item.end_date)}</p><small>Version {item.version}</small></div></button>
     </article>)}</div> : <div className="travel-plan-empty"><h3>No {titleFor(view).toLowerCase()} yet</h3><p>{view === "proposals" ? "Create a private proposal from scratch or an existing enquiry." : "Accepted proposals become Travel Packs without re-entering the trip."}</p>{view === "proposals" && session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" onClick={openCreate}>Create proposal</Button>}</div>}
+    {(offset > 0 || hasMore) && <div className="editor-actions" aria-label="Travel Plans pagination">
+      <Button type="button" icon="back" disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Previous</Button>
+      <Button type="button" disabled={loading || !hasMore} onClick={() => setOffset(value => value + pageSize)}>Next</Button>
+    </div>}
     <ERPModal open={createOpen} title="Create travel proposal" description="Start privately. Nothing is sent to the client or published to the website." onClose={() => !creating && setCreateOpen(false)} closeDisabled={creating} size="lg" footer={<><Button type="button" variant="ghost" icon={null} disabled={creating} onClick={() => setCreateOpen(false)}>Cancel</Button><Button form="create-travel-plan" type="submit" variant="primary" loading={creating} loadingLabel="Creating…">Create proposal</Button></>}>
       <form id="create-travel-plan" className="travel-plan-create" onSubmit={create}>
         <SelectField label="Start from" value={sourceKind} onChange={event => { setSourceKind(event.target.value); setSourceId(""); }}><option value="scratch">Scratch</option>{session.user.permissions.includes("enquiries.read") && <option value="enquiry">Existing enquiry</option>}</SelectField>
