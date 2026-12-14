@@ -1,0 +1,50 @@
+/* Shared form controls: semantic application theme tokens. */
+.ui-choice { display:inline-flex; flex-direction:column; gap:var(--sys-space-1); max-width:100%; color:var(--sys-text); font-family:var(--sys-font-body); }
+.ui-choice__label { position:relative; display:inline-flex; align-items:center; gap:var(--sys-space-2); min-height:44px; cursor:pointer; }
+.ui-choice--compact .ui-choice__label { min-height:28px; }
+.ui-choice .ui-choice__input { position:absolute; inset-inline-start:0; width:20px; height:20px; margin:0; opacity:0; cursor:inherit; }
+.ui-choice__indicator { flex:0 0 20px; display:grid; place-items:center; width:20px; height:20px; box-sizing:border-box; border:1px solid color-mix(in srgb,var(--sys-text) 55%,var(--sys-border)); border-radius:var(--sys-radius-sm,5px); background:var(--sys-surface); color:var(--sys-accent-contrast); pointer-events:none; }
+.ui-choice__indicator svg { width:18px; height:18px; }
+.ui-choice__check,.ui-choice__mixed { display:none; }
+.ui-choice--checkbox .ui-choice__input:is(:checked,:indeterminate) + .ui-choice__indicator { background:var(--sys-accent); border-color:var(--sys-accent); }
+.ui-choice--checkbox .ui-choice__input:checked:not(:indeterminate) + .ui-choice__indicator .ui-choice__check,.ui-choice--checkbox .ui-choice__input:indeterminate + .ui-choice__indicator .ui-choice__mixed { display:block; }
+.ui-choice__input:focus-visible + .ui-choice__indicator { outline:2px solid var(--sys-accent); outline-offset:3px; }
+.ui-choice__label:hover .ui-choice__input:not(:disabled) + .ui-choice__indicator { border-color:var(--sys-accent); }
+.ui-choice__input[aria-invalid="true"] + .ui-choice__indicator { border-color:var(--sys-danger); }
+.ui-choice__input:disabled + .ui-choice__indicator { opacity:.5; }
+.ui-choice__label:has(.ui-choice__input:disabled) { cursor:not-allowed; color:var(--sys-muted); }
+.ui-choice__text { min-width:0; overflow-wrap:anywhere; }
+.ui-choice__hint,.ui-choice__error { display:block; font-size:.8125rem; color:var(--sys-muted); }
+.ui-choice__error { color:var(--sys-danger); }
+.ui-choice--radio .ui-choice__indicator { border-radius:50%; }
+.ui-choice--radio .ui-choice__input:checked + .ui-choice__indicator { border:2px solid var(--sys-accent); }
+.ui-choice--radio .ui-choice__input:checked + .ui-choice__indicator::after { content:""; width:10px; height:10px; border-radius:50%; background:var(--sys-accent); }
+.ui-choice--switch .ui-choice__indicator { flex-basis:40px; width:40px; height:24px; border-radius:999px; background:var(--sys-surface-strong); display:flex; padding:3px; }
+.ui-choice--switch .ui-choice__input { width:40px; height:24px; }
+.ui-choice--switch .ui-choice__indicator::after { content:""; width:16px; height:16px; border-radius:50%; background:var(--sys-muted); }
+.ui-choice--switch .ui-choice__input:checked + .ui-choice__indicator { background:var(--sys-accent); border-color:var(--sys-accent); justify-content:flex-end; }
+.ui-choice--switch .ui-choice__input:checked + .ui-choice__indicator::after { background:var(--sys-accent-contrast); }
+.ui-choice-group { border:0; padding:0; margin:0; min-inline-size:0; }
+.ui-choice-group > legend { padding:0; margin-bottom:var(--sys-space-2); font-weight:600; color:var(--sys-text); }
+.ui-choice-group__items { display:flex; flex-wrap:wrap; gap:var(--sys-space-2) var(--sys-space-4); }
+.ui-choice-group--column .ui-choice-group__items { flex-direction:column; align-items:flex-start; }
+.ui-value-field { display:grid; gap:var(--sys-space-2); min-width:0; color:var(--sys-text); }
+.ui-range,.ui-upload-progress { width:100%; accent-color:var(--sys-accent); }
+.ui-range { min-height:44px; margin:0; cursor:pointer; }
+.ui-range:disabled { cursor:not-allowed; }
+.ui-number-stepper { display:flex; width:fit-content; max-width:100%; align-items:stretch; gap:var(--sys-space-1); }
+.ui-number-stepper input { width:5.5rem; min-width:0; text-align:center; appearance:textfield; border:1px solid var(--sys-border); border-radius:var(--sys-radius-sm); background:var(--sys-surface); color:var(--sys-text); font:inherit; }
+.ui-number-stepper input::-webkit-inner-spin-button,.ui-number-stepper input::-webkit-outer-spin-button { appearance:none; margin:0; }
+.ui-color-control { display:flex; align-items:center; gap:var(--sys-space-3); border:1px solid var(--sys-border); border-radius:var(--sys-radius-md); background:var(--sys-surface); min-height:44px; padding:var(--sys-space-2); }
+.ui-color-control input { width:36px; height:28px; border:0; background:transparent; padding:0; cursor:pointer; }
+.ui-file-upload { width:100%; max-width:100%; min-width:0; box-sizing:border-box; padding:var(--sys-space-3); border:1px dashed var(--sys-border); border-radius:var(--sys-radius-md); background:var(--sys-surface); color:var(--sys-text); font:inherit; }
+.ui-file-upload::file-selector-button { font:inherit; font-weight:600; border:0; border-radius:var(--sys-radius-sm); background:var(--sys-accent); color:var(--sys-accent-contrast); padding:var(--sys-space-2) var(--sys-space-3); margin-inline-end:var(--sys-space-2); cursor:pointer; }
+.ui-file-upload:disabled::file-selector-button { opacity:.5; cursor:not-allowed; }
+.ui-value-field :is(input,button):focus-visible { outline:2px solid var(--sys-accent); outline-offset:3px; }
+.ui-datetime-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sys-space-3); }
+@media (max-width:480px) { .ui-datetime-fields { grid-template-columns:minmax(0,1fr); } }
+@media (forced-colors:active) {
+ .ui-choice .ui-choice__input { position:static; opacity:1; appearance:auto; }
+ .ui-choice .ui-choice__indicator { display:none; }
+ .ui-choice__input:focus-visible { outline:2px solid Highlight; }
+}
