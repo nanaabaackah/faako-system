@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatedLoadingState, InlineNotice, SelectField, TextareaField, TextField, useToast } from "@faako/ui";
+import { AnimatedLoadingState, ERPConfirmDialog, InlineNotice, SelectField, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import ActivityList from "./ActivityList.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
@@ -21,11 +21,13 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
   const { pushToast } = useToast();
   const writer = useRef(null);
   const versionRef = useRef(0);
+  const bodyRef = useRef(null);
   const [record, setRecord] = useState(null);
   const [body, setBody] = useState(null);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
+  const [confirmExit, setConfirmExit] = useState(false);
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState({ status: "saved", error: "", dirty: false });
   const [view, setView] = useState("edit");
@@ -39,14 +41,22 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       api.get(`/api/agent/travel-plans/${reference}/revisions`, { responseMode: "data" }),
     ]).then(([plan, revisions]) => {
       if (!active) return;
-      setRecord(plan); setBody(plan.body); setHistory(revisions.items || []); versionRef.current = plan.version;
+      setRecord(plan); bodyRef.current = plan.body; setBody(plan.body); setHistory(revisions.items || []); versionRef.current = plan.version;
       const autosave = createDraftAutosave({
         read: () => api.get(`/api/agent/travel-plans/${reference}`, { responseMode: "data" }),
         save: (nextBody, expectedVersion) => api.post(`/api/agent/travel-plans/${reference}/draft`, {
           responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken }, body: { body: nextBody, expectedVersion },
         }),
         onState: state => { setSaveState(state); onDirtyChange?.(state.dirty); },
-        onSaved: result => { versionRef.current = result.version; setRecord(current => ({ ...current, ...result })); if (result.body) setBody(result.body); },
+        onSaved: (result, replace) => {
+          if (!active) return;
+          versionRef.current = result.version;
+          setRecord(current => ({ ...current, ...result }));
+          if (replace && result.body) { bodyRef.current = result.body; setBody(result.body); }
+          void api.get(`/api/agent/travel-plans/${reference}/revisions`, { responseMode: "data" })
+            .then(revisions => { if (active && versionRef.current === result.version) setHistory(revisions.items || []); })
+            .catch(() => { /* Saving remains successful even if history cannot refresh. */ });
+        },
       });
       autosave.reset(plan.body, plan.version); writer.current = autosave;
     }).catch(nextError => { if (active) setError(nextError.message); }).finally(() => { if (active) setLoading(false); });
@@ -55,11 +65,12 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
 
   useEffect(() => { onBusyChange?.(loading || Boolean(busy) || saveState.status === "saving"); return () => onBusyChange?.(false); }, [loading, busy, saveState.status, onBusyChange]);
 
-  const edit = updater => setBody(current => {
-    const next = typeof updater === "function" ? updater(current) : updater;
+  const edit = updater => {
+    const next = typeof updater === "function" ? updater(bodyRef.current) : updater;
+    bodyRef.current = next;
+    setBody(next);
     writer.current?.edit(next);
-    return next;
-  });
+  };
   const editTrip = (key, value) => edit(current => ({
     ...current,
     trip: { ...current.trip, [key]: value },
@@ -103,12 +114,18 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
     finally { setBusy(""); }
   };
 
+  const requestBack = () => {
+    if (busy || saveState.status === "saving") return;
+    if (saveState.dirty) setConfirmExit(true);
+    else onBack();
+  };
+
   if (loading) return <AnimatedLoadingState compact title="Loading travel plan" message="Preparing the latest saved revision…"/>;
   if (!body || !record) return <InlineNotice tone="danger" title="Travel plan unavailable" message={error || "This travel plan could not be opened."}/>;
 
   return <section className="travel-plan-builder" aria-label={`Edit ${body.trip.title}`}>
     <header className="travel-plan-builder__header">
-      <div><Button type="button" variant="ghost" icon="back" iconPosition="start" onClick={onBack}>Travel Plans</Button><p>{record.reference} · {label(record.stage)} · {label(record.status)}</p><h2>{body.trip.title}</h2></div>
+      <div><Button type="button" variant="ghost" icon="back" iconPosition="start" disabled={Boolean(busy) || saveState.status === "saving"} onClick={requestBack}>Travel Plans</Button><p>{record.reference} · {label(record.stage)} · {label(record.status)}</p><h2>{body.trip.title}</h2></div>
       <div className="travel-plan-builder__view-switch" role="group" aria-label="Builder view">
         <Button type="button" icon={null} variant={view === "edit" ? "primary" : "ghost"} aria-pressed={view === "edit"} onClick={() => setView("edit")}>Edit</Button>
         <Button type="button" icon="preview" variant={view === "preview" ? "primary" : "ghost"} aria-pressed={view === "preview"} onClick={() => setView("preview")}>Preview</Button>
@@ -158,5 +175,6 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       </div></fieldset>
       <HistoryDisclosure title="Version history" count={history.length}><ActivityList title="Travel plan revisions" items={history.map(item => ({ ...item, reference: `${reference}-${item.version}`, action: `${label(item.stage)} revision ${item.version}`, actorName: item.actorName }))}/></HistoryDisclosure>
     </form>}
+    <ERPConfirmDialog open={confirmExit} title="Discard unsaved changes?" message="Your unsaved edits will be lost when you leave this travel plan." confirmLabel="Discard changes" confirmTone="danger" onCancel={() => setConfirmExit(false)} onConfirm={() => { setConfirmExit(false); if (saveState.status !== "saving" && !busy) onBack(); }}/>
   </section>;
 }
