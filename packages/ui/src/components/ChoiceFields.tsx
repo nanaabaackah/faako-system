@@ -8,7 +8,7 @@ type ChoiceProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "size"> 
 };
 type CheckboxProps = ChoiceProps & { indeterminate?: boolean };
 
-function useChoiceDescription(id: string, hint: ReactNode, error: ReactNode, describedBy?: string) {
+function choiceDescription(id: string, hint: ReactNode, error: ReactNode, describedBy?: string) {
   return [describedBy, hint ? id + "-hint" : null, error ? id + "-error" : null].filter(Boolean).join(" ") || undefined;
 }
 
@@ -19,7 +19,7 @@ const Choice = forwardRef<HTMLInputElement, ChoiceProps & { kind: "checkbox" | "
   const generatedId = useId();
   const fieldId = id || generatedId;
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const description = useChoiceDescription(fieldId, hint, error, describedBy);
+  const description = choiceDescription(fieldId, hint, error, describedBy);
   useLayoutEffect(() => {
     if (inputRef.current) inputRef.current.indeterminate = kind === "checkbox" && indeterminate;
   });
@@ -28,7 +28,7 @@ const Choice = forwardRef<HTMLInputElement, ChoiceProps & { kind: "checkbox" | "
       <input {...props} ref={node => { inputRef.current = node; if (typeof forwardedRef === "function") forwardedRef(node); else if (forwardedRef) forwardedRef.current = node; }}
         id={fieldId} className="ui-choice__input" type={kind === "radio" ? "radio" : "checkbox"}
         role={kind === "switch" ? "switch" : undefined} disabled={disabled} required={required}
-        aria-invalid={error ? true : invalid} aria-describedby={description} />
+        aria-invalid={error ? true : invalid} aria-describedby={description} aria-checked={kind === "checkbox" && indeterminate ? "mixed" : props["aria-checked"]} />
       <span className="ui-choice__indicator" aria-hidden="true">
         {kind === "checkbox" && <svg viewBox="0 0 20 20" fill="none" focusable="false"><path className="ui-choice__check" d="m5 10 3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path className="ui-choice__mixed" d="M5 10h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>}
       </span>
@@ -53,7 +53,7 @@ type GroupProps = FieldsetHTMLAttributes<HTMLFieldSetElement> & { legend: ReactN
 function ChoiceGroup({ legend, hint, error, direction = "column", children, className = "", "aria-describedby": describedBy, ...props }: GroupProps) {
   const id = useId();
   return <fieldset {...props} className={["ui-choice-group", "ui-choice-group--" + direction, className].filter(Boolean).join(" ")}
-    aria-describedby={useChoiceDescription(id, hint, error, describedBy)} aria-invalid={error ? true : props["aria-invalid"]}>
+    aria-describedby={choiceDescription(id, hint, error, describedBy)} aria-invalid={error ? true : props["aria-invalid"]}>
     <legend>{legend}</legend>
     <div className="ui-choice-group__items">{children}</div>
     {hint && <span id={id + "-hint"} className="ui-choice__hint">{hint}</span>}
