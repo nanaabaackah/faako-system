@@ -6,10 +6,8 @@ import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import TravelPlanPreview from "./TravelPlanPreview.jsx";
 import TravelPlanSectionEditor from "./TravelPlanSectionEditor.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
-import { createTravelPlanSection, travelPlanSectionOptions } from "../lib/travelPlanDraft.js";
+import { createTravelPlanSection, travelPlanSectionOptions, getTravelPlanLayouts, formatTravelPlanLabel as label } from "../lib/travelPlanDraft.js";
 
-const layouts = ["editorial", "classic", "immersive", "image_text", "feature_grid", "gallery", "timeline", "comparison", "checklist", "tickets", "split"];
-const label = value => String(value || "").replaceAll("_", " ").replace(/^./, character => character.toUpperCase());
 
 function renewIds(value) {
   if (Array.isArray(value)) return value.map(renewIds);
@@ -22,6 +20,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
   const writer = useRef(null);
   const versionRef = useRef(0);
   const bodyRef = useRef(null);
+  const actionLock = useRef(false);
   const [record, setRecord] = useState(null);
   const [body, setBody] = useState(null);
   const [history, setHistory] = useState([]);
@@ -66,6 +65,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
   useEffect(() => { onBusyChange?.(loading || Boolean(busy) || saveState.status === "saving"); return () => onBusyChange?.(false); }, [loading, busy, saveState.status, onBusyChange]);
 
   const edit = updater => {
+    if (actionLock.current) return;
     const next = typeof updater === "function" ? updater(bodyRef.current) : updater;
     bodyRef.current = next;
     setBody(next);
@@ -89,20 +89,23 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
   });
   const duplicateSection = section => edit(current => {
     const index = current.sections.findIndex(item => item.id === section.id);
-    const copy = renewIds(structuredClone(section)); copy.title = `${section.title} copy`;
+    const copy = renewIds(structuredClone(section)); copy.title = `${section.title.slice(0, 115)} copy`;
     return { ...current, sections: [...current.sections.slice(0, index + 1), copy, ...current.sections.slice(index + 1)] };
   });
   const removeSection = section => edit(current => ({ ...current, sections: current.sections.filter(item => item.id !== section.id) }));
   const addSection = () => edit(current => ({ ...current, sections: [...current.sections, createTravelPlanSection(newSectionType, current.trip.startDate, current.trip.currency)] }));
 
   const save = async event => {
-    event?.preventDefault(); setError(""); setBusy("save");
-    const saved = await writer.current?.flush(true);
-    setBusy("");
-    if (saved) pushToast({ tone: "success", title: "Draft saved", message: `Version ${versionRef.current} is ready in this workspace.` });
+    event?.preventDefault();
+    if (actionLock.current) return;
+    actionLock.current = true; setError(""); setBusy("save");
+    try {
+      if (await writer.current?.flush(true)) pushToast({ tone: "success", title: "Draft saved" });
+    } finally { actionLock.current = false; setBusy(""); }
   };
   const transition = async action => {
-    setBusy(action); setError("");
+    if (actionLock.current) return;
+    actionLock.current = true; setBusy(action); setError("");
     try {
       if (!(await writer.current?.flush(true))) return;
       const result = await api.post(`/api/agent/travel-plans/${reference}/${action}`, {
@@ -110,12 +113,12 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       });
       setRecord(current => ({ ...current, ...result }));
       pushToast({ tone: "success", title: action === "approve" ? "Travel plan approved" : "Review requested", message: action === "approve" ? "The approved revision is now protected." : "The draft is ready for approval." });
-    } catch (nextError) { setError(nextError.message); pushToast({ tone: "error", title: "Travel plan not updated", message: nextError.message }); }
-    finally { setBusy(""); }
+    } catch (nextError) { pushToast({ tone: "error", title: "Travel plan not updated", message: nextError.message }); }
+    finally { actionLock.current = false; setBusy(""); }
   };
 
   const requestBack = () => {
-    if (busy || saveState.status === "saving") return;
+    if (actionLock.current || saveState.status === "saving") return;
     if (saveState.dirty) setConfirmExit(true);
     else onBack();
   };
@@ -133,14 +136,14 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
     </header>
     <div className="travel-plan-builder__command">
       <p role="status" data-save-state={saveState.status}>{saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Save needs attention" : saveState.dirty ? "Unsaved changes" : `Saved · version ${versionRef.current}`}</p>
-      <div><Button type="button" icon="save" loading={busy === "save"} onClick={save}>Save draft</Button>
-        {record.status === "draft" && <Button type="button" variant="primary" loading={busy === "submit-review"} onClick={() => transition("submit-review")}>Send for review</Button>}
-        {record.status === "ready_for_review" && session.user.permissions.includes("plans.approve") && <Button type="button" variant="primary" icon="check" loading={busy === "approve"} onClick={() => transition("approve")}>Approve</Button>}
+      <div><Button type="button" icon="save" disabled={Boolean(busy)} loading={busy === "save"} loadingLabel="Saving…" onClick={save}>Save draft</Button>
+        {record.status === "draft" && <Button type="button" variant="primary" disabled={Boolean(busy)} loading={busy === "submit-review"} loadingLabel="Submitting…" onClick={() => transition("submit-review")}>Send for review</Button>}
+        {record.status === "ready_for_review" && session.user.permissions.includes("plans.approve") && <Button type="button" variant="primary" icon="check" disabled={Boolean(busy)} loading={busy === "approve"} loadingLabel="Approving…" onClick={() => transition("approve")}>Approve</Button>}
       </div>
     </div>
     {error && <InlineNotice tone="danger" title="Travel plan request unsuccessful" message={error}/>} 
     {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>} 
-    {view === "preview" ? <TravelPlanPreview body={body}/> : <form className="travel-plan-builder__form" onSubmit={save}>
+    {view === "preview" ? <TravelPlanPreview body={body}/> : <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy)}>
       <fieldset className="travel-plan-editor-panel"><legend>Trip details</legend><div className="travel-plan-editor-grid">
         <TextField label="Plan title" required maxLength={160} value={body.trip.title} onChange={event => editTrip("title", event.target.value)}/>
         <TextField label="Destination" required maxLength={160} value={body.trip.destination} onChange={event => editTrip("destination", event.target.value)}/>
@@ -154,13 +157,13 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
         <TextField label="Headline" required maxLength={160} value={body.cover.headline} onChange={event => editCover("headline", event.target.value)}/>
         <TextareaField label="Subheading" maxLength={500} value={body.cover.subheading || ""} onChange={event => editCover("subheading", event.target.value)}/>
       </div></fieldset>
-      <section className="travel-plan-editor-panel" aria-labelledby="plan-sections-heading"><div className="travel-plan-editor-panel__title"><div><p>Structure</p><h3 id="plan-sections-heading">Plan sections</h3></div><div className="travel-plan-add-section"><SelectField label="Section type" value={newSectionType} onChange={event => setNewSectionType(event.target.value)}>{travelPlanSectionOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</SelectField><Button type="button" icon="plus" onClick={addSection}>Add section</Button></div></div>
+      <section className="travel-plan-editor-panel" aria-labelledby="plan-sections-heading"><div className="travel-plan-editor-panel__title"><div><p>Structure</p><h3 id="plan-sections-heading">Plan sections</h3></div><div className="travel-plan-add-section"><SelectField label="Section type" value={newSectionType} onChange={event => setNewSectionType(event.target.value)}>{travelPlanSectionOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</SelectField><Button type="button" icon="plus" disabled={body.sections.length >= 80} onClick={addSection}>Add section</Button></div></div>
         <ol className="travel-plan-section-list">{body.sections.map((section, index) => <li key={section.id}>
           <div className="travel-plan-section-list__heading"><div><small>{label(section.type)}</small><TextField label="Section title" hideLabel value={section.title} maxLength={120} onChange={event => editSection(section.id, item => ({ ...item, title: event.target.value }))}/></div><span>{section.visible ? "Visible" : "Hidden"}</span></div>
           <TravelPlanSectionEditor section={section} trip={body.trip} onChange={next => editSection(section.id, () => next)}/>
-          <div className="travel-plan-section-list__controls"><SelectField label="Layout" value={section.layout} onChange={event => editSection(section.id, item => ({ ...item, layout: event.target.value }))}>{layouts.map(item => <option key={item} value={item}>{label(item)}</option>)}</SelectField>
+          <div className="travel-plan-section-list__controls"><SelectField label="Layout" value={section.layout} onChange={event => editSection(section.id, item => ({ ...item, layout: event.target.value }))}>{!getTravelPlanLayouts(section.type).includes(section.layout) && <option value={section.layout} disabled>{label(section.layout)} (not available)</option>}{getTravelPlanLayouts(section.type).map(item => <option key={item} value={item}>{label(item)}</option>)}</SelectField>
             <Button type="button" variant="ghost" icon={section.visible ? "preview" : "close"} onClick={() => editSection(section.id, item => ({ ...item, visible: !item.visible }))}>{section.visible ? "Hide" : "Show"}</Button>
-            <Button type="button" variant="ghost" icon="plus" onClick={() => duplicateSection(section)}>Duplicate</Button>
+            <Button type="button" variant="ghost" icon="plus" disabled={body.sections.length >= 80} onClick={() => duplicateSection(section)}>Duplicate</Button>
             <Button type="button" variant="ghost" icon="up" disabled={index === 0} onClick={() => moveSection(index, -1)}>Move up</Button>
             <Button type="button" variant="ghost" icon="down" disabled={index === body.sections.length - 1} onClick={() => moveSection(index, 1)}>Move down</Button>
             <Button type="button" variant="danger" icon="close" disabled={body.sections.length === 1} onClick={() => removeSection(section)}>Remove</Button>
@@ -174,7 +177,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
         <TextField label="Action label" maxLength={80} value={body.closing.actionLabel || ""} onChange={event => editClosing("actionLabel", event.target.value)}/>
       </div></fieldset>
       <HistoryDisclosure title="Version history" count={history.length}><ActivityList title="Travel plan revisions" items={history.map(item => ({ ...item, reference: `${reference}-${item.version}`, action: `${label(item.stage)} revision ${item.version}`, actorName: item.actorName }))}/></HistoryDisclosure>
-    </form>}
+    </fieldset></form>}
     <ERPConfirmDialog open={confirmExit} title="Discard unsaved changes?" message="Your unsaved edits will be lost when you leave this travel plan." confirmLabel="Discard changes" confirmTone="danger" onCancel={() => setConfirmExit(false)} onConfirm={() => { setConfirmExit(false); if (saveState.status !== "saving" && !busy) onBack(); }}/>
   </section>;
 }
