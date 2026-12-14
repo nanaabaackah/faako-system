@@ -44,6 +44,9 @@ test("Travel Plans workspace connects live list, create, autosave, revision and 
   const workspace = source("components/TravelPlans.jsx");
   const builder = source("components/TravelPlanBuilder.jsx");
   assert.match(workspace, /\/api\/agent\/travel-plans\?stage=/);
+  assert.match(workspace, /pageSize = 25/);
+  assert.match(workspace, /if \(!active\) return/);
+  assert.match(workspace, /offset=\$\{offset\}/);
   assert.match(workspace, /api\.post\("\/api\/agent\/travel-plans"/);
   assert.match(workspace, /\/api\/agent\/inquiries/);
   assert.match(builder, /createDraftAutosave/);
@@ -65,6 +68,10 @@ test("Travel Plan preview uses TWE editorial content without Gamma branding or e
   assert.doesNotMatch(preview, /gamma\.app|🇹🇷|✈️|✅|❌|💰/u);
   assert.match(preview, /travel-plan-preview__timeline/);
   assert.match(preview, /travel-plan-preview__pricing/);
+  assert.match(preview, /draftTotal\(option\.lines\)/);
+  assert.match(preview, /day\.experiences\?\.map/);
+  assert.match(preview, /<FlightDetails item=\{item\}/);
+  assert.match(preview, /<AccommodationDetails item=\{item\}/);
   assert.match(styles, /html\[data-admin-theme="dark"\]/);
   assert.match(styles, /@media \(max-width: 760px\)/);
 });
