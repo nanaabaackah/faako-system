@@ -11,7 +11,7 @@
 .travel-plan-preview__eyebrow { margin: 0 0 var(--sys-space-2); color: #80632c; font-size: 12px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
 .travel-plans-workspace__header h2,
 .travel-plan-builder__header h2 { margin: 0; color: var(--twe-navy); font-size: clamp(28px, 4vw, 42px); line-height: 1.1; }
-.travel-plans-workspace__header span { display: block; max-width: 680px; margin-top: var(--sys-space-2); color: var(--twe-muted); line-height: 1.6; }
+.travel-plans-workspace__header > div > span { display: block; max-width: 680px; margin-top: var(--sys-space-2); color: var(--twe-muted); line-height: 1.6; }
 .travel-plans-tabs,
 .travel-plan-builder__view-switch,
 .travel-plan-builder__command > div,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatedLoadingState, ERPModal, InlineNotice, SelectField, TextField, useToast } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPModal, InlineNotice, SelectField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import TravelPlanBuilder from "./TravelPlanBuilder.jsx";
 import { createTravelPlanDraft, formatTravelPlanDate, formatTravelPlanLabel as label } from "../lib/travelPlanDraft.js";
@@ -59,15 +59,16 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
   const create = async event => {
     event.preventDefault();
     if (createLock.current) return;
+    if (draft.trip.endDate < draft.trip.startDate) { pushToast({ tone: "error", title: "Check travel dates", message: "End date must be on or after the start date." }); return; }
     createLock.current = true; setCreating(true); setError("");
     try {
       const result = await api.post("/api/agent/travel-plans", {
         responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken },
-        body: { sourceKind, sourceId: sourceKind === "scratch" ? null : sourceId, body: draft },
+        json: { sourceKind, sourceId: sourceKind === "scratch" ? null : sourceId, body: draft },
       });
       setCreateOpen(false); setSelected(result.reference);
       pushToast({ tone: "success", title: "Travel proposal created", message: `${result.reference} is saved as a private draft.` });
-    } catch (nextError) { pushToast({ tone: "error", title: "Travel proposal not created", message: nextError.message }); }
+    } catch (nextError) { pushToast({ tone: "error", title: "Travel proposal not created", message: nextError.issues?.find(issue => issue.field === "body.trip.endDate")?.message || nextError.message }); }
     finally { createLock.current = false; setCreating(false); }
   };
 
@@ -90,7 +91,7 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
       <form id="create-travel-plan" className="travel-plan-create" onSubmit={create}>
         <SelectField label="Start from" value={sourceKind} onChange={event => { setSourceKind(event.target.value); setSourceId(""); setDraft(current => ({ ...current, trip: { ...current.trip, travellerLabel: "" } })); }}><option value="scratch">Scratch</option>{session.user.permissions.includes("enquiries.read") && <option value="enquiry">Existing enquiry</option>}</SelectField>
         {sourceKind === "enquiry" && <SelectField label="Enquiry" required value={sourceId} onChange={event => changeSource(event.target.value)}><option value="">Choose an enquiry</option>{enquiries.map(item => <option key={item.id} value={item.id}>{item.contact.name || "Traveller"} · {formatTravelPlanDate(item.created_at?.slice(0, 10))}</option>)}</SelectField>}
-        <div className="travel-plan-create__grid"><TextField label="Plan title" required maxLength={160} value={draft.trip.title} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, title: event.target.value } }))}/><TextField label="Destination" required maxLength={160} value={draft.trip.destination} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, destination: event.target.value } }))}/><TextField label="Start date" type="date" required value={draft.trip.startDate} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, startDate: event.target.value }, sections: current.sections.map(section => section.type === "itinerary" ? { ...section, content: { ...section.content, days: section.content.days.map((day, index) => index === 0 ? { ...day, date: event.target.value } : day) } } : section) }))}/><TextField label="End date" type="date" required value={draft.trip.endDate} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, endDate: event.target.value } }))}/><TextField label="Prepared for" maxLength={160} value={draft.trip.travellerLabel || ""} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, travellerLabel: event.target.value } }))}/></div>
+        <div className="travel-plan-create__grid"><TextField label="Plan title" required maxLength={160} value={draft.trip.title} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, title: event.target.value } }))}/><TextField label="Destination" required maxLength={160} value={draft.trip.destination} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, destination: event.target.value } }))}/><DateField label="Start date" clearable={false} required value={draft.trip.startDate} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, startDate: event.target.value }, sections: current.sections.map(section => section.type === "itinerary" ? { ...section, content: { ...section.content, days: section.content.days.map((day, index) => index === 0 ? { ...day, date: event.target.value } : day) } } : section) }))}/><DateField label="End date" clearable={false} required min={draft.trip.startDate} value={draft.trip.endDate} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, endDate: event.target.value } }))}/><TextField label="Prepared for" maxLength={160} value={draft.trip.travellerLabel || ""} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, travellerLabel: event.target.value } }))}/></div>
       </form>
     </ERPModal>
   </section>;

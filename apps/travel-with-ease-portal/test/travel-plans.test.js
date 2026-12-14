@@ -124,3 +124,18 @@ test("Travel Plan builder and section editors use shared checkbox and date contr
   assert.doesNotMatch(editor, /type="checkbox"|type="date"/);
   assert.doesNotMatch(styles, /\.travel-plan-check input/);
 });
+
+
+test("Travel Plan mutations use JSON serialization and creation uses shared date pickers", () => {
+  const workspace = source("components/TravelPlans.jsx");
+  const builder = source("components/TravelPlanBuilder.jsx");
+  assert.match(workspace, /json: \{ sourceKind, sourceId:/);
+  assert.match(builder, /json: \{ body: nextBody, expectedVersion \}/);
+  assert.match(builder, /json: \{ expectedVersion: versionRef.current \}/);
+  assert.doesNotMatch(workspace, /body: \{ sourceKind/);
+  assert.doesNotMatch(builder, /body: \{ (?:body: nextBody|expectedVersion: versionRef)/);
+  assert.match(workspace, /<DateField label="Start date" clearable=\{false\}/);
+  assert.match(workspace, /<DateField label="End date" clearable=\{false\} required min=\{draft.trip.startDate\}/);
+  assert.doesNotMatch(workspace, /type="date"/);
+  assert.doesNotMatch(source("styles/travel-plans.css"), /\.travel-plans-workspace__header span\s*\{/);
+});

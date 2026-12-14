@@ -44,7 +44,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       const autosave = createDraftAutosave({
         read: () => api.get(`/api/agent/travel-plans/${reference}`, { responseMode: "data" }),
         save: (nextBody, expectedVersion) => api.post(`/api/agent/travel-plans/${reference}/draft`, {
-          responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken }, body: { body: nextBody, expectedVersion },
+          responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken }, json: { body: nextBody, expectedVersion },
         }),
         onState: state => { setSaveState(state); onDirtyChange?.(state.dirty); },
         onSaved: (result, replace) => {
@@ -109,7 +109,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
     try {
       if (!(await writer.current?.flush(true))) return;
       const result = await api.post(`/api/agent/travel-plans/${reference}/${action}`, {
-        responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken }, body: { expectedVersion: versionRef.current },
+        responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken }, json: { expectedVersion: versionRef.current },
       });
       setRecord(current => ({ ...current, ...result }));
       pushToast({ tone: "success", title: action === "approve" ? "Travel plan approved" : "Review requested", message: action === "approve" ? "The approved revision is now protected." : "The draft is ready for approval." });
