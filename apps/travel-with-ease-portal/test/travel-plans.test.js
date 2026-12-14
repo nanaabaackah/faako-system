@@ -107,3 +107,20 @@ test("Travel Plans only advertise supported layouts and tolerate incomplete draf
     }
   }
 });
+
+
+test("Travel Plan builder and section editors use shared checkbox and date controls", () => {
+  const builder = source("components/TravelPlanBuilder.jsx");
+  const editor = source("components/TravelPlanSectionEditor.jsx");
+  const styles = source("styles/travel-plans.css");
+  for (const label of ["Start date", "End date"]) {
+    assert.ok(builder.includes('<DateField label="' + label + '" clearable={false} required'));
+  }
+  for (const label of ["Check-in", "Check-out", "Date"]) {
+    assert.ok(editor.includes('<DateField label="' + label + '" clearable={false}'));
+  }
+  assert.match(editor, /<Checkbox className="travel-plan-check" label="Recommended" checked=\{option.recommended\}/);
+  assert.match(editor, /<Checkbox className="travel-plan-check" label="Required" checked=\{item.required\}/);
+  assert.doesNotMatch(editor, /type="checkbox"|type="date"/);
+  assert.doesNotMatch(styles, /\.travel-plan-check input/);
+});
