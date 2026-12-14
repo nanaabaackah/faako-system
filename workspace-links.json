@@ -2,6 +2,10 @@
   "appBuildDependencies": {
     "@faako/faako-website": [
       "@faako/faako-api"
+    ],
+    "@faako/travel-with-ease-api": [
+      "@faako/travel-with-ease-portal",
+      "@faako/travel-with-ease-web"
     ]
   }
 }

@@ -1,4 +1,5 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
@@ -44,6 +45,11 @@ const Profile = () => {
   const [error, setError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [saveNotice, setSaveNotice] = useState("");
+  useTransientToast({
+    id: "profile-save",
+    feedback: saveNotice,
+    setFeedback: setSaveNotice,
+  });
   const [lastLoadedAt, setLastLoadedAt] = useState(null);
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -265,11 +271,6 @@ const Profile = () => {
         {saveError ? (
           <div className="notice is-error" role="alert">
             {saveError}
-          </div>
-        ) : null}
-        {saveNotice ? (
-          <div className="notice is-success" role="status">
-            {saveNotice}
           </div>
         ) : null}
 

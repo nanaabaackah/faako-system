@@ -6,6 +6,16 @@ import {
   AnimatedLoadingState,
   Button,
   Card,
+  Checkbox,
+  CheckboxGroup,
+  Radio,
+  RadioGroup,
+  Switch,
+  RangeField,
+  NumberStepper,
+  ColorField,
+  FileUpload,
+  DateTimeField,
   DataTable,
   FilterBar,
   InlineNotice,
@@ -67,6 +77,14 @@ const tableColumns = [
 
 function WorkbenchScreen({ presetId, setPresetId }) {
   const { pushToast } = useToast();
+  const [choices, setChoices] = useState(["email"]);
+  const [enabled, setEnabled] = useState(true);
+  const [range, setRange] = useState(65);
+  const [quantity, setQuantity] = useState(2);
+  const [colour, setColour] = useState("#28496c");
+  const [dateTime, setDateTime] = useState("2027-01-15T09:00");
+  const [files, setFiles] = useState([]);
+  const toggleChoice = value => setChoices(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value]);
   const themeOptions = useMemo(
     () =>
       Object.values(SYSTEM_THEME_PRESETS).map((preset) => ({
@@ -149,6 +167,24 @@ function WorkbenchScreen({ presetId, setPresetId }) {
                 label="Implementation note"
                 defaultValue="Use shared primitives first. Brand through presets, not markup forks."
               />
+              <CheckboxGroup legend="Delivery channels">
+                <Checkbox label="Select all" checked={choices.length === 2} indeterminate={choices.length === 1} onChange={() => setChoices(choices.length === 2 ? [] : ["email", "sms"])}/>
+                <Checkbox label="Email" checked={choices.includes("email")} onChange={() => toggleChoice("email")}/>
+                <Checkbox label="SMS" checked={choices.includes("sms")} onChange={() => toggleChoice("sms")}/>
+                <Checkbox label="Unavailable" disabled/>
+                <Checkbox label="Confirmation required" error="Select to confirm."/>
+              </CheckboxGroup>
+              <RadioGroup legend="Service level">
+                <Radio name="workbench-service" value="standard" label="Standard" defaultChecked/>
+                <Radio name="workbench-service" value="premium" label="Premium"/>
+                <Radio name="workbench-service" value="disabled" label="Unavailable" disabled/>
+              </RadioGroup>
+              <Switch label="Enable notifications" checked={enabled} onChange={event => setEnabled(event.target.checked)}/>
+              <RangeField label={`Opacity: ${range}%`} min={0} max={100} value={range} onChange={event => setRange(event.target.valueAsNumber)}/>
+              <NumberStepper label="Travellers" min={1} max={20} value={quantity} onValueChange={setQuantity}/>
+              <ColorField label="Brand colour" value={colour} onChange={event => setColour(event.target.value)}/>
+              <DateTimeField label="Appointment" value={dateTime} onValueChange={setDateTime}/>
+              <FileUpload label="Supporting documents" multiple accept=".pdf,image/*" hint={files.length ? files.join(", ") : "Select PDF or image files."} onChange={event => setFiles(Array.from(event.target.files || [], file => file.name))}/>
             </div>
           </Card>
 

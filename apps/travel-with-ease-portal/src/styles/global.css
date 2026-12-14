@@ -279,24 +279,6 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 4px 16px;
 }
-.content-editor label.twe-native-choice {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  gap: 10px;
-  margin: 0;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-.content-editor .twe-native-choice input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--sys-accent);
-}
-.content-editor .twe-native-choice:has(input:disabled) { cursor: not-allowed; }
-html[data-admin-theme="dark"] .content-editor .twe-native-choice input { color-scheme: dark; }
 .content-editor fieldset {
   border: 1px solid var(--sys-border);
   padding: 16px;
@@ -1114,29 +1096,6 @@ select:focus-visible {
 .website-workspace .workspace-panel li .ui-button {
   margin: 8px;
 }
-.file-picker {
-  display: grid;
-  gap: 12px;
-  background: #f6f7f9;
-  border: 1px dashed #aab6c8;
-  border-radius: 7px;
-  padding: 20px;
-  font-size: 14px;
-}
-.file-picker input {
-  max-width: 100%;
-  min-width: 0;
-  font-size: 13px;
-}
-.file-picker input::file-selector-button {
-  border: 1px solid #d9dfe8;
-  background: white;
-  color: #010c33;
-  padding: 12px;
-  margin-right: 12px;
-  border-radius: 6px;
-  cursor: pointer;
-}
 .library-count {
   font-size: 13px;
   margin-left: 8px;
@@ -1725,8 +1684,7 @@ html[data-admin-theme="dark"] .portal-shell :is(
   .twe-history-disclosure,
   .content-editor fieldset,
   .content-editor .cms-editor-group,
-  .media-list li,
-  .file-picker
+  .media-list li
 ) {
   background: var(--sys-surface);
   color: var(--sys-text);
@@ -1768,8 +1726,7 @@ html[data-admin-theme="dark"] .portal-shell :is(
   .ui-button--danger,
   .status-label,
   .ui-status-pill,
-  .twe-history-disclosure__count,
-  .file-picker input::file-selector-button
+  .twe-history-disclosure__count
 ) {
   background: var(--sys-surface-strong);
   color: var(--sys-text);

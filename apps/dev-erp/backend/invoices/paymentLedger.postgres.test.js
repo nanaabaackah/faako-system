@@ -7,7 +7,8 @@ import prismaPkg from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
-import { createInvoicePaymentHandlers } from "./paymentLedger.js";
+import { createInvoicePaymentHandlers, settlePaystackInvoice, settlePaystackStandalone, reconcilePaystackRefund } from "./paymentLedger.js";
+import { createPaystackPaymentLink } from "../payments/paystackRequests.js";
 
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
@@ -137,6 +138,138 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   const crossTenant = response();
   await handlers.list(request({ invoiceId: invoice.id, userId: users[2].id, organizationId: otherOrganization.id, key: "unused-key" }), crossTenant);
   assert.equal(crossTenant.statusCode, 404);
+
+  const reference = `PAYSTACK-${suffix}`;
+  const intent = await prisma.devErpPaystackPaymentIntent.create({ data: {
+    organizationId: organization.id, createdByUserId: users[0].id, type: "INVOICE",
+    reference, invoiceId: legacyInvoice.id, customerEmail: "client@example.invalid",
+    amountPesewas: 3500n, currency: "GHS",
+  } });
+  const gateway = { verify: async () => ({ reference, status: "success", amountPesewas: 3500, currency: "GHS", paidAt: "2026-10-18T11:30:00Z" }) };
+  await assert.rejects(settlePaystackInvoice({ prisma, gateway: { verify: async () => ({ ...await gateway.verify(), amountPesewas: 3400 }) }, reference }), /amount mismatch/i);
+  assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: legacyInvoice.id } }), 0);
+  const settled = await Promise.all([1, 2].map(() => settlePaystackInvoice({ prisma, gateway, reference })));
+  assert.equal(settled[0].paymentId, settled[1].paymentId);
+  assert.deepEqual(settled.map((item) => item.idempotentReplay).sort(), [false, true]);
+  const providerPayment = await prisma.invoicePayment.findUniqueOrThrow({ where: { id: settled[0].paymentId } });
+  assert.equal(providerPayment.verifiedByUserId, null);
+  assert.equal(providerPayment.verificationStatus, "VERIFIED");
+  assert.equal(await prisma.invoicePaymentLedgerEntry.count({ where: { paymentId: providerPayment.id, entryType: "PAYMENT" } }), 1);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: legacyInvoice.id } })).paidAmount), 50);
+  assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { id: intent.id } })).status, "SETTLED");
+  const projection = await prisma.accountingEntry.findFirstOrThrow({ where: { organizationId: organization.id, source: "INVOICE_PAYMENT", sourceRef: `invoice:${legacyInvoice.id}:payment-ledger` } });
+  assert.equal(Number(projection.amount), 50);
+  const extraReference = `EXTRA-${suffix}`;
+  const extra = await prisma.devErpPaystackPaymentIntent.create({ data: {
+    organizationId: organization.id, createdByUserId: users[0].id, type: "INVOICE",
+    reference: extraReference, invoiceId: legacyInvoice.id, customerEmail: "client@example.invalid",
+    amountPesewas: 100n, currency: "GHS",
+  } });
+  await assert.rejects(settlePaystackInvoice({ prisma, gateway: { verify: async () => ({ reference: extraReference, status: "success", amountPesewas: 100, currency: "GHS", paidAt: "2026-10-18T11:30:00Z" }) }, reference: extraReference }), /overpay/i);
+  assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { id: extra.id } })).status, "PENDING");
+  assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: legacyInvoice.id } }), 1);
+
+  const standalone = await prisma.devErpStandalonePaymentRequest.create({ data: {
+    organizationId: organization.id, createdByUserId: users[0].id,
+    customerName: "Standalone client", customerEmail: "client@example.invalid", description: "Test service",
+    currency: "GHS", requestedPesewas: 5000n,
+  } });
+  const createStandaloneIntent = (reference, amountPesewas, organizationId = organization.id) => prisma.devErpPaystackPaymentIntent.create({ data: {
+    organizationId, createdByUserId: users[0].id, type: "STANDALONE",
+    reference, standalonePaymentId: standalone.id, customerEmail: "client@example.invalid", amountPesewas, currency: "GHS",
+  } });
+  const gatewayFor = (reference, amountPesewas, status = "success") => ({ verify: async () => ({
+    reference, status, amountPesewas, currency: "GHS", paidAt: "2026-10-18T11:30:00Z",
+  }) });
+  const firstRef = `STANDALONE-${suffix}`;
+  await createStandaloneIntent(firstRef, 3000n);
+  assert.equal((await settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000, "pending"), reference: firstRef })).settled, false);
+  assert.equal((await settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000, "failed"), reference: firstRef })).settled, false);
+  const failed = await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference: firstRef } });
+  assert.equal(failed.status, "PENDING");
+  assert.equal(failed.lastProviderStatus, "failed");
+  assert.ok(failed.lastProviderCheckedAt);
+  await assert.rejects(settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 2999), reference: firstRef }), /amount mismatch/i);
+  const results = await Promise.all([1, 2].map(() => settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000), reference: firstRef })));
+  assert.equal(results[0].accountingEntryId, results[1].accountingEntryId);
+  assert.deepEqual(results.map(item => item.idempotentReplay).sort(), [false, true]);
+  const partial = await prisma.devErpStandalonePaymentRequest.findUniqueOrThrow({ where: { id: standalone.id } });
+  assert.equal(partial.receivedPesewas, 3000n);
+  assert.equal(partial.status, "PARTIAL");
+  assert.equal((await settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000, "reversed"), reference: firstRef })).settled, false);
+  const reversal = await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference: firstRef } });
+  assert.equal(reversal.status, "SETTLED");
+  assert.equal(reversal.lastProviderStatus, "reversed");
+  assert.equal((await prisma.devErpStandalonePaymentRequest.findUniqueOrThrow({ where: { id: standalone.id } })).receivedPesewas, 3000n);
+  const crossRef = `CROSS-${suffix}`;
+  await createStandaloneIntent(crossRef, 2000n, otherOrganization.id);
+  await assert.rejects(settlePaystackStandalone({ prisma, gateway: gatewayFor(crossRef, 2000), reference: crossRef }), /reconciliation/i);
+  const finalRef = `FINAL-${suffix}`;
+  await createStandaloneIntent(finalRef, 2000n);
+  await settlePaystackStandalone({ prisma, gateway: gatewayFor(finalRef, 2000), reference: finalRef });
+  const complete = await prisma.devErpStandalonePaymentRequest.findUniqueOrThrow({ where: { id: standalone.id } });
+  assert.equal(complete.receivedPesewas, 5000n);
+  assert.equal(complete.status, "PAID");
+  const overflowRef = `OVERFLOW-${suffix}`;
+  await createStandaloneIntent(overflowRef, 100n);
+  await assert.rejects(settlePaystackStandalone({ prisma, gateway: gatewayFor(overflowRef, 100), reference: overflowRef }), /overpay/i);
+  assert.equal(await prisma.accountingEntry.count({ where: { organizationId: organization.id, source: "PAYSTACK_STANDALONE", sourceRef: { in: [`paystack:${firstRef}`, `paystack:${finalRef}`] } } }), 2);
+  assert.equal(await prisma.accountingEntry.count({ where: { source: "PAYSTACK_STANDALONE", sourceRef: { in: [`paystack:${overflowRef}`, `paystack:${crossRef}`] } } }), 0);
+
+  const linkInvoice = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `LINK-${suffix}`, status: "SENT", currency: "GHS", issueDate: new Date(),
+    clientName: "Link test", clientEmail: "client@example.invalid", subtotal: "20.00", total: "20.00",
+  } });
+  let initializations = 0;
+  const checkoutGateway = { initialize: async ({ reference }) => {
+    initializations += 1;
+    return { reference, authorizationUrl: "https://checkout.paystack.com/example" };
+  } };
+  const linkParams = { prisma, gateway: checkoutGateway, callbackUrl: "https://example.invalid/callback", organizationId: organization.id, userId: users[0].id };
+  const invoiceParams = { ...linkParams, invoiceId: linkInvoice.id, amount: "10.00", idempotencyKey: "invoice-link-test-" + suffix };
+  await assert.rejects(createPaystackPaymentLink({ ...invoiceParams, organizationId: otherOrganization.id }), /not found/i);
+  await assert.rejects(createPaystackPaymentLink({ ...invoiceParams, amount: "21.00" }), /outstanding/i);
+  const link = await createPaystackPaymentLink(invoiceParams);
+  assert.equal(link.checkoutUrl, "https://checkout.paystack.com/example");
+  assert.deepEqual(await createPaystackPaymentLink(invoiceParams), link);
+  await assert.rejects(createPaystackPaymentLink({ ...invoiceParams, amount: "11.00" }), /idempotency/i);
+  await assert.rejects(createPaystackPaymentLink({ ...invoiceParams, idempotencyKey: "another-invoice-" + suffix }), /existing payment link/i);
+  const standaloneParams = { ...linkParams, idempotencyKey: "standalone-link-" + suffix, amount: "12.50", standalone: { customerName: "Customer", customerEmail: "client@example.invalid", description: "Consultation" } };
+  const standaloneLink = await createPaystackPaymentLink(standaloneParams);
+  assert.deepEqual(await createPaystackPaymentLink(standaloneParams), standaloneLink);
+  assert.equal(initializations, 2);
+  await assert.rejects(createPaystackPaymentLink({ ...standaloneParams, idempotencyKey: "duplicate-standalone-" + suffix }), /identical payment request/i);
+  const uncertain = { ...standaloneParams, standalone: { ...standaloneParams.standalone, description: "Second consultation" }, idempotencyKey: "uncertain-link-" + suffix, gateway: { initialize: async () => { throw Error("timeout"); } } };
+  const uncertainResult = await createPaystackPaymentLink(uncertain);
+  assert.equal(uncertainResult.status, "PENDING");
+  assert.equal(uncertainResult.checkoutUrl, null);
+  await assert.rejects(createPaystackPaymentLink({ ...uncertain, idempotencyKey: "duplicate-uncertain-" + suffix, gateway: checkoutGateway }), /identical payment request/i);
+  assert.deepEqual(await createPaystackPaymentLink({ ...uncertain, gateway: checkoutGateway }), uncertainResult);
+  assert.equal(initializations, 2);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: linkInvoice.id } })).paidAmount), 0);
+
+  const verifiedRefundGateway = (ref, amount, transactionId, refundId, status = "processed") => ({
+    verify: async () => ({ reference: ref, transactionId, amountPesewas: amount, currency: "GHS", status: "reversed" }),
+    fetchRefund: async () => ({ id: refundId, transactionId, amountPesewas: amount, currency: "GHS", status, processedAt: "2026-12-09T10:00:00Z" }),
+  });
+  const refundArgs = { prisma, reference, refundId: 10001, userId: users[0].id };
+  const pendingRefund = await reconcilePaystackRefund({ ...refundArgs, gateway: verifiedRefundGateway(reference, 3500, 20001, 10001, "pending") });
+  assert.equal(pendingRefund.processed, false);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: legacyInvoice.id } })).paidAmount), 50);
+  const refundGateway = verifiedRefundGateway(reference, 3500, 20001, 10001);
+  const refunded = await Promise.all([1, 2].map(() => reconcilePaystackRefund({ ...refundArgs, gateway: refundGateway })));
+  assert.deepEqual(refunded.map(item => item.idempotentReplay).sort(), [false, true]);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: legacyInvoice.id } })).paidAmount), 15);
+  assert.equal(await prisma.invoicePaymentLedgerEntry.count({ where: { paymentId: providerPayment.id, entryType: "REFUND" } }), 1);
+  assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference } })).status, "REFUNDED");
+
+  const standaloneRefundArgs = { prisma, reference: firstRef, refundId: 10002, userId: users[0].id, gateway: verifiedRefundGateway(firstRef, 3000, 20002, 10002) };
+  const standaloneRefunded = await Promise.all([1, 2].map(() => reconcilePaystackRefund(standaloneRefundArgs)));
+  assert.deepEqual(standaloneRefunded.map(item => item.idempotentReplay).sort(), [false, true]);
+  assert.equal((await prisma.devErpStandalonePaymentRequest.findUniqueOrThrow({ where: { id: standalone.id } })).receivedPesewas, 2000n);
+  const refundEntry = await prisma.accountingEntry.findFirstOrThrow({ where: { source: "PAYSTACK_STANDALONE", sourceRef: "paystack:refund:10002" } });
+  assert.equal(Number(refundEntry.amount), -30);
+  assert.equal(await prisma.accountingEntry.count({ where: { source: "PAYSTACK_STANDALONE", sourceRef: "paystack:refund:10002" } }), 1);
 
   const posted = await prisma.invoicePaymentLedgerEntry.findFirstOrThrow({ where: { paymentId, entryType: "PAYMENT" } });
   await assert.rejects(prisma.invoicePaymentLedgerEntry.update({ where: { id: posted.id }, data: { reason: "mutation attempt" } }), /immutable/i);

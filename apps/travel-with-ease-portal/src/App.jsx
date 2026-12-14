@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createBrowserApiClient } from "@faako/api-client/browser";
 import {
   InlineNotice,
+  Checkbox,
   PageHeader,
   PageShell,
   ErpShellTopbar,
@@ -396,17 +397,9 @@ function StaffWorkspace() {
             <h2 id="signin-heading">Use your staff identity</h2>
             <p>Sign in with your work account.</p>
             <form action={baseUrl + "/api/auth/login"} method="get">
-              <label>
-                <input
-                  type="checkbox"
-                  name="remember"
-                  value="1"
-                  checked={remember}
-                  onChange={(event) => setRemember(event.target.checked)}
-                  aria-describedby="remember-help"
-                />{" "}
-                Remember me on this device
-              </label>
+              <Checkbox name="remember" value="1" checked={remember}
+                onChange={event => setRemember(event.target.checked)}
+                aria-describedby="remember-help" label="Remember me on this device"/>
               <p id="remember-help">
                 Stay signed in on this device for up to one hour. Not for shared devices.
               </p>

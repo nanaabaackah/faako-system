@@ -11,6 +11,7 @@ const ROOT_CONFIG_FILES = [
 const WORKSPACE_GROUPS = [
   { kind: "app", dir: "apps" },
   { kind: "package", dir: "packages" },
+  { kind: "service", dir: "services" },
 ];
 const GLOBAL_APP_FILES = new Set([
   "package.json",
@@ -148,6 +149,21 @@ export const getWorkspaceGraph = (rootDir = findWorkspaceRoot()) => {
 
   GRAPH_CACHE.set(cacheKey, graph);
   return graph;
+};
+
+// Follow declared and explicit build dependencies from one or more deployable roots.
+export const getTransitiveProjects = (graph, roots) => {
+  const visited = new Set();
+  const queue = [...roots];
+  while (queue.length) {
+    const name = queue.pop();
+    if (visited.has(name)) continue;
+    const project = graph.projectsByName.get(name);
+    if (!project) throw new Error(`Unknown workspace dependency: ${name}`);
+    visited.add(name);
+    queue.push(...project.dependencies);
+  }
+  return [...visited].map((name) => graph.projectsByName.get(name));
 };
 
 export const isGlobalAppChange = (relativePath) => GLOBAL_APP_FILES.has(normalizeSlashes(relativePath));

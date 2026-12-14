@@ -1,4 +1,4 @@
-import { TextField, TextareaField, SelectField, DateField } from "@faako/ui";
+import { TextField, TextareaField, SelectField, DateField, Checkbox } from "@faako/ui";
 import { INTAKE_CORE_FIELDS } from "../../../travel-with-ease-api/src/enquiries/intake-definition.js";
 import "../styles/components/enquiry-form.css";
 
@@ -18,7 +18,7 @@ export default function IntakeQuestionFields({ definition, entryType, form, setF
     const props = { label: field.label, name: field.id, value, required: field.required };
     return <div className="question-field" key={field.id}>
       {field.type === "multiselect" ? <fieldset><legend>{field.label}{field.required ? " (required)" : ""}</legend><div className="question-options">
-        {field.options.map(option => <label key={option.value}><input type="checkbox" checked={value.includes(option.value)} onChange={event => setAnswer(field.id, event.target.checked ? [...value, option.value] : value.filter(item => item !== option.value))}/>{option.label}</label>)}
+        {field.options.map(option => <Checkbox key={option.value} label={option.label} checked={value.includes(option.value)} onChange={event => setAnswer(field.id, event.target.checked ? [...value, option.value] : value.filter(item => item !== option.value))}/>)}
       </div></fieldset> : field.type === "select" ? <SelectField {...props} onChangeValue={next => setAnswer(field.id, next)}>
         <option value="">Choose an option</option>{field.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </SelectField> : field.type === "textarea" ? <TextareaField {...props} maxLength={1500} onChange={event => setAnswer(field.id, event.target.value)}/> : field.type === "date" ? <DateField {...props} onChangeValue={next => setAnswer(field.id, next)}/> :

@@ -92,22 +92,23 @@ Exact markup alone does not prove shared semantics.
   meaningful accessible name.
 - Test select popovers inside dialogs and at mobile viewport sizes.
 
-### Checkbox
+### Checkbox, radio, and switch
 
-There is no approved standalone shared Checkbox yet. Until one is added:
+- Use `Checkbox` from `@faako/ui`: minimal 20px square with the small-radius theme token, native checkbox semantics, accessible labels and focus.
+- Use controlled `checked` with `onChange` where state belongs to the app; `defaultChecked` supports uncontrolled forms.
+- Use `indeterminate` for mixed selection; the shared component synchronizes the native property.
+- For icon-only table cells supply `aria-label` and `compact`. Keep row selection and event propagation in table code.
+- Use `CheckboxGroup` and `RadioGroup` with legends; give related radio inputs the same name.
+- Use `Switch` for binary settings whose effect is immediate; use checkboxes for form choices saved together.
+- Do not replace required native consent controls or specialized composites until equivalent behavior is verified.
 
-- use a native `<input type="checkbox">`;
-- pair it with a real `<label>`;
-- keep the input operable by keyboard and touch;
-- use the `checked` property for controlled state;
-- set the native `indeterminate` property for mixed state rather than relying
-  only on `aria-checked`;
-- group related options with `fieldset` and `legend`;
-- keep workflow-specific selection rules in the app.
+### Other form controls
 
-A future shared Checkbox may own label, description, error, disabled, and
-indeterminate presentation. CheckboxGrid and table-selection behavior remain
-separate composites.
+- Use `RangeField`, `NumberStepper`, `ColorField`, `FileUpload`, and `DateTimeField` where their contracts match.
+- Upload transport, file validation, progress, cancellation, and toasts remain app responsibilities; report real progress only.
+- Date/time composition does not convert timezones. Domain code owns the timezone and persistence format.
+- Retain browser-native picker and input semantics where they provide essential platform accessibility. Avoid duplicate custom controls.
+- All new controls use shared semantic tokens and workbench examples. Adoption requires keyboard, touch, focus, disabled/error and light/dark verification.
 
 ### Card
 

@@ -102,14 +102,19 @@ test("template and profile operations have action-specific feedback", () => {
   assert.doesNotMatch(account, /loading=\{state\.busy\}/);
 });
 
-test("package selection retains compact accessible native checkboxes", () => {
+test("package selection uses shared accessible choice controls", () => {
   const editor = source("components/PackageEditor.jsx");
   const css = source("styles/global.css");
   assert.match(editor, /className="twe-package-occasions"/);
-  assert.match(editor, /className="twe-native-choice"/);
+  assert.match(editor, /<Checkbox key=\{occasion.value\} label=\{occasion.label\}/);
+  assert.match(editor, /<Checkbox label="Group-friendly"/);
+  assert.doesNotMatch(editor, /type="checkbox"/);
   assert.match(css, /input:not\(\.ui-field__input\):not\(\[type="checkbox"\]\):not\(\[type="radio"\]\)/);
-  assert.match(css, /label\.twe-native-choice\s*\{[\s\S]*?min-height: 44px/);
-  assert.match(css, /color-scheme: dark/);
+  const theme = source("lib/admin-theme.js");
+  const shared = readFileSync(new URL("../../../packages/ui/src/form-controls.css", import.meta.url), "utf8");
+  assert.match(theme, /root\.style\.colorScheme = root\.getAttribute\("data-admin-theme"\) === "dark" \? "dark" : "light"/);
+  assert.match(shared, /\.ui-choice--checkbox[^{}]*\{[^}]*background:var\(--sys-accent\)/);
+  assert.match(shared, /\.ui-choice__indicator\s*\{[^}]*color:var\(--sys-accent-contrast\)/);
 });
 test("form editors report the current operation instead of a saved state", () => {
   const form = source("components/IntakeFormEditor.jsx");
@@ -178,4 +183,20 @@ test("routine CMS action outcomes use shared toasts without duplicate inline res
   assert.match(source("components/EmailTemplates.jsx"), /title: "Test email accepted by provider"/);
   assert.match(source("components/Enquiries.jsx"), /title: "Enquiry not recorded"/);
   assert.match(source("components/Invitations.jsx"), /Single-use invitation code/);
+});
+
+
+test("TWE shared controls preserve consent, media file names and measured upload progress", () => {
+  const web = file => readFileSync(new URL("../../travel-with-ease-web/src/components/" + file, import.meta.url), "utf8");
+  assert.match(web("EnquiryForm.jsx"), /<Checkbox className="enquiry-consent" name="consent" checked=\{form.consent\} onChange=\{update\} required/);
+  assert.match(web("EnquiryWizard.jsx"), /<Checkbox className="enquiry-consent" checked=\{consent\}[\s\S]*?required label=\{route === "group"/);
+  const cookie = web("CookieNotice.astro");
+  assert.match(cookie, /@faako\/ui\/form-controls.css/);
+  assert.match(cookie, /type="checkbox" data-cookie-analytics-choice disabled=\{!privacyAvailable\}/);
+  assert.match(cookie, /save\(choiceInput.checked && !choiceInput.disabled\)/);
+  assert.doesNotMatch(cookie, /client:(?:load|idle|visible|only)/);
+  assert.match(source("components/MediaLibrary.jsx"), /<FileUpload label="Image" name="image"[^>]*required/);
+  assert.match(source("components/AccountSettings.jsx"), /<FileUpload className="profile-photo-picker"/);
+  assert.match(source("components/Activation.jsx"), /<FileUpload id="account-migration-file"/);
+  assert.doesNotMatch(source("styles/global.css"), /\.twe-native-choice|\.file-picker/);
 });

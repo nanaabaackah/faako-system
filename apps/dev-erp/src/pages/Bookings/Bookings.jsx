@@ -5,6 +5,7 @@ import { apiGet, apiPatch, apiPost } from "../../api/client";
 import { formatDateTime } from "../../utils/formatters";
 import { getHolidayLabelsForDate, listUpcomingHolidays } from "../../utils/holidays";
 import { getSafeExternalUrl } from "../../utils/safeUrl";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import "./Bookings.css";
 import NewAppointmentDrawer from "./NewAppointmentDrawer";
 
@@ -48,6 +49,12 @@ const Bookings = () => {
   const [isLoading, setIsLoading] = useState(true);
   const initialPageLoading = useInitialPageLoading(isLoading);
   const [status, setStatus] = useState({ tone: "", message: "" });
+  useTransientToast({
+    id: "bookings-action",
+    feedback: status,
+    setFeedback: setStatus,
+    consumeTones: ["success", "warning"],
+  });
   const [selectedDay, setSelectedDay] = useState(null);
   const [selectedBookingId, setSelectedBookingId] = useState(null);
   const [draft, setDraft] = useState({ meetingPlatform: "GOOGLE_MEET", meetingLink: "" });

@@ -12,6 +12,7 @@ import {
   useSyncQueueSummary,
 } from "@faako/offline-sync";
 import {
+  Checkbox,
   ERPActionBar,
   ERPActivityFeed,
   AnimatedLoadingState,
@@ -29,6 +30,7 @@ import {
 import { apiGet, apiPost, ApiError } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import { formatDateTime } from "../../utils/formatters";
+import { useTransientToast } from "../../hooks/useTransientToast";
 
 const DEFAULT_PREFS = {
   email: false,
@@ -44,6 +46,11 @@ const DEFAULT_PREFS = {
 const Settings = () => {
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
   const [status, setStatus] = useState({ tone: "", message: "" });
+  useTransientToast({
+    id: "settings-action",
+    feedback: status,
+    setFeedback: setStatus,
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [isTestingEmail, setIsTestingEmail] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
@@ -295,24 +302,18 @@ const Settings = () => {
                 
               />
               <StackGroup>
-                <label className="toggle-row">
-                  <input
-                    type="checkbox"
+                <Checkbox
                     checked={prefs.email}
                     onChange={() => togglePref("email")}
                     disabled={isLoadingPrefs || !hasSession}
+                    label="Email alerts"
                   />
-                  <span>Email alerts</span>
-                </label>
-                <label className="toggle-row">
-                  <input
-                    type="checkbox"
+                <Checkbox
                     checked={prefs.sms}
                     onChange={() => togglePref("sms")}
                     disabled={!isSmsAvailable || isLoadingPrefs || !hasSession}
+                    label={isSmsAvailable ? "SMS alerts" : "SMS alerts (unavailable)"}
                   />
-                  <span>{isSmsAvailable ? "SMS alerts" : "SMS alerts (unavailable)"}</span>
-                </label>
                 <ERPFieldGroup className="form-field" label="Email recipients">
                   <input
                     className="input"
@@ -368,24 +369,18 @@ const Settings = () => {
                 
               />
               <StackGroup>
-                <label className="toggle-row">
-                  <input
-                    type="checkbox"
+                <Checkbox
                     checked={prefs.notifyOffline}
                     onChange={() => togglePref("notifyOffline")}
                     disabled={isLoadingPrefs || !hasSession}
+                    label="Notify when a service is offline"
                   />
-                  <span>Notify when a service is offline</span>
-                </label>
-                <label className="toggle-row">
-                  <input
-                    type="checkbox"
+                <Checkbox
                     checked={prefs.notifyDegraded}
                     onChange={() => togglePref("notifyDegraded")}
                     disabled={isLoadingPrefs || !hasSession}
+                    label="Notify when a service is degraded"
                   />
-                  <span>Notify when a service is degraded</span>
-                </label>
                 {storageMode !== "database" ? <ERPNotice tone="warning" message="Alert settings may be lost after a restart." compact /> : null}
               </StackGroup>
             </ErpPanel>
