@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatedLoadingState, ERPConfirmDialog, InlineNotice, SelectField, TextareaField, TextField, useToast } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPConfirmDialog, InlineNotice, SelectField, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import ActivityList from "./ActivityList.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
@@ -147,8 +147,8 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       <fieldset className="travel-plan-editor-panel"><legend>Trip details</legend><div className="travel-plan-editor-grid">
         <TextField label="Plan title" required maxLength={160} value={body.trip.title} onChange={event => editTrip("title", event.target.value)}/>
         <TextField label="Destination" required maxLength={160} value={body.trip.destination} onChange={event => editTrip("destination", event.target.value)}/>
-        <TextField label="Start date" type="date" required value={body.trip.startDate} onChange={event => editTrip("startDate", event.target.value)}/>
-        <TextField label="End date" type="date" required value={body.trip.endDate} onChange={event => editTrip("endDate", event.target.value)}/>
+        <DateField label="Start date" clearable={false} required value={body.trip.startDate} onChange={event => editTrip("startDate", event.target.value)}/>
+        <DateField label="End date" clearable={false} required value={body.trip.endDate} onChange={event => editTrip("endDate", event.target.value)}/>
         <TextField label="Traveller label" maxLength={160} value={body.trip.travellerLabel || ""} onChange={event => editTrip("travellerLabel", event.target.value)}/>
         <TextField label="Currency" required maxLength={3} value={body.trip.currency} onChange={event => editTrip("currency", event.target.value.toUpperCase())}/>
       </div></fieldset>
