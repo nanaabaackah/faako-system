@@ -70,7 +70,7 @@ const SideNav = ({
   }, [activeWorkspaceModule?.key]);
 
   useEffect(() => {
-    if (!canSeeHealth) {
+    if (!canSeeHealth || isMobile) {
       setPublishedApps([]);
       return undefined;
     }
@@ -84,7 +84,7 @@ const SideNav = ({
       .catch(() => { if (active) setPublishedApps([]); })
       .finally(() => { if (active) setPublishedAppsLoading(false); });
     return () => { active = false; };
-  }, [canSeeHealth]);
+  }, [canSeeHealth, isMobile]);
 
   const isDesktopCollapsed = isCollapsed && !isMobile;
 
@@ -276,7 +276,7 @@ const SideNav = ({
             </button>
           </div>
 
-          {hasContextualSubmenu ? (
+          {hasContextualSubmenu && !isMobile ? (
           <>
           <div className="erp-sidebar__context-head">
             <strong className="erp-sidebar__context-title">{activeWorkspaceModule?.label || "Workspace"}</strong>
@@ -408,7 +408,7 @@ const SideNav = ({
                       </span>
                     ) : null}
                   </NavLink>
-                  {item.key === "system-health" && !isDesktopCollapsed && (
+                  {item.key === "system-health" && !isDesktopCollapsed && !isMobile && (
                     <div className="erp-nav-apps">
                       <button type="button" className="erp-nav-apps__toggle"
                         aria-expanded={healthMenuExpanded} aria-controls="erp-published-apps"

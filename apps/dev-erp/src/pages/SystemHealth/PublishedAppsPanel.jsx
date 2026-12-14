@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { FiExternalLink } from "react-icons/fi";
 import { apiGet } from "../../api/client";
 import { getSafeExternalUrl } from "../../utils/safeUrl";
 
@@ -58,7 +59,7 @@ const PublishedAppsPanel = () => {
                 <strong>{app.name}</strong><span>{app.category}</span>
               </div>
               <span className={`health-published-apps__status is-${app.status}`}>{app.status === "not_configured" ? "Not configured" : app.status}</span>
-              <a className="button button-ghost" href={app.href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${app.name} in a new tab`}>Open application ↗</a>
+              <a className="button button-ghost" href={app.href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${app.name} in a new tab`}>Open application <FiExternalLink size={16} aria-hidden="true" /></a>
             </div>
           ))}
         </div>

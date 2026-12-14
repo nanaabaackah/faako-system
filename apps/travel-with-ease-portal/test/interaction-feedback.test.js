@@ -19,6 +19,16 @@ test("TWE actions expose stable loading and reduced-motion states", () => {
   assert.match(button, /loadingLabel/);
   assert.match(styles, /prefers-reduced-motion: reduce/);
   assert.match(styles, /twe-action-spinner/);
+  assert.match(styles, /\.action-icon\s*\{[\s\S]*?align-items: center;[\s\S]*?justify-content: center;[\s\S]*?line-height: 0;/);
+});
+
+test("logo editing uses the same compact modal action sizing as the CMS", () => {
+  const media = source("components/MediaLibrary.jsx");
+  const mediaStyles = source("styles/media-library.css");
+  const brandStyles = source("styles/brand-appearance.css");
+  assert.match(media, /className="twe-brand-edit-rotate"/);
+  assert.match(mediaStyles, /\.twe-media-picker-modal \.twe-action-button\s*\{[\s\S]*?min-height:44px;[\s\S]*?border-radius:7px;/);
+  assert.match(brandStyles, /\.twe-brand-edit-rotate\s*\{[^}]*height:44px;/);
 });
 
 test("media uploads report measurable transfer progress before indeterminate processing", () => {

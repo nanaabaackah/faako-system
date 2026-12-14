@@ -1,4 +1,5 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiArchive, FiArrowRight } from "react-icons/fi";
 import { AnimatedLoadingState, DateField, ERPModal, ERPTable, SelectField, TextareaField } from "@faako/ui";
@@ -523,6 +524,11 @@ export default function FaakoOnboarding() {
   const [isBulkArchiving, setIsBulkArchiving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useTransientToast({
+    id: "faako-onboarding-action",
+    feedback: notice,
+    setFeedback: setNotice,
+  });
 
   const statusOptions = useMemo(
     () => normalizeOptions(filterOptions.statuses?.length ? filterOptions.statuses : FALLBACK_STATUS_OPTIONS),
@@ -744,7 +750,6 @@ export default function FaakoOnboarding() {
       </header>
 
       {error ? <div className="notice is-error" role="alert">{error}</div> : null}
-      {notice ? <div className="notice is-success" role="status">{notice}</div> : null}
       {!loading && !canArchiveSubmissions ? (
         <div className="notice is-warning" role="status">
           Archiving unavailable until setup is complete.

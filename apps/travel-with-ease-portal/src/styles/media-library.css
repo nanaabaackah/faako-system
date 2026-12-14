@@ -104,6 +104,15 @@
 .twe-media-picker-modal .ui-erp-dialog__footer { justify-content:flex-end; }
 .twe-media-picker-modal .twe-drive-selection-bar { bottom:8px; }
 .twe-media-picker-modal .twe-media-picker-subview { min-width:0; }
+.twe-media-picker-modal .twe-action-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:9px;
+  min-height:44px;
+  padding:8px 14px;
+  border-radius:7px;
+}
 @media(max-width:600px) {
   body .ui-erp-modal.twe-media-picker-modal { width:100%; max-width:100%; }
   .twe-media-picker-modal .ui-erp-dialog__footer > .twe-action-button { flex:1 1 0; min-width:0; white-space:normal; }
