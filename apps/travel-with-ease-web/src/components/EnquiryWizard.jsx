@@ -240,7 +240,7 @@ function EnquiryWizardContent() {
       {safeIndex === steps.length - 1 && <>
         <div className="enquiry-honeypot" aria-hidden="true"><label>Leave this blank<input name="website" value={website} onChange={(event) => setWebsite(event.target.value)} tabIndex={-1} autoComplete="off" /></label></div>
         <p className="enquiry-privacy-note">Do not include passport numbers, dates of birth, medical information, passwords or payment details. <a href="/privacy">Privacy notice</a></p>
-        <label className="enquiry-consent"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required /><span>{route === "group" ? "I confirm that I am authorised to share these group trip details and agree that Travel With Ease may use them to respond to this enquiry." : "I agree that Travel With Ease may use these details to respond to my enquiry."}</span></label>
+        <Checkbox className="enquiry-consent" checked={consent} onChange={event => setConsent(event.target.checked)} required label={route === "group" ? "I confirm that I am authorised to share these group trip details and agree that Travel With Ease may use them to respond to this enquiry." : "I agree that Travel With Ease may use these details to respond to my enquiry."}/>
         {siteKey && <TurnstileChallenge siteKey={siteKey} resetCount={resetCount} onToken={setTurnstileToken} />}
         {hosted && !siteKey && <p>Online enquiries are temporarily unavailable. Contact us on WhatsApp.</p>}
       </>}
