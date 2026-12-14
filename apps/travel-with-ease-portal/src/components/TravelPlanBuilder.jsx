@@ -6,7 +6,7 @@ import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import TravelPlanPreview from "./TravelPlanPreview.jsx";
 import TravelPlanSectionEditor from "./TravelPlanSectionEditor.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
-import { createTravelPlanSection, travelPlanSectionOptions, getTravelPlanLayouts, formatTravelPlanLabel as label } from "../lib/travelPlanDraft.js";
+import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptions, getTravelPlanLayouts, formatTravelPlanLabel as label } from "../lib/travelPlanDraft.js";
 
 
 function renewIds(value) {
@@ -93,6 +93,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
     return { ...current, sections: [...current.sections.slice(0, index + 1), copy, ...current.sections.slice(index + 1)] };
   });
   const removeSection = section => edit(current => ({ ...current, sections: current.sections.filter(item => item.id !== section.id) }));
+  const addAllSections = () => edit(addMissingTravelPlanSections);
   const addSection = () => edit(current => ({ ...current, sections: [...current.sections, createTravelPlanSection(newSectionType, current.trip.startDate, current.trip.currency)] }));
 
   const save = async event => {
@@ -126,17 +127,18 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
   if (loading) return <AnimatedLoadingState compact title="Loading travel plan" message="Preparing the latest saved revision…"/>;
   if (!body || !record) return <InlineNotice tone="danger" title="Travel plan unavailable" message={error || "This travel plan could not be opened."}/>;
 
+  const missingCount = travelPlanSectionOptions.filter(([type]) => !body.sections.some(section => section.type === type)).length;
   return <section className="travel-plan-builder" aria-label={`Edit ${body.trip.title}`}>
     <header className="travel-plan-builder__header">
       <div><Button type="button" variant="ghost" icon="back" iconPosition="start" disabled={Boolean(busy) || saveState.status === "saving"} onClick={requestBack}>Travel Plans</Button><p>{record.reference} · {label(record.stage)} · {label(record.status)}</p><h2>{body.trip.title}</h2></div>
+    </header>
+    <div className="travel-plan-builder__command">
       <div className="travel-plan-builder__view-switch" role="group" aria-label="Builder view">
         <Button type="button" icon={null} variant={view === "edit" ? "primary" : "ghost"} aria-pressed={view === "edit"} onClick={() => setView("edit")}>Edit</Button>
         <Button type="button" icon="preview" variant={view === "preview" ? "primary" : "ghost"} aria-pressed={view === "preview"} onClick={() => setView("preview")}>Preview</Button>
       </div>
-    </header>
-    <div className="travel-plan-builder__command">
       <p role="status" data-save-state={saveState.status}>{saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Save needs attention" : saveState.dirty ? "Unsaved changes" : `Saved · version ${versionRef.current}`}</p>
-      <div><Button type="button" icon="save" disabled={Boolean(busy)} loading={busy === "save"} loadingLabel="Saving…" onClick={save}>Save draft</Button>
+      <div className="travel-plan-builder__actions"><Button type="button" icon="save" disabled={Boolean(busy)} loading={busy === "save"} loadingLabel="Saving…" onClick={save}>Save draft</Button>
         {record.status === "draft" && <Button type="button" variant="primary" disabled={Boolean(busy)} loading={busy === "submit-review"} loadingLabel="Submitting…" onClick={() => transition("submit-review")}>Send for review</Button>}
         {record.status === "ready_for_review" && session.user.permissions.includes("plans.approve") && <Button type="button" variant="primary" icon="check" disabled={Boolean(busy)} loading={busy === "approve"} loadingLabel="Approving…" onClick={() => transition("approve")}>Approve</Button>}
       </div>
@@ -157,7 +159,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
         <TextField label="Headline" required maxLength={160} value={body.cover.headline} onChange={event => editCover("headline", event.target.value)}/>
         <TextareaField label="Subheading" maxLength={500} value={body.cover.subheading || ""} onChange={event => editCover("subheading", event.target.value)}/>
       </div></fieldset>
-      <section className="travel-plan-editor-panel" aria-labelledby="plan-sections-heading"><div className="travel-plan-editor-panel__title"><div><p>Structure</p><h3 id="plan-sections-heading">Plan sections</h3></div><div className="travel-plan-add-section"><SelectField label="Section type" value={newSectionType} onChange={event => setNewSectionType(event.target.value)}>{travelPlanSectionOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</SelectField><Button type="button" icon="plus" disabled={body.sections.length >= 80} onClick={addSection}>Add section</Button></div></div>
+      <section className="travel-plan-editor-panel" aria-labelledby="plan-sections-heading"><div className="travel-plan-editor-panel__title"><div><p>Structure</p><h3 id="plan-sections-heading">Plan sections</h3></div><div className="travel-plan-add-section"><SelectField label="Section type" value={newSectionType} onChange={event => setNewSectionType(event.target.value)}>{travelPlanSectionOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</SelectField><Button type="button" icon="plus" disabled={body.sections.length >= 80} onClick={addSection}>Add section</Button><Button type="button" icon="plus" variant="secondary" disabled={!missingCount || body.sections.length + missingCount > 80} onClick={addAllSections}>Add all sections</Button></div></div>
         <ol className="travel-plan-section-list">{body.sections.map((section, index) => <li key={section.id}>
           <div className="travel-plan-section-list__heading"><div><small>{label(section.type)}</small><TextField label="Section title" hideLabel value={section.title} maxLength={120} onChange={event => editSection(section.id, item => ({ ...item, title: event.target.value }))}/></div><span>{section.visible ? "Visible" : "Hidden"}</span></div>
           <TravelPlanSectionEditor section={section} trip={body.trip} onChange={next => editSection(section.id, () => next)}/>
