@@ -58,6 +58,20 @@ export class TravelPlanRepository {
     });
   }
 
+  async summary() {
+    const result = await this.pool.query(
+      "SELECT stage,status,count(*)::int AS count FROM twe.travel_plans WHERE organisation_id=$1 AND archived_at IS NULL GROUP BY stage,status",
+      [this.organisationId],
+    );
+    const counts = { proposal: { total: 0, statuses: {} }, pack: { total: 0, statuses: {} } };
+    for (const row of result.rows) {
+      if (!Object.hasOwn(counts, row.stage)) continue;
+      counts[row.stage].total += row.count;
+      counts[row.stage].statuses[row.status] = row.count;
+    }
+    return counts;
+  }
+
   async list({ stage, status, limit = 50, offset = 0 } = {}) {
     const values = [this.organisationId];
     const clauses = ["p.organisation_id=$1", "p.archived_at IS NULL"];

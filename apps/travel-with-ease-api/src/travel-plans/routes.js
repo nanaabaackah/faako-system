@@ -24,6 +24,7 @@ export function travelPlanRoutes({ repository, auth }) {
     const input = createTravelPlanSchema.parse(req.body);
     send(req, res, await repository.create(input, req.staff, req.requestId), 201);
   });
+  router.get("/summary", async (req, res) => send(req, res, await repository.summary()));
   router.get("/:reference", async (req, res) => send(req, res, found(await repository.get(travelPlanReferenceSchema.parse(req.params.reference)))));
   router.get("/:reference/revisions", async (req, res) => send(req, res, { items: await repository.history(travelPlanReferenceSchema.parse(req.params.reference)) }));
   router.post("/:reference/draft", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {

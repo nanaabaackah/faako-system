@@ -154,9 +154,20 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
             ),
           ) || fail(404, "Demo enquiry not found.")
         );
+      if (url.pathname === "/api/agent/travel-plans/summary") {
+        const counts = { proposal: { total: 0, statuses: {} }, pack: { total: 0, statuses: {} } };
+        for (const plan of travelPlans.values()) {
+          if (plan.status === "archived") continue;
+          const stage = counts[plan.stage];
+          stage.total++;
+          stage.statuses[plan.status] = (stage.statuses[plan.status] || 0) + 1;
+        }
+        return copy(counts);
+      }
       if (url.pathname === "/api/agent/travel-plans") {
         const stage = url.searchParams.get("stage");
-        return copy({ items: [...travelPlans.values()].filter(item => !stage || item.stage === stage).map(({ body: _body, revisions: _revisions, ...item }) => item) });
+        const status = url.searchParams.get("status");
+        return copy({ items: [...travelPlans.values()].filter(item => (!stage || item.stage === stage) && (!status || item.status === status)).map(({ body: _body, revisions: _revisions, ...item }) => item) });
       }
       const travelPlanMatch = url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})(\/revisions)?$/);
       if (travelPlanMatch) {

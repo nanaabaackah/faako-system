@@ -524,7 +524,7 @@ function StaffWorkspace() {
               <Enquiries key={`enquiries-${navigationRevision}`} api={api} session={session} initialStatus={destination.status} initialEnquiryId={destination.enquiryId} onRefreshBlockedChange={setEditorBusy} />
             )}
           {!state.loading && session?.user.permissions?.includes("plans.read") && ["plans", "packs"].includes(section) && (
-            <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
+            <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} initialStatus={destination.status} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
           )}
           {!state.loading && session?.user.permissions?.includes("templates.draft") && section === "templates" && (
             <EmailTemplates api={api} session={session} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy} />
