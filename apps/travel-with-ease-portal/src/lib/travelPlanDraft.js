@@ -7,15 +7,23 @@ export const travelPlanSectionOptions = [
   ["accommodation", "Accommodation", "feature_grid"],
   ["itinerary", "Itinerary", "timeline"],
   ["budget", "Budget", "comparison"],
-  ["dining", "Dining", "image_text"],
+  ["dining", "Dining", "split"],
   ["transportation", "Transportation", "feature_grid"],
-  ["recommendations", "Recommendations", "gallery"],
+  ["recommendations", "Recommendations", "feature_grid"],
   ["inclusions", "Includes & excludes", "checklist"],
   ["requirements", "Travel requirements", "checklist"],
   ["packing", "Packing list", "checklist"],
   ["safety", "Safety & emergency", "classic"],
   ["documents", "Documents", "classic"],
 ];
+
+export const formatTravelPlanLabel = value => String(value || "").replaceAll("_", " ").replace(/^./, character => character.toUpperCase());
+
+// Image-based layouts require protected media selection; do not advertise them as working yet.
+export function getTravelPlanLayouts(type) {
+  const preferred = travelPlanSectionOptions.find(([value]) => value === type)?.[2];
+  return [...new Set(["editorial", "classic", preferred].filter(Boolean))];
+}
 
 const textCollection = () => ({ items: [] });
 
@@ -55,9 +63,12 @@ export function createTravelPlanDraft({ start = new Date(), durationDays = 6 } =
 
 export function formatTravelPlanDate(value) {
   if (!value) return "Dates to confirm";
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
+  const date = new Date(`${value}T00:00:00Z`);
+  if (!Number.isFinite(date.valueOf())) return "Dates to confirm";
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
 export function formatTravelPlanMoney(amountMinor, currency = "USD") {
-  return new Intl.NumberFormat("en-GB", { style: "currency", currency, maximumFractionDigits: 2 }).format((amountMinor || 0) / 100);
+  if (!/^[A-Z]{3}$/.test(currency) || !Number.isSafeInteger(amountMinor) || amountMinor < 0) return "Check pricing";
+  return new Intl.NumberFormat("en-GB", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amountMinor / 100);
 }
