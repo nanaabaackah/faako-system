@@ -1,4 +1,5 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   SYNC_STATES,
@@ -184,8 +185,18 @@ const Rent = () => {
   const [payments, setPayments] = useState([]);
   const [tenantError, setTenantError] = useState("");
   const [tenantNotice, setTenantNotice] = useState("");
+  useTransientToast({
+    id: "rent-tenant-action",
+    feedback: tenantNotice,
+    setFeedback: setTenantNotice,
+  });
   const [paymentError, setPaymentError] = useState("");
   const [paymentNotice, setPaymentNotice] = useState("");
+  useTransientToast({
+    id: "rent-payment-action",
+    feedback: paymentNotice,
+    setFeedback: setPaymentNotice,
+  });
   const [paymentQueueNotice, setPaymentQueueNotice] = useState(null);
   const [paymentsError, setPaymentsError] = useState("");
   const [isTenantSaving, setIsTenantSaving] = useState(false);
@@ -1269,7 +1280,6 @@ const Rent = () => {
                 {tenantError}
               </div>
             ) : null}
-            {tenantNotice ? <div className="notice is-success">{tenantNotice}</div> : null}
             
 
             <form className="stack" onSubmit={submitTenant}>
@@ -1425,7 +1435,6 @@ const Rent = () => {
                 {paymentError}
               </div>
             ) : null}
-            {paymentNotice ? <div className="notice is-success">{paymentNotice}</div> : null}
             {paymentQueueNotice ? (
               <div
                 className={getNoticeClassName(paymentQueueNotice.tone)}

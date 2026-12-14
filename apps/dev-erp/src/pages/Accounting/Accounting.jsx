@@ -1,10 +1,11 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import PaystackLinks from "../../components/PaystackLinks";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DocumentDownload, NoteText, ReceiptItem } from "iconsax-react";
 import { FiArchive, FiMoreVertical, FiPlus, FiTrash2 } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField, useToast } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import {
@@ -141,17 +142,18 @@ const Accounting = () => {
   const [selectedEntryIds, setSelectedEntryIds] = useState(() => new Set());
   const [isBulkEntryActionRunning, setIsBulkEntryActionRunning] = useState(false);
   const [actionNotice, setActionNotice] = useState("");
-  const { pushToast } = useToast();
-  useEffect(() => {
-    if (!actionNotice) return;
-    pushToast({ id: "accounting-action-success", tone: "success", title: actionNotice });
-    setActionNotice("");
-  }, [actionNotice, pushToast]);
-  useEffect(() => {
-    if (!error) return;
-    pushToast({ id: "accounting-action-error", tone: "error", title: "Action needed", message: error });
-    setError("");
-  }, [error, pushToast]);
+  const [paymentFeedback, setPaymentFeedback] = useState({ tone: "", message: "" });
+  useTransientToast({
+    id: "accounting-action",
+    feedback: actionNotice,
+    setFeedback: setActionNotice,
+  });
+  useTransientToast({
+    id: "accounting-payment-action",
+    feedback: paymentFeedback,
+    setFeedback: setPaymentFeedback,
+    consumeTones: ["success", "error"],
+  });
   const [actionLink, setActionLink] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -969,6 +971,11 @@ const Accounting = () => {
         <AnimatedLoadingState compact className="panel" title="Loading accounting data" />
       ) : null}
 
+      {error ? (
+        <div className="notice is-error" role="alert">
+          {error}
+        </div>
+      ) : null}
       {actionLink ? (
         <div className="header-actions">
           <Link className="button button-ghost" to={actionLink.to}>{actionLink.label}</Link>
@@ -992,8 +999,8 @@ const Accounting = () => {
           key={selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId}
           organizationId={selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId}
           organizationName={organizations.find(org => String(org.id) === (selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId))?.name || ""}
-          onError={setError}
-          onNotice={setActionNotice}
+          onError={(message) => setPaymentFeedback({ tone: "error", message })}
+          onNotice={(message) => setPaymentFeedback({ tone: "success", message })}
           onSettled={() => loadEntries({ silent: true })}
         />
       ) : null}

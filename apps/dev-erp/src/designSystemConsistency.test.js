@@ -25,7 +25,7 @@ test("DEV ERP uses Faako fields and icon components instead of native form popov
     for (const [description, pattern] of [
       ["native select (use SelectField)", /<select\b/gi],
       ["native calendar/time picker (use DateField, MonthField, or TimeField)", /<input\b[^>]*\btype\s*=\s*["'](?:date|month|time|datetime-local)["']/gi],
-      ["emoji icon (use the existing icon library)", /[\u{1F300}-\u{1FAFF}\u2705\u274C\u26A0\u2713\u2192]/gu],
+      ["emoji icon (use the existing icon library)", /[\p{Emoji_Presentation}\u{1F300}-\u{1FAFF}\u2705\u274C\u26A0\u2713\u2192\u2197]|\uFE0F/gu],
     ]) {
       for (const match of source.matchAll(pattern)) {
         const line = source.slice(0, match.index).split("\n").length;
@@ -36,21 +36,41 @@ test("DEV ERP uses Faako fields and icon components instead of native form popov
   assert.deepEqual(failures, [], failures.join("\n"));
 });
 
-
-test("Dev ERP reuses the shared expandable TWE toast without duplicate finance banners", async () => {
-  const [main, invoice, accounting, paymentLinks, css] = await Promise.all(
-    ["main.jsx", "pages/Invoicing/Invoicing.jsx", "pages/Accounting/Accounting.jsx", "components/PaystackLinks.jsx", "index.css"].map(file => readFile(path.join(srcRoot, file), "utf8"))
-  );
+test("DEV ERP uses the shared top-right expandable toast for transient module feedback", async () => {
+  const [main, css, hook] = await Promise.all([
+    readFile(path.join(srcRoot, "main.jsx"), "utf8"),
+    readFile(path.join(srcRoot, "index.css"), "utf8"),
+    readFile(path.join(srcRoot, "hooks/useTransientToast.js"), "utf8"),
+  ]);
   assert.match(main, /@faako\/ui\/twe-feedback\.css/);
   assert.match(main, /toastPresentation="twe"/);
-  for (const source of [invoice, accounting]) {
-    assert.match(source, /useToast\(\)/);
-    assert.match(source, /pushToast\(\{ id:/);
+  assert.match(css, /\.ui-toast-viewport--twe \{\s*top: calc\(16px \+ env\(safe-area-inset-top, 0px\)\);\s*bottom: auto;/);
+  assert.match(css, /\.ui-toast__copy \{\s*order: 1;\s*transform-origin: top right;/);
+  assert.match(hook, /useToast\(\)/);
+
+  const adopters = [
+    "pages/Accounting/Accounting.jsx",
+    "pages/Bookings/Bookings.jsx",
+    "pages/FaakoOnboarding/FaakoOnboarding.jsx",
+    "pages/Invoicing/Invoicing.jsx",
+    "pages/Profile/Profile.jsx",
+    "pages/Projects/ProjectTasksSection.jsx",
+    "pages/Projects/ProjectTrelloSection.jsx",
+    "pages/Projects/Projects.jsx",
+    "pages/Rent/Rent.jsx",
+    "pages/Reports/Reports.jsx",
+    "pages/Settings/Settings.jsx",
+    "pages/UserControl/UserControl.jsx",
+  ];
+  for (const filename of adopters) {
+    const source = await readFile(path.join(srcRoot, filename), "utf8");
+    assert.match(source, /useTransientToast\(\{/, `${filename} must use shared transient feedback`);
   }
-  assert.doesNotMatch(invoice, /\{(?:!selectedInvoice && )?(?:notice|error) \? <div className="notice/);
-  assert.doesNotMatch(accounting, /\{(?:actionNotice|error) \? \(\s*<div className="notice/);
+  const [paymentLinks, invoice, accounting] = await Promise.all(
+    ["components/PaystackLinks.jsx", "pages/Invoicing/Invoicing.jsx", "pages/Accounting/Accounting.jsx"].map(file => readFile(path.join(srcRoot, file), "utf8"))
+  );
+  assert.doesNotMatch(invoice, /\{notice \? <div className="notice/);
+  assert.doesNotMatch(accounting, /\{actionNotice \? \(\s*<div className="notice/);
   assert.doesNotMatch(paymentLinks, /AnimatedLoadingState/);
   assert.match(paymentLinks, /loading=\{busy === "more"\}/);
-  assert.match(css, /:root \.ui-toast-viewport--twe \{\s*top: calc\(16px \+ env\(safe-area-inset-top, 0px\)\);\s*bottom: auto;/);
-  assert.match(css, /\.ui-toast__copy \{\s*order: 1;\s*transform-origin: top right;/);
 });

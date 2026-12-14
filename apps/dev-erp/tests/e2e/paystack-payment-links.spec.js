@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+// This spec is commonly run on its own during payment acceptance. Allow the
+// first Vite module compilation to complete on a cold worker.
+test.describe.configure({ timeout: 60_000 });
+
 const admin = { id: 1, userId: 1, organizationId: 1, fullName: "Admin User", email: "admin@example.com", roleName: "Admin", role: { name: "Admin", permissions: null } };
 const reference = "DEV-" + "a".repeat(64);
 

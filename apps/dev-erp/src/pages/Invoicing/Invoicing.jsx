@@ -1,4 +1,5 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import PaystackLinks from "../../components/PaystackLinks";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -17,7 +18,7 @@ import {
   FiSlash,
   FiTrash2,
 } from "react-icons/fi";
-import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField, useToast } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api/client";
 import { readStoredSessionUser } from "../../utils/authSession";
 import {
@@ -305,7 +306,18 @@ const Invoicing = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const { pushToast } = useToast();
+  const [paymentFeedback, setPaymentFeedback] = useState({ tone: "", message: "" });
+  useTransientToast({
+    id: "invoicing-action",
+    feedback: notice,
+    setFeedback: setNotice,
+  });
+  useTransientToast({
+    id: "invoicing-payment-action",
+    feedback: paymentFeedback,
+    setFeedback: setPaymentFeedback,
+    consumeTones: ["success", "error"],
+  });
 
   const [showForm, setShowForm] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
@@ -399,18 +411,6 @@ const Invoicing = () => {
       return next.size === current.size ? current : next;
     });
   }, [invoices]);
-
-  useEffect(() => {
-    if (!notice) return;
-    pushToast({ id: "invoicing-action-success", tone: "success", title: notice });
-    setNotice("");
-  }, [notice, pushToast]);
-
-  useEffect(() => {
-    if (!error) return;
-    pushToast({ id: "invoicing-action-error", tone: "error", title: "Action needed", message: error });
-    setError("");
-  }, [error, pushToast]);
 
   useEffect(() => {
     if (!showForm && !selectedInvoice && !paymentInvoice) return undefined;
@@ -1181,6 +1181,7 @@ const Invoicing = () => {
       </header>
 
       {organizationError ? <div className="notice">{organizationError}</div> : null}
+      {!selectedInvoice && error ? <div className="notice is-error" role="alert">{error}</div> : null}
       {!isAdmin ? (
         <div className="notice">Read-only mode: only admins can create or update invoices.</div>
       ) : null}
@@ -1445,6 +1446,7 @@ const Invoicing = () => {
               </button>
             </div>
 
+            {error ? <div className="notice is-error" role="alert">{error}</div> : null}
 
             <div className="invoice-preview-hero">
               <div className="invoice-preview-hero__main">
@@ -1526,8 +1528,8 @@ const Invoicing = () => {
                     invoiceId={selectedInvoice.id}
                     balance={selectedInvoicePayment.balanceDue}
                     canCreate={["SENT", "ACCEPTED", "OVERDUE"].includes(selectedInvoice.status)}
-                    onError={setError}
-                    onNotice={setNotice}
+                    onError={(message) => setPaymentFeedback({ tone: "error", message })}
+                    onNotice={(message) => setPaymentFeedback({ tone: "success", message })}
                     onSettled={async () => {
                       const id = selectedInvoice.id;
                       const query = new URLSearchParams({ organizationId: String(selectedInvoice.organization?.id || selectedInvoice.organizationId || userOrgId) });

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FiExternalLink, FiRefreshCw } from "react-icons/fi";
 import { AnimatedLoadingState, SelectField } from "@faako/ui";
 import { apiGet, apiPatch, apiPost } from "../../api/client";
+import { useTransientToast } from "../../hooks/useTransientToast";
 import { PROJECT_TASK_STATUS_OPTIONS } from "./projectTaskForm";
 
 const emptyMappings = () => Object.fromEntries(
@@ -13,6 +14,11 @@ export default function ProjectTrelloSection({ projectId, isAdmin }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useTransientToast({
+    id: "project-trello-action",
+    feedback: notice,
+    setFeedback: setNotice,
+  });
   const [showForm, setShowForm] = useState(false);
   const [discovering, setDiscovering] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -168,7 +174,6 @@ export default function ProjectTrelloSection({ projectId, isAdmin }) {
 
       {loading ? <AnimatedLoadingState compact title="Loading Trello integration" /> : null}
       {error ? <div className="notice is-error" role="alert">{error}</div> : null}
-      {notice ? <div className="notice is-success" role="status">{notice}</div> : null}
 
       {!loading && connection ? (
         <div className="project-trello-summary">
