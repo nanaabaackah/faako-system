@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createTravelPlanDraft, createTravelPlanSection, formatTravelPlanMoney } from "../src/lib/travelPlanDraft.js";
+import { createTravelPlanDraft, createTravelPlanSection, formatTravelPlanMoney, formatTravelPlanDate, getTravelPlanLayouts, formatTravelPlanLabel } from "../src/lib/travelPlanDraft.js";
 import { createWorkspaceFixture } from "./fixtures/workspace.js";
 
 const source = path => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
@@ -86,4 +86,24 @@ test("isolated workspace preview keeps Travel Plan creation and autosave in memo
   assert.equal(saved.version, 2);
   assert.equal(saved.body.trip.title, "Saved locally");
   assert.equal((await fixture.get(`/api/agent/travel-plans/${created.reference}/revisions`)).items.length, 2);
+});
+
+
+test("Travel Plans only advertise supported layouts and tolerate incomplete draft values", () => {
+  assert.deepEqual(getTravelPlanLayouts("flights"), ["editorial", "classic", "tickets"]);
+  assert.deepEqual(getTravelPlanLayouts("dining"), ["editorial", "classic", "split"]);
+  assert.equal(formatTravelPlanLabel("ready_for_review"), "Ready for review");
+  assert.equal(formatTravelPlanDate("invalid"), "Dates to confirm");
+  assert.equal(formatTravelPlanMoney(100, "U"), "Check pricing");
+  assert.equal(formatTravelPlanMoney(Number.MAX_SAFE_INTEGER + 1, "USD"), "Check pricing");
+  const builder = source("components/TravelPlanBuilder.jsx");
+  const workspace = source("components/TravelPlans.jsx");
+  assert.match(builder, /if \(actionLock\.current\) return/);
+  assert.match(workspace, /if \(createLock\.current\) return/);
+  const styles = source("styles/travel-plans.css");
+  for (const type of ["flights", "accommodation", "itinerary", "budget", "dining", "packing"]) {
+    for (const layout of getTravelPlanLayouts(type)) {
+      if (layout !== "timeline") assert.ok(styles.includes('data-layout="' + layout + '"'));
+    }
+  }
 });
