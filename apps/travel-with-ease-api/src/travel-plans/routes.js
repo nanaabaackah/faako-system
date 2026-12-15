@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { TravelPlanPayments } from "./payments.js";
+import { ProposalParticipants } from "./participants.js";
 import { z } from "zod";
 import { createErrorResponse, createSuccessResponse } from "@faako/api-contracts";
 import {
@@ -17,6 +18,7 @@ const listSchema = z.object({
 export function travelPlanRoutes({ repository, auth }) {
   const router = Router();
   const payments = new TravelPlanPayments(repository.pool, repository.organisationId);
+  const participants = new ProposalParticipants(repository.pool, repository.organisationId);
   const send = (req, res, data, status = 200) => res.status(status).json(createSuccessResponse(data, { requestId: req.requestId }));
   const found = (value) => { if (!value) throw new TravelPlanError(404, "not_found", "Travel plan not found."); return value; };
   router.use(auth.requirePermission("plans.read"));
@@ -29,6 +31,12 @@ export function travelPlanRoutes({ repository, auth }) {
   router.get("/summary", async (req, res) => send(req, res, await repository.summary()));
   router.get("/:reference", async (req, res) => send(req, res, found(await repository.get(travelPlanReferenceSchema.parse(req.params.reference)))));
   router.get("/:reference/revisions", async (req, res) => send(req, res, { items: await repository.history(travelPlanReferenceSchema.parse(req.params.reference)) }));
+  router.get("/:reference/participants", async (req,res) => {
+    send(req,res,await participants.get(travelPlanReferenceSchema.parse(req.params.reference)));
+  });
+  router.post("/:reference/participants",auth.requireMutation,auth.requirePermission("plans.approve"),async (req,res) => {
+    send(req,res,await participants.lockRoster(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId));
+  });
   router.get("/:reference/payments", async (req,res) => {
     const pagination=z.object({limit:z.coerce.number().int().min(1).max(100).default(50),offset:z.coerce.number().int().min(0).max(100000).default(0)}).strict().parse(req.query);
     send(req,res,await payments.get(travelPlanReferenceSchema.parse(req.params.reference),pagination));

@@ -141,6 +141,68 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
   </section>;
 }
 
+
+function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChange, onConvert }) {
+  const { pushToast } = useToast();
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const [rows, setRows] = useState(() => Array.from({length:2}, () => ({ id:crypto.randomUUID(), name:"", email:"" })));
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const canManage = session.user.permissions.includes("plans.approve");
+  const endpoint = "/api/agent/travel-plans/" + record.reference + "/participants";
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setFailed(false); setData(null);
+    api.get(endpoint, {responseMode:"data"})
+      .then(result => { if (active) setData(result); })
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active=false; };
+  }, [api, endpoint, record.version, record.status, retry]);
+  useEffect(() => {
+    onBusyChange(busy || confirm);
+    return () => onBusyChange(false);
+  }, [busy, confirm, onBusyChange]);
+  const update = (id, field, value) => setRows(current => current.map(item => item.id === id ? {...item,[field]:value} : item));
+  const submit = event => {
+    event.preventDefault();
+    if (!canManage || disabled || lock.current || !data || data.total || record.status !== "approved") return;
+    const emails = rows.map(item => item.email.trim().toLowerCase());
+    if (new Set(emails).size !== emails.length || rows.some(item => !item.name.trim() || !item.email.trim())) {
+      pushToast({tone:"error",title:"Check participant details",message:"Each participant needs a name and a unique email."}); return;
+    }
+    setConfirm(true);
+  };
+  const save = async () => {
+    if (lock.current || disabled || !canManage) return;
+    lock.current=true; setBusy(true); setConfirm(false);
+    try {
+      const result=await api.post(endpoint,{responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken},json:{expectedVersion:record.version,participants:rows.map(({name,email})=>({name:name.trim(),email:email.trim()}))}});
+      setData(result);
+      pushToast({tone:"success",title:"Group roster locked"});
+    } catch(error) {
+      pushToast({tone:"error",title:"Group roster not saved",message:error.issues?.[0]?.message || error.message});
+    } finally { lock.current=false; setBusy(false); }
+  };
+  return <section className="travel-plan-editor-panel" aria-labelledby="proposal-participants-heading">
+    <div className="travel-plan-editor-panel__title"><div><h3 id="proposal-participants-heading">Group participants</h3>{data?.total > 0 && <p>{data.accepted} of {data.total} accepted</p>}</div>{data?.allAccepted && record.status === "accepted" && canManage && <Button type="button" variant="primary" disabled={disabled || busy} onClick={onConvert}>Create travel pack</Button>}</div>
+    {failed ? <div className="travel-plan-field-list"><p>Participants could not be loaded.</p><Button type="button" variant="secondary" onClick={()=>setRetry(value=>value+1)}>Retry</Button></div> : loading ? <AnimatedLoadingState compact title="Loading participants"/> : data?.total > 0 ? <div className="travel-plan-field-list">
+      {data.items.map(item=><div className="travel-plan-item" key={item.id}><div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div><small>{item.email}</small></div>)}
+      <p className="travel-plan-section-note">The roster is locked to this proposal revision.</p>
+    </div> : canManage && record.status === "approved" ? <form className="travel-plan-create" onSubmit={submit}>
+      <fieldset className="travel-plan-edit-lock" disabled={disabled || busy || confirm}>
+        {rows.map((item,index)=><div className="travel-plan-item" key={item.id}><div className="travel-plan-editor-grid"><TextField label={"Participant " + (index+1)} value={item.name} required maxLength={160} onChange={event=>update(item.id,"name",event.target.value)}/><TextField label="Email" type="email" required maxLength={254} value={item.email} onChange={event=>update(item.id,"email",event.target.value)}/></div>{rows.length>2 && <Button type="button" variant="ghost" icon="close" onClick={()=>setRows(current=>current.filter(row=>row.id!==item.id))}>Remove</Button>}</div>)}
+        <div className="travel-plan-builder__actions"><Button type="button" icon="plus" disabled={rows.length>=100} onClick={()=>setRows(current=>[...current,{id:crypto.randomUUID(),name:"",email:""}])}>Add participant</Button><Button type="submit" variant="primary" loading={busy} loadingLabel="Saving…">Lock roster</Button></div>
+      </fieldset>
+    </form> : <p className="travel-plan-section-note">No locked group roster for this revision.</p>}
+    <ERPConfirmDialog open={confirm} title="Lock group roster?" message="Every participant must accept this approved revision. Changing the roster requires a new approved revision." confirmLabel="Lock roster" onCancel={()=>setConfirm(false)} onConfirm={()=>void save()}/>
+  </section>;
+}
+
 export default function TravelPlanBuilder({ api, session, reference, onBack, onDirtyChange, onBusyChange }) {
   const { pushToast } = useToast();
   const writer = useRef(null);
@@ -153,6 +215,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [paymentBusy, setPaymentBusy] = useState(false);
+  const [participantBusy, setParticipantBusy] = useState(false);
   const [depositConfirmed, setDepositConfirmed] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [confirmReturn, setConfirmReturn] = useState(false);
@@ -192,7 +255,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
     return () => { active = false; writer.current?.dispose(); writer.current = null; onDirtyChange?.(false); };
   }, [api, session.csrfToken, reference, onDirtyChange]);
 
-  useEffect(() => { onBusyChange?.(loading || Boolean(busy) || paymentBusy || saveState.status === "saving"); return () => onBusyChange?.(false); }, [loading, busy, paymentBusy, saveState.status, onBusyChange]);
+  useEffect(() => { onBusyChange?.(loading || Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"); return () => onBusyChange?.(false); }, [loading, busy, paymentBusy, participantBusy, saveState.status, onBusyChange]);
 
   const edit = updater => {
     if (actionLock.current || paymentBusy || record?.status !== "draft" || (record.stage === "pack" && !depositConfirmed) || !session.user.permissions.includes("plans.write")) return;
@@ -244,13 +307,13 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       });
       setRecord(current => ({ ...current, ...result }));
       setView(result.status === "draft" ? "edit" : "preview");
-      pushToast({ tone: "success", title: action === "approve" ? "Travel plan approved" : action === "return-draft" ? "Returned to draft" : "Review requested" });
+      pushToast({ tone: "success", title: action === "convert" ? "Travel pack created" : action === "approve" ? "Travel plan approved" : action === "return-draft" ? "Returned to draft" : "Review requested" });
     } catch (nextError) { pushToast({ tone: "error", title: "Travel plan not updated", message: nextError.message }); }
     finally { actionLock.current = false; setBusy(""); }
   };
 
   const requestBack = () => {
-    if (actionLock.current || paymentBusy || saveState.status === "saving") return;
+    if (actionLock.current || paymentBusy || participantBusy || saveState.status === "saving") return;
     if (saveState.dirty) setConfirmExit(true);
     else onBack();
   };
@@ -265,7 +328,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
   const missingCount = travelPlanSectionOptions.filter(([type]) => !body.sections.some(section => section.type === type)).length;
   return <section className="travel-plan-builder" aria-label={`Edit ${body.trip.title}`}>
     <header className="travel-plan-builder__header">
-      <div><Button type="button" variant="ghost" icon="back" iconPosition="start" disabled={Boolean(busy) || paymentBusy || saveState.status === "saving"} onClick={requestBack}>Travel Plans</Button><p>{record.reference} · {label(record.stage)} · {label(record.status)}</p><h2>{body.trip.title}</h2></div>
+      <div><Button type="button" variant="ghost" icon="back" iconPosition="start" disabled={Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"} onClick={requestBack}>Travel Plans</Button><p>{record.reference} · {label(record.stage)} · {label(record.status)}</p><h2>{body.trip.title}</h2></div>
     </header>
     <div className="travel-plan-builder__command">
       <div className="travel-plan-builder__view-switch" role="group" aria-label="Builder view">
@@ -273,17 +336,18 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
         <Button type="button" icon="preview" variant={view === "preview" ? "primary" : "ghost"} aria-pressed={view === "preview" || !editable} onClick={() => setView("preview")}>Preview</Button>
       </div>
       <p role="status" data-save-state={saveState.status}>{saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Save needs attention" : saveState.dirty ? "Unsaved changes" : `Saved · version ${versionRef.current}`}</p>
-      <div className="travel-plan-builder__actions">{editable && <Button type="button" icon="save" disabled={Boolean(busy) || paymentBusy} loading={busy === "save"} loadingLabel="Saving…" onClick={save}>Save draft</Button>}
-        {editable && canSubmit && <Button type="button" variant="primary" disabled={Boolean(busy) || paymentBusy} loading={busy === "submit-review"} loadingLabel="Submitting…" onClick={() => transition("submit-review")}>Send for review</Button>}
-        {planningAllowed && ["draft", "ready_for_review"].includes(record.status) && canApprove && <Button type="button" variant="primary" icon="check" disabled={Boolean(busy) || paymentBusy} loading={busy === "approve"} loadingLabel="Approving…" onClick={() => transition("approve")}>Approve</Button>}
-        {["ready_for_review", "approved"].includes(record.status) && canApprove && <Button type="button" variant="secondary" disabled={Boolean(busy) || paymentBusy} loading={busy === "return-draft"} loadingLabel="Returning…" onClick={() => setConfirmReturn(true)}>{record.status === "approved" ? "Reopen draft" : "Return for correction"}</Button>}
+      <div className="travel-plan-builder__actions">{editable && <Button type="button" icon="save" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "save"} loadingLabel="Saving…" onClick={save}>Save draft</Button>}
+        {editable && canSubmit && <Button type="button" variant="primary" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "submit-review"} loadingLabel="Submitting…" onClick={() => transition("submit-review")}>Send for review</Button>}
+        {planningAllowed && ["draft", "ready_for_review"].includes(record.status) && canApprove && <Button type="button" variant="primary" icon="check" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "approve"} loadingLabel="Approving…" onClick={() => transition("approve")}>Approve</Button>}
+        {["ready_for_review", "approved"].includes(record.status) && canApprove && <Button type="button" variant="secondary" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "return-draft"} loadingLabel="Returning…" onClick={() => setConfirmReturn(true)}>{record.status === "approved" ? "Reopen draft" : "Return for correction"}</Button>}
       </div>
     </div>
     {error && <InlineNotice tone="danger" title="Travel plan request unsuccessful" message={error}/>} 
     {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>} 
+    {record.stage === "proposal" && ["approved","sent","viewed","accepted","declined","expired"].includes(record.status) && <ProposalParticipantsPanel api={api} session={session} record={record} disabled={Boolean(busy)} onBusyChange={setParticipantBusy} onConvert={()=>transition("convert")}/>}
     {record.stage === "pack" && <TravelPlanPaymentPanel api={api} session={session} reference={reference} currency={body.trip.currency} disabled={Boolean(busy)} onBusyChange={setPaymentBusy} onDepositChange={setDepositConfirmed}/>}
     {record.stage === "pack" && !planningAllowed && record.status === "draft" && <p className="travel-plan-section-note">Confirm the required deposit to unlock planning.</p>}
-    {view === "preview" || !editable ? <TravelPlanPreview body={body}/> : <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy}>
+    {view === "preview" || !editable ? <TravelPlanPreview body={body}/> : <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy || participantBusy}>
       <fieldset className="travel-plan-editor-panel"><legend>Trip details</legend><div className="travel-plan-editor-grid">
         <TextField label="Plan title" required maxLength={160} value={body.trip.title} onChange={event => editTrip("title", event.target.value)}/>
         <TextField label="Destination" required maxLength={160} value={body.trip.destination} onChange={event => editTrip("destination", event.target.value)}/>

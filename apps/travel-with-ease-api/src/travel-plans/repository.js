@@ -4,6 +4,7 @@ import { appendAudit } from "../audit.js";
 import { enqueueReviewNotification } from "../notifications/review-notifications.js";
 import { hasPermission } from "../auth/permissions.js";
 import { TravelPlanPayments, assertPackDeposit, assertPackDelivery } from "./payments.js";
+import { ProposalParticipants, assertGroupAccepted } from "./participants.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
 
 const referenceFor = (id) => `TP-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
@@ -165,12 +166,14 @@ export class TravelPlanRepository {
   }
 
   async convertAcceptedProposal(reference, expectedVersion, actor, requestId) {
+    if (!hasPermission(actor, "plans.approve", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Conversion requires Owner or Superadmin.");
     return transaction(this.pool, async (client) => {
       this.assertActor(actor);
       const result = await client.query("SELECT id,stage,status,version,draft_revision_id,approved_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
       this.assertTransition(plan, expectedVersion, "accepted");
       if (plan.stage !== "proposal" || !plan.approved_revision_id) throw new TravelPlanError(409, "conflict", "Only an accepted approved proposal can become a travel pack.");
+      assertGroupAccepted(await new ProposalParticipants(this.pool, this.organisationId).state(client, plan));
       await client.query("UPDATE twe.travel_plans SET stage='pack',status='draft',proposal_snapshot_revision_id=approved_revision_id,approved_revision_id=NULL,updated_by=$1,updated_at=now() WHERE organisation_id=$2 AND id=$3", [actor.id, this.organisationId, plan.id]);
       await this.recordTransition(client, plan, { stage: "pack", status: "draft", revisionId: plan.draft_revision_id }, actor, requestId);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.converted_to_pack", recordId: plan.id, requestId });
