@@ -7,11 +7,13 @@ import "../styles/travel-plans.css";
 
 const pageSize = 25;
 const viewStage = { proposals: "proposal", packs: "pack" };
+const planStatuses = ["draft", "ready_for_review", "approved", "sent", "viewed", "accepted", "declined", "expired", "delivered", "archived"];
 const titleFor = view => view === "packs" ? "Travel Packs" : "Proposals";
 
-export default function TravelPlans({ api, session, initialView = "proposals", onDirtyChange, onRefreshBlockedChange }) {
+export default function TravelPlans({ api, session, initialView = "proposals", initialStatus = "", onDirtyChange, onRefreshBlockedChange }) {
   const { pushToast } = useToast();
   const [view, setView] = useState(Object.hasOwn(viewStage, initialView) ? initialView : "proposals");
+  const [status, setStatus] = useState(planStatuses.includes(initialStatus) ? initialStatus : "");
   const [items, setItems] = useState([]);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -31,7 +33,7 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
     let active = true;
     if (selected) return () => { active = false; };
     setLoading(true); setError("");
-    api.get(`/api/agent/travel-plans?stage=${viewStage[view]}&limit=${pageSize + 1}&offset=${offset}`, { responseMode: "data" })
+    api.get(`/api/agent/travel-plans?stage=${viewStage[view]}&limit=${pageSize + 1}&offset=${offset}${status ? `&status=${encodeURIComponent(status)}` : ""}`, { responseMode: "data" })
       .then(result => {
         if (!active) return;
         const rows = result.items || [];
@@ -42,7 +44,7 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
       .catch(nextError => { if (active) { setError(nextError.message); setItems([]); setHasMore(false); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [api, view, offset, selected, revision]);
+  }, [api, view, status, offset, selected, revision]);
   useEffect(() => { onRefreshBlockedChange?.(loading || creating); return () => onRefreshBlockedChange?.(false); }, [loading, creating, onRefreshBlockedChange]);
 
   const openCreate = async () => {
@@ -78,11 +80,12 @@ export default function TravelPlans({ api, session, initialView = "proposals", o
     <header className="travel-plans-workspace__header"><div><p>Travel Plans</p><h2>{titleFor(view)}</h2><span>{view === "packs" ? "Confirmed trip information and delivery-ready documents." : "Pricing, itinerary and trip ideas before client confirmation."}</span></div>
       {view === "proposals" && session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" variant="primary" onClick={openCreate}>Create proposal</Button>}
     </header>
-    <nav className="travel-plans-tabs" aria-label="Travel Plans workspace"><Button type="button" icon={null} variant={view === "proposals" ? "primary" : "ghost"} aria-current={view === "proposals" ? "page" : undefined} onClick={() => { setView("proposals"); setOffset(0); }}>Proposals</Button><Button type="button" icon={null} variant={view === "packs" ? "primary" : "ghost"} aria-current={view === "packs" ? "page" : undefined} onClick={() => { setView("packs"); setOffset(0); }}>Travel Packs</Button></nav>
+    <nav className="travel-plans-tabs" aria-label="Travel Plans workspace"><Button type="button" icon={null} variant={view === "proposals" ? "primary" : "ghost"} aria-current={view === "proposals" ? "page" : undefined} onClick={() => { setView("proposals"); setStatus(""); setOffset(0); }}>Proposals</Button><Button type="button" icon={null} variant={view === "packs" ? "primary" : "ghost"} aria-current={view === "packs" ? "page" : undefined} onClick={() => { setView("packs"); setStatus(""); setOffset(0); }}>Travel Packs</Button></nav>
+    <SelectField label="Status" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); }}><option value="">All statuses</option>{planStatuses.filter(value => value !== "archived" && (view === "packs" ? !["accepted","declined","expired","sent","viewed"].includes(value) : value !== "delivered")).map(value => <option key={value} value={value}>{label(value)}</option>)}</SelectField>
     {error && <InlineNotice tone="danger" title="Travel Plans request unsuccessful" message={error}/>} 
     {loading ? <AnimatedLoadingState compact title={`Loading ${titleFor(view).toLowerCase()}`} message="Preparing the latest saved plans…"/> : items.length ? <div className="travel-plan-list" role="list">{items.map(item => <article role="listitem" key={item.id}>
       <button type="button" onClick={() => setSelected(item.reference)} aria-label={`Open ${item.title}`}><div><small>{item.reference}</small><h3>{item.title}</h3><p>{item.destination}</p></div><div className="travel-plan-list__meta"><span data-status={item.status}>{label(item.status)}</span><p>{formatTravelPlanDate(item.start_date)} – {formatTravelPlanDate(item.end_date)}</p><small>Version {item.version}</small></div></button>
-    </article>)}</div> : <div className="travel-plan-empty"><h3>No {titleFor(view).toLowerCase()} yet</h3><p>{view === "proposals" ? "Create a private proposal from scratch or an existing enquiry." : "Accepted proposals become Travel Packs without re-entering the trip."}</p>{view === "proposals" && session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" onClick={openCreate}>Create proposal</Button>}</div>}
+    </article>)}</div> : <div className="travel-plan-empty"><h3>{status ? "No matching travel plans" : `No ${titleFor(view).toLowerCase()} yet`}</h3><p>{view === "proposals" ? "Create a private proposal from scratch or an existing enquiry." : "Accepted proposals become Travel Packs without re-entering the trip."}</p>{view === "proposals" && session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" onClick={openCreate}>Create proposal</Button>}</div>}
     {(offset > 0 || hasMore) && <div className="editor-actions" aria-label="Travel Plans pagination">
       <Button type="button" icon="back" disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Previous</Button>
       <Button type="button" disabled={loading || !hasMore} onClick={() => setOffset(value => value + pageSize)}>Next</Button>

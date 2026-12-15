@@ -34,6 +34,8 @@ export default function Dashboard({
   const permissions = session.user.permissions || [];
   const canEnquire = permissions.includes("enquiries.read");
   const canEdit = permissions.includes("content.read");
+  const canPlans = permissions.includes("plans.read");
+  const planSummary = useDashboardResource(api, "/api/agent/travel-plans/summary", canPlans, revision);
   const enquiriesResource = useDashboardResource(api, "/api/agent/inquiries", canEnquire, revision);
   const summaryResource = useDashboardResource(api, "/api/agent/inquiries/summary", canEnquire, revision);
   const contentResource = useDashboardResource(api, "/api/agent/content", canEdit, revision);
@@ -42,10 +44,10 @@ export default function Dashboard({
   const drafts = (contentResource.data?.items || []).filter(item => item.draft_revision_id && item.draft_revision_id !== item.published_revision_id);
   const jobs = publicationResource.data?.items || [];
   const latest = jobs[0];
-  const canUseQuickActions = canEdit || permissions.includes("media.read") || permissions.includes("staff.manage") || (session.user.role === "platform_admin" && permissions.includes("system.read"));
+  const canUseQuickActions = canPlans || canEdit || permissions.includes("media.read") || permissions.includes("staff.manage") || (session.user.role === "platform_admin" && permissions.includes("system.read"));
   return (
     <div className="dashboard twe-operations-dashboard">
-      {(canEnquire || canEdit) && <div className="dashboard-toolbar">
+      {(canEnquire || canEdit || canPlans) && <div className="dashboard-toolbar">
         <Button variant="ghost" icon="refresh" onClick={() => setRevision(value => value + 1)}>Refresh</Button>
       </div>}
       <div className="dashboard-metrics" aria-label="Workspace indicators">
@@ -90,6 +92,20 @@ export default function Dashboard({
           </>
         )}
       </div>
+      {canPlans && <section className="dashboard-panel" aria-labelledby="dashboard-travel-plans">
+        <div className="dashboard-section-heading"><h2 id="dashboard-travel-plans">Travel Plans</h2></div>
+        <div className="dashboard-metrics" aria-label="Travel Plan indicators">
+          {[
+            { label: "Proposals", stage: "proposal", destination: "plans" },
+            { label: "Awaiting review", stage: "proposal", destination: "plans", status: "ready_for_review", tone: "warning" },
+            { label: "Approved proposals", stage: "proposal", destination: "plans", status: "approved", tone: "success" },
+            { label: "Travel Packs", stage: "pack", destination: "packs" },
+            { label: "Delivered packs", stage: "pack", destination: "packs", status: "delivered", tone: "success" },
+          ].map(metric => <button key={metric.label} type="button" className="twe-kpi-link" aria-label={`Open ${metric.label.toLowerCase()}`} onClick={() => onNavigate(metric.destination, metric.status ? { status: metric.status } : {})}>
+            <KpiCard label={metric.label} value={metricValue(planSummary, metric.status ? (planSummary.data?.[metric.stage]?.statuses?.[metric.status] ?? 0) : (planSummary.data?.[metric.stage]?.total ?? 0))} detail={metricDetail(planSummary)} tone={metric.tone}/>
+          </button>)}
+        </div>
+      </section>}
       <div className="dashboard-columns">
         {canEnquire && (
           <section className="dashboard-panel">
@@ -143,6 +159,7 @@ export default function Dashboard({
       </div>
       {canUseQuickActions && <section className="dashboard-panel dashboard-actions twe-quick-actions">
           <h2>Quick actions</h2>
+          {canPlans && <><button type="button" onClick={() => onNavigate("plans")}><strong>Proposals</strong><NavigationIcon name="plans"/></button><button type="button" onClick={() => onNavigate("packs")}><strong>Travel Packs</strong><NavigationIcon name="packs"/></button></>}
           {canEdit && (
             <button onClick={() => onNavigate("content")}>
               <strong>Website content</strong>

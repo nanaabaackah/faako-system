@@ -119,6 +119,16 @@ try {
       await search.waitFor({ state: "hidden" });
     }
     if (width === 390) {
+      const dashboard = page.locator(".twe-operations-dashboard");
+      await expect(dashboard.getByRole("button", { name: "Open proposals", exact: true }).locator(".ui-kpi-card__value")).toHaveText("1");
+      await expect(dashboard.getByRole("button", { name: "Open travel packs", exact: true }).locator(".ui-kpi-card__value")).toHaveText("0");
+      const packRequest = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === "/api/agent/travel-plans" && url.searchParams.get("stage") === "pack" && url.searchParams.get("status") === "delivered";
+      });
+      await dashboard.getByRole("button", { name: "Open delivered packs", exact: true }).click();
+      assert.ok((await packRequest).ok());
+      await expect(page.locator(".travel-plans-workspace").getByRole("heading", { name: "Travel Packs", exact: true })).toBeVisible();
       await navigate("Proposals");
       const workspace = page.locator(".travel-plans-workspace");
       await workspace.getByRole("heading", { name: "Proposals", exact: true }).waitFor();
@@ -208,18 +218,16 @@ try {
       assert.equal(sections.length, 13);
       assert.equal(new Set(sections.map(section => section.type)).size, 13);
       await expect(builder.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-      const review = write("/submit-review");
-      await builder.getByRole("button", { name: "Send for review", exact: true }).click();
-      const reviewResponse = await review;
-      assert.ok(reviewResponse.ok());
-      assert.match(reviewResponse.request().headers()["content-type"], /application\/json/i);
-      assert.ok(Number.isInteger(reviewResponse.request().postDataJSON().expectedVersion));
+      await expect(builder.getByRole("button", { name: "Send for review", exact: true })).toHaveCount(0);
       const approval = write("/approve");
       await builder.getByRole("button", { name: "Approve", exact: true }).click();
       const approvalResponse = await approval;
       assert.ok(approvalResponse.ok());
       assert.match(approvalResponse.request().headers()["content-type"], /application\/json/i);
       await expect(builder.locator(".travel-plan-builder__header p")).toContainText("Approved");
+      await expect(builder.getByRole("button", { name: "Edit", exact: true })).toBeDisabled();
+      await expect(builder.getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0);
+      await expect(builder.getByRole("button", { name: "Reopen draft", exact: true })).toBeVisible();
       await builder.getByRole("button", { name: "Travel Plans", exact: true }).click();
       await workspace.getByRole("heading", { name: "Proposals", exact: true }).waitFor();
     }

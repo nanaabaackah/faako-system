@@ -113,6 +113,12 @@ export class ResendSender {
     return this.sendMessage(payload, `twe-template-test-${this.config.environment}-${uuid.parse(attemptId)}`);
   }
   async sendMessage(payload, key) {
+    // Enforce the environment boundary at the final transport, including new
+    // callers that do not use the enquiry-specific payload builder.
+    if (!["development", "test", "staging", "production"].includes(this.config.environment) ||
+      !validMessage(payload, this.config.from) ||
+      (this.config.environment !== "production" && payload.to[0] !== testMailbox))
+      throw new Error("delivery_configuration_changed");
     const response = await this.fetcher("https://api.resend.com/emails", {
       method: "POST",
       redirect: "error",

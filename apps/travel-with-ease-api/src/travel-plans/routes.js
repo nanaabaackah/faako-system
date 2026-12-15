@@ -24,19 +24,24 @@ export function travelPlanRoutes({ repository, auth }) {
     const input = createTravelPlanSchema.parse(req.body);
     send(req, res, await repository.create(input, req.staff, req.requestId), 201);
   });
+  router.get("/summary", async (req, res) => send(req, res, await repository.summary()));
   router.get("/:reference", async (req, res) => send(req, res, found(await repository.get(travelPlanReferenceSchema.parse(req.params.reference)))));
   router.get("/:reference/revisions", async (req, res) => send(req, res, { items: await repository.history(travelPlanReferenceSchema.parse(req.params.reference)) }));
   router.post("/:reference/draft", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
     const { body, expectedVersion } = saveTravelPlanSchema.parse(req.body);
     send(req, res, await repository.save(travelPlanReferenceSchema.parse(req.params.reference), body, expectedVersion, req.staff, req.requestId));
   });
-  router.post("/:reference/submit-review", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
+  router.post("/:reference/submit-review", auth.requireMutation, auth.requirePermission("plans.review.submit"), async (req, res) => {
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
     send(req, res, await repository.submitForReview(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
   });
   router.post("/:reference/approve", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) => {
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
     send(req, res, await repository.approve(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
+  });
+  router.post("/:reference/return-draft", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) => {
+    const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
+    send(req, res, await repository.returnToDraft(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
   });
   router.post("/:reference/convert", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) => {
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);

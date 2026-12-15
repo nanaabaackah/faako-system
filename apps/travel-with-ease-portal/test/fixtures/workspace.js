@@ -146,6 +146,11 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         }));
         return copy({ items, nextOffset: null });
       }
+      const enquiryHistory = url.pathname.match(/^\/api\/agent\/inquiries\/([^/]+)\/(revisions|corrections)$/);
+      if (enquiryHistory) {
+        if (!enquiries.some(item => item.id === enquiryHistory[1])) return fail(404, "Demo enquiry not found.");
+        return { items: [] };
+      }
       if (url.pathname.startsWith("/api/agent/inquiries/"))
         return (
           copy(
@@ -154,9 +159,20 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
             ),
           ) || fail(404, "Demo enquiry not found.")
         );
+      if (url.pathname === "/api/agent/travel-plans/summary") {
+        const counts = { proposal: { total: 0, statuses: {} }, pack: { total: 0, statuses: {} } };
+        for (const plan of travelPlans.values()) {
+          if (plan.status === "archived") continue;
+          const stage = counts[plan.stage];
+          stage.total++;
+          stage.statuses[plan.status] = (stage.statuses[plan.status] || 0) + 1;
+        }
+        return copy(counts);
+      }
       if (url.pathname === "/api/agent/travel-plans") {
         const stage = url.searchParams.get("stage");
-        return copy({ items: [...travelPlans.values()].filter(item => !stage || item.stage === stage).map(({ body: _body, revisions: _revisions, ...item }) => item) });
+        const status = url.searchParams.get("status");
+        return copy({ items: [...travelPlans.values()].filter(item => (!stage || item.stage === stage) && (!status || item.status === status)).map(({ body: _body, revisions: _revisions, ...item }) => item) });
       }
       const travelPlanMatch = url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})(\/revisions)?$/);
       if (travelPlanMatch) {
@@ -257,22 +273,29 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         travelPlans.set(reference, plan);
         return copy(plan);
       }
-      const travelPlanAction = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/(draft|submit-review|approve)$/);
+      const travelPlanAction = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/(draft|submit-review|approve|return-draft)$/);
       if (travelPlanAction) {
         const plan = travelPlans.get(travelPlanAction[1]);
         if (!plan) return fail(404, "Demo travel plan not found.");
         if (json.expectedVersion !== plan.version) return fail(409, "Demo travel plan changed. Reload.");
         if (travelPlanAction[2] === "draft") {
+          if (plan.status !== "draft") return fail(409, "Only drafts can be edited.");
           plan.body = copy(json.body); plan.version++; plan.status = "draft";
           Object.assign(plan, { title: plan.body.trip.title, destination: plan.body.trip.destination, start_date: plan.body.trip.startDate, end_date: plan.body.trip.endDate, currency: plan.body.trip.currency, updated_at: new Date().toISOString() });
           plan.revisions.unshift({ version: plan.version, stage: plan.stage, actorName: session.user.displayName, created_at: plan.updated_at });
         } else if (travelPlanAction[2] === "submit-review") {
+          if (!ROLE_PERMISSIONS[role].includes("plans.review.submit")) return fail(403, "Only an Editor can submit for review.");
           if (plan.status !== "draft") return fail(409, "Demo plan must be a draft.");
           plan.status = "ready_for_review";
         } else {
           if (!ROLE_PERMISSIONS[role].includes("plans.approve")) return fail(403, "Approval requires Owner or Superadmin.");
-          if (plan.status !== "ready_for_review") return fail(409, "Demo plan must be ready for review.");
-          plan.status = "approved";
+          if (travelPlanAction[2] === "return-draft") {
+            if (!["approved", "ready_for_review"].includes(plan.status)) return fail(409, "Demo plan cannot be returned.");
+            plan.status = "draft";
+          } else {
+            if (!["draft", "ready_for_review"].includes(plan.status)) return fail(409, "Demo plan must be a draft or ready for review.");
+            plan.status = "approved";
+          }
         }
         return copy(plan);
       }

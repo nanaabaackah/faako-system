@@ -167,3 +167,25 @@ test("Builder view controls are part of the sticky command bar", () => {
   assert.match(builder, /onClick=\{addAllSections\}>Add all sections/);
   assert.match(source("styles/travel-plans.css"), /\.travel-plan-builder__command\s*\{[^}]*position: sticky/);
 });
+
+
+test("Dashboard summary and filtered workspace links reflect approval transitions", async () => {
+  const fixture = createWorkspaceFixture({ role: "editor" });
+  const summary = "/api/agent/travel-plans/summary";
+  assert.equal((await fixture.get(summary)).proposal.total, 1);
+  assert.equal((await fixture.get(summary)).pack.total, 0);
+  const { items } = await fixture.get("/api/agent/travel-plans?stage=proposal");
+  const route = "/api/agent/travel-plans/" + items[0].reference;
+  await assert.rejects(fixture.post(route + "/approve", { json: { expectedVersion: 1 } }), { status: 403 });
+  await fixture.post(route + "/submit-review", { json: { expectedVersion: 1 } });
+  assert.equal((await fixture.get(summary)).proposal.statuses.ready_for_review, 1);
+  assert.equal((await fixture.get("/api/agent/travel-plans?stage=proposal&status=ready_for_review")).items.length, 1);
+  assert.equal((await fixture.get("/api/agent/travel-plans?stage=proposal&status=draft")).items.length, 0);
+  await assert.rejects(fixture.post(route + "/draft", { json: { expectedVersion: 1, body: createTravelPlanDraft() } }), { status: 409 });
+  const owner = createWorkspaceFixture({ role: "owner" });
+  await assert.rejects(owner.post(route + "/submit-review", { json: { expectedVersion: 1 } }), { status: 403 });
+  await owner.post(route + "/approve", { json: { expectedVersion: 1 } });
+  assert.equal((await owner.get(summary)).proposal.statuses.approved, 1);
+  await owner.post(route + "/return-draft", { json: { expectedVersion: 1 } });
+  assert.equal((await owner.get(summary)).proposal.statuses.draft, 1);
+});

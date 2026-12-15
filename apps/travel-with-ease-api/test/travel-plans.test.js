@@ -4,6 +4,7 @@ import express from "express";
 import { once } from "node:events";
 import { ROLE_PERMISSIONS } from "../src/auth/permissions.js";
 import { travelPlanBodySchema, travelPlanReferences } from "../src/travel-plans/schema.js";
+import { TravelPlanRepository } from "../src/travel-plans/repository.js";
 import { travelPlanRoutes } from "../src/travel-plans/routes.js";
 import { isAllowedPortalApiRoute } from "../src/portal/proxy.js";
 
@@ -61,15 +62,17 @@ test("Travel Plan permissions preserve approval and delivery boundaries", () => 
   }
   assert.ok(ROLE_PERMISSIONS.editor.includes("plans.read"));
   assert.ok(ROLE_PERMISSIONS.editor.includes("plans.write"));
+  assert.ok(ROLE_PERMISSIONS.editor.includes("plans.review.submit"));
+  for (const role of ["owner", "platform_admin"]) assert.equal(ROLE_PERMISSIONS[role].includes("plans.review.submit"), false);
   for (const permission of ["plans.approve", "plans.deliver", "plans.documents.write", "plans.audit.read"]) assert.equal(ROLE_PERMISSIONS.editor.includes(permission), false);
 });
 
 test("protected portal routing allows only reviewed Travel Plan API shapes", () => {
   for (const [method, path] of [
-    ["GET", "/api/agent/travel-plans"], ["POST", "/api/agent/travel-plans"],
+    ["GET", "/api/agent/travel-plans"], ["GET", "/api/agent/travel-plans/summary"], ["POST", "/api/agent/travel-plans"],
     ["GET", "/api/agent/travel-plans/TP-ABCDEF123456"], ["GET", "/api/agent/travel-plans/TP-ABCDEF123456/revisions"],
     ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/draft"], ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/submit-review"],
-    ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/approve"], ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/convert"],
+    ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/approve"], ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/return-draft"], ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/convert"],
   ]) assert.equal(isAllowedPortalApiRoute(method, path), true);
   for (const [method, path] of [["DELETE", "/api/agent/travel-plans/TP-ABCDEF123456"], ["POST", "/api/agent/travel-plans/../../content/home"], ["GET", "/api/agent/travel-plans/TP-bad"]]) assert.equal(isAllowedPortalApiRoute(method, path), false);
 });
@@ -81,6 +84,8 @@ test("Travel Plan routes enforce mutation permissions and structured responses",
     requireMutation: (req, _res, next) => { req.staff = { id: "actor", organisationId: "tenant", role }; next(); },
   };
   const repository = {
+    summary: async () => ({ proposal: { total: 2, statuses: { draft: 1, approved: 1 } }, pack: { total: 0, statuses: {} } }),
+    returnToDraft: async () => ({ status: "draft" }),
     list: async () => [{ reference: "TP-ABCDEF123456" }],
     get: async () => ({ reference: "TP-ABCDEF123456", body: body() }),
     history: async () => [],
@@ -98,9 +103,37 @@ test("Travel Plan routes enforce mutation permissions and structured responses",
   const base = `http://127.0.0.1:${server.address().port}/api/agent/travel-plans`;
   assert.equal((await fetch(base)).status, 200);
   assert.equal((await fetch(`${base}/TP-ABCDEF123456/approve`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedVersion: 1 }) })).status, 403);
+  const transition = action => fetch(`${base}/TP-ABCDEF123456/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedVersion: 1 }) });
+  assert.equal((await transition("submit-review")).status, 200);
+  assert.equal((await transition("return-draft")).status, 403);
+  assert.equal((await (await fetch(`${base}/summary`)).json()).data.proposal.total, 2);
+  role = "owner";
+  assert.equal((await transition("submit-review")).status, 403);
+  assert.equal((await transition("return-draft")).status, 200);
+  role = "platform_admin";
+  assert.equal((await transition("submit-review")).status, 403);
+  assert.equal((await transition("approve")).status, 200);
   role = "owner";
   const approved = await fetch(`${base}/TP-ABCDEF123456/approve`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedVersion: 1 }) });
   assert.equal(approved.status, 200);
   assert.equal((await approved.json()).data.status, "approved");
   assert.equal((await fetch(`${base}/not-a-reference`)).status, 400);
+});
+
+
+test("Travel Plan dashboard counts are organisation-scoped and independent of pagination", async () => {
+  const pool = { query: async (sql, params) => {
+    assert.match(sql, /organisation_id=\$1 AND archived_at IS NULL GROUP BY stage,status/);
+    assert.deepEqual(params, ["tenant"]);
+    return { rows: [{ stage: "proposal", status: "draft", count: 120 }, { stage: "proposal", status: "approved", count: 15 }, { stage: "pack", status: "delivered", count: 7 }] };
+  } };
+  const repository = new TravelPlanRepository(pool, "tenant");
+  assert.deepEqual(await repository.summary(), { proposal: { total: 135, statuses: { draft: 120, approved: 15 } }, pack: { total: 7, statuses: { delivered: 7 } } });
+});
+
+test("Approval transition accepts drafts and review submissions but rejects stale or invalid states", () => {
+  const repository = new TravelPlanRepository({}, "tenant");
+  for (const status of ["draft", "ready_for_review"]) repository.assertTransition({ status, version: 1 }, 1, ["draft", "ready_for_review"]);
+  assert.throws(() => repository.assertTransition({ status: "sent", version: 1 }, 1, ["draft", "ready_for_review"]), { status: 409 });
+  assert.throws(() => repository.assertTransition({ status: "draft", version: 2 }, 1, ["draft", "ready_for_review"]), { status: 409 });
 });

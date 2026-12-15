@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { createErrorResponse, createSuccessResponse } from "@faako/api-contracts";
 import { transaction } from "../db/database.js";
+import { hasPermission } from "../auth/permissions.js";
 
 const uuid = z.string().uuid();
 const statuses = z.enum(["new", "contacted", "closed"]);
@@ -74,6 +75,59 @@ function detailedRecord(row) {
     details,
     updated_at: row.updated_at,
   };
+}
+
+function correctionFingerprint(row) {
+  return createHash("sha256").update(JSON.stringify([row.contact, row.details])).digest("hex");
+}
+
+function proposedCorrection(row, input) {
+  const contact = { ...row.contact };
+  const details = { ...row.details };
+  if (input.name !== undefined) contact.name = input.name;
+  if (input.email !== undefined) {
+    if (input.email) contact.email = input.email.toLowerCase();
+    else delete contact.email;
+  }
+  if (input.phone !== undefined) {
+    if (input.phone) contact.phone = input.phone;
+    else delete contact.phone;
+  }
+  if (!contact.email && !contact.phone) return { invalidContact: true };
+  if (input.summary !== undefined) details.summary = input.summary;
+  return { contact, details };
+}
+
+async function applyCorrection(client, organisationId, row, input, actorId, requestId) {
+  const proposal = proposedCorrection(row, input);
+  if (proposal.invalidContact) return proposal;
+  const { contact, details } = proposal;
+  await client.query(
+    `INSERT INTO twe.enquiry_revisions
+       (id,organisation_id,enquiry_id,version,contact,details,change_kind,request_id)
+     VALUES ($1,$2,$3,0,$4,$5,'original',$6)
+     ON CONFLICT (organisation_id,enquiry_id,version) DO NOTHING`,
+    [randomUUID(), organisationId, row.id, row.contact, row.details, `${requestId}:original`],
+  );
+  const nextVersion = Number(row.version) + 1;
+  await client.query(
+    `INSERT INTO twe.enquiry_revisions
+       (id,organisation_id,enquiry_id,version,contact,details,change_kind,reason,actor_id,request_id)
+     VALUES ($1,$2,$3,$4,$5,$6,'staff_correction',$7,$8,$9)`,
+    [randomUUID(), organisationId, row.id, nextVersion, contact, details, input.reason, actorId, requestId],
+  );
+  const changed = await client.query(
+    `UPDATE twe.enquiries SET contact=$4,details=$5,version=$3,updated_at=now()
+     WHERE organisation_id=$1 AND id=$2 AND version=$6
+     RETURNING id,kind,status,contact,details,created_at,updated_at,archived_at,version`,
+    [organisationId, row.id, nextVersion, contact, details, input.expectedVersion],
+  );
+  await client.query(
+    `INSERT INTO twe.audit_records (id,organisation_id,actor_id,action,record_id,request_id)
+     VALUES ($1,$2,$3,'enquiries.corrected',$4,$5)`,
+    [randomUUID(), organisationId, actorId, row.id, requestId],
+  );
+  return changed.rows[0];
 }
 
 // No generated data or artificial enquiry counts. All reads are tenant-scoped.
@@ -238,49 +292,86 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
         );
         if (!current.rows.length) return null;
         const row = current.rows[0];
-        const contact = { ...row.contact };
-        const details = { ...row.details };
-        if (payload.data.name !== undefined) contact.name = payload.data.name;
-        if (payload.data.email !== undefined) {
-          if (payload.data.email) contact.email = payload.data.email.toLowerCase();
-          else delete contact.email;
+        if (row.archived_at) return null;
+        const proposal = proposedCorrection(row, payload.data);
+        if (proposal.invalidContact) return proposal;
+        if (hasPermission(req.staff, "enquiries.correction.approve", organisationId)) {
+          return applyCorrection(client, organisationId, row, payload.data, req.staff.id, req.requestId);
         }
-        if (payload.data.phone !== undefined) {
-          if (payload.data.phone) contact.phone = payload.data.phone;
-          else delete contact.phone;
-        }
-        if (!contact.email && !contact.phone) return { invalidContact: true };
-        if (payload.data.summary !== undefined) details.summary = payload.data.summary;
+        if (!hasPermission(req.staff, "enquiries.correction.submit", organisationId)) return { forbidden: true };
+        const { expectedVersion: baseVersion, reason, ...changes } = payload.data;
+        const request = await client.query(
+          `INSERT INTO twe.enquiry_correction_requests
+             (id,organisation_id,enquiry_id,base_version,base_fingerprint,changes,reason,requested_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+           ON CONFLICT (organisation_id,enquiry_id) WHERE status='pending' DO NOTHING RETURNING id`,
+          [randomUUID(), organisationId, row.id, baseVersion, correctionFingerprint(row), changes, reason, req.staff.id],
+        );
+        if (!request.rows.length) return { alreadyPending: true };
         await client.query(
-          `INSERT INTO twe.enquiry_revisions
-             (id,organisation_id,enquiry_id,version,contact,details,change_kind,request_id)
-           VALUES ($1,$2,$3,0,$4,$5,'original',$6)
-           ON CONFLICT (organisation_id,enquiry_id,version) DO NOTHING`,
-          [randomUUID(), organisationId, id.data, row.contact, row.details, `${req.requestId}:original`],
+          "INSERT INTO twe.audit_records (id,organisation_id,actor_id,action,record_id,request_id) VALUES ($1,$2,$3,'enquiries.correction_requested',$4,$5)",
+          [randomUUID(), organisationId, req.staff.id, row.id, req.requestId],
         );
-        const nextVersion = Number(row.version) + 1;
-        await client.query(
-          `INSERT INTO twe.enquiry_revisions
-             (id,organisation_id,enquiry_id,version,contact,details,change_kind,reason,actor_id,request_id)
-           VALUES ($1,$2,$3,$4,$5,$6,'staff_correction',$7,$8,$9)`,
-          [randomUUID(), organisationId, id.data, nextVersion, contact, details, payload.data.reason, req.staff.id, req.requestId],
-        );
-        const changed = await client.query(
-          `UPDATE twe.enquiries SET contact=$4,details=$5,version=$3,updated_at=now()
-           WHERE organisation_id=$1 AND id=$2 AND version=$6
-           RETURNING id,kind,status,contact,details,created_at,updated_at,archived_at,version`,
-          [organisationId, id.data, nextVersion, contact, details, payload.data.expectedVersion],
-        );
-        await client.query(
-          `INSERT INTO twe.audit_records (id,organisation_id,actor_id,action,record_id,request_id)
-           VALUES ($1,$2,$3,'enquiries.corrected',$4,$5)`,
-          [randomUUID(), organisationId, req.staff.id, id.data, req.requestId],
-        );
-        return changed.rows[0];
+        return { pending: true, correctionId: request.rows[0].id };
+
       });
+      if (record?.forbidden) return error(req, res, 403, "permission_error", "Correction permission required.");
+      if (record?.alreadyPending) return error(req, res, 409, "conflict", "An enquiry correction is already awaiting review.");
+      if (record?.pending) return send(req, res, { status: "pending", correctionId: record.correctionId }, 202);
       if (record?.invalidContact) return error(req, res, 400, "validation_error", "Keep at least one email address or phone number.");
       if (!record) return error(req, res, 409, "conflict", "Enquiry changed or is unavailable. Refresh before retrying.");
       return send(req, res, detailedRecord(record));
+    } catch (cause) { return next(cause); }
+  });
+
+  router.get("/:id/corrections", async (req, res, next) => {
+    const id = uuid.safeParse(req.params.id);
+    if (!id.success) return error(req, res, 400, "validation_error", "Invalid enquiry reference.");
+    try {
+      const result = await pool.query(
+        `SELECT id,base_version,changes,reason,status,requested_at,decided_at
+         FROM twe.enquiry_correction_requests WHERE organisation_id=$1 AND enquiry_id=$2
+         ORDER BY requested_at DESC LIMIT 50`, [organisationId,id.data]);
+      return send(req,res,{items:result.rows});
+    } catch (cause) { return next(cause); }
+  });
+
+  router.post("/:id/corrections", auth.requireMutation, auth.requirePermission("enquiries.correction.approve"), async (req, res, next) => {
+    const id = uuid.safeParse(req.params.id);
+    const decision = z.object({ correctionId: uuid, decision: z.enum(["approve","return"]) }).strict().safeParse(req.body);
+    if (!id.success || !decision.success) return error(req,res,400,"validation_error","Check the correction decision.");
+    try {
+      const result = await transaction(pool, async client => {
+        const current = await client.query(
+          "SELECT id,kind,status,contact,details,created_at,updated_at,archived_at,version FROM twe.enquiries WHERE organisation_id=$1 AND id=$2 FOR UPDATE",
+          [organisationId,id.data]);
+        const row = current.rows[0];
+        if (!row) return null;
+        const pending = await client.query(
+          "SELECT * FROM twe.enquiry_correction_requests WHERE organisation_id=$1 AND enquiry_id=$2 AND id=$3 AND status='pending' FOR UPDATE",
+          [organisationId,id.data,decision.data.correctionId]);
+        const request = pending.rows[0];
+        if (!request) return null;
+        const approved = decision.data.decision === "approve";
+        if (approved) {
+          if (row.archived_at || Number(row.version) !== request.base_version || correctionFingerprint(row) !== request.base_fingerprint) return { stale: true };
+          const input = enquiryEdit.safeParse({ ...request.changes, expectedVersion: request.base_version, reason: request.reason });
+          if (!input.success) return { stale: true };
+          const corrected = await applyCorrection(client,organisationId,row,input.data,request.requested_by,req.requestId);
+          if (!corrected || corrected.invalidContact) throw new Error("Correction could not be applied.");
+        }
+        const status = approved ? "approved" : "returned";
+        await client.query(
+          "UPDATE twe.enquiry_correction_requests SET status=$4,decided_by=$5,decided_at=now() WHERE organisation_id=$1 AND enquiry_id=$2 AND id=$3 AND status='pending'",
+          [organisationId,id.data,request.id,status,req.staff.id]);
+        await client.query(
+          "INSERT INTO twe.audit_records (id,organisation_id,actor_id,action,record_id,request_id) VALUES ($1,$2,$3,$4,$5,$6)",
+          [randomUUID(),organisationId,req.staff.id,approved ? "enquiries.correction_approved" : "enquiries.correction_returned",row.id,req.requestId]);
+        return { status };
+      });
+      if (result?.stale) return error(req,res,409,"conflict","Enquiry changed since submission. Return this correction and request an updated one.");
+      if (!result) return error(req,res,409,"conflict","Correction is no longer available for review.");
+      return send(req,res,result);
     } catch (cause) { return next(cause); }
   });
 

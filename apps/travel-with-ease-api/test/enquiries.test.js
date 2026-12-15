@@ -184,3 +184,86 @@ test("enquiry inbox uses scoped queries, CSRF, version matching and an atomic au
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+
+test("Editor corrections await approval, reject stale data and retain the original", async (context) => {
+  const editor = "10000000-0000-4000-8000-000000000005";
+  let current = structuredClone(sample);
+  let pending;
+  const history = [];
+  const client = {
+    async query(sql, values) {
+      if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql)) return { rows: [] };
+      if (sql.includes("FROM twe.enquiries") && sql.includes("FOR UPDATE"))
+        return { rows: values[0] === organisation && values[1] === enquiry && (values.length === 2 || values[2] === current.version) ? [structuredClone(current)] : [] };
+      if (sql.includes("INSERT INTO twe.enquiry_correction_requests")) {
+        if (pending?.status === "pending") return { rows: [] };
+        pending = { id: values[0], base_version: values[3], base_fingerprint: values[4], changes: values[5], reason: values[6], requested_by: values[7], status: "pending" };
+        return { rows: [{ id: pending.id }] };
+      }
+      if (sql.includes("FROM twe.enquiry_correction_requests"))
+        return { rows: pending?.status === "pending" && values[2] === pending.id ? [structuredClone(pending)] : [] };
+      if (sql.includes("INSERT INTO twe.enquiry_revisions")) {
+        history.push(values);
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes("UPDATE twe.enquiries SET contact")) {
+        assert.equal(values[5], current.version);
+        current = { ...current, version: values[2], contact: values[3], details: values[4] };
+        return { rows: [structuredClone(current)], rowCount: 1 };
+      }
+      if (sql.includes("UPDATE twe.enquiry_correction_requests")) {
+        pending.status = values[3];
+        pending.decided_by = values[4];
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes("INSERT INTO twe.audit_records")) return { rows: [], rowCount: 1 };
+      throw new Error("Unexpected correction query: " + sql);
+    },
+    release() {},
+  };
+  const pool = { connect: async () => client };
+  const auth = {
+    requirePermission: permission => (req, res, next) => ROLE_PERMISSIONS[req.staff.role]?.includes(permission) ? next() : res.sendStatus(403),
+    requireMutation: (req, res, next) => req.headers["x-csrf-token"] === "synthetic-csrf" ? next() : res.sendStatus(403),
+  };
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    const role = req.headers["x-role"] || "editor";
+    req.staff = { id: role === "editor" ? editor : actor, role, organisationId: organisation };
+    req.requestId = "correction-test";
+    next();
+  });
+  app.use("/api/agent/inquiries", enquiriesRoutes({ pool, organisationId: organisation, auth }));
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  context.after(() => { server.closeAllConnections(); server.close(); });
+  const base = "http://127.0.0.1:" + server.address().port + "/api/agent/inquiries/" + enquiry;
+  const write = (method, suffix, role, json) => fetch(base + suffix, { method, headers: { "content-type": "application/json", "x-role": role, "x-csrf-token": "synthetic-csrf" }, body: JSON.stringify(json) });
+  const change = { expectedVersion: 10, name: "Corrected traveller", reason: "Traveller confirmed" };
+  const submitted = await write("PATCH", "", "editor", change);
+  assert.equal(submitted.status, 202);
+  const { correctionId } = (await submitted.json()).data;
+  assert.equal(current.contact.name, sample.contact.name);
+  assert.equal(current.version, 10);
+  assert.equal(history.length, 0);
+  assert.equal((await write("PATCH", "", "editor", change)).status, 409);
+  assert.equal((await write("POST", "/corrections", "editor", { correctionId, decision: "approve" })).status, 403);
+  const approved = await write("POST", "/corrections", "owner", { correctionId, decision: "approve" });
+  assert.equal(approved.status, 200);
+  assert.equal(current.contact.name, change.name);
+  assert.equal(current.version, 11);
+  assert.equal(history.length, 2);
+  assert.equal(history[0][3].name, sample.contact.name);
+  assert.equal(pending.decided_by, actor);
+  assert.equal((await write("POST", "/corrections", "owner", { correctionId, decision: "approve" })).status, 409);
+  const second = await write("PATCH", "", "editor", { ...change, expectedVersion: 11, name: "Second correction" });
+  assert.equal(second.status, 202);
+  const nextId = (await second.json()).data.correctionId;
+  current.version++;
+  assert.equal((await write("POST", "/corrections", "owner", { correctionId: nextId, decision: "approve" })).status, 409);
+  assert.equal((await write("POST", "/corrections", "owner", { correctionId: nextId, decision: "return" })).status, 200);
+  assert.equal(current.contact.name, change.name);
+  assert.equal(pending.status, "returned");
+});
