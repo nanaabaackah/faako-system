@@ -208,12 +208,7 @@ try {
       assert.equal(sections.length, 13);
       assert.equal(new Set(sections.map(section => section.type)).size, 13);
       await expect(builder.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-      const review = write("/submit-review");
-      await builder.getByRole("button", { name: "Send for review", exact: true }).click();
-      const reviewResponse = await review;
-      assert.ok(reviewResponse.ok());
-      assert.match(reviewResponse.request().headers()["content-type"], /application\/json/i);
-      assert.ok(Number.isInteger(reviewResponse.request().postDataJSON().expectedVersion));
+      await expect(builder.getByRole("button", { name: "Send for review", exact: true })).toHaveCount(0);
       const approval = write("/approve");
       await builder.getByRole("button", { name: "Approve", exact: true }).click();
       const approvalResponse = await approval;
