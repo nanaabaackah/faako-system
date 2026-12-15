@@ -351,3 +351,22 @@ Implementation: proposal backend code generation, validation, email copy and
 unit tests updated to six digits. Final pack date policy helper and unit tests
 added. Client screen and actual final pack sharing/delivery endpoints still
 need integration and hosted acceptance; no activation authorised.
+
+### Remembered recipient access
+
+Owner direction: do not require clients to verify repeatedly. Once email is
+verified, remember the browser for the lifetime of that valid private link.
+Remove the former 15-minute recipient-proof expiry. The verified proof is
+bound to the same share, participant, tenant, environment, revision, generation
+and expiry as the link, but has a separate cryptographic purpose. Keep it in a
+host-only HttpOnly, Secure (hosted), SameSite=Strict cookie scoped to the
+proposal API. Client calls use credentials: include and first attempt to open
+with the saved cookie; only prompt for the six-digit code when verification
+is needed. Never expose proofs in JSON, localStorage or URLs. A different
+browser, cleared cookies or a revoked/replaced link may require fresh email
+verification. A resend of the same link does not invalidate the cookie.
+Final travel pack delivery and client access must adopt the same remembered
+access policy, with the approved trip-based expiry rather than a 7-day issue
+window. Protected document permissions remain separate and may use short-lived
+download grants without repeated email verification. Cross-proposal-to-pack
+session reuse is not implemented by this share-specific foundation.

@@ -4,7 +4,6 @@ const environments = ["development", "test", "staging", "production"];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const tokenPattern = /^v1\.([0-9a-f-]{36})\.([0-9]{10})\.([A-Za-z0-9_-]{43})$/;
 const ttlMs = 7 * 24 * 60 * 60 * 1000;
-const verificationTtlMs = 15 * 60 * 1000;
 
 function readKey(value) {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(value)) throw new Error("Proposal sharing requires an independent 32-byte base64url secret.");
@@ -44,8 +43,7 @@ export function createProposalCapabilities(config, clock = Date.now) {
     const shareExpiry = expiry(share);
     if (!match || !shareExpiry || match[1] !== share.id || !uuid.test(match[1])) return false;
     const expires = Number(match[2]), now = Math.floor(clock()/1000);
-    if (expires <= now || expires > shareExpiry || (purpose === "link" && expires !== shareExpiry) ||
-        (purpose === "verified-recipient" && expires > now + verificationTtlMs/1000)) return false;
+    if (expires <= now || expires !== shareExpiry) return false;
     const actual = Buffer.from(match[3]), expected = Buffer.from(signature(share,purpose,expires));
     return actual.length === expected.length && timingSafeEqual(actual,expected);
   }
@@ -63,7 +61,7 @@ export function createProposalCapabilities(config, clock = Date.now) {
     // Only a server-side recipient-verification service may call this after
     // independently proving mailbox possession. Never expose it as a route.
     issueVerifiedRecipient(share) {
-      const expires = Math.min(expiry(share) || 0, Math.floor((clock()+verificationTtlMs)/1000));
+      const expires = expiry(share) || 0;
       if (expires <= Math.floor(clock()/1000)) throw new Error("Proposal verification is unavailable.");
       return issue(share,"verified-recipient",expires);
     },

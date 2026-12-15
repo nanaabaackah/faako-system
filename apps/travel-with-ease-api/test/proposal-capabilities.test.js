@@ -21,7 +21,10 @@ test("recipient proof and link cannot substitute for each other",()=>{
   assert.equal(service.verifyRecipient(share,link),false);
   assert.equal(service.verifyLink(share,proof),false);
   assert.equal(service.verifyRecipient(share,proof),true);
-  assert.equal(createProposalCapabilities(config,()=>now+15*60000).verifyRecipient(share,proof),false);
+  assert.equal(createProposalCapabilities(config,()=>now+15*60000).verifyRecipient(share,proof),true);
+  assert.equal(createProposalCapabilities(config,()=>now+6*86400000).verifyRecipient(share,proof),true);
+  assert.equal(createProposalCapabilities(config,()=>now+7*86400000).verifyRecipient(share,proof),false);
+  assert.equal(service.verifyRecipient({...share,revoked_at:new Date(now)},proof),false);
   assert.equal(service.verifyRecipient({...share,generation:2},proof),false);
 });
 test("proposal sharing is opt-in and requires its own secret",()=>{
