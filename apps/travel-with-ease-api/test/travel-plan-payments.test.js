@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { paymentSummary, feeTermsSchema, paymentEntrySchema, paymentReversalSchema, TravelPlanPayments } from "../src/travel-plans/payments.js";
+import { paymentSummary, assertPackDeposit, assertPackDelivery, feeTermsSchema, paymentEntrySchema, paymentReversalSchema, TravelPlanPayments } from "../src/travel-plans/payments.js";
 import { isAllowedPortalApiRoute } from "../src/portal/proxy.js";
 
 const id="10000000-0000-4000-8000-000000000001";
@@ -35,4 +35,20 @@ test("payment mutations reject editors and cross-tenant actors",async()=>{
 test("portal permits only explicit payment route shapes",()=>{
   for(const [method,suffix] of [["GET","payments"],["POST","payment-terms"],["POST","payments"],["POST","payment-reversals"]]) assert.equal(isAllowedPortalApiRoute(method,"/api/agent/travel-plans/TP-ABCDEF123456/"+suffix),true);
   assert.equal(isAllowedPortalApiRoute("DELETE","/api/agent/travel-plans/TP-ABCDEF123456/payments"),false);
+});
+
+test("pack planning requires confirmed deposit, not full payment; proposal approval is unaffected",()=>{
+  const pack={stage:"pack",status:"draft"};
+  assert.doesNotThrow(()=>assertPackDeposit({stage:"proposal"},undefined));
+  assert.throws(()=>assertPackDeposit(pack,paymentSummary(undefined)),{status:409});
+  assert.throws(()=>assertPackDeposit(pack,paymentSummary(terms,99999)),{status:409});
+  assert.doesNotThrow(()=>assertPackDeposit(pack,paymentSummary(terms,100000)));
+  assert.throws(()=>assertPackDeposit(pack,paymentSummary(terms,0)),{status:409});
+});
+test("pack delivery policy requires approval, an approved revision and zero confirmed balance",()=>{
+  const pack={stage:"pack",status:"approved",approved_revision_id:id};
+  const paid=paymentSummary(terms,200000);
+  assert.doesNotThrow(()=>assertPackDelivery(pack,paid));
+  for(const plan of [{...pack,status:"draft"},{...pack,stage:"proposal"},{...pack,approved_revision_id:null}]) assert.throws(()=>assertPackDelivery(plan,paid),{status:409});
+  for(const summary of [paymentSummary(undefined),paymentSummary(terms,100000),paymentSummary(terms,199999)]) assert.throws(()=>assertPackDelivery(pack,summary),{status:409});
 });

@@ -38,6 +38,20 @@ export function paymentSummary(terms, paidMinor = 0) {
   return { status: fullyPaid?"fully_paid":depositConfirmed?"deposit_confirmed":"awaiting_deposit", version:terms.version,currency:terms.currency,feeMinor,depositMinor,paidMinor,balanceMinor,depositConfirmed,fullyPaid };
 }
 
+// Call while holding the plan row lock; ledger mutations take the same lock.
+export function assertPackDeposit(plan, summary) {
+  if (plan.stage === "pack" && !summary?.depositConfirmed) {
+    throw conflict("Confirm the required planning deposit before continuing.");
+  }
+}
+
+export function assertPackDelivery(plan, summary) {
+  if (plan.stage !== "pack" || plan.status !== "approved" || !plan.approved_revision_id) {
+    throw conflict("Approve the travel pack before delivery.");
+  }
+  if (!summary?.fullyPaid) throw conflict("Confirm the outstanding planning balance before delivery.");
+}
+
 export class TravelPlanPayments {
   constructor(pool,organisationId) { Object.assign(this,{pool,organisationId}); }
   async lockPlan(client,reference,write=false) {
@@ -55,7 +69,7 @@ export class TravelPlanPayments {
     return transaction(this.pool,async client=>{
       const plan=await this.lockPlan(client,reference);
       const {summary}=await this.state(client,plan.id);
-      const {rows}=await client.query("SELECT id,kind,amount_minor::text, currency,reverses_id,payment_reference,received_date::text,note,recorded_by,created_at FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 ORDER BY created_at DESC,id DESC LIMIT $3 OFFSET $4",[this.organisationId,plan.id,limit+1,offset]);
+      const {rows}=await client.query("SELECT p.id,p.kind,p.amount_minor::text,p.currency,p.reverses_id,p.payment_reference,p.received_date::text,p.note,p.recorded_by,p.created_at,EXISTS (SELECT 1 FROM twe.travel_plan_payments r WHERE r.organisation_id=p.organisation_id AND r.plan_id=p.plan_id AND r.reverses_id=p.id) AS reversed FROM twe.travel_plan_payments p WHERE p.organisation_id=$1 AND p.plan_id=$2 ORDER BY p.created_at DESC,p.id DESC LIMIT $3 OFFSET $4",[this.organisationId,plan.id,limit+1,offset]);
       return { ...summary,history:rows.slice(0,limit).map(row=>({...row,amount_minor:Number(row.amount_minor)})),hasMore:rows.length>limit };
     });
   }
