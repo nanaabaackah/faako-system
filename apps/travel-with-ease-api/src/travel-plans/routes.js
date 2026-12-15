@@ -31,13 +31,17 @@ export function travelPlanRoutes({ repository, auth }) {
     const { body, expectedVersion } = saveTravelPlanSchema.parse(req.body);
     send(req, res, await repository.save(travelPlanReferenceSchema.parse(req.params.reference), body, expectedVersion, req.staff, req.requestId));
   });
-  router.post("/:reference/submit-review", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
+  router.post("/:reference/submit-review", auth.requireMutation, auth.requirePermission("plans.review.submit"), async (req, res) => {
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
     send(req, res, await repository.submitForReview(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
   });
   router.post("/:reference/approve", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) => {
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
     send(req, res, await repository.approve(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
+  });
+  router.post("/:reference/return-draft", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) => {
+    const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
+    send(req, res, await repository.returnToDraft(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
   });
   router.post("/:reference/convert", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) => {
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);

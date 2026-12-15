@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
+import { hasPermission } from "../auth/permissions.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
 
 const referenceFor = (id) => `TP-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
-const terminalStatuses = new Set(["accepted", "declined", "expired", "archived"]);
 
 export class TravelPlanRepository {
   constructor(pool, organisationId) { this.pool = pool; this.organisationId = organisationId; }
@@ -108,7 +108,7 @@ export class TravelPlanRepository {
       const plan = result.rows[0];
       if (!plan) throw new TravelPlanError(404, "not_found", "Travel plan not found.");
       if (plan.version !== expectedVersion) throw new TravelPlanError(409, "conflict", "This travel plan changed. Reload before saving.");
-      if (terminalStatuses.has(plan.status)) throw new TravelPlanError(409, "conflict", "This travel plan cannot be edited in its current state.");
+      if (plan.status !== "draft") throw new TravelPlanError(409, "conflict", "This travel plan cannot be edited in its current state.");
       await this.validateReferences(client, validated);
       const revisionId = randomUUID();
       const version = plan.version + 1;
@@ -122,20 +122,27 @@ export class TravelPlanRepository {
   }
 
   async submitForReview(reference, expectedVersion, actor, requestId) {
+    if (!hasPermission(actor, "plans.review.submit", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Only an Editor can submit for review.");
     return this.changeStatus(reference, expectedVersion, "draft", "ready_for_review", actor, requestId, "travel_plan.review_requested");
   }
 
   async approve(reference, expectedVersion, actor, requestId) {
+    if (!hasPermission(actor, "plans.approve", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Approval requires Owner or Superadmin.");
     return transaction(this.pool, async (client) => {
       this.assertActor(actor);
       const result = await client.query("SELECT id,stage,status,version,draft_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
-      this.assertTransition(plan, expectedVersion, "ready_for_review");
+      this.assertTransition(plan, expectedVersion, ["draft", "ready_for_review"]);
       await client.query("UPDATE twe.travel_plans SET status='approved',approved_revision_id=draft_revision_id,updated_by=$1,updated_at=now() WHERE organisation_id=$2 AND id=$3", [actor.id, this.organisationId, plan.id]);
       await this.recordTransition(client, plan, { stage: plan.stage, status: "approved", revisionId: plan.draft_revision_id }, actor, requestId);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.approved", recordId: plan.id, requestId });
       return { reference, stage: plan.stage, status: "approved", version: plan.version };
     });
+  }
+
+  async returnToDraft(reference, expectedVersion, actor, requestId) {
+    if (!hasPermission(actor, "plans.approve", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Returning a plan requires Owner or Superadmin.");
+    return this.changeStatus(reference, expectedVersion, ["ready_for_review", "approved"], "draft", actor, requestId, "travel_plan.returned_to_draft");
   }
 
   async convertAcceptedProposal(reference, expectedVersion, actor, requestId) {
@@ -158,7 +165,7 @@ export class TravelPlanRepository {
       const result = await client.query("SELECT id,stage,status,version,draft_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
       this.assertTransition(plan, expectedVersion, fromStatus);
-      await client.query("UPDATE twe.travel_plans SET status=$1,updated_by=$2,updated_at=now() WHERE organisation_id=$3 AND id=$4", [toStatus, actor.id, this.organisationId, plan.id]);
+      await client.query("UPDATE twe.travel_plans SET status=$1,approved_revision_id=CASE WHEN $1='draft' THEN NULL ELSE approved_revision_id END,updated_by=$2,updated_at=now() WHERE organisation_id=$3 AND id=$4", [toStatus, actor.id, this.organisationId, plan.id]);
       await this.recordTransition(client, plan, { stage: plan.stage, status: toStatus, revisionId: plan.draft_revision_id }, actor, requestId);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action, recordId: plan.id, requestId });
       return { reference, stage: plan.stage, status: toStatus, version: plan.version };
@@ -168,7 +175,8 @@ export class TravelPlanRepository {
   assertTransition(plan, expectedVersion, expectedStatus) {
     if (!plan) throw new TravelPlanError(404, "not_found", "Travel plan not found.");
     if (plan.version !== expectedVersion) throw new TravelPlanError(409, "conflict", "This travel plan changed. Reload before continuing.");
-    if (plan.status !== expectedStatus) throw new TravelPlanError(409, "conflict", `Travel plan must be ${expectedStatus.replaceAll("_", " ")} before continuing.`);
+    const allowed = Array.isArray(expectedStatus) ? expectedStatus : [expectedStatus];
+    if (!allowed.includes(plan.status)) throw new TravelPlanError(409, "conflict", `Travel plan must be ${allowed.map(status => status.replaceAll("_", " ")).join(" or ")} before continuing.`);
   }
 
   async recordTransition(client, from, to, actor, requestId) {
