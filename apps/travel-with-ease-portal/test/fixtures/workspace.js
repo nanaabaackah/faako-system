@@ -146,6 +146,11 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         }));
         return copy({ items, nextOffset: null });
       }
+      const enquiryHistory = url.pathname.match(/^\/api\/agent\/inquiries\/([^/]+)\/(revisions|corrections)$/);
+      if (enquiryHistory) {
+        if (!enquiries.some(item => item.id === enquiryHistory[1])) return fail(404, "Demo enquiry not found.");
+        return { items: [] };
+      }
       if (url.pathname.startsWith("/api/agent/inquiries/"))
         return (
           copy(
