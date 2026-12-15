@@ -353,14 +353,16 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     const saved = await repository.save(created.reference, planBody("Revised Istanbul"), 1, actor, "plan-save");
     assert.equal(saved.version, 2);
     assert.equal((await repository.submitForReview(created.reference, 2, actor, "plan-review")).status, "ready_for_review");
-    const approved = await repository.approve(created.reference, 2, actor, "plan-approve");
+    const approver = { ...actor, role: "owner" };
+    await assert.rejects(repository.approve(created.reference, 2, actor, "editor-approve"), error => error.status === 403);
+    const approved = await repository.approve(created.reference, 2, approver, "plan-approve");
     assert.equal(approved.status, "approved");
     const approvedRecord = await repository.get(created.reference);
     assert.equal(approvedRecord.approved_revision_id, approvedRecord.draft_revision_id);
     // Recipient confirmation is implemented in the sharing slice. Set the
     // resulting state directly here to exercise the already-reviewed conversion boundary.
     await pool.query("UPDATE twe.travel_plans SET status='accepted' WHERE organisation_id=$1 AND id=$2", [organisationId, created.id]);
-    assert.equal((await repository.convertAcceptedProposal(created.reference, 2, actor, "plan-convert")).stage, "pack");
+    assert.equal((await repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert")).stage, "pack");
     const pack = await repository.get(created.reference);
     assert.equal(pack.stage, "pack");
     assert.equal(pack.status, "draft");
