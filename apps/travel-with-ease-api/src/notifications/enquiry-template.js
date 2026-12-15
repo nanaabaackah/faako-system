@@ -136,3 +136,11 @@ function brandedEmail({
     text,
   };
 }
+
+
+export function reviewNotificationTemplate({ heading, message, ctaUrl, staging = false }) {
+  return brandedEmail({
+    heading, message, greeting: "Hello,", copy: { ctaLabel: "Open staff workspace" },
+    subject: (staging ? "[STAGING] " : "") + "Travel With Ease — " + heading, ctaUrl,
+  });
+}
