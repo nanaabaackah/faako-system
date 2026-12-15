@@ -267,3 +267,50 @@ Status: requirements and measured baseline only; no retention purge or
 Railway configuration changes have been performed. The pending review
 notification design must be adjusted before implementation to enforce these
 recipient and resource rules.
+
+
+## Revised business workflow — 15 December 2026
+
+Owner direction: only group trips use proposal acceptance before conversion.
+Other planning clients pay their deposit, planning starts, they pay the
+remaining balance after planning is complete, and the final travel pack is sent.
+
+- Group proposals: lock a complete participant roster to the approved revision.
+  Each participant receives an independent verified capability and records a
+  decision. Every required participant must accept the same approved revision
+  before conversion. A changed proposal requires fresh approval and acceptance;
+  a resend must not reset an existing decision. Group membership and acceptance
+  must not be inferred from email delivery. Never expose participant contacts or
+  decisions to other participants by default.
+- Non-group plans: allow direct travel pack creation from scratch or a linked
+  enquiry. No dummy proposal or customer acceptance is required. Track deposit,
+  planning, outstanding balance and delivery as independent business states.
+  Staff may create a draft while awaiting deposit, but planning begins after the
+  deposit is confirmed. The final approved pack is deliverable only after the
+  confirmed balance is zero. Do not infer payment from proposal acceptance or
+  an email delivery event.
+- Payment tracking: manual confirmation initially; configurable agreed planning
+  fee and deposit in a single currency, integer minor units, append-only
+  attributed payment and reversal entries, optional payment reference and
+  confirmed date. Derive paid amount and balance from confirmed entries, not a
+  manually toggled paid badge. Distinguish planning fees from estimated trip
+  budget and supplier charges. No payment gateway integration, automated debit,
+  statutory invoice or assumed tax treatment in this slice.
+- Keep staff permissions, internal review, staging test-mailbox enforcement and
+  secure delivery controls. Do not require a new Railway service. Store evidence
+  in existing database and communication history; no raw client link in staff
+  copies. Preserve financial and decision history beyond operational queue
+  retention.
+- Dashboard: awaiting deposit, planning in progress, awaiting balance, fully
+  paid, ready for delivery, delivered packs and group proposals awaiting all
+  acceptances. Counts must be tenant-scoped and use actual business states.
+- Release acceptance: direct pack creation from scratch/enquiry, deposit gate,
+  partial/balance/reversal arithmetic, approved and fully-paid delivery gate,
+  complete group roster, per-participant acceptance, blocked premature conversion,
+  revision/reissue isolation, no cross-tenant access and no real staging mail.
+
+Implementation order: direct pack creation; payment milestones and manual
+ledger; group roster and participant decisions; secure sharing, email delivery
+and client view; pack delivery gate and dashboard; hosted acceptance.
+No automatic production promotion. The precise fee, deposit and currency are
+entered by authorised staff for each client rather than hard-coded.
