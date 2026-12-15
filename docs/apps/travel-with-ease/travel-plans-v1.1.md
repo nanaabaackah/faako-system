@@ -191,3 +191,79 @@ PR [#317](https://github.com/nanaabaackah/faako-system/pull/317) remains open
 against `develop`. It was mergeable and its new CI run was pending when this
 record was updated. Responsive visual QA, CI completion and staging acceptance
 are therefore still open gates.
+
+
+## Notification routing and resource-efficiency release gates — 15 December 2026
+
+User direction: production messages must reach their actual intended recipient.
+The operational notifications mailbox is for acknowledgement notices and applicable
+copies only; it must not substitute for a traveller or staff recipient. Internal
+review requests go to authorised approvers; decisions go to the submitting
+staff member. Resolve staff addresses from verified, active tenant identities;
+do not infer addresses from identifiers or customer contact fields. Client
+delivery, confirmation and packs go to the authorised traveller address.
+All non-production deliveries, including copies, must fail closed at the final
+transport unless directed only to testing@travelwitheasegh.com. Keep staff and
+customer delivery records separate, with independent idempotency keys; never
+expose secure client access tokens in staff copies. Review notifications do not
+trigger customer acknowledgements.
+
+Railway baseline (read-only inspection, 14 Dec 10:00 UTC–15 Dec 10:00 UTC,
+hourly average memory samples; MiB):
+
+| Service | Staging average | Production average |
+| --- | ---: | ---: |
+| Publication worker | 315 | 248 |
+| PostgreSQL | 163 | 180 |
+| API | 127 | 106 |
+| Notification worker | 104 | 74 |
+
+Each environment has four services and one replica each. Publication worker
+staging maximum hourly average was 627 MiB. Latest measured volume usage was
+1365 MiB staging and 1320 MiB production; backup usage 2294 and 4083 MiB
+respectively. Both volumes have 50000 MB provisioned capacity. These are usage
+observations, not billing estimates. Railway reported 30-day log, build-log,
+HTTP and span retention; 90-day platform metric retention.
+
+Proposed operational retention policy (subject to owner/legal approval for
+business data; no destructive production changes authorised by this record):
+
+- Expired auth/verification flows: purge after 7 days; preserve required security
+  evidence, never persist plaintext secrets.
+- Terminal notification transport payloads: clear promptly after reconciliation;
+  retain failed or completed queue metadata up to 60 days after resolution;
+  preserve unresolved/ambiguous sends and linked communication history.
+- Expired or revoked share links: remove token material when no longer needed;
+  retain minimal non-secret access/decision evidence separately.
+- Temporary exports, previews and abandoned upload objects: 7 days, only after
+  proving that no active or historical record references them.
+- Synthetic staging business records: proposed 60 days, with protected UAT
+  fixtures excluded; never apply staging cleanup to production data.
+- Raw operational diagnostics: target 30 days (or provider policy); exclude
+  customer PII and secrets from logs. Keep aggregate metrics instead.
+- Business records, original submissions, approved proposals, accepted
+  snapshots, delivered packs, audit evidence and communication history: no
+  automatic 60-day deletion. Establish explicit purpose-based business
+  retention, legal holds and deletion/anonymisation policy before purging.
+- Backups: review existing schedules, actual size and restore requirements;
+  compare against already documented proposed daily/weekly/monthly policy
+  (7 daily, 4 weekly, 6 monthly), not a mandate to create duplicate backups.
+
+Resource-efficiency implementation gates: audit publication-worker idle heap,
+build concurrency and retained subprocess/artifact memory first. Reuse existing
+notification worker and communication history; prefer bounded shared maintenance
+runs over another continuously running service. Measure idle and active memory,
+CPU, database query count, actual storage, backup growth and recovery impact
+before/after. Review connection pool sizing, bounded pagination, targeted
+indexes and idle polling/backoff, and use R2 for files rather than PostgreSQL
+blobs except reviewed small metadata. Retention maintenance must be
+environment-scoped, batched, indexed, idempotent, dry-run capable, observable
+and tested against live references and legal holds. Do not modify append-only
+historical migrations or drop historical business records for cost reduction.
+Stage changes and verify restores before promotion; do not change production
+resource limits, backup schedules or delete data without separate review.
+
+Status: requirements and measured baseline only; no retention purge or
+Railway configuration changes have been performed. The pending review
+notification design must be adjusted before implementation to enforce these
+recipient and resource rules.
