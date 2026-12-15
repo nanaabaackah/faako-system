@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { proposalLinkFromHash,normalizeVerificationCode,proposalRequest,proposalMoney } from "../src/lib/proposal-client.js";
+const link="v1.10000000-0000-4000-8000-000000000001.1800000000."+"a".repeat(43);
+test("private access reads fragment and preserves leading zeroes",()=>{
+  assert.equal(proposalLinkFromHash("#access="+link),link);
+  for(const hash of ["","?access="+link,"#access=bad","#other="+link]) assert.equal(proposalLinkFromHash(hash),"");
+  assert.equal(normalizeVerificationCode("00 1234"),"001234");
+  assert.equal(normalizeVerificationCode("ab1234567"),"123456");
+});
+test("requests send private link in POST body and use remembered cookie",async()=>{
+  const fake=async(url,options)=>{
+    assert.equal(url,"https://api.example.com/api/public/proposals/view");
+    assert.equal(options.credentials,"include");
+    assert.equal(options.cache,"no-store");
+    assert.equal(options.referrerPolicy,"no-referrer");
+    assert.deepEqual(JSON.parse(options.body),{link});
+    return {ok:true,json:async()=>({data:{opened:true}})};
+  };
+  assert.deepEqual(await proposalRequest("https://api.example.com","view",{link},undefined,fake),{opened:true});
+  await assert.rejects(proposalRequest("","view",{link},undefined,async()=>({ok:false,status:401,json:async()=>null})),{status:401});
+  assert.match(proposalMoney(12345,"GHS"),/123\.45/);
+});
+test("private proposal is isolated from marketing analytics and uses shared controls",()=>{
+  const source=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const page=source("src/pages/proposal.astro"),client=source("src/components/ProposalClient.jsx");
+  assert.match(page,/noindex, nofollow, noarchive/);
+  assert.match(page,/<ProposalClient client:load/);
+  assert.doesNotMatch(page,/BaseLayout|AnalyticsConsent|SiteSearch/);
+  assert.match(client,/autoComplete="one-time-code"/);
+  assert.match(client,/inputMode="numeric"/);
+  assert.doesNotMatch(client,/localStorage\.|sessionStorage\.|dangerouslySetInnerHTML/);
+  assert.match(source("public/_headers"),/\/proposal\n\s+X-Robots-Tag: noindex/);
+});
