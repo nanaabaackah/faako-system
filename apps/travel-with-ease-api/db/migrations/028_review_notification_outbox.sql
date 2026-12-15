@@ -26,3 +26,41 @@ CREATE INDEX review_notification_pending_idx ON twe.review_notification_outbox
   (organisation_id,environment,available_at,created_at) WHERE status IN ('pending','processing');
 CREATE INDEX review_notification_retention_idx ON twe.review_notification_outbox
   (organisation_id,environment,resolved_at) WHERE status='sent';
+
+-- Maintenance is restricted to the verified database identity, reconciled sent
+-- jobs older than 60 days, and 250 rows per invocation. No runtime DELETE grant.
+CREATE FUNCTION twe.prune_review_notifications(p_org UUID, p_environment TEXT, p_dry_run BOOLEAN DEFAULT TRUE)
+RETURNS INTEGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE affected INTEGER;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM twe.environment_identity
+    WHERE singleton=true AND organisation_id=p_org AND environment=p_environment) THEN
+    RAISE EXCEPTION 'Retention identity mismatch';
+  END IF;
+  IF p_dry_run IS DISTINCT FROM FALSE THEN
+    SELECT count(*)::int INTO affected FROM (
+      SELECT o.id FROM twe.review_notification_outbox o
+      WHERE o.organisation_id=p_org AND o.environment=p_environment AND o.status='sent'
+        AND o.resolved_at<now()-interval '60 days'
+        AND EXISTS (SELECT 1 FROM twe.communication_messages m
+          WHERE m.organisation_id=o.organisation_id AND m.environment=o.environment AND m.provider_id=o.provider_id
+            AND m.business_record_type=o.record_type AND m.business_record_id=o.record_id)
+      ORDER BY o.resolved_at,o.id LIMIT 250
+    ) eligible;
+  ELSE
+    WITH eligible AS (
+      SELECT o.id FROM twe.review_notification_outbox o
+      WHERE o.organisation_id=p_org AND o.environment=p_environment AND o.status='sent'
+        AND o.resolved_at<now()-interval '60 days'
+        AND EXISTS (SELECT 1 FROM twe.communication_messages m
+          WHERE m.organisation_id=o.organisation_id AND m.environment=o.environment AND m.provider_id=o.provider_id
+            AND m.business_record_type=o.record_type AND m.business_record_id=o.record_id)
+      ORDER BY o.resolved_at,o.id LIMIT 250 FOR UPDATE OF o SKIP LOCKED
+    )
+    DELETE FROM twe.review_notification_outbox o USING eligible e WHERE o.id=e.id;
+    GET DIAGNOSTICS affected = ROW_COUNT;
+  END IF;
+  RETURN affected;
+END;
+$$;
+REVOKE ALL ON FUNCTION twe.prune_review_notifications(UUID,TEXT,BOOLEAN) FROM PUBLIC;
