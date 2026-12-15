@@ -45,7 +45,7 @@ const routes = [
   ["POST", new RegExp(`^/api/agent/content/${page}/visual-preview$`)],
   ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${publicationReference}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${revisionReference}))$`)],
   ["GET", new RegExp(`^/api/agent/travel-plans(?:/summary|/${travelPlanReference}(?:/revisions|/payments|/participants)?)?/?$`)],
-  ["POST", new RegExp(`^/api/agent/travel-plans(?:/${travelPlanReference}/(?:draft|submit-review|approve|return-draft|convert|payment-terms|payments|payment-reversals|participants))?/?$`)],
+  ["POST", new RegExp(`^/api/agent/travel-plans(?:/${travelPlanReference}/(?:draft|submit-review|approve|return-draft|convert|payment-terms|payments|payment-reversals|participants|send-proposal))?/?$`)],
   ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],
   ["POST", new RegExp(`^/api/agent/media/(?:upload|logo/upload|drive/import(?:-batch)?|${id}/(?:replace|archive|classify|edit-brand))$`)],
 ];

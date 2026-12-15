@@ -10,6 +10,7 @@ import { runNotificationLoop } from "./loop.js";
 import { InvitationDeliveryOutbox, InvitationEmailSender, deliverOneInvitation } from "./invitations.js";
 import { readInvitationDeliveryConfig, readInvitationPortalOrigin } from "../onboarding/invitation-email.js";
 import { createContinuationLinks, readContinuationConfig } from "../enquiries/continuation-links.js";
+import { proposalDeliveryConfig, createProposalOutbox, deliverOneProposal } from "../travel-plans/proposal-delivery.js";
 
 const continuous = process.argv[2] === "--continuous";
 if (process.argv.slice(2).length > (continuous ? 1 : 0)) throw new Error("Unknown notification worker option.");
@@ -50,6 +51,12 @@ try {
     ? new InvitationEmailSender(config, invitationConfig, invitationPortalOrigin) : null;
   const reviewOutbox = new ReviewNotificationOutbox(pool, process.env.TWE_ORGANISATION_ID, config);
   const reviewSender = new ResendSender(config);
+  let proposalOutbox=null;
+  try {
+    const linkConfig=proposalDeliveryConfig();
+    if (linkConfig) proposalOutbox=createProposalOutbox(pool,process.env.TWE_ORGANISATION_ID,config,linkConfig);
+  } catch { logger.warn({eventName:"proposal.configuration_invalid"},"Optional proposal delivery disabled"); }
+  let nextProposalReconciliation=0;
   let nextRetentionRun = 0;
   const tick = async () => {
     if (Date.now() >= nextRetentionRun) {
@@ -78,7 +85,17 @@ try {
     let reviewAttempted = false;
     try { reviewAttempted = await deliverOneReviewNotification(reviewOutbox, reviewSender, logger); }
     catch { logger.warn({eventName:"review_notification.unavailable"},"Review notification delivery requires operator review"); }
-    return invitationAttempted || enquiryAttempted || reviewAttempted;
+    let proposalAttempted=false;
+    if (proposalOutbox) {
+      try {
+        if (Date.now()>=nextProposalReconciliation) {
+          nextProposalReconciliation=Date.now()+60*60*1000;
+          await proposalOutbox.expire();
+        }
+        proposalAttempted=await deliverOneProposal(proposalOutbox,reviewSender,logger);
+      } catch { logger.warn({eventName:"proposal.delivery_unavailable"},"Proposal delivery requires operator review"); }
+    }
+    return invitationAttempted || enquiryAttempted || reviewAttempted || proposalAttempted;
   };
   logger.info({ eventName: "notification.worker_ready", continuous }, "Notification worker verified its environment and database.");
   if (continuous) await runNotificationLoop({ tick, signal: shutdown.signal });

@@ -150,6 +150,7 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
   const [retry, setRetry] = useState(0);
   const [rows, setRows] = useState(() => Array.from({length:2}, () => ({ id:crypto.randomUUID(), name:"", email:"" })));
   const [confirm, setConfirm] = useState(false);
+  const [confirmSend, setConfirmSend] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const canManage = session.user.permissions.includes("plans.approve");
@@ -164,9 +165,9 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
     return () => { active=false; };
   }, [api, endpoint, record.version, record.status, retry]);
   useEffect(() => {
-    onBusyChange(busy || confirm);
+    onBusyChange(busy || confirm || confirmSend);
     return () => onBusyChange(false);
-  }, [busy, confirm, onBusyChange]);
+  }, [busy, confirm, confirmSend, onBusyChange]);
   const update = (id, field, value) => setRows(current => current.map(item => item.id === id ? {...item,[field]:value} : item));
   const submit = event => {
     event.preventDefault();
@@ -188,17 +189,30 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
       pushToast({tone:"error",title:"Group roster not saved",message:error.issues?.[0]?.message || error.message});
     } finally { lock.current=false; setBusy(false); }
   };
+  const queueDelivery=async()=>{
+    if (lock.current || disabled || !session.user.permissions.includes("plans.deliver") || !data?.deliveryEnabled) return;
+    lock.current=true; setBusy(true); setConfirmSend(false);
+    try {
+      const result=await api.post("/api/agent/travel-plans/"+record.reference+"/send-proposal",{responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken},json:{expectedVersion:record.version}});
+      pushToast({tone:"success",title:result.queued?"Proposal delivery queued":"Proposal already queued",message:result.queued?result.queued+" participant links queued.":undefined});
+      setRetry(value=>value+1);
+    } catch(error) { pushToast({tone:"error",title:"Proposal not queued",message:error.message}); }
+    finally { lock.current=false; setBusy(false); }
+  };
   return <section className="travel-plan-editor-panel" aria-labelledby="proposal-participants-heading">
     <div className="travel-plan-editor-panel__title"><div><h3 id="proposal-participants-heading">Group participants</h3>{data?.total > 0 && <p>{data.accepted} of {data.total} accepted</p>}</div>{data?.allAccepted && record.status === "accepted" && canManage && <Button type="button" variant="primary" disabled={disabled || busy} onClick={onConvert}>Create travel pack</Button>}</div>
     {failed ? <div className="travel-plan-field-list"><p>Participants could not be loaded.</p><Button type="button" variant="secondary" onClick={()=>setRetry(value=>value+1)}>Retry</Button></div> : loading ? <AnimatedLoadingState compact title="Loading participants"/> : data?.total > 0 ? <div className="travel-plan-field-list">
-      {data.items.map(item=><div className="travel-plan-item" key={item.id}><div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div><small>{item.email}</small></div>)}
+      {data.items.map(item=><div className="travel-plan-item" key={item.id}><div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div><small>{item.email}</small>{item.delivery_status && <small>Delivery: {label(item.delivery_status)}</small>}</div>)}
       <p className="travel-plan-section-note">The roster is locked to this proposal revision.</p>
+      <div className="travel-plan-builder__actions"><Button type="button" variant="secondary" icon={null} disabled={busy || disabled} onClick={()=>setRetry(value=>value+1)}>Refresh status</Button>{session.user.permissions.includes("plans.deliver") && ["approved","sent","viewed"].includes(record.status) && <Button type="button" variant="primary" disabled={busy || disabled || !data.deliveryEnabled || data.items.every(item=>item.delivery_status || item.decision!=="pending")} onClick={()=>setConfirmSend(true)}>Send proposal</Button>}</div>
+      {!data.deliveryEnabled && <p className="travel-plan-section-note">Client delivery is not enabled.</p>}
     </div> : canManage && record.status === "approved" ? <form className="travel-plan-create" onSubmit={submit}>
       <fieldset className="travel-plan-edit-lock" disabled={disabled || busy || confirm}>
         {rows.map((item,index)=><div className="travel-plan-item" key={item.id}><div className="travel-plan-editor-grid"><TextField label={"Participant " + (index+1)} value={item.name} required maxLength={160} onChange={event=>update(item.id,"name",event.target.value)}/><TextField label="Email" type="email" required maxLength={254} value={item.email} onChange={event=>update(item.id,"email",event.target.value)}/></div>{rows.length>2 && <Button type="button" variant="ghost" icon="close" onClick={()=>setRows(current=>current.filter(row=>row.id!==item.id))}>Remove</Button>}</div>)}
         <div className="travel-plan-builder__actions"><Button type="button" icon="plus" disabled={rows.length>=100} onClick={()=>setRows(current=>[...current,{id:crypto.randomUUID(),name:"",email:""}])}>Add participant</Button><Button type="submit" variant="primary" loading={busy} loadingLabel="Saving…">Lock roster</Button></div>
       </fieldset>
     </form> : <p className="travel-plan-section-note">No locked group roster for this revision.</p>}
+    <ERPConfirmDialog open={confirmSend} title="Send proposal?" message="Each participant will receive their own private link to review this approved proposal." confirmLabel="Send proposal" onCancel={()=>setConfirmSend(false)} onConfirm={()=>void queueDelivery()}/>
     <ERPConfirmDialog open={confirm} title="Lock group roster?" message="Every participant must accept this approved revision. Changing the roster requires a new approved revision." confirmLabel="Lock roster" onCancel={()=>setConfirm(false)} onConfirm={()=>void save()}/>
   </section>;
 }

@@ -144,3 +144,13 @@ export function reviewNotificationTemplate({ heading, message, ctaUrl, staging =
     subject: (staging ? "[STAGING] " : "") + "Travel With Ease — " + heading, ctaUrl,
   });
 }
+
+export function proposalDeliveryTemplate({staff=false,url,staging=false}) {
+  const heading=staff?"Proposal delivery notice":"Your group proposal";
+  return brandedEmail({
+    heading,greeting:"Hello,",
+    message:staff?"A group proposal has been issued. Sign in to the staff workspace to review delivery and acceptance.":"Your group proposal is ready to review. Open your private link and verify your email address before recording your decision. This link expires after seven days. Please do not forward it.",
+    copy:{ctaLabel:staff?"Open staff workspace":"Review proposal"},
+    subject:(staging?"[STAGING] ":"")+"Travel With Ease — "+heading,ctaUrl:url,
+  });
+}

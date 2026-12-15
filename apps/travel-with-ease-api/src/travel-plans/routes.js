@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { TravelPlanPayments } from "./payments.js";
 import { ProposalParticipants } from "./participants.js";
+import { ProposalDelivery, proposalDeliveryConfig, proposalDeliveryAvailable } from "./proposal-delivery.js";
 import { z } from "zod";
 import { createErrorResponse, createSuccessResponse } from "@faako/api-contracts";
 import {
@@ -32,10 +33,17 @@ export function travelPlanRoutes({ repository, auth }) {
   router.get("/:reference", async (req, res) => send(req, res, found(await repository.get(travelPlanReferenceSchema.parse(req.params.reference)))));
   router.get("/:reference/revisions", async (req, res) => send(req, res, { items: await repository.history(travelPlanReferenceSchema.parse(req.params.reference)) }));
   router.get("/:reference/participants", async (req,res) => {
-    send(req,res,await participants.get(travelPlanReferenceSchema.parse(req.params.reference)));
+    send(req,res,{...await participants.get(travelPlanReferenceSchema.parse(req.params.reference)),deliveryEnabled:proposalDeliveryAvailable()});
   });
   router.post("/:reference/participants",auth.requireMutation,auth.requirePermission("plans.approve"),async (req,res) => {
-    send(req,res,await participants.lockRoster(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId));
+    send(req,res,{...await participants.lockRoster(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId),deliveryEnabled:proposalDeliveryAvailable()});
+  });
+  router.post("/:reference/send-proposal",auth.requireMutation,auth.requirePermission("plans.deliver"),async (req,res) => {
+    const {expectedVersion}=transitionTravelPlanSchema.parse(req.body);
+    let config=null;
+    try { config=proposalDeliveryConfig(); } catch { /* Fail closed without revealing configuration. */ }
+    const delivery=new ProposalDelivery(repository.pool,repository.organisationId,config);
+    send(req,res,await delivery.queue(travelPlanReferenceSchema.parse(req.params.reference),expectedVersion,req.staff,req.requestId),202);
   });
   router.get("/:reference/payments", async (req,res) => {
     const pagination=z.object({limit:z.coerce.number().int().min(1).max(100).default(50),offset:z.coerce.number().int().min(0).max(100000).default(0)}).strict().parse(req.query);
