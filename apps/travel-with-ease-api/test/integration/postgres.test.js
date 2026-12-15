@@ -117,6 +117,48 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   assert.deepEqual(await migrate(pool, options), []);
   await verifyDatabaseIdentity(pool, options);
 
+  await context.test("review retention prunes only reconciled old jobs through restricted runtime access", async () => {
+    const recordId = randomUUID();
+    const eligible = randomUUID(), recent = randomUUID(), unresolved = randomUUID(), missingHistory = randomUUID();
+    const provider = "review-" + randomUUID();
+    for (const [id,status,age,providerId] of [
+      [eligible,"sent",61,provider],
+      [recent,"sent",5,provider+"-recent"],
+      [unresolved,"failed",90,null],
+      [missingHistory,"sent",90,provider+"-missing"],
+    ]) {
+      await pool.query(`INSERT INTO twe.review_notification_outbox
+        (id,organisation_id,environment,record_type,record_id,event_type,recipient_id,status,provider_id,created_at,resolved_at)
+        VALUES ($1,$2,'test','travel_plan',$3,'approved',$4,$5,$6,now()-$7::int*interval '1 day',
+          CASE WHEN $5='sent' THEN now()-$7::int*interval '1 day' ELSE NULL END)`,
+        [id,organisationId,recordId,preservedUser,status,providerId,age]);
+    }
+    for (const providerId of [provider,provider+"-recent"]) {
+      await pool.query(`INSERT INTO twe.communication_messages
+        (id,organisation_id,environment,business_record_type,business_record_id,recipient_email,template_key,subject,status,provider_id)
+        VALUES ($1,$2,'test','travel_plan',$3,'editor@example.invalid','staff-review-approved','Approved','sent',$4)`,
+        [randomUUID(),organisationId,recordId,providerId]);
+    }
+    const client=await pool.connect();
+    try {
+      await client.query("SET ROLE twe_test_runtime");
+      const privilege=await client.query("SELECT has_table_privilege(current_user,'twe.review_notification_outbox','DELETE') AS allowed");
+      assert.equal(privilege.rows[0].allowed,false);
+      await assert.rejects(client.query("SELECT twe.prune_review_notifications($1,'production',false)",[organisationId]),/Retention identity mismatch/);
+      await assert.rejects(client.query("SELECT twe.prune_review_notifications($1,'test',false)",[otherOrg]),/Retention identity mismatch/);
+      assert.equal((await client.query("SELECT twe.prune_review_notifications($1,'test',true) AS removed",[organisationId])).rows[0].removed,1);
+      assert.equal((await client.query("SELECT count(*)::int AS n FROM twe.review_notification_outbox WHERE id=$1",[eligible])).rows[0].n,1);
+      assert.equal((await client.query("SELECT twe.prune_review_notifications($1,'test',false) AS removed",[organisationId])).rows[0].removed,1);
+      assert.equal((await client.query("SELECT twe.prune_review_notifications($1,'test',false) AS removed",[organisationId])).rows[0].removed,0);
+      const retained=await client.query("SELECT id FROM twe.review_notification_outbox WHERE record_id=$1",[recordId]);
+      assert.deepEqual(retained.rows.map(row=>row.id).sort(),[recent,unresolved,missingHistory].sort());
+      assert.equal((await client.query("SELECT count(*)::int AS n FROM twe.communication_messages WHERE business_record_id=$1",[recordId])).rows[0].n,2);
+    } finally {
+      await client.query("RESET ROLE");
+      client.release();
+    }
+  });
+
   await context.test("enquiry, questionnaire and communication history is tenant-scoped and append-only", async () => {
     const enquiryId = randomUUID();
     const originalEnquiryRevisionId = randomUUID();

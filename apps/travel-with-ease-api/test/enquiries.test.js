@@ -191,6 +191,7 @@ test("Editor corrections await approval, reject stale data and retain the origin
   let current = structuredClone(sample);
   let pending;
   const history = [];
+  const reviewAlerts = [];
   const client = {
     async query(sql, values) {
       if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql)) return { rows: [] };
@@ -215,6 +216,10 @@ test("Editor corrections await approval, reject stale data and retain the origin
       if (sql.includes("UPDATE twe.enquiry_correction_requests")) {
         pending.status = values[3];
         pending.decided_by = values[4];
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes("INSERT INTO twe.review_notification_outbox")) {
+        reviewAlerts.push(values);
         return { rows: [], rowCount: 1 };
       }
       if (sql.includes("INSERT INTO twe.audit_records")) return { rows: [], rowCount: 1 };
@@ -266,4 +271,10 @@ test("Editor corrections await approval, reject stale data and retain the origin
   assert.equal((await write("POST", "/corrections", "owner", { correctionId: nextId, decision: "return" })).status, 200);
   assert.equal(current.contact.name, change.name);
   assert.equal(pending.status, "returned");
+  assert.deepEqual(reviewAlerts, [
+    [organisation,"enquiry",enquiry,"review_requested",null],
+    [organisation,"enquiry",enquiry,"approved",editor],
+    [organisation,"enquiry",enquiry,"review_requested",null],
+    [organisation,"enquiry",enquiry,"returned",editor],
+  ]);
 });

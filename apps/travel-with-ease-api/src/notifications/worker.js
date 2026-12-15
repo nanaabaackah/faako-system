@@ -3,6 +3,7 @@ import { createDatabase, verifyDatabaseIdentity } from "../db/database.js";
 import { createLogger } from "@faako/logger";
 import { readNotificationConfig, ResendSender } from "./resend.js";
 import { NotificationOutbox, deliverOne } from "./outbox.js";
+import { ReviewNotificationOutbox, deliverOneReviewNotification } from "./review-notifications.js";
 import { EmailTemplates } from "./templates.js";
 import { verifyHostedDatabase } from "../portal/readiness.js";
 import { runNotificationLoop } from "./loop.js";
@@ -47,7 +48,20 @@ try {
     ? new InvitationDeliveryOutbox(pool, process.env.TWE_ORGANISATION_ID, environment) : null;
   const invitationSender = invitationConfig
     ? new InvitationEmailSender(config, invitationConfig, invitationPortalOrigin) : null;
+  const reviewOutbox = new ReviewNotificationOutbox(pool, process.env.TWE_ORGANISATION_ID, config);
+  const reviewSender = new ResendSender(config);
+  let nextRetentionRun = 0;
   const tick = async () => {
+    if (Date.now() >= nextRetentionRun) {
+      // At most one bounded batch per day; failures cannot block email delivery.
+      nextRetentionRun = Date.now() + 24 * 60 * 60 * 1000;
+      try {
+        const {rows} = await pool.query("SELECT twe.prune_review_notifications($1,$2,false) AS removed", [process.env.TWE_ORGANISATION_ID,environment]);
+        if (rows[0]?.removed) logger.info({eventName:"review_notification.retention",removed:rows[0].removed},"Expired reconciled review queue entries removed");
+      } catch {
+        logger.warn({eventName:"review_notification.retention_failed"},"Review retention requires operator review");
+      }
+    }
     // Preserve customer acknowledgement delivery even when optional staff
     // invitation processing is unconfigured or needs a manual repair.
     const enquiryAttempted = await deliverOne(outbox, new ResendSender(config, fetch, (enquiry, client) => templates.resolveDelivery(enquiry, client), continuationLinks), logger);
@@ -61,7 +75,10 @@ try {
           "Invitation delivery needs operator review; enquiry acknowledgements remain active");
       }
     }
-    return invitationAttempted || enquiryAttempted;
+    let reviewAttempted = false;
+    try { reviewAttempted = await deliverOneReviewNotification(reviewOutbox, reviewSender, logger); }
+    catch { logger.warn({eventName:"review_notification.unavailable"},"Review notification delivery requires operator review"); }
+    return invitationAttempted || enquiryAttempted || reviewAttempted;
   };
   logger.info({ eventName: "notification.worker_ready", continuous }, "Notification worker verified its environment and database.");
   if (continuous) await runNotificationLoop({ tick, signal: shutdown.signal });

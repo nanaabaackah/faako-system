@@ -237,6 +237,10 @@ function StaffWorkspace() {
       setSection("enquiries");
       setNavigationRevision(value => value + 1);
     }
+    if (["plans","packs"].includes(parameters.get("section")) && session.user.permissions?.includes("plans.read")) {
+      setSection(parameters.get("section"));
+      setNavigationRevision(value => value + 1);
+    }
     if (parameters.has("section") || parameters.has("enquiryId")) {
       window.history.replaceState({}, "", window.location.pathname + window.location.hash);
     }

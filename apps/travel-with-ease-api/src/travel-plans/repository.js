@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
+import { enqueueReviewNotification } from "../notifications/review-notifications.js";
 import { hasPermission } from "../auth/permissions.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
 
@@ -130,12 +131,13 @@ export class TravelPlanRepository {
     if (!hasPermission(actor, "plans.approve", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Approval requires Owner or Superadmin.");
     return transaction(this.pool, async (client) => {
       this.assertActor(actor);
-      const result = await client.query("SELECT id,stage,status,version,draft_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 FOR UPDATE", [this.organisationId, reference]);
+      const result = await client.query("SELECT id,stage,status,version,draft_revision_id,updated_by FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
       this.assertTransition(plan, expectedVersion, ["draft", "ready_for_review"]);
       await client.query("UPDATE twe.travel_plans SET status='approved',approved_revision_id=draft_revision_id,updated_by=$1,updated_at=now() WHERE organisation_id=$2 AND id=$3", [actor.id, this.organisationId, plan.id]);
       await this.recordTransition(client, plan, { stage: plan.stage, status: "approved", revisionId: plan.draft_revision_id }, actor, requestId);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.approved", recordId: plan.id, requestId });
+      if (plan.status === "ready_for_review") await enqueueReviewNotification(client, { organisationId: this.organisationId, recordType: "travel_plan", recordId: plan.id, eventType: "approved", recipientId: plan.updated_by });
       return { reference, stage: plan.stage, status: "approved", version: plan.version };
     });
   }
@@ -162,12 +164,13 @@ export class TravelPlanRepository {
   async changeStatus(reference, expectedVersion, fromStatus, toStatus, actor, requestId, action) {
     return transaction(this.pool, async (client) => {
       this.assertActor(actor);
-      const result = await client.query("SELECT id,stage,status,version,draft_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 FOR UPDATE", [this.organisationId, reference]);
+      const result = await client.query("SELECT id,stage,status,version,draft_revision_id,updated_by FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
       this.assertTransition(plan, expectedVersion, fromStatus);
       await client.query("UPDATE twe.travel_plans SET status=$1,approved_revision_id=CASE WHEN $1='draft' THEN NULL ELSE approved_revision_id END,updated_by=$2,updated_at=now() WHERE organisation_id=$3 AND id=$4", [toStatus, actor.id, this.organisationId, plan.id]);
       await this.recordTransition(client, plan, { stage: plan.stage, status: toStatus, revisionId: plan.draft_revision_id }, actor, requestId);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action, recordId: plan.id, requestId });
+      if (toStatus === "ready_for_review" || (toStatus === "draft" && plan.status === "ready_for_review")) await enqueueReviewNotification(client, { organisationId: this.organisationId, recordType: "travel_plan", recordId: plan.id, eventType: toStatus === "ready_for_review" ? "review_requested" : "returned", recipientId: plan.updated_by });
       return { reference, stage: plan.stage, status: toStatus, version: plan.version };
     });
   }

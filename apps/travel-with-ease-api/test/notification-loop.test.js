@@ -97,3 +97,14 @@ test("notification diagnostics store allowlisted reasons, never provider respons
     assert.doesNotMatch(JSON.stringify(logs), /secret provider payload/);
   }
 });
+
+
+test("idle polling backs off to 30 seconds and resets after delivery", async () => {
+  const controller = new AbortController();
+  const waits = [], jobs = [false,false,false,false,false,true,false];
+  await runNotificationLoop({signal: controller.signal,tick: async()=>jobs.shift(),wait: async ms=>{
+    waits.push(ms);
+    if (!jobs.length) controller.abort();
+  }});
+  assert.deepEqual(waits,[5000,10000,20000,30000,30000,600,5000]);
+});

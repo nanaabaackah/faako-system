@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createErrorResponse, createSuccessResponse } from "@faako/api-contracts";
 import { transaction } from "../db/database.js";
 import { hasPermission } from "../auth/permissions.js";
+import { enqueueReviewNotification } from "../notifications/review-notifications.js";
 
 const uuid = z.string().uuid();
 const statuses = z.enum(["new", "contacted", "closed"]);
@@ -312,6 +313,7 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
           "INSERT INTO twe.audit_records (id,organisation_id,actor_id,action,record_id,request_id) VALUES ($1,$2,$3,'enquiries.correction_requested',$4,$5)",
           [randomUUID(), organisationId, req.staff.id, row.id, req.requestId],
         );
+        await enqueueReviewNotification(client, { organisationId, recordType: "enquiry", recordId: row.id, eventType: "review_requested" });
         return { pending: true, correctionId: request.rows[0].id };
 
       });
@@ -367,6 +369,7 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
         await client.query(
           "INSERT INTO twe.audit_records (id,organisation_id,actor_id,action,record_id,request_id) VALUES ($1,$2,$3,$4,$5,$6)",
           [randomUUID(),organisationId,req.staff.id,approved ? "enquiries.correction_approved" : "enquiries.correction_returned",row.id,req.requestId]);
+        await enqueueReviewNotification(client, { organisationId, recordType: "enquiry", recordId: row.id, eventType: status, recipientId: request.requested_by });
         return { status };
       });
       if (result?.stale) return error(req,res,409,"conflict","Enquiry changed since submission. Return this correction and request an updated one.");
