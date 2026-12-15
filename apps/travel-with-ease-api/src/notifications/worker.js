@@ -3,6 +3,7 @@ import { createDatabase, verifyDatabaseIdentity } from "../db/database.js";
 import { createLogger } from "@faako/logger";
 import { readNotificationConfig, ResendSender } from "./resend.js";
 import { NotificationOutbox, deliverOne } from "./outbox.js";
+import { ReviewNotificationOutbox, deliverOneReviewNotification } from "./review-notifications.js";
 import { EmailTemplates } from "./templates.js";
 import { verifyHostedDatabase } from "../portal/readiness.js";
 import { runNotificationLoop } from "./loop.js";
@@ -47,6 +48,8 @@ try {
     ? new InvitationDeliveryOutbox(pool, process.env.TWE_ORGANISATION_ID, environment) : null;
   const invitationSender = invitationConfig
     ? new InvitationEmailSender(config, invitationConfig, invitationPortalOrigin) : null;
+  const reviewOutbox = new ReviewNotificationOutbox(pool, process.env.TWE_ORGANISATION_ID, config);
+  const reviewSender = new ResendSender(config);
   const tick = async () => {
     // Preserve customer acknowledgement delivery even when optional staff
     // invitation processing is unconfigured or needs a manual repair.
@@ -61,7 +64,10 @@ try {
           "Invitation delivery needs operator review; enquiry acknowledgements remain active");
       }
     }
-    return invitationAttempted || enquiryAttempted;
+    let reviewAttempted = false;
+    try { reviewAttempted = await deliverOneReviewNotification(reviewOutbox, reviewSender, logger); }
+    catch { logger.warn({eventName:"review_notification.unavailable"},"Review notification delivery requires operator review"); }
+    return invitationAttempted || enquiryAttempted || reviewAttempted;
   };
   logger.info({ eventName: "notification.worker_ready", continuous }, "Notification worker verified its environment and database.");
   if (continuous) await runNotificationLoop({ tick, signal: shutdown.signal });
