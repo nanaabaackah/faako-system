@@ -41,7 +41,9 @@ export class ProposalDecisions {
       if (!share || !this.capabilities.verifyLink(share,link) || !this.capabilities.verifyRecipient(share,verifiedRecipient)) throw unavailable();
       const revision = (await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
       if (!revision) throw unavailable();
-      const value = validateProposalDecision(input,travelPlanBodySchema.parse(revision.body),this.termsVersion);
+      const terms=(await client.query("SELECT terms_version FROM twe.proposal_terms_snapshots WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
+      if (!terms || terms.terms_version!==this.termsVersion) throw unavailable();
+      const value = validateProposalDecision(input,travelPlanBodySchema.parse(revision.body),terms.terms_version);
       const previous = (await client.query("SELECT decision,selected_option_id,terms_version,comment,created_at FROM twe.proposal_participant_decisions WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 AND participant_id=$4",[this.organisationId,plan.id,share.revision_id,share.participant_id])).rows[0];
       if (previous) {
         if (previous.decision !== value.decision || previous.selected_option_id !== value.selectedOptionId || previous.terms_version !== value.termsVersion || previous.comment !== value.comment) throw conflict("Your decision has already been recorded for this revision.");

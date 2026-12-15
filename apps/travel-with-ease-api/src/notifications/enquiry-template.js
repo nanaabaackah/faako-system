@@ -154,3 +154,9 @@ export function proposalDeliveryTemplate({staff=false,url,staging=false}) {
     subject:(staging?"[STAGING] ":"")+"Travel With Ease — "+heading,ctaUrl:url,
   });
 }
+
+export function proposalVerificationTemplate({code,staging=false}) {
+  if (!/^[0-9]{8}$/.test(code)) throw new Error("Invalid proposal verification code.");
+  const heading="Your proposal verification code";
+  return brandedEmail({heading,greeting:"Hello,",message:"Your verification code is "+code+". It expires in 10 minutes and can only be used once. Do not share this code. If you did not request it, ignore this email.",copy:{ctaLabel:"Visit Travel With Ease"},subject:(staging?"[STAGING] ":"")+"Travel With Ease — "+heading,ctaUrl:staging?"https://staging.travelwitheasegh.com":"https://travelwitheasegh.com"});
+}

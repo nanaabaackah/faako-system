@@ -39,6 +39,8 @@ import { readHostedPrerequisites, readinessFailureCode } from "./portal/readines
 import { createTurnstileVerifier } from "./enquiries/turnstile.js";
 import { createContinuationLinks, readContinuationConfig } from "./enquiries/continuation-links.js";
 import { TravelPlanRepository } from "./travel-plans/repository.js";
+import { createProposalCapabilities, readProposalLinkConfig } from "./travel-plans/proposal-capabilities.js";
+import { ProposalClient, readProposalClientSettings } from "./travel-plans/proposal-client.js";
 
 const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { environment, deployed, allowedOrigins, port, trustedProxyHops } = readConfig();
@@ -115,7 +117,15 @@ const previewService = pool && process.env.TWE_CMS_PREVIEW_ENABLED === "true" ? 
 const continuationSettings = readContinuationConfig(process.env);
 const continuationLinks = continuationSettings ? createContinuationLinks(continuationSettings) : null;
 const resendWebhookSecret = readResendWebhookSecret(process.env);
-const app = createApp({ repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, allowedOrigins, staffAuth, startupReceipt, environment, logger,
+let proposalClient=null;
+try {
+  if (pool && readProposalClientSettings(process.env)) {
+    const linkConfig=readProposalLinkConfig(process.env), notificationConfig=readNotificationConfig(process.env);
+    if (!linkConfig || !notificationConfig || linkConfig.environment!==environment || notificationConfig.environment!==environment) throw new Error("Proposal client configuration incomplete.");
+    proposalClient=new ProposalClient(pool,process.env.TWE_ORGANISATION_ID,environment,createProposalCapabilities(linkConfig),linkConfig.key,new ResendSender(notificationConfig));
+  }
+} catch { logger.warn({eventName:"proposal.client_configuration_invalid"},"Optional private proposal client disabled"); }
+const app = createApp({ proposalClient, repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, allowedOrigins, staffAuth, startupReceipt, environment, logger,
   resendWebhook: resendWebhookSecret && pool ? { secret: resendWebhookSecret, delivery: new ResendDeliveryEvents(pool, process.env.TWE_ORGANISATION_ID, environment) } : null,
   trustedProxyHops,
   continuationLinks,
