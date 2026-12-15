@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { TravelPlanPayments } from "./payments.js";
+import { TravelPackDelivery } from "./pack-delivery.js";
 import { ProposalParticipants } from "./participants.js";
 import { ProposalDelivery, proposalDeliveryConfig, proposalDeliveryAvailable } from "./proposal-delivery.js";
 import { z } from "zod";
@@ -51,6 +52,12 @@ export function travelPlanRoutes({ repository, auth }) {
     try { config=proposalDeliveryConfig(); } catch { /* Revocation remains available even when delivery is disabled. */ }
     const delivery=new ProposalDelivery(repository.pool,repository.organisationId,config);
     send(req,res,await delivery.manage(travelPlanReferenceSchema.parse(req.params.reference),input,req.staff,req.requestId));
+  });
+  // Read-only delivery preview until the final pack client and worker are
+  // connected. The queue remains disabled even if an environment flag is set.
+  const packs=new TravelPackDelivery(repository.pool,repository.organisationId,process.env.APP_ENV || "development");
+  router.get("/:reference/pack-delivery",async(req,res)=>{
+    send(req,res,await packs.get(travelPlanReferenceSchema.parse(req.params.reference)));
   });
   router.get("/:reference/payments", async (req,res) => {
     const pagination=z.object({limit:z.coerce.number().int().min(1).max(100).default(50),offset:z.coerce.number().int().min(0).max(100000).default(0)}).strict().parse(req.query);

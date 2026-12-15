@@ -192,6 +192,10 @@ export class TravelPlanRepository {
         const pending=await client.query("SELECT 1 FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revoked_at IS NULL AND expires_at>now() LIMIT 1",[this.organisationId,plan.id]);
         if (pending.rowCount) throw new TravelPlanError(409,"conflict","Revoke active proposal links before returning to draft.");
       }
+      if (toStatus==="draft" && plan.stage==="pack" && plan.status==="approved") {
+        const active=await client.query("SELECT 1 FROM twe.travel_pack_shares WHERE organisation_id=$1 AND plan_id=$2 AND revoked_at IS NULL AND expires_at>now() LIMIT 1",[this.organisationId,plan.id]);
+        if (active.rowCount) throw new TravelPlanError(409,"conflict","Revoke active travel pack links before returning to draft.");
+      }
       await client.query("UPDATE twe.travel_plans SET status=$1,approved_revision_id=CASE WHEN $1='draft' THEN NULL ELSE approved_revision_id END,updated_by=$2,updated_at=now() WHERE organisation_id=$3 AND id=$4", [toStatus, actor.id, this.organisationId, plan.id]);
       await this.recordTransition(client, plan, { stage: plan.stage, status: toStatus, revisionId: plan.draft_revision_id }, actor, requestId);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action, recordId: plan.id, requestId });
