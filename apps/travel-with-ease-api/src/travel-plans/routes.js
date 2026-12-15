@@ -45,6 +45,13 @@ export function travelPlanRoutes({ repository, auth }) {
     const delivery=new ProposalDelivery(repository.pool,repository.organisationId,config);
     send(req,res,await delivery.queue(travelPlanReferenceSchema.parse(req.params.reference),expectedVersion,req.staff,req.requestId),202);
   });
+  router.post("/:reference/proposal-link",auth.requireMutation,auth.requirePermission("plans.deliver"),async(req,res)=>{
+    const input=z.object({expectedVersion:z.number().int().min(1).max(2147483646),participantId:z.string().uuid(),shareId:z.string().uuid(),messageId:z.string().uuid(),action:z.enum(["resend","regenerate","revoke"])}).strict().parse(req.body);
+    let config=null;
+    try { config=proposalDeliveryConfig(); } catch { /* Revocation remains available even when delivery is disabled. */ }
+    const delivery=new ProposalDelivery(repository.pool,repository.organisationId,config);
+    send(req,res,await delivery.manage(travelPlanReferenceSchema.parse(req.params.reference),input,req.staff,req.requestId));
+  });
   router.get("/:reference/payments", async (req,res) => {
     const pagination=z.object({limit:z.coerce.number().int().min(1).max(100).default(50),offset:z.coerce.number().int().min(0).max(100000).default(0)}).strict().parse(req.query);
     send(req,res,await payments.get(travelPlanReferenceSchema.parse(req.params.reference),pagination));

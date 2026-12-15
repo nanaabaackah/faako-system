@@ -151,6 +151,7 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
   const [rows, setRows] = useState(() => Array.from({length:2}, () => ({ id:crypto.randomUUID(), name:"", email:"" })));
   const [confirm, setConfirm] = useState(false);
   const [confirmSend, setConfirmSend] = useState(false);
+  const [linkAction,setLinkAction]=useState(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const canManage = session.user.permissions.includes("plans.approve");
@@ -165,9 +166,9 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
     return () => { active=false; };
   }, [api, endpoint, record.version, record.status, retry]);
   useEffect(() => {
-    onBusyChange(busy || confirm || confirmSend);
+    onBusyChange(busy || confirm || confirmSend || Boolean(linkAction));
     return () => onBusyChange(false);
-  }, [busy, confirm, confirmSend, onBusyChange]);
+  }, [busy, confirm, confirmSend, linkAction, onBusyChange]);
   const update = (id, field, value) => setRows(current => current.map(item => item.id === id ? {...item,[field]:value} : item));
   const submit = event => {
     event.preventDefault();
@@ -199,10 +200,27 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
     } catch(error) { pushToast({tone:"error",title:"Proposal not queued",message:error.message}); }
     finally { lock.current=false; setBusy(false); }
   };
+  const manageLink=async()=>{
+    if(!linkAction || lock.current || disabled || !session.user.permissions.includes("plans.deliver"))return;
+    const {action,item}=linkAction;
+    lock.current=true;setBusy(true);setLinkAction(null);
+    try{
+      await api.post("/api/agent/travel-plans/"+record.reference+"/proposal-link",{responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken},json:{expectedVersion:record.version,participantId:item.id,shareId:item.share_id,messageId:item.message_id,action}});
+      pushToast({tone:"success",title:action==="revoke"?"Link revoked":action==="regenerate"?"New link queued":"Link resend queued"});
+      setRetry(value=>value+1);
+    }catch(error){pushToast({tone:"error",title:"Link update unsuccessful",message:error.message});}
+    finally{lock.current=false;setBusy(false);}
+  };
+  const canDeliver=session.user.permissions.includes("plans.deliver");
   return <section className="travel-plan-editor-panel" aria-labelledby="proposal-participants-heading">
     <div className="travel-plan-editor-panel__title"><div><h3 id="proposal-participants-heading">Group participants</h3>{data?.total > 0 && <p>{data.accepted} of {data.total} accepted</p>}</div>{data?.allAccepted && record.status === "accepted" && canManage && <Button type="button" variant="primary" disabled={disabled || busy} onClick={onConvert}>Create travel pack</Button>}</div>
     {failed ? <div className="travel-plan-field-list"><p>Participants could not be loaded.</p><Button type="button" variant="secondary" onClick={()=>setRetry(value=>value+1)}>Retry</Button></div> : loading ? <AnimatedLoadingState compact title="Loading participants"/> : data?.total > 0 ? <div className="travel-plan-field-list">
-      {data.items.map(item=><div className="travel-plan-item" key={item.id}><div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div><small>{item.email}</small>{item.delivery_status && <small>Delivery: {label(item.delivery_status)}</small>}</div>)}
+      {data.items.map(item=><div className="travel-plan-item" key={item.id}><div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div><small>{item.email}</small>{item.delivery_status && <small>Delivery: {label(item.delivery_status)} · {item.revoked_at?"Revoked":Date.parse(item.expires_at)<=Date.now()?"Expired":"Active"}</small>}
+      {canDeliver && item.share_id && item.delivery_status!=="processing" && <div className="travel-plan-builder__actions">
+        {!item.revoked_at && Date.parse(item.expires_at)>Date.now() && data.deliveryEnabled && !["pending","processing"].includes(item.delivery_status) && record.status!=="expired" && <Button type="button" variant="secondary" icon={null} disabled={busy||disabled} onClick={()=>setLinkAction({action:"resend",item})}>Resend</Button>}
+        {data.deliveryEnabled && !["pending","processing"].includes(item.delivery_status) && record.status!=="expired" && <Button type="button" variant="secondary" icon={null} disabled={busy||disabled} onClick={()=>setLinkAction({action:"regenerate",item})}>Regenerate</Button>}
+        {!item.revoked_at && <Button type="button" variant="ghost" icon={null} disabled={busy||disabled} onClick={()=>setLinkAction({action:"revoke",item})}>Revoke</Button>}
+      </div>}</div>)}
       <p className="travel-plan-section-note">The roster is locked to this proposal revision.</p>
       <div className="travel-plan-builder__actions"><Button type="button" variant="secondary" icon={null} disabled={busy || disabled} onClick={()=>setRetry(value=>value+1)}>Refresh status</Button>{session.user.permissions.includes("plans.deliver") && ["approved","sent","viewed"].includes(record.status) && <Button type="button" variant="primary" disabled={busy || disabled || !data.deliveryEnabled || data.items.every(item=>item.delivery_status || item.decision!=="pending")} onClick={()=>setConfirmSend(true)}>Send proposal</Button>}</div>
       {!data.deliveryEnabled && <p className="travel-plan-section-note">Client delivery is not enabled.</p>}
@@ -212,6 +230,7 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
         <div className="travel-plan-builder__actions"><Button type="button" icon="plus" disabled={rows.length>=100} onClick={()=>setRows(current=>[...current,{id:crypto.randomUUID(),name:"",email:""}])}>Add participant</Button><Button type="submit" variant="primary" loading={busy} loadingLabel="Saving…">Lock roster</Button></div>
       </fieldset>
     </form> : <p className="travel-plan-section-note">No locked group roster for this revision.</p>}
+    <ERPConfirmDialog open={Boolean(linkAction)} title={linkAction?.action==="revoke"?"Revoke link?":linkAction?.action==="regenerate"?"Regenerate link?":"Resend link?"} message={linkAction?.action==="revoke"?"This link will no longer work.":linkAction?.action==="regenerate"?"The previous link will stop working.":"The existing link will be sent again."} confirmLabel={linkAction?.action==="revoke"?"Revoke":linkAction?.action==="regenerate"?"Regenerate":"Resend"} onCancel={()=>setLinkAction(null)} onConfirm={()=>void manageLink()}/>
     <ERPConfirmDialog open={confirmSend} title="Send proposal?" message="Each participant will receive their own private link to review this approved proposal." confirmLabel="Send proposal" onCancel={()=>setConfirmSend(false)} onConfirm={()=>void queueDelivery()}/>
     <ERPConfirmDialog open={confirm} title="Lock group roster?" message="Every participant must accept this approved revision. Changing the roster requires a new approved revision." confirmLabel="Lock roster" onCancel={()=>setConfirm(false)} onConfirm={()=>void save()}/>
   </section>;

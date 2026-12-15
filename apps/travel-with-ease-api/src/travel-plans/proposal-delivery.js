@@ -33,8 +33,72 @@ export function proposalPayload(config,share,capabilities,staff=false) {
   return {from:config.from,to:[recipientFor(config.environment,staff?staffMailbox:share.recipient_email)],
     ...proposalDeliveryTemplate({staff,url:url.href,staging:config.environment!=="production"})};
 }
+export function assertProposalLinkAction(share,action,now=Date.now()) {
+  if (!["resend","regenerate","revoke"].includes(action)) throw conflict("Invalid link action.");
+  if (share.delivery_status==="processing") throw conflict("Delivery is processing. Refresh and try again.");
+  if (action==="revoke") {
+    if (share.revoked_at) throw conflict("Link is already revoked.");
+    return;
+  }
+  if (share.delivery_status==="pending") throw conflict("Delivery is queued. Refresh and try again.");
+  if (action==="resend" && (share.revoked_at || Date.parse(share.expires_at)<=now)) throw conflict("Regenerate this expired or revoked link.");
+}
+
 export class ProposalDelivery {
   constructor(pool,organisationId,config) { Object.assign(this,{pool,organisationId,config}); }
+  async createMessages(client,plan,item,environment,prior=null) {
+    const customer=randomUUID(),staff=randomUUID();
+    const prefix=environment==="production"?"":"[STAGING] ";
+    for (const [messageId,email,name,key,subject,previous] of [
+      [customer,recipientFor(environment,item.email),environment==="production"?item.name:null,"proposal-client",prefix+"Travel With Ease — Your group proposal",prior?.client_message_id],
+      [staff,recipientFor(environment,staffMailbox),null,"proposal-staff",prefix+"Travel With Ease — Proposal delivery notice",prior?.staff_message_id],
+    ]) await client.query("INSERT INTO twe.communication_messages(id,organisation_id,environment,business_record_type,business_record_id,recipient_email,recipient_name,template_key,subject,resend_of_message_id) VALUES($1,$2,$3,'travel_plan',$4,$5,$6,$7,$8,$9)",[messageId,this.organisationId,environment,plan.id,email,name,key,subject,previous||null]);
+    return {customer,staff};
+  }
+  async createShare(client,plan,item,actor,prior=null) {
+    const environment=this.config.environment;
+    const id=randomUUID();
+    const generation=(await client.query("SELECT COALESCE(max(generation),0)::int+1 AS next FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND recipient_email=$3",[this.organisationId,plan.id,item.email])).rows[0].next;
+    const {customer,staff}=await this.createMessages(client,plan,item,environment,prior);
+    await client.query("INSERT INTO twe.proposal_shares(id,organisation_id,plan_id,revision_id,environment,generation,recipient_email,recipient_name,created_by,expires_at,client_message_id,staff_message_id,participant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '7 days',$10,$11,$12)",[id,this.organisationId,plan.id,plan.approved_revision_id,environment,generation,item.email,item.name,actor.id,customer,staff,item.id]);
+  }
+  async closeMessages(client,share,reason) {
+    await client.query("UPDATE twe.communication_messages SET status='suppressed',last_error_code=$4,status_updated_at=now(),updated_at=now() WHERE organisation_id=$1 AND id IN ($2,$3) AND status='queued' AND provider_id IS NULL",[this.organisationId,share.client_message_id,share.staff_message_id,reason]);
+  }
+  async revokeShare(client,share) {
+    await client.query("UPDATE twe.proposal_shares SET revoked_at=COALESCE(revoked_at,now()),delivery_status=CASE WHEN delivery_status='sent' THEN 'sent' ELSE 'cancelled' END,lease_token=NULL,lease_until=NULL WHERE organisation_id=$1 AND id=$2",[this.organisationId,share.id]);
+    await this.closeMessages(client,share,"link_revoked");
+  }
+  async manage(reference,input,actor,requestId) {
+    if (!hasPermission(actor,"plans.deliver",this.organisationId)) throw new TravelPlanError(403,"permission_error","Delivery requires Owner or Superadmin.");
+    if (input.action!=="revoke" && !this.config) throw new TravelPlanError(503,"service_unavailable","Proposal delivery is not enabled.");
+    return transaction(this.pool,async client=>{
+      const participants=new ProposalParticipants(this.pool,this.organisationId);
+      const plan=await participants.lockPlan(client,reference,true);
+      if (plan.version!==input.expectedVersion || !["approved","sent","viewed","accepted","declined","expired"].includes(plan.status)) throw conflict("Refresh the current proposal.");
+      if (input.action!=="revoke" && !["approved","sent","viewed","accepted","declined"].includes(plan.status)) throw conflict("This proposal is no longer available for sending.");
+      const roster=await participants.state(client,plan);
+      const item=roster.items.find(row=>row.id===input.participantId);
+      if (!item) throw new TravelPlanError(404,"not_found","Participant not found.");
+      const share=(await client.query("SELECT * FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 AND participant_id=$4 ORDER BY generation DESC LIMIT 1 FOR UPDATE",[this.organisationId,plan.id,plan.approved_revision_id,item.id])).rows[0];
+      if (!share || share.id!==input.shareId || share.client_message_id!==input.messageId) throw conflict("Link has changed. Refresh before continuing.");
+      if (input.action!=="revoke" && share.environment!==this.config.environment) throw conflict("Link environment has changed.");
+      assertProposalLinkAction(share,input.action);
+      if (input.action==="revoke") await this.revokeShare(client,share);
+      else if (input.action==="regenerate") {
+        await this.revokeShare(client,share);
+        await this.createShare(client,plan,item,actor,share);
+      } else {
+        // Keep the same share, generation, expiry and verified-browser proof.
+        // A new communication pair has its own provider idempotency keys.
+        await this.closeMessages(client,share,"resend_replaced");
+        const {customer,staff}=await this.createMessages(client,plan,item,share.environment,share);
+        await client.query("UPDATE twe.proposal_shares SET client_message_id=$3,staff_message_id=$4,delivery_status='pending',attempts=0,available_at=now(),first_attempt_at=NULL,lease_token=NULL,lease_until=NULL,last_error_code=NULL WHERE organisation_id=$1 AND id=$2",[this.organisationId,share.id,customer,staff]);
+      }
+      await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:"travel_plan.proposal_link_"+input.action,recordId:share.id,requestId});
+      return {action:input.action};
+    });
+  }
   async queue(reference,expectedVersion,actor,requestId) {
     if (!hasPermission(actor,"plans.deliver",this.organisationId)) throw new TravelPlanError(403,"permission_error","Delivery requires Owner or Superadmin.");
     if (!this.config) throw new TravelPlanError(503,"service_unavailable","Proposal delivery is not enabled.");
@@ -51,14 +115,12 @@ export class ProposalDelivery {
       let queued=0;
       for (const item of roster.items) {
         if (seen.has(item.id) || item.decision!=="pending") continue;
-        const id=randomUUID(), customer=randomUUID(), staff=randomUUID();
-        const generation=(await client.query("SELECT COALESCE(max(generation),0)::int+1 AS next FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND recipient_email=$3",[this.organisationId,plan.id,item.email])).rows[0].next;
-        const prefix=this.config.environment==="production"?"":"[STAGING] ";
-        for (const [messageId,email,name,key,subject] of [
-          [customer,recipientFor(this.config.environment,item.email),this.config.environment==="production"?item.name:null,"proposal-client",prefix+"Travel With Ease — Your group proposal"],
-          [staff,recipientFor(this.config.environment,staffMailbox),null,"proposal-staff",prefix+"Travel With Ease — Proposal delivery notice"],
-        ]) await client.query("INSERT INTO twe.communication_messages(id,organisation_id,environment,business_record_type,business_record_id,recipient_email,recipient_name,template_key,subject) VALUES($1,$2,$3,'travel_plan',$4,$5,$6,$7,$8)",[messageId,this.organisationId,this.config.environment,plan.id,email,name,key,subject]);
-        await client.query("INSERT INTO twe.proposal_shares(id,organisation_id,plan_id,revision_id,environment,generation,recipient_email,recipient_name,created_by,expires_at,client_message_id,staff_message_id,participant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '7 days',$10,$11,$12)",[id,this.organisationId,plan.id,plan.approved_revision_id,this.config.environment,generation,item.email,item.name,actor.id,customer,staff,item.id]);
+        const prior=(await client.query("SELECT * FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND lower(recipient_email)=$3 AND revoked_at IS NULL FOR UPDATE",[this.organisationId,plan.id,item.email])).rows[0];
+        if(prior) {
+          if(prior.delivery_status==="processing" || Date.parse(prior.expires_at)>Date.now()) throw conflict("Revoke the previous active proposal link first.");
+          await this.revokeShare(client,prior);
+        }
+        await this.createShare(client,plan,item,actor,prior);
         queued++;
       }
       if (queued) await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:"travel_plan.proposal_delivery_queued",recordId:plan.id,requestId});
@@ -83,7 +145,7 @@ export class ProposalDeliveryOutbox {
     });
   }
   async current(job) {
-    const {rows}=await this.pool.query(`SELECT s.*,c.provider_id AS client_provider_id,m.provider_id AS staff_provider_id
+    const {rows}=await this.pool.query(`SELECT s.*,c.provider_id AS client_provider_id,m.provider_id AS staff_provider_id,c.resend_of_message_id AS client_resend_of,m.resend_of_message_id AS staff_resend_of
       FROM twe.proposal_shares s JOIN twe.travel_plans p ON p.organisation_id=s.organisation_id AND p.id=s.plan_id
       JOIN twe.communication_messages c ON c.organisation_id=s.organisation_id AND c.id=s.client_message_id
       JOIN twe.communication_messages m ON m.organisation_id=s.organisation_id AND m.id=s.staff_message_id
@@ -126,13 +188,13 @@ export async function deliverOneProposal(outbox,sender,logger) {
     let share=await outbox.current(job);
     if (!share) throw new Error("delivery_unavailable");
     if (!share.client_provider_id) {
-      const providerId=await sender.sendMessage(proposalPayload(outbox.config,share,outbox.capabilities),"twe-"+job.environment+"-proposal-client-"+job.id);
+      const providerId=await sender.sendMessage(proposalPayload(outbox.config,share,outbox.capabilities),"twe-"+job.environment+"-proposal-client-"+(share.client_resend_of?share.client_message_id:job.id));
       await outbox.recordProvider(job,false,providerId);
     }
     share=await outbox.current(job);
     if (!share) throw new Error("delivery_unavailable");
     if (!share.staff_provider_id) {
-      const providerId=await sender.sendMessage(proposalPayload(outbox.config,share,outbox.capabilities,true),"twe-"+job.environment+"-proposal-staff-"+job.id);
+      const providerId=await sender.sendMessage(proposalPayload(outbox.config,share,outbox.capabilities,true),"twe-"+job.environment+"-proposal-staff-"+(share.staff_resend_of?share.staff_message_id:job.id));
       await outbox.recordProvider(job,true,providerId);
     }
     await outbox.finish(job);
