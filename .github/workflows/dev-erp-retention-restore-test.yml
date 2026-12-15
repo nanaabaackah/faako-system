@@ -1,0 +1,58 @@
+name: Dev ERP isolated retention verification
+on:
+  push:
+    branches: [test/dev-erp-retention-restore]
+    paths: [.github/workflows/dev-erp-retention-restore-test.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm --filter @faako/dev-erp... install --frozen-lockfile
+      - run: pnpm --filter @faako/dev-erp db:generate
+      - name: Verify isolated archival
+        working-directory: apps/dev-erp
+        env:
+          TEST_DATABASE_URL: ${{ secrets.DEV_ERP_RETENTION_TEST_DATABASE_URL }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { PrismaClient } from '@prisma/client';
+          import { PrismaPg } from '@prisma/adapter-pg';
+          import { archiveMonitoringBatch, previewMonitoringRetention } from './backend/monitoring/monitoring.retention.js';
+          const url = new URL(process.env.TEST_DATABASE_URL);
+          assert.equal(url.host, 'tramway.proxy.rlwy.net:43639', 'Unexpected database endpoint');
+          const prisma = new PrismaClient({adapter: new PrismaPg({connectionString: url.href})});
+          const now = new Date('2026-12-15T09:55:00Z');
+          async function snapshot() {
+            const raw = await prisma.healthCheck.count();
+            const preview = await previewMonitoringRetention({prisma, now});
+            const rollups = await prisma.monitoringCheckRollup.groupBy({by:['granularity'],_sum:{sampleCount:true}});
+            return {raw, protected:preview.protected, eligible:preview.eligible, hour:Number(rollups.find(r=>r.granularity==='hour')?._sum.sampleCount??0),day:Number(rollups.find(r=>r.granularity==='day')?._sum.sampleCount??0)};
+          }
+          try {
+            const before = await snapshot();
+            assert.ok(before.eligible >= 1000);
+            const result = await archiveMonitoringBatch({prisma,now,batchSize:1000,allowDeletion:true,backupVerified:true});
+            const after = await snapshot();
+            assert.equal(result.deleted,1000);
+            assert.equal(before.raw-after.raw,1000);
+            assert.equal(before.eligible-after.eligible,1000);
+            assert.equal(before.protected,after.protected);
+            assert.equal(after.hour-before.hour,1000);
+            assert.equal(after.day-before.day,1000);
+            console.log(JSON.stringify({before,after,result}));
+          } catch (error) {
+            console.error('Verification failed:',error.code || error.name);
+            process.exitCode=1;
+          } finally { await prisma.$disconnect(); }
+          JS
