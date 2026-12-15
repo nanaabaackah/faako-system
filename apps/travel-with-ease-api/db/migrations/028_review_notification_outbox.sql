@@ -1,3 +1,7 @@
+-- Persist only email addresses from validated staff Access identities.
+ALTER TABLE twe.staff_users ADD COLUMN notification_email TEXT
+  CHECK (notification_email IS NULL OR (length(notification_email) BETWEEN 3 AND 254 AND notification_email !~ '[[:space:]]'));
+
 CREATE TABLE twe.review_notification_outbox (
   id UUID PRIMARY KEY,
   organisation_id UUID NOT NULL REFERENCES twe.organisations(id),

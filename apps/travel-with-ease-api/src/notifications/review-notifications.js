@@ -39,7 +39,7 @@ export class ReviewNotificationOutbox {
   constructor(pool, organisationId, config) { Object.assign(this,{pool,organisationId,config}); }
   async recipient(client,job) {
     const {rows} = await client.query(
-      `SELECT u.id,identity.invited_email AS email FROM twe.staff_users u
+      `SELECT u.id,coalesce(u.notification_email,identity.invited_email) AS email FROM twe.staff_users u
        LEFT JOIN LATERAL (
          SELECT i.invited_email FROM twe.staff_invitations i
          WHERE i.organisation_id=u.organisation_id AND i.environment=$2 AND i.issuer=u.issuer
