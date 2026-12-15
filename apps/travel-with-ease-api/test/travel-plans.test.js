@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { once } from "node:events";
 import { ROLE_PERMISSIONS } from "../src/auth/permissions.js";
-import { travelPlanBodySchema, travelPlanReferences } from "../src/travel-plans/schema.js";
+import { createTravelPlanSchema, travelPlanBodySchema, travelPlanReferences } from "../src/travel-plans/schema.js";
 import { TravelPlanRepository } from "../src/travel-plans/repository.js";
 import { travelPlanRoutes } from "../src/travel-plans/routes.js";
 import { isAllowedPortalApiRoute } from "../src/portal/proxy.js";
@@ -136,4 +136,11 @@ test("Approval transition accepts drafts and review submissions but rejects stal
   for (const status of ["draft", "ready_for_review"]) repository.assertTransition({ status, version: 1 }, 1, ["draft", "ready_for_review"]);
   assert.throws(() => repository.assertTransition({ status: "sent", version: 1 }, 1, ["draft", "ready_for_review"]), { status: 409 });
   assert.throws(() => repository.assertTransition({ status: "draft", version: 2 }, 1, ["draft", "ready_for_review"]), { status: 409 });
+});
+
+
+test("creation supports direct travel packs and existing proposal requests",()=>{
+  assert.equal(createTravelPlanSchema.parse({stage:"pack",sourceKind:"scratch",body:body()}).stage,"pack");
+  assert.equal(createTravelPlanSchema.parse({sourceKind:"scratch",body:body()}).stage,"proposal");
+  assert.equal(createTravelPlanSchema.safeParse({stage:"accepted",sourceKind:"scratch",body:body()}).success,false);
 });

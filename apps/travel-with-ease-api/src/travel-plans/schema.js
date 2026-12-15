@@ -160,6 +160,7 @@ export const travelPlanReferenceSchema = z.string().regex(/^TP-[A-F0-9]{12}$/);
 export const travelPlanStageSchema = z.enum(["proposal", "pack"]);
 export const travelPlanStatusSchema = z.enum(["draft", "ready_for_review", "approved", "sent", "viewed", "accepted", "declined", "expired", "delivered", "archived"]);
 export const createTravelPlanSchema = z.object({
+  stage: travelPlanStageSchema.default("proposal"),
   sourceKind: z.enum(["scratch", "enquiry", "template"]),
   sourceId: id.nullable().default(null),
   body: travelPlanBodySchema,

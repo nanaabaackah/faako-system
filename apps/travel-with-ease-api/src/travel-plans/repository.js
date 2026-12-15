@@ -39,8 +39,9 @@ export class TravelPlanRepository {
     }
   }
 
-  async create({ sourceKind, sourceId, body }, actor, requestId) {
+  async create({ sourceKind, sourceId, body, stage = "proposal" }, actor, requestId) {
     this.assertActor(actor);
+    if (!['proposal','pack'].includes(stage)) throw new TravelPlanError(400, "validation_error", "Choose a valid plan type.");
     const validated = travelPlanBodySchema.parse(body);
     return transaction(this.pool, async (client) => {
       const source = await this.validateSource(client, sourceKind, sourceId);
@@ -49,13 +50,13 @@ export class TravelPlanRepository {
       const revisionId = randomUUID();
       const reference = referenceFor(planId);
       await client.query(`INSERT INTO twe.travel_plans
-        (id,organisation_id,reference,source_kind,source_enquiry_id,source_template_id,title,destination,start_date,end_date,currency,version,created_by,updated_by)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12)`,
-      [planId, this.organisationId, reference, sourceKind, source.sourceEnquiryId, source.sourceTemplateId, validated.trip.title, validated.trip.destination, validated.trip.startDate, validated.trip.endDate, validated.trip.currency, actor.id]);
-      await client.query("INSERT INTO twe.travel_plan_revisions(id,organisation_id,plan_id,version,stage,body,created_by) VALUES($1,$2,$3,1,'proposal',$4,$5)", [revisionId, this.organisationId, planId, validated, actor.id]);
+        (id,organisation_id,reference,source_kind,source_enquiry_id,source_template_id,title,destination,start_date,end_date,currency,version,created_by,updated_by,stage)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13)`,
+      [planId, this.organisationId, reference, sourceKind, source.sourceEnquiryId, source.sourceTemplateId, validated.trip.title, validated.trip.destination, validated.trip.startDate, validated.trip.endDate, validated.trip.currency, actor.id, stage]);
+      await client.query("INSERT INTO twe.travel_plan_revisions(id,organisation_id,plan_id,version,stage,body,created_by) VALUES($1,$2,$3,1,$4,$5,$6)", [revisionId, this.organisationId, planId, stage, validated, actor.id]);
       await client.query("UPDATE twe.travel_plans SET draft_revision_id=$1 WHERE organisation_id=$2 AND id=$3", [revisionId, this.organisationId, planId]);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.created", recordId: planId, requestId });
-      return { id: planId, reference, stage: "proposal", status: "draft", version: 1, body: validated };
+      return { id: planId, reference, stage, status: "draft", version: 1, body: validated };
     });
   }
 
