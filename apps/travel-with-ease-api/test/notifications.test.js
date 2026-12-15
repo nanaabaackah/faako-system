@@ -275,3 +275,20 @@ test("finishing an enquiry delivery records both provider messages atomically", 
   ]);
   assert.equal(queries.at(-1).sql, "COMMIT");
 });
+
+test("final Resend transport fails closed on unsafe recipients and extra recipient fields", async () => {
+  const sent = [];
+  const config = readNotificationConfig(env);
+  const sender = new ResendSender(config, async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    return { ok: true, json: async () => ({ id: "synthetic-message" }) };
+  });
+  const payload = { from: config.from, to: ["testing@travelwitheasegh.com"], subject: "[STAGING] Review", text: "Review requested", html: "<p>Review requested</p>" };
+  for (const changed of [{ ...payload, to: ["staff@example.invalid"] }, { ...payload, to: [...payload.to, "staff@example.invalid"] }, { ...payload, cc: ["staff@example.invalid"] }, { ...payload, bcc: ["staff@example.invalid"] }, { ...payload, from: "other@example.invalid" }])
+    await assert.rejects(sender.sendMessage(changed, "review-test"), /delivery_configuration_changed/);
+  const invalid = new ResendSender({ ...config, environment: "unknown" }, () => { throw new Error("Transport must not run"); });
+  await assert.rejects(invalid.sendMessage(payload, "review-test"), /delivery_configuration_changed/);
+  assert.equal(sent.length, 0);
+  await sender.sendMessage(payload, "review-test");
+  assert.deepEqual(sent, [payload]);
+});
