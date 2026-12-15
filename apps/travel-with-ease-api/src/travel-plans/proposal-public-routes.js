@@ -5,7 +5,7 @@ import { TravelPlanError } from "./schema.js";
 
 const token=z.string().min(80).max(128);
 const linkSchema=z.object({link:token}).strict();
-const codeSchema=linkSchema.extend({code:z.string().regex(/^[0-9]{8}$/)}).strict();
+const codeSchema=linkSchema.extend({code:z.string().regex(/^[0-9]{6}$/)}).strict();
 const viewSchema=linkSchema.extend({proof:token}).strict();
 const decideSchema=viewSchema.extend({decision:z.object({
   decision:z.enum(["accepted","declined","changes_requested"]),

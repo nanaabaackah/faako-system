@@ -4,13 +4,14 @@ import { codeMac,matchesCode,readProposalClientSettings,projectProposal } from "
 import { proposalDeliveryConfig } from "../src/travel-plans/proposal-delivery.js";
 const id=n=>"10000000-0000-4000-8000-"+String(n).padStart(12,"0");
 test("verification is challenge and share bound, with no plaintext persistence",()=>{
-  const key=Buffer.alloc(32,7), code="00123456", hash=codeMac(key,id(1),id(2),code);
+  const key=Buffer.alloc(32,7), code="001234", hash=codeMac(key,id(1),id(2),code);
   assert.equal(hash.length,64);
   assert.equal(matchesCode(key,id(1),id(2),code,hash),true);
-  assert.equal(matchesCode(key,id(1),id(2),"00123457",hash),false);
+  assert.equal(matchesCode(key,id(1),id(2),"001235",hash),false);
   assert.equal(matchesCode(key,id(1),id(3),code,hash),false);
   assert.equal(matchesCode(key,id(3),id(2),code,hash),false);
   assert.equal(matchesCode(key,id(1),id(2),code,null),false);
+  for(const invalid of ["12345","1234567","00123456","ABCDEF","123 45"]) assert.equal(matchesCode(key,id(1),id(2),invalid,codeMac(key,id(1),id(2),invalid)),false);
 });
 test("client and delivery cannot enable without approved terms",()=>{
   assert.equal(readProposalClientSettings({}),null);

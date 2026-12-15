@@ -22,7 +22,7 @@ export function codeMac(key,shareId,challengeId,code) {
   return createHmac("sha256",key).update(JSON.stringify(["twe-proposal-mailbox-v1",shareId,challengeId,code])).digest("hex");
 }
 export function matchesCode(key,shareId,challengeId,code,expected) {
-  if (!/^[0-9]{8}$/.test(code || "") || !/^[0-9a-f]{64}$/.test(expected || "")) return false;
+  if (!/^[0-9]{6}$/.test(code || "") || !/^[0-9a-f]{64}$/.test(expected || "")) return false;
   return timingSafeEqual(Buffer.from(codeMac(key,shareId,challengeId,code),"hex"),Buffer.from(expected,"hex"));
 }
 const pick=(item,keys)=>Object.fromEntries(keys.filter(key=>item[key]!==undefined).map(key=>[key,item[key]]));
@@ -67,7 +67,7 @@ export class ProposalClient {
     return {plan,share,terms};
   }
   async requestCode(link,requestId) {
-    const code=String(randomInt(0,100000000)).padStart(8,"0");
+    const code=String(randomInt(0,1000000)).padStart(6,"0");
     const challengeId=randomUUID(), messageId=randomUUID();
     const queued=await transaction(this.pool,async client=>{
       const {share,plan}=await this.access(client,link);

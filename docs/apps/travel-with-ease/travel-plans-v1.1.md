@@ -314,3 +314,40 @@ ledger; group roster and participant decisions; secure sharing, email delivery
 and client view; pack delivery gate and dashboard; hosted acceptance.
 No automatic production promotion. The precise fee, deposit and currency are
 entered by authorised staff for each client rather than hard-coded.
+
+
+## Client access and simplified verification — 15 December 2026
+
+Owner direction: final travel pack access must remain valid until approximately
+one week after the trip. Verification must be simple and use a six-digit code.
+
+- Final pack expiry is derived from the approved trip end date, including the
+  seven full following calendar days (Ghana/UTC midnight at the start of day
+  eight is the exclusive boundary). It is independent of when the link was
+  sent. Group proposal decision links retain the separate seven-day issue window.
+- Resend/regenerate must preserve the trip-based expiry. Recalculate on
+  approved trip date changes and reissue against the new approved revision
+  where required; revoked or superseded grants remain invalid. Expiry does
+  not delete business records. Show the access-until date and a helpful
+  expired-link state. Reject issuance after the approved expiry boundary.
+- One straightforward client verification screen: open private link, request
+  the code at the already registered email, enter the six digits, and open
+  the proposal or pack. No account creation, password or retyping the email.
+  Support paste, mobile numeric keyboard and one-time-code autofill, one
+  Verify action with processing state, and a clear resend cooldown. Avoid
+  exposing the complete recipient email on an unverified link.
+- Keep randomly generated six-digit strings (including leading zeroes),
+  ten-minute code validity, five attempts per code, 60-second resend
+  cooldown and existing per-share/request limits. Store only keyed code MACs.
+  Verification and protected document access are independent of link expiry.
+- Preserve verified client access during ordinary navigation without needless
+  repeated prompts; review pack session duration and device security before
+  enabling the final pack. Never persist raw access codes in browser storage.
+- Acceptance: leading zeroes, paste/autofill, wrong code, expiry, resend,
+  replay, early pack issuance, in-trip and post-trip access, approved date
+  changes, regeneration and revocation.
+
+Implementation: proposal backend code generation, validation, email copy and
+unit tests updated to six digits. Final pack date policy helper and unit tests
+added. Client screen and actual final pack sharing/delivery endpoints still
+need integration and hosted acceptance; no activation authorised.
