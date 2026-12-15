@@ -51,6 +51,10 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
   const [edit, setEdit] = useState({ name: "", email: "", phone: "", summary: "", reason: "" });
   const [confirmation, setConfirmation] = useState(null);
   const [history, setHistory] = useState({ items: [], loading: false, error: "" });
+  const [corrections, setCorrections] = useState({ items: [], loading: false, error: "" });
+  const canApproveCorrection = session.user.permissions.includes("enquiries.correction.approve");
+  const canSubmitCorrection = session.user.permissions.includes("enquiries.correction.submit");
+  const pendingCorrection = corrections.items.find(item => item.status === "pending");
   const [manual, setManual] = useState(() => ({ idempotencyKey: crypto.randomUUID(), name: "", email: "", phone: "", channel: "whatsapp", summary: "" }));
   useEffect(() => {
     onRefreshBlockedChange?.(busy || Boolean(saving));
@@ -98,6 +102,28 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       .catch(() => { if (active) setHistory({ items: [], loading: false, error: "Correction history could not load." }); });
     return () => { active = false; };
   }, [api, selectedId, revision]);
+  useEffect(() => {
+    let active = true;
+    if (!selectedId) { setCorrections({ items: [], loading: false, error: "" }); return; }
+    setCorrections({ items: [], loading: true, error: "" });
+    api.get(`/api/agent/inquiries/${selectedId}/corrections`, { responseMode: "data" })
+      .then(data => { if (active) setCorrections({ items: data.items || [], loading: false, error: "" }); })
+      .catch(() => { if (active) setCorrections({ items: [], loading: false, error: "Correction requests could not load." }); });
+    return () => { active = false; };
+  }, [api, selectedId, revision]);
+  async function decideCorrection(correctionId, decision) {
+    if (saving || busy || !selected || !canApproveCorrection) return;
+    setSaving("correction");
+    try {
+      await api.post(`/api/agent/inquiries/${selected.id}/corrections`, {
+        responseMode: "data", json: { correctionId, decision }, headers: { "X-CSRF-Token": session.csrfToken },
+      });
+      pushToast({ tone: "success", title: decision === "approve" ? "Correction approved" : "Correction returned" });
+      setRevision(value => value + 1);
+    } catch (err) {
+      pushToast({ tone: "error", title: "Correction not updated", message: err.message });
+    } finally { setSaving(""); }
+  }
   const chooseEnquiry = (id, event) => {
     if (saving || id === selectedId) return;
     rowRef.current = event.currentTarget;
@@ -166,7 +192,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
     if (saving || !selected) return;
     setSaving("edit");
     try {
-      await api.patch(`/api/agent/inquiries/${selected.id}`, {
+      const result = await api.patch(`/api/agent/inquiries/${selected.id}`, {
         responseMode: "data",
         json: {
           name: edit.name,
@@ -180,7 +206,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       });
       setEditOpen(false);
       setRevision(value => value + 1);
-      pushToast({ tone: "success", title: "Enquiry corrected", message: "The original response and correction reason remain in revision history." });
+      pushToast({ tone: "success", title: result.status === "pending" ? "Correction submitted for review" : "Enquiry corrected", message: result.status === "pending" ? "The enquiry remains unchanged until approval." : "The original response remains in revision history." });
     } catch (err) {
       pushToast({ tone: "error", title: "Enquiry not corrected", message: err.message });
     } finally {
@@ -311,7 +337,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                 </StatusPill>{selected.archived && <StatusPill tone="neutral">Archived</StatusPill>}</div>
               </header>
               {session.user.permissions?.includes("enquiries.write") && <div className="editor-actions enquiry-record-actions">
-                <Button type="button" icon="save" disabled={busy || saving || selected.archived} onClick={openEdit}>Edit enquiry</Button>
+                <Button type="button" icon="save" disabled={busy || saving || selected.archived || corrections.loading || Boolean(corrections.error) || Boolean(pendingCorrection) || (!canSubmitCorrection && !canApproveCorrection)} onClick={openEdit}>Edit enquiry</Button>
                 <Button type="button" variant={selected.archived ? "primary" : "danger"} icon={selected.archived ? "refresh" : "close"} disabled={busy || saving}
                   onClick={() => setConfirmation({ archived: !selected.archived })}>{selected.archived ? "Restore enquiry" : "Archive enquiry"}</Button>
               </div>}
@@ -367,6 +393,20 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                 <h4>{section.title}</h4>
                 <dl className="detail-fields">{section.items.map((item) => <div key={item.id}><dt>{item.label}</dt><dd className="preserve-lines">{formatEnquiryAnswer(item.value)}</dd></div>)}</dl>
               </section>)}
+              <section className="workspace-panel" aria-labelledby="enquiry-corrections-heading">
+                <h4 id="enquiry-corrections-heading">Correction requests</h4>
+                {corrections.loading && <AnimatedLoadingState compact title="Loading corrections"/>}
+                {corrections.error && <InlineNotice tone="danger" title="Corrections unavailable" message={corrections.error}/>}
+                {!corrections.loading && !corrections.error && !corrections.items.length && <p className="workspace-caption">No correction requests.</p>}
+                {corrections.items.length > 0 && <ol className="enquiry-revision-list">{corrections.items.map(item => <li key={item.id}>
+                  <div><strong>Correction request</strong><StatusPill tone={item.status === "pending" ? "warning" : item.status === "approved" ? "success" : "neutral"}>{item.status === "pending" ? "Awaiting review" : displayLabel(item.status)}</StatusPill></div>
+                  <p>{item.reason}</p>
+                  {item.status === "pending" && <>
+                    <dl className="detail-fields">{Object.entries(item.changes || {}).map(([key, value]) => <div key={key}><dt>{({ name: "Customer name", email: "Email", phone: "Phone", summary: "Enquiry summary" })[key] || displayLabel(key)}</dt><dd>Current: {key === "summary" ? selected.details?.summary || "—" : selected.contact[key] || "—"}</dd><dd>Proposed: {value || "—"}</dd></div>)}</dl>
+                    {canApproveCorrection && <div className="editor-actions"><Button type="button" variant="secondary" disabled={Boolean(saving)} onClick={() => decideCorrection(item.id, "return")}>Return for correction</Button><Button type="button" variant="primary" disabled={Boolean(saving) || selected.archived || selected.version !== item.base_version} loading={saving === "correction"} onClick={() => decideCorrection(item.id, "approve")}>Approve correction</Button></div>}
+                  </>}
+                </li>)}</ol>}
+              </section>
               <section className="workspace-panel enquiry-revisions" aria-labelledby="enquiry-revisions-heading">
                 <h4 id="enquiry-revisions-heading">Correction history</h4>
                 {history.loading && <AnimatedLoadingState compact title="Loading correction history"/>}
@@ -508,8 +548,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
           <TextareaField label="Reason for correction" required maxLength={1000} value={edit.reason} onChange={event => setEdit(value => ({ ...value, reason: event.target.value }))}/>
           <div className="editor-actions">
             <Button type="button" variant="ghost" disabled={saving === "edit"} onClick={() => setEditOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="primary" icon="save" loading={saving === "edit"} loadingLabel="Saving correction…"
-              disabled={!edit.name.trim() || (!edit.email.trim() && !edit.phone.trim()) || !edit.reason.trim()}>Save correction</Button>
+            <Button type="submit" variant="primary" icon="save" loading={saving === "edit"} loadingLabel={canSubmitCorrection ? "Submitting correction…" : "Saving correction…"}
+              disabled={!edit.name.trim() || (!edit.email.trim() && !edit.phone.trim()) || !edit.reason.trim()}>{canSubmitCorrection ? "Send for review" : "Save correction"}</Button>
           </div>
         </form>
       </ERPModal>
