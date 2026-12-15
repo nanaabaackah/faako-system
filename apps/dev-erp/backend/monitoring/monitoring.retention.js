@@ -54,7 +54,7 @@ export const previewMonitoringRetention = async ({ prisma, retentionDays = 60, n
 // Both rollup granularities and the raw deletion commit in one transaction.
 export const archiveMonitoringBatch = async ({
   prisma, retentionDays = 60, batchSize = 1000, now = new Date(),
-  allowDeletion = false, backupVerified = false,
+  allowDeletion = false, backupVerified = false, pilot = false,
 }) => {
   if (!Number.isInteger(retentionDays) || retentionDays < 30 || retentionDays > 365) {
     throw new RangeError("Monitoring retention must be between 30 and 365 days.");
@@ -67,12 +67,19 @@ export const archiveMonitoringBatch = async ({
   }
   if (allowDeletion !== true) return previewMonitoringRetention({ prisma, retentionDays, now });
   if (backupVerified !== true) throw new Error("A verified backup is required before monitoring deletion.");
+  if (pilot && batchSize !== 1000) throw new Error("Pilot requires a 1000-record batch.");
   // Round down to the hour so that no partially expired hour is archived.
   const cutoff = new Date(Math.floor((now.getTime() - retentionDays * DAY_MS) / 3_600_000) * 3_600_000);
 
   return prisma.$transaction(async (tx) => {
     const [lock] = await tx.$queryRaw`SELECT pg_try_advisory_xact_lock(84621, 60) AS acquired`;
     if (!lock?.acquired) return { mode: "archive", skipped: "busy", deleted: 0 };
+    if (pilot) {
+      const [prior] = await tx.$queryRaw`SELECT EXISTS (
+        SELECT 1 FROM "MonitoringCheckRollup"
+      ) AS consumed`;
+      if (prior?.consumed) return { mode: "archive", skipped: "pilot-already-archived", deleted: 0 };
+    }
     const [result] = await tx.$queryRaw`
       WITH candidates AS MATERIALIZED (
         SELECT h."id", h."serviceId", h."status", h."startedAt", h."latencyMs"
