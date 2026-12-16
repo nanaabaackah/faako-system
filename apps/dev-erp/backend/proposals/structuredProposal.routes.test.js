@@ -593,6 +593,7 @@ test("formal acceptance snapshots server pricing and transitions exactly one pub
     proposalClientSelection: { findMany: async () => [] },
     $transaction: async (callback) => callback({
       proposalVersion: {
+        findMany: async () => [],
         updateMany: async () => {
           transitioned += 1;
           return { count: 1 };
@@ -692,7 +693,7 @@ test("billing invoice generation is idempotent and preserves accepted traceabili
           return storedInvoice;
         },
       },
-      proposalBillingScheduleItem: { update: async () => billingItem },
+      proposalBillingScheduleItem: { findUnique: async () => billingItem, update: async () => billingItem },
     }),
   };
   const handlers = createStructuredProposalHandlers({ prisma, isGlobalAdmin: () => false });
@@ -732,10 +733,11 @@ test("failed invoice generation preserves acceptance and exposes a recoverable b
         billingFrequency: "NONE",
         generatedCount: 0,
       }),
-      update: async ({ data }) => { recoveryStatus = data.status; },
+      updateMany: async ({ data }) => { recoveryStatus = data.status; },
     },
     invoice: { findUnique: async () => null, count: async () => 0 },
     $transaction: async (callback) => callback({
+      proposalBillingScheduleItem: { findUnique: async () => ({ status: "ACTIVE" }) },
       invoice: { create: async () => { throw new Error("database unavailable"); } },
     }),
   };
@@ -808,4 +810,75 @@ test("accepted project linkage remains tenant scoped and references the accepted
   assert.equal(projectWhere.organizationId, 2);
   assert.equal(projectUpdate.acceptedProposalVersionId, 8);
   assert.equal(proposalUpdate.projectId, 22);
+});
+
+
+test("amendment acceptance replaces only unbilled one-time schedule and retains original invoices", async () => {
+  const version = acceptedVersionFixture();
+  let snapshotData;
+  let newSchedule;
+  const cancellations = [];
+  const previous = {
+    id: 7, currency: "GHS", customerEmail: "client@example.com", customerName: "Client",
+    billingSchedule: [{ type: "DEPOSIT", status: "COMPLETED" }, { type: "BALANCE", status: "PENDING" }],
+    invoices: [{ id: 70, invoiceNumber: "INV-OLD", currency: "GHS", status: "SENT", total: 2500, paidAmount: 2000, billingScheduleItem: { type: "DEPOSIT" } }],
+  };
+  const tx = {
+    proposalVersion: {
+      findMany: async ({ where }) => { assert.equal(where.proposal.organizationId, 2); return [previous]; },
+      updateMany: async () => ({ count: 1 }),
+    },
+    proposalApprovalSnapshot: { create: async ({ data }) => { snapshotData = data; return { id: 61, ...data }; } },
+    proposalBillingScheduleItem: {
+      updateMany: async ({ where, data }) => { if (data.status === "CANCELLED") cancellations.push(where); return { count: 1 }; },
+      deleteMany: async ({ where }) => assert.equal(where.proposalVersionId, version.id),
+      createMany: async ({ data }) => { newSchedule = data; },
+    },
+  };
+  const prisma = {
+    proposalAccessLink: { findUnique: async () => ({ id: 17, revokedAt: null, expiresAt: new Date("2099-12-31"), proposalVersion: version }) },
+    proposalApprovalSnapshot: { findUnique: async () => null },
+    proposalClientSelection: { findMany: async () => [] },
+    $transaction: async (callback, options) => { assert.equal(options.isolationLevel, "Serializable"); return callback(tx); },
+  };
+  const handlers = createStructuredProposalHandlers({ prisma, isGlobalAdmin: () => false });
+  const res = createResponse();
+  await handlers.acceptInteractive(request({ params: { token: "f".repeat(64) }, body: {
+    expectedVersionNumber: 2, consentConfirmed: true, approverName: "Client", approverContact: "client@example.com", requestKey: "amendment-accept",
+    previousPaid: 4999,
+  } }), res);
+  assert.equal(res.statusCode, 201);
+  assert.equal(snapshotData.pricingSnapshot.oneTimeTotal, 5000);
+  assert.equal(snapshotData.pricingSnapshot.revisionBilling.previousPaid, 2000);
+  assert.equal(snapshotData.pricingSnapshot.revisionBilling.balanceDue, 3000);
+  assert.equal(newSchedule.length, 1);
+  assert.equal(newSchedule[0].type, "BALANCE");
+  assert.equal(newSchedule[0].amount, 2500);
+  assert.deepEqual(cancellations[0].proposalVersionId, { in: [7] });
+  assert.deepEqual(cancellations[0].status.notIn, ["COMPLETED", "CANCELLED"]);
+  assert.equal(previous.invoices[0].paidAmount, 2000);
+});
+
+test("amendment with an unreconciled downward revision refuses acceptance before writes", async () => {
+  const version = acceptedVersionFixture();
+  const previous = {
+    id: 7, currency: "GHS", customerEmail: "client@example.com", billingSchedule: [],
+    invoices: [{ id: 70, invoiceNumber: "INV-OLD", currency: "GHS", status: "SENT", total: 6000, paidAmount: 2000, billingScheduleItem: { type: "FULL" } }],
+  };
+  let wrote = false;
+  const prisma = {
+    proposalAccessLink: { findUnique: async () => ({ id: 17, revokedAt: null, expiresAt: new Date("2099-12-31"), proposalVersion: version }) },
+    proposalApprovalSnapshot: { findUnique: async () => null },
+    proposalClientSelection: { findMany: async () => [] },
+    $transaction: async (callback) => callback({ proposalVersion: {
+      findMany: async () => [previous], updateMany: async () => { wrote = true; return { count: 1 }; },
+    } }),
+  };
+  const handlers = createStructuredProposalHandlers({ prisma, isGlobalAdmin: () => false });
+  const res = createResponse();
+  await handlers.acceptInteractive(request({ params: { token: "e".repeat(64) }, body: {
+    expectedVersionNumber: 2, consentConfirmed: true, approverName: "Client", approverContact: "client@example.com", requestKey: "amendment-lower",
+  } }), res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(wrote, false);
 });
