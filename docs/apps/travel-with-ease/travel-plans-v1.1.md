@@ -476,3 +476,49 @@ before activation.
 ### Verification retention implementation
 
 Codes expire after ten minutes and are unusable after expiry, successful use or attempt exhaustion. The existing notification worker runs an hourly bounded cleanup of expired, revoked or exhausted code MACs (up to 200 per verification table, scoped to the environment and organisation). By default it reports dry-run counts; set `TWE_VERIFICATION_RETENTION_ENABLED=true` only after migration and staging checks. Cleanup nulls code MACs rather than deleting rows or resetting resend counters. No business records, attachments or audit events are deleted by this job. Attachment and broader record retention require separate legal-hold, recovery and deletion controls before activation.
+
+
+### Booking attachment upload gate — Cloudflare Free plan
+
+Use the existing Cloudflare Zero Trust organisation and Gateway antivirus for
+staff upload traffic, subject to hosted verification. No separate antivirus
+Railway service is planned. Cloudflare Access authentication alone does not
+prove that a particular request was inspected.
+
+Operator setup and staging acceptance:
+- Enrol uploading staff devices in Cloudflare One Client (WARP), Traffic and DNS
+  mode, with the trusted inspection CA and Gateway HTTP proxy/TLS inspection.
+- Enable upload antivirus and fail-closed handling of unscannable files.
+  Gateway Free supports scanning up to 15 MB; use a 10 MiB app limit.
+- Require the organisation's Gateway posture on the upload-specific Access
+  application/policy; avoid forcing all customers or ordinary CMS navigation
+  through Gateway. No bypass or service-token exception for upload.
+- Check split tunnels, Do Not Inspect/Do Not Scan exceptions, raw-file request
+  scanning support and Access token scope. Validate the dedicated upload audience
+  at the API and prevent bypass via the general portal proxy, direct Railway
+  hostname, alternative endpoint, replayed session or ordinary Access token.
+  Gateway posture is a routing control, not a per-file clean verdict.
+- Test the actual upload request format using synthetic clean files, the harmless
+  standard antivirus test file, an unscannable file, an oversized file and a
+  non-enrolled device. Confirm Gateway logs and absence of stored objects for
+  blocked requests. If reliable inspection and non-bypass cannot be demonstrated,
+  leave uploads disabled and evaluate a private server-side scanner instead.
+- Limit to PDF/JPEG/PNG, approved booking categories, staff confirmation that
+  contents exclude passports/visas/identity/medical information, and server-side
+  content signature, size, permission and pack ownership checks. Antivirus is
+  not a sensitive-document classifier.
+- Store approved files only in an environment-specific private R2 bucket; no
+  public URL or ordinary media-library ingestion. Keep existing recipient grants.
+- Enforce trip end + 30 days attachment retention after validation of legal holds,
+  object deletion verification and recovery controls. R2 lifecycle rules alone
+  cannot derive retention from the trip end date or enforce database legal holds.
+
+References:
+https://developers.cloudflare.com/cloudflare-one/traffic-controls/http-policies/antivirus-scanning/
+https://developers.cloudflare.com/cloudflare-one/reusable-components/posture-checks/client-checks/require-gateway/
+https://developers.cloudflare.com/cloudflare-one/traffic-controls/get-started/http/
+
+This is an infrastructure acceptance gate, not evidence of configured Gateway
+or a completed upload implementation. Do not enable upload or pack delivery
+until the required checks have passed. No change to live Cloudflare settings
+or production data is made by this entry.
