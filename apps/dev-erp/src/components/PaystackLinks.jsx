@@ -205,31 +205,38 @@ export default function PaystackLinks({
       {links.map(link => (
         <article key={link.reference} className="invoice-payment-history__entry">
           <div>
-            <strong>{money(link.amountPesewas)}</strong>
+            <div className="payment-links__summary">
+              <strong>{money(link.amountPesewas)}</strong>
+            <span className={"status-pill is-" + (providerReview(link) ? "warning" : link.status === "SETTLED" ? "success" : link.status === "PENDING" ? "warning" : "info")}>
+              {paymentStatusLabel(link)}
+            </span>
+            </div>
             {link.customerName ? <p className="muted">{link.customerName}</p> : null}
             {link.description ? <p className="muted">{link.description}</p> : null}
             {link.createdAt ? <small>{new Date(link.createdAt).toLocaleDateString("en-GB")}</small> : null}
           </div>
           <div className="invoice-payment-history__actions">
-            <span className={"status-pill is-" + (providerReview(link) ? "warning" : link.status === "SETTLED" ? "success" : link.status === "PENDING" ? "warning" : "info")}>
-              {paymentStatusLabel(link)}
-            </span>
             {link.checkoutUrl && link.status === "PENDING" && !providerReview(link) ? <>
               <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} icon={<FiCopy />} onClick={() => copy(link)}>
                 Copy link
               </ERPSecondaryAction>
               <a className="button button-ghost" href={link.checkoutUrl} target="_blank" rel="noopener noreferrer">Open link</a>
             </> : null}
+            {["PENDING", "SETTLED"].includes(link.status) ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>Verify payment</ERPSecondaryAction> : null}
+            <details className="payment-links__more">
+              <summary>More actions</summary>
+              <div className="payment-links__more-actions">
             <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} icon={<FiCopy />} onClick={() => copy(link, true)} aria-label="Copy payment reference">
               Copy reference
             </ERPSecondaryAction>
-            {["PENDING", "SETTLED"].includes(link.status) ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>Verify payment</ERPSecondaryAction> : null}
             {link.status === "SETTLED" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => { setRefundLink(refundLink === link.reference ? "" : link.reference); setRefundId(""); }}>Reconcile refund</ERPSecondaryAction> : null}
             {link.status === "SETTLED" && refundLink === link.reference ? <form className="stack payment-links__refund" onSubmit={event => reconcileRefund(event, link)}>
               <label className="form-field"><span>Paystack refund ID</span><input className="input" inputMode="numeric" pattern="[0-9]+" required value={refundId} disabled={Boolean(busy)} onChange={event => setRefundId(event.target.value)} /></label>
               <ERPPrimaryAction className="button button-primary" type="submit" disabled={Boolean(busy)} loading={busy === "refund:" + link.reference} loadingLabel="Verifying">Verify refund</ERPPrimaryAction>
             </form> : null}
             {link.status === "SETTLED" && !providerReview(link) && link.receiptEmailStatus === "NOT_SENT" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "receipt:" + link.reference} loadingLabel="Sending" onClick={() => sendReceipt(link)}>Email receipt</ERPSecondaryAction> : null}
+              </div>
+            </details>
             {link.status === "SETTLED" && link.receiptEmailStatus === "SENT" ? <span className="status-pill is-success">Receipt sent</span> : null}
             {link.status === "SETTLED" && ["SENDING", "REVIEW"].includes(link.receiptEmailStatus) ? <span className="status-pill is-warning">{link.receiptEmailStatus === "SENDING" ? "Receipt delivery pending" : "Receipt delivery needs review"}</span> : null}
           </div>
