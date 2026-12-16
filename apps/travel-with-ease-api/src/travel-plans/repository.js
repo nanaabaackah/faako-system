@@ -38,14 +38,15 @@ export class TravelPlanRepository {
     return { sourceEnquiryId: sourceKind === "enquiry" ? sourceId : null, sourceTemplateId: sourceKind === "template" ? sourceId : null };
   }
 
-  async validateReferences(client, body) {
+  async validateReferences(client, body, planId=null,stage=null) {
     const { mediaIds, documentIds } = travelPlanReferences(body);
     if (mediaIds.length) {
       const result = await client.query("SELECT id FROM twe.media WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND archived_at IS NULL FOR SHARE", [this.organisationId, mediaIds]);
       if (result.rowCount !== mediaIds.length) throw new TravelPlanError(400, "validation_error", "Choose available images from this organisation.");
     }
     if (documentIds.length) {
-      const result = await client.query("SELECT id,classification FROM twe.travel_documents WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND status='available' AND classification='standard' FOR SHARE", [this.organisationId, documentIds]);
+      if(!planId||stage!=="pack")throw new TravelPlanError(400,"validation_error","Booking attachments belong to an existing travel pack.");
+      const result = await client.query("SELECT id,classification FROM twe.travel_documents WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND plan_id=$3 AND booking_kind IS NOT NULL AND status='available' AND classification='standard' FOR SHARE", [this.organisationId, documentIds,planId]);
       if (result.rowCount !== documentIds.length) throw new TravelPlanError(400, "validation_error", "Choose available travel documents from this organisation.");
       const classifications = new Map(result.rows.map((row) => [row.id, row.classification]));
       for (const section of body.sections.filter((item) => item.type === "documents")) for (const item of section.content.items) {
@@ -127,7 +128,7 @@ export class TravelPlanRepository {
       if (plan.version !== expectedVersion) throw new TravelPlanError(409, "conflict", "This travel plan changed. Reload before saving.");
       if (plan.status !== "draft") throw new TravelPlanError(409, "conflict", "This travel plan cannot be edited in its current state.");
       await this.requirePlanningDeposit(client, plan);
-      await this.validateReferences(client, validated);
+      await this.validateReferences(client, validated,plan.id,plan.stage);
       const revisionId = randomUUID();
       const version = plan.version + 1;
       await client.query("INSERT INTO twe.travel_plan_revisions(id,organisation_id,plan_id,version,stage,body,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)", [revisionId, this.organisationId, plan.id, version, plan.stage, validated, actor.id]);

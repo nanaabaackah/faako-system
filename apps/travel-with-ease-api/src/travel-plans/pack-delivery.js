@@ -6,10 +6,21 @@ import { hasPermission } from "../auth/permissions.js";
 import { TravelPlanError,travelPlanBodySchema } from "./schema.js";
 import { TravelPlanPayments,assertPackDelivery } from "./payments.js";
 import { travelPackExpiresAt } from "./pack-access-policy.js";
+import { visiblePackDocuments,readTravelDocumentConfig } from "./pack-documents.js";
 
 const conflict=message=>new TravelPlanError(409,"conflict",message);
 const recipient=z.object({name:z.string().trim().min(1).max(160),email:z.string().trim().email().max(254).transform(value=>value.toLowerCase())}).strict();
-export const packDeliverySchema=z.object({expectedVersion:z.number().int().min(1).max(2147483646),recipient:recipient.optional()}).strict();
+const assignment=z.object({documentId:z.string().uuid(),recipientEmails:z.array(z.string().trim().email().max(254).transform(v=>v.toLowerCase())).min(1).max(100)}).strict();
+export const packDeliverySchema=z.object({expectedVersion:z.number().int().min(1).max(2147483646),recipient:recipient.optional(),documentAssignments:z.array(assignment).max(100).default([])}).strict();
+export function validateDocumentAssignments(documents,recipients,assignments){
+  const expected=new Set(documents.map(d=>d.documentId)),emails=new Set(recipients.map(r=>r.email)),seen=new Set();
+  if(expected.size>100||assignments.length!==expected.size)throw conflict("Assign every booking attachment to its intended traveller(s).");
+  for(const assignment of assignments){
+    if(!expected.has(assignment.documentId)||seen.has(assignment.documentId)||!assignment.recipientEmails.length||new Set(assignment.recipientEmails).size!==assignment.recipientEmails.length||assignment.recipientEmails.some(email=>!emails.has(email)))throw conflict("Check booking attachment recipients.");
+    seen.add(assignment.documentId);
+  }
+  return assignments;
+}
 export const packLinkActionSchema=z.object({expectedVersion:z.number().int().min(1),shareId:z.string().uuid(),messageId:z.string().uuid(),action:z.enum(["resend","regenerate","revoke"])}).strict();
 export function assertPackLinkAction(share,action,now=Date.now()) {
   if(share.delivery_status==="processing")throw conflict("Delivery is processing. Try again shortly.");
@@ -54,7 +65,12 @@ export class TravelPackDelivery {
       const shares=(await client.query(`SELECT s.id,s.client_message_id AS message_id,s.recipient_name,s.recipient_email,s.expires_at,s.revoked_at,s.delivery_status,m.status AS email_status
         FROM twe.travel_pack_shares s JOIN twe.communication_messages m ON m.organisation_id=s.organisation_id AND m.id=s.client_message_id
         WHERE s.organisation_id=$1 AND s.plan_id=$2 AND s.environment=$3 AND s.revision_id=$4 AND NOT EXISTS (SELECT 1 FROM twe.travel_pack_shares newer WHERE newer.organisation_id=s.organisation_id AND newer.plan_id=s.plan_id AND newer.environment=s.environment AND newer.recipient_email=s.recipient_email AND newer.generation>s.generation) ORDER BY s.created_at DESC LIMIT 100`,[this.organisationId,plan.id,this.environment,plan.approved_revision_id])).rows;
-      return {deliveryEnabled:this.enabled,fullyPaid:summary.fullyPaid,status:plan.status,version:plan.version,group:Boolean(plan.proposal_snapshot_revision_id),recipients:await this.roster(client,plan),shares};
+      let documents=[];
+      if(plan.approved_revision_id){
+        const revision=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,plan.approved_revision_id])).rows[0];
+        if(revision)documents=visiblePackDocuments(revision.body).map(({documentId,label})=>({documentId,label}));
+      }
+      return {deliveryEnabled:this.enabled,fullyPaid:summary.fullyPaid,status:plan.status,version:plan.version,group:Boolean(plan.proposal_snapshot_revision_id),recipients:await this.roster(client,plan),shares,documents:[...new Map(documents.map(item=>[item.documentId,item])).values()]};
     });
   }
   async createMessages(client,plan,item,prior=null) {
@@ -115,14 +131,25 @@ export class TravelPackDelivery {
       const revision=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,plan.approved_revision_id])).rows[0];
       if (!revision) throw conflict("Approved travel pack not found.");
       const {body,expiresAt}=validatePackDelivery(plan,summary,revision.body);
-      // Private documents require separate recipient authorisation and delivery
-      // support. Fail closed rather than silently deliver incomplete packs.
-      if (body.sections.some(section=>section.visible&&section.type==="documents"&&section.content.items.length)) throw conflict("Protected document delivery is not available yet.");
       const recipients=packRecipients(await this.roster(client,plan),value.recipient,Boolean(plan.proposal_snapshot_revision_id));
       const prior=(await client.query("SELECT recipient_email,revision_id,revoked_at FROM twe.travel_pack_shares WHERE organisation_id=$1 AND plan_id=$2 AND environment=$3 AND revoked_at IS NULL FOR UPDATE",[this.organisationId,plan.id,this.environment])).rows;
       if (prior.length) {
         if (prior.length===recipients.length && prior.every(row=>row.revision_id===plan.approved_revision_id&&recipients.some(item=>item.email===row.recipient_email))) return {queued:0,total:recipients.length,expiresAt};
         throw conflict("Review the existing travel pack links first.");
+      }
+      const documents=visiblePackDocuments(body);
+      const assignments=validateDocumentAssignments(documents,recipients,value.documentAssignments);
+      if(documents.length){
+        if(documents.some(item=>item.classification!=="standard"))throw conflict("Only permitted booking attachments can be sent.");
+        let storage=null;try{storage=readTravelDocumentConfig();}catch{/* fail closed */}
+        if(!storage)throw conflict("Private booking attachment storage is unavailable.");
+        const ids=[...new Set(documents.map(item=>item.documentId))];
+        const available=await client.query("SELECT id FROM twe.travel_documents WHERE organisation_id=$1 AND plan_id=$2 AND id=ANY($3::uuid[]) AND classification='standard' AND status='available' AND booking_kind IS NOT NULL FOR SHARE",[this.organisationId,plan.id,ids]);
+        if(available.rowCount!==ids.length)throw conflict("A booking attachment is unavailable or belongs to another pack.");
+        // Grants and queued messages commit together. No default access for group members.
+        for(const assignment of assignments)for(const email of assignment.recipientEmails){
+          await client.query("INSERT INTO twe.travel_pack_document_grants(organisation_id,plan_id,revision_id,document_id,recipient_email,granted_by) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING",[this.organisationId,plan.id,plan.approved_revision_id,assignment.documentId,email,actor.id]);
+        }
       }
       for (const item of recipients) {
         await this.createShare(client,plan,item,body.trip.endDate,expiresAt,actor);

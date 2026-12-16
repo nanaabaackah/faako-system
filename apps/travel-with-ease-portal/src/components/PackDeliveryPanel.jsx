@@ -6,6 +6,7 @@ export default function PackDeliveryPanel({api,session,record,disabled,onBusyCha
   const {pushToast}=useToast();
   const [data,setData]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(true),[refresh,setRefresh]=useState(0);
   const [name,setName]=useState(""),[email,setEmail]=useState(""),[confirmation,setConfirmation]=useState(null),[busy,setBusy]=useState(false);
+  const [assignments,setAssignments]=useState({});
   const lock=useRef(false);
   const base="/api/agent/travel-plans/"+record.reference;
   const canDeliver=session.user.permissions.includes("plans.deliver");
@@ -15,11 +16,16 @@ export default function PackDeliveryPanel({api,session,record,disabled,onBusyCha
     return()=>{active=false;};
   },[api,base,record.version,record.status,refresh]);
   useEffect(()=>{onBusyChange(busy||Boolean(confirmation));return()=>onBusyChange(false);},[busy,confirmation,onBusyChange]);
+  const documents=data?.documents||[];
+  const selectedEmails=id=>assignments[id]||[];
+  const recipientOptions=data?.group?data.recipients:[{name:name.trim(),email:email.trim().toLowerCase()}];
+  const assigned=documents.every(doc=>selectedEmails(doc.documentId).length>0&&selectedEmails(doc.documentId).every(value=>recipientOptions.some(item=>item.email===value)));
+  const selectRecipient=(id,value,checked)=>setAssignments(current=>({...current,[id]:checked?[...new Set([...(current[id]||[]),value])]:(current[id]||[]).filter(email=>email!==value)}));
   const mutate=async()=>{
     if(!confirmation||lock.current||disabled||!canDeliver)return;
     const {action,share}=confirmation;lock.current=true;setBusy(true);setConfirmation(null);
     try{
-      const body=action==="send"?{expectedVersion:data.version,...(!data.group?{recipient:{name:name.trim(),email:email.trim()}}:{})}:{expectedVersion:data.version,shareId:share.id,messageId:share.message_id,action};
+      const body=action==="send"?{expectedVersion:data.version,documentAssignments:documents.map(doc=>({documentId:doc.documentId,recipientEmails:selectedEmails(doc.documentId)})),...(!data.group?{recipient:{name:name.trim(),email:email.trim()}}:{})}:{expectedVersion:data.version,shareId:share.id,messageId:share.message_id,action};
       await api.post(base+(action==="send"?"/pack-delivery":"/pack-link"),{responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken},json:body});
       pushToast({tone:"success",title:action==="revoke"?"Link revoked":"Delivery queued"});setRefresh(v=>v+1);
     }catch(e){pushToast({tone:"error",title:"Delivery update unsuccessful",message:e.message});}
@@ -32,8 +38,9 @@ export default function PackDeliveryPanel({api,session,record,disabled,onBusyCha
       {!data.deliveryEnabled&&<p>Delivery unavailable</p>}
       {data.group&&data.recipients.map(item=><p key={item.email}>{item.name} · {item.email}</p>)}
       {canDeliver&&data.shares.length===0&&data.status==="approved"&&<>
-        {!data.group&&<div className="travel-plan-editor-grid"><TextField label="Traveller name" value={name} maxLength={160} onChange={e=>setName(e.target.value)}/><TextField label="Email" type="email" value={email} maxLength={254} onChange={e=>setEmail(e.target.value)}/></div>}
-        <Button type="button" variant="primary" disabled={disabled||busy||!data.deliveryEnabled||!data.fullyPaid||(!data.group&&(!name.trim()||!email.includes("@")))} onClick={()=>setConfirmation({action:"send"})}>Send travel pack</Button>
+        {!data.group&&<div className="travel-plan-editor-grid"><TextField label="Traveller name" value={name} maxLength={160} onChange={e=>setName(e.target.value)}/><TextField label="Email" type="email" value={email} maxLength={254} onChange={e=>{setEmail(e.target.value);setAssignments({});}}/></div>}
+        {documents.length>0&&<fieldset className="travel-plan-editor-panel"><legend>Booking attachment access</legend>{documents.map(doc=><div key={doc.documentId}><strong>{doc.label}</strong>{recipientOptions.filter(item=>item.email.includes("@")).map(item=><label key={item.email} style={{display:"flex",gap:8,alignItems:"center",padding:"4px 0"}}><input type="checkbox" checked={selectedEmails(doc.documentId).includes(item.email)} onChange={event=>selectRecipient(doc.documentId,item.email,event.target.checked)}/>{item.name||item.email} · {item.email}</label>)}</div>)}</fieldset>}
+        <Button type="button" variant="primary" disabled={disabled||busy||!data.deliveryEnabled||!data.fullyPaid||!assigned||(!data.group&&(!name.trim()||!email.includes("@")))} onClick={()=>setConfirmation({action:"send"})}>Send travel pack</Button>
       </>}
       {data.shares.map(share=>{
         const expired=new Date(share.expires_at).getTime()<=Date.now();

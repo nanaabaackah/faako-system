@@ -54,7 +54,7 @@ export class PackDocuments {
     const ids=[...new Set(entries.map(entry=>entry.documentId))];
     const rows=(await client.query(`SELECT d.id,d.organisation_id,d.object_key,d.file_name,d.mime_type,d.byte_size,d.classification,d.status,d.checksum_sha256,g.revoked_at
       FROM twe.travel_pack_document_grants g JOIN twe.travel_documents d ON d.organisation_id=g.organisation_id AND d.id=g.document_id
-      WHERE g.organisation_id=$1 AND g.plan_id=$2 AND g.revision_id=$3 AND g.recipient_email=$4 AND g.revoked_at IS NULL AND d.id=ANY($5::uuid[]) AND d.status='available' AND d.classification='standard'`,[this.organisationId,share.plan_id,share.revision_id,share.recipient_email,ids])).rows;
+      WHERE g.organisation_id=$1 AND g.plan_id=$2 AND g.revision_id=$3 AND g.recipient_email=$4 AND g.revoked_at IS NULL AND d.plan_id=g.plan_id AND d.booking_kind IS NOT NULL AND d.id=ANY($5::uuid[]) AND d.status='available' AND d.classification='standard'`,[this.organisationId,share.plan_id,share.revision_id,share.recipient_email,ids])).rows;
     return entries.flatMap(entry=>{
       const record=rows.find(row=>allowedDocument(entry,row));
       return record?[{entry,record}]:[];
