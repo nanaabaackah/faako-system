@@ -1,4 +1,5 @@
 import Button from "./ActionButton.jsx";
+import CommunicationHistory from "./CommunicationHistory.jsx";
 import { useEffect, useRef, useState } from "react";
 import "../styles/dashboard-navigation.css";
 import {
@@ -381,6 +382,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                   </dl>
                 </aside>
               </div>
+              <CommunicationHistory key={selected.id} api={api} recordId={selected.id}/>
               {selected.details?.intakeSnapshot && <section className="workspace-panel enquiry-answers">
                 <h4>Initial enquiry · Version {selected.details.intakeSnapshot.version}</h4>
                 <dl className="detail-fields">{versionedIntakeFields(selected.details).map(item => <div key={item.id}><dt>{item.label}</dt><dd className="preserve-lines">{formatEnquiryAnswer(item.value)}</dd></div>)}</dl>

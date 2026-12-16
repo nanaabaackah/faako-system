@@ -15,6 +15,7 @@ const page = `(?:${pageNames.join("|")})`;
 const template = "(?:enquiry-acknowledgement|staff-invitation|enquiry-(?:gift|group|celebration|package|service-(?:readiness|full-planning|premium|group))|enquiry-package-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})";
 const form = "(?:intake|detailed)";
 const routes = [
+  ["GET", /^\/api\/agent\/communications$/],
   ["GET", /^\/api\/agent\/templates\/catalogue$/],
   ["GET", new RegExp("^/api/agent/templates(?:/" + template + "(?:/history)?)?$")],
   ["POST", new RegExp("^/api/agent/templates(?:/" + template + ")?/(?:draft|preview|activate)$")],

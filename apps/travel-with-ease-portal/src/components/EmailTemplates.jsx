@@ -9,6 +9,7 @@ import {
   useToast,
 } from "@faako/ui";
 import Button from "./ActionButton.jsx";
+import CommunicationHistory from "./CommunicationHistory.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import RichTextField from "./RichTextField.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
@@ -20,6 +21,7 @@ import { emailTemplateOptions } from "../../../travel-with-ease-api/src/notifica
 
 export default function EmailTemplates({ api, session, onDirtyChange, onRefreshBlockedChange }) {
   const { pushToast } = useToast();
+  const [workspace,setWorkspace]=useState("templates");
   const [slug, setSlug] = useState("enquiry-acknowledgement");
   const [catalogue, setCatalogue] = useState(emailTemplateOptions);
   const [catalogueError, setCatalogueError] = useState("");
@@ -193,6 +195,8 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
   }
   return (
     <div className="email-templates twe-communications-workspace">
+      {canActivate&&<div className="template-actions"><Button type="button" variant={workspace==="templates"?"primary":"ghost"} disabled={dirty||busy||saving} onClick={()=>setWorkspace("templates")}>Templates</Button><Button type="button" variant={workspace==="history"?"primary":"ghost"} disabled={dirty||busy||saving} onClick={()=>setWorkspace("history")}>Email history</Button></div>}
+      {workspace==="history"&&canActivate?<CommunicationHistory api={api} central/>:<div>
       <section className="template-intro">
         <SelectField
           label="Email type"
@@ -335,6 +339,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
         message={confirmation?.kind === "switch" ? "The current unsaved template edits will be lost." : confirmation?.kind === "restore" ? "Restore as a new draft without changing outgoing emails." : confirmation?.kind === "test" ? "Send this template with sample data to testing@travelwitheasegh.com. No enquiry or invitation will be created." : definition.automated ? "Newly prepared enquiry emails will use this saved version. No email will be sent now." : "The invitation copy will be approved without creating or sending an invitation."}
         confirmLabel={confirmation?.kind === "switch" ? "Discard and switch" : confirmation?.kind === "restore" ? "Restore draft" : confirmation?.kind === "test" ? "Send test email" : definition.automated ? "Activate template" : "Approve template"} confirmTone="primary" loading={busy}
         onCancel={() => setConfirmation(null)} onConfirm={async () => { const pending = confirmation; setConfirmation(null); if (pending?.kind === "switch") switchTemplate(pending.slug); else if (pending?.kind === "restore") await action("restore", pending.revision); else if (pending?.kind === "test") await action("test"); else await action("activate"); }} />
+      </div>}
     </div>
   );
 }
