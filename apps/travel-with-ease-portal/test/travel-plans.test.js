@@ -9,6 +9,7 @@ const source = path => readFileSync(new URL(`../src/${path}`, import.meta.url), 
 test("new Travel Plans use the shared versioned body and valid section defaults", () => {
   const draft = createTravelPlanDraft({ start: new Date("2026-09-20T00:00:00Z"), durationDays: 6 });
   assert.equal(draft.schemaVersion, 1);
+  assert.equal(draft.trip.currency, "GHS");
   assert.equal(draft.trip.startDate, "2026-09-20");
   assert.equal(draft.trip.endDate, "2026-09-25");
   assert.equal(draft.sections[0].type, "overview");
@@ -193,4 +194,13 @@ test("Dashboard summary and filtered workspace links reflect approval transition
   assert.equal((await owner.get(summary)).proposal.statuses.approved, 1);
   await owner.post(route + "/return-draft", { json: { expectedVersion: 1 } });
   assert.equal((await owner.get(summary)).proposal.statuses.draft, 1);
+});
+
+test("travel plans use a shared currency dropdown and explicit back navigation",()=>{
+  const field=source("components/TravelCurrencyField.jsx"),builder=source("components/TravelPlanBuilder.jsx"),workspace=source("components/TravelPlans.jsx");
+  assert.match(field,/<SelectField/);
+  assert.match(builder,/Back to \{record.stage/);
+  assert.match(workspace,/<TravelCurrencyField/);
+  assert.doesNotMatch(builder,/<TextField label="Currency"/);
+  assert.doesNotMatch(builder,/<p>Structure<\/p>/);
 });

@@ -188,6 +188,7 @@ try {
       assert.match(creation.request().headers()["content-type"], /application\/json/i);
       const payload = creation.request().postDataJSON();
       assert.equal(payload.stage, "proposal");
+      assert.equal(payload.body.trip.currency, "GHS");
       assert.equal(payload.sourceKind, "scratch");
       assert.equal(payload.sourceId, null);
       assert.equal(payload.body.trip.destination, "Zanzibar");
@@ -233,7 +234,7 @@ try {
       await expect(builder.getByRole("button", { name: "Edit", exact: true })).toBeDisabled();
       await expect(builder.getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0);
       await expect(builder.getByRole("button", { name: "Reopen draft", exact: true })).toBeVisible();
-      await builder.getByRole("button", { name: "Travel Plans", exact: true }).click();
+      await builder.getByRole("button", { name: "Back to Proposals", exact: true }).click();
       await workspace.getByRole("heading", { name: "Proposals", exact: true }).waitFor();
     }
     await navigate("Staff");
