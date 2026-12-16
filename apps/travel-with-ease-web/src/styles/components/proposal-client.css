@@ -1,0 +1,72 @@
+.private-proposal{--brand-navy:#010c33;--brand-gold:#d8b56a;margin:0;background:#fff;color:var(--brand-navy);min-height:100vh;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.private-proposal *, .private-proposal *::before,.private-proposal *::after{box-sizing:border-box}
+.private-proposal__header{background:var(--brand-navy);padding:20px 24px;text-align:center}
+.private-proposal__header img{width:160px;height:54px;object-fit:contain;max-width:100%}
+.private-proposal__main{width:min(100% - 32px,960px);margin:0 auto;flex:1;padding:32px 0 48px}
+.private-proposal__access{width:min(100%,460px);margin:24px auto;padding:32px;border:1px solid #dde1e8;border-radius:16px;display:grid;gap:16px}
+.private-proposal h1,.private-proposal h2,.private-proposal h3,.private-proposal p{margin:0}
+.private-proposal__access h1{font-size:clamp(2rem,5vw,2.75rem)}
+.private-proposal__eyebrow{font-size:.8125rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#76551c}
+.private-proposal__access form,.private-proposal__response form{display:grid;gap:16px}
+.private-proposal__hint{font-size:.875rem;color:#586172}
+.private-proposal__access button,.private-proposal__response button{min-height:44px}
+.private-proposal__document{display:grid;gap:24px}
+.private-proposal__cover{background:var(--brand-navy);color:white;border-radius:16px;padding:clamp(24px,6vw,56px);display:grid;gap:16px}
+.private-proposal__cover .private-proposal__eyebrow{color:var(--brand-gold)}
+.private-proposal__section{border:1px solid #dde1e8;border-radius:16px;padding:clamp(20px,4vw,32px);display:grid;gap:16px}
+.private-proposal__section h2{font-size:clamp(1.75rem,4vw,2.5rem)}
+.private-proposal__section h3{font-size:1.375rem}
+.private-proposal__items,.private-proposal__timeline,.private-proposal__options{display:grid;gap:16px;min-width:0}
+.private-proposal__items article,.private-proposal__timeline article,.private-proposal__options article{min-width:0;display:grid;gap:8px;align-content:start}
+.private-proposal__timeline>article{border-left:2px solid var(--brand-gold);padding-left:20px}
+.private-proposal__options{grid-template-columns:repeat(auto-fit,minmax(min(100%,248px),1fr))}
+.private-proposal__options>article{border:1px solid #dde1e8;border-radius:12px;padding:16px}
+.private-proposal__total{font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums}
+.private-proposal dl,.private-proposal ul{margin:0}
+.private-proposal dl>div{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #e6e9ee;padding:8px 0;flex-wrap:wrap}
+.private-proposal dd{margin:0;font-weight:600}
+.private-proposal fieldset{display:grid;gap:12px;min-width:0;border:0;padding:0;margin:0}
+.private-proposal legend{font-weight:700;padding:0;margin-bottom:8px}
+.private-proposal__terms{border:1px solid #dde1e8;padding:16px;border-radius:8px}
+.private-proposal__terms summary{cursor:pointer;font-weight:600}
+.private-proposal__terms p{white-space:pre-wrap;margin-top:12px}
+.private-proposal__footer{text-align:center;padding:24px 16px;color:#586172;font-size:.875rem;border-top:1px solid #dde1e8}
+.private-proposal__footer a{color:var(--brand-navy);text-underline-offset:4px}
+@media(max-width:480px){.private-proposal__main{padding:16px 0 32px}.private-proposal__access{margin:8px auto;padding:20px}.private-proposal__header{padding:12px 16px}.private-proposal__section{border-radius:12px}}
+
+.private-proposal__contents{display:flex;gap:8px;flex-wrap:wrap;padding:4px 0 12px}.private-proposal__contents a{border:1px solid #d8dde5;border-radius:8px;padding:8px 12px;color:#010c33;font-size:.875rem;text-decoration:none;line-height:1.5}.private-proposal__contents a:focus-visible,.private-proposal__contents a:hover{border-color:#010c33;text-decoration:underline}.private-proposal__section{scroll-margin-top:24px}
+
+/* Final travel pack: navy/gold editorial treatment from the supplied template.
+   The ordinary content uses the published TWE display/body/impact variables.
+   Pecita is restricted to personal notes. Do not extract a PDF subset as a font.
+   If the licensed full webfont is not installed, use the company body font. */
+@font-face{font-family:"TWE Personal Note";src:local("Pecita");font-display:swap}
+.private-pack{--font-personal-note:"TWE Personal Note",var(--font-body);background:#fff}
+.private-pack__cover{border:1px solid var(--brand-gold);border-radius:12px;overflow:hidden;background:#fff}
+.private-pack__cover-band{background:var(--brand-navy);border-bottom:3px solid var(--brand-gold);color:var(--brand-gold);padding:24px;text-align:center;font-family:var(--font-impact);font-size:.8125rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700}
+.private-pack__cover-inner{padding:clamp(24px,5vw,48px);display:grid;gap:24px;text-align:center}
+.private-pack__prepared{display:grid;gap:4px}.private-pack__prepared span{font-size:.8125rem}.private-pack__prepared strong{font-size:1.25rem}
+.private-pack__trip-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;border-block:1px solid var(--brand-gold)}
+.private-pack__trip-facts>div{padding:16px 12px;display:grid;gap:8px;align-content:start}.private-pack__trip-facts>div+div{border-left:1px solid var(--brand-gold)}.private-pack__trip-facts dt{font-size:.75rem;font-family:var(--font-impact);text-transform:uppercase;letter-spacing:.06em}.private-pack__trip-facts dd{margin:0;font-weight:600}
+.private-pack__contents{display:grid;gap:16px}.private-pack__contents-list{background:var(--brand-navy);border-top:4px solid var(--brand-gold);border-radius:8px;padding:8px 16px}.private-pack__contents-list button{border:0;background:transparent;color:white;display:grid;grid-template-columns:2.25rem 1fr auto;align-items:center;gap:12px;width:100%;text-align:left;padding:16px 4px;cursor:pointer;font-size:1rem}.private-pack__contents-list button+button{border-top:1px solid #ffffff38}.private-pack__contents-list button:focus-visible{outline:2px solid var(--brand-gold);outline-offset:2px}.private-pack__contents-number,.private-pack__contents-list button>span:last-child{color:var(--brand-gold);font-family:var(--font-impact);font-weight:700}
+.private-pack__quick-flights{display:grid;gap:12px;background:var(--brand-navy);color:#fff;padding:20px;border-radius:8px}.private-pack__quick-flights h3{color:var(--brand-gold)}.private-pack__quick-stays{display:grid;gap:12px;border:1px solid var(--brand-gold);border-radius:8px;padding:20px}.private-pack__quick-flights>div+div,.private-pack__quick-stays>div+div{border-top:1px solid currentColor;padding-top:12px}
+.private-pack__day-list{display:grid}.private-pack__day-list>div{display:grid;grid-template-columns:minmax(90px,130px) 1fr;gap:16px;align-items:start;padding:12px 0;border-bottom:1px solid #e1e4e9}.private-pack__day-list small{display:block;color:#76551c}.private-pack__day-list p{padding-left:12px;border-left:1px solid var(--brand-gold)}
+.private-pack__closing{background:var(--brand-navy);color:#fff;border-top:4px solid var(--brand-gold);border-radius:12px;padding:clamp(24px,5vw,48px);display:grid;gap:24px}.private-pack__closing h2{color:var(--brand-gold)}.private-pack__personal-note{font-family:var(--font-personal-note);font-weight:400;font-size:1.25rem;line-height:1.7;white-space:pre-wrap}
+@media(max-width:600px){.private-pack__trip-facts{grid-template-columns:1fr}.private-pack__trip-facts>div+div{border-left:0;border-top:1px solid var(--brand-gold)}.private-pack__cover-band{padding:16px}.private-pack__cover-inner{padding:24px}.private-pack__day-list>div{grid-template-columns:90px 1fr;gap:8px}}
+
+.private-pack__flight-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;justify-items:center}
+.private-pack__flight-ticket{width:min(100%,344px);min-width:0;display:grid;gap:8px;align-content:start}
+.private-pack__flight-main{height:100%;display:flex;flex-direction:column;gap:12px;padding:20px 20px 16px;font-family:var(--font-body);overflow:hidden;overflow-wrap:anywhere}
+.private-pack__flight-brand{display:flex;justify-content:space-between;gap:8px;font-family:var(--font-impact);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--brand-gold)}
+.private-pack__flight-main h3{font-family:var(--font-display)!important;font-size:24px!important;color:#fff;line-height:1.15;overflow-wrap:anywhere}
+.private-pack .private-pack__flight-route{display:grid;gap:12px;margin:0}
+.private-pack .private-pack__flight-route>div{display:grid;gap:2px;border:0;border-top:1px solid #ffffff40;padding:10px 0 0}
+.private-pack__flight-route dt{font-size:11px;color:var(--brand-gold);font-family:var(--font-impact);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.private-pack__flight-route dd{font-size:19px;line-height:1.25;color:#fff}
+.private-pack__flight-route small{font-size:13px;color:#e0e4ed;font-variant-numeric:tabular-nums}
+.private-pack__flight-cabin{font-size:13px;color:#fff;margin-top:auto!important}
+.private-pack__flight-stub{height:100%;display:flex;justify-content:center;align-items:center;flex-direction:column;gap:4px;padding:12px 20px;color:var(--brand-gold);font-family:var(--font-body);text-align:center}
+.private-pack__flight-stub strong{font-family:var(--font-impact);font-size:18px;color:#fff}
+.private-pack__restore-ticket{border:0;background:transparent;text-decoration:underline;color:var(--brand-navy);cursor:pointer;min-height:44px;justify-self:center}
+
+.private-pack__document-list{display:grid;gap:12px}.private-pack__document-list article{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #dde1e8;padding:12px 0;min-width:0}.private-pack__document-list article>div{min-width:0;display:grid;gap:4px}.private-pack__document-list small{color:#586172}.private-pack__document-list button{flex-shrink:0;min-height:44px}@media(max-width:400px){.private-pack__document-list article{align-items:flex-start;flex-wrap:wrap}}

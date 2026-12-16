@@ -21,6 +21,9 @@ import { z } from "zod";
 import { travelPlanRoutes } from "./travel-plans/routes.js";
 import { isTravelPlanWrite, TRAVEL_PLAN_JSON_LIMIT } from "./travel-plans/request-limits.js";
 import { resendWebhookRoutes } from "./notifications/resend-webhook.js";
+import { proposalPublicRoutes } from "./travel-plans/proposal-public-routes.js";
+import { packPublicRoutes } from "./travel-plans/pack-public-routes.js";
+import { communicationRoutes } from "./notifications/communication-routes.js";
 import packageManifest from "../package.json" with { type: "json" };
 
 const safeEqual = (left, right) => {
@@ -56,7 +59,7 @@ export const createLimiter = ({ limit, windowMs, maxClients = 10_000, clock = Da
 
 const issuesFor = (error) => error.issues.map((issue) => ({ field: issue.path.join("."), code: issue.code, message: issue.message }));
 
-export const createApp = ({ repository, estimatorService, currencyService, contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, resendWebhook = null, allowedOrigins = [], agentToken = "", staffAuth, startupReceipt, portal = null, environment = "test", trustedProxyHops = 0, turnstileVerifier = null, continuationLinks = null, templateTestSenderFactory = null, logger = createLogger("travel-with-ease-api") }) => {
+export const createApp = ({ repository, estimatorService, currencyService, contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, resendWebhook = null, proposalClient = null, packClient = null, allowedOrigins = [], agentToken = "", staffAuth, startupReceipt, portal = null, environment = "test", trustedProxyHops = 0, turnstileVerifier = null, continuationLinks = null, templateTestSenderFactory = null, logger = createLogger("travel-with-ease-api") }) => {
   assertApiStartup({ environment, repository, staffAuth, allowedOrigins, agentToken, startupReceipt });
   if (contentRepository && !staffAuth) throw new Error("CMS requires staff sessions.");
   if (mediaService && !staffAuth) throw new Error("Media requires staff sessions.");
@@ -83,6 +86,8 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
   const accountImportJson = express.json({ limit: "1mb", inflate: false });
   const travelPlanJson = express.json({ limit: TRAVEL_PLAN_JSON_LIMIT, inflate: false });
   app.use((req, res, next) => (req.method === "POST" && req.path === "/api/auth/activation/import-account" ? accountImportJson : isTravelPlanWrite(req.method, req.path) ? travelPlanJson : standardJson)(req, res, next));
+  if (proposalClient) app.use("/api/public/proposals",proposalPublicRoutes({service:proposalClient,allowedOrigins,limiter:createLimiter,logger}));
+  if (packClient) app.use("/api/public/travel-packs",packPublicRoutes({service:packClient,allowedOrigins,limiter:createLimiter,logger}));
   if (staffAuth) {
     app.use("/api/auth", staffAuth.router);
     app.use("/api/agent", staffAuth.requireStaff);
@@ -94,6 +99,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
   if (mediaService) app.use("/api/agent/media", mediaRoutes({ service: mediaService, auth: staffAuth }));
   if (repository?.pool && staffAuth) app.use("/api/agent/templates", emailTemplateRoutes(new EmailTemplates(repository.pool, repository.organisationId, templateTestSenderFactory), staffAuth));
   if (repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/search", portalSearchRoutes({ pool: repository.pool, organisationId: repository.organisationId }));
+  if(repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/communications",communicationRoutes({pool:repository.pool,organisationId:repository.organisationId,environment}));
   if (travelPlanRepository) app.use("/api/agent/travel-plans", travelPlanRoutes({ repository: travelPlanRepository, auth: staffAuth }));
 
   const intakeConfiguration = repository?.pool && repository?.organisationId

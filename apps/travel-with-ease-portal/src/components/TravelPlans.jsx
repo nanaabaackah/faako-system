@@ -24,6 +24,8 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const createLock = useRef(false);
+  const isPack = view === "packs";
+  const creationLabel = isPack ? "travel pack" : "group proposal";
   const [sourceKind, setSourceKind] = useState("scratch");
   const [sourceId, setSourceId] = useState("");
   const [enquiries, setEnquiries] = useState([]);
@@ -66,31 +68,31 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
     try {
       const result = await api.post("/api/agent/travel-plans", {
         responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken },
-        json: { sourceKind, sourceId: sourceKind === "scratch" ? null : sourceId, body: draft },
+        json: { stage: viewStage[view], sourceKind, sourceId: sourceKind === "scratch" ? null : sourceId, body: draft },
       });
       setCreateOpen(false); setSelected(result.reference);
-      pushToast({ tone: "success", title: "Travel proposal created", message: `${result.reference} is saved as a private draft.` });
-    } catch (nextError) { pushToast({ tone: "error", title: "Travel proposal not created", message: nextError.issues?.find(issue => issue.field === "body.trip.endDate")?.message || nextError.message }); }
+      pushToast({ tone: "success", title: isPack ? "Travel pack created" : "Group proposal created", message: `${result.reference} is saved as a private draft.` });
+    } catch (nextError) { pushToast({ tone: "error", title: isPack ? "Travel pack not created" : "Group proposal not created", message: nextError.issues?.find(issue => issue.field === "body.trip.endDate")?.message || nextError.message }); }
     finally { createLock.current = false; setCreating(false); }
   };
 
   if (selected) return <TravelPlanBuilder api={api} session={session} reference={selected} onBack={() => { setSelected(null); setRevision(value => value + 1); }} onDirtyChange={onDirtyChange} onBusyChange={onRefreshBlockedChange}/>;
 
   return <section className="travel-plans-workspace">
-    <header className="travel-plans-workspace__header"><div><p>Travel Plans</p><h2>{titleFor(view)}</h2><span>{view === "packs" ? "Confirmed trip information and delivery-ready documents." : "Pricing, itinerary and trip ideas before client confirmation."}</span></div>
-      {view === "proposals" && session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" variant="primary" onClick={openCreate}>Create proposal</Button>}
+    <header className="travel-plans-workspace__header"><div><p>Travel Plans</p><h2>{titleFor(view)}</h2><span>{view === "packs" ? "Confirmed trip information and delivery-ready documents." : "Group trip pricing and itinerary before all participants confirm."}</span></div>
+      {session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" variant="primary" onClick={openCreate}>Create {creationLabel}</Button>}
     </header>
     <nav className="travel-plans-tabs" aria-label="Travel Plans workspace"><Button type="button" icon={null} variant={view === "proposals" ? "primary" : "ghost"} aria-current={view === "proposals" ? "page" : undefined} onClick={() => { setView("proposals"); setStatus(""); setOffset(0); }}>Proposals</Button><Button type="button" icon={null} variant={view === "packs" ? "primary" : "ghost"} aria-current={view === "packs" ? "page" : undefined} onClick={() => { setView("packs"); setStatus(""); setOffset(0); }}>Travel Packs</Button></nav>
     <SelectField label="Status" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); }}><option value="">All statuses</option>{planStatuses.filter(value => value !== "archived" && (view === "packs" ? !["accepted","declined","expired","sent","viewed"].includes(value) : value !== "delivered")).map(value => <option key={value} value={value}>{label(value)}</option>)}</SelectField>
     {error && <InlineNotice tone="danger" title="Travel Plans request unsuccessful" message={error}/>} 
     {loading ? <AnimatedLoadingState compact title={`Loading ${titleFor(view).toLowerCase()}`} message="Preparing the latest saved plans…"/> : items.length ? <div className="travel-plan-list" role="list">{items.map(item => <article role="listitem" key={item.id}>
       <button type="button" onClick={() => setSelected(item.reference)} aria-label={`Open ${item.title}`}><div><small>{item.reference}</small><h3>{item.title}</h3><p>{item.destination}</p></div><div className="travel-plan-list__meta"><span data-status={item.status}>{label(item.status)}</span><p>{formatTravelPlanDate(item.start_date)} – {formatTravelPlanDate(item.end_date)}</p><small>Version {item.version}</small></div></button>
-    </article>)}</div> : <div className="travel-plan-empty"><h3>{status ? "No matching travel plans" : `No ${titleFor(view).toLowerCase()} yet`}</h3><p>{view === "proposals" ? "Create a private proposal from scratch or an existing enquiry." : "Accepted proposals become Travel Packs without re-entering the trip."}</p>{view === "proposals" && session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" onClick={openCreate}>Create proposal</Button>}</div>}
+    </article>)}</div> : <div className="travel-plan-empty"><h3>{status ? "No matching travel plans" : `No ${titleFor(view).toLowerCase()} yet`}</h3><p>{view === "proposals" ? "Create a group proposal from scratch or an existing enquiry." : "Create a travel pack directly, or convert an accepted group proposal."}</p>{session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" onClick={openCreate}>Create {creationLabel}</Button>}</div>}
     {(offset > 0 || hasMore) && <div className="editor-actions" aria-label="Travel Plans pagination">
       <Button type="button" icon="back" disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Previous</Button>
       <Button type="button" disabled={loading || !hasMore} onClick={() => setOffset(value => value + pageSize)}>Next</Button>
     </div>}
-    <ERPModal open={createOpen} title="Create travel proposal" description="Start privately. Nothing is sent to the client or published to the website." onClose={() => !creating && setCreateOpen(false)} closeDisabled={creating} size="lg" footer={<><Button type="button" variant="ghost" icon={null} disabled={creating} onClick={() => setCreateOpen(false)}>Cancel</Button><Button form="create-travel-plan" type="submit" variant="primary" loading={creating} loadingLabel="Creating…">Create proposal</Button></>}>
+    <ERPModal open={createOpen} title={`Create ${creationLabel}`} description="Start privately. Nothing is sent to the client or published to the website." onClose={() => !creating && setCreateOpen(false)} closeDisabled={creating} size="lg" footer={<><Button type="button" variant="ghost" icon={null} disabled={creating} onClick={() => setCreateOpen(false)}>Cancel</Button><Button form="create-travel-plan" type="submit" variant="primary" loading={creating} loadingLabel="Creating…">Create {creationLabel}</Button></>}>
       <form id="create-travel-plan" className="travel-plan-create" onSubmit={create}>
         <SelectField label="Start from" value={sourceKind} onChange={event => { setSourceKind(event.target.value); setSourceId(""); setDraft(current => ({ ...current, trip: { ...current.trip, travellerLabel: "" } })); }}><option value="scratch">Scratch</option>{session.user.permissions.includes("enquiries.read") && <option value="enquiry">Existing enquiry</option>}</SelectField>
         {sourceKind === "enquiry" && <SelectField label="Enquiry" required value={sourceId} onChange={event => changeSource(event.target.value)}><option value="">Choose an enquiry</option>{enquiries.map(item => <option key={item.id} value={item.id}>{item.contact.name || "Traveller"} · {formatTravelPlanDate(item.created_at?.slice(0, 10))}</option>)}</SelectField>}

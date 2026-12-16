@@ -531,7 +531,7 @@ function StaffWorkspace() {
             <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} initialStatus={destination.status} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
           )}
           {!state.loading && session?.user.permissions?.includes("templates.draft") && section === "templates" && (
-            <EmailTemplates api={api} session={session} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy} />
+            <EmailTemplates key={`templates-${navigationRevision}`} api={api} session={session} initialWorkspace={destination.view} initialEmailStatus={destination.status} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy} />
           )}
           {!state.loading && session?.user.permissions?.includes("content.write") && ["forms", "questionnaire"].includes(section) && (
             <IntakeFormEditor key={section} detailed={section === "questionnaire"} api={api} session={session} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy} />

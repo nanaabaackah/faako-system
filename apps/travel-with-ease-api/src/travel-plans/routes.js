@@ -1,4 +1,10 @@
-import { Router } from "express";
+import { Router, raw } from "express";
+import { BookingAttachments,maxBookingUploadBytes } from "./booking-attachments.js";
+import { TravelPlanPayments } from "./payments.js";
+import { TravelPackDelivery } from "./pack-delivery.js";
+import { readPackDeliveryConfig } from "./pack-outbox.js";
+import { ProposalParticipants } from "./participants.js";
+import { ProposalDelivery, proposalDeliveryConfig, proposalDeliveryAvailable } from "./proposal-delivery.js";
 import { z } from "zod";
 import { createErrorResponse, createSuccessResponse } from "@faako/api-contracts";
 import {
@@ -15,6 +21,10 @@ const listSchema = z.object({
 
 export function travelPlanRoutes({ repository, auth }) {
   const router = Router();
+  const payments = new TravelPlanPayments(repository.pool, repository.organisationId);
+  const participants = new ProposalParticipants(repository.pool, repository.organisationId);
+  // Intentionally no inspection verifier or write store until hosted Gateway acceptance.
+  const attachments=new BookingAttachments(repository);
   const send = (req, res, data, status = 200) => res.status(status).json(createSuccessResponse(data, { requestId: req.requestId }));
   const found = (value) => { if (!value) throw new TravelPlanError(404, "not_found", "Travel plan not found."); return value; };
   router.use(auth.requirePermission("plans.read"));
@@ -27,6 +37,60 @@ export function travelPlanRoutes({ repository, auth }) {
   router.get("/summary", async (req, res) => send(req, res, await repository.summary()));
   router.get("/:reference", async (req, res) => send(req, res, found(await repository.get(travelPlanReferenceSchema.parse(req.params.reference)))));
   router.get("/:reference/revisions", async (req, res) => send(req, res, { items: await repository.history(travelPlanReferenceSchema.parse(req.params.reference)) }));
+  router.get("/:reference/participants", async (req,res) => {
+    send(req,res,{...await participants.get(travelPlanReferenceSchema.parse(req.params.reference)),deliveryEnabled:proposalDeliveryAvailable()});
+  });
+  router.post("/:reference/participants",auth.requireMutation,auth.requirePermission("plans.approve"),async (req,res) => {
+    send(req,res,{...await participants.lockRoster(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId),deliveryEnabled:proposalDeliveryAvailable()});
+  });
+  router.post("/:reference/send-proposal",auth.requireMutation,auth.requirePermission("plans.deliver"),async (req,res) => {
+    const {expectedVersion}=transitionTravelPlanSchema.parse(req.body);
+    let config=null;
+    try { config=proposalDeliveryConfig(); } catch { /* Fail closed without revealing configuration. */ }
+    const delivery=new ProposalDelivery(repository.pool,repository.organisationId,config);
+    send(req,res,await delivery.queue(travelPlanReferenceSchema.parse(req.params.reference),expectedVersion,req.staff,req.requestId),202);
+  });
+  router.post("/:reference/proposal-link",auth.requireMutation,auth.requirePermission("plans.deliver"),async(req,res)=>{
+    const input=z.object({expectedVersion:z.number().int().min(1).max(2147483646),participantId:z.string().uuid(),shareId:z.string().uuid(),messageId:z.string().uuid(),action:z.enum(["resend","regenerate","revoke"])}).strict().parse(req.body);
+    let config=null;
+    try { config=proposalDeliveryConfig(); } catch { /* Revocation remains available even when delivery is disabled. */ }
+    const delivery=new ProposalDelivery(repository.pool,repository.organisationId,config);
+    send(req,res,await delivery.manage(travelPlanReferenceSchema.parse(req.params.reference),input,req.staff,req.requestId));
+  });
+  const packService=()=>{
+    let config=null;
+    try{config=readPackDeliveryConfig();}catch{/* Fail closed. */}
+    return new TravelPackDelivery(repository.pool,repository.organisationId,process.env.APP_ENV||"development",{enabled:Boolean(config)});
+  };
+  router.get("/:reference/pack-delivery",async(req,res)=>{
+    send(req,res,await packService().get(travelPlanReferenceSchema.parse(req.params.reference)));
+  });
+  router.post("/:reference/pack-delivery",auth.requireMutation,auth.requirePermission("plans.deliver"),async(req,res)=>{
+    send(req,res,await packService().queue(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId),202);
+  });
+  router.post("/:reference/pack-link",auth.requireMutation,auth.requirePermission("plans.deliver"),async(req,res)=>{
+    send(req,res,await packService().manage(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId));
+  });
+  router.get("/:reference/booking-attachments",async(req,res)=>send(req,res,await attachments.list(travelPlanReferenceSchema.parse(req.params.reference))));
+  router.post("/:reference/booking-attachments",auth.requireMutation,auth.requirePermission("plans.documents.write"),
+    (req,res,next)=>attachments.uploadEnabled?next():next(new TravelPlanError(503,"service_unavailable","Secure booking uploads are not available.")),
+    raw({type:["application/pdf","image/jpeg","image/png"],limit:maxBookingUploadBytes,inflate:false}),async(req,res)=>{
+      let label="";try{label=decodeURIComponent(req.get("x-booking-label")||"");}catch{/* invalid metadata */}
+      send(req,res,await attachments.upload(travelPlanReferenceSchema.parse(req.params.reference),{kind:req.get("x-booking-kind"),label,confirmed:req.get("x-booking-confirmed")==="true",mimeType:req.get("content-type")},req.body,req.staff,req.requestId,req),201);
+    });
+  router.get("/:reference/payments", async (req,res) => {
+    const pagination=z.object({limit:z.coerce.number().int().min(1).max(100).default(50),offset:z.coerce.number().int().min(0).max(100000).default(0)}).strict().parse(req.query);
+    send(req,res,await payments.get(travelPlanReferenceSchema.parse(req.params.reference),pagination));
+  });
+  router.post("/:reference/payment-terms",auth.requireMutation,auth.requirePermission("plans.approve"),async (req,res)=>{
+    send(req,res,await payments.setTerms(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId));
+  });
+  router.post("/:reference/payments",auth.requireMutation,auth.requirePermission("plans.approve"),async (req,res)=>{
+    send(req,res,await payments.record(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId));
+  });
+  router.post("/:reference/payment-reversals",auth.requireMutation,auth.requirePermission("plans.approve"),async (req,res)=>{
+    send(req,res,await payments.record(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId,"reversal"));
+  });
   router.post("/:reference/draft", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
     const { body, expectedVersion } = saveTravelPlanSchema.parse(req.body);
     send(req, res, await repository.save(travelPlanReferenceSchema.parse(req.params.reference), body, expectedVersion, req.staff, req.requestId));

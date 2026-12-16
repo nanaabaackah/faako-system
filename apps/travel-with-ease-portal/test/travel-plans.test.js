@@ -26,7 +26,12 @@ test("Travel Plan section editor covers every structured content family", () => 
     assert.match(editor, new RegExp(`function ${component}\\(`));
   }
   assert.match(editor, /Add experience/);
-  assert.match(editor, /Protected documents are added from the Travel Plans resource library/);
+  const builder = source("components/TravelPlanBuilder.jsx");
+  const attachments = source("components/BookingAttachments.jsx");
+  assert.match(builder, /section.type==="documents"&&record.stage==="pack"\?<BookingAttachments/);
+  assert.match(attachments, /data\?\.uploadEnabled/);
+  assert.match(attachments, /Contains no passports, visas, identity or medical documents/);
+  assert.match(attachments, /classification:"standard"/);
   assert.doesNotMatch(editor, /gamma\.app|🇹🇷|✈️|✅|❌|💰/u);
 });
 
@@ -129,7 +134,7 @@ test("Travel Plan builder and section editors use shared checkbox and date contr
 test("Travel Plan mutations use JSON serialization and creation uses shared date pickers", () => {
   const workspace = source("components/TravelPlans.jsx");
   const builder = source("components/TravelPlanBuilder.jsx");
-  assert.match(workspace, /json: \{ sourceKind, sourceId:/);
+  assert.match(workspace, /json: \{ stage: viewStage\[view\], sourceKind, sourceId:/);
   assert.match(builder, /json: \{ body: nextBody, expectedVersion \}/);
   assert.match(builder, /json: \{ expectedVersion: versionRef.current \}/);
   assert.doesNotMatch(workspace, /body: \{ sourceKind/);

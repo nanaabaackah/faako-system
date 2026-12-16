@@ -31,6 +31,7 @@ import { ContentPromotionImporter, createPromotionBundle } from "../../src/conte
 import { approvedEditorCopy } from "@faako/validation";
 import { pageNames } from "../../src/content/schema.js";
 import { TravelPlanRepository } from "../../src/travel-plans/repository.js";
+import { ProposalParticipants } from "../../src/travel-plans/participants.js";
 import approved from "../../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
 
 function progressiveAnswers(contact) {
@@ -401,9 +402,23 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal(approved.status, "approved");
     const approvedRecord = await repository.get(created.reference);
     assert.equal(approvedRecord.approved_revision_id, approvedRecord.draft_revision_id);
-    // Recipient confirmation is implemented in the sharing slice. Set the
-    // resulting state directly here to exercise the already-reviewed conversion boundary.
+    // Lock the actual approved revision's group roster before testing conversion.
+    const participants = new ProposalParticipants(pool, organisationId);
+    const roster = await participants.lockRoster(created.reference, { expectedVersion: 2, participants: [
+      { name: "Synthetic participant A", email: "group-a@example.invalid" },
+      { name: "Synthetic participant B", email: "group-b@example.invalid" },
+    ] }, approver, "plan-roster");
+    assert.equal(roster.total, 2);
+    assert.equal(roster.allAccepted, false);
+    // Deliberately simulate an inconsistent plan status to prove conversion
+    // still requires every participant's immutable decision for this revision.
     await pool.query("UPDATE twe.travel_plans SET status='accepted' WHERE organisation_id=$1 AND id=$2", [organisationId, created.id]);
+    const accept = participant => pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted','synthetic-test-v1')", [randomUUID(),organisationId,created.id,approvedRecord.approved_revision_id,participant.id]);
+    await assert.rejects(repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert-empty"), { status: 409 });
+    await accept(roster.items[0]);
+    await assert.rejects(repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert-partial"), { status: 409 });
+    await accept(roster.items[1]);
+    assert.equal((await participants.get(created.reference)).allAccepted, true);
     assert.equal((await repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert")).stage, "pack");
     const pack = await repository.get(created.reference);
     assert.equal(pack.stage, "pack");
@@ -413,7 +428,7 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal((await new TravelPlanRepository(pool, otherOrg).get(created.reference)), null);
     assert.equal((await repository.history(created.reference)).length, 2);
     await assert.rejects(pool.query("UPDATE twe.travel_plan_revisions SET body='{}'::jsonb WHERE organisation_id=$1 AND plan_id=$2", [organisationId, created.id]), /append-only/);
-    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND record_id=$2 AND action LIKE 'travel_plan.%'", [organisationId, created.id])).rows[0].n, 5);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND record_id=$2 AND action LIKE 'travel_plan.%'", [organisationId, created.id])).rows[0].n, 6);
   });
 
   await context.test("activation is identity-bound, atomic, single-use and audited; tutorials survive service recreation", async () => {
