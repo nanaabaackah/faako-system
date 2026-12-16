@@ -11,6 +11,7 @@ import { InvitationDeliveryOutbox, InvitationEmailSender, deliverOneInvitation }
 import { readInvitationDeliveryConfig, readInvitationPortalOrigin } from "../onboarding/invitation-email.js";
 import { createContinuationLinks, readContinuationConfig } from "../enquiries/continuation-links.js";
 import { proposalDeliveryConfig, createProposalOutbox, deliverOneProposal } from "../travel-plans/proposal-delivery.js";
+import { readPackDeliveryConfig, createPackOutbox, deliverOnePack } from "../travel-plans/pack-outbox.js";
 
 const continuous = process.argv[2] === "--continuous";
 if (process.argv.slice(2).length > (continuous ? 1 : 0)) throw new Error("Unknown notification worker option.");
@@ -56,6 +57,12 @@ try {
     const linkConfig=proposalDeliveryConfig();
     if (linkConfig) proposalOutbox=createProposalOutbox(pool,process.env.TWE_ORGANISATION_ID,config,linkConfig);
   } catch { logger.warn({eventName:"proposal.configuration_invalid"},"Optional proposal delivery disabled"); }
+  let packOutbox=null;
+  try {
+    const linkConfig=readPackDeliveryConfig();
+    if (linkConfig) packOutbox=createPackOutbox(pool,process.env.TWE_ORGANISATION_ID,config,linkConfig);
+  } catch { logger.warn({eventName:"travel_pack.configuration_invalid"},"Optional pack delivery disabled"); }
+  let nextPackReconciliation=0;
   let nextProposalReconciliation=0;
   let nextRetentionRun = 0;
   const tick = async () => {
@@ -95,7 +102,17 @@ try {
         proposalAttempted=await deliverOneProposal(proposalOutbox,reviewSender,logger);
       } catch { logger.warn({eventName:"proposal.delivery_unavailable"},"Proposal delivery requires operator review"); }
     }
-    return invitationAttempted || enquiryAttempted || reviewAttempted || proposalAttempted;
+    let packAttempted=false;
+    if (packOutbox) {
+      try {
+        if (Date.now()>=nextPackReconciliation) {
+          nextPackReconciliation=Date.now()+60*60*1000;
+          await packOutbox.expire();
+        }
+        packAttempted=await deliverOnePack(packOutbox,reviewSender,logger);
+      } catch { logger.warn({eventName:"travel_pack.delivery_unavailable"},"Travel pack delivery requires operator review"); }
+    }
+    return invitationAttempted || enquiryAttempted || reviewAttempted || proposalAttempted || packAttempted;
   };
   logger.info({ eventName: "notification.worker_ready", continuous }, "Notification worker verified its environment and database.");
   if (continuous) await runNotificationLoop({ tick, signal: shutdown.signal });

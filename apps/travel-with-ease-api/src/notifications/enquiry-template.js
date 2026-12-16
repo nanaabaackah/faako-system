@@ -160,3 +160,13 @@ export function proposalVerificationTemplate({code,staging=false}) {
   const heading="Your proposal verification code";
   return brandedEmail({heading,greeting:"Hello,",message:"Your 6-digit verification code is "+code+". It expires in 10 minutes and can only be used once. Do not share this code. If you did not request it, ignore this email.",copy:{ctaLabel:"Visit Travel With Ease"},subject:(staging?"[STAGING] ":"")+"Travel With Ease — "+heading,ctaUrl:staging?"https://staging.travelwitheasegh.com":"https://travelwitheasegh.com"});
 }
+
+export function travelPackDeliveryTemplate({staff=false,url,accessUntil,staging=false}) {
+  const heading=staff?"Travel pack delivery notice":"Your travel pack";
+  return brandedEmail({
+    heading,greeting:"Hello,",
+    message:staff?"A travel pack has been issued. Sign in to the staff workspace to review delivery.":"Your travel pack is ready. Open your private link to view your trip details. It is available through "+accessUntil+" (Ghana time).",
+    copy:{ctaLabel:staff?"Open staff workspace":"Open travel pack"},
+    subject:(staging?"[STAGING] ":"")+"Travel With Ease — "+heading,ctaUrl:url,
+  });
+}
