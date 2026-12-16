@@ -12,6 +12,7 @@ import { readInvitationDeliveryConfig, readInvitationPortalOrigin } from "../onb
 import { createContinuationLinks, readContinuationConfig } from "../enquiries/continuation-links.js";
 import { proposalDeliveryConfig, createProposalOutbox, deliverOneProposal } from "../travel-plans/proposal-delivery.js";
 import { readPackDeliveryConfig, createPackOutbox, deliverOnePack } from "../travel-plans/pack-outbox.js";
+import { clearExpiredVerificationCodes } from "../travel-plans/retention.js";
 
 const continuous = process.argv[2] === "--continuous";
 if (process.argv.slice(2).length > (continuous ? 1 : 0)) throw new Error("Unknown notification worker option.");
@@ -65,7 +66,15 @@ try {
   let nextPackReconciliation=0;
   let nextProposalReconciliation=0;
   let nextRetentionRun = 0;
+  let nextVerificationRetentionRun=0;
   const tick = async () => {
+    if (Date.now()>=nextVerificationRetentionRun) {
+      nextVerificationRetentionRun=Date.now()+60*60*1000;
+      try {
+        const result=await clearExpiredVerificationCodes(pool,process.env.TWE_ORGANISATION_ID,environment,{dryRun:process.env.TWE_VERIFICATION_RETENTION_ENABLED!=="true"});
+        if(result.total)logger.info({eventName:"travel_plan.verification_retention",...result},"Bounded verification retention batch");
+      }catch{logger.warn({eventName:"travel_plan.verification_retention_failed"},"Verification retention requires operator review");}
+    }
     if (Date.now() >= nextRetentionRun) {
       // At most one bounded batch per day; failures cannot block email delivery.
       nextRetentionRun = Date.now() + 24 * 60 * 60 * 1000;

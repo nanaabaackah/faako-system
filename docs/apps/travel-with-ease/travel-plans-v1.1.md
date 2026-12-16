@@ -472,3 +472,7 @@ Release gates:
 No new Railway service, deletion job or provider configuration change is
 authorised by this planning entry. Complete Phase 3 and hosted acceptance
 before activation.
+
+### Verification retention implementation
+
+Codes expire after ten minutes and are unusable after expiry, successful use or attempt exhaustion. The existing notification worker runs an hourly bounded cleanup of expired, revoked or exhausted code MACs (up to 200 per verification table, scoped to the environment and organisation). By default it reports dry-run counts; set `TWE_VERIFICATION_RETENTION_ENABLED=true` only after migration and staging checks. Cleanup nulls code MACs rather than deleting rows or resetting resend counters. No business records, attachments or audit events are deleted by this job. Attachment and broader record retention require separate legal-hold, recovery and deletion controls before activation.
