@@ -72,7 +72,7 @@ communications/activity panels and central email history are not yet connected.
 | Destination editorial content | Internal until approved | Approved projection may be shared; shell may cache |
 | Pricing and supplier details | Confidential | Approved recipient projection; no shared browser cache |
 | Booking references | Confidential | Approved recipient projection; no offline cache by default |
-| Passport, visa, medical or identity documents | Sensitive | Recipient grant plus verification; short-lived download only |
+| Passport, visa, medical or identity documents | Prohibited | Do not upload, store, attach or share |
 | Drafts and revision history | Internal | Staff only |
 | Audit and access events | Internal security/operations | Authorised staff only |
 
@@ -267,3 +267,310 @@ Status: requirements and measured baseline only; no retention purge or
 Railway configuration changes have been performed. The pending review
 notification design must be adjusted before implementation to enforce these
 recipient and resource rules.
+
+
+## Revised business workflow — 15 December 2026
+
+Owner direction: only group trips use proposal acceptance before conversion.
+Other planning clients pay their deposit, planning starts, they pay the
+remaining balance after planning is complete, and the final travel pack is sent.
+
+- Group proposals: lock a complete participant roster to the approved revision.
+  Each participant receives an independent verified capability and records a
+  decision. Every required participant must accept the same approved revision
+  before conversion. A changed proposal requires fresh approval and acceptance;
+  a resend must not reset an existing decision. Group membership and acceptance
+  must not be inferred from email delivery. Never expose participant contacts or
+  decisions to other participants by default.
+- Non-group plans: allow direct travel pack creation from scratch or a linked
+  enquiry. No dummy proposal or customer acceptance is required. Track deposit,
+  planning, outstanding balance and delivery as independent business states.
+  Staff may create a draft while awaiting deposit, but planning begins after the
+  deposit is confirmed. The final approved pack is deliverable only after the
+  confirmed balance is zero. Do not infer payment from proposal acceptance or
+  an email delivery event.
+- Payment tracking: manual confirmation initially; configurable agreed planning
+  fee and deposit in a single currency, integer minor units, append-only
+  attributed payment and reversal entries, optional payment reference and
+  confirmed date. Derive paid amount and balance from confirmed entries, not a
+  manually toggled paid badge. Distinguish planning fees from estimated trip
+  budget and supplier charges. No payment gateway integration, automated debit,
+  statutory invoice or assumed tax treatment in this slice.
+- Keep staff permissions, internal review, staging test-mailbox enforcement and
+  secure delivery controls. Do not require a new Railway service. Store evidence
+  in existing database and communication history; no raw client link in staff
+  copies. Preserve financial and decision history beyond operational queue
+  retention.
+- Dashboard: awaiting deposit, planning in progress, awaiting balance, fully
+  paid, ready for delivery, delivered packs and group proposals awaiting all
+  acceptances. Counts must be tenant-scoped and use actual business states.
+- Release acceptance: direct pack creation from scratch/enquiry, deposit gate,
+  partial/balance/reversal arithmetic, approved and fully-paid delivery gate,
+  complete group roster, per-participant acceptance, blocked premature conversion,
+  revision/reissue isolation, no cross-tenant access and no real staging mail.
+
+Implementation order: direct pack creation; payment milestones and manual
+ledger; group roster and participant decisions; secure sharing, email delivery
+and client view; pack delivery gate and dashboard; hosted acceptance.
+No automatic production promotion. The precise fee, deposit and currency are
+entered by authorised staff for each client rather than hard-coded.
+
+
+## Client access and simplified verification — 15 December 2026
+
+Owner direction: final travel pack access must remain valid until approximately
+one week after the trip. Verification must be simple and use a six-digit code.
+
+- Final pack expiry is derived from the approved trip end date, including the
+  seven full following calendar days (Ghana/UTC midnight at the start of day
+  eight is the exclusive boundary). It is independent of when the link was
+  sent. Group proposal decision links retain the separate seven-day issue window.
+- Resend/regenerate must preserve the trip-based expiry. Recalculate on
+  approved trip date changes and reissue against the new approved revision
+  where required; revoked or superseded grants remain invalid. Expiry does
+  not delete business records. Show the access-until date and a helpful
+  expired-link state. Reject issuance after the approved expiry boundary.
+- One straightforward client verification screen: open private link, request
+  the code at the already registered email, enter the six digits, and open
+  the proposal or pack. No account creation, password or retyping the email.
+  Support paste, mobile numeric keyboard and one-time-code autofill, one
+  Verify action with processing state, and a clear resend cooldown. Avoid
+  exposing the complete recipient email on an unverified link.
+- Keep randomly generated six-digit strings (including leading zeroes),
+  ten-minute code validity, five attempts per code, 60-second resend
+  cooldown and existing per-share/request limits. Store only keyed code MACs.
+  Verification and protected document access are independent of link expiry.
+- Preserve verified client access during ordinary navigation without needless
+  repeated prompts; review pack session duration and device security before
+  enabling the final pack. Never persist raw access codes in browser storage.
+- Acceptance: leading zeroes, paste/autofill, wrong code, expiry, resend,
+  replay, early pack issuance, in-trip and post-trip access, approved date
+  changes, regeneration and revocation.
+
+Implementation: proposal backend code generation, validation, email copy and
+unit tests updated to six digits. Final pack date policy helper and unit tests
+added. Client screen and actual final pack sharing/delivery endpoints still
+need integration and hosted acceptance; no activation authorised.
+
+### Remembered recipient access
+
+Owner direction: do not require clients to verify repeatedly. Once email is
+verified, remember the browser for the lifetime of that valid private link.
+Remove the former 15-minute recipient-proof expiry. The verified proof is
+bound to the same share, participant, tenant, environment, revision, generation
+and expiry as the link, but has a separate cryptographic purpose. Keep it in a
+host-only HttpOnly, Secure (hosted), SameSite=Strict cookie scoped to the
+proposal API. Client calls use credentials: include and first attempt to open
+with the saved cookie; only prompt for the six-digit code when verification
+is needed. Never expose proofs in JSON, localStorage or URLs. A different
+browser, cleared cookies or a revoked/replaced link may require fresh email
+verification. A resend of the same link does not invalidate the cookie.
+Final travel pack delivery and client access must adopt the same remembered
+access policy, with the approved trip-based expiry rather than a 7-day issue
+window. Protected document permissions remain separate and may use short-lived
+download grants without repeated email verification. Cross-proposal-to-pack
+session reuse is not implemented by this share-specific foundation.
+
+
+## Final travel pack template — 16 December 2026
+
+The supplied 22-page travel pack is the design and information-architecture
+reference, not a content source for other clients. Do not commit the sample PDF
+or its personal information, booking references, dates, contact numbers or images.
+
+Use the current published TWE company typography (CMS-selected display and body
+families and existing Inter UI accents) throughout. The handwritten welcome
+letter and personal closing note in the reference use Pecita; reserve Pecita for
+personal note text only, not headings, labels, body content, tables, or buttons.
+Load a licensed full Pecita webfont from approved brand assets when available.
+The PDF contains a subset and must not be repurposed as a webfont. Until supplied,
+use the company body font as fallback. Keep signatures within approved brand
+typography unless explicitly specified otherwise.
+
+Reference layout and required editor/client parity:
+- Cover (p1): destination image, personalized headline, prepared-for name, trip
+  dates and duration. Use actual approved trip dates; never copy example values.
+- Contents (p2): navy/gold navigable contents, adapted to responsive web rather
+  than hard-coded PDF page numbers; support return to contents.
+- Welcome (p3): editable personal letter, optional sign-off, verified TWE contacts.
+- Trip at a glance (p4): destination, duration, purpose, traveller count, highlights,
+  practical facts, optional personal note.
+- Quick access (p5): screenshot-friendly flight, accommodation, arrival,
+  transfer and contact essentials derived from approved content when possible.
+- Days at a glance (p6): derived day summaries.
+- Flights (pp7–8): outbound/return, local times, connections, baggage, check-in
+  and reminders; booking references require appropriate recipient permission.
+- Accommodation (p9): photo, confirmed stay information, inclusions, transfers,
+  contact details and travel notes; confirmation references restricted.
+- Travel insurance (p10): editable optional information, never imply coverage
+  or copy sample provider benefits into new plans.
+- Itinerary (pp11–17): day-by-day time-labelled activities, pickup instructions,
+  costs, booking confirmations, tips and checklists. Support Day 0 where needed.
+- Dining and transport (p18); destination cheat sheet and budget (p19),
+  including already-paid vs estimated remaining expenses; categorized packing
+  checklist (p20); safety and wellness with emergency contacts (p21).
+- Closing (p22): navy/gold thank-you section, personal note in Pecita.
+
+Retain flexible section selection/order; hide missing/disabled content and avoid
+duplicate data. White reading surfaces, navy headers, restrained gold rules,
+responsive cards and timelines, accessible icons rather than emojis. Keep
+private content behind existing verified access. Media/document access, personal
+welcome letter, structured practical facts, complete flight/activity details,
+checklist interaction, protected booking references and editor parity still need
+implementation. Current first-pass cover/contents/quick access/day summaries
+and closing style reuse the existing approved projection; no extra service or
+new public access activation. Confirm font asset licensing and visual QA before
+release.
+
+### Attachment minimisation — owner decision
+
+Accept optional standard booking attachments only: flight e-tickets, hotel confirmations, transfer vouchers, activity tickets and ordinary booking confirmations. Do not accept passports, visa files, identity scans, medical records or documents containing sensitive identity or medical information. Visa requirements may be described as general guidance without storing the actual documents. All permitted attachments remain confidential, recipient-scoped and private; never use the public media library. The upload UI must restrict document categories and require the staff member to confirm the contents contain no prohibited material before transferring bytes. File type checks and malware screening are not a substitute for content classification. Keep upload disabled until screening and storage controls are operational. Prevent new sensitive records and references; deny client access to legacy sensitive records. Do not delete historical data automatically; if legacy records exist, report them for an authorised cleanup. No sensitive documents have been inspected or migrated by this change.
+
+
+## Phase 4 — Privacy and data governance (16 December 2026)
+
+Apply across the TWE website, CMS, API, enquiries, questionnaires, travel
+plans, notifications, media, analytics and backups. Establish a reusable
+Faako privacy engineering baseline with application-specific obligations.
+
+Proposed retention targets, subject to controller validation (not statutory periods):
+
+| Record | Proposed retention |
+| --- | --- |
+| Verification codes | 10 minutes; invalidate on use or attempt exhaustion |
+| Client pack access | Trip end + seven full days |
+| Permitted booking attachment bytes | Trip end + 30 days, unless lawful hold |
+| Unsuccessful enquiries | 90 days from closure |
+| Completed travel plans | 12 months after trip; then minimise or anonymise |
+| Technical logs | 30 days |
+| Security audit logs | 12 months |
+| Financial records | Applicable statutory and contractual periods |
+| Backups | Rolling 30 days, subject to recovery and provider validation |
+
+Access expiry is not deletion. Inventory copies including revisions, backups,
+object versions, exports and outbox payloads. Preserve legal holds, financial
+integrity and audit history. Do not store passports, visas, identity scans,
+medical records, biometrics or card credentials. Only permitted standard
+booking attachments may be stored privately. No client documents or private
+tokens in analytics, logs, source control or AI prompts.
+
+Release gates:
+- Inventory data, purposes, lawful bases, roles, provider locations and flows.
+- Verify Ghana DPC registration and obligations; assess applicable GDPR/UK GDPR,
+  transfer safeguards, processor contracts, notice, rights and incident handling.
+- Use existing workers for bounded, indexed and idempotent retention jobs.
+  Implement dry-run counts, hold/exception controls, deletion verification,
+  object cleanup, backup recovery and reapplication of deletion decisions.
+- Require explicit retention approval and isolated/staging verification before
+  enabling irreversible jobs. No automatic historical deletion.
+- Establish staff procedures for access, correction, erasure and incidents.
+  Check least privilege, secret rotation, log redaction and environment isolation.
+- Verify Railway backup/log retention and R2 lifecycle configuration; use synthetic
+  staging data and the designated test mailbox. Production sends to actual clients.
+- Use ISO 27001/27701 as control references, not claims of certification.
+
+No new Railway service, deletion job or provider configuration change is
+authorised by this planning entry. Complete Phase 3 and hosted acceptance
+before activation.
+
+### Verification retention implementation
+
+Codes expire after ten minutes and are unusable after expiry, successful use or attempt exhaustion. The existing notification worker runs an hourly bounded cleanup of expired, revoked or exhausted code MACs (up to 200 per verification table, scoped to the environment and organisation). By default it reports dry-run counts; set `TWE_VERIFICATION_RETENTION_ENABLED=true` only after migration and staging checks. Cleanup nulls code MACs rather than deleting rows or resetting resend counters. No business records, attachments or audit events are deleted by this job. Attachment and broader record retention require separate legal-hold, recovery and deletion controls before activation.
+
+
+### Booking attachment upload gate — Cloudflare Free plan
+
+Use the existing Cloudflare Zero Trust organisation and Gateway antivirus for
+staff upload traffic, subject to hosted verification. No separate antivirus
+Railway service is planned. Cloudflare Access authentication alone does not
+prove that a particular request was inspected.
+
+Operator setup and staging acceptance:
+- Enrol uploading staff devices in Cloudflare One Client (WARP), Traffic and DNS
+  mode, with the trusted inspection CA and Gateway HTTP proxy/TLS inspection.
+- Enable upload antivirus and fail-closed handling of unscannable files.
+  Gateway Free supports scanning up to 15 MB; use a 10 MiB app limit.
+- Require the organisation's Gateway posture on the upload-specific Access
+  application/policy; avoid forcing all customers or ordinary CMS navigation
+  through Gateway. No bypass or service-token exception for upload.
+- Check split tunnels, Do Not Inspect/Do Not Scan exceptions, raw-file request
+  scanning support and Access token scope. Validate the dedicated upload audience
+  at the API and prevent bypass via the general portal proxy, direct Railway
+  hostname, alternative endpoint, replayed session or ordinary Access token.
+  Gateway posture is a routing control, not a per-file clean verdict.
+- Test the actual upload request format using synthetic clean files, the harmless
+  standard antivirus test file, an unscannable file, an oversized file and a
+  non-enrolled device. Confirm Gateway logs and absence of stored objects for
+  blocked requests. If reliable inspection and non-bypass cannot be demonstrated,
+  leave uploads disabled and evaluate a private server-side scanner instead.
+- Limit to PDF/JPEG/PNG, approved booking categories, staff confirmation that
+  contents exclude passports/visas/identity/medical information, and server-side
+  content signature, size, permission and pack ownership checks. Antivirus is
+  not a sensitive-document classifier.
+- Store approved files only in an environment-specific private R2 bucket; no
+  public URL or ordinary media-library ingestion. Keep existing recipient grants.
+- Enforce trip end + 30 days attachment retention after validation of legal holds,
+  object deletion verification and recovery controls. R2 lifecycle rules alone
+  cannot derive retention from the trip end date or enforce database legal holds.
+
+References:
+https://developers.cloudflare.com/cloudflare-one/traffic-controls/http-policies/antivirus-scanning/
+https://developers.cloudflare.com/cloudflare-one/reusable-components/posture-checks/client-checks/require-gateway/
+https://developers.cloudflare.com/cloudflare-one/traffic-controls/get-started/http/
+
+This is an infrastructure acceptance gate, not evidence of configured Gateway
+or a completed upload implementation. Do not enable upload or pack delivery
+until the required checks have passed. No change to live Cloudflare settings
+or production data is made by this entry.
+
+### Application upload preparation
+
+The booking upload service validates category, explicit content confirmation,
+file signature, 10 MiB limit, permissions, draft pack and deposit before storing
+anything. Pending metadata tracks failed or ambiguous storage writes without
+making them available. Private storage writes use the existing S3 client. The
+CMS lists available attachments scoped to the current pack. The upload UI and
+API are intentionally disabled: no inspection verifier is injected and the
+normal portal proxy does not allow upload POSTs. A dedicated verified Gateway
+path and staging tests are required before integration. File signatures and
+staff confirmation do not replace malware screening. Pending object cleanup
+and retention enforcement remain release gates.
+
+
+## Phase 4 — UX copy and instruction audit
+
+Audit the entire TWE experience, not only the new travel planning module:
+public website, forms, client proposals and Travel Packs, CMS dashboard and
+navigation, content/media editing, email management, staff/account settings,
+modals, confirmations, empty states, validation, loading states and emails.
+
+Acceptance rules:
+- Use short, action-oriented headings, labels and messages. Remove redundant
+  introductory paragraphs, explanations of obvious controls, repeated steps,
+  decorative subtitles and developer-oriented implementation terminology.
+- Do not narrate internal APIs, queues, database records, providers, code
+  generations, schemas or infrastructure in ordinary client or CMS workflows.
+  Keep troubleshooting and technical details in role-restricted diagnostics
+  or engineering documentation. Use plain-language statuses and next actions.
+- Prefer a clear control and a concise contextual hint over an instructional
+  paragraph. Use progressive disclosure for genuinely necessary longer help,
+  without adding tooltips or steps everywhere.
+- Loading: one appropriate indicator, no repeated loading captions or
+  simultaneous spinner/skeleton for the same operation. Uploads use progress;
+  buttons show their processing state. Feedback uses the existing Sileo/Faako
+  toast pattern rather than duplicated success/error sentences.
+- Preserve required consent, legal/privacy notices, payment conditions,
+  cancellation consequences, sensitive-document exclusions, meaningful
+  accessibility text, security warnings and necessary travel instructions.
+  Do not shorten approved CMS marketing/editorial content or travel itineraries
+  simply because they are long; remove redundant product-interface copy.
+- Keep TWE typography, brand style, icons instead of emojis and 4/8-point
+  spacing. No redesign or unnecessary workflow changes as part of copy cleanup.
+- Review desktop and mobile at every major workflow; check labels, wrapping,
+  empty/loading/error states and whether the next action is understandable.
+  Record changed surfaces and before/after examples, distinguish intentional
+  retained copy from omissions, and confirm no loss of functionality or
+  mandatory disclosures. Include synthetic browser regression evidence.
+
+This is a Phase 4 release requirement. Phase 3 functional verification and
+promotion to develop remain separate from this audit.

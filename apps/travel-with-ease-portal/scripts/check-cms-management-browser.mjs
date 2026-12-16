@@ -122,17 +122,21 @@ try {
       const dashboard = page.locator(".twe-operations-dashboard");
       await expect(dashboard.getByRole("button", { name: "Open proposals", exact: true }).locator(".ui-kpi-card__value")).toHaveText("1");
       await expect(dashboard.getByRole("button", { name: "Open travel packs", exact: true }).locator(".ui-kpi-card__value")).toHaveText("0");
-      const packRequest = page.waitForResponse(response => {
-        const url = new URL(response.url());
-        return url.pathname === "/api/agent/travel-plans" && url.searchParams.get("stage") === "pack" && url.searchParams.get("status") === "delivered";
-      });
-      await dashboard.getByRole("button", { name: "Open delivered packs", exact: true }).click();
-      assert.ok((await packRequest).ok());
+      const sentPacks = dashboard.getByRole("button", { name: "Open packs sent", exact: true });
+      await expect(sentPacks).toBeVisible();
+      const [packResponse] = await Promise.all([
+        page.waitForResponse(response => {
+          const url = new URL(response.url());
+          return url.pathname === "/api/agent/travel-plans" && url.searchParams.get("stage") === "pack" && url.searchParams.get("status") === "delivered";
+        }),
+        sentPacks.click(),
+      ]);
+      assert.ok(packResponse.ok());
       await expect(page.locator(".travel-plans-workspace").getByRole("heading", { name: "Travel Packs", exact: true })).toBeVisible();
       await navigate("Proposals");
       const workspace = page.locator(".travel-plans-workspace");
       await workspace.getByRole("heading", { name: "Proposals", exact: true }).waitFor();
-      const createAction = workspace.locator(".travel-plans-workspace__header").getByRole("button", { name: "Create proposal", exact: true });
+      const createAction = workspace.locator(".travel-plans-workspace__header").getByRole("button", { name: "Create group proposal", exact: true });
       const contrast = await createAction.evaluate(node => {
         const luminance = value => {
           const [r, g, b] = value.match(/[\d.]+/g).slice(0, 3).map(Number).map(channel => {
@@ -147,7 +151,7 @@ try {
       });
       assert.ok(contrast >= 4.5, "Proposal action text must have accessible contrast");
       await createAction.click();
-      const modal = page.getByRole("dialog", { name: "Create travel proposal" });
+      const modal = page.getByRole("dialog", { name: "Create group proposal", exact: true });
       await modal.waitFor();
       const planTitle = modal.getByRole("textbox", { name: /^Plan title\b/ });
       await expect(planTitle).toHaveAttribute("required", "");
@@ -178,11 +182,12 @@ try {
         return request.method() === "POST" && new URL(request.url()).pathname.match(/^\/api\/agent\/travel-plans(?:\/TP-[A-F0-9]{12}\/[^/]+)?$/) && new URL(request.url()).pathname.endsWith(suffix);
       });
       const created = write("/travel-plans");
-      await modal.getByRole("button", { name: "Create proposal", exact: true }).click();
+      await modal.getByRole("button", { name: "Create group proposal", exact: true }).click();
       const creation = await created;
       assert.ok(creation.ok(), "Proposal creation succeeds over the browser HTTP boundary");
       assert.match(creation.request().headers()["content-type"], /application\/json/i);
       const payload = creation.request().postDataJSON();
+      assert.equal(payload.stage, "proposal");
       assert.equal(payload.sourceKind, "scratch");
       assert.equal(payload.sourceId, null);
       assert.equal(payload.body.trip.destination, "Zanzibar");

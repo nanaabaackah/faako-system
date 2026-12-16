@@ -144,3 +144,29 @@ export function reviewNotificationTemplate({ heading, message, ctaUrl, staging =
     subject: (staging ? "[STAGING] " : "") + "Travel With Ease — " + heading, ctaUrl,
   });
 }
+
+export function proposalDeliveryTemplate({staff=false,url,staging=false}) {
+  const heading=staff?"Proposal delivery notice":"Your group proposal";
+  return brandedEmail({
+    heading,greeting:"Hello,",
+    message:staff?"A group proposal has been issued. Sign in to the staff workspace to review delivery and acceptance.":"Your group proposal is ready to review. Open your private link and verify your email address before recording your decision. This link expires after seven days. Please do not forward it.",
+    copy:{ctaLabel:staff?"Open staff workspace":"Review proposal"},
+    subject:(staging?"[STAGING] ":"")+"Travel With Ease — "+heading,ctaUrl:url,
+  });
+}
+
+export function proposalVerificationTemplate({code,staging=false,pack=false}) {
+  if (!/^[0-9]{6}$/.test(code)) throw new Error("Invalid proposal verification code.");
+  const heading=pack?"Your travel pack verification code":"Your proposal verification code";
+  return brandedEmail({heading,greeting:"Hello,",message:"Your 6-digit verification code is "+code+". It expires in 10 minutes and can only be used once. Do not share this code. If you did not request it, ignore this email.",copy:{ctaLabel:"Visit Travel With Ease"},subject:(staging?"[STAGING] ":"")+"Travel With Ease — "+heading,ctaUrl:staging?"https://staging.travelwitheasegh.com":"https://travelwitheasegh.com"});
+}
+
+export function travelPackDeliveryTemplate({staff=false,url,accessUntil,staging=false}) {
+  const heading=staff?"Travel pack delivery notice":"Your travel pack";
+  return brandedEmail({
+    heading,greeting:"Hello,",
+    message:staff?"A travel pack has been issued. Sign in to the staff workspace to review delivery.":"Your travel pack is ready. Open your private link to view your trip details. It is available through "+accessUntil+" (Ghana time).",
+    copy:{ctaLabel:staff?"Open staff workspace":"Open travel pack"},
+    subject:(staging?"[STAGING] ":"")+"Travel With Ease — "+heading,ctaUrl:url,
+  });
+}

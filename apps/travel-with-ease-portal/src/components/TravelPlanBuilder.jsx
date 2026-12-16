@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatedLoadingState, DateField, ERPConfirmDialog, InlineNotice, SelectField, TextareaField, TextField, useToast } from "@faako/ui";
+import { AnimatedLoadingState, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import ActivityList from "./ActivityList.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import TravelPlanPreview from "./TravelPlanPreview.jsx";
+import PackDeliveryPanel from "./PackDeliveryPanel.jsx";
+import CommunicationHistory from "./CommunicationHistory.jsx";
+import BookingAttachments from "./BookingAttachments.jsx";
 import TravelPlanSectionEditor from "./TravelPlanSectionEditor.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptions, getTravelPlanLayouts, formatTravelPlanLabel as label } from "../lib/travelPlanDraft.js";
@@ -13,6 +16,227 @@ function renewIds(value) {
   if (Array.isArray(value)) return value.map(renewIds);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === "id" ? crypto.randomUUID() : renewIds(item)]));
+}
+
+
+const paymentPageSize = 25;
+const paymentToday = () => new Date().toISOString().slice(0, 10);
+const paymentDigits = currency => new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
+function paymentAmount(value, currency) {
+  if (value == null || !currency) return "—";
+  return new Intl.NumberFormat("en-GH", { style: "currency", currency }).format(value / 10 ** paymentDigits(currency));
+}
+function paymentInput(value, currency) {
+  return value == null ? "" : (value / 10 ** paymentDigits(currency)).toFixed(paymentDigits(currency));
+}
+function paymentMinor(value, currency) {
+  const digits = paymentDigits(currency);
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(value.trim());
+  if (!match || (match[2]?.length || 0) > digits) throw new Error("Enter a valid amount in " + currency + ".");
+  const result = Number(match[1]) * 10 ** digits + Number((match[2] || "").padEnd(digits, "0"));
+  if (!Number.isSafeInteger(result) || result > 1_000_000_000_000) throw new Error("Amount exceeds the permitted limit.");
+  return result;
+}
+
+function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, onBusyChange, onDepositChange }) {
+  const { pushToast } = useToast();
+  const [data, setData] = useState(null);
+  const [offset, setOffset] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [modal, setModal] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const canManage = session.user.permissions.includes("plans.approve");
+  const endpoint = "/api/agent/travel-plans/" + reference;
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setLoadFailed(false);
+    api.get(endpoint + "/payments?limit=" + paymentPageSize + "&offset=" + offset, { responseMode: "data" })
+      .then(result => {
+        if (!active) return;
+        if (!result.history?.length && offset > 0) { setOffset(value => Math.max(0, value - paymentPageSize)); return; }
+        setData(result); onDepositChange(result.depositConfirmed === true);
+      })
+      .catch(() => { if (active) { setLoadFailed(true); onDepositChange(false); } })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [api, endpoint, offset, refresh, onDepositChange]);
+  const modalOpen = Boolean(modal);
+  useEffect(() => {
+    onBusyChange(modalOpen || busy);
+    return () => onBusyChange(false);
+  }, [modalOpen, busy, onBusyChange]);
+  const open = (kind, entry = null) => {
+    if (!canManage || disabled || loading || loadFailed || !data || lock.current) return;
+    const code = data.currency || (/^[A-Z]{3}$/.test(currency) ? currency : "GHS");
+    setModal({ kind, entry, version: data.version, operationId: crypto.randomUUID(), currency: code,
+      fee: paymentInput(data.feeMinor, code), deposit: paymentInput(data.depositMinor, code),
+      amount: "", receivedDate: paymentToday(), paymentReference: "", note: "" });
+  };
+  const change = (field, value) => setModal(current => ({ ...current, [field]: value, operationId: crypto.randomUUID() }));
+  const submit = async event => {
+    event.preventDefault();
+    if (!modal || lock.current || !canManage || disabled) return;
+    lock.current = true; setBusy(true);
+    try {
+      const common = { operationId: modal.operationId, expectedVersion: modal.version };
+      let route, json;
+      if (modal.kind === "terms") {
+        if (!/^[A-Z]{3}$/.test(modal.currency)) throw new Error("Enter a three-letter currency code.");
+        const feeMinor = paymentMinor(modal.fee, modal.currency), depositMinor = paymentMinor(modal.deposit, modal.currency);
+        if (depositMinor > feeMinor || feeMinor < data.paidMinor) throw new Error("Check the fee, deposit and amount already paid.");
+        if (!modal.note.trim()) throw new Error("Enter a reason for the payment terms.");
+        route = "payment-terms";
+        json = { ...common, currency: modal.currency, feeMinor, depositMinor, reason: modal.note.trim() };
+      } else if (modal.kind === "payment") {
+        const amountMinor = paymentMinor(modal.amount, modal.currency);
+        if (!amountMinor || amountMinor > data.balanceMinor) throw new Error("Payment must be within the outstanding balance.");
+        route = "payments";
+        json = { ...common, amountMinor, receivedDate: modal.receivedDate, paymentReference: modal.paymentReference.trim() || null, note: modal.note.trim() || null };
+      } else {
+        if (!modal.note.trim()) throw new Error("Enter a reason for the reversal.");
+        route = "payment-reversals";
+        json = { ...common, paymentId: modal.entry.id, receivedDate: modal.receivedDate, note: modal.note.trim() };
+      }
+      const result = await api.post(endpoint + "/" + route, { responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken }, json });
+      setData(current => ({ ...current, ...result }));
+      onDepositChange(result.depositConfirmed === true);
+      setLoading(true); setOffset(0); setRefresh(value => value + 1); setModal(null);
+      pushToast({ tone: "success", title: modal.kind === "terms" ? "Payment terms saved" : modal.kind === "payment" ? "Payment recorded" : "Payment reversed" });
+    } catch (error) {
+      pushToast({ tone: "error", title: "Payment update unsuccessful", message: error.issues?.[0]?.message || error.message });
+    } finally { lock.current = false; setBusy(false); }
+  };
+  const title = modal?.kind === "terms" ? "Payment terms" : modal?.kind === "payment" ? "Record payment" : "Reverse payment";
+  const unavailable = disabled || loading || loadFailed || busy;
+  return <section className="travel-plan-editor-panel" aria-labelledby="plan-payments-heading">
+    <div className="travel-plan-editor-panel__title"><div><h3 id="plan-payments-heading">Payments</h3>{data && <p>{label(data.status)}</p>}</div>
+      {canManage && data && <div className="travel-plan-builder__actions"><Button type="button" icon={null} variant="secondary" disabled={unavailable} onClick={() => open("terms")}>{data.version ? "Edit terms" : "Set terms"}</Button>{data.version > 0 && <Button type="button" icon="plus" disabled={unavailable || data.balanceMinor === 0} onClick={() => open("payment")}>Record payment</Button>}</div>}
+    </div>
+    {loadFailed ? <div className="travel-plan-field-list"><p role="status">Payments could not be loaded.</p><Button type="button" variant="secondary" icon={null} disabled={loading} onClick={() => setRefresh(value => value + 1)}>Retry payments</Button></div> : loading ? <AnimatedLoadingState compact title="Loading payments"/> : data && <>
+      <dl className="travel-plan-editor-grid">
+        {[["Planning fee", data.feeMinor], ["Required deposit", data.depositMinor], ["Total paid", data.paidMinor], ["Outstanding balance", data.balanceMinor]].map(([name, value]) => <div key={name}><dt>{name}</dt><dd><strong>{paymentAmount(value, data.currency)}</strong></dd></div>)}
+      </dl>
+      <HistoryDisclosure title="Payment history" count={data.history?.length || 0}>
+        {data.history?.length ? <div className="travel-plan-field-list">{data.history.map(entry => <div className="travel-plan-item" key={entry.id}>
+          <div className="travel-plan-field-list__heading"><strong>{entry.kind === "reversal" ? "Reversal" : "Payment"} · {paymentAmount(entry.amount_minor, entry.currency)}</strong><span>{entry.received_date}</span></div>
+          {entry.payment_reference && <small>{entry.payment_reference}</small>}{entry.note && <p className="travel-plan-section-note">{entry.note}</p>}
+          {canManage && entry.kind === "payment" && !entry.reversed && !data.history.some(item => item.reverses_id === entry.id) && <Button type="button" variant="secondary" icon={null} disabled={unavailable} onClick={() => open("reversal", entry)}>Reverse payment</Button>}
+        </div>)}</div> : <p className="travel-plan-section-note">No payments recorded.</p>}
+        {(offset > 0 || data.hasMore) && <div className="travel-plan-builder__actions"><Button type="button" icon="back" disabled={unavailable || !offset} onClick={() => setOffset(value => Math.max(0, value - paymentPageSize))}>Previous</Button><Button type="button" disabled={unavailable || !data.hasMore || offset + paymentPageSize > 100000} onClick={() => setOffset(value => value + paymentPageSize)}>Next</Button></div>}
+      </HistoryDisclosure>
+    </>}
+    <ERPModal open={modalOpen} title={title} onClose={() => !lock.current && setModal(null)} closeDisabled={busy} size="md" footer={<><Button type="button" variant="ghost" icon={null} disabled={busy} onClick={() => setModal(null)}>Cancel</Button><Button type="submit" form="travel-plan-payment-form" variant="primary" loading={busy} loadingLabel="Saving…" disabled={disabled}>{modal?.kind === "reversal" ? "Reverse payment" : "Save"}</Button></>}>
+      {modal && <form id="travel-plan-payment-form" className="travel-plan-create" onSubmit={submit}><fieldset className="travel-plan-edit-lock" disabled={busy || disabled}>
+        {modal.kind === "terms" ? <>
+          <TextField label="Currency" required maxLength={3} disabled={Boolean(data?.version)} value={modal.currency} onChange={event => change("currency", event.target.value.toUpperCase())}/>
+          <div className="travel-plan-editor-grid"><TextField label="Planning fee" inputMode="decimal" required value={modal.fee} onChange={event => change("fee", event.target.value)}/><TextField label="Required deposit" inputMode="decimal" required value={modal.deposit} onChange={event => change("deposit", event.target.value)}/></div>
+        </> : <>
+          {modal.kind === "payment" ? <TextField label={"Amount (" + modal.currency + ")"} inputMode="decimal" required value={modal.amount} onChange={event => change("amount", event.target.value)}/> : <p>Reverse {paymentAmount(modal.entry.amount_minor, modal.entry.currency)}? The original payment remains in the history.</p>}
+          <DateField label={modal.kind === "reversal" ? "Reversal date" : "Received date"} required clearable={false} max={paymentToday()} value={modal.receivedDate} onChange={event => change("receivedDate", event.target.value)}/>
+          {modal.kind === "payment" && <TextField label="Payment reference" maxLength={160} value={modal.paymentReference} onChange={event => change("paymentReference", event.target.value)}/>}
+        </>}
+        <TextareaField label={modal.kind === "payment" ? "Note (optional)" : "Reason"} required={modal.kind !== "payment"} maxLength={500} value={modal.note} onChange={event => change("note", event.target.value)}/>
+      </fieldset></form>}
+    </ERPModal>
+  </section>;
+}
+
+
+function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChange, onConvert }) {
+  const { pushToast } = useToast();
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const [rows, setRows] = useState(() => Array.from({length:2}, () => ({ id:crypto.randomUUID(), name:"", email:"" })));
+  const [confirm, setConfirm] = useState(false);
+  const [confirmSend, setConfirmSend] = useState(false);
+  const [linkAction,setLinkAction]=useState(null);
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const canManage = session.user.permissions.includes("plans.approve");
+  const endpoint = "/api/agent/travel-plans/" + record.reference + "/participants";
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setFailed(false); setData(null);
+    api.get(endpoint, {responseMode:"data"})
+      .then(result => { if (active) setData(result); })
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active=false; };
+  }, [api, endpoint, record.version, record.status, retry]);
+  useEffect(() => {
+    onBusyChange(busy || confirm || confirmSend || Boolean(linkAction));
+    return () => onBusyChange(false);
+  }, [busy, confirm, confirmSend, linkAction, onBusyChange]);
+  const update = (id, field, value) => setRows(current => current.map(item => item.id === id ? {...item,[field]:value} : item));
+  const submit = event => {
+    event.preventDefault();
+    if (!canManage || disabled || lock.current || !data || data.total || record.status !== "approved") return;
+    const emails = rows.map(item => item.email.trim().toLowerCase());
+    if (new Set(emails).size !== emails.length || rows.some(item => !item.name.trim() || !item.email.trim())) {
+      pushToast({tone:"error",title:"Check participant details",message:"Each participant needs a name and a unique email."}); return;
+    }
+    setConfirm(true);
+  };
+  const save = async () => {
+    if (lock.current || disabled || !canManage) return;
+    lock.current=true; setBusy(true); setConfirm(false);
+    try {
+      const result=await api.post(endpoint,{responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken},json:{expectedVersion:record.version,participants:rows.map(({name,email})=>({name:name.trim(),email:email.trim()}))}});
+      setData(result);
+      pushToast({tone:"success",title:"Group roster locked"});
+    } catch(error) {
+      pushToast({tone:"error",title:"Group roster not saved",message:error.issues?.[0]?.message || error.message});
+    } finally { lock.current=false; setBusy(false); }
+  };
+  const queueDelivery=async()=>{
+    if (lock.current || disabled || !session.user.permissions.includes("plans.deliver") || !data?.deliveryEnabled) return;
+    lock.current=true; setBusy(true); setConfirmSend(false);
+    try {
+      const result=await api.post("/api/agent/travel-plans/"+record.reference+"/send-proposal",{responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken},json:{expectedVersion:record.version}});
+      pushToast({tone:"success",title:result.queued?"Proposal delivery queued":"Proposal already queued",message:result.queued?result.queued+" participant links queued.":undefined});
+      setRetry(value=>value+1);
+    } catch(error) { pushToast({tone:"error",title:"Proposal not queued",message:error.message}); }
+    finally { lock.current=false; setBusy(false); }
+  };
+  const manageLink=async()=>{
+    if(!linkAction || lock.current || disabled || !session.user.permissions.includes("plans.deliver"))return;
+    const {action,item}=linkAction;
+    lock.current=true;setBusy(true);setLinkAction(null);
+    try{
+      await api.post("/api/agent/travel-plans/"+record.reference+"/proposal-link",{responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken},json:{expectedVersion:record.version,participantId:item.id,shareId:item.share_id,messageId:item.message_id,action}});
+      pushToast({tone:"success",title:action==="revoke"?"Link revoked":action==="regenerate"?"New link queued":"Link resend queued"});
+      setRetry(value=>value+1);
+    }catch(error){pushToast({tone:"error",title:"Link update unsuccessful",message:error.message});}
+    finally{lock.current=false;setBusy(false);}
+  };
+  const canDeliver=session.user.permissions.includes("plans.deliver");
+  return <section className="travel-plan-editor-panel" aria-labelledby="proposal-participants-heading">
+    <div className="travel-plan-editor-panel__title"><div><h3 id="proposal-participants-heading">Group participants</h3>{data?.total > 0 && <p>{data.accepted} of {data.total} accepted</p>}</div>{data?.allAccepted && record.status === "accepted" && canManage && <Button type="button" variant="primary" disabled={disabled || busy} onClick={onConvert}>Create travel pack</Button>}</div>
+    {failed ? <div className="travel-plan-field-list"><p>Participants could not be loaded.</p><Button type="button" variant="secondary" onClick={()=>setRetry(value=>value+1)}>Retry</Button></div> : loading ? <AnimatedLoadingState compact title="Loading participants"/> : data?.total > 0 ? <div className="travel-plan-field-list">
+      {data.items.map(item=><div className="travel-plan-item" key={item.id}><div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div><small>{item.email}</small>{item.delivery_status && <small>Delivery: {label(item.delivery_status)} · {item.revoked_at?"Revoked":Date.parse(item.expires_at)<=Date.now()?"Expired":"Active"}</small>}
+      {canDeliver && item.share_id && item.delivery_status!=="processing" && <div className="travel-plan-builder__actions">
+        {!item.revoked_at && Date.parse(item.expires_at)>Date.now() && data.deliveryEnabled && !["pending","processing"].includes(item.delivery_status) && record.status!=="expired" && <Button type="button" variant="secondary" icon={null} disabled={busy||disabled} onClick={()=>setLinkAction({action:"resend",item})}>Resend</Button>}
+        {data.deliveryEnabled && !["pending","processing"].includes(item.delivery_status) && record.status!=="expired" && <Button type="button" variant="secondary" icon={null} disabled={busy||disabled} onClick={()=>setLinkAction({action:"regenerate",item})}>Regenerate</Button>}
+        {!item.revoked_at && <Button type="button" variant="ghost" icon={null} disabled={busy||disabled} onClick={()=>setLinkAction({action:"revoke",item})}>Revoke</Button>}
+      </div>}</div>)}
+      <p className="travel-plan-section-note">The roster is locked to this proposal revision.</p>
+      <div className="travel-plan-builder__actions"><Button type="button" variant="secondary" icon={null} disabled={busy || disabled} onClick={()=>setRetry(value=>value+1)}>Refresh status</Button>{session.user.permissions.includes("plans.deliver") && ["approved","sent","viewed"].includes(record.status) && <Button type="button" variant="primary" disabled={busy || disabled || !data.deliveryEnabled || data.items.every(item=>item.delivery_status || item.decision!=="pending")} onClick={()=>setConfirmSend(true)}>Send proposal</Button>}</div>
+      {!data.deliveryEnabled && <p className="travel-plan-section-note">Client delivery is not enabled.</p>}
+    </div> : canManage && record.status === "approved" ? <form className="travel-plan-create" onSubmit={submit}>
+      <fieldset className="travel-plan-edit-lock" disabled={disabled || busy || confirm}>
+        {rows.map((item,index)=><div className="travel-plan-item" key={item.id}><div className="travel-plan-editor-grid"><TextField label={"Participant " + (index+1)} value={item.name} required maxLength={160} onChange={event=>update(item.id,"name",event.target.value)}/><TextField label="Email" type="email" required maxLength={254} value={item.email} onChange={event=>update(item.id,"email",event.target.value)}/></div>{rows.length>2 && <Button type="button" variant="ghost" icon="close" onClick={()=>setRows(current=>current.filter(row=>row.id!==item.id))}>Remove</Button>}</div>)}
+        <div className="travel-plan-builder__actions"><Button type="button" icon="plus" disabled={rows.length>=100} onClick={()=>setRows(current=>[...current,{id:crypto.randomUUID(),name:"",email:""}])}>Add participant</Button><Button type="submit" variant="primary" loading={busy} loadingLabel="Saving…">Lock roster</Button></div>
+      </fieldset>
+    </form> : <p className="travel-plan-section-note">No locked group roster for this revision.</p>}
+    <ERPConfirmDialog open={Boolean(linkAction)} title={linkAction?.action==="revoke"?"Revoke link?":linkAction?.action==="regenerate"?"Regenerate link?":"Resend link?"} message={linkAction?.action==="revoke"?"This link will no longer work.":linkAction?.action==="regenerate"?"The previous link will stop working.":"The existing link will be sent again."} confirmLabel={linkAction?.action==="revoke"?"Revoke":linkAction?.action==="regenerate"?"Regenerate":"Resend"} onCancel={()=>setLinkAction(null)} onConfirm={()=>void manageLink()}/>
+    <ERPConfirmDialog open={confirmSend} title="Send proposal?" message="Each participant will receive their own private link to review this approved proposal." confirmLabel="Send proposal" onCancel={()=>setConfirmSend(false)} onConfirm={()=>void queueDelivery()}/>
+    <ERPConfirmDialog open={confirm} title="Lock group roster?" message="Every participant must accept this approved revision. Changing the roster requires a new approved revision." confirmLabel="Lock roster" onCancel={()=>setConfirm(false)} onConfirm={()=>void save()}/>
+  </section>;
 }
 
 export default function TravelPlanBuilder({ api, session, reference, onBack, onDirtyChange, onBusyChange }) {
@@ -26,6 +250,9 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [participantBusy, setParticipantBusy] = useState(false);
+  const [depositConfirmed, setDepositConfirmed] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [confirmReturn, setConfirmReturn] = useState(false);
   const [error, setError] = useState("");
@@ -64,10 +291,10 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
     return () => { active = false; writer.current?.dispose(); writer.current = null; onDirtyChange?.(false); };
   }, [api, session.csrfToken, reference, onDirtyChange]);
 
-  useEffect(() => { onBusyChange?.(loading || Boolean(busy) || saveState.status === "saving"); return () => onBusyChange?.(false); }, [loading, busy, saveState.status, onBusyChange]);
+  useEffect(() => { onBusyChange?.(loading || Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"); return () => onBusyChange?.(false); }, [loading, busy, paymentBusy, participantBusy, saveState.status, onBusyChange]);
 
   const edit = updater => {
-    if (actionLock.current || record?.status !== "draft" || !session.user.permissions.includes("plans.write")) return;
+    if (actionLock.current || paymentBusy || record?.status !== "draft" || (record.stage === "pack" && !depositConfirmed) || !session.user.permissions.includes("plans.write")) return;
     const next = typeof updater === "function" ? updater(bodyRef.current) : updater;
     bodyRef.current = next;
     setBody(next);
@@ -116,13 +343,13 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       });
       setRecord(current => ({ ...current, ...result }));
       setView(result.status === "draft" ? "edit" : "preview");
-      pushToast({ tone: "success", title: action === "approve" ? "Travel plan approved" : action === "return-draft" ? "Returned to draft" : "Review requested" });
+      pushToast({ tone: "success", title: action === "convert" ? "Travel pack created" : action === "approve" ? "Travel plan approved" : action === "return-draft" ? "Returned to draft" : "Review requested" });
     } catch (nextError) { pushToast({ tone: "error", title: "Travel plan not updated", message: nextError.message }); }
     finally { actionLock.current = false; setBusy(""); }
   };
 
   const requestBack = () => {
-    if (actionLock.current || saveState.status === "saving") return;
+    if (actionLock.current || paymentBusy || participantBusy || saveState.status === "saving") return;
     if (saveState.dirty) setConfirmExit(true);
     else onBack();
   };
@@ -132,11 +359,12 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
 
   const canApprove = session.user.permissions.includes("plans.approve");
   const canSubmit = session.user.permissions.includes("plans.review.submit");
-  const editable = record.status === "draft" && session.user.permissions.includes("plans.write");
+  const planningAllowed = record.stage !== "pack" || depositConfirmed;
+  const editable = planningAllowed && record.status === "draft" && session.user.permissions.includes("plans.write");
   const missingCount = travelPlanSectionOptions.filter(([type]) => !body.sections.some(section => section.type === type)).length;
   return <section className="travel-plan-builder" aria-label={`Edit ${body.trip.title}`}>
     <header className="travel-plan-builder__header">
-      <div><Button type="button" variant="ghost" icon="back" iconPosition="start" disabled={Boolean(busy) || saveState.status === "saving"} onClick={requestBack}>Travel Plans</Button><p>{record.reference} · {label(record.stage)} · {label(record.status)}</p><h2>{body.trip.title}</h2></div>
+      <div><Button type="button" variant="ghost" icon="back" iconPosition="start" disabled={Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"} onClick={requestBack}>Travel Plans</Button><p>{record.reference} · {label(record.stage)} · {label(record.status)}</p><h2>{body.trip.title}</h2></div>
     </header>
     <div className="travel-plan-builder__command">
       <div className="travel-plan-builder__view-switch" role="group" aria-label="Builder view">
@@ -144,15 +372,20 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
         <Button type="button" icon="preview" variant={view === "preview" ? "primary" : "ghost"} aria-pressed={view === "preview" || !editable} onClick={() => setView("preview")}>Preview</Button>
       </div>
       <p role="status" data-save-state={saveState.status}>{saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Save needs attention" : saveState.dirty ? "Unsaved changes" : `Saved · version ${versionRef.current}`}</p>
-      <div className="travel-plan-builder__actions">{editable && <Button type="button" icon="save" disabled={Boolean(busy)} loading={busy === "save"} loadingLabel="Saving…" onClick={save}>Save draft</Button>}
-        {editable && canSubmit && <Button type="button" variant="primary" disabled={Boolean(busy)} loading={busy === "submit-review"} loadingLabel="Submitting…" onClick={() => transition("submit-review")}>Send for review</Button>}
-        {["draft", "ready_for_review"].includes(record.status) && canApprove && <Button type="button" variant="primary" icon="check" disabled={Boolean(busy)} loading={busy === "approve"} loadingLabel="Approving…" onClick={() => transition("approve")}>Approve</Button>}
-        {["ready_for_review", "approved"].includes(record.status) && canApprove && <Button type="button" variant="secondary" disabled={Boolean(busy)} loading={busy === "return-draft"} loadingLabel="Returning…" onClick={() => setConfirmReturn(true)}>{record.status === "approved" ? "Reopen draft" : "Return for correction"}</Button>}
+      <div className="travel-plan-builder__actions">{editable && <Button type="button" icon="save" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "save"} loadingLabel="Saving…" onClick={save}>Save draft</Button>}
+        {editable && canSubmit && <Button type="button" variant="primary" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "submit-review"} loadingLabel="Submitting…" onClick={() => transition("submit-review")}>Send for review</Button>}
+        {planningAllowed && ["draft", "ready_for_review"].includes(record.status) && canApprove && <Button type="button" variant="primary" icon="check" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "approve"} loadingLabel="Approving…" onClick={() => transition("approve")}>Approve</Button>}
+        {["ready_for_review", "approved"].includes(record.status) && canApprove && <Button type="button" variant="secondary" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "return-draft"} loadingLabel="Returning…" onClick={() => setConfirmReturn(true)}>{record.status === "approved" ? "Reopen draft" : "Return for correction"}</Button>}
       </div>
     </div>
     {error && <InlineNotice tone="danger" title="Travel plan request unsuccessful" message={error}/>} 
     {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>} 
-    {view === "preview" || !editable ? <TravelPlanPreview body={body}/> : <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy)}>
+    {record.stage === "proposal" && ["approved","sent","viewed","accepted","declined","expired"].includes(record.status) && <ProposalParticipantsPanel api={api} session={session} record={record} disabled={Boolean(busy)} onBusyChange={setParticipantBusy} onConvert={()=>transition("convert")}/>}
+    {record.stage === "pack" && <TravelPlanPaymentPanel api={api} session={session} reference={reference} currency={body.trip.currency} disabled={Boolean(busy)} onBusyChange={setPaymentBusy} onDepositChange={setDepositConfirmed}/>}
+    {record.stage==="pack" && ["approved","delivered"].includes(record.status) && <PackDeliveryPanel api={api} session={session} record={record} disabled={Boolean(busy)||paymentBusy} onBusyChange={setParticipantBusy}/>}
+    {record.stage === "pack" && !planningAllowed && record.status === "draft" && <p className="travel-plan-section-note">Confirm the required deposit to unlock planning.</p>}
+    {["approved","sent","viewed","accepted","declined","expired","delivered"].includes(record.status)&&<CommunicationHistory api={api} reference={reference}/>}
+    {view === "preview" || !editable ? <TravelPlanPreview body={body}/> : <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy || participantBusy}>
       <fieldset className="travel-plan-editor-panel"><legend>Trip details</legend><div className="travel-plan-editor-grid">
         <TextField label="Plan title" required maxLength={160} value={body.trip.title} onChange={event => editTrip("title", event.target.value)}/>
         <TextField label="Destination" required maxLength={160} value={body.trip.destination} onChange={event => editTrip("destination", event.target.value)}/>
@@ -169,7 +402,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       <section className="travel-plan-editor-panel" aria-labelledby="plan-sections-heading"><div className="travel-plan-editor-panel__title"><div><p>Structure</p><h3 id="plan-sections-heading">Plan sections</h3></div><div className="travel-plan-add-section"><SelectField label="Section type" value={newSectionType} onChange={event => setNewSectionType(event.target.value)}>{travelPlanSectionOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</SelectField><Button type="button" icon="plus" disabled={body.sections.length >= 80} onClick={addSection}>Add section</Button><Button type="button" icon="plus" variant="secondary" disabled={!missingCount || body.sections.length + missingCount > 80} onClick={addAllSections}>Add all sections</Button></div></div>
         <ol className="travel-plan-section-list">{body.sections.map((section, index) => <li key={section.id}>
           <div className="travel-plan-section-list__heading"><div><small>{label(section.type)}</small><TextField label="Section title" hideLabel value={section.title} maxLength={120} onChange={event => editSection(section.id, item => ({ ...item, title: event.target.value }))}/></div><span>{section.visible ? "Visible" : "Hidden"}</span></div>
-          <TravelPlanSectionEditor section={section} trip={body.trip} onChange={next => editSection(section.id, () => next)}/>
+          {section.type==="documents"&&record.stage==="pack"?<BookingAttachments api={api} session={session} reference={reference} section={section} onChange={next=>editSection(section.id,()=>next)} onBusyChange={setParticipantBusy}/>:<TravelPlanSectionEditor section={section} trip={body.trip} onChange={next => editSection(section.id, () => next)}/>}
           <div className="travel-plan-section-list__controls"><SelectField label="Layout" value={section.layout} onChange={event => editSection(section.id, item => ({ ...item, layout: event.target.value }))}>{!getTravelPlanLayouts(section.type).includes(section.layout) && <option value={section.layout} disabled>{label(section.layout)} (not available)</option>}{getTravelPlanLayouts(section.type).map(item => <option key={item} value={item}>{label(item)}</option>)}</SelectField>
             <Button type="button" variant="ghost" icon={section.visible ? "preview" : "close"} onClick={() => editSection(section.id, item => ({ ...item, visible: !item.visible }))}>{section.visible ? "Hide" : "Show"}</Button>
             <Button type="button" variant="ghost" icon="plus" disabled={body.sections.length >= 80} onClick={() => duplicateSection(section)}>Duplicate</Button>

@@ -35,6 +35,8 @@ export default function Dashboard({
   const canEnquire = permissions.includes("enquiries.read");
   const canEdit = permissions.includes("content.read");
   const canPlans = permissions.includes("plans.read");
+  const canEmail = permissions.includes("templates.manage");
+  const emailSummary=useDashboardResource(api,"/api/agent/communications?limit=1",canEmail,revision);
   const planSummary = useDashboardResource(api, "/api/agent/travel-plans/summary", canPlans, revision);
   const enquiriesResource = useDashboardResource(api, "/api/agent/inquiries", canEnquire, revision);
   const summaryResource = useDashboardResource(api, "/api/agent/inquiries/summary", canEnquire, revision);
@@ -44,10 +46,10 @@ export default function Dashboard({
   const drafts = (contentResource.data?.items || []).filter(item => item.draft_revision_id && item.draft_revision_id !== item.published_revision_id);
   const jobs = publicationResource.data?.items || [];
   const latest = jobs[0];
-  const canUseQuickActions = canPlans || canEdit || permissions.includes("media.read") || permissions.includes("staff.manage") || (session.user.role === "platform_admin" && permissions.includes("system.read"));
+  const canUseQuickActions = canEmail || canPlans || canEdit || permissions.includes("media.read") || permissions.includes("staff.manage") || (session.user.role === "platform_admin" && permissions.includes("system.read"));
   return (
     <div className="dashboard twe-operations-dashboard">
-      {(canEnquire || canEdit || canPlans) && <div className="dashboard-toolbar">
+      {(canEnquire || canEdit || canPlans || canEmail) && <div className="dashboard-toolbar">
         <Button variant="ghost" icon="refresh" onClick={() => setRevision(value => value + 1)}>Refresh</Button>
       </div>}
       <div className="dashboard-metrics" aria-label="Workspace indicators">
@@ -99,11 +101,20 @@ export default function Dashboard({
             { label: "Proposals", stage: "proposal", destination: "plans" },
             { label: "Awaiting review", stage: "proposal", destination: "plans", status: "ready_for_review", tone: "warning" },
             { label: "Approved proposals", stage: "proposal", destination: "plans", status: "approved", tone: "success" },
+            { label: "Accepted proposals", stage: "proposal", destination: "plans", status: "accepted", tone: "success" },
             { label: "Travel Packs", stage: "pack", destination: "packs" },
-            { label: "Delivered packs", stage: "pack", destination: "packs", status: "delivered", tone: "success" },
+            { label: "Packs in preparation", stage: "pack", destination: "packs", status: "draft" },
+            { label: "Approved packs", stage: "pack", destination: "packs", status: "approved", tone: "info" },
+            { label: "Packs sent", stage: "pack", destination: "packs", status: "delivered", tone: "success" },
           ].map(metric => <button key={metric.label} type="button" className="twe-kpi-link" aria-label={`Open ${metric.label.toLowerCase()}`} onClick={() => onNavigate(metric.destination, metric.status ? { status: metric.status } : {})}>
             <KpiCard label={metric.label} value={metricValue(planSummary, metric.status ? (planSummary.data?.[metric.stage]?.statuses?.[metric.status] ?? 0) : (planSummary.data?.[metric.stage]?.total ?? 0))} detail={metricDetail(planSummary)} tone={metric.tone}/>
           </button>)}
+        </div>
+      </section>}
+      {canEmail&&<section className="dashboard-panel" aria-labelledby="dashboard-email-history">
+        <div className="dashboard-section-heading"><h2 id="dashboard-email-history">Email delivery</h2><Button type="button" variant="ghost" onClick={()=>onNavigate("templates",{view:"history"})}>Email history</Button></div>
+        <div className="dashboard-metrics" aria-label="Email delivery indicators">
+          {[{label:"Queued",status:"queued",tone:"warning"},{label:"Sent",status:"sent",tone:"info"},{label:"Delivered",status:"delivered",tone:"success"},{label:"Failed",status:"failed",tone:"danger"}].map(metric=><button key={metric.status} type="button" className="twe-kpi-link" onClick={()=>onNavigate("templates",{view:"history",status:metric.status})}><KpiCard label={metric.label} value={metricValue(emailSummary,emailSummary.data?.counts?.[metric.status]??0)} detail={metricDetail(emailSummary)} tone={metric.tone}/></button>)}
         </div>
       </section>}
       <div className="dashboard-columns">
@@ -160,6 +171,7 @@ export default function Dashboard({
       {canUseQuickActions && <section className="dashboard-panel dashboard-actions twe-quick-actions">
           <h2>Quick actions</h2>
           {canPlans && <><button type="button" onClick={() => onNavigate("plans")}><strong>Proposals</strong><NavigationIcon name="plans"/></button><button type="button" onClick={() => onNavigate("packs")}><strong>Travel Packs</strong><NavigationIcon name="packs"/></button></>}
+          {canEmail&&<button type="button" onClick={()=>onNavigate("templates",{view:"history"})}><strong>Email history</strong><NavigationIcon name="templates"/></button>}
           {canEdit && (
             <button onClick={() => onNavigate("content")}>
               <strong>Website content</strong>

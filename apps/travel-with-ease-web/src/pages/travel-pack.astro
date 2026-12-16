@@ -1,0 +1,32 @@
+---
+import { siteBranding } from "../lib/branding.js";
+import { publishedPage } from "../lib/published.js";
+import ProposalClient from "../components/ProposalClient.jsx";
+import "../styles/typography.css";
+import "../styles/components/proposal-client.css";
+const branding = siteBranding(publishedPage("site-appearance"));
+const fontMap = { "poiret-one": "Poiret+One", quicksand: "Quicksand:wght@400;500;600;700", inter: "Inter:wght@400;500;600;700;800", outfit: "Outfit:wght@400;500;600;700" };
+const families = [...new Set(["Inter:wght@400;500;600;700;800",fontMap[branding.fonts.heading as keyof typeof fontMap], fontMap[branding.fonts.body as keyof typeof fontMap]])].filter(Boolean).sort();
+const fontStylesheet = "https://fonts.googleapis.com/css2?" + families.map(value => "family=" + value).join("&") + "&display=swap";
+---
+<!doctype html>
+<html lang="en-GH">
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="robots" content="noindex, nofollow, noarchive"/>
+    <meta name="referrer" content="no-referrer"/>
+    <meta name="theme-color" content="#010c33"/>
+    <title>Your travel pack | Travel With Ease</title>
+    <link rel="icon" href={branding.favicon || "/favicon.ico"}/>
+    <link rel="stylesheet" href={fontStylesheet}/>
+  </head>
+  <body class="private-proposal private-pack" style={branding.cssVariables}>
+    <header class="private-proposal__header"><img src={branding.headerLogo} alt="Travel With Ease" width="160" height="54"/></header>
+    <main id="main-content" class="private-proposal__main">
+      <ProposalClient mode="pack" client:load/>
+      <noscript><p>Enable JavaScript to open your travel pack, or contact Travel With Ease for assistance.</p></noscript>
+    </main>
+    <footer class="private-proposal__footer">Need help? <a href="mailto:info@travelwitheasegh.com">Contact Travel With Ease</a></footer>
+  </body>
+</html>

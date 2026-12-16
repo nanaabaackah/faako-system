@@ -3,6 +3,8 @@ import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { enqueueReviewNotification } from "../notifications/review-notifications.js";
 import { hasPermission } from "../auth/permissions.js";
+import { TravelPlanPayments, assertPackDeposit, assertPackDelivery } from "./payments.js";
+import { ProposalParticipants, assertGroupAccepted } from "./participants.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
 
 const referenceFor = (id) => `TP-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
@@ -14,6 +16,19 @@ export class TravelPlanRepository {
     if (!actor?.id || actor.organisationId !== this.organisationId) throw new TravelPlanError(403, "permission_error", "Organisation access denied.");
   }
 
+  async requirePlanningDeposit(client, plan) {
+    if (plan.stage !== "pack") return;
+    const { summary } = await new TravelPlanPayments(this.pool, this.organisationId).state(client, plan.id);
+    assertPackDeposit(plan, summary);
+  }
+
+  // Delivery callers must hold the same plan row lock until their transaction commits.
+  async requirePackDelivery(client, plan) {
+    assertPackDelivery(plan, { fullyPaid: true });
+    const { summary } = await new TravelPlanPayments(this.pool, this.organisationId).state(client, plan.id);
+    assertPackDelivery(plan, summary);
+  }
+
   async validateSource(client, sourceKind, sourceId) {
     if (sourceKind === "scratch") return { sourceEnquiryId: null, sourceTemplateId: null };
     const table = sourceKind === "enquiry" ? "enquiries" : "travel_plan_templates";
@@ -23,24 +38,26 @@ export class TravelPlanRepository {
     return { sourceEnquiryId: sourceKind === "enquiry" ? sourceId : null, sourceTemplateId: sourceKind === "template" ? sourceId : null };
   }
 
-  async validateReferences(client, body) {
+  async validateReferences(client, body, planId=null,stage=null) {
     const { mediaIds, documentIds } = travelPlanReferences(body);
     if (mediaIds.length) {
       const result = await client.query("SELECT id FROM twe.media WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND archived_at IS NULL FOR SHARE", [this.organisationId, mediaIds]);
       if (result.rowCount !== mediaIds.length) throw new TravelPlanError(400, "validation_error", "Choose available images from this organisation.");
     }
     if (documentIds.length) {
-      const result = await client.query("SELECT id,classification FROM twe.travel_documents WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND status='available' FOR SHARE", [this.organisationId, documentIds]);
+      if(!planId||stage!=="pack")throw new TravelPlanError(400,"validation_error","Booking attachments belong to an existing travel pack.");
+      const result = await client.query("SELECT id,classification FROM twe.travel_documents WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND plan_id=$3 AND booking_kind IS NOT NULL AND status='available' AND classification='standard' FOR SHARE", [this.organisationId, documentIds,planId]);
       if (result.rowCount !== documentIds.length) throw new TravelPlanError(400, "validation_error", "Choose available travel documents from this organisation.");
       const classifications = new Map(result.rows.map((row) => [row.id, row.classification]));
       for (const section of body.sections.filter((item) => item.type === "documents")) for (const item of section.content.items) {
-        if (classifications.get(item.documentId) !== item.classification) throw new TravelPlanError(400, "validation_error", "Document classification does not match its protected record.");
+        if (item.classification !== "standard" || classifications.get(item.documentId) !== item.classification) throw new TravelPlanError(400, "validation_error", "Only standard travel booking attachments are permitted.");
       }
     }
   }
 
-  async create({ sourceKind, sourceId, body }, actor, requestId) {
+  async create({ sourceKind, sourceId, body, stage = "proposal" }, actor, requestId) {
     this.assertActor(actor);
+    if (!['proposal','pack'].includes(stage)) throw new TravelPlanError(400, "validation_error", "Choose a valid plan type.");
     const validated = travelPlanBodySchema.parse(body);
     return transaction(this.pool, async (client) => {
       const source = await this.validateSource(client, sourceKind, sourceId);
@@ -49,13 +66,13 @@ export class TravelPlanRepository {
       const revisionId = randomUUID();
       const reference = referenceFor(planId);
       await client.query(`INSERT INTO twe.travel_plans
-        (id,organisation_id,reference,source_kind,source_enquiry_id,source_template_id,title,destination,start_date,end_date,currency,version,created_by,updated_by)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12)`,
-      [planId, this.organisationId, reference, sourceKind, source.sourceEnquiryId, source.sourceTemplateId, validated.trip.title, validated.trip.destination, validated.trip.startDate, validated.trip.endDate, validated.trip.currency, actor.id]);
-      await client.query("INSERT INTO twe.travel_plan_revisions(id,organisation_id,plan_id,version,stage,body,created_by) VALUES($1,$2,$3,1,'proposal',$4,$5)", [revisionId, this.organisationId, planId, validated, actor.id]);
+        (id,organisation_id,reference,source_kind,source_enquiry_id,source_template_id,title,destination,start_date,end_date,currency,version,created_by,updated_by,stage)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1,$12,$12,$13)`,
+      [planId, this.organisationId, reference, sourceKind, source.sourceEnquiryId, source.sourceTemplateId, validated.trip.title, validated.trip.destination, validated.trip.startDate, validated.trip.endDate, validated.trip.currency, actor.id, stage]);
+      await client.query("INSERT INTO twe.travel_plan_revisions(id,organisation_id,plan_id,version,stage,body,created_by) VALUES($1,$2,$3,1,$4,$5,$6)", [revisionId, this.organisationId, planId, stage, validated, actor.id]);
       await client.query("UPDATE twe.travel_plans SET draft_revision_id=$1 WHERE organisation_id=$2 AND id=$3", [revisionId, this.organisationId, planId]);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.created", recordId: planId, requestId });
-      return { id: planId, reference, stage: "proposal", status: "draft", version: 1, body: validated };
+      return { id: planId, reference, stage, status: "draft", version: 1, body: validated };
     });
   }
 
@@ -110,7 +127,8 @@ export class TravelPlanRepository {
       if (!plan) throw new TravelPlanError(404, "not_found", "Travel plan not found.");
       if (plan.version !== expectedVersion) throw new TravelPlanError(409, "conflict", "This travel plan changed. Reload before saving.");
       if (plan.status !== "draft") throw new TravelPlanError(409, "conflict", "This travel plan cannot be edited in its current state.");
-      await this.validateReferences(client, validated);
+      await this.requirePlanningDeposit(client, plan);
+      await this.validateReferences(client, validated,plan.id,plan.stage);
       const revisionId = randomUUID();
       const version = plan.version + 1;
       await client.query("INSERT INTO twe.travel_plan_revisions(id,organisation_id,plan_id,version,stage,body,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)", [revisionId, this.organisationId, plan.id, version, plan.stage, validated, actor.id]);
@@ -134,6 +152,7 @@ export class TravelPlanRepository {
       const result = await client.query("SELECT id,stage,status,version,draft_revision_id,updated_by FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
       this.assertTransition(plan, expectedVersion, ["draft", "ready_for_review"]);
+      await this.requirePlanningDeposit(client, plan);
       await client.query("UPDATE twe.travel_plans SET status='approved',approved_revision_id=draft_revision_id,updated_by=$1,updated_at=now() WHERE organisation_id=$2 AND id=$3", [actor.id, this.organisationId, plan.id]);
       await this.recordTransition(client, plan, { stage: plan.stage, status: "approved", revisionId: plan.draft_revision_id }, actor, requestId);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.approved", recordId: plan.id, requestId });
@@ -148,12 +167,14 @@ export class TravelPlanRepository {
   }
 
   async convertAcceptedProposal(reference, expectedVersion, actor, requestId) {
+    if (!hasPermission(actor, "plans.approve", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Conversion requires Owner or Superadmin.");
     return transaction(this.pool, async (client) => {
       this.assertActor(actor);
       const result = await client.query("SELECT id,stage,status,version,draft_revision_id,approved_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
       this.assertTransition(plan, expectedVersion, "accepted");
       if (plan.stage !== "proposal" || !plan.approved_revision_id) throw new TravelPlanError(409, "conflict", "Only an accepted approved proposal can become a travel pack.");
+      assertGroupAccepted(await new ProposalParticipants(this.pool, this.organisationId).state(client, plan));
       await client.query("UPDATE twe.travel_plans SET stage='pack',status='draft',proposal_snapshot_revision_id=approved_revision_id,approved_revision_id=NULL,updated_by=$1,updated_at=now() WHERE organisation_id=$2 AND id=$3", [actor.id, this.organisationId, plan.id]);
       await this.recordTransition(client, plan, { stage: "pack", status: "draft", revisionId: plan.draft_revision_id }, actor, requestId);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.converted_to_pack", recordId: plan.id, requestId });
@@ -167,6 +188,15 @@ export class TravelPlanRepository {
       const result = await client.query("SELECT id,stage,status,version,draft_revision_id,updated_by FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
       this.assertTransition(plan, expectedVersion, fromStatus);
+      if (toStatus === "ready_for_review") await this.requirePlanningDeposit(client, plan);
+      if (toStatus === "draft" && plan.stage === "proposal" && plan.status === "approved") {
+        const pending=await client.query("SELECT 1 FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revoked_at IS NULL AND expires_at>now() LIMIT 1",[this.organisationId,plan.id]);
+        if (pending.rowCount) throw new TravelPlanError(409,"conflict","Revoke active proposal links before returning to draft.");
+      }
+      if (toStatus==="draft" && plan.stage==="pack" && plan.status==="approved") {
+        const active=await client.query("SELECT 1 FROM twe.travel_pack_shares WHERE organisation_id=$1 AND plan_id=$2 AND revoked_at IS NULL AND expires_at>now() LIMIT 1",[this.organisationId,plan.id]);
+        if (active.rowCount) throw new TravelPlanError(409,"conflict","Revoke active travel pack links before returning to draft.");
+      }
       await client.query("UPDATE twe.travel_plans SET status=$1,approved_revision_id=CASE WHEN $1='draft' THEN NULL ELSE approved_revision_id END,updated_by=$2,updated_at=now() WHERE organisation_id=$3 AND id=$4", [toStatus, actor.id, this.organisationId, plan.id]);
       await this.recordTransition(client, plan, { stage: plan.stage, status: toStatus, revisionId: plan.draft_revision_id }, actor, requestId);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action, recordId: plan.id, requestId });
