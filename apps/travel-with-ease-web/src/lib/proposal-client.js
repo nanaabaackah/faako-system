@@ -1,6 +1,7 @@
-export function proposalLinkFromHash(hash) {
+export function proposalLinkFromHash(hash, mode = "proposal") {
   const token = new URLSearchParams(String(hash || "").replace(/^#/, "")).get("access");
-  return /^v1\.[0-9a-f-]{36}\.[0-9]{10}\.[A-Za-z0-9_-]{43}$/.test(token || "") ? token : "";
+  const pattern = mode === "pack" ? /^p1\.[0-9a-f-]{36}\.[0-9]{10,12}\.[A-Za-z0-9_-]{43}$/ : /^v1\.[0-9a-f-]{36}\.[0-9]{10}\.[A-Za-z0-9_-]{43}$/;
+  return pattern.test(token || "") ? token : "";
 }
 export const normalizeVerificationCode = value => String(value).replace(/[^0-9]/g, "").slice(0,6);
 export function proposalMoney(amount,currency) {
@@ -10,9 +11,11 @@ export function proposalMoney(amount,currency) {
 export function proposalDate(date) {
   return new Intl.DateTimeFormat("en-GH",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(date+"T00:00:00Z"));
 }
-export async function proposalRequest(base, action, payload, signal, fetcher=fetch) {
-  if (!["view","request-code","verify-code","decision"].includes(action)) throw new Error("Unknown proposal action.");
-  const response=await fetcher(base.replace(/\/$/,"")+"/api/public/proposals/"+action,{
+export async function proposalRequest(base, action, payload, signal, fetcher=fetch, mode="proposal") {
+  const actions = mode === "pack" ? ["view","request-code","verify-code"] : ["view","request-code","verify-code","decision"];
+  if (!actions.includes(action)) throw new Error("Unknown private client action.");
+  const namespace = mode === "pack" ? "travel-packs" : "proposals";
+  const response=await fetcher(base.replace(/\/$/,"")+"/api/public/"+namespace+"/"+action,{
     method:"POST",credentials:"include",cache:"no-store",referrerPolicy:"no-referrer",
     headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal,
   });
@@ -23,4 +26,9 @@ export async function proposalRequest(base, action, payload, signal, fetcher=fet
     throw error;
   }
   return json.data;
+}
+
+export function packAccessUntil(expiresAt) {
+  const expiry=new Date(expiresAt).getTime();
+  return Number.isFinite(expiry)?new Intl.DateTimeFormat("en-GH",{dateStyle:"long",timeZone:"UTC"}).format(new Date(expiry-1000)):"";
 }

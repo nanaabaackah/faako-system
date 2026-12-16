@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, TextField, TextareaField, Radio, Checkbox, AnimatedLoadingState, ToastProvider, useToast } from "@faako/ui";
-import { proposalLinkFromHash, normalizeVerificationCode, proposalMoney, proposalDate, proposalRequest } from "../lib/proposal-client.js";
+import { proposalLinkFromHash, normalizeVerificationCode, proposalMoney, proposalDate, proposalRequest, packAccessUntil } from "../lib/proposal-client.js";
 import "@faako/ui/twe-feedback.css";
 
 const API=import.meta.env.DEV?"":import.meta.env.PUBLIC_API_BASE_URL || "";
@@ -28,12 +28,13 @@ function ProposalSection({section}) {
     case "safety":content=<><dl>{c.emergency.map(item=><div key={item.id}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl><Lines items={c.guidance}/></>;break;
     default:return null;
   }
-  return <section className="private-proposal__section"><h2>{section.title}</h2>{content}</section>;
+  return <section id={"section-"+section.id} className="private-proposal__section"><h2>{section.title}</h2>{content}</section>;
 }
-export default function ProposalClient(){
-  return <ToastProvider presentation="twe"><ProposalClientContent/></ToastProvider>;
+export default function ProposalClient({mode="proposal"}){
+  return <ToastProvider presentation="twe"><ProposalClientContent mode={mode}/></ToastProvider>;
 }
-function ProposalClientContent(){
+function ProposalClientContent({mode}){
+  const isPack=mode==="pack";
   const {pushToast}=useToast();
   const [state,setState]=useState("loading");
   const [link,setLink]=useState("");
@@ -55,16 +56,16 @@ function ProposalClientContent(){
     const abort=new AbortController();
     // Keep the capability in the URL fragment for reload/reopen. It never
     // goes into the HTTP URL, localStorage, analytics or external links.
-    const token=proposalLinkFromHash(window.location.hash);
+    const token=proposalLinkFromHash(window.location.hash,mode);
     setLink(token);
     if(!token){setState("unavailable");return()=>{active.current=false;abort.abort();};}
-    proposalRequest(API,"view",{link:token},abort.signal).then(result=>{
+    proposalRequest(API,"view",{link:token},abort.signal,fetch,mode).then(result=>{
       if(!abort.signal.aborted){setData(result);setState("ready");}
     }).catch(error=>{
       if(!abort.signal.aborted)setState(error.status===401?"verify":[404,410].includes(error.status)?"unavailable":"retry");
     });
     return()=>{active.current=false;abort.abort();controller.current?.abort();};
-  },[]);
+  },[mode]);
   useEffect(()=>{
     if(!cooldown)return undefined;
     const timer=window.setTimeout(()=>setCooldown(value=>Math.max(0,value-1)),1000);
@@ -82,37 +83,40 @@ function ProposalClientContent(){
       }
     }finally{lock.current=false;if(active.current&&!abort.signal.aborted)setBusy("");}
   };
-  const open=signal=>proposalRequest(API,"view",{link},signal).then(result=>{if(active.current&&!signal.aborted){setData(result);setState("ready");}});
+  const open=signal=>proposalRequest(API,"view",{link},signal,fetch,mode).then(result=>{if(active.current&&!signal.aborted){setData(result);setState("ready");}});
   const requestCode=()=>run("send",async signal=>{
-    await proposalRequest(API,"request-code",{link},signal);
+    await proposalRequest(API,"request-code",{link},signal,fetch,mode);
     if(!signal.aborted&&active.current){setRequested(true);setCooldown(60);setCode("");}
   });
   const verify=event=>{event.preventDefault();if(code.length!==6)return;void run("verify",async signal=>{
-    await proposalRequest(API,"verify-code",{link,code},signal);
+    await proposalRequest(API,"verify-code",{link,code},signal,fetch,mode);
     if(!signal.aborted&&active.current)setCode("");
     await open(signal);
   });};
-  const submit=event=>{event.preventDefault();if(!terms||!data||data.decision)return;void run("decision",async signal=>{
+  const submit=event=>{event.preventDefault();if(isPack||!terms||!data||data.decision)return;void run("decision",async signal=>{
     const receipt=await proposalRequest(API,"decision",{link,decision:{decision:choice,selectedOptionId:choice==="accepted"&&option?option:null,comment:comment.trim()||null,termsVersion:data.terms.version}},signal);
     if(!signal.aborted&&active.current){setData(current=>({...current,decision:receipt}));setComment("");pushToast({id:"proposal-decision",tone:"success",title:"Your response has been recorded"});}
   });};
-  if(state==="loading")return <section className="private-proposal__access"><AnimatedLoadingState title="Opening your proposal"/></section>;
+  if(state==="loading")return <section className="private-proposal__access"><AnimatedLoadingState title={isPack?"Opening your travel pack":"Opening your proposal"}/></section>;
   if(state==="unavailable")return <section className="private-proposal__access"><h1>Link unavailable</h1><p>This private link is invalid or has expired. Contact Travel With Ease for help.</p></section>;
-  if(state==="retry")return <section className="private-proposal__access"><h1>Unable to open your proposal</h1><p>Please try again.</p><Button type="button" loading={busy==="open"} onClick={()=>run("open",open)}>Try again</Button></section>;
-  if(state==="verify")return <section className="private-proposal__access"><p className="private-proposal__eyebrow">Private access</p><h1>Verify your email</h1><p>We’ll send a six-digit code to your registered email. You only need to verify once on this browser.</p>
+  if(state==="retry")return <section className="private-proposal__access"><h1>Unable to open {isPack?"your travel pack":"your proposal"}</h1><p>Please try again.</p><Button type="button" loading={busy==="open"} onClick={()=>run("open",open)}>Try again</Button></section>;
+  if(state==="verify")return <section className="private-proposal__access"><p className="private-proposal__eyebrow">Private access</p><h1>Verify your email</h1><p>{requested?"Enter the six-digit code sent to your email.":"Verify once to access your "+(isPack?"travel pack.":"proposal.")}</p>
     {!requested?<Button type="button" variant="primary" loading={busy==="send"} loadingLabel="Sending…" disabled={Boolean(busy)} onClick={requestCode}>Send code</Button>:
-      <form onSubmit={verify}><TextField label="Verification code" type="text" inputMode="numeric" autoComplete="one-time-code" value={code} required maxLength={6} onChange={event=>setCode(normalizeVerificationCode(event.target.value))} disabled={Boolean(busy)}/><p className="private-proposal__hint">The code is valid for 10 minutes.</p>
+      <form onSubmit={verify}><TextField label="Verification code" type="text" inputMode="numeric" autoComplete="one-time-code" value={code} required maxLength={6} onChange={event=>setCode(normalizeVerificationCode(event.target.value))} disabled={Boolean(busy)}/>
         <Button type="submit" variant="primary" disabled={code.length!==6||Boolean(busy)} loading={busy==="verify"} loadingLabel="Verifying…">Verify and continue</Button>
         <Button type="button" variant="ghost" disabled={cooldown>0||Boolean(busy)} loading={busy==="send"} onClick={requestCode}>{cooldown>0?"Resend code in "+cooldown+"s":"Resend code"}</Button>
       </form>}
     </section>;
-  const proposal=data.proposal;
+  const proposal=isPack?data.pack:data.proposal;
+  const accessUntil=isPack?packAccessUntil(data.expiresAt):"";
   const options=proposal.sections.filter(section=>section.type==="budget").flatMap(section=>section.content.options);
   return <div className="private-proposal__document">
-    <section className="private-proposal__cover"><p className="private-proposal__eyebrow">Your group proposal</p><h1>{proposal.cover.headline}</h1>{proposal.cover.subheading&&<p>{proposal.cover.subheading}</p>}<p>{proposal.trip.destination} · {proposalDate(proposal.trip.startDate)} — {proposalDate(proposal.trip.endDate)}</p></section>
+    <section className="private-proposal__cover"><p className="private-proposal__eyebrow">{isPack?"Your travel pack":"Your group proposal"}</p><h1>{proposal.cover.headline}</h1>{proposal.cover.subheading&&<p>{proposal.cover.subheading}</p>}<p>{proposal.trip.destination} · {proposalDate(proposal.trip.startDate)} — {proposalDate(proposal.trip.endDate)}</p></section>
+    {isPack&&<nav className="private-proposal__contents" aria-label="Travel pack sections">{proposal.sections.map(section=><a key={section.id} href={"#access="+encodeURIComponent(link)} onClick={event=>{event.preventDefault();document.getElementById("section-"+section.id)?.scrollIntoView({block:"start"});}}>{section.title}</a>)}</nav>}
     {proposal.sections.map(section=><ProposalSection key={section.id} section={section}/>)}
     {proposal.closing&&<section className="private-proposal__section"><h2>{proposal.closing.heading}</h2><p>{proposal.closing.message}</p></section>}
-    <section className="private-proposal__section private-proposal__response"><h2>Your response</h2>
+    {isPack&&accessUntil&&<p className="private-proposal__hint">Available through {accessUntil} (Ghana time).</p>}
+    {!isPack&&<section className="private-proposal__section private-proposal__response"><h2>Your response</h2>
       {data.decision?<div role="status"><h3>{decisionLabels[data.decision.decision]}</h3><p>Your response has been recorded. Travel With Ease will be in touch with the next steps.</p></div>:
         <form onSubmit={submit}>
           <fieldset disabled={Boolean(busy)}><legend>Choose your response</legend>{Object.entries(decisionLabels).map(([value])=><Radio key={value} name="proposal-decision" value={value} checked={choice===value} label={{accepted:"Accept proposal",declined:"Decline proposal",changes_requested:"Request changes"}[value]} onChange={()=>setChoice(value)}/>)}</fieldset>
@@ -122,6 +126,6 @@ function ProposalClientContent(){
           <Checkbox label="I have read the proposal terms and confirm my response." checked={terms} disabled={Boolean(busy)} onChange={event=>setTerms(event.target.checked)}/>
           <Button type="submit" variant="primary" disabled={!terms||Boolean(busy)} loading={busy==="decision"} loadingLabel="Submitting…">Submit response</Button>
         </form>}
-    </section>
+    </section>}
   </div>;
 }
