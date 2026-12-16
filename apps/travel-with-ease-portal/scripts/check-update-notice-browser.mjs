@@ -13,7 +13,8 @@ try {
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
     const page = await context.newPage();
     let version = 0, navigations = 0;
-    page.on("framenavigated", frame => { if (frame === page.mainFrame()) navigations++; });
+    // Count document requests, not history.replaceState URL cleanup events.
+    page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations++; });
     await mockWorkspaceApi(page, { role: "owner" });
     await page.route("**/?__faako_update_check=*", async route => {
       if (version === -1) {
@@ -110,7 +111,8 @@ try {
     let firstCheck = true, startInitialCheck, releaseInitialCheck;
     const initialCheckStarted = new Promise(resolve => { startInitialCheck = resolve; });
     const initialCheckReleased = new Promise(resolve => { releaseInitialCheck = resolve; });
-    page.on("framenavigated", frame => { if (frame === page.mainFrame()) navigations++; });
+    // Count document requests, not history.replaceState URL cleanup events.
+    page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations++; });
     await mockWorkspaceApi(page, { role: "owner" });
     await page.route("**/?__faako_update_check=*", async route => {
       if (firstCheck) {
