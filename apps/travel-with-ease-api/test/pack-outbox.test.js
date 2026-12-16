@@ -36,3 +36,13 @@ test("worker sends client first and stops on blocked payment",async()=>{
   assert.deepEqual(calls,[true]);
   assert.equal(readPackDeliveryConfig({TWE_PACK_DELIVERY_ENABLED:"true",TWE_PACK_CLIENT_ENABLED:"true"}),null);
 });
+
+test("staging acceptance is explicit, validates configuration, and never enables production",()=>{
+  const env={APP_ENV:"staging",TWE_PACK_STAGING_ACCEPTANCE_ENABLED:"true",TWE_PACK_DELIVERY_ENABLED:"true",TWE_PACK_CLIENT_ENABLED:"true",TWE_PROPOSAL_SHARING_ENABLED:"true",TWE_PROPOSAL_SHARING_SECRET:Buffer.alloc(32,7).toString("base64url"),TWE_RESEND_API_KEY:"synthetic",TWE_EMAIL_FROM:"testing@example.invalid",TWE_PORTAL_ORIGIN:"https://cms.example.invalid"};
+  assert.equal(readPackDeliveryConfig(env).environment,"staging");
+  for(const name of ["TWE_PACK_STAGING_ACCEPTANCE_ENABLED","TWE_PACK_DELIVERY_ENABLED","TWE_PACK_CLIENT_ENABLED"])assert.equal(readPackDeliveryConfig({...env,[name]:"false"}),null);
+  assert.equal(readPackDeliveryConfig({...env,APP_ENV:"production"}),null);
+  assert.equal(readPackDeliveryConfig({...env,APP_ENV:"test"}),null);
+  assert.throws(()=>readPackDeliveryConfig({...env,TWE_RESEND_API_KEY:""}));
+  assert.throws(()=>readPackDeliveryConfig({...env,TWE_PROPOSAL_SHARING_ENABLED:"false"}));
+});

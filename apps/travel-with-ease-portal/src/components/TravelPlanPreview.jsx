@@ -64,7 +64,7 @@ export default function TravelPlanPreview({ body, compact = false }) {
     </header>
     <div className="travel-plan-preview__contents">
       {body.sections.filter(section => section.visible).map(section => <section key={section.id} data-layout={section.layout}>
-        <p className="travel-plan-preview__eyebrow">{section.type.replaceAll("_", " ")}</p><h3>{section.title}</h3>
+        <h3>{section.title}</h3>
         <SectionContent section={section} currency={body.trip.currency}/>
       </section>)}
       {body.closing.visible && <section className="travel-plan-preview__closing"><h3>{body.closing.heading}</h3><p>{body.closing.message}</p>{body.closing.action !== "none" && <span>{body.closing.actionLabel || "Continue"}</span>}</section>}

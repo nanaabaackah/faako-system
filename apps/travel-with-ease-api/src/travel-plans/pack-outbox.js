@@ -4,13 +4,16 @@ import { TravelPlanPayments } from "./payments.js";
 import { createPackCapabilities } from "./pack-capabilities.js";
 import { readProposalLinkConfig } from "./proposal-capabilities.js";
 import { travelPackDeliveryTemplate } from "../notifications/enquiry-template.js";
+import { readNotificationConfig } from "../notifications/resend.js";
+import { visiblePackDocuments } from "./pack-documents.js";
 
-// Do not enable delivery before the client routes and protected documents are ready.
-export const packClientReady = false;
+// Phase 4 hosted acceptance only. Production remains fail-closed regardless
+// of environment flags until a separate reviewed production release.
 export function readPackDeliveryConfig(env=process.env) {
-  if (!packClientReady || env.TWE_PACK_DELIVERY_ENABLED !== "true" || env.TWE_PACK_CLIENT_ENABLED !== "true") return null;
+  if (env.APP_ENV !== "staging" || env.TWE_PACK_STAGING_ACCEPTANCE_ENABLED !== "true" || env.TWE_PACK_DELIVERY_ENABLED !== "true" || env.TWE_PACK_CLIENT_ENABLED !== "true") return null;
   const config=readProposalLinkConfig(env);
-  if (!config) throw new Error("Travel pack sharing configuration is incomplete.");
+  const notification=readNotificationConfig(env);
+  if (!config || !notification || config.environment!=="staging" || notification.environment!=="staging") throw new Error("Travel pack staging configuration is incomplete.");
   return config;
 }
 export function packPayload(config,share,capabilities,staff=false) {
@@ -55,6 +58,10 @@ export class TravelPackOutbox {
       if (!share) throw new Error("delivery_lease_lost");
       const {summary}=await new TravelPlanPayments(this.pool,this.organisationId).state(client,plan.id);
       if (!canDispatchPack(plan,summary,share)) throw new Error("pack_delivery_blocked");
+      // Recheck the pinned revision at the transport boundary. Until secure
+      // attachment acceptance is complete, never dispatch a pack with documents.
+      const revision=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
+      if (!revision || visiblePackDocuments(revision.body).length) throw new Error("pack_delivery_blocked");
       if (staff && !share.client_provider_id) throw new Error("client_delivery_unconfirmed");
       const messageId=staff?share.staff_message_id:share.client_message_id;
       const provider=staff?share.staff_provider_id:share.client_provider_id;

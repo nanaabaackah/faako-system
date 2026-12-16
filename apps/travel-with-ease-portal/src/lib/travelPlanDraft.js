@@ -27,7 +27,7 @@ export function getTravelPlanLayouts(type) {
 
 const textCollection = () => ({ items: [] });
 
-export function createTravelPlanSection(type, tripStartDate, currency = "USD") {
+export function createTravelPlanSection(type, tripStartDate, currency = "GHS") {
   const option = travelPlanSectionOptions.find(([value]) => value === type);
   if (!option) throw new Error("Unsupported travel plan section.");
   const [sectionType, title, layout] = option;
@@ -66,7 +66,7 @@ export function createTravelPlanDraft({ start = new Date(), durationDays = 6 } =
   const endDate = isoDate(new Date(start.getTime() + Math.max(0, durationDays - 1) * day));
   return {
     schemaVersion: 1,
-    trip: { title: "New travel plan", destination: "Destination", startDate, endDate, currency: "USD", travellerLabel: "" },
+    trip: { title: "New travel plan", destination: "Destination", startDate, endDate, currency: "GHS", travellerLabel: "" },
     cover: { layout: "editorial", headline: "Your journey begins here", subheading: "", heroMediaId: null },
     sections: [createTravelPlanSection("overview", startDate)],
     closing: { visible: true, heading: "Ready when you are", message: "We look forward to planning this journey with you.", actionLabel: "Confirm this plan", action: "confirm", mediaId: null },
@@ -80,7 +80,7 @@ export function formatTravelPlanDate(value) {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
-export function formatTravelPlanMoney(amountMinor, currency = "USD") {
+export function formatTravelPlanMoney(amountMinor, currency = "GHS") {
   if (!/^[A-Z]{3}$/.test(currency) || !Number.isSafeInteger(amountMinor) || amountMinor < 0) return "Check pricing";
   return new Intl.NumberFormat("en-GB", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amountMinor / 100);
 }

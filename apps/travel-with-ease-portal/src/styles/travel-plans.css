@@ -181,3 +181,5 @@ html[data-admin-theme="dark"] .travel-plan-builder__header p { color: #d8ba81; }
   .travel-plan-preview__contents > section { padding: var(--sys-space-10) var(--sys-space-6); }
   .travel-plan-preview__contents h3 { font-size: clamp(30px, 10vw, 46px); }
 }
+
+.travel-plan-builder__header .travel-plan-builder__meta { margin: var(--sys-space-2) 0 0; color: var(--twe-muted); font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: normal; }
