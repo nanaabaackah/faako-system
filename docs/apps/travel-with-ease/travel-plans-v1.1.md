@@ -425,3 +425,50 @@ release.
 ### Attachment minimisation — owner decision
 
 Accept optional standard booking attachments only: flight e-tickets, hotel confirmations, transfer vouchers, activity tickets and ordinary booking confirmations. Do not accept passports, visa files, identity scans, medical records or documents containing sensitive identity or medical information. Visa requirements may be described as general guidance without storing the actual documents. All permitted attachments remain confidential, recipient-scoped and private; never use the public media library. The upload UI must restrict document categories and require the staff member to confirm the contents contain no prohibited material before transferring bytes. File type checks and malware screening are not a substitute for content classification. Keep upload disabled until screening and storage controls are operational. Prevent new sensitive records and references; deny client access to legacy sensitive records. Do not delete historical data automatically; if legacy records exist, report them for an authorised cleanup. No sensitive documents have been inspected or migrated by this change.
+
+
+## Phase 4 — Privacy and data governance (16 December 2026)
+
+Apply across the TWE website, CMS, API, enquiries, questionnaires, travel
+plans, notifications, media, analytics and backups. Establish a reusable
+Faako privacy engineering baseline with application-specific obligations.
+
+Proposed retention targets, subject to controller validation (not statutory periods):
+
+| Record | Proposed retention |
+| --- | --- |
+| Verification codes | 10 minutes; invalidate on use or attempt exhaustion |
+| Client pack access | Trip end + seven full days |
+| Permitted booking attachment bytes | Trip end + 30 days, unless lawful hold |
+| Unsuccessful enquiries | 90 days from closure |
+| Completed travel plans | 12 months after trip; then minimise or anonymise |
+| Technical logs | 30 days |
+| Security audit logs | 12 months |
+| Financial records | Applicable statutory and contractual periods |
+| Backups | Rolling 30 days, subject to recovery and provider validation |
+
+Access expiry is not deletion. Inventory copies including revisions, backups,
+object versions, exports and outbox payloads. Preserve legal holds, financial
+integrity and audit history. Do not store passports, visas, identity scans,
+medical records, biometrics or card credentials. Only permitted standard
+booking attachments may be stored privately. No client documents or private
+tokens in analytics, logs, source control or AI prompts.
+
+Release gates:
+- Inventory data, purposes, lawful bases, roles, provider locations and flows.
+- Verify Ghana DPC registration and obligations; assess applicable GDPR/UK GDPR,
+  transfer safeguards, processor contracts, notice, rights and incident handling.
+- Use existing workers for bounded, indexed and idempotent retention jobs.
+  Implement dry-run counts, hold/exception controls, deletion verification,
+  object cleanup, backup recovery and reapplication of deletion decisions.
+- Require explicit retention approval and isolated/staging verification before
+  enabling irreversible jobs. No automatic historical deletion.
+- Establish staff procedures for access, correction, erasure and incidents.
+  Check least privilege, secret rotation, log redaction and environment isolation.
+- Verify Railway backup/log retention and R2 lifecycle configuration; use synthetic
+  staging data and the designated test mailbox. Production sends to actual clients.
+- Use ISO 27001/27701 as control references, not claims of certification.
+
+No new Railway service, deletion job or provider configuration change is
+authorised by this planning entry. Complete Phase 3 and hosted acceptance
+before activation.

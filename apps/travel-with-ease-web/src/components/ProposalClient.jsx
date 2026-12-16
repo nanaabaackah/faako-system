@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, TextField, TextareaField, Radio, Checkbox, AnimatedLoadingState, ToastProvider, useToast } from "@faako/ui";
-import { proposalLinkFromHash, normalizeVerificationCode, proposalMoney, proposalDate, proposalRequest, packAccessUntil } from "../lib/proposal-client.js";
+import { proposalLinkFromHash, normalizeVerificationCode, proposalMoney, proposalDate, proposalRequest, packAccessUntil, fetchPackDocument } from "../lib/proposal-client.js";
 import "@faako/ui/twe-feedback.css";
 import PackFlightTicket from "./PackFlightTicket.jsx";
 
@@ -48,13 +48,14 @@ function PackCover({pack,preparedFor}) {
     </div>
   </section>;
 }
-function PackContents({sections,hasClosing}) {
+function PackContents({sections,hasClosing,hasDocuments}) {
   const jump=id=>document.getElementById(id)?.scrollIntoView({block:"start"});
   return <nav className="private-pack__contents" aria-label="Travel pack contents">
     <h2>What's inside</h2>
     <div className="private-pack__contents-list">
       {sections.map((section,index)=><button type="button" key={section.id} onClick={()=>jump("section-"+section.id)}><span className="private-pack__contents-number">{String(index+1).padStart(2,"0")}</span><span>{section.title}</span><span aria-hidden="true">→</span></button>)}
-      {hasClosing&&<button type="button" onClick={()=>jump("pack-closing")}><span className="private-pack__contents-number">{String(sections.length+1).padStart(2,"0")}</span><span>Personal note</span><span aria-hidden="true">→</span></button>}
+      {hasDocuments&&<button type="button" onClick={()=>jump("pack-documents")}><span className="private-pack__contents-number">{String(sections.length+1).padStart(2,"0")}</span><span>Documents</span><span aria-hidden="true">→</span></button>}
+      {hasClosing&&<button type="button" onClick={()=>jump("pack-closing")}><span className="private-pack__contents-number">{String(sections.length+(hasDocuments?2:1)).padStart(2,"0")}</span><span>Personal note</span><span aria-hidden="true">→</span></button>}
     </div>
   </nav>;
 }
@@ -134,6 +135,19 @@ function ProposalClientContent({mode}){
     if(!signal.aborted&&active.current)setCode("");
     await open(signal);
   });};
+  const downloadDocument=entry=>run("document-"+entry.id,async signal=>{
+    try {
+      const {blob,fileName}=await fetchPackDocument(API,link,entry,signal);
+      if(signal.aborted||!active.current)return;
+      const url=URL.createObjectURL(blob),anchor=document.createElement("a");
+      anchor.href=url;anchor.download=fileName;anchor.rel="noopener";
+      document.body.appendChild(anchor);anchor.click();anchor.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }catch(error){
+      if(error.status===401)throw error;
+      if(!signal.aborted)errorToast(error,"document-"+entry.id);
+    }
+  });
   const submit=event=>{event.preventDefault();if(isPack||!terms||!data||data.decision)return;void run("decision",async signal=>{
     const receipt=await proposalRequest(API,"decision",{link,decision:{decision:choice,selectedOptionId:choice==="accepted"&&option?option:null,comment:comment.trim()||null,termsVersion:data.terms.version}},signal);
     if(!signal.aborted&&active.current){setData(current=>({...current,decision:receipt}));setComment("");pushToast({id:"proposal-decision",tone:"success",title:"Your response has been recorded"});}
@@ -153,8 +167,9 @@ function ProposalClientContent({mode}){
   const options=proposal.sections.filter(section=>section.type==="budget").flatMap(section=>section.content.options);
   return <div className={"private-proposal__document"+(isPack?" private-pack__document":"")}>
     {isPack?<PackCover pack={proposal} preparedFor={data.preparedFor}/>:<section className="private-proposal__cover"><p className="private-proposal__eyebrow">{isPack?"Your travel pack":"Your group proposal"}</p><h1>{proposal.cover.headline}</h1>{proposal.cover.subheading&&<p>{proposal.cover.subheading}</p>}<p>{proposal.trip.destination} · {proposalDate(proposal.trip.startDate)} — {proposalDate(proposal.trip.endDate)}</p></section>}
-    {isPack&&<><PackContents sections={proposal.sections} hasClosing={Boolean(proposal.closing)}/><PackAtAGlance sections={proposal.sections}/></>}
+    {isPack&&<><PackContents sections={proposal.sections} hasClosing={Boolean(proposal.closing)} hasDocuments={Boolean(data.documents?.length)}/><PackAtAGlance sections={proposal.sections}/></>}
     {proposal.sections.map(section=><ProposalSection key={section.id} section={section} isPack={isPack}/>)}
+    {isPack&&Boolean(data.documents?.length)&&<section id="pack-documents" className="private-proposal__section"><h2>Documents</h2><div className="private-pack__document-list">{data.documents.map(entry=><article key={entry.id}><div><strong>{entry.label}</strong>{entry.description&&<p>{entry.description}</p>}<small>{entry.mimeType==="application/pdf"?"PDF":"Image"} · {Math.max(1,Math.round(entry.byteSize/1024))} KB</small></div><Button type="button" variant="secondary" disabled={Boolean(busy)} loading={busy==="document-"+entry.id} loadingLabel="Downloading…" onClick={()=>downloadDocument(entry)}>Download</Button></article>)}</div></section>}
     {proposal.closing&&<section id={isPack?"pack-closing":undefined} className={isPack?"private-pack__closing":"private-proposal__section"}><h2>{proposal.closing.heading}</h2><p className={isPack?"private-pack__personal-note":undefined}>{proposal.closing.message}</p></section>}
     {isPack&&accessUntil&&<p className="private-proposal__hint">Available through {accessUntil} (Ghana time).</p>}
     {!isPack&&<section className="private-proposal__section private-proposal__response"><h2>Your response</h2>

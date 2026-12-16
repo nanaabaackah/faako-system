@@ -32,3 +32,21 @@ export function packAccessUntil(expiresAt) {
   const expiry=new Date(expiresAt).getTime();
   return Number.isFinite(expiry)?new Intl.DateTimeFormat("en-GH",{dateStyle:"long",timeZone:"UTC"}).format(new Date(expiry-1000)):"";
 }
+
+const documentExtensions={"application/pdf":".pdf","image/jpeg":".jpg","image/png":".png"};
+export async function fetchPackDocument(base,link,entry,signal,fetcher=fetch) {
+  const response=await fetcher(base.replace(/\/$/,"")+"/api/public/travel-packs/document",{
+    method:"POST",credentials:"include",cache:"no-store",referrerPolicy:"no-referrer",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify({link,entryId:entry.id}),signal,
+  });
+  if(!response.ok){
+    const error=new Error("Document unavailable. Please try again.");
+    error.status=response.status;throw error;
+  }
+  const mime=response.headers.get("content-type")?.split(";")[0];
+  if(!documentExtensions[mime]||mime!==entry.mimeType)throw new Error("Document format is invalid.");
+  const blob=await response.blob();
+  if(blob.size!==entry.byteSize||blob.size>25*1024*1024)throw new Error("Document size is invalid.");
+  const name=String(entry.label||"Travel document").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").slice(0,120).trim()||"Travel document";
+  return {blob,fileName:name.toLowerCase().endsWith(documentExtensions[mime])?name:name+documentExtensions[mime]};
+}
