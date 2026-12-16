@@ -431,6 +431,39 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND record_id=$2 AND action LIKE 'travel_plan.%'", [organisationId, created.id])).rows[0].n, 6);
   });
 
+  await context.test("Declined proposals retain feedback and reopen with a new revision and fresh decisions", async () => {
+    const actor = { id: preservedUser, role: "owner", organisationId };
+    const repository = new TravelPlanRepository(pool, organisationId);
+    const participants = new ProposalParticipants(pool, organisationId);
+    const body = {schemaVersion:1,trip:{title:"Synthetic revision",destination:"Accra",startDate:"2027-10-01",endDate:"2027-10-04",currency:"GHS"},cover:{layout:"editorial",headline:"Synthetic revision",heroMediaId:null},sections:[],closing:{visible:false,heading:"Ready",message:"Synthetic closing",action:"none",mediaId:null}};
+    const created=await repository.create({sourceKind:"scratch",sourceId:null,body},actor,"feedback-create");
+    await repository.approve(created.reference,1,actor,"feedback-approve");
+    const record=await repository.get(created.reference);
+    const names=[{name:"Synthetic A",email:"revision-a@example.invalid"},{name:"Synthetic B",email:"revision-b@example.invalid"}];
+    const roster=await participants.lockRoster(created.reference,{expectedVersion:1,participants:names},actor,"feedback-roster");
+    await pool.query("UPDATE twe.travel_plans SET status='viewed' WHERE organisation_id=$1 AND id=$2",[organisationId,created.id]);
+    await assert.rejects(repository.returnToDraft(created.reference,1,actor,"feedback-no-decline"),{status:409});
+    await pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version,comment) VALUES($1,$2,$3,$4,$5,'changes_requested','synthetic-test-v1','Change the dates')",[randomUUID(),organisationId,created.id,record.approved_revision_id,roster.items[0].id]);
+    assert.equal((await participants.get(created.reference)).items.find(item=>item.id===roster.items[0].id).comment,"Change the dates");
+    await assert.rejects(repository.returnToDraft(created.reference,1,{...actor,role:"editor"},"feedback-editor"),{status:403});
+    await pool.query("UPDATE twe.travel_plans SET status='declined' WHERE organisation_id=$1 AND id=$2",[organisationId,created.id]);
+    const reopened=await repository.returnToDraft(created.reference,1,actor,"feedback-reopen");
+    assert.equal(reopened.version,2);
+    assert.equal(reopened.status,"draft");
+    const draft=await repository.get(created.reference);
+    assert.notEqual(draft.draft_revision_id,record.approved_revision_id);
+    assert.equal(draft.approved_revision_id,null);
+    const feedback=await participants.get(created.reference);
+    assert.equal(feedback.feedbackHistory[0].comment,"Change the dates");
+    assert.equal(feedback.previousRoster.length,2);
+    await assert.rejects(repository.returnToDraft(created.reference,1,actor,"feedback-stale"),{status:409});
+    await repository.approve(created.reference,2,actor,"feedback-reapprove");
+    const nextRoster=await participants.lockRoster(created.reference,{expectedVersion:2,participants:names},actor,"feedback-new-roster");
+    assert.equal(nextRoster.pending,2);
+    assert.equal(nextRoster.allAccepted,false);
+    assert.equal((await participants.get(created.reference)).feedbackHistory[0].comment,"Change the dates");
+  });
+
   await context.test("activation is identity-bound, atomic, single-use and audited; tutorials survive service recreation", async () => {
     const issuer = "https://activation.example.invalid";
     const settings = { issuer, audience: "a".repeat(64) };
