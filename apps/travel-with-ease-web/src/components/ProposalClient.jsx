@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, TextField, TextareaField, Radio, Checkbox, AnimatedLoadingState, ToastProvider, useToast } from "@faako/ui";
 import { proposalLinkFromHash, normalizeVerificationCode, proposalMoney, proposalDate, proposalRequest, packAccessUntil } from "../lib/proposal-client.js";
 import "@faako/ui/twe-feedback.css";
+import PackFlightTicket from "./PackFlightTicket.jsx";
 
 const API=import.meta.env.DEV?"":import.meta.env.PUBLIC_API_BASE_URL || "";
 const decisionLabels={accepted:"Accepted",declined:"Declined",changes_requested:"Changes requested"};
@@ -13,13 +14,13 @@ function Lines({items}) {
 function TextItems({items}) {
   return <div className="private-proposal__items">{items.map((item,index)=><article key={index}><h3>{item.heading}</h3>{item.text&&<p>{item.text}</p>}</article>)}</div>;
 }
-function ProposalSection({section}) {
+function ProposalSection({section,isPack=false}) {
   const c=section.content;
   let content;
   switch(section.type) {
     case "overview": content=<><p>{c.summary}</p><Lines items={c.highlights}/></>;break;
     case "itinerary": content=<div className="private-proposal__timeline">{c.days.map(day=><article key={day.day}><p className="private-proposal__eyebrow">Day {day.day} · {proposalDate(day.date)}</p><h3>{day.title}</h3>{day.summary&&<p>{day.summary}</p>}<TextItems items={day.experiences}/></article>)}</div>;break;
-    case "flights": content=<div className="private-proposal__items">{c.items.map((item,i)=><article key={i}><h3>{item.carrier} {item.flightNumber}</h3><p>{item.departure.location} — {item.arrival.location}</p><p>Departure: {dateTime(item.departure.dateTime)}<br/>Arrival: {dateTime(item.arrival.dateTime)}</p>{item.cabin&&<p>{item.cabin}</p>}</article>)}</div>;break;
+    case "flights": content=isPack?<div className="private-pack__flight-grid">{c.items.map((flight,i)=><PackFlightTicket key={i} flight={flight}/>)}</div>:<div className="private-proposal__items">{c.items.map((item,i)=><article key={i}><h3>{item.carrier} {item.flightNumber}</h3><p>{item.departure.location} — {item.arrival.location}</p><p>Departure: {dateTime(item.departure.dateTime)}<br/>Arrival: {dateTime(item.arrival.dateTime)}</p>{item.cabin&&<p>{item.cabin}</p>}</article>)}</div>;break;
     case "accommodation": content=<div className="private-proposal__items">{c.items.map((item,i)=><article key={i}><h3>{item.name}</h3><p>{item.location}</p><p>{proposalDate(item.checkIn)} — {proposalDate(item.checkOut)}</p>{item.room&&<p>{item.room}</p>}</article>)}</div>;break;
     case "budget": content=<><p>{basisLabels[c.basis]}</p><div className="private-proposal__options">{c.options.map(option=><article key={option.id}><h3>{option.name}</h3>{option.recommended&&<p className="private-proposal__eyebrow">Recommended</p>}{option.description&&<p>{option.description}</p>}<p className="private-proposal__total">{proposalMoney(option.totalMinor,c.currency)}</p><dl>{option.lines.map((line,i)=><div key={i}><dt>{line.label} × {line.quantity}</dt><dd>{proposalMoney(line.amountMinor*line.quantity,c.currency)}</dd></div>)}</dl></article>)}</div></>;break;
     case "dining":case "transportation":case "recommendations":content=<TextItems items={c.items}/>;break;
@@ -153,7 +154,7 @@ function ProposalClientContent({mode}){
   return <div className={"private-proposal__document"+(isPack?" private-pack__document":"")}>
     {isPack?<PackCover pack={proposal} preparedFor={data.preparedFor}/>:<section className="private-proposal__cover"><p className="private-proposal__eyebrow">{isPack?"Your travel pack":"Your group proposal"}</p><h1>{proposal.cover.headline}</h1>{proposal.cover.subheading&&<p>{proposal.cover.subheading}</p>}<p>{proposal.trip.destination} · {proposalDate(proposal.trip.startDate)} — {proposalDate(proposal.trip.endDate)}</p></section>}
     {isPack&&<><PackContents sections={proposal.sections} hasClosing={Boolean(proposal.closing)}/><PackAtAGlance sections={proposal.sections}/></>}
-    {proposal.sections.map(section=><ProposalSection key={section.id} section={section}/>)}
+    {proposal.sections.map(section=><ProposalSection key={section.id} section={section} isPack={isPack}/>)}
     {proposal.closing&&<section id={isPack?"pack-closing":undefined} className={isPack?"private-pack__closing":"private-proposal__section"}><h2>{proposal.closing.heading}</h2><p className={isPack?"private-pack__personal-note":undefined}>{proposal.closing.message}</p></section>}
     {isPack&&accessUntil&&<p className="private-proposal__hint">Available through {accessUntil} (Ghana time).</p>}
     {!isPack&&<section className="private-proposal__section private-proposal__response"><h2>Your response</h2>

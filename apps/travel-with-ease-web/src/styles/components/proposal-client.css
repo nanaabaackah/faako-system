@@ -53,3 +53,18 @@
 .private-pack__day-list{display:grid}.private-pack__day-list>div{display:grid;grid-template-columns:minmax(90px,130px) 1fr;gap:16px;align-items:start;padding:12px 0;border-bottom:1px solid #e1e4e9}.private-pack__day-list small{display:block;color:#76551c}.private-pack__day-list p{padding-left:12px;border-left:1px solid var(--brand-gold)}
 .private-pack__closing{background:var(--brand-navy);color:#fff;border-top:4px solid var(--brand-gold);border-radius:12px;padding:clamp(24px,5vw,48px);display:grid;gap:24px}.private-pack__closing h2{color:var(--brand-gold)}.private-pack__personal-note{font-family:var(--font-personal-note);font-weight:400;font-size:1.25rem;line-height:1.7;white-space:pre-wrap}
 @media(max-width:600px){.private-pack__trip-facts{grid-template-columns:1fr}.private-pack__trip-facts>div+div{border-left:0;border-top:1px solid var(--brand-gold)}.private-pack__cover-band{padding:16px}.private-pack__cover-inner{padding:24px}.private-pack__day-list>div{grid-template-columns:90px 1fr;gap:8px}}
+
+.private-pack__flight-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;justify-items:center}
+.private-pack__flight-ticket{width:min(100%,344px);min-width:0;display:grid;gap:8px;align-content:start}
+.private-pack__flight-main{height:100%;display:flex;flex-direction:column;gap:12px;padding:20px 20px 16px;font-family:var(--font-body);overflow:hidden;overflow-wrap:anywhere}
+.private-pack__flight-brand{display:flex;justify-content:space-between;gap:8px;font-family:var(--font-impact);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--brand-gold)}
+.private-pack__flight-main h3{font-family:var(--font-display)!important;font-size:24px!important;color:#fff;line-height:1.15;overflow-wrap:anywhere}
+.private-pack .private-pack__flight-route{display:grid;gap:12px;margin:0}
+.private-pack .private-pack__flight-route>div{display:grid;gap:2px;border:0;border-top:1px solid #ffffff40;padding:10px 0 0}
+.private-pack__flight-route dt{font-size:11px;color:var(--brand-gold);font-family:var(--font-impact);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.private-pack__flight-route dd{font-size:19px;line-height:1.25;color:#fff}
+.private-pack__flight-route small{font-size:13px;color:#e0e4ed;font-variant-numeric:tabular-nums}
+.private-pack__flight-cabin{font-size:13px;color:#fff;margin-top:auto!important}
+.private-pack__flight-stub{height:100%;display:flex;justify-content:center;align-items:center;flex-direction:column;gap:4px;padding:12px 20px;color:var(--brand-gold);font-family:var(--font-body);text-align:center}
+.private-pack__flight-stub strong{font-family:var(--font-impact);font-size:18px;color:#fff}
+.private-pack__restore-ticket{border:0;background:transparent;text-decoration:underline;color:var(--brand-navy);cursor:pointer;min-height:44px;justify-self:center}
