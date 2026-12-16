@@ -116,8 +116,8 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
     <div className="travel-plan-editor-panel__title"><div><h3 id="plan-payments-heading">Payments</h3>{data && <p>{label(data.status)}</p>}</div>
       {canManage && data && <div className="travel-plan-builder__actions"><Button type="button" icon={null} variant="secondary" disabled={unavailable} onClick={() => open("terms")}>{data.version ? "Edit terms" : "Set terms"}</Button>{data.version > 0 && <Button type="button" icon="plus" disabled={unavailable || data.balanceMinor === 0} onClick={() => open("payment")}>Record payment</Button>}</div>}
     </div>
-    {loadFailed ? <div className="travel-plan-field-list"><p role="status">Payments could not be loaded.</p><Button type="button" variant="secondary" icon={null} disabled={loading} onClick={() => setRefresh(value => value + 1)}>Retry payments</Button></div> : loading ? <AnimatedLoadingState compact title="Loading payments"/> : data && <>
-      <dl className="travel-plan-editor-grid">
+    {loadFailed ? <div className="travel-plan-field-list"><p role="status">Payments could not be loaded.</p><Button type="button" variant="secondary" icon={null} disabled={loading} onClick={() => setRefresh(value => value + 1)}>Retry payments</Button></div> : loading ? <AnimatedLoadingState compact title="Loading payments" message={null}/> : data && <>
+      <dl className="travel-plan-payment-summary">
         {[["Planning fee", data.feeMinor], ["Required deposit", data.depositMinor], ["Total paid", data.paidMinor], ["Outstanding balance", data.balanceMinor]].map(([name, value]) => <div key={name}><dt>{name}</dt><dd><strong>{paymentAmount(value, data.currency)}</strong></dd></div>)}
       </dl>
       <HistoryDisclosure title="Payment history" count={data.history?.length || 0}>
@@ -218,7 +218,7 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
   const canDeliver=session.user.permissions.includes("plans.deliver");
   return <section className="travel-plan-editor-panel" aria-labelledby="proposal-participants-heading">
     <div className="travel-plan-editor-panel__title"><div><h3 id="proposal-participants-heading">Group participants</h3>{data?.total > 0 && <p>{data.accepted} of {data.total} accepted</p>}</div>{data?.allAccepted && record.status === "accepted" && canManage && <Button type="button" variant="primary" disabled={disabled || busy} onClick={onConvert}>Create travel pack</Button>}</div>
-    {failed ? <div className="travel-plan-field-list"><p>Participants could not be loaded.</p><Button type="button" variant="secondary" onClick={()=>setRetry(value=>value+1)}>Retry</Button></div> : loading ? <AnimatedLoadingState compact title="Loading participants"/> : data?.total > 0 ? <div className="travel-plan-field-list">
+    {failed ? <div className="travel-plan-field-list"><p>Participants could not be loaded.</p><Button type="button" variant="secondary" onClick={()=>setRetry(value=>value+1)}>Retry</Button></div> : loading ? <AnimatedLoadingState compact title="Loading participants" message={null}/> : data?.total > 0 ? <div className="travel-plan-field-list">
       {data.items.map(item=><div className="travel-plan-item" key={item.id}><div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div><small>{item.email}</small>{item.delivery_status && <small>Delivery: {label(item.delivery_status)} · {item.revoked_at?"Revoked":Date.parse(item.expires_at)<=Date.now()?"Expired":"Active"}</small>}
       {canDeliver && item.share_id && item.delivery_status!=="processing" && <div className="travel-plan-builder__actions">
         {!item.revoked_at && Date.parse(item.expires_at)>Date.now() && data.deliveryEnabled && !["pending","processing"].includes(item.delivery_status) && record.status!=="expired" && <Button type="button" variant="secondary" icon={null} disabled={busy||disabled} onClick={()=>setLinkAction({action:"resend",item})}>Resend</Button>}
@@ -355,7 +355,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
     else onBack();
   };
 
-  if (loading) return <AnimatedLoadingState compact title="Loading travel plan" message="Preparing the latest saved revision…"/>;
+  if (loading) return <AnimatedLoadingState compact title="Loading travel plan" message={null}/>;
   if (!body || !record) return <InlineNotice tone="danger" title="Travel plan unavailable" message={error || "This travel plan could not be opened."}/>;
 
   const canApprove = session.user.permissions.includes("plans.approve");
@@ -369,8 +369,8 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
     </header>
     <div className="travel-plan-builder__command">
       <div className="travel-plan-builder__view-switch" role="group" aria-label="Builder view">
-        <Button type="button" icon={null} variant={view === "edit" ? "primary" : "ghost"} disabled={!editable} aria-pressed={editable && view === "edit"} onClick={() => setView("edit")}>Edit</Button>
-        <Button type="button" icon="preview" variant={view === "preview" ? "primary" : "ghost"} aria-pressed={view === "preview" || !editable} onClick={() => setView("preview")}>Preview</Button>
+        <Button type="button" icon={null} variant={view === "edit" ? "primary" : "secondary"} disabled={!editable} aria-pressed={editable && view === "edit"} onClick={() => setView("edit")}>Edit</Button>
+        <Button type="button" icon="preview" variant={view === "preview" || !editable ? "primary" : "secondary"} aria-pressed={view === "preview" || !editable} onClick={() => setView("preview")}>Preview</Button>
       </div>
       <p role="status" data-save-state={saveState.status}>{saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Save needs attention" : saveState.dirty ? "Unsaved changes" : `Saved · version ${versionRef.current}`}</p>
       <div className="travel-plan-builder__actions">{editable && <Button type="button" icon="save" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "save"} loadingLabel="Saving…" onClick={save}>Save draft</Button>}

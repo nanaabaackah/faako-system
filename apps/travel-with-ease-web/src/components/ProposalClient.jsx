@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, TextField, TextareaField, Radio, Checkbox, AnimatedLoadingState, ToastProvider, useToast } from "@faako/ui";
+import { Button, TextField, TextareaField, Radio, Checkbox, IconsaxIcon, AnimatedLoadingState, ToastProvider, useToast } from "@faako/ui";
 import { proposalLinkFromHash, normalizeVerificationCode, proposalMoney, proposalDate, proposalRequest, packAccessUntil, fetchPackDocument } from "../lib/proposal-client.js";
 import "@faako/ui/twe-feedback.css";
 import PackFlightTicket from "./PackFlightTicket.jsx";
@@ -53,9 +53,9 @@ function PackContents({sections,hasClosing,hasDocuments}) {
   return <nav className="private-pack__contents" aria-label="Travel pack contents">
     <h2>What's inside</h2>
     <div className="private-pack__contents-list">
-      {sections.map((section,index)=><button type="button" key={section.id} onClick={()=>jump("section-"+section.id)}><span className="private-pack__contents-number">{String(index+1).padStart(2,"0")}</span><span>{section.title}</span><span aria-hidden="true">→</span></button>)}
-      {hasDocuments&&<button type="button" onClick={()=>jump("pack-documents")}><span className="private-pack__contents-number">{String(sections.length+1).padStart(2,"0")}</span><span>Documents</span><span aria-hidden="true">→</span></button>}
-      {hasClosing&&<button type="button" onClick={()=>jump("pack-closing")}><span className="private-pack__contents-number">{String(sections.length+(hasDocuments?2:1)).padStart(2,"0")}</span><span>Personal note</span><span aria-hidden="true">→</span></button>}
+      {sections.map((section,index)=><button type="button" key={section.id} onClick={()=>jump("section-"+section.id)}><span className="private-pack__contents-number">{String(index+1).padStart(2,"0")}</span><span>{section.title}</span><span aria-hidden="true"><IconsaxIcon name="ArrowRight4"/></span></button>)}
+      {hasDocuments&&<button type="button" onClick={()=>jump("pack-documents")}><span className="private-pack__contents-number">{String(sections.length+1).padStart(2,"0")}</span><span>Documents</span><span aria-hidden="true"><IconsaxIcon name="ArrowRight4"/></span></button>}
+      {hasClosing&&<button type="button" onClick={()=>jump("pack-closing")}><span className="private-pack__contents-number">{String(sections.length+(hasDocuments?2:1)).padStart(2,"0")}</span><span>Personal note</span><span aria-hidden="true"><IconsaxIcon name="ArrowRight4"/></span></button>}
     </div>
   </nav>;
 }
@@ -152,14 +152,14 @@ function ProposalClientContent({mode}){
     const receipt=await proposalRequest(API,"decision",{link,decision:{decision:choice,selectedOptionId:choice==="accepted"&&option?option:null,comment:comment.trim()||null,termsVersion:data.terms.version}},signal);
     if(!signal.aborted&&active.current){setData(current=>({...current,decision:receipt}));setComment("");pushToast({id:"proposal-decision",tone:"success",title:"Your response has been recorded"});}
   });};
-  if(state==="loading")return <section className="private-proposal__access"><AnimatedLoadingState title={isPack?"Opening your travel pack":"Opening your proposal"}/></section>;
+  if(state==="loading")return <section className="private-proposal__access"><AnimatedLoadingState title={isPack?"Opening your travel pack":"Opening your proposal"} message={null}/></section>;
   if(state==="unavailable")return <section className="private-proposal__access"><h1>Link unavailable</h1><p>This private link is invalid or has expired. Contact Travel With Ease for help.</p></section>;
-  if(state==="retry")return <section className="private-proposal__access"><h1>Unable to open {isPack?"your travel pack":"your proposal"}</h1><p>Please try again.</p><Button type="button" loading={busy==="open"} onClick={()=>run("open",open)}>Try again</Button></section>;
-  if(state==="verify")return <section className="private-proposal__access"><p className="private-proposal__eyebrow">Private access</p><h1>Verify your email</h1><p>{requested?"Enter the six-digit code sent to your email.":"Verify once to access your "+(isPack?"travel pack.":"proposal.")}</p>
+  if(state==="retry")return <section className="private-proposal__access"><h1>Unable to open {isPack?"your travel pack":"your proposal"}</h1><Button type="button" loading={busy==="open"} onClick={()=>run("open",open)}>Try again</Button></section>;
+  if(state==="verify")return <section className="private-proposal__access"><h1>Verify your email</h1><p>{requested?"Enter the six-digit code sent to your email.":"Verify once to access your "+(isPack?"travel pack.":"proposal.")}</p>
     {!requested?<Button type="button" variant="primary" loading={busy==="send"} loadingLabel="Sending…" disabled={Boolean(busy)} onClick={requestCode}>Send code</Button>:
       <form onSubmit={verify}><TextField label="Verification code" type="text" inputMode="numeric" autoComplete="one-time-code" value={code} required maxLength={6} onChange={event=>setCode(normalizeVerificationCode(event.target.value))} disabled={Boolean(busy)}/>
         <Button type="submit" variant="primary" disabled={code.length!==6||Boolean(busy)} loading={busy==="verify"} loadingLabel="Verifying…">Verify and continue</Button>
-        <Button type="button" variant="ghost" disabled={cooldown>0||Boolean(busy)} loading={busy==="send"} onClick={requestCode}>{cooldown>0?"Resend code in "+cooldown+"s":"Resend code"}</Button>
+        <Button type="button" variant="secondary" disabled={cooldown>0||Boolean(busy)} loading={busy==="send"} onClick={requestCode}>{cooldown>0?"Resend code in "+cooldown+"s":"Resend code"}</Button>
       </form>}
     </section>;
   const proposal=isPack?data.pack:data.proposal;
