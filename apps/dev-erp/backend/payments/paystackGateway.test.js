@@ -85,3 +85,12 @@ test("refund fetch checks exact ID and test domain without initiating money move
   assert.equal(seen.method, undefined);
   await assert.rejects(gateway.fetchRefund(8), /identity mismatch/i);
 });
+
+test("live verification and refund lookup reject test or missing domains", async () => {
+  const reference = "DEV-" + "a".repeat(64);
+  for (const domain of ["test", undefined, "live"]) {
+    const gateway = createPaystackGateway({ secretKey: "sk_live_example", fetchImpl: async () => ({ok: true, json: async () => ({status: true, data: {reference, id: 7, domain, status: "success", amount: 1000, currency: "GHS"}})}) });
+    if (domain === "live") { assert.equal((await gateway.verify(reference)).status, "success"); assert.equal((await gateway.fetchRefund(7)).id, 7); }
+    else { await assert.rejects(gateway.verify(reference), /environment mismatch/i); await assert.rejects(gateway.fetchRefund(7), /identity mismatch/i); }
+  }
+});
