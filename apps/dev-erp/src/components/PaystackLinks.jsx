@@ -180,11 +180,11 @@ export default function PaystackLinks({
           {!invoiceId && organizationName ? <p className="payment-links__organization">{organizationName}</p> : null}
         </div>
         <div className="header-actions">
-          <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "refresh"} loadingLabel="Refreshing" onClick={() => refresh()}>
-            <FiRefreshCw aria-hidden="true" /> Refresh
+          <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "refresh"} loadingLabel="Refreshing" icon={<FiRefreshCw />} onClick={() => refresh()}>
+            Refresh
           </ERPSecondaryAction>
-          {(mayCreate || expanded) ? <ERPPrimaryAction className="button button-primary" disabled={locked} onClick={() => { setForm(emptyForm(balance)); setExpanded(value => !value); }}>
-            <FiLink aria-hidden="true" /> {expanded ? "Cancel" : "Create link"}
+          {(mayCreate || expanded) ? <ERPPrimaryAction className="button button-primary" icon={expanded ? undefined : <FiLink />} disabled={locked} onClick={() => { setForm(emptyForm(balance)); setExpanded(value => !value); }}>
+            {expanded ? "Cancel" : "Create link"}
           </ERPPrimaryAction> : null}
         </div>
       </div>
@@ -215,13 +215,13 @@ export default function PaystackLinks({
               {paymentStatusLabel(link)}
             </span>
             {link.checkoutUrl && link.status === "PENDING" && !providerReview(link) ? <>
-              <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => copy(link)}>
-                <FiCopy aria-hidden="true" /> Copy link
+              <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} icon={<FiCopy />} onClick={() => copy(link)}>
+                Copy link
               </ERPSecondaryAction>
               <a className="button button-ghost" href={link.checkoutUrl} target="_blank" rel="noopener noreferrer">Open link</a>
             </> : null}
-            <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => copy(link, true)} aria-label="Copy payment reference">
-              <FiCopy aria-hidden="true" /> Copy reference
+            <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} icon={<FiCopy />} onClick={() => copy(link, true)} aria-label="Copy payment reference">
+              Copy reference
             </ERPSecondaryAction>
             {["PENDING", "SETTLED"].includes(link.status) ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>Verify payment</ERPSecondaryAction> : null}
             {link.status === "SETTLED" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => { setRefundLink(refundLink === link.reference ? "" : link.reference); setRefundId(""); }}>Reconcile refund</ERPSecondaryAction> : null}
