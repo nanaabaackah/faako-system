@@ -1,4 +1,6 @@
 import { transaction } from "../db/database.js";
+import { PackDocuments } from "./pack-documents.js";
+import { appendAudit } from "../audit.js";
 import { TravelPlanError,travelPlanBodySchema } from "./schema.js";
 import { RecipientVerification } from "./recipient-verification.js";
 import { projectProposal } from "./proposal-client.js";
@@ -14,8 +16,9 @@ export function projectTravelPack(raw) {
   return projectProposal(body);
 }
 export class TravelPackClient extends RecipientVerification {
-  constructor(pool,organisationId,environment,capabilities,key,sender) {
+  constructor(pool,organisationId,environment,capabilities,key,sender,documentStore=null) {
     super(pool,organisationId,environment,capabilities,key,sender,"pack");
+    this.documents=new PackDocuments(organisationId,documentStore);
   }
   async access(client,link,proof=null) {
     const shareId=this.capabilities.shareId(link);
@@ -34,13 +37,25 @@ export class TravelPackClient extends RecipientVerification {
     if (!canDispatchPack(plan,summary,share)) throw unavailable();
     return {plan,share};
   }
+  async download(link,proof,entryId,requestId) {
+    if (typeof proof!=="string" || !proof) throw new TravelPlanError(401,"verification_required","Verify your email to open this travel pack.");
+    return transaction(this.pool,async client=>{
+      const {plan,share}=await this.access(client,link,proof);
+      const revision=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
+      if(!revision)throw unavailable();
+      const result=await this.documents.download(client,share,revision.body,entryId);
+      await appendAudit(client,{organisationId:this.organisationId,action:"travel_plan.pack_document_downloaded",recordId:result.documentId,requestId});
+      return result;
+    });
+  }
   async view(link,proof) {
     if (typeof proof!=="string" || !proof) throw new TravelPlanError(401,"verification_required","Verify your email to open this travel pack.");
     return transaction(this.pool,async client=>{
       const {plan,share}=await this.access(client,link,proof);
       const revision=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
       if (!revision) throw unavailable();
-      return {pack:projectTravelPack(revision.body),preparedFor:share.recipient_name,expiresAt:share.expires_at};
+      const documents=await this.documents.list(client,share,revision.body);
+      return {pack:projectProposal(revision.body),documents,preparedFor:share.recipient_name,expiresAt:share.expires_at};
     });
   }
 }

@@ -35,6 +35,7 @@ export async function grantRuntimeAccess(client, role) {
   await client.query(`GRANT SELECT, INSERT, UPDATE ON twe.enquiry_correction_requests, twe.review_notification_outbox TO ${identifier}`);
   await client.query(`GRANT SELECT, INSERT, UPDATE ON twe.proposal_shares, twe.proposal_verifications, twe.travel_pack_shares, twe.travel_pack_verifications TO ${identifier}`);
   await client.query(`GRANT SELECT, INSERT ON twe.proposal_terms_snapshots TO ${identifier}`);
+  await client.query(`GRANT SELECT, INSERT, UPDATE ON twe.travel_pack_document_grants TO ${identifier}`);
   await client.query(`GRANT SELECT, INSERT ON twe.proposal_participants, twe.proposal_participant_decisions TO ${identifier}`);
   await client.query(`GRANT SELECT, INSERT ON twe.travel_plan_fee_terms, twe.travel_plan_payments TO ${identifier}`);
   await client.query(`GRANT EXECUTE ON FUNCTION twe.prune_review_notifications(UUID,TEXT,BOOLEAN) TO ${identifier}`);

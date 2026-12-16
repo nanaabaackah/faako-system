@@ -41,6 +41,20 @@ export function packPublicRoutes({service,allowedOrigins,limiter,logger}) {
     res.cookie(packSessionCookieName(data.link),proof,{httpOnly:true,secure:!["development","test"].includes(service.environment),sameSite:"strict",path:"/api/public/travel-packs",expires});
     return {verified:true};
   }));
+  router.post("/document",limiter({limit:15,windowMs:600000}),async(req,res)=>{
+    try {
+      const data=linkSchema.extend({entryId:z.string().uuid()}).strict().parse(req.body);
+      const file=await service.download(data.link,readSession(req,data.link),data.entryId,req.requestId);
+      res.set("X-Content-Type-Options","nosniff");
+      res.set("Content-Security-Policy","default-src 'none'; sandbox");
+      res.attachment(file.fileName);
+      res.type(file.mimeType);
+      return res.send(file.bytes);
+    }catch(error){
+      const status=error instanceof z.ZodError?400:error instanceof TravelPlanError?error.status:503;
+      return res.status(status).json(createErrorResponse({code:status===400?"validation_error":error instanceof TravelPlanError?error.code:"service_unavailable",message:status===401?"Verify your email to open this travel pack.":"Document unavailable."},{requestId:req.requestId}));
+    }
+  });
   router.post("/view",limiter({limit:60,windowMs:600000}),handle(linkSchema,(data,req)=>service.view(data.link,readSession(req,data.link))));
   return router;
 }
