@@ -8,6 +8,7 @@ const entry={id,documentId:id,label:"Booking",classification:"standard"};
 const record={id,classification:"standard",status:"available",mime_type:"application/pdf",byte_size:bytes.length,checksum_sha256:createHash("sha256").update(bytes).digest("hex")};
 test("document must be assigned, available, correctly classified and integrity checked",()=>{
   assert.equal(allowedDocument(entry,record),true);
+  assert.equal(allowedDocument({...entry,classification:"sensitive"},{...record,classification:"sensitive"}),false);
   for(const patch of [{id:"other"},{classification:"sensitive"},{status:"quarantined"},{revoked_at:new Date()},{mime_type:"text/html"},{byte_size:0}])assert.equal(allowedDocument(entry,{...record,...patch}),false);
   assert.equal(checkedDocumentBytes(bytes,record),bytes);
   assert.throws(()=>checkedDocumentBytes(Buffer.from("wrong"),record),{status:404});

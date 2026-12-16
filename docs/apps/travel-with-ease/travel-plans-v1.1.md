@@ -72,7 +72,7 @@ communications/activity panels and central email history are not yet connected.
 | Destination editorial content | Internal until approved | Approved projection may be shared; shell may cache |
 | Pricing and supplier details | Confidential | Approved recipient projection; no shared browser cache |
 | Booking references | Confidential | Approved recipient projection; no offline cache by default |
-| Passport, visa, medical or identity documents | Sensitive | Recipient grant plus verification; short-lived download only |
+| Passport, visa, medical or identity documents | Prohibited | Do not upload, store, attach or share |
 | Drafts and revision history | Internal | Staff only |
 | Audit and access events | Internal security/operations | Authorised staff only |
 
@@ -421,3 +421,7 @@ implementation. Current first-pass cover/contents/quick access/day summaries
 and closing style reuse the existing approved projection; no extra service or
 new public access activation. Confirm font asset licensing and visual QA before
 release.
+
+### Attachment minimisation — owner decision
+
+Accept optional standard booking attachments only: flight e-tickets, hotel confirmations, transfer vouchers, activity tickets and ordinary booking confirmations. Do not accept passports, visa files, identity scans, medical records or documents containing sensitive identity or medical information. Visa requirements may be described as general guidance without storing the actual documents. All permitted attachments remain confidential, recipient-scoped and private; never use the public media library. The upload UI must restrict document categories and require the staff member to confirm the contents contain no prohibited material before transferring bytes. File type checks and malware screening are not a substitute for content classification. Keep upload disabled until screening and storage controls are operational. Prevent new sensitive records and references; deny client access to legacy sensitive records. Do not delete historical data automatically; if legacy records exist, report them for an authorised cleanup. No sensitive documents have been inspected or migrated by this change.

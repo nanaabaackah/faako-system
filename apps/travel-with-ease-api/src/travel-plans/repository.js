@@ -45,11 +45,11 @@ export class TravelPlanRepository {
       if (result.rowCount !== mediaIds.length) throw new TravelPlanError(400, "validation_error", "Choose available images from this organisation.");
     }
     if (documentIds.length) {
-      const result = await client.query("SELECT id,classification FROM twe.travel_documents WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND status='available' FOR SHARE", [this.organisationId, documentIds]);
+      const result = await client.query("SELECT id,classification FROM twe.travel_documents WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND status='available' AND classification='standard' FOR SHARE", [this.organisationId, documentIds]);
       if (result.rowCount !== documentIds.length) throw new TravelPlanError(400, "validation_error", "Choose available travel documents from this organisation.");
       const classifications = new Map(result.rows.map((row) => [row.id, row.classification]));
       for (const section of body.sections.filter((item) => item.type === "documents")) for (const item of section.content.items) {
-        if (classifications.get(item.documentId) !== item.classification) throw new TravelPlanError(400, "validation_error", "Document classification does not match its protected record.");
+        if (item.classification !== "standard" || classifications.get(item.documentId) !== item.classification) throw new TravelPlanError(400, "validation_error", "Only standard travel booking attachments are permitted.");
       }
     }
   }

@@ -11,7 +11,7 @@ export function visiblePackDocuments(raw) {
   return body.sections.filter(s=>s.visible&&s.type==="documents").flatMap(s=>s.content.items);
 }
 export function allowedDocument(entry,record) {
-  return Boolean(entry&&record&&entry.documentId===record.id&&entry.classification===record.classification&&record.status==="available"&&!record.revoked_at&&mimeTypes.has(record.mime_type)&&Number.isInteger(record.byte_size)&&record.byte_size>0&&record.byte_size<=maxBytes);
+  return Boolean(entry&&record&&entry.documentId===record.id&&entry.classification==="standard"&&record.classification==="standard"&&record.status==="available"&&!record.revoked_at&&mimeTypes.has(record.mime_type)&&Number.isInteger(record.byte_size)&&record.byte_size>0&&record.byte_size<=maxBytes);
 }
 export function readTravelDocumentConfig(env=process.env) {
   const names=["TWE_DOCUMENT_R2_ACCOUNT_ID","TWE_DOCUMENT_R2_ACCESS_KEY_ID","TWE_DOCUMENT_R2_SECRET_ACCESS_KEY","TWE_DOCUMENT_R2_PRIVATE_BUCKET"];
@@ -30,6 +30,7 @@ export class PrivateTravelDocumentStore {
     this.client=new S3Client({region:"auto",endpoint:"https://"+config.accountId+".r2.cloudflarestorage.com",credentials:{accessKeyId:config.accessKeyId,secretAccessKey:config.secretAccessKey},maxAttempts:1});
   }
   async read(record) {
+    if(record.classification!=="standard" || record.status!=="available")throw denied();
     if(record.object_key!=="travel-documents/"+record.organisation_id+"/"+record.id)throw denied();
     const object=await this.client.send(new GetObjectCommand({Bucket:this.bucket,Key:record.object_key}),{abortSignal:AbortSignal.timeout(15000)});
     if(object.ContentLength!==record.byte_size||object.ContentLength>maxBytes){object.Body?.destroy?.();throw denied();}
@@ -53,7 +54,7 @@ export class PackDocuments {
     const ids=[...new Set(entries.map(entry=>entry.documentId))];
     const rows=(await client.query(`SELECT d.id,d.organisation_id,d.object_key,d.file_name,d.mime_type,d.byte_size,d.classification,d.status,d.checksum_sha256,g.revoked_at
       FROM twe.travel_pack_document_grants g JOIN twe.travel_documents d ON d.organisation_id=g.organisation_id AND d.id=g.document_id
-      WHERE g.organisation_id=$1 AND g.plan_id=$2 AND g.revision_id=$3 AND g.recipient_email=$4 AND g.revoked_at IS NULL AND d.id=ANY($5::uuid[]) AND d.status='available'`,[this.organisationId,share.plan_id,share.revision_id,share.recipient_email,ids])).rows;
+      WHERE g.organisation_id=$1 AND g.plan_id=$2 AND g.revision_id=$3 AND g.recipient_email=$4 AND g.revoked_at IS NULL AND d.id=ANY($5::uuid[]) AND d.status='available' AND d.classification='standard'`,[this.organisationId,share.plan_id,share.revision_id,share.recipient_email,ids])).rows;
     return entries.flatMap(entry=>{
       const record=rows.find(row=>allowedDocument(entry,row));
       return record?[{entry,record}]:[];
