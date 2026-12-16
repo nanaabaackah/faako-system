@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react";
-import {AnimatedLoadingState,SelectField,TextField,useToast} from "@faako/ui";
+import {AnimatedLoadingState,Checkbox,FileUpload,SelectField,TextField,useToast} from "@faako/ui";
 import Button from "./ActionButton.jsx";
 
 const kinds=[["flight","Flight ticket"],["hotel","Hotel confirmation"],["transfer","Transfer voucher"],["activity","Activity ticket"],["booking","Booking confirmation"]];
@@ -26,16 +26,16 @@ export default function BookingAttachments({api,session,reference,section,onChan
     finally{setBusy(false);setProgress(null);}
   };
   return <div className="travel-plan-section-fields">
-    {section.content.items.map(item=><div key={item.id} className="travel-plan-editor-grid"><span>{item.label}</span><Button type="button" variant="ghost" icon="close" disabled={busy} onClick={()=>onChange({...section,content:{items:section.content.items.filter(entry=>entry.id!==item.id)}})}>Remove</Button></div>)}
-    {loading?<AnimatedLoadingState compact title="Loading attachments"/>:error?<p role="alert">{error}</p>:<>
+    {section.content.items.map(item=><div key={item.id} className="travel-plan-editor-grid"><span>{item.label}</span><Button type="button" variant="secondary" icon="close" disabled={busy} onClick={()=>onChange({...section,content:{items:section.content.items.filter(entry=>entry.id!==item.id)}})}>Remove</Button></div>)}
+    {loading?<AnimatedLoadingState compact title="Loading attachments" message={null}/>:error?<p role="alert">{error}</p>:<>
       {data?.items.filter(item=>!section.content.items.some(entry=>entry.documentId===item.id)).map(item=><div key={item.id} className="travel-plan-editor-grid"><span>{item.file_name}</span><Button type="button" icon="plus" disabled={busy} onClick={()=>add(item)}>Add</Button></div>)}
       {canWrite&&data?.uploadEnabled?<div className="travel-plan-editor-grid">
         <SelectField label="Booking type" value={kind} onChange={e=>setKind(e.target.value)} disabled={busy}>{kinds.map(([id,name])=><option key={id} value={id}>{name}</option>)}</SelectField>
         <TextField label="Attachment label" value={label} maxLength={120} disabled={busy} onChange={e=>setLabel(e.target.value)}/>
-        <label>File<input type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy} onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
-        <label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>Contains no passports, visas, identity or medical documents.</label>
-        {busy&&<progress aria-label="Attachment upload progress" max="100" value={progress??undefined}/>}
-        <Button type="button" icon="plus" loading={busy} loadingLabel={progress===100?"Processing…":"Uploading…"} disabled={!file||!confirmed||!label.trim()} onClick={()=>void upload()}>Upload</Button>
+        <FileUpload key={revision} label="File" accept="application/pdf,image/jpeg,image/png" disabled={busy} onChange={e=>setFile(e.target.files?.[0]||null)}/>
+        <Checkbox label="Contains no passports, visas, identity or medical documents." checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>
+        {busy && (progress === 100 ? <AnimatedLoadingState compact title="Processing attachment" message={null}/> : <div className="publication-progress"><label>Uploading attachment</label><progress aria-label="Attachment upload progress" max="100" value={progress??undefined}/></div>)}
+        <Button type="button" icon="plus" disabled={busy||!file||!confirmed||!label.trim()} onClick={()=>void upload()}>Upload</Button>
       </div>:<p className="travel-plan-section-note">Secure uploads unavailable. Booking attachments only.</p>}
     </>}
   </div>;

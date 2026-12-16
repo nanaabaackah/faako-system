@@ -70,3 +70,35 @@
 .private-pack__restore-ticket{border:0;background:transparent;text-decoration:underline;color:var(--brand-navy);cursor:pointer;min-height:44px;justify-self:center}
 
 .private-pack__document-list{display:grid;gap:12px}.private-pack__document-list article{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #dde1e8;padding:12px 0;min-width:0}.private-pack__document-list article>div{min-width:0;display:grid;gap:4px}.private-pack__document-list small{color:#586172}.private-pack__document-list button{flex-shrink:0;min-height:44px}@media(max-width:400px){.private-pack__document-list article{align-items:flex-start;flex-wrap:wrap}}
+
+/* Private links do not run inside the portal theme provider. Supply the
+   semantic tokens consumed by Faako controls, using TWE's own palette. */
+.private-proposal {
+  --sys-text: var(--brand-navy);
+  --sys-muted: #586172;
+  --sys-surface: #fff;
+  --sys-surface-strong: #fff;
+  --sys-border: #8791a3;
+  --sys-border-strong: #586172;
+  --sys-accent: var(--brand-navy);
+  --sys-accent-contrast: #fff;
+  --sys-accent-soft: #e9edf6;
+  --sys-danger: #992e2e;
+  --sys-font-body: var(--font-body, sans-serif);
+}
+.private-proposal .ui-choice__label { gap: 8px; }
+.private-proposal .ui-choice__indicator { border-color: var(--sys-border-strong); }
+.private-proposal .ui-choice--radio .ui-choice__input:checked + .ui-choice__indicator { border-color: var(--brand-navy); }
+.private-proposal .ui-choice--checkbox .ui-choice__input:is(:checked,:indeterminate) + .ui-choice__indicator { background: var(--brand-navy); border-color: var(--brand-navy); color: #fff; }
+.private-proposal .ui-choice__input:focus-visible + .ui-choice__indicator { outline: 2px solid var(--brand-navy); outline-offset: 3px; }
+.private-proposal .ui-field__control { border: 1px solid var(--sys-border); border-radius: 8px; }
+.private-proposal .ui-field__control:focus-within { border-color: var(--brand-navy); outline: 2px solid var(--brand-navy); outline-offset: 2px; box-shadow: none; }
+.private-proposal .ui-field__control > .ui-field__input { border: 0; background: transparent; }
+.private-proposal .ui-button { min-height: 44px; gap: 8px; border-radius: 8px; font: inherit; font-weight: 600; }
+.private-proposal .ui-button--primary { background: var(--brand-navy); color: #fff; }
+.private-proposal .ui-button--secondary, .private-proposal .ui-button--ghost { border-color: var(--sys-border); color: var(--brand-navy); }
+.private-proposal .ui-button:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 2px; }
+.private-proposal .ui-button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+.private-proposal__response fieldset { gap: 4px; }
+
+.private-pack__contents-list button > span:last-child svg { display: block; width: 20px; height: 20px; }

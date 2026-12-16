@@ -183,3 +183,29 @@ html[data-admin-theme="dark"] .travel-plan-builder__header p { color: #d8ba81; }
 }
 
 .travel-plan-builder__header .travel-plan-builder__meta { margin: var(--sys-space-2) 0 0; color: var(--twe-muted); font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: normal; }
+
+/* Keep the command bar and individual panels visually separate on narrow screens. */
+.portal-shell .travel-plan-builder { row-gap: 24px; }
+.portal-shell .travel-plan-builder__command { margin-bottom: 0; }
+.travel-plan-payment-summary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin: 0 0 16px; padding: 0; }
+.travel-plan-payment-summary > div { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.travel-plan-payment-summary dt { color: var(--sys-muted); }
+.travel-plan-payment-summary dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.travel-pack-delivery { display: grid; gap: 16px; }
+.travel-pack-delivery > :is(p,.travel-plan-editor-panel__title) { margin: 0; }
+.travel-pack-delivery__recipient { display: grid; gap: 8px; padding-block-start: 16px; border-top: 1px solid var(--sys-border); min-width: 0; overflow-wrap: anywhere; }
+.travel-pack-delivery__recipient p { margin: 0; }
+.travel-pack-delivery__assignments { min-width: 0; padding: 0; margin: 0; border: 0; display: grid; gap: 12px; }
+.travel-pack-delivery__assignments legend { padding: 0; font-weight: 600; margin-bottom: 8px; }
+.travel-pack-delivery__assignments > div { display: grid; gap: 4px; border-top: 1px solid var(--sys-border); padding-block-start: 8px; }
+.travel-pack-delivery > .travel-pack-delivery__send { justify-self: start; }
+.travel-plan-builder :is(.travel-plan-builder__actions,.travel-plan-section-list__controls,.travel-plan-editor-panel__title) .ui-button--ghost { border-color: var(--sys-border-strong); }
+.travel-plan-builder .ui-button--ghost:disabled { border-color: var(--sys-border); }
+@media (max-width: 600px) {
+  .travel-plan-payment-summary { grid-template-columns: minmax(0,1fr); gap: 0; }
+  .travel-plan-payment-summary > div { grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: 8px; padding-block: 12px; }
+  .travel-plan-payment-summary > div + div { border-top: 1px solid var(--sys-border); }
+  .travel-plan-payment-summary dd { text-align: end; }
+  .travel-pack-delivery > .travel-pack-delivery__send { justify-self: stretch; }
+  .travel-plan-editor-panel__title .twe-action-button { width: 100%; }
+}
