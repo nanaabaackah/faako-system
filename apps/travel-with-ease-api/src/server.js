@@ -42,9 +42,8 @@ import { TravelPlanRepository } from "./travel-plans/repository.js";
 import { createProposalCapabilities, readProposalLinkConfig } from "./travel-plans/proposal-capabilities.js";
 import { ProposalClient, readProposalClientSettings } from "./travel-plans/proposal-client.js";
 import { TravelPackClient } from "./travel-plans/pack-client.js";
-import { readTravelDocumentConfig, PrivateTravelDocumentStore } from "./travel-plans/pack-documents.js";
 import { createPackCapabilities } from "./travel-plans/pack-capabilities.js";
-import { packClientReady } from "./travel-plans/pack-outbox.js";
+import { readPackDeliveryConfig } from "./travel-plans/pack-outbox.js";
 
 const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { environment, deployed, allowedOrigins, port, trustedProxyHops } = readConfig();
@@ -131,11 +130,12 @@ try {
 } catch { logger.warn({eventName:"proposal.client_configuration_invalid"},"Optional private proposal client disabled"); }
 let packClient=null;
 try {
-  if (pool && packClientReady && process.env.TWE_PACK_CLIENT_ENABLED==="true") {
-    const linkConfig=readProposalLinkConfig(process.env), notificationConfig=readNotificationConfig(process.env);
-    if (!linkConfig || !notificationConfig || linkConfig.environment!==environment || notificationConfig.environment!==environment) throw new Error("Travel pack client configuration incomplete.");
-    const documentConfig=readTravelDocumentConfig();
-    packClient=new TravelPackClient(pool,process.env.TWE_ORGANISATION_ID,environment,createPackCapabilities(linkConfig),linkConfig.key,new ResendSender(notificationConfig),documentConfig?new PrivateTravelDocumentStore(documentConfig):null);
+  const linkConfig=readPackDeliveryConfig(process.env);
+  if (pool && linkConfig) {
+    const notificationConfig=readNotificationConfig(process.env);
+    if (!notificationConfig || linkConfig.environment!==environment || notificationConfig.environment!==environment) throw new Error("Travel pack client configuration incomplete.");
+    // No document store during document-free staging acceptance.
+    packClient=new TravelPackClient(pool,process.env.TWE_ORGANISATION_ID,environment,createPackCapabilities(linkConfig),linkConfig.key,new ResendSender(notificationConfig));
   }
 } catch { logger.warn({eventName:"travel_pack.client_configuration_invalid"},"Optional private travel pack client disabled"); }
 const app = createApp({ proposalClient, packClient, repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, allowedOrigins, staffAuth, startupReceipt, environment, logger,

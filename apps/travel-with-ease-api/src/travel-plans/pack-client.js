@@ -55,7 +55,7 @@ export class TravelPackClient extends RecipientVerification {
       const revision=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
       if (!revision) throw unavailable();
       const documents=await this.documents.list(client,share,revision.body);
-      return {pack:projectProposal(revision.body),documents,preparedFor:share.recipient_name,expiresAt:share.expires_at};
+      return {pack:projectTravelPack(revision.body),documents,preparedFor:share.recipient_name,expiresAt:share.expires_at};
     });
   }
 }
