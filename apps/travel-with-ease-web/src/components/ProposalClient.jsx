@@ -30,6 +30,46 @@ function ProposalSection({section}) {
   }
   return <section id={"section-"+section.id} className="private-proposal__section"><h2>{section.title}</h2>{content}</section>;
 }
+function PackCover({pack,preparedFor}) {
+  const trip=pack.trip;
+  const nights=(Date.parse(trip.endDate+"T00:00:00Z")-Date.parse(trip.startDate+"T00:00:00Z"))/86400000;
+  return <section className="private-pack__cover">
+    <div className="private-pack__cover-band"><span>Personalized travel plan</span></div>
+    <div className="private-pack__cover-inner">
+      <h1>{pack.cover.headline}</h1>
+      {preparedFor&&<div className="private-pack__prepared"><span>Prepared for</span><strong>{preparedFor}</strong></div>}
+      {pack.cover.subheading&&<p>{pack.cover.subheading}</p>}
+      <dl className="private-pack__trip-facts">
+        <div><dt>Destination</dt><dd>{trip.destination}</dd></div>
+        <div><dt>Travel dates</dt><dd>{proposalDate(trip.startDate)} – {proposalDate(trip.endDate)}</dd></div>
+        <div><dt>Trip duration</dt><dd>{nights+1} calendar {nights===0?"day":"days"}</dd></div>
+      </dl>
+    </div>
+  </section>;
+}
+function PackContents({sections,hasClosing}) {
+  const jump=id=>document.getElementById(id)?.scrollIntoView({block:"start"});
+  return <nav className="private-pack__contents" aria-label="Travel pack contents">
+    <h2>What's inside</h2>
+    <div className="private-pack__contents-list">
+      {sections.map((section,index)=><button type="button" key={section.id} onClick={()=>jump("section-"+section.id)}><span className="private-pack__contents-number">{String(index+1).padStart(2,"0")}</span><span>{section.title}</span><span aria-hidden="true">→</span></button>)}
+      {hasClosing&&<button type="button" onClick={()=>jump("pack-closing")}><span className="private-pack__contents-number">{String(sections.length+1).padStart(2,"0")}</span><span>Personal note</span><span aria-hidden="true">→</span></button>}
+    </div>
+  </nav>;
+}
+function PackAtAGlance({sections}) {
+  const flights=sections.filter(s=>s.type==="flights").flatMap(s=>s.content.items);
+  const hotels=sections.filter(s=>s.type==="accommodation").flatMap(s=>s.content.items);
+  const days=sections.filter(s=>s.type==="itinerary").flatMap(s=>s.content.days);
+  return <>
+    {(flights.length>0||hotels.length>0)&&<section className="private-proposal__section private-pack__quick" aria-label="Quick-access details">
+      <h2>Quick-access details</h2>
+      {flights.length>0&&<div className="private-pack__quick-flights"><h3>Your flights</h3>{flights.map((flight,index)=><div key={index}><strong>{flight.departure.location} → {flight.arrival.location}</strong><p>{flight.carrier} {flight.flightNumber} · {dateTime(flight.departure.dateTime)}</p></div>)}</div>}
+      {hotels.length>0&&<div className="private-pack__quick-stays"><h3>Your accommodation</h3>{hotels.map((hotel,index)=><div key={index}><strong>{hotel.name}</strong><p>{hotel.location}</p><p>{proposalDate(hotel.checkIn)} – {proposalDate(hotel.checkOut)}</p></div>)}</div>}
+    </section>}
+    {days.length>0&&<section className="private-proposal__section"><h2>Your days at a glance</h2><div className="private-pack__day-list">{days.map((day,index)=><div key={index}><div><strong>Day {day.day}</strong><small>{proposalDate(day.date)}</small></div><p>{day.title}</p></div>)}</div></section>}
+  </>;
+}
 export default function ProposalClient({mode="proposal"}){
   return <ToastProvider presentation="twe"><ProposalClientContent mode={mode}/></ToastProvider>;
 }
@@ -110,11 +150,11 @@ function ProposalClientContent({mode}){
   const proposal=isPack?data.pack:data.proposal;
   const accessUntil=isPack?packAccessUntil(data.expiresAt):"";
   const options=proposal.sections.filter(section=>section.type==="budget").flatMap(section=>section.content.options);
-  return <div className="private-proposal__document">
-    <section className="private-proposal__cover"><p className="private-proposal__eyebrow">{isPack?"Your travel pack":"Your group proposal"}</p><h1>{proposal.cover.headline}</h1>{proposal.cover.subheading&&<p>{proposal.cover.subheading}</p>}<p>{proposal.trip.destination} · {proposalDate(proposal.trip.startDate)} — {proposalDate(proposal.trip.endDate)}</p></section>
-    {isPack&&<nav className="private-proposal__contents" aria-label="Travel pack sections">{proposal.sections.map(section=><a key={section.id} href={"#access="+encodeURIComponent(link)} onClick={event=>{event.preventDefault();document.getElementById("section-"+section.id)?.scrollIntoView({block:"start"});}}>{section.title}</a>)}</nav>}
+  return <div className={"private-proposal__document"+(isPack?" private-pack__document":"")}>
+    {isPack?<PackCover pack={proposal} preparedFor={data.preparedFor}/>:<section className="private-proposal__cover"><p className="private-proposal__eyebrow">{isPack?"Your travel pack":"Your group proposal"}</p><h1>{proposal.cover.headline}</h1>{proposal.cover.subheading&&<p>{proposal.cover.subheading}</p>}<p>{proposal.trip.destination} · {proposalDate(proposal.trip.startDate)} — {proposalDate(proposal.trip.endDate)}</p></section>}
+    {isPack&&<><PackContents sections={proposal.sections} hasClosing={Boolean(proposal.closing)}/><PackAtAGlance sections={proposal.sections}/></>}
     {proposal.sections.map(section=><ProposalSection key={section.id} section={section}/>)}
-    {proposal.closing&&<section className="private-proposal__section"><h2>{proposal.closing.heading}</h2><p>{proposal.closing.message}</p></section>}
+    {proposal.closing&&<section id={isPack?"pack-closing":undefined} className={isPack?"private-pack__closing":"private-proposal__section"}><h2>{proposal.closing.heading}</h2><p className={isPack?"private-pack__personal-note":undefined}>{proposal.closing.message}</p></section>}
     {isPack&&accessUntil&&<p className="private-proposal__hint">Available through {accessUntil} (Ghana time).</p>}
     {!isPack&&<section className="private-proposal__section private-proposal__response"><h2>Your response</h2>
       {data.decision?<div role="status"><h3>{decisionLabels[data.decision.decision]}</h3><p>Your response has been recorded. Travel With Ease will be in touch with the next steps.</p></div>:

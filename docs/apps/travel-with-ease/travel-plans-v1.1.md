@@ -370,3 +370,54 @@ access policy, with the approved trip-based expiry rather than a 7-day issue
 window. Protected document permissions remain separate and may use short-lived
 download grants without repeated email verification. Cross-proposal-to-pack
 session reuse is not implemented by this share-specific foundation.
+
+
+## Final travel pack template — 16 December 2026
+
+The supplied 22-page travel pack is the design and information-architecture
+reference, not a content source for other clients. Do not commit the sample PDF
+or its personal information, booking references, dates, contact numbers or images.
+
+Use the current published TWE company typography (CMS-selected display and body
+families and existing Inter UI accents) throughout. The handwritten welcome
+letter and personal closing note in the reference use Pecita; reserve Pecita for
+personal note text only, not headings, labels, body content, tables, or buttons.
+Load a licensed full Pecita webfont from approved brand assets when available.
+The PDF contains a subset and must not be repurposed as a webfont. Until supplied,
+use the company body font as fallback. Keep signatures within approved brand
+typography unless explicitly specified otherwise.
+
+Reference layout and required editor/client parity:
+- Cover (p1): destination image, personalized headline, prepared-for name, trip
+  dates and duration. Use actual approved trip dates; never copy example values.
+- Contents (p2): navy/gold navigable contents, adapted to responsive web rather
+  than hard-coded PDF page numbers; support return to contents.
+- Welcome (p3): editable personal letter, optional sign-off, verified TWE contacts.
+- Trip at a glance (p4): destination, duration, purpose, traveller count, highlights,
+  practical facts, optional personal note.
+- Quick access (p5): screenshot-friendly flight, accommodation, arrival,
+  transfer and contact essentials derived from approved content when possible.
+- Days at a glance (p6): derived day summaries.
+- Flights (pp7–8): outbound/return, local times, connections, baggage, check-in
+  and reminders; booking references require appropriate recipient permission.
+- Accommodation (p9): photo, confirmed stay information, inclusions, transfers,
+  contact details and travel notes; confirmation references restricted.
+- Travel insurance (p10): editable optional information, never imply coverage
+  or copy sample provider benefits into new plans.
+- Itinerary (pp11–17): day-by-day time-labelled activities, pickup instructions,
+  costs, booking confirmations, tips and checklists. Support Day 0 where needed.
+- Dining and transport (p18); destination cheat sheet and budget (p19),
+  including already-paid vs estimated remaining expenses; categorized packing
+  checklist (p20); safety and wellness with emergency contacts (p21).
+- Closing (p22): navy/gold thank-you section, personal note in Pecita.
+
+Retain flexible section selection/order; hide missing/disabled content and avoid
+duplicate data. White reading surfaces, navy headers, restrained gold rules,
+responsive cards and timelines, accessible icons rather than emojis. Keep
+private content behind existing verified access. Media/document access, personal
+welcome letter, structured practical facts, complete flight/activity details,
+checklist interaction, protected booking references and editor parity still need
+implementation. Current first-pass cover/contents/quick access/day summaries
+and closing style reuse the existing approved projection; no extra service or
+new public access activation. Confirm font asset licensing and visual QA before
+release.

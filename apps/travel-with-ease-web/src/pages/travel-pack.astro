@@ -6,7 +6,7 @@ import "../styles/typography.css";
 import "../styles/components/proposal-client.css";
 const branding = siteBranding(publishedPage("site-appearance"));
 const fontMap = { "poiret-one": "Poiret+One", quicksand: "Quicksand:wght@400;500;600;700", inter: "Inter:wght@400;500;600;700;800", outfit: "Outfit:wght@400;500;600;700" };
-const families = [...new Set([fontMap[branding.fonts.heading as keyof typeof fontMap], fontMap[branding.fonts.body as keyof typeof fontMap]])].filter(Boolean);
+const families = [...new Set(["Inter:wght@400;500;600;700;800",fontMap[branding.fonts.heading as keyof typeof fontMap], fontMap[branding.fonts.body as keyof typeof fontMap]])].filter(Boolean).sort();
 const fontStylesheet = "https://fonts.googleapis.com/css2?" + families.map(value => "family=" + value).join("&") + "&display=swap";
 ---
 <!doctype html>
@@ -21,7 +21,7 @@ const fontStylesheet = "https://fonts.googleapis.com/css2?" + families.map(value
     <link rel="icon" href={branding.favicon || "/favicon.ico"}/>
     <link rel="stylesheet" href={fontStylesheet}/>
   </head>
-  <body class="private-proposal" style={branding.cssVariables}>
+  <body class="private-proposal private-pack" style={branding.cssVariables}>
     <header class="private-proposal__header"><img src={branding.headerLogo} alt="Travel With Ease" width="160" height="54"/></header>
     <main id="main-content" class="private-proposal__main">
       <ProposalClient mode="pack" client:load/>
