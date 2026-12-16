@@ -21,8 +21,9 @@ test("production client receives their own link, staff copy contains no capabili
 });
 test("delivery queue rejects unauthorized callers and disabled configuration",async()=>{
   const service=new ProposalDelivery({},"tenant",null);
-  await assert.rejects(service.queue("TP-ABCDEF123456",1,{role:"editor",organisationId:"tenant"},"test"),{status:403});
-  await assert.rejects(service.queue("TP-ABCDEF123456",1,{role:"owner",organisationId:"tenant"},"test"),{status:503});
+  await assert.rejects(service.queue("TP-ABCDEF123456",1,{id:"10000000-0000-4000-8000-000000000001",role:"editor",organisationId:"tenant"},"test"),{status:403});
+  await assert.rejects(service.queue("TP-ABCDEF123456",1,{role:"owner",organisationId:"tenant"},"test"),{status:403});
+  await assert.rejects(service.queue("TP-ABCDEF123456",1,{id:"10000000-0000-4000-8000-000000000002",role:"owner",organisationId:"tenant"},"test"),{status:503});
 });
 test("worker resumes staff copy independently when customer receipt is already persisted",async()=>{
   const job={id:"job",environment:"staging",recipient_email:"traveller@example.com",client_provider_id:"already-sent"};

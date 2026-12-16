@@ -5,7 +5,7 @@ import { proposalLinkFromHash,normalizeVerificationCode,proposalRequest,proposal
 const link="v1.10000000-0000-4000-8000-000000000001.1800000000."+"a".repeat(43);
 test("private access reads fragment and preserves leading zeroes",()=>{
   assert.equal(proposalLinkFromHash("#access="+link),link);
-  for(const hash of ["","?access="+link,"#access=bad","#other="+link]) assert.equal(proposalLinkFromHash(hash),"");
+  for(const hash of ["","?access="+link,"access="+link,"#access=bad","#other="+link,"#access="+link+"&access="+link]) assert.equal(proposalLinkFromHash(hash),"");
   assert.equal(normalizeVerificationCode("00 1234"),"001234");
   assert.equal(normalizeVerificationCode("ab1234567"),"123456");
 });
