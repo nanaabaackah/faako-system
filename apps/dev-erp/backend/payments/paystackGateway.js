@@ -69,6 +69,7 @@ export const parseGhsPesewas = (amount) => {
 
 export const createPaystackGateway = ({ secretKey, fetchImpl = fetch, timeoutMs = 10000 }) => {
   if (!secretKey || typeof secretKey !== "string") throw new PaystackGatewayError("Paystack server configuration missing", 503);
+  const expectedDomain = secretKey.startsWith("sk_live_") ? "live" : "test";
   const request = async (path, options = {}) => {
     const response = await fetchImpl(new URL(path, PAYSTACK_ORIGIN), {
       ...options,
@@ -96,7 +97,7 @@ export const createPaystackGateway = ({ secretKey, fetchImpl = fetch, timeoutMs 
     async fetchRefund(id) {
       if (!Number.isSafeInteger(id) || id < 1) throw new PaystackGatewayError("Invalid refund ID", 400);
       const data = await request("/refund/" + id);
-      if (data.id !== id || (secretKey.startsWith("sk_test_") && data.domain !== "test")) throw new PaystackGatewayError("Paystack refund identity mismatch", 409);
+      if (data.id !== id || (data.domain !== expectedDomain)) throw new PaystackGatewayError("Paystack refund identity mismatch", 409);
       return {
         id: data.id, transactionId: data.transaction, amountPesewas: data.amount,
         currency: data.currency, status: data.status, processedAt: data.refunded_at || null,
@@ -106,7 +107,7 @@ export const createPaystackGateway = ({ secretKey, fetchImpl = fetch, timeoutMs 
       if (!REFERENCE_PATTERN.test(reference)) throw new PaystackGatewayError("Invalid payment reference", 400);
       const data = await request(`/transaction/verify/${encodeURIComponent(reference)}`);
       if (data.reference !== reference) throw new PaystackGatewayError("Paystack reference mismatch");
-      if (secretKey.startsWith("sk_test_") && data.domain !== "test") throw new PaystackGatewayError("Paystack environment mismatch");
+      if (data.domain !== expectedDomain) throw new PaystackGatewayError("Paystack environment mismatch");
       return { reference, transactionId: data.id, status: data.status, amountPesewas: data.amount, currency: data.currency, paidAt: data.paid_at || null };
     },
   };
