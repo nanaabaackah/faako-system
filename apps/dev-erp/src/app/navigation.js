@@ -177,7 +177,12 @@ export const getVisibleMobileTabItems = (user) => {
   if (isRentOnlyUser(user)) {
     return RENT_ONLY_MOBILE_TAB_ITEMS;
   }
-  return MOBILE_TAB_ITEMS.filter((item) => !item.module || hasModuleAccess(user, item.module));
+  return MOBILE_TAB_ITEMS.map((item) => {
+    if (item.key === "accounting" && !hasModuleAccess(user, item.module)) {
+      return buildRegistryNavItem("invoicing", { label: "Finance", Icon: WalletMoney });
+    }
+    return item;
+  }).filter((item) => item && (!item.module || hasModuleAccess(user, item.module)));
 };
 
 export const getTopbarLabel = (pathname) => {
