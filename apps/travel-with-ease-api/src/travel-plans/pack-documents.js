@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { GetObjectCommand,S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand,PutObjectCommand,S3Client } from "@aws-sdk/client-s3";
 import { validateEnvironment } from "../config.js";
 import { TravelPlanError,travelPlanBodySchema } from "./schema.js";
 
@@ -28,6 +28,10 @@ export class PrivateTravelDocumentStore {
   constructor(config) {
     this.bucket=config.bucket;
     this.client=new S3Client({region:"auto",endpoint:"https://"+config.accountId+".r2.cloudflarestorage.com",credentials:{accessKeyId:config.accessKeyId,secretAccessKey:config.secretAccessKey},maxAttempts:1});
+  }
+  async write({objectKey,mimeType,bytes}) {
+    if(!/^travel-documents\/[a-f0-9-]+\/[a-f0-9-]+$/.test(objectKey)||!mimeTypes.has(mimeType)||!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>10*1024*1024)throw denied();
+    await this.client.send(new PutObjectCommand({Bucket:this.bucket,Key:objectKey,Body:bytes,ContentType:mimeType,ContentLength:bytes.length,CacheControl:"private, no-store",ContentDisposition:"attachment"}),{abortSignal:AbortSignal.timeout(10000)});
   }
   async read(record) {
     if(record.classification!=="standard" || record.status!=="available")throw denied();

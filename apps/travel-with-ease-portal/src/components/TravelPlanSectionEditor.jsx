@@ -67,5 +67,5 @@ export default function TravelPlanSectionEditor({ section, trip, onChange }) {
   if (section.type === "inclusions") return <div className="travel-plan-section-fields"><StringList title="Included" values={section.content.included} onChange={included => change({ ...section.content, included })}/><StringList title="Not included" values={section.content.excluded} onChange={excluded => change({ ...section.content, excluded })}/></div>;
   if (["requirements", "packing"].includes(section.type)) return <Checklist section={section} change={change}/>;
   if (section.type === "safety") return <Safety section={section} change={change}/>;
-  return <p className="travel-plan-section-note">Optional booking attachments only. Do not upload passports, visas or identity documents.</p>;
+  return <p className="travel-plan-section-note">Booking attachments are available only in Travel Packs.</p>;
 }

@@ -522,3 +522,16 @@ This is an infrastructure acceptance gate, not evidence of configured Gateway
 or a completed upload implementation. Do not enable upload or pack delivery
 until the required checks have passed. No change to live Cloudflare settings
 or production data is made by this entry.
+
+### Application upload preparation
+
+The booking upload service validates category, explicit content confirmation,
+file signature, 10 MiB limit, permissions, draft pack and deposit before storing
+anything. Pending metadata tracks failed or ambiguous storage writes without
+making them available. Private storage writes use the existing S3 client. The
+CMS lists available attachments scoped to the current pack. The upload UI and
+API are intentionally disabled: no inspection verifier is injected and the
+normal portal proxy does not allow upload POSTs. A dedicated verified Gateway
+path and staging tests are required before integration. File signatures and
+staff confirmation do not replace malware screening. Pending object cleanup
+and retention enforcement remain release gates.

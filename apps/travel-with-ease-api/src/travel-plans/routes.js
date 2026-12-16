@@ -1,4 +1,5 @@
-import { Router } from "express";
+import { Router, raw } from "express";
+import { BookingAttachments,maxBookingUploadBytes } from "./booking-attachments.js";
 import { TravelPlanPayments } from "./payments.js";
 import { TravelPackDelivery } from "./pack-delivery.js";
 import { readPackDeliveryConfig } from "./pack-outbox.js";
@@ -22,6 +23,8 @@ export function travelPlanRoutes({ repository, auth }) {
   const router = Router();
   const payments = new TravelPlanPayments(repository.pool, repository.organisationId);
   const participants = new ProposalParticipants(repository.pool, repository.organisationId);
+  // Intentionally no inspection verifier or write store until hosted Gateway acceptance.
+  const attachments=new BookingAttachments(repository);
   const send = (req, res, data, status = 200) => res.status(status).json(createSuccessResponse(data, { requestId: req.requestId }));
   const found = (value) => { if (!value) throw new TravelPlanError(404, "not_found", "Travel plan not found."); return value; };
   router.use(auth.requirePermission("plans.read"));
@@ -68,6 +71,13 @@ export function travelPlanRoutes({ repository, auth }) {
   router.post("/:reference/pack-link",auth.requireMutation,auth.requirePermission("plans.deliver"),async(req,res)=>{
     send(req,res,await packService().manage(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId));
   });
+  router.get("/:reference/booking-attachments",async(req,res)=>send(req,res,await attachments.list(travelPlanReferenceSchema.parse(req.params.reference))));
+  router.post("/:reference/booking-attachments",auth.requireMutation,auth.requirePermission("plans.documents.write"),
+    (req,res,next)=>attachments.uploadEnabled?next():next(new TravelPlanError(503,"service_unavailable","Secure booking uploads are not available.")),
+    raw({type:["application/pdf","image/jpeg","image/png"],limit:maxBookingUploadBytes,inflate:false}),async(req,res)=>{
+      let label="";try{label=decodeURIComponent(req.get("x-booking-label")||"");}catch{/* invalid metadata */}
+      send(req,res,await attachments.upload(travelPlanReferenceSchema.parse(req.params.reference),{kind:req.get("x-booking-kind"),label,confirmed:req.get("x-booking-confirmed")==="true",mimeType:req.get("content-type")},req.body,req.staff,req.requestId,req),201);
+    });
   router.get("/:reference/payments", async (req,res) => {
     const pagination=z.object({limit:z.coerce.number().int().min(1).max(100).default(50),offset:z.coerce.number().int().min(0).max(100000).default(0)}).strict().parse(req.query);
     send(req,res,await payments.get(travelPlanReferenceSchema.parse(req.params.reference),pagination));
