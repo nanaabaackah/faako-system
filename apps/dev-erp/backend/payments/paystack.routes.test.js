@@ -31,7 +31,7 @@ const setup = (overrides = {}) => {
 };
 const next = (error) => { throw error; };
 
-test("Paystack configuration is explicit, test-only, and fails closed", () => {
+test("Paystack configuration is explicit, environment-specific, and fails closed", () => {
   const env = { DEV_ERP_PAYSTACK_ENABLED: "true", DEV_ERP_PAYSTACK_SECRET_KEY: config.secretKey, DEV_ERP_PAYSTACK_CALLBACK_URL: config.callbackUrl, DEV_ERP_PAYSTACK_WEBHOOK_SECRET: config.webhookSecret };
   assert.deepEqual(resolvePaystackTestConfig(env, false), config);
   assert.equal(resolvePaystackTestConfig(env, true), null);
@@ -160,4 +160,11 @@ test("refund reconciliation denies cross-organization references before provider
   await s.handlers.refund({ user, params: { reference }, body: { refundId: "7" } }, allowed, next);
   assert.equal(allowed.body.processed, true);
   assert.equal(calls, 1);
+});
+
+test("production requires both flags and live credentials", () => {
+  const env = { DEV_ERP_PAYSTACK_ENABLED: "true", DEV_ERP_PAYSTACK_LIVE_ENABLED: "true", DEV_ERP_PAYSTACK_SECRET_KEY: "sk_live_example", DEV_ERP_PAYSTACK_CALLBACK_URL: config.callbackUrl };
+  assert.equal(resolvePaystackTestConfig(env, true).secretKey, "sk_live_example");
+  assert.equal(resolvePaystackTestConfig(env, false), null);
+  for (const overrides of [{ DEV_ERP_PAYSTACK_ENABLED: "false" }, { DEV_ERP_PAYSTACK_LIVE_ENABLED: "false" }, { DEV_ERP_PAYSTACK_SECRET_KEY: "sk_test_example" }]) assert.equal(resolvePaystackTestConfig({...env, ...overrides}, true), null);
 });
