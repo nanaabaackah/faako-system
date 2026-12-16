@@ -16,7 +16,7 @@ export const tutorials = [
         "dashboard",
         "overview",
         "Your dashboard",
-        "Review recent activity or open a workspace module.",
+        "Open enquiries, proposals and Travel Packs from Quick actions. Review awaiting-review plans and failed emails on the dashboard.",
       ],
     ],
   },
@@ -78,6 +78,24 @@ export const tutorials = [
         "Handle an enquiry deliberately",
         "Review a traveller's request and update its status.",
       ],
+    ],
+  },
+  {
+    id: "proposals",
+    module: "plans",
+    permission: "plans.read",
+    title: "Group proposals",
+    steps: [
+      ["proposals", "plans", "Group proposals", "Create a group proposal from scratch or an enquiry. Review participant decisions and comments before revising or converting an accepted proposal."],
+    ],
+  },
+  {
+    id: "packs",
+    module: "packs",
+    permission: "plans.read",
+    title: "Travel Packs",
+    steps: [
+      ["packs", "packs", "Travel Packs", "Create an individual Travel Pack or convert an accepted group proposal. Record the deposit before planning and the balance before delivery."],
     ],
   },
   {

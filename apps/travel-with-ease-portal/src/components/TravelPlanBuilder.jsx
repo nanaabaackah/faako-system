@@ -39,7 +39,7 @@ function paymentMinor(value, currency) {
   return result;
 }
 
-function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, onBusyChange, onDepositChange }) {
+function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, onBusyChange, onDepositChange, onPaymentUpdated }) {
   const { pushToast } = useToast();
   const [data, setData] = useState(null);
   const [offset, setOffset] = useState(0);
@@ -104,7 +104,7 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
       const result = await api.post(endpoint + "/" + route, { responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken }, json });
       setData(current => ({ ...current, ...result }));
       onDepositChange(result.depositConfirmed === true);
-      setLoading(true); setOffset(0); setRefresh(value => value + 1); setModal(null);
+      onPaymentUpdated?.(); setLoading(true); setOffset(0); setRefresh(value => value + 1); setModal(null);
       pushToast({ tone: "success", title: modal.kind === "terms" ? "Payment terms saved" : modal.kind === "payment" ? "Payment recorded" : "Payment reversed" });
     } catch (error) {
       pushToast({ tone: "error", title: "Payment update unsuccessful", message: error.issues?.[0]?.message || error.message });
@@ -117,7 +117,7 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
       {canManage && data && <div className="travel-plan-builder__actions"><Button type="button" icon={null} variant="secondary" disabled={unavailable} onClick={() => open("terms")}>{data.version ? "Edit terms" : "Set terms"}</Button>{data.version > 0 && <Button type="button" icon="plus" disabled={unavailable || data.balanceMinor === 0} onClick={() => open("payment")}>Record payment</Button>}</div>}
     </div>
     {loadFailed ? <div className="travel-plan-field-list"><p role="status">Payments could not be loaded.</p><Button type="button" variant="secondary" icon={null} disabled={loading} onClick={() => setRefresh(value => value + 1)}>Retry payments</Button></div> : loading ? <AnimatedLoadingState compact title="Loading payments"/> : data && <>
-      <dl className="travel-plan-editor-grid">
+      <dl className="travel-plan-payment-summary">
         {[["Planning fee", data.feeMinor], ["Required deposit", data.depositMinor], ["Total paid", data.paidMinor], ["Outstanding balance", data.balanceMinor]].map(([name, value]) => <div key={name}><dt>{name}</dt><dd><strong>{paymentAmount(value, data.currency)}</strong></dd></div>)}
       </dl>
       <HistoryDisclosure title="Payment history" count={data.history?.length || 0}>
@@ -258,6 +258,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [participantBusy, setParticipantBusy] = useState(false);
   const [depositConfirmed, setDepositConfirmed] = useState(false);
+  const [paymentRevision,setPaymentRevision]=useState(0);
   const [confirmExit, setConfirmExit] = useState(false);
   const [confirmReturn, setConfirmReturn] = useState(false);
   const [error, setError] = useState("");
@@ -391,8 +392,8 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
     {error && <InlineNotice tone="danger" title="Travel plan request unsuccessful" message={error}/>} 
     {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>} 
     {record.stage === "proposal" && ["draft","ready_for_review","approved","sent","viewed","accepted","declined","expired"].includes(record.status) && <ProposalParticipantsPanel api={api} session={session} record={record} disabled={Boolean(busy)} onBusyChange={setParticipantBusy} onConvert={()=>transition("convert")} onStatusChange={refreshProposalStatus} onReopen={()=>setConfirmReturn(true)}/>}
-    {record.stage === "pack" && <TravelPlanPaymentPanel api={api} session={session} reference={reference} currency={body.trip.currency} disabled={Boolean(busy)} onBusyChange={setPaymentBusy} onDepositChange={setDepositConfirmed}/>}
-    {record.stage==="pack" && ["approved","delivered"].includes(record.status) && <PackDeliveryPanel api={api} session={session} record={record} disabled={Boolean(busy)||paymentBusy} onBusyChange={setParticipantBusy}/>}
+    {record.stage === "pack" && <TravelPlanPaymentPanel api={api} session={session} reference={reference} currency={body.trip.currency} disabled={Boolean(busy)} onBusyChange={setPaymentBusy} onDepositChange={setDepositConfirmed} onPaymentUpdated={()=>setPaymentRevision(value=>value+1)}/>}
+    {record.stage==="pack" && ["approved","delivered"].includes(record.status) && <PackDeliveryPanel api={api} session={session} record={record} paymentRevision={paymentRevision} disabled={Boolean(busy)||paymentBusy} onBusyChange={setParticipantBusy}/>}
     {record.stage === "pack" && !planningAllowed && record.status === "draft" && <p className="travel-plan-section-note">Confirm the required deposit to unlock planning.</p>}
     {["approved","sent","viewed","accepted","declined","expired","delivered"].includes(record.status)&&<CommunicationHistory api={api} reference={reference}/>}
     {view === "preview" || !editable ? <TravelPlanPreview body={body}/> : <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy || participantBusy}>

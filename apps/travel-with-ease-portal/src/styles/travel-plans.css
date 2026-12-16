@@ -185,3 +185,9 @@ html[data-admin-theme="dark"] .travel-plan-builder__header p { color: #d8ba81; }
 .travel-plan-builder__header .travel-plan-builder__meta { margin: var(--sys-space-2) 0 0; color: var(--twe-muted); font-size: 13px; font-weight: 400; text-transform: none; letter-spacing: normal; }
 
 .travel-plan-client-comment { margin: var(--sys-space-2) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.travel-plan-payment-summary { display:grid; gap:var(--sys-space-3); margin:var(--sys-space-4) 0; }
+.travel-plan-payment-summary > div { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:var(--sys-space-1) var(--sys-space-3); }
+.travel-plan-payment-summary dt { min-width:0; }
+.travel-plan-payment-summary dd { margin:0; text-align:end; font-variant-numeric:tabular-nums; }
+@media(max-width:480px){.travel-plan-payment-summary > div { align-items:flex-start; }.travel-plan-payment-summary dd { overflow-wrap:anywhere; }}

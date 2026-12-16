@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {AnimatedLoadingState,ERPConfirmDialog,TextField,useToast} from "@faako/ui";
 import Button from "./ActionButton.jsx";
 const date=value=>new Intl.DateTimeFormat("en-GH",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(new Date(value).getTime()-1000));
-export default function PackDeliveryPanel({api,session,record,disabled,onBusyChange}){
+export default function PackDeliveryPanel({api,session,record,disabled,onBusyChange,paymentRevision=0}){
   const {pushToast}=useToast();
   const [data,setData]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(true),[refresh,setRefresh]=useState(0);
   const [name,setName]=useState(""),[email,setEmail]=useState(""),[confirmation,setConfirmation]=useState(null),[busy,setBusy]=useState(false);
@@ -14,7 +14,7 @@ export default function PackDeliveryPanel({api,session,record,disabled,onBusyCha
     let active=true;setLoading(true);
     api.get(base+"/pack-delivery",{responseMode:"data"}).then(result=>{if(active){setData(result);setError("");}}).catch(e=>{if(active){setData(null);setError(e.message);}}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
-  },[api,base,record.version,record.status,refresh]);
+  },[api,base,record.version,record.status,refresh,paymentRevision]);
   useEffect(()=>{onBusyChange(busy||Boolean(confirmation));return()=>onBusyChange(false);},[busy,confirmation,onBusyChange]);
   const documents=data?.documents||[];
   const selectedEmails=id=>assignments[id]||[];
