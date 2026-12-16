@@ -19,9 +19,9 @@ import tiktok from "../../../travel-with-ease-web/public/brand/social/tiktok.png
 import "../styles/email-templates.css";
 import { emailTemplateOptions } from "../../../travel-with-ease-api/src/notifications/template-catalogue.js";
 
-export default function EmailTemplates({ api, session, onDirtyChange, onRefreshBlockedChange }) {
+export default function EmailTemplates({ api, session, initialWorkspace, initialEmailStatus, onDirtyChange, onRefreshBlockedChange }) {
   const { pushToast } = useToast();
-  const [workspace,setWorkspace]=useState("templates");
+  const [workspace,setWorkspace]=useState(initialWorkspace==="history"&&session.user.permissions?.includes("templates.manage")?"history":"templates");
   const [slug, setSlug] = useState("enquiry-acknowledgement");
   const [catalogue, setCatalogue] = useState(emailTemplateOptions);
   const [catalogueError, setCatalogueError] = useState("");
@@ -196,7 +196,7 @@ export default function EmailTemplates({ api, session, onDirtyChange, onRefreshB
   return (
     <div className="email-templates twe-communications-workspace">
       {canActivate&&<div className="template-actions"><Button type="button" variant={workspace==="templates"?"primary":"ghost"} disabled={dirty||busy||saving} onClick={()=>setWorkspace("templates")}>Templates</Button><Button type="button" variant={workspace==="history"?"primary":"ghost"} disabled={dirty||busy||saving} onClick={()=>setWorkspace("history")}>Email history</Button></div>}
-      {workspace==="history"&&canActivate?<CommunicationHistory api={api} central/>:<div>
+      {workspace==="history"&&canActivate?<CommunicationHistory api={api} central initialStatus={initialEmailStatus}/>:<div>
       <section className="template-intro">
         <SelectField
           label="Email type"

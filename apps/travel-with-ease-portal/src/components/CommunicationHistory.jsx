@@ -7,8 +7,8 @@ const label=value=>String(value||"").replaceAll("_"," ").replaceAll("-"," ").rep
 const format=value=>new Date(value).toLocaleString("en-GH",{timeZone:"Africa/Accra",dateStyle:"medium",timeStyle:"short"});
 const statuses=["queued","sent","delivered","delayed","bounced","failed","suppressed","complained"];
 const tone=value=>value==="delivered"?"success":["failed","bounced","complained"].includes(value)?"danger":"neutral";
-export default function CommunicationHistory({api,reference,recordId,central=false}){
- const [status,setStatus]=useState(""),[type,setType]=useState(""),[search,setSearch]=useState(""),[query,setQuery]=useState(""),[offset,setOffset]=useState(0),[refresh,setRefresh]=useState(0);
+export default function CommunicationHistory({api,reference,recordId,central=false,initialStatus=""}){
+ const [status,setStatus]=useState(statuses.includes(initialStatus)?initialStatus:""),[type,setType]=useState(""),[search,setSearch]=useState(""),[query,setQuery]=useState(""),[offset,setOffset]=useState(0),[refresh,setRefresh]=useState(0);
  const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[expanded,setExpanded]=useState(null);
  useEffect(()=>{const timer=setTimeout(()=>{setQuery(search.trim());setOffset(0);},300);return()=>clearTimeout(timer);},[search]);
  useEffect(()=>{
