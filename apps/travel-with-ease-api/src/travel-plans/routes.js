@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { TravelPlanPayments } from "./payments.js";
 import { TravelPackDelivery } from "./pack-delivery.js";
+import { readPackDeliveryConfig } from "./pack-outbox.js";
 import { ProposalParticipants } from "./participants.js";
 import { ProposalDelivery, proposalDeliveryConfig, proposalDeliveryAvailable } from "./proposal-delivery.js";
 import { z } from "zod";
@@ -53,11 +54,19 @@ export function travelPlanRoutes({ repository, auth }) {
     const delivery=new ProposalDelivery(repository.pool,repository.organisationId,config);
     send(req,res,await delivery.manage(travelPlanReferenceSchema.parse(req.params.reference),input,req.staff,req.requestId));
   });
-  // Read-only delivery preview until the final pack client and worker are
-  // connected. The queue remains disabled even if an environment flag is set.
-  const packs=new TravelPackDelivery(repository.pool,repository.organisationId,process.env.APP_ENV || "development");
+  const packService=()=>{
+    let config=null;
+    try{config=readPackDeliveryConfig();}catch{/* Fail closed. */}
+    return new TravelPackDelivery(repository.pool,repository.organisationId,process.env.APP_ENV||"development",{enabled:Boolean(config)});
+  };
   router.get("/:reference/pack-delivery",async(req,res)=>{
-    send(req,res,await packs.get(travelPlanReferenceSchema.parse(req.params.reference)));
+    send(req,res,await packService().get(travelPlanReferenceSchema.parse(req.params.reference)));
+  });
+  router.post("/:reference/pack-delivery",auth.requireMutation,auth.requirePermission("plans.deliver"),async(req,res)=>{
+    send(req,res,await packService().queue(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId),202);
+  });
+  router.post("/:reference/pack-link",auth.requireMutation,auth.requirePermission("plans.deliver"),async(req,res)=>{
+    send(req,res,await packService().manage(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId));
   });
   router.get("/:reference/payments", async (req,res) => {
     const pagination=z.object({limit:z.coerce.number().int().min(1).max(100).default(50),offset:z.coerce.number().int().min(0).max(100000).default(0)}).strict().parse(req.query);

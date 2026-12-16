@@ -30,7 +30,7 @@ export class TravelPackClient extends RecipientVerification {
     const share=(await client.query(`SELECT s.*,s.trip_end_date::text AS trip_end_date FROM twe.travel_pack_shares s
       JOIN twe.communication_messages m ON m.organisation_id=s.organisation_id AND m.id=s.client_message_id
       WHERE s.organisation_id=$1 AND s.environment=$2 AND s.id=$3 AND s.plan_id=$4 AND s.revision_id=$5
-      AND s.revoked_at IS NULL AND s.expires_at>now() AND m.provider_id IS NOT NULL FOR UPDATE OF s`,[this.organisationId,this.environment,shareId,plan.id,plan.approved_revision_id])).rows[0];
+      AND s.revoked_at IS NULL AND s.expires_at>now() AND s.first_sent_at IS NOT NULL FOR UPDATE OF s`,[this.organisationId,this.environment,shareId,plan.id,plan.approved_revision_id])).rows[0];
     if (!share || !this.capabilities.verifyLink(share,link)) throw unavailable();
     if (proof!==null && !this.capabilities.verifyRecipient(share,proof)) throw new TravelPlanError(401,"verification_required","Verify your email to open this travel pack.");
     const {summary}=await new TravelPlanPayments(this.pool,this.organisationId).state(client,plan.id);

@@ -63,9 +63,10 @@ export class TravelPackOutbox {
         const result=await client.query("UPDATE twe.communication_messages SET provider_id=$3,status=CASE WHEN status='queued' THEN 'sent' ELSE status END,updated_at=now(),status_updated_at=CASE WHEN status='queued' THEN now() ELSE status_updated_at END WHERE organisation_id=$1 AND id=$2 AND (provider_id IS NULL OR provider_id=$3)",[this.organisationId,messageId,providerId]);
         if (result.rowCount!==1) throw new Error("provider_reconciliation_required");
       }
+      if(!staff)await client.query("UPDATE twe.travel_pack_shares SET first_sent_at=COALESCE(first_sent_at,now()) WHERE organisation_id=$1 AND id=$2",[this.organisationId,share.id]);
       if (!staff && plan.status==="approved") {
         const remaining=await client.query(`SELECT 1 FROM twe.travel_pack_shares s JOIN twe.communication_messages m ON m.organisation_id=s.organisation_id AND m.id=s.client_message_id
-          WHERE s.organisation_id=$1 AND s.plan_id=$2 AND s.revision_id=$3 AND s.environment=$4 AND s.revoked_at IS NULL AND m.provider_id IS NULL LIMIT 1`,[this.organisationId,plan.id,share.revision_id,this.config.environment]);
+          WHERE s.organisation_id=$1 AND s.plan_id=$2 AND s.revision_id=$3 AND s.environment=$4 AND s.revoked_at IS NULL AND s.first_sent_at IS NULL LIMIT 1`,[this.organisationId,plan.id,share.revision_id,this.config.environment]);
         if (!remaining.rowCount) {
           await client.query("UPDATE twe.travel_plans SET status='delivered',updated_at=now(),updated_by=$3 WHERE organisation_id=$1 AND id=$2",[this.organisationId,plan.id,share.created_by]);
           await client.query("INSERT INTO twe.travel_plan_transitions(id,organisation_id,plan_id,from_stage,to_stage,from_status,to_status,revision_id,actor_id,request_id) VALUES($1,$2,$3,'pack','pack','approved','delivered',$4,$5,$6)",[randomUUID(),this.organisationId,plan.id,share.revision_id,share.created_by,share.id]);
