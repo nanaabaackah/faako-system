@@ -47,6 +47,6 @@ export async function fetchPackDocument(base,link,entry,signal,fetcher=fetch) {
   if(!documentExtensions[mime]||mime!==entry.mimeType)throw new Error("Document format is invalid.");
   const blob=await response.blob();
   if(blob.size!==entry.byteSize||blob.size>25*1024*1024)throw new Error("Document size is invalid.");
-  const name=String(entry.label||"Travel document").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").slice(0,120).trim()||"Travel document";
+  const name=String(entry.label||"Travel document").replace(/[\\/:*?"<>|]/g,"_").split("").map(char=>char.charCodeAt(0)<32?"_":char).join("").slice(0,120).trim()||"Travel document";
   return {blob,fileName:name.toLowerCase().endsWith(documentExtensions[mime])?name:name+documentExtensions[mime]};
 }

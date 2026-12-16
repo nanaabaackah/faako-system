@@ -20,7 +20,7 @@ export function validateBookingUpload(input,bytes){
     value.mimeType==="image/jpeg"?bytes.subarray(0,3).equals(Buffer.from([255,216,255])):
     bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
   if(!signature)throw invalid("File format does not match its contents.");
-  const fileName=(value.label.replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").trim()||"Booking attachment")+extension[value.mimeType];
+  const fileName=(value.label.replace(/[\\/:*?"<>|]/g,"_").split("").map(char=>char.charCodeAt(0)<32?"_":char).join("").trim()||"Booking attachment")+extension[value.mimeType];
   return {...value,fileName,byteSize:bytes.length,checksum:createHash("sha256").update(bytes).digest("hex")};
 }
 export class BookingAttachments{

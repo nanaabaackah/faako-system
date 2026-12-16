@@ -27,7 +27,7 @@ export function communicationScope(input,actor,organisationId,environment){
   }
   return {clauses,values};
 }
-export function communicationRoutes({pool,organisationId,environment,auth}){
+export function communicationRoutes({pool,organisationId,environment}){
   const router=Router();
   router.get("/",async(req,res)=>{
     const parsed=historyQuery.safeParse(req.query);
