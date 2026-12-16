@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatedLoadingState, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import ActivityList from "./ActivityList.jsx";
@@ -146,7 +146,7 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
 }
 
 
-function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChange, onConvert }) {
+function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChange, onConvert, onStatusChange, onReopen }) {
   const { pushToast } = useToast();
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -164,11 +164,11 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
     let active = true;
     setLoading(true); setFailed(false); setData(null);
     api.get(endpoint, {responseMode:"data"})
-      .then(result => { if (active) setData(result); })
+      .then(result => { if (active) { setData(result); onStatusChange(result.status,result.version); } })
       .catch(() => { if (active) setFailed(true); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active=false; };
-  }, [api, endpoint, record.version, record.status, retry]);
+  }, [api, endpoint, record.version, record.status, retry, onStatusChange]);
   useEffect(() => {
     onBusyChange(busy || confirm || confirmSend || Boolean(linkAction));
     return () => onBusyChange(false);
@@ -216,10 +216,12 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
     finally{lock.current=false;setBusy(false);}
   };
   const canDeliver=session.user.permissions.includes("plans.deliver");
+  const canRevise=canManage && ["declined","sent","viewed"].includes(data?.status || record.status) && Boolean(data?.declined || data?.changesRequested);
+  if (record.status==="draft" && !loading && !failed && !data?.feedbackHistory?.length) return null;
   return <section className="travel-plan-editor-panel" aria-labelledby="proposal-participants-heading">
-    <div className="travel-plan-editor-panel__title"><div><h3 id="proposal-participants-heading">Group participants</h3>{data?.total > 0 && <p>{data.accepted} of {data.total} accepted</p>}</div>{data?.allAccepted && record.status === "accepted" && canManage && <Button type="button" variant="primary" disabled={disabled || busy} onClick={onConvert}>Create travel pack</Button>}</div>
+    <div className="travel-plan-editor-panel__title"><div><h3 id="proposal-participants-heading">{record.status==="draft" ? "Client feedback" : "Group participants"}</h3>{data?.total > 0 && <p>{data.accepted} of {data.total} accepted</p>}</div>{data?.allAccepted && record.status === "accepted" && canManage && <Button type="button" variant="primary" disabled={disabled || busy} onClick={onConvert}>Create travel pack</Button>}{canRevise && <Button type="button" variant="secondary" disabled={disabled || busy} onClick={onReopen}>Reopen proposal</Button>}</div>
     {failed ? <div className="travel-plan-field-list"><p>Participants could not be loaded.</p><Button type="button" variant="secondary" onClick={()=>setRetry(value=>value+1)}>Retry</Button></div> : loading ? <AnimatedLoadingState compact title="Loading participants"/> : data?.total > 0 ? <div className="travel-plan-field-list">
-      {data.items.map(item=><div className="travel-plan-item" key={item.id}><div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div><small>{item.email}</small>{item.delivery_status && <small>Delivery: {label(item.delivery_status)} · {item.revoked_at?"Revoked":Date.parse(item.expires_at)<=Date.now()?"Expired":"Active"}</small>}
+      {data.items.map(item=><div className="travel-plan-item" key={item.id}><div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div><small>{item.email}</small>{item.decided_at && <small>{new Date(item.decided_at).toLocaleString("en-GH")}</small>}{item.comment && <p className="travel-plan-client-comment">{item.comment}</p>}{item.delivery_status && <small>Delivery: {label(item.delivery_status)} · {item.revoked_at?"Revoked":Date.parse(item.expires_at)<=Date.now()?"Expired":"Active"}</small>}
       {canDeliver && item.share_id && item.delivery_status!=="processing" && <div className="travel-plan-builder__actions">
         {!item.revoked_at && Date.parse(item.expires_at)>Date.now() && data.deliveryEnabled && !["pending","processing"].includes(item.delivery_status) && record.status!=="expired" && <Button type="button" variant="secondary" icon={null} disabled={busy||disabled} onClick={()=>setLinkAction({action:"resend",item})}>Resend</Button>}
         {data.deliveryEnabled && !["pending","processing"].includes(item.delivery_status) && record.status!=="expired" && <Button type="button" variant="secondary" icon={null} disabled={busy||disabled} onClick={()=>setLinkAction({action:"regenerate",item})}>Regenerate</Button>}
@@ -230,10 +232,12 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
       {!data.deliveryEnabled && <p className="travel-plan-section-note">Client delivery is not enabled.</p>}
     </div> : canManage && record.status === "approved" ? <form className="travel-plan-create" onSubmit={submit}>
       <fieldset className="travel-plan-edit-lock" disabled={disabled || busy || confirm}>
+        {data?.previousRoster?.length>=2 && <Button type="button" variant="secondary" onClick={()=>setRows(data.previousRoster.map(item=>({...item,id:crypto.randomUUID()})))}>Reuse previous participants</Button>}
         {rows.map((item,index)=><div className="travel-plan-item" key={item.id}><div className="travel-plan-editor-grid"><TextField label={"Participant " + (index+1)} value={item.name} required maxLength={160} onChange={event=>update(item.id,"name",event.target.value)}/><TextField label="Email" type="email" required maxLength={254} value={item.email} onChange={event=>update(item.id,"email",event.target.value)}/></div>{rows.length>2 && <Button type="button" variant="ghost" icon="close" onClick={()=>setRows(current=>current.filter(row=>row.id!==item.id))}>Remove</Button>}</div>)}
         <div className="travel-plan-builder__actions"><Button type="button" icon="plus" disabled={rows.length>=100} onClick={()=>setRows(current=>[...current,{id:crypto.randomUUID(),name:"",email:""}])}>Add participant</Button><Button type="submit" variant="primary" loading={busy} loadingLabel="Saving…">Lock roster</Button></div>
       </fieldset>
-    </form> : <p className="travel-plan-section-note">No participants added.</p>}
+    </form> : record.status==="draft" ? null : <p className="travel-plan-section-note">No participants added.</p>}
+    {data?.feedbackHistory?.length>0 && <HistoryDisclosure title="Previous client decisions" count={data.feedbackHistory.length}><div className="travel-plan-field-list">{data.feedbackHistory.map(item=><div className="travel-plan-item" key={item.id}><div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div><small>Revision {item.version} · {new Date(item.decided_at).toLocaleString("en-GH")}</small>{item.comment && <p className="travel-plan-client-comment">{item.comment}</p>}</div>)}{data.feedbackHistoryTruncated && <small>Showing the latest 200 decisions.</small>}</div></HistoryDisclosure>}
     <ERPConfirmDialog open={Boolean(linkAction)} title={linkAction?.action==="revoke"?"Revoke link?":linkAction?.action==="regenerate"?"Regenerate link?":"Resend link?"} message={linkAction?.action==="revoke"?"This link will no longer work.":linkAction?.action==="regenerate"?"The previous link will stop working.":"The existing link will be sent again."} confirmLabel={linkAction?.action==="revoke"?"Revoke":linkAction?.action==="regenerate"?"Regenerate":"Resend"} onCancel={()=>setLinkAction(null)} onConfirm={()=>void manageLink()}/>
     <ERPConfirmDialog open={confirmSend} title="Send proposal?" message="Each participant will receive their own private link to review this approved proposal." confirmLabel="Send proposal" onCancel={()=>setConfirmSend(false)} onConfirm={()=>void queueDelivery()}/>
     <ERPConfirmDialog open={confirm} title="Lock group roster?" message="Every participant must accept this approved revision. Changing the roster requires a new approved revision." confirmLabel="Lock roster" onCancel={()=>setConfirm(false)} onConfirm={()=>void save()}/>
@@ -334,6 +338,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       if (await writer.current?.flush(true)) pushToast({ tone: "success", title: "Draft saved" });
     } finally { actionLock.current = false; setBusy(""); }
   };
+  const refreshProposalStatus=useCallback((status,version)=>{ if(status && version===versionRef.current) setRecord(current=>current?.stage==="proposal" && current.version===version && current.status!==status ? {...current,status} : current); },[]);
   const transition = async action => {
     if (actionLock.current) return;
     actionLock.current = true; setBusy(action); setError("");
@@ -342,6 +347,10 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       const result = await api.post(`/api/agent/travel-plans/${reference}/${action}`, {
         responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken }, json: { expectedVersion: versionRef.current },
       });
+      if (result.body && result.version !== versionRef.current) {
+        versionRef.current=result.version; bodyRef.current=result.body; setBody(result.body); writer.current?.reset(result.body,result.version);
+        try { const revisions=await api.get(`/api/agent/travel-plans/${reference}/revisions`,{responseMode:"data"}); setHistory(revisions.items||[]); } catch { /* Transition has already committed. */ }
+      }
       setRecord(current => ({ ...current, ...result }));
       setView(result.status === "draft" ? "edit" : "preview");
       pushToast({ tone: "success", title: action === "convert" ? "Travel pack created" : action === "approve" ? "Travel plan approved" : action === "return-draft" ? "Returned to draft" : "Review requested" });
@@ -381,7 +390,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
     </div>
     {error && <InlineNotice tone="danger" title="Travel plan request unsuccessful" message={error}/>} 
     {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>} 
-    {record.stage === "proposal" && ["approved","sent","viewed","accepted","declined","expired"].includes(record.status) && <ProposalParticipantsPanel api={api} session={session} record={record} disabled={Boolean(busy)} onBusyChange={setParticipantBusy} onConvert={()=>transition("convert")}/>}
+    {record.stage === "proposal" && ["draft","ready_for_review","approved","sent","viewed","accepted","declined","expired"].includes(record.status) && <ProposalParticipantsPanel api={api} session={session} record={record} disabled={Boolean(busy)} onBusyChange={setParticipantBusy} onConvert={()=>transition("convert")} onStatusChange={refreshProposalStatus} onReopen={()=>setConfirmReturn(true)}/>}
     {record.stage === "pack" && <TravelPlanPaymentPanel api={api} session={session} reference={reference} currency={body.trip.currency} disabled={Boolean(busy)} onBusyChange={setPaymentBusy} onDepositChange={setDepositConfirmed}/>}
     {record.stage==="pack" && ["approved","delivered"].includes(record.status) && <PackDeliveryPanel api={api} session={session} record={record} disabled={Boolean(busy)||paymentBusy} onBusyChange={setParticipantBusy}/>}
     {record.stage === "pack" && !planningAllowed && record.status === "draft" && <p className="travel-plan-section-note">Confirm the required deposit to unlock planning.</p>}
@@ -421,7 +430,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       </div></fieldset>
       <HistoryDisclosure title="Version history" count={history.length}><ActivityList title="Travel plan revisions" items={history.map(item => ({ ...item, reference: `${reference}-${item.version}`, action: `${label(item.stage)} revision ${item.version}`, actorName: item.actorName }))}/></HistoryDisclosure>
     </fieldset></form>}
-    <ERPConfirmDialog open={confirmReturn} title="Return to draft?" message="The plan will need approval again before it can be sent." confirmLabel="Return to draft" onCancel={() => setConfirmReturn(false)} onConfirm={() => { setConfirmReturn(false); void transition("return-draft"); }}/>
+    <ERPConfirmDialog open={confirmReturn} title="Return to draft?" message={record.stage==="proposal" && ["sent","viewed","declined"].includes(record.status) ? "Previous links will stop working. Client decisions are retained, and the new revision needs fresh approval and acceptance." : "The plan will need approval again before it can be sent."} confirmLabel="Return to draft" onCancel={() => setConfirmReturn(false)} onConfirm={() => { setConfirmReturn(false); void transition("return-draft"); }}/>
     <ERPConfirmDialog open={confirmExit} title="Discard unsaved changes?" message="Your unsaved edits will be lost when you leave this travel plan." confirmLabel="Discard changes" confirmTone="danger" onCancel={() => setConfirmExit(false)} onConfirm={() => { setConfirmExit(false); if (saveState.status !== "saving" && !busy) onBack(); }}/>
   </section>;
 }

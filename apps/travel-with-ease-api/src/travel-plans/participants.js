@@ -27,7 +27,7 @@ export class ProposalParticipants {
   async state(client, plan) {
     if (!plan.approved_revision_id) return summarizeParticipants([]);
     const { rows } = await client.query(
-      `SELECT p.id,p.name,p.email,d.decision,d.created_at AS decided_at,s.delivery_status,s.expires_at,s.revoked_at,s.share_id,s.message_id
+      `SELECT p.id,p.name,p.email,d.decision,d.comment,d.created_at AS decided_at,s.delivery_status,s.expires_at,s.revoked_at,s.share_id,s.message_id
        FROM twe.proposal_participants p
        LEFT JOIN twe.proposal_participant_decisions d ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
        LEFT JOIN LATERAL (SELECT delivery_status,expires_at,revoked_at,id AS share_id,client_message_id AS message_id FROM twe.proposal_shares WHERE organisation_id=p.organisation_id AND plan_id=p.plan_id AND revision_id=p.revision_id AND participant_id=p.id ORDER BY generation DESC LIMIT 1) s ON true
@@ -43,7 +43,22 @@ export class ProposalParticipants {
     return plan;
   }
   async get(reference) {
-    return transaction(this.pool, async client => this.state(client, await this.lockPlan(client, reference)));
+    return transaction(this.pool, async client => {
+      const plan=await this.lockPlan(client,reference);
+      const current=await this.state(client,plan);
+      const history=(await client.query(`SELECT d.id,p.name,p.email,d.decision,d.comment,d.created_at AS decided_at,r.version
+        FROM twe.proposal_participant_decisions d
+        JOIN twe.proposal_participants p ON p.organisation_id=d.organisation_id AND p.plan_id=d.plan_id AND p.revision_id=d.revision_id AND p.id=d.participant_id
+        JOIN twe.travel_plan_revisions r ON r.organisation_id=d.organisation_id AND r.plan_id=d.plan_id AND r.id=d.revision_id
+        WHERE d.organisation_id=$1 AND d.plan_id=$2 AND d.revision_id IS DISTINCT FROM $3::uuid
+        ORDER BY r.version DESC,d.created_at DESC,d.id LIMIT 201`,[this.organisationId,plan.id,plan.approved_revision_id])).rows;
+      const previousRoster=current.total?[]:(await client.query(`SELECT p.name,p.email FROM twe.proposal_participants p
+        WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=(
+          SELECT prior.revision_id FROM twe.proposal_participants prior JOIN twe.travel_plan_revisions r ON r.organisation_id=prior.organisation_id AND r.plan_id=prior.plan_id AND r.id=prior.revision_id
+          WHERE prior.organisation_id=$1 AND prior.plan_id=$2 AND prior.revision_id IS DISTINCT FROM $3::uuid ORDER BY r.version DESC LIMIT 1)
+        ORDER BY p.created_at,p.id LIMIT 100`,[this.organisationId,plan.id,plan.approved_revision_id])).rows;
+      return {...current,status:plan.status,version:plan.version,feedbackHistory:history.slice(0,200),feedbackHistoryTruncated:history.length>200,previousRoster};
+    });
   }
   async lockRoster(reference, input, actor, requestId) {
     if (!hasPermission(actor, "plans.approve", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Only Owner or Superadmin can lock a group roster.");

@@ -20,3 +20,12 @@ test("only explicit participant routes are allowed",()=>{
   for(const method of ["GET","POST"]) assert.equal(isAllowedPortalApiRoute(method,"/api/agent/travel-plans/TP-ABCDEF123456/participants"),true);
   assert.equal(isAllowedPortalApiRoute("DELETE","/api/agent/travel-plans/TP-ABCDEF123456/participants"),false);
 });
+
+
+test("participant summaries retain submitted comments",()=>{
+ const summary=summarizeParticipants([{decision:"declined",comment:"Different dates please"},{decision:"changes_requested",comment:"Please change hotel"}]);
+ assert.equal(summary.items[0].comment,"Different dates please");
+ assert.equal(summary.declined,1);
+ assert.equal(summary.changesRequested,1);
+ assert.equal(summary.allAccepted,false);
+});

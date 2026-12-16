@@ -204,3 +204,13 @@ test("travel plans use a shared currency dropdown and explicit back navigation",
   assert.doesNotMatch(builder,/<TextField label="Currency"/);
   assert.doesNotMatch(builder,/<p>Structure<\/p>/);
 });
+
+
+test("proposal feedback remains accessible and declined proposals can be revised",()=>{
+ const builder=source("components/TravelPlanBuilder.jsx");
+ assert.match(builder,/item\.comment/);
+ assert.match(builder,/Previous client decisions/);
+ assert.match(builder,/Reopen proposal/);
+ assert.match(builder,/writer\.current\?\.reset\(result\.body,result\.version\)/);
+ assert.match(builder,/Reuse previous participants/);
+});

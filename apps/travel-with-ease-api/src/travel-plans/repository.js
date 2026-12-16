@@ -163,7 +163,7 @@ export class TravelPlanRepository {
 
   async returnToDraft(reference, expectedVersion, actor, requestId) {
     if (!hasPermission(actor, "plans.approve", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Returning a plan requires Owner or Superadmin.");
-    return this.changeStatus(reference, expectedVersion, ["ready_for_review", "approved"], "draft", actor, requestId, "travel_plan.returned_to_draft");
+    return this.changeStatus(reference, expectedVersion, ["ready_for_review", "approved", "declined", "sent", "viewed"], "draft", actor, requestId, "travel_plan.returned_to_draft");
   }
 
   async convertAcceptedProposal(reference, expectedVersion, actor, requestId) {
@@ -188,6 +188,25 @@ export class TravelPlanRepository {
       const result = await client.query("SELECT id,stage,status,version,draft_revision_id,updated_by FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
       this.assertTransition(plan, expectedVersion, fromStatus);
+      if (toStatus === "draft" && ["declined","sent","viewed"].includes(plan.status)) {
+        if (plan.stage !== "proposal") throw new TravelPlanError(409,"conflict","Only proposals with client feedback can be revised.");
+        const feedback=await client.query(`SELECT 1 FROM twe.proposal_participant_decisions d JOIN twe.travel_plans p ON p.organisation_id=d.organisation_id AND p.id=d.plan_id AND p.approved_revision_id=d.revision_id
+          WHERE d.organisation_id=$1 AND d.plan_id=$2 AND d.decision IN ('declined','changes_requested') LIMIT 1`,[this.organisationId,plan.id]);
+        if (!feedback.rowCount) throw new TravelPlanError(409,"conflict","No decline or change request has been recorded.");
+        const shares=(await client.query("SELECT id,client_message_id,staff_message_id,delivery_status,lease_until FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revoked_at IS NULL FOR UPDATE",[this.organisationId,plan.id])).rows;
+        if(shares.some(share=>share.delivery_status==="processing" && Date.parse(share.lease_until)>Date.now())) throw new TravelPlanError(409,"conflict","Delivery is processing. Refresh and try again.");
+        for (const share of shares) {
+          await client.query("UPDATE twe.proposal_shares SET revoked_at=now(),delivery_status=CASE WHEN delivery_status='sent' THEN 'sent' ELSE 'cancelled' END,lease_token=NULL,lease_until=NULL WHERE organisation_id=$1 AND id=$2",[this.organisationId,share.id]);
+          await client.query("UPDATE twe.communication_messages SET status='suppressed',last_error_code='link_revoked',status_updated_at=now(),updated_at=now() WHERE organisation_id=$1 AND id IN ($2,$3) AND status='queued' AND provider_id IS NULL",[this.organisationId,share.client_message_id,share.staff_message_id]);
+        }
+        const revisionId=randomUUID(), version=plan.version+1;
+        const revision=await client.query("INSERT INTO twe.travel_plan_revisions(id,organisation_id,plan_id,version,stage,body,created_by) SELECT $1,organisation_id,plan_id,$2,'proposal',body,$3 FROM twe.travel_plan_revisions WHERE organisation_id=$4 AND plan_id=$5 AND id=$6 RETURNING body",[revisionId,version,actor.id,this.organisationId,plan.id,plan.draft_revision_id]);
+        if(revision.rowCount!==1) throw new TravelPlanError(409,"conflict","The saved proposal revision could not be found.");
+        await client.query("UPDATE twe.travel_plans SET status='draft',approved_revision_id=NULL,draft_revision_id=$1,version=$2,updated_by=$3,updated_at=now() WHERE organisation_id=$4 AND id=$5",[revisionId,version,actor.id,this.organisationId,plan.id]);
+        await this.recordTransition(client,plan,{stage:"proposal",status:"draft",revisionId},actor,requestId);
+        await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:"travel_plan.proposal_reopened",recordId:plan.id,requestId});
+        return {reference,stage:"proposal",status:"draft",version,body:revision.rows[0].body};
+      }
       if (toStatus === "ready_for_review") await this.requirePlanningDeposit(client, plan);
       if (toStatus === "draft" && plan.stage === "proposal" && plan.status === "approved") {
         const pending=await client.query("SELECT 1 FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revoked_at IS NULL AND expires_at>now() LIMIT 1",[this.organisationId,plan.id]);
