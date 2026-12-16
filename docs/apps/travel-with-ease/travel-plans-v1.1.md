@@ -535,3 +535,42 @@ normal portal proxy does not allow upload POSTs. A dedicated verified Gateway
 path and staging tests are required before integration. File signatures and
 staff confirmation do not replace malware screening. Pending object cleanup
 and retention enforcement remain release gates.
+
+
+## Phase 4 — UX copy and instruction audit
+
+Audit the entire TWE experience, not only the new travel planning module:
+public website, forms, client proposals and Travel Packs, CMS dashboard and
+navigation, content/media editing, email management, staff/account settings,
+modals, confirmations, empty states, validation, loading states and emails.
+
+Acceptance rules:
+- Use short, action-oriented headings, labels and messages. Remove redundant
+  introductory paragraphs, explanations of obvious controls, repeated steps,
+  decorative subtitles and developer-oriented implementation terminology.
+- Do not narrate internal APIs, queues, database records, providers, code
+  generations, schemas or infrastructure in ordinary client or CMS workflows.
+  Keep troubleshooting and technical details in role-restricted diagnostics
+  or engineering documentation. Use plain-language statuses and next actions.
+- Prefer a clear control and a concise contextual hint over an instructional
+  paragraph. Use progressive disclosure for genuinely necessary longer help,
+  without adding tooltips or steps everywhere.
+- Loading: one appropriate indicator, no repeated loading captions or
+  simultaneous spinner/skeleton for the same operation. Uploads use progress;
+  buttons show their processing state. Feedback uses the existing Sileo/Faako
+  toast pattern rather than duplicated success/error sentences.
+- Preserve required consent, legal/privacy notices, payment conditions,
+  cancellation consequences, sensitive-document exclusions, meaningful
+  accessibility text, security warnings and necessary travel instructions.
+  Do not shorten approved CMS marketing/editorial content or travel itineraries
+  simply because they are long; remove redundant product-interface copy.
+- Keep TWE typography, brand style, icons instead of emojis and 4/8-point
+  spacing. No redesign or unnecessary workflow changes as part of copy cleanup.
+- Review desktop and mobile at every major workflow; check labels, wrapping,
+  empty/loading/error states and whether the next action is understandable.
+  Record changed surfaces and before/after examples, distinguish intentional
+  retained copy from omissions, and confirm no loss of functionality or
+  mandatory disclosures. Include synthetic browser regression evidence.
+
+This is a Phase 4 release requirement. Phase 3 functional verification and
+promotion to develop remain separate from this audit.
