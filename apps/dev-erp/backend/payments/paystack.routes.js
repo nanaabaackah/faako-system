@@ -5,9 +5,12 @@ import { settlePaystackInvoice, settlePaystackStandalone, reconcilePaystackRefun
 const validReference = (value) => typeof value === "string" && /^DEV-[a-f0-9]{64}$/.test(value);
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
 
-// Fail closed until merchant test-mode acceptance and explicit production activation.
+// Require explicit live activation in production; never allow test keys there.
 export const resolvePaystackTestConfig = (env, isProduction) => {
-  if (isProduction || env.DEV_ERP_PAYSTACK_ENABLED !== "true" || !/^sk_test_[A-Za-z0-9]+$/.test(env.DEV_ERP_PAYSTACK_SECRET_KEY || "")) return null;
+  if (env.DEV_ERP_PAYSTACK_ENABLED !== "true") return null;
+  if (isProduction) {
+    if (env.DEV_ERP_PAYSTACK_LIVE_ENABLED !== "true" || !/^sk_live_[A-Za-z0-9]+$/.test(env.DEV_ERP_PAYSTACK_SECRET_KEY || "")) return null;
+  } else if (!/^sk_test_[A-Za-z0-9]+$/.test(env.DEV_ERP_PAYSTACK_SECRET_KEY || "")) return null;
   try {
     const callback = new URL(env.DEV_ERP_PAYSTACK_CALLBACK_URL);
     if (callback.protocol !== "https:" || callback.username || callback.password || callback.search || callback.hash || callback.pathname !== "/api/public/paystack/callback") return null;
