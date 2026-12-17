@@ -574,3 +574,11 @@ Acceptance rules:
 
 This is a Phase 4 release requirement. Phase 3 functional verification and
 promotion to develop remain separate from this audit.
+
+### Editorial pack content and protected photography
+
+The client-facing Travel Pack now uses a separate allowlisted projection of the approved revision. Pack-only welcome, purpose, practical information, insurance guidance, traveller notes, timed activities, pickup details and estimated activity costs are optional. Hidden and empty sections do not produce navigation items. Existing internal supplier/pricing notes and booking references remain private; staff must explicitly write or copy traveller-visible notes before approving a revision.
+
+Pack editors select cover, stay, itinerary, dining, transportation, recommendation and closing photography from the existing private photo library. Every photo is requested with the verified recipient cookie and pack capability via a credentialed, no-store POST. Only a photo in that share's current approved revision can be resolved. The projection contains opaque photo references rather than media IDs or object keys; archived, non-photo or cross-organisation assets are unavailable. The browser displays local object URLs and releases them on unmount. No public bucket, new service or DB migration is required.
+
+The editorial view reserves styled panels for the cover, contents, tickets and closing; ordinary sections use white space and horizontal dividers. Packing and requirements checkboxes are local to the open page and are not saved centrally. Existing packs need explicit review and approval to add new client notes and image selections; no historical private notes are automatically published. Protected booking attachments retain their existing permissions and configuration.

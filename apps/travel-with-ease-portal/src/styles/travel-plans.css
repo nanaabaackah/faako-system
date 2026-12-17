@@ -209,3 +209,24 @@ html[data-admin-theme="dark"] .travel-plan-builder__header p { color: #d8ba81; }
   .travel-pack-delivery > .travel-pack-delivery__send { justify-self: stretch; }
   .travel-plan-editor-panel__title .twe-action-button { width: 100%; }
 }
+
+/* Travel pack preview and private media selection */
+.travel-plan-photo-picker,.travel-plan-client-notes,.travel-plan-photo-picker__fields,.travel-plan-experience__details{display:grid;gap:8px;min-width:0}
+.travel-plan-client-notes>.ui-button{justify-self:start}
+.travel-plan-photo-picker{margin-block:16px;padding-block:8px;border-top:1px solid var(--sys-border)}
+.travel-plan-photo-picker__row{display:grid;grid-template-columns:minmax(80px,160px) minmax(0,1fr);gap:16px;align-items:start}
+.travel-plan-photo-picker__row>img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
+.travel-plan-photo-picker__actions{display:flex;flex-wrap:wrap;gap:8px}
+.travel-plan-experience__details{grid-column:1/-1}
+.travel-plan-draft-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px;min-width:0}
+.travel-plan-draft-photos figure{margin:0;display:grid;gap:8px;min-width:0}
+.travel-plan-draft-photos img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.travel-plan-draft-photos figcaption{font-size:13px}
+.travel-plan-preview[data-pack]{background:#fff;border-radius:0}
+.travel-plan-preview[data-pack] .travel-plan-preview__contents>section:not(.travel-plan-preview__closing){background:#fff;border-top:1px solid #dce1e8}
+.travel-plan-preview[data-pack] .travel-plan-preview__contents :is(.travel-plan-preview__features article,.travel-plan-preview__pricing article,.travel-plan-preview__inclusions>div,.travel-plan-preview__checks>div){background:transparent;border:0;border-radius:0;border-bottom:1px solid #dce1e8;padding:16px 0}
+.travel-plan-preview[data-pack] .travel-plan-preview__closing{background:var(--twe-navy);color:#fff}
+.travel-plan-preview[data-pack] .travel-plan-preview__closing h3{color:var(--twe-gold)}
+.travel-plan-preview__note{white-space:pre-wrap;border-left:2px solid #d8b56a;padding-left:12px}
+.travel-plan-preview__multiline,.travel-plan-preview[data-pack] .travel-plan-preview__closing p{white-space:pre-wrap}
+@media(max-width:480px){.travel-plan-photo-picker__row{grid-template-columns:1fr}.travel-plan-photo-picker__row>img{max-width:240px}}

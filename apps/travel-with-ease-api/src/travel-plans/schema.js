@@ -16,6 +16,7 @@ const sectionBase = z.object({
   title: boundedText(120),
   visible: z.boolean().default(true),
   layout,
+  clientNotes: optionalText(4_000),
 }).strict();
 
 const textItem = z.object({ id, heading: boundedText(120), text: optionalText(2_000) }).strict();
@@ -31,7 +32,7 @@ const flightsSection = sectionBase.extend({
   type: z.literal("flights"),
   content: z.object({ items: z.array(z.object({
     id, carrier: boundedText(120), flightNumber: optionalText(30), departure: locationDateTime,
-    arrival: locationDateTime, cabin: optionalText(80), bookingReference: optionalText(80), notes: optionalText(1_000),
+    arrival: locationDateTime, cabin: optionalText(80), bookingReference: optionalText(80), notes: optionalText(1_000), clientNotes: optionalText(1_000),
   }).strict()).max(40) }).strict(),
 }).strict();
 
@@ -39,15 +40,15 @@ const accommodationSection = sectionBase.extend({
   type: z.literal("accommodation"),
   content: z.object({ items: z.array(z.object({
     id, name: boundedText(160), location: boundedText(200), checkIn: isoDate, checkOut: isoDate,
-    room: optionalText(120), bookingReference: optionalText(80), notes: optionalText(2_000), media: z.array(mediaItem).max(12).default([]),
+    room: optionalText(120), bookingReference: optionalText(80), notes: optionalText(2_000), clientNotes: optionalText(2_000), media: z.array(mediaItem).max(12).default([]),
   }).strict()).max(30) }).strict(),
 }).strict();
 
 const itinerarySection = sectionBase.extend({
   type: z.literal("itinerary"),
   content: z.object({ days: z.array(z.object({
-    id, day: z.number().int().min(1).max(366), date: isoDate, title: boundedText(160), summary: optionalText(2_000),
-    experiences: z.array(textItem).max(30).default([]), media: z.array(mediaItem).max(20).default([]),
+    id, day: z.number().int().min(0).max(366), date: isoDate, title: boundedText(160), summary: optionalText(2_000),
+    clientNotes: optionalText(2_000), experiences: z.array(textItem.extend({ time: optionalText(80), pickup: optionalText(200), estimatedCost: optionalText(120), clientNotes: optionalText(1_000) }).strict()).max(30).default([]), media: z.array(mediaItem).max(20).default([]),
   }).strict()).min(1).max(366) }).strict(),
 }).strict();
 
@@ -108,6 +109,7 @@ export const travelPlanBodySchema = z.object({
   schemaVersion: z.literal(1),
   trip: z.object({ title: boundedText(160), destination: boundedText(160), startDate: isoDate, endDate: isoDate, currency, travellerLabel: optionalText(160) }).strict(),
   cover: coverSchema,
+  packDetails: z.object({ welcome: optionalText(4_000), purpose: optionalText(200), practicalInfo: optionalText(4_000), insurance: optionalText(4_000) }).strict().optional(),
   sections: z.array(travelPlanSectionSchema).max(80),
   closing: closingSchema,
 }).strict().superRefine((body, context) => {
