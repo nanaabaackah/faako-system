@@ -168,3 +168,28 @@ test("production requires both flags and live credentials", () => {
   assert.equal(resolvePaystackTestConfig(env, false), null);
   for (const overrides of [{ DEV_ERP_PAYSTACK_ENABLED: "false" }, { DEV_ERP_PAYSTACK_LIVE_ENABLED: "false" }, { DEV_ERP_PAYSTACK_SECRET_KEY: "sk_test_example" }]) assert.equal(resolvePaystackTestConfig({...env, ...overrides}, true), null);
 });
+
+
+test("standalone invoice creation is scoped, uses the persisted organization, and does not accept client-supplied amounts", async () => {
+  let calls = 0;
+  const s = setup({
+    prisma: { devErpPaystackPaymentIntent: { findFirst: async ({ where }) => where.reference === reference && where.organizationId === 7 ? { ...intent, type: "STANDALONE", status: "SETTLED" } : null } },
+    allocateReceipt: async args => {
+      calls++;
+      assert.equal(args.organizationId, 7);
+      assert.equal(args.userId, user.userId);
+      assert.equal(args.invoiceId, null);
+      assert.equal(args.amount, undefined);
+      return { created: true, invoiceId: 55, invoiceNumber: "INV-55" };
+    },
+  });
+  const blocked = response();
+  await s.handlers.allocate({ user: { ...user, organizationId: 8 }, params: { reference }, body: {} }, blocked, next);
+  assert.equal(blocked.statusCode, 404);
+  assert.equal(calls, 0);
+  const allowed = response();
+  await s.handlers.allocate({ user, params: { reference }, body: { amount: 1, organizationId: 8 } }, allowed, next);
+  assert.equal(allowed.statusCode, 201);
+  assert.equal(allowed.body.invoiceId, 55);
+  assert.equal(calls, 1);
+});

@@ -2,6 +2,7 @@ import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
 import PaystackLinks from "../../components/PaystackLinks";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   FINANCE_STATUS_LABELS,
   calculateBalanceDueMajor,
@@ -289,6 +290,8 @@ const canRecordInvoicePayment = (invoice = {}) => {
 };
 
 const Invoicing = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedInvoiceId = searchParams.get("invoiceId");
   const storedUser = useMemo(() => readStoredSessionUser(), []);
   const isAdmin = storedUser?.role?.name === "Admin";
   const userOrgId = storedUser?.organizationId ? String(storedUser.organizationId) : "";
@@ -402,6 +405,21 @@ const Invoicing = () => {
   useEffect(() => {
     loadInvoices();
   }, [loadInvoices]);
+
+  useEffect(() => {
+    if (!requestedInvoiceId || loading) return;
+    const invoice = invoices.find(row => String(row.id) === requestedInvoiceId);
+    if (invoice) {
+      setSelectedInvoice(invoice);
+      setPaymentHistory([]);
+      setPaymentActionReason("");
+      setSearchParams(current => {
+        const next = new URLSearchParams(current);
+        next.delete("invoiceId");
+        return next;
+      }, { replace: true });
+    }
+  }, [invoices, loading, requestedInvoiceId, setSearchParams]);
 
   useEffect(() => {
     setOpenActionId(null);
@@ -2160,3 +2178,4 @@ const Invoicing = () => {
 };
 
 export default Invoicing;
+

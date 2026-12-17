@@ -81,6 +81,7 @@ const buildPrisma = () => {
       }) || null,
     },
     accountingEntry: {
+      aggregate: async () => ({ _sum: { amount: null } }),
       findFirst: async () => state.accounting,
       create: async ({ data }) => { state.accounting = { id: 1, ...data }; return state.accounting; },
       update: async ({ data }) => { state.accounting = { ...state.accounting, ...data }; return state.accounting; },
@@ -287,3 +288,4 @@ test("managed Paystack payments cannot be manually verified or reversed", async 
   }
   assert.equal(state.ledger.length, 0);
 });
+
