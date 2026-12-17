@@ -55,6 +55,18 @@ export function packPublicRoutes({service,allowedOrigins,limiter,logger}) {
       return res.status(status).json(createErrorResponse({code:status===400?"validation_error":error instanceof TravelPlanError?error.code:"service_unavailable",message:status===401?"Verify your email to open this travel pack.":"Document unavailable."},{requestId:req.requestId}));
     }
   });
+  router.post("/image",limiter({limit:180,windowMs:600000}),async(req,res)=>{
+    try {
+      const data=linkSchema.extend({imageRef:z.string().regex(/^photo-[1-9][0-9]{0,5}$/)}).strict().parse(req.body);
+      const bytes=await service.image(data.link,readSession(req,data.link),data.imageRef);
+      res.set("X-Content-Type-Options","nosniff");
+      res.set("Content-Security-Policy","default-src 'none'; sandbox");
+      return res.type("image/webp").send(bytes);
+    }catch(error){
+      const status=error instanceof z.ZodError?400:error instanceof TravelPlanError?error.status:503;
+      return res.status(status).json(createErrorResponse({code:status===400?"validation_error":error instanceof TravelPlanError?error.code:"service_unavailable",message:status===401?"Verify your email to open this travel pack.":"Photo unavailable."},{requestId:req.requestId}));
+    }
+  });
   router.post("/view",limiter({limit:60,windowMs:600000}),handle(linkSchema,(data,req)=>service.view(data.link,readSession(req,data.link))));
   return router;
 }

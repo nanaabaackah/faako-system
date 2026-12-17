@@ -41,7 +41,7 @@ export class TravelPlanRepository {
   async validateReferences(client, body, planId=null,stage=null) {
     const { mediaIds, documentIds } = travelPlanReferences(body);
     if (mediaIds.length) {
-      const result = await client.query("SELECT id FROM twe.media WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND archived_at IS NULL FOR SHARE", [this.organisationId, mediaIds]);
+      const result = await client.query("SELECT id FROM twe.media WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND archived_at IS NULL AND ($3::text IS DISTINCT FROM 'pack' OR asset_kind='photo') FOR SHARE", [this.organisationId, mediaIds,stage]);
       if (result.rowCount !== mediaIds.length) throw new TravelPlanError(400, "validation_error", "Choose available images from this organisation.");
     }
     if (documentIds.length) {
@@ -61,7 +61,7 @@ export class TravelPlanRepository {
     const validated = travelPlanBodySchema.parse(body);
     return transaction(this.pool, async (client) => {
       const source = await this.validateSource(client, sourceKind, sourceId);
-      await this.validateReferences(client, validated);
+      await this.validateReferences(client, validated,null,stage);
       const planId = randomUUID();
       const revisionId = randomUUID();
       const reference = referenceFor(planId);
