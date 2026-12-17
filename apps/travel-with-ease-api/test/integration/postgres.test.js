@@ -431,6 +431,48 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND record_id=$2 AND action LIKE 'travel_plan.%'", [organisationId, created.id])).rows[0].n, 6);
   });
 
+  await context.test("a proposal update stays private until publication and can be discarded",async()=>{
+    const actor={id:preservedUser,role:"editor",organisationId};
+    const owner={...actor,role:"owner"};
+    const repository=new TravelPlanRepository(pool,organisationId);
+    const body={schemaVersion:1,trip:{title:"Synthetic published proposal",destination:"Accra",startDate:"2027-09-20",endDate:"2027-09-25",currency:"USD"},
+      cover:{layout:"editorial",headline:"Synthetic proposal",heroMediaId:null},
+      sections:[{id:randomUUID(),type:"overview",title:"Overview",visible:true,layout:"editorial",content:{summary:"Original",highlights:[]}}],
+      closing:{visible:true,heading:"Ready",message:"Synthetic closing",action:"confirm",mediaId:null}};
+    const created=await repository.create({sourceKind:"scratch",sourceId:null,body},actor,"update-create");
+    await repository.approve(created.reference,1,owner,"update-initial-approve");
+    await pool.query("UPDATE twe.travel_plans SET status='accepted' WHERE organisation_id=$1 AND id=$2",[organisationId,created.id]);
+    const published=await repository.get(created.reference);
+    const started=await repository.startAmendment(created.reference,published.version,actor,"update-start");
+    assert.equal(started.status,"accepted");
+    assert.equal(started.amendment_status,"draft");
+    assert.notEqual(started.draft_revision_id,published.approved_revision_id);
+    assert.equal(started.approved_revision_id,published.approved_revision_id);
+    await assert.rejects(repository.startAmendment(created.reference,started.version,actor,"update-duplicate"),{status:409});
+    const changed={...started.body,trip:{...started.body.trip,title:"Synthetic private update"}};
+    const saved=await repository.save(created.reference,changed,started.version,actor,"update-save");
+    const current=await repository.get(created.reference);
+    assert.equal(current.status,"accepted");
+    assert.equal(current.title,published.title);
+    assert.equal(current.body.trip.title,"Synthetic private update");
+    assert.equal(current.approved_revision_id,published.approved_revision_id);
+    await assert.rejects(repository.changeAmendment(created.reference,saved.version,"approve",actor,"update-forbidden"),{status:403});
+    await repository.changeAmendment(created.reference,saved.version,"review",actor,"update-review");
+    await assert.rejects(repository.save(created.reference,changed,saved.version,actor,"update-locked"),{status:409});
+    const reviewed=await repository.changeAmendment(created.reference,saved.version,"approve",owner,"update-approve");
+    assert.equal(reviewed.amendment_status,"approved");
+    assert.equal(reviewed.approved_revision_id,published.approved_revision_id);
+    await assert.rejects(repository.convertAcceptedProposal(created.reference,saved.version,owner,"update-convert-blocked"),{status:409});
+    const discarded=await repository.changeAmendment(created.reference,saved.version,"discard",owner,"update-discard");
+    assert.equal(discarded.amendment_status,null);
+    assert.equal(discarded.body.trip.title,published.body.trip.title);
+    assert.equal(discarded.draft_revision_id,published.approved_revision_id);
+    assert.equal(discarded.version,saved.version);
+    assert.equal(discarded.status,"accepted");
+    assert.equal((await new TravelPlanRepository(pool,otherOrg).get(created.reference)),null);
+    assert.equal((await repository.history(created.reference)).length,3);
+  });
+
   await context.test("activation is identity-bound, atomic, single-use and audited; tutorials survive service recreation", async () => {
     const issuer = "https://activation.example.invalid";
     const settings = { issuer, audience: "a".repeat(64) };
