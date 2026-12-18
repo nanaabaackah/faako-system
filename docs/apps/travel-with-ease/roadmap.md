@@ -35,6 +35,10 @@ The release scope is:
   role-scoped API permissions, audit events and redacted structured logs; and
 - focused migration, contract, permission-denial, tenant-isolation, version,
   PDF, share-expiry, offline-cache and browser tests.
+- editable revisions for approved/sent/accepted proposals and approved/delivered
+  packs, with review, direct owner approval, atomic publication, material-change
+  reacceptance, immutable prior decisions, payment preservation and linked
+  post-pack proposals.
 
 The release also includes the shared foundations required to deliver and
 support those plans:
@@ -72,6 +76,11 @@ Implementation order:
    and bounded offline access in that order.
 8. Complete local/isolated verification, staging acceptance and documentation
    before promotion.
+
+The shared revision lifecycle is implemented locally on
+`feat/twe-travel-plan-amendments` with isolated PostgreSQL evidence. Deployment
+of migration 040, hosted mail/link verification and mobile acceptance are still
+required; this is not staging or production completion.
 
 The architectural reconciliation for enquiry history, questionnaire lifecycle,
 central communication tracking and spacing ownership is recorded in
