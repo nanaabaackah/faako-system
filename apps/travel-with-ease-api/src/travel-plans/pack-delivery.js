@@ -48,13 +48,22 @@ export function validatePackDelivery(plan,summary,approvedBody,now=Date.now()) {
 export class TravelPackDelivery {
   constructor(pool,organisationId,environment,{enabled=false}={}) { Object.assign(this,{pool,organisationId,environment,enabled}); }
   async lockPlan(client,reference,write=false) {
-    const {rows}=await client.query("SELECT id,stage,status,version,approved_revision_id,proposal_snapshot_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL "+(write?"FOR UPDATE":"FOR SHARE"),[this.organisationId,reference]);
+    const {rows}=await client.query("SELECT id,stage,status,version,approved_revision_id,proposal_snapshot_revision_id,applied_proposal_id,applied_proposal_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL "+(write?"FOR UPDATE":"FOR SHARE"),[this.organisationId,reference]);
     if (!rows[0]) throw new TravelPlanError(404,"not_found","Travel plan not found.");
     if (rows[0].stage!=="pack") throw conflict("Delivery is only available for travel packs.");
     return rows[0];
   }
   async roster(client,plan) {
     if (!plan.proposal_snapshot_revision_id) return [];
+    if(plan.applied_proposal_id){
+      const applied=(await client.query(`SELECT r.id FROM twe.travel_plan_revisions r
+        JOIN twe.travel_plans p ON p.organisation_id=r.organisation_id AND p.id=r.plan_id
+        WHERE r.organisation_id=$1 AND r.plan_id=$2 AND r.id=$3 AND r.stage='proposal' AND p.archived_at IS NULL FOR SHARE OF r`,[this.organisationId,plan.applied_proposal_id,plan.applied_proposal_revision_id])).rows[0];
+      if(!applied)throw conflict("The accepted proposal revision linked to this Travel Pack is unavailable.");
+      return (await client.query(`SELECT p.name,p.email,d.decision FROM twe.proposal_participants p
+        LEFT JOIN twe.proposal_participant_decisions d ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
+        WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id`,[this.organisationId,plan.applied_proposal_id,plan.applied_proposal_revision_id])).rows;
+    }
     return (await client.query(`SELECT p.name,p.email,d.decision FROM twe.proposal_participants p
       LEFT JOIN twe.proposal_participant_decisions d ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
       WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id`,[this.organisationId,plan.id,plan.proposal_snapshot_revision_id])).rows;

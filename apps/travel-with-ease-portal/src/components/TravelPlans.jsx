@@ -77,7 +77,7 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
     finally { createLock.current = false; setCreating(false); }
   };
 
-  if (selected) return <TravelPlanBuilder api={api} session={session} reference={selected} onBack={() => { setSelected(null); setRevision(value => value + 1); }} onDirtyChange={onDirtyChange} onBusyChange={onRefreshBlockedChange}/>;
+  if (selected) return <TravelPlanBuilder api={api} session={session} reference={selected} onOpenReference={setSelected} onBack={() => { setSelected(null); setRevision(value => value + 1); }} onDirtyChange={onDirtyChange} onBusyChange={onRefreshBlockedChange}/>;
 
   return <section className="travel-plans-workspace">
     <header className="travel-plans-workspace__header"><div><h2>{titleFor(view)}</h2></div>

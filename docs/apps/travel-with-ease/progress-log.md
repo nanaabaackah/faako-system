@@ -1,5 +1,28 @@
 # Travel With Ease progress log
 
+## 2026-12-18 — Proposal and Travel Pack amendments
+
+- Added private update drafts for previously approved client records, preserving
+  the live revision until owner publication or explicit discard.
+- Added material proposal change detection and renewed participant acceptance;
+  non-material accepted changes retain attributed carry-forward decisions while
+  prior decisions remain immutable.
+- Added atomic revision-bound link replacement, client update dates and pack
+  expiry recalculation. Publication fails closed if required delivery
+  configuration is unavailable.
+- Added linked proposals after pack generation. Applying an accepted linked
+  proposal creates a pack amendment without moving or rewriting its payment
+  ledger. The pack retains both the proposal and exact accepted revision so a
+  later proposal update cannot silently change its delivery roster.
+- Updated the local demo workspace with the same update lifecycle. Isolated
+  PostgreSQL 17.11 passed 25/25 across 52 tables and 656 synthetic rows. API
+  tests passed 356/356, portal tests 89/89 and web tests 126/127 with one
+  intentional skip; affected lint, typecheck and builds also passed. The local
+  four-width browser flow passed with JavaScript and no-JavaScript coverage.
+- Migration deployment, hosted email/link receipt, remembered verification,
+  hosted mobile acceptance and merge remain open. No production action was
+  performed.
+
 ## 2026-12-13 — Resend delivery webhook foundation
 
 - Added the existing TWE API route `/api/webhooks/resend` with exact raw-body

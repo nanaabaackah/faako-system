@@ -74,7 +74,7 @@ export class TravelPackClient extends RecipientVerification {
     if (!shareId) throw unavailable();
     const lookup=(await client.query("SELECT plan_id FROM twe.travel_pack_shares WHERE organisation_id=$1 AND environment=$2 AND id=$3",[this.organisationId,this.environment,shareId])).rows[0];
     if (!lookup) throw unavailable();
-    const plan=(await client.query("SELECT id,stage,status,approved_revision_id,archived_at FROM twe.travel_plans WHERE organisation_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE",[this.organisationId,lookup.plan_id])).rows[0];
+    const plan=(await client.query("SELECT id,stage,status,approved_revision_id,archived_at,client_updated_at FROM twe.travel_plans WHERE organisation_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE",[this.organisationId,lookup.plan_id])).rows[0];
     if (!plan || plan.stage!=="pack" || !["approved","delivered"].includes(plan.status)) throw unavailable();
     const share=(await client.query(`SELECT s.*,s.trip_end_date::text AS trip_end_date FROM twe.travel_pack_shares s
       JOIN twe.communication_messages m ON m.organisation_id=s.organisation_id AND m.id=s.client_message_id
@@ -119,7 +119,7 @@ export class TravelPackClient extends RecipientVerification {
       const revision=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
       if (!revision) throw unavailable();
       const documents=await this.documents.list(client,share,revision.body);
-      return {pack:projectTravelPack(revision.body),documents,preparedFor:share.recipient_name,expiresAt:share.expires_at};
+      return {pack:projectTravelPack(revision.body),documents,preparedFor:share.recipient_name,expiresAt:share.expires_at,updatedAt:plan.client_updated_at};
     });
   }
 }

@@ -103,6 +103,24 @@ before a document can be delivered. Client capability links, recipient OTP and
 access activity are later reviewed slices. Until then there is no public Travel
 Plan read route and no offline document cache.
 
+### Revision publication boundary — 2026-12-17
+
+Approved client revisions remain authoritative while staff edit and review a
+new amendment. Publication requires owner-level approval, the unchanged base
+revision and the same tenant-scoped plan lock. Capability links remain bound to
+one revision: old shares are revoked and queued messages suppressed in the same
+transaction that advances the approved revision and queues replacement links.
+Missing delivery configuration rolls the transaction back instead of leaving a
+published revision without client notification.
+
+Material proposal revisions do not copy participant acceptance. Previous
+decisions remain immutable and a new roster awaits acceptance. Non-material
+carry-forward references the exact earlier decision through a tenant- and
+plan-scoped foreign key. Applied post-pack proposals are explicitly associated
+with their pack and the exact accepted proposal revision; later proposal edits
+cannot change the pack roster. Payment records stay on the pack and remain
+append-only.
+
 ## Data classification matrix
 
 | Classification | Examples | Controls |

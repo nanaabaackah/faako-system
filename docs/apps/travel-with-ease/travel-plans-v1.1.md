@@ -582,3 +582,53 @@ The client-facing Travel Pack now uses a separate allowlisted projection of the 
 Pack editors select cover, stay, itinerary, dining, transportation, recommendation and closing photography from the existing private photo library. Every photo is requested with the verified recipient cookie and pack capability via a credentialed, no-store POST. Only a photo in that share's current approved revision can be resolved. The projection contains opaque photo references rather than media IDs or object keys; archived, non-photo or cross-organisation assets are unavailable. The browser displays local object URLs and releases them on unmount. No public bucket, new service or DB migration is required.
 
 The editorial view reserves styled panels for the cover, contents, tickets and closing; ordinary sections use white space and horizontal dividers. Packing and requirements checkboxes are local to the open page and are not saved centrally. Existing packs need explicit review and approval to add new client notes and image selections; no historical private notes are automatically published. Protected booking attachments retain their existing permissions and configuration.
+
+## Proposal and Travel Pack revision lifecycle — 17 December 2026
+
+Implementation on `feat/twe-travel-plan-amendments` adds an unpublished update
+state to the existing Travel Plan aggregate. Starting an update copies the
+current approved revision into a new immutable draft while leaving the client
+status, approved revision and active access unchanged. Editors can autosave and
+submit the update for review. Owners and Superadmins can approve directly,
+return it for correction, discard it or publish it. Discard restores the
+approved revision pointer; publication advances it atomically and records the
+client-visible update date.
+
+Publication replaces revision-bound links rather than weakening their scope.
+Old proposal or pack shares are revoked in the same transaction that queues
+replacement communication records. Pack link expiry is recalculated from the
+new trip end date. If delivery configuration is unavailable and recipients need
+notification, publication fails closed and the transaction rolls back. Existing
+client access therefore remains valid until a complete replacement can commit.
+
+Proposal changes to dates, currency, pricing/budget or agreed flight,
+accommodation, itinerary, transportation or inclusion sections are material.
+They create a fresh participant roster with pending decisions. Earlier
+participant decisions and terms remain append-only. A non-material editorial
+change to an already accepted proposal carries each accepted decision forward
+with an explicit same-tenant history link. Payments remain on the Travel Pack
+ledger and are neither copied nor recalculated by proposal publication.
+
+An approved or delivered group Travel Pack can create a linked proposal from
+its accepted proposal snapshot. Once that linked proposal is accepted, applying
+it creates a private Travel Pack amendment; the published pack and payment
+ledger remain current until the normal pack review and publication workflow is
+completed. The exact applied proposal and accepted revision are retained on the
+pack for immutable roster and audit resolution.
+
+Local verification completed in this branch:
+
+- focused amendment, migration and portal fixture tests: 25/25 passed;
+- isolated PostgreSQL 17.11 suite: 25/25 passed across 52 tables and 656
+  synthetic rows, including restart persistence and logical restore;
+- API tests: 356/356 passed; portal tests: 89/89 passed; web tests: 126/127
+  passed with one intentional source-only artifact skip;
+- API, portal and web lint/typecheck/build checks passed. The portal performance
+  budget reported 121,438 gzip bytes initial JavaScript and 29,100 gzip bytes
+  largest CSS;
+- the local browser workspace passed at 320, 390, 768 and 1440 pixels, including
+  its no-JavaScript fallback.
+
+No migration has been applied to staging or production, no client email was
+sent, and no branch was merged. Hosted delivery, remembered-browser behavior,
+hosted mobile acceptance and notification receipt remain acceptance gates.

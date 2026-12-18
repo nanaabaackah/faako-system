@@ -105,6 +105,13 @@ try {
       path: path.join(output, `enquiry-${width}.png`),
       fullPage: true,
     });
+    await navigate("Travel Packs");
+    await page.getByRole("button",{name:/Istanbul editorial Travel Pack/}).click();
+    await page.getByRole("heading",{name:"Istanbul editorial Travel Pack",exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(await page.getByText(/Updated 27 Oct 2026/).count()>0,true);
+    assert.equal(await page.getByText("Welcome to your private Travel Pack.",{exact:true}).count(),1);
+    await page.screenshot({path:path.join(output,`travel-pack-${width}.png`),fullPage:true});
     await page
       .getByRole("button", { name: "Preview role", exact: true })
       .click();
