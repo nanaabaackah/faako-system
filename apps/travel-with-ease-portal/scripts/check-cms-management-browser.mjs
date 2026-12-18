@@ -179,7 +179,7 @@ try {
       await calendar.waitFor({ state: "hidden" });
       const write = (suffix) => page.waitForResponse(response => {
         const request = response.request();
-        return request.method() === "POST" && new URL(request.url()).pathname.match(/^\/api\/agent\/travel-plans(?:\/TP-[A-F0-9]{12}\/[^/]+)?$/) && new URL(request.url()).pathname.endsWith(suffix);
+        return request.method() === "POST" && new URL(request.url()).pathname.match(/^\/api\/agent\/travel-plans(?:\/TP-[A-F0-9]{12}(?:\/[^/]+){1,2})?$/) && new URL(request.url()).pathname.endsWith(suffix);
       });
       const created = write("/travel-plans");
       await modal.getByRole("button", { name: "Create group proposal", exact: true }).click();
@@ -233,7 +233,20 @@ try {
       await expect(builder.locator(".travel-plan-builder__header p")).toContainText("Approved");
       await expect(builder.getByRole("button", { name: "Edit", exact: true })).toBeDisabled();
       await expect(builder.getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0);
-      await expect(builder.getByRole("button", { name: "Reopen draft", exact: true })).toBeVisible();
+      await expect(builder.getByRole("button", { name: "Reopen draft", exact: true })).toHaveCount(0);
+      const startUpdate = write("/start-update");
+      await builder.getByRole("button", { name: "Update Proposal", exact: true }).click();
+      assert.ok((await startUpdate).ok());
+      await expect(builder.locator(".travel-plan-builder__header p")).toContainText("Approved · Update Draft");
+      await expect(builder.getByRole("button", { name: "Edit", exact: true })).toBeEnabled();
+      await expect(builder.getByRole("button", { name: "Save draft", exact: true })).toBeVisible();
+      const discardUpdate = write("/update/discard");
+      await builder.getByRole("button", { name: "Discard update", exact: true }).click();
+      const discardDialog = page.getByRole("alertdialog", { name: "Discard this update?" });
+      await discardDialog.getByRole("button", { name: "Discard update", exact: true }).click();
+      assert.ok((await discardUpdate).ok());
+      await expect(builder.locator(".travel-plan-builder__header p")).not.toContainText("Update Draft");
+      await expect(builder.getByRole("button", { name: "Update Proposal", exact: true })).toBeVisible();
       await builder.getByRole("button", { name: "Back to Proposals", exact: true }).click();
       await workspace.getByRole("heading", { name: "Proposals", exact: true }).waitFor();
     }
