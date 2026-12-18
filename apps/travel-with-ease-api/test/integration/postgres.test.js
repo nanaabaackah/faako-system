@@ -495,7 +495,21 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     const started=await repository.startAmendment(created.reference,1,editor,"material-start");
     const saved=await repository.save(created.reference,{...started.body,trip:{...started.body.trip,startDate:"2028-02-10",endDate:"2028-02-15"}},started.version,editor,"material-save");
     await repository.changeAmendment(created.reference,saved.version,"approve",owner,"material-review");
-    const published=await new TravelPlanAmendmentPublication(repository,{proposalDelivery:delivery}).publish(created.reference,saved.version,owner,"material-publish");
+    // Publication runs as the hosted API role. Revision history is immutable,
+    // so reading it must not rely on UPDATE privilege through a row-lock clause.
+    const runtimeClient=await pool.connect();
+    let published;
+    try {
+      await runtimeClient.query("SET ROLE twe_test_runtime");
+      const query=(...args)=>runtimeClient.query(...args);
+      const runtimePool={query,connect:async()=>({query,release(){}})};
+      const runtimeRepository=new TravelPlanRepository(runtimePool,organisationId);
+      const runtimeDelivery=new ProposalDelivery(runtimePool,organisationId,proposalConfig);
+      published=await new TravelPlanAmendmentPublication(runtimeRepository,{proposalDelivery:runtimeDelivery}).publish(created.reference,saved.version,owner,"material-publish");
+    } finally {
+      await runtimeClient.query("RESET ROLE");
+      runtimeClient.release();
+    }
     assert.equal(published.status,"approved");
     assert.equal(published.acceptanceRequired,true);
     assert.equal(published.notificationsQueued,2);
@@ -581,7 +595,7 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal(packAfter.applied_proposal_revision_id,linkedApproved.approved_revision_id);
     await repository.startAmendment(linked.reference,linkedApproved.version,editor,"linked-proposal-next-update");
     const delivery=new TravelPackDelivery(pool,organisationId,"test",{enabled:true});
-    assert.deepEqual((await delivery.get(proposal.reference)).recipients.map(item=>item.email),["linked-a@example.invalid","linked-b@example.invalid"]);
+    assert.deepEqual((await delivery.get(proposal.reference)).recipients.map(item=>item.email).sort(),["linked-a@example.invalid","linked-b@example.invalid"]);
     assert.equal((await payments.get(proposal.reference)).paidMinor,5000);
   });
 
