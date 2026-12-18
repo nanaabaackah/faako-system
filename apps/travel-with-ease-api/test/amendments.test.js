@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { amendmentEligible, amendmentTransition } from "../src/travel-plans/amendments.js";
+import { amendmentEligible, amendmentTransition, proposalAmendmentImpact } from "../src/travel-plans/amendments.js";
 
 test("only an existing approved proposal or pack can begin an update",()=>{
   for(const [stage,status] of [["proposal","sent"],["proposal","accepted"],["proposal","declined"],["pack","delivered"],["pack","approved"]]){
@@ -26,5 +26,17 @@ test("editor review and owner approval preserve an explicit draft approval bound
   assert.deepEqual(amendmentTransition("draft","discard",editor),{allowed:true,state:null});
   assert.deepEqual(amendmentTransition("approved","discard",owner),{allowed:true,state:null});
   assert.equal(amendmentTransition(null,"review",editor).status,409);
-  assert.equal(amendmentTransition("approved","publish",owner).status,409);
+  assert.deepEqual(amendmentTransition("approved","publish",owner),{allowed:true,state:null});
+});
+
+test("proposal impact requires renewed acceptance only for material commercial changes",()=>{
+  const base={trip:{startDate:"2027-01-01",endDate:"2027-01-05",currency:"USD"},sections:[
+    {id:"overview",type:"overview",visible:true,content:{summary:"Original"}},
+    {id:"budget",type:"budget",visible:true,content:{currency:"USD",basis:"per_person",options:[{id:"one",name:"Option",lines:[{id:"line",label:"Trip",amountMinor:100}]}]}},
+    {id:"included",type:"inclusions",visible:true,content:{included:["Hotel"],excluded:[]}},
+  ]};
+  assert.equal(proposalAmendmentImpact(base,{...base,sections:[{...base.sections[0],content:{summary:"Clearer wording"}},...base.sections.slice(1)]}).material,false);
+  const changed=structuredClone(base);changed.sections[1].content.options[0].lines[0].amountMinor=120;
+  assert.deepEqual(proposalAmendmentImpact(base,changed),{material:true,reasons:["pricing"]});
+  assert.equal(proposalAmendmentImpact(base,{...base,trip:{...base.trip,endDate:"2027-01-06"}}).material,true);
 });

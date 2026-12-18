@@ -9,6 +9,7 @@ const API=import.meta.env.DEV?"":import.meta.env.PUBLIC_API_BASE_URL || "";
 const decisionLabels={accepted:"Accepted",declined:"Declined",changes_requested:"Changes requested"};
 const basisLabels={per_person:"Per person",per_group:"Per group",per_room:"Per room"};
 const dateTime=value=>new Intl.DateTimeFormat("en-GH",{dateStyle:"medium",timeStyle:"short",timeZone:"UTC"}).format(new Date(value))+" UTC";
+const updatedDate=value=>value?new Intl.DateTimeFormat("en-GH",{dateStyle:"medium",timeZone:"Africa/Accra"}).format(new Date(value)):"";
 function Lines({items}) {
   return items?.length ? <ul>{items.map((item,index)=><li key={index}>{item}</li>)}</ul>:null;
 }
@@ -198,6 +199,7 @@ function ProposalClientContent({mode}){
     {proposal.closing&&<section id={isPack?"pack-closing":undefined} tabIndex={isPack?-1:undefined} className={isPack?"private-pack__closing":"private-proposal__section"}><h2>{proposal.closing.heading}</h2><p className={isPack?"private-pack__personal-note":undefined}>{proposal.closing.message}</p>{isPack&&proposal.closing.photo&&<PackPhotos api={API} link={link} photos={[proposal.closing.photo]}/>}</section>}
     {isPack&&<button type="button" className="private-pack__back-contents" onClick={()=>{const target=document.getElementById("pack-contents");target?.focus({preventScroll:true});target?.scrollIntoView({block:"start"});}}>Back to contents</button>}
     {isPack&&accessUntil&&<p className="private-proposal__hint">Available through {accessUntil} (Ghana time).</p>}
+    {data.updatedAt&&<p className="private-proposal__hint">Last updated {updatedDate(data.updatedAt)}.</p>}
     {!isPack&&<section className="private-proposal__section private-proposal__response"><h2>Your response</h2>
       {data.decision?<div role="status"><h3>{decisionLabels[data.decision.decision]}</h3><p>Your response has been recorded. Travel With Ease will be in touch with the next steps.</p></div>:
         <form onSubmit={submit}>
