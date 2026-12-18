@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const portal = path => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
+const web = path => readFileSync(new URL("../../travel-with-ease-web/src/" + path, import.meta.url), "utf8");
+
+test("private proposal controls have complete TWE color tokens and visible selected choices", () => {
+  const styles = web("styles/components/proposal-client.css"), client = web("components/ProposalClient.jsx");
+  for (const token of ["text", "surface", "border", "accent", "accent-contrast"]) assert.ok(styles.includes("--sys-" + token + ":"));
+  assert.match(styles, /\.ui-choice--radio[^{}]*:checked[^{}]*\{[^}]*border-color: var\(--brand-navy\)/);
+  assert.match(styles, /\.ui-choice--checkbox[^{}]*:checked[^{}]*\{[^}]*background: var\(--brand-navy\)[^}]*color: #fff/);
+  assert.match(styles, /\.ui-choice__input:focus-visible/);
+  assert.match(client, /<Radio[^>]*checked=\{choice===value\}/);
+  assert.match(client, /<Checkbox[^>]*checked=\{terms\}/);
+  assert.match(client, /disabled=\{!terms\|\|Boolean\(busy\)\}/);
+});
+
+test("travel plan payment values align and mobile actions retain status feedback", () => {
+  const styles = portal("styles/travel-plans.css"), builder = portal("components/TravelPlanBuilder.jsx"), global = portal("styles/global.css");
+  assert.match(builder, /<dl className="travel-plan-payment-summary">/);
+  assert.match(styles, /\.travel-plan-payment-summary dd \{ margin: 0;/);
+  assert.match(styles, /\.travel-plan-payment-summary dd \{ text-align: end;/);
+  assert.match(builder, /view === "edit" \? "primary" : "secondary"/);
+  assert.doesNotMatch(global, /\.portal-shell \.twe-action-button \.action-icon\s*\{[^}]*display:\s*none/);
+  assert.match(global, /\.twe-action-button\.is-loading \.action-icon \{ display: inline-flex;/);
+});
+
+test("delivery and booking attachment choice controls use Faako and preserve delivery restrictions", () => {
+  const delivery = portal("components/PackDeliveryPanel.jsx"), attachments = portal("components/BookingAttachments.jsx");
+  assert.match(delivery, /<Checkbox key=\{item.email\}/);
+  assert.match(delivery, /!data\.deliveryEnabled\|\|!data\.fullyPaid\|\|!assigned/);
+  assert.match(delivery, /loading=\{pending\("resend",share.id\)\}/);
+  assert.match(attachments, /<FileUpload key=\{revision\}/);
+  assert.match(attachments, /<Checkbox label="Contains no passports/);
+  assert.doesNotMatch(delivery + attachments, /type="checkbox"/);
+  assert.match(attachments, /progress === 100 \? <AnimatedLoadingState/);
+  assert.doesNotMatch(attachments, /loading=\{busy\}/);
+  assert.match(attachments, /canWrite&&data\?\.uploadEnabled/);
+});

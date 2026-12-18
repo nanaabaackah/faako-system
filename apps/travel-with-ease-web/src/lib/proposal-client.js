@@ -54,3 +54,15 @@ export async function fetchPackDocument(base,link,entry,signal,fetcher=fetch) {
   const name=String(entry.label||"Travel document").replace(/[\\/:*?"<>|]/g,"_").split("").map(char=>char.charCodeAt(0)<32?"_":char).join("").slice(0,120).trim()||"Travel document";
   return {blob,fileName:name.toLowerCase().endsWith(documentExtensions[mime])?name:name+documentExtensions[mime]};
 }
+
+export async function fetchPackPhoto(base,link,imageRef,signal,fetcher=fetch) {
+  const response=await fetcher(base.replace(/\/$/,"")+"/api/public/travel-packs/image",{
+    method:"POST",credentials:"include",cache:"no-store",referrerPolicy:"no-referrer",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify({link,imageRef}),signal,
+  });
+  if(!response.ok){const error=new Error("Photo unavailable.");error.status=response.status;throw error;}
+  if(response.headers.get("content-type")?.split(";")[0]!=="image/webp")throw new Error("Photo format is invalid.");
+  const blob=await response.blob();
+  if(!blob.size||blob.size>10*1024*1024)throw new Error("Photo size is invalid.");
+  return blob;
+}

@@ -70,3 +70,78 @@
 .private-pack__restore-ticket{border:0;background:transparent;text-decoration:underline;color:var(--brand-navy);cursor:pointer;min-height:44px;justify-self:center}
 
 .private-pack__document-list{display:grid;gap:12px}.private-pack__document-list article{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #dde1e8;padding:12px 0;min-width:0}.private-pack__document-list article>div{min-width:0;display:grid;gap:4px}.private-pack__document-list small{color:#586172}.private-pack__document-list button{flex-shrink:0;min-height:44px}@media(max-width:400px){.private-pack__document-list article{align-items:flex-start;flex-wrap:wrap}}
+
+/* Private links do not run inside the portal theme provider. Supply the
+   semantic tokens consumed by Faako controls, using TWE's own palette. */
+.private-proposal {
+  --sys-text: var(--brand-navy);
+  --sys-muted: #586172;
+  --sys-surface: #fff;
+  --sys-surface-strong: #fff;
+  --sys-border: #8791a3;
+  --sys-border-strong: #586172;
+  --sys-accent: var(--brand-navy);
+  --sys-accent-contrast: #fff;
+  --sys-accent-soft: #e9edf6;
+  --sys-danger: #992e2e;
+  --sys-font-body: var(--font-body, sans-serif);
+}
+.private-proposal .ui-choice__label { gap: 8px; }
+.private-proposal .ui-choice__indicator { border-color: var(--sys-border-strong); }
+.private-proposal .ui-choice--radio .ui-choice__input:checked + .ui-choice__indicator { border-color: var(--brand-navy); }
+.private-proposal .ui-choice--checkbox .ui-choice__input:is(:checked,:indeterminate) + .ui-choice__indicator { background: var(--brand-navy); border-color: var(--brand-navy); color: #fff; }
+.private-proposal .ui-choice__input:focus-visible + .ui-choice__indicator { outline: 2px solid var(--brand-navy); outline-offset: 3px; }
+.private-proposal .ui-field__control { border: 1px solid var(--sys-border); border-radius: 8px; }
+.private-proposal .ui-field__control:focus-within { border-color: var(--brand-navy); outline: 2px solid var(--brand-navy); outline-offset: 2px; box-shadow: none; }
+.private-proposal .ui-field__control > .ui-field__input { border: 0; background: transparent; }
+.private-proposal .ui-button { min-height: 44px; gap: 8px; border-radius: 8px; font: inherit; font-weight: 600; }
+.private-proposal .ui-button--primary { background: var(--brand-navy); color: #fff; }
+.private-proposal .ui-button--secondary, .private-proposal .ui-button--ghost { border-color: var(--sys-border); color: var(--brand-navy); }
+.private-proposal .ui-button:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 2px; }
+.private-proposal .ui-button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+.private-proposal__response fieldset { gap: 4px; }
+
+.private-pack__contents-list button > span:last-child svg { display: block; width: 20px; height: 20px; }
+
+/* Travel pack editorial flow: reserve panels for the cover, contents,
+   tickets and closing. Ordinary sections and rows share the same canvas. */
+.private-pack .private-pack__document{gap:0}
+.private-pack .private-pack__cover{margin-bottom:32px;border:0;border-radius:0;border-bottom:2px solid var(--brand-gold)}
+.private-pack .private-pack__cover-band{min-height:12px;padding:0}
+.private-pack .private-pack__cover-inner{padding-block:32px}
+.private-pack .private-pack__contents{margin-bottom:32px}
+.private-pack .private-proposal__section{border:0;border-top:1px solid #dce1e8;border-radius:0;padding:32px 0;gap:16px}
+.private-pack .private-proposal__section p{white-space:pre-wrap}
+.private-pack .private-proposal__section:focus,.private-pack__contents:focus,.private-pack__closing:focus{outline:none}
+.private-pack .private-proposal__options>article{border:0;border-radius:0;padding:16px 0;border-top:1px solid #dce1e8}
+.private-pack .private-proposal__items>article+article{border-top:1px solid #e1e5eb;padding-top:16px}
+.private-pack .private-proposal__timeline>article{border-left:0;padding:0 0 24px;border-bottom:1px solid #dce1e8}
+.private-pack .private-proposal__timeline>article:last-child{border-bottom:0;padding-bottom:0}
+.private-pack .private-proposal__timeline .private-proposal__items{gap:16px;margin-top:8px}
+.private-pack .private-proposal__timeline .private-proposal__items h3{font-size:1.125rem}
+.private-pack .private-pack__quick-flights,.private-pack .private-pack__quick-stays{border:0;border-radius:0;background:transparent;color:var(--brand-navy);padding:0;gap:12px}
+.private-pack .private-pack__quick-flights h3,.private-pack .private-pack__quick-stays h3{border-bottom:1px solid var(--brand-gold);padding-bottom:8px;color:var(--brand-navy)}
+.private-pack .private-pack__quick-flights>div+div,.private-pack .private-pack__quick-stays>div+div{border-color:#dce1e8}
+.private-pack__photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0}
+.private-pack__photos[data-single]{grid-template-columns:minmax(0,1fr)}
+.private-pack__photo{margin:0;min-width:0;display:grid;gap:8px}
+.private-pack__photo img,.private-pack__photo-placeholder{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#eef0f3}
+.private-pack__photo-placeholder{display:grid;place-items:center;color:#586172;font-size:.875rem}
+.private-pack__photo figcaption{font-size:.875rem;color:#586172}
+.private-pack__closing .private-pack__photo figcaption{color:#e0e4ed}
+.private-pack__cover .private-pack__photo :is(img,.private-pack__photo-placeholder){aspect-ratio:16/8}
+.private-pack__note{white-space:pre-wrap;border-left:2px solid var(--brand-gold);padding:4px 0 4px 12px;line-height:1.65}
+.private-pack__multiline{white-space:pre-wrap;line-height:1.65}
+.private-pack__time{color:#76551c;font-size:.875rem;font-weight:700}
+.private-pack__activity-facts{font-size:.875rem}
+.private-pack__flight-entry{width:min(100%,344px);display:grid;gap:16px;align-content:start;justify-items:stretch;min-width:0}
+.private-pack__checklist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:24px}
+.private-pack__checklist>section{display:grid;gap:8px;align-content:start}
+.private-pack__checklist>section h3{padding-bottom:8px;border-bottom:1px solid var(--brand-gold)}
+.private-pack__checklist .ui-choice{min-height:44px}
+.private-pack .private-pack__closing{border-radius:0;margin-top:16px}
+.private-pack__back-contents{justify-self:start;min-height:44px;border:0;background:transparent;color:var(--brand-navy);font:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer;margin:16px 0}
+@media(max-width:600px){.private-pack .private-proposal__section{padding:24px 0}.private-pack__photos{grid-template-columns:1fr}.private-pack .private-pack__cover-inner{padding:24px 0}.private-pack__cover .private-pack__photo :is(img,.private-pack__photo-placeholder){aspect-ratio:4/3}}
+
+.private-pack .private-pack__trip-facts>div{display:grid;justify-content:stretch;border-bottom:0;text-align:center;padding:16px 12px}
+@media(max-width:600px){.private-pack .private-pack__trip-facts>div+div{border-left:0;border-top:1px solid var(--brand-gold)}}

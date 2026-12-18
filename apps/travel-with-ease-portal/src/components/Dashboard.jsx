@@ -18,7 +18,7 @@ function useDashboardResource(api, path, enabled, revision) {
   return enabled ? result : { data: null, state: "disabled" };
 }
 function ResourceState({ resource, children }) {
-  if (resource.state === "loading") return <AnimatedLoadingState compact title="Loading…"/>;
+  if (resource.state === "loading") return <AnimatedLoadingState compact title="Loading…" message={null}/>;
   if (resource.state === "error") return <InlineNotice tone="danger" title="Could not load" message="Use Refresh to try again." />;
   return children;
 }
@@ -36,7 +36,7 @@ export default function Dashboard({
   const canEdit = permissions.includes("content.read");
   const canPlans = permissions.includes("plans.read");
   const canEmail = permissions.includes("templates.manage");
-  const emailSummary=useDashboardResource(api,"/api/agent/communications?limit=1",canEmail,revision);
+  const failedEmails = useDashboardResource(api, "/api/agent/communications?status=failed&limit=5", canEmail, revision);
   const planSummary = useDashboardResource(api, "/api/agent/travel-plans/summary", canPlans, revision);
   const enquiriesResource = useDashboardResource(api, "/api/agent/inquiries", canEnquire, revision);
   const summaryResource = useDashboardResource(api, "/api/agent/inquiries/summary", canEnquire, revision);
@@ -46,11 +46,15 @@ export default function Dashboard({
   const drafts = (contentResource.data?.items || []).filter(item => item.draft_revision_id && item.draft_revision_id !== item.published_revision_id);
   const jobs = publicationResource.data?.items || [];
   const latest = jobs[0];
-  const canUseQuickActions = canEmail || canPlans || canEdit || permissions.includes("media.read") || permissions.includes("staff.manage") || (session.user.role === "platform_admin" && permissions.includes("system.read"));
+  const quickActions = [
+    { allowed: canPlans, destination: "plans", label: "Proposals" },
+    { allowed: canPlans, destination: "packs", label: "Travel Packs" },
+    { allowed: canEdit, destination: "content", label: "Website content" },
+  ].filter(action => action.allowed);
   return (
     <div className="dashboard twe-operations-dashboard">
       {(canEnquire || canEdit || canPlans || canEmail) && <div className="dashboard-toolbar">
-        <Button variant="ghost" icon="refresh" onClick={() => setRevision(value => value + 1)}>Refresh</Button>
+        <Button variant="secondary" icon="refresh" onClick={() => setRevision(value => value + 1)}>Refresh</Button>
       </div>}
       <div className="dashboard-metrics" aria-label="Workspace indicators">
         {canEnquire && (
@@ -99,30 +103,33 @@ export default function Dashboard({
         <div className="dashboard-metrics" aria-label="Travel Plan indicators">
           {[
             { label: "Proposals", stage: "proposal", destination: "plans" },
-            { label: "Awaiting review", stage: "proposal", destination: "plans", status: "ready_for_review", tone: "warning" },
-            { label: "Approved proposals", stage: "proposal", destination: "plans", status: "approved", tone: "success" },
             { label: "Accepted proposals", stage: "proposal", destination: "plans", status: "accepted", tone: "success" },
             { label: "Travel Packs", stage: "pack", destination: "packs" },
-            { label: "Packs in preparation", stage: "pack", destination: "packs", status: "draft" },
-            { label: "Approved packs", stage: "pack", destination: "packs", status: "approved", tone: "info" },
             { label: "Packs sent", stage: "pack", destination: "packs", status: "delivered", tone: "success" },
           ].map(metric => <button key={metric.label} type="button" className="twe-kpi-link" aria-label={`Open ${metric.label.toLowerCase()}`} onClick={() => onNavigate(metric.destination, metric.status ? { status: metric.status } : {})}>
             <KpiCard label={metric.label} value={metricValue(planSummary, metric.status ? (planSummary.data?.[metric.stage]?.statuses?.[metric.status] ?? 0) : (planSummary.data?.[metric.stage]?.total ?? 0))} detail={metricDetail(planSummary)} tone={metric.tone}/>
           </button>)}
         </div>
       </section>}
-      {canEmail&&<section className="dashboard-panel" aria-labelledby="dashboard-email-history">
-        <div className="dashboard-section-heading"><h2 id="dashboard-email-history">Email delivery</h2><Button type="button" variant="ghost" onClick={()=>onNavigate("templates",{view:"history"})}>Email history</Button></div>
-        <div className="dashboard-metrics" aria-label="Email delivery indicators">
-          {[{label:"Queued",status:"queued",tone:"warning"},{label:"Sent",status:"sent",tone:"info"},{label:"Delivered",status:"delivered",tone:"success"},{label:"Failed",status:"failed",tone:"danger"}].map(metric=><button key={metric.status} type="button" className="twe-kpi-link" onClick={()=>onNavigate("templates",{view:"history",status:metric.status})}><KpiCard label={metric.label} value={metricValue(emailSummary,emailSummary.data?.counts?.[metric.status]??0)} detail={metricDetail(emailSummary)} tone={metric.tone}/></button>)}
-        </div>
+      {canEmail && <section className="dashboard-panel" aria-labelledby="dashboard-email-history">
+        <div className="dashboard-section-heading"><h2 id="dashboard-email-history">Failed email delivery</h2><Button type="button" variant="secondary" onClick={() => onNavigate("templates", { view: "history", status: "failed" })}>View failed emails</Button></div>
+        <ResourceState resource={failedEmails}>
+          {failedEmails.data?.items?.length ? <ul className="dashboard-failed-emails">
+            {failedEmails.data.items.map(item => <li key={item.id}>
+              <div className="dashboard-failed-email-row">
+                <span className="dashboard-enquiry-copy"><strong>{item.subject}</strong><small>{item.recipient_email}</small></span>
+                <StatusPill tone="danger">Failed</StatusPill>
+              </div>
+            </li>)}
+          </ul> : <p>No failed emails.</p>}
+        </ResourceState>
       </section>}
       <div className="dashboard-columns">
         {canEnquire && (
           <section className="dashboard-panel">
             <div className="dashboard-section-heading">
               <h2>Recent enquiries</h2>
-              <Button variant="ghost" onClick={() => onNavigate("enquiries")}>
+              <Button variant="secondary" onClick={() => onNavigate("enquiries")}>
                 View all
               </Button>
             </div>
@@ -153,7 +160,7 @@ export default function Dashboard({
         )}
         {canEdit && <section className="dashboard-panel dashboard-publications">
           <div className="dashboard-section-heading"><h2>Publication activity</h2>
-            <Button variant="ghost" onClick={() => onNavigate("content", { view: "publication" })}>View history</Button>
+            <Button variant="secondary" onClick={() => onNavigate("content", { view: "publication" })}>View history</Button>
           </div>
           <ResourceState resource={publicationResource}>
             {jobs.length ? <ul className="dashboard-publication-list">
@@ -168,34 +175,9 @@ export default function Dashboard({
           </ResourceState>
         </section>}
       </div>
-      {canUseQuickActions && <section className="dashboard-panel dashboard-actions twe-quick-actions">
+      {quickActions.length > 0 && <section className="dashboard-panel dashboard-actions twe-quick-actions" data-tour="dashboard-quick-actions">
           <h2>Quick actions</h2>
-          {canPlans && <><button type="button" onClick={() => onNavigate("plans")}><strong>Proposals</strong><NavigationIcon name="plans"/></button><button type="button" onClick={() => onNavigate("packs")}><strong>Travel Packs</strong><NavigationIcon name="packs"/></button></>}
-          {canEmail&&<button type="button" onClick={()=>onNavigate("templates",{view:"history"})}><strong>Email history</strong><NavigationIcon name="templates"/></button>}
-          {canEdit && (
-            <button onClick={() => onNavigate("content")}>
-              <strong>Website content</strong>
-              <NavigationIcon name="content" />
-            </button>
-          )}
-          {permissions.includes("media.read") && (
-            <button onClick={() => onNavigate("media")}>
-              <strong>Media library</strong>
-              <NavigationIcon name="media" />
-            </button>
-          )}
-          {permissions.includes("staff.manage") && (
-            <button onClick={() => onNavigate("staff")}>
-              <strong>Staff access</strong>
-              <NavigationIcon name="staff" />
-            </button>
-          )}
-          {session.user.role === "platform_admin" && permissions.includes("system.read") && (
-            <button onClick={() => onNavigate("system")}>
-              <strong>System administration</strong>
-              <NavigationIcon name="system" />
-            </button>
-          )}
+          {quickActions.map(action => <button key={action.destination} type="button" onClick={() => onNavigate(action.destination)}><strong>{action.label}</strong><NavigationIcon name={action.destination}/></button>)}
         </section>}
       {canEdit && (
         <section className="dashboard-panel">
@@ -203,7 +185,7 @@ export default function Dashboard({
             <h2>Content to review</h2>
             <Button
               icon="content"
-              variant="ghost"
+              variant="secondary"
               onClick={() => onNavigate("content")}
             >
               Open editor

@@ -8,17 +8,66 @@ import { TravelPlanPayments } from "./payments.js";
 import { canDispatchPack } from "./pack-outbox.js";
 
 const unavailable=()=>new TravelPlanError(404,"not_found","This travel pack link is unavailable or expired.");
-export function projectTravelPack(raw) {
+// Only the approved, visible pack may grant access to private photo derivatives.
+export function buildPackProjection(raw) {
   const body=travelPlanBodySchema.parse(raw);
   // Do not release private files or shared booking references before the
   // document permission model is available. No incomplete pack is sent.
   if (body.sections.some(section=>section.visible&&section.type==="documents"&&section.content.items.length)) throw unavailable();
-  return projectProposal(body);
+  const pack=projectProposal(body);
+  const photoRefs=new Map();
+  const refsById=new Map();
+  const photo=(mediaId,alt,caption)=>{
+    if(!mediaId)return undefined;
+    if(!refsById.has(mediaId)){
+      const ref="photo-"+(photoRefs.size+1);
+      refsById.set(mediaId,ref);
+      photoRefs.set(ref,mediaId);
+    }
+    return {ref:refsById.get(mediaId),alt,...(caption?{caption}:{})};
+  };
+  const photos=media=>(media||[]).map(item=>photo(item.mediaId,item.alt,item.caption));
+  const note=(target,source)=>{if(source.clientNotes)target.clientNotes=source.clientNotes;};
+  if(body.packDetails)pack.packDetails=Object.fromEntries(Object.entries(body.packDetails).filter(([,value])=>Boolean(value)));
+  if(body.cover.heroMediaId)pack.cover.photo=photo(body.cover.heroMediaId,body.trip.destination);
+  if(pack.closing&&body.closing.mediaId)pack.closing.photo=photo(body.closing.mediaId,"Travel memories");
+  const visibleSections=new Map(body.sections.filter(section=>section.visible).map(section=>[section.id,section]));
+  for(const section of pack.sections){
+    const source=visibleSections.get(section.id);
+    note(section,source);
+    if(section.type==="itinerary"){
+      section.content.days.forEach((day,index)=>{
+        const original=source.content.days[index];
+        note(day,original);
+        day.photos=photos(original.media);
+        day.experiences.forEach((experience,i)=>{
+          const detail=original.experiences[i];
+          for(const field of ["time","pickup","estimatedCost","clientNotes"])if(detail[field])experience[field]=detail[field];
+        });
+      });
+    }
+    if(["flights","accommodation","dining","transportation","recommendations"].includes(section.type)){
+      section.content.items.forEach((item,index)=>{
+        const original=source.content.items[index];
+        note(item,original);
+        if(original.media?.length)item.photos=photos(original.media);
+      });
+    }
+  }
+  // Empty optional sections don't earn a heading or contents entry.
+  pack.sections=pack.sections.filter(({type,content:c,clientNotes})=>clientNotes||
+    (["flights","accommodation","dining","transportation","recommendations"].includes(type)?c.items.length:
+      ["requirements","packing"].includes(type)?c.groups.some(group=>group.items.length):
+      type==="inclusions"?c.included.length||c.excluded.length:
+      type==="safety"?c.emergency.length||c.guidance.length:true));
+  return {pack,photoRefs};
 }
+export function projectTravelPack(raw) {return buildPackProjection(raw).pack;}
 export class TravelPackClient extends RecipientVerification {
-  constructor(pool,organisationId,environment,capabilities,key,sender,documentStore=null) {
+  constructor(pool,organisationId,environment,capabilities,key,sender,documentStore=null,mediaService=null) {
     super(pool,organisationId,environment,capabilities,key,sender,"pack");
     this.documents=new PackDocuments(organisationId,documentStore);
+    this.mediaService=mediaService;
   }
   async access(client,link,proof=null) {
     const shareId=this.capabilities.shareId(link);
@@ -47,6 +96,21 @@ export class TravelPackClient extends RecipientVerification {
       await appendAudit(client,{organisationId:this.organisationId,action:"travel_plan.pack_document_downloaded",recordId:result.documentId,requestId});
       return result;
     });
+  }
+  async image(link,proof,imageRef) {
+    if(typeof proof!=="string"||!proof)throw new TravelPlanError(401,"verification_required","Verify your email to open this travel pack.");
+    const mediaId=await transaction(this.pool,async client=>{
+      const {plan,share}=await this.access(client,link,proof);
+      const revision=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
+      if(!revision)throw unavailable();
+      const id=buildPackProjection(revision.body).photoRefs.get(imageRef);
+      if(!id)throw unavailable();
+      return id;
+    });
+    if(!this.mediaService)throw unavailable();
+    const bytes=await this.mediaService.packPhoto(mediaId);
+    if(!bytes)throw unavailable();
+    return bytes;
   }
   async view(link,proof) {
     if (typeof proof!=="string" || !proof) throw new TravelPlanError(401,"verification_required","Verify your email to open this travel pack.");

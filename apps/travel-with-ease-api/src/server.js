@@ -135,7 +135,7 @@ try {
     const notificationConfig=readNotificationConfig(process.env);
     if (!notificationConfig || linkConfig.environment!==environment || notificationConfig.environment!==environment) throw new Error("Travel pack client configuration incomplete.");
     // No document store during document-free staging acceptance.
-    packClient=new TravelPackClient(pool,process.env.TWE_ORGANISATION_ID,environment,createPackCapabilities(linkConfig),linkConfig.key,new ResendSender(notificationConfig));
+    packClient=new TravelPackClient(pool,process.env.TWE_ORGANISATION_ID,environment,createPackCapabilities(linkConfig),linkConfig.key,new ResendSender(notificationConfig),null,mediaService);
   }
 } catch { logger.warn({eventName:"travel_pack.client_configuration_invalid"},"Optional private travel pack client disabled"); }
 const app = createApp({ proposalClient, packClient, repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, allowedOrigins, staffAuth, startupReceipt, environment, logger,

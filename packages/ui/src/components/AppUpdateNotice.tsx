@@ -36,26 +36,16 @@ const normalizeAssetPath = (value: string) => {
   }
 };
 
-const getDocumentBuildSignature = (doc: Document) => {
-  const assetSelectors = [
-    "script[src]",
-    'link[rel="stylesheet"][href]',
-    'link[rel="modulepreload"][href]',
-  ];
-  const assets = assetSelectors.flatMap((selector) =>
-    Array.from(doc.querySelectorAll(selector)).map((node) => {
-      if (node.tagName === "SCRIPT") return node.getAttribute("src") || "";
-      if (node.tagName === "LINK") return node.getAttribute("href") || "";
-      return "";
-    })
-  );
+// Compare stable entry scripts, not dynamically loaded styles and preloads.
+const getDocumentBuildSignature = (doc: Document) =>
+  Array.from(doc.querySelectorAll('head script[type="module"][src], body > script[type="module"][src]'))
+    .map(node => normalizeAssetPath(node.getAttribute("src") || ""))
+    .filter(Boolean).sort().join("|");
 
-  return assets
-    .filter(Boolean)
-    .map(normalizeAssetPath)
-    .filter(Boolean)
-    .sort()
-    .join("|");
+const navigateFresh = () => {
+  const url = new URL(window.location.href);
+  url.searchParams.set("__faako_refresh", String(Date.now()));
+  window.location.replace(url.toString());
 };
 
 const getCheckUrl = (explicitUrl?: string) => {
@@ -95,7 +85,14 @@ export const AppUpdateNotice = ({
     if (!enabled || typeof window === "undefined" || typeof document === "undefined") return;
 
     if (expectedDocumentMarker && !document.querySelector(expectedDocumentMarker)) return;
-    initialSignatureRef.current = getDocumentBuildSignature(document);
+    initialSignatureRef.current ||= getDocumentBuildSignature(document);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("__faako_refresh")) {
+        url.searchParams.delete("__faako_refresh");
+        window.history.replaceState(window.history.state, "", url.toString());
+      }
+    } catch { /* History may be restricted. */ }
     if (!initialSignatureRef.current) return;
     try {
       if (window.sessionStorage.getItem(autoRefreshStorageKey) === initialSignatureRef.current) {
@@ -157,16 +154,17 @@ export const AppUpdateNotice = ({
         ) {
           if (mode === "auto") {
             try {
-              if (window.sessionStorage.getItem(autoRefreshStorageKey) === nextSignature) return;
+              if (window.sessionStorage.getItem(autoRefreshStorageKey) === nextSignature) { setLatestSignature(nextSignature); return; }
               window.sessionStorage.setItem(autoRefreshStorageKey, nextSignature);
             } catch {
-              // If storage is unavailable, a single reload is still the least surprising behavior.
+              setLatestSignature(nextSignature);
+              return;
             }
-            window.location.reload();
+            navigateFresh();
             return;
           }
           setLatestSignature(nextSignature);
-        } else if (scheduled && nextSignature) {
+        } else if (nextSignature) {
           // A rollback or an already-dismissed newer signature cannot leave
           // the old notice visible while a different build is pending.
           setLatestSignature("");
@@ -212,7 +210,7 @@ export const AppUpdateNotice = ({
         setLatestSignature(signature);
         return;
       }
-      window.location.reload();
+      navigateFresh();
     };
     const timeout = window.setTimeout(applyIfDue, Math.max(0, deadline - Date.now()));
     const onVisible = () => { if (document.visibilityState === "visible") applyIfDue(); };
@@ -231,7 +229,8 @@ export const AppUpdateNotice = ({
     setRefreshing(true);
     setLatestSignature("");
     setPendingUpdate(null);
-    window.location.reload();
+    try { window.sessionStorage.setItem(autoRefreshStorageKey, latestSignature); } catch { /* Manual refresh remains available. */ }
+    navigateFresh();
   };
 
   return (
