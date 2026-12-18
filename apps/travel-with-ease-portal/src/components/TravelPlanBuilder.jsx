@@ -23,6 +23,7 @@ function renewIds(value) {
 
 const paymentPageSize = 25;
 const paymentToday = () => new Date().toISOString().slice(0, 10);
+const updatedDate = value => value ? new Intl.DateTimeFormat("en-GB",{dateStyle:"medium"}).format(new Date(value)) : null;
 const paymentDigits = currency => new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
 function paymentAmount(value, currency) {
   if (value == null || !currency) return "—";
@@ -241,7 +242,7 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
   </section>;
 }
 
-export default function TravelPlanBuilder({ api, session, reference, onBack, onDirtyChange, onBusyChange }) {
+export default function TravelPlanBuilder({ api, session, reference, onBack, onOpenReference, onDirtyChange, onBusyChange }) {
   const { pushToast } = useToast();
   const writer = useRef(null);
   const versionRef = useRef(0);
@@ -258,6 +259,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
   const [confirmExit, setConfirmExit] = useState(false);
   const [confirmReturn, setConfirmReturn] = useState(false);
   const [confirmDiscardUpdate,setConfirmDiscardUpdate]=useState(false);
+  const [confirmPublishUpdate,setConfirmPublishUpdate]=useState(false);
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState({ status: "saved", error: "", dirty: false });
   const [view, setView] = useState("edit");
@@ -345,6 +347,11 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       const result = await api.post(`/api/agent/travel-plans/${reference}/${action}`, {
         responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken }, json: { expectedVersion: versionRef.current },
       });
+      if(result.reference&&result.reference!==reference){
+        pushToast({tone:"success",title:action==="start-proposal-update"?"Linked proposal created":"Travel Pack update created"});
+        onOpenReference?.(result.reference);
+        return;
+      }
       setRecord(current => ({ ...current, ...result }));
       if (result.body) { bodyRef.current=result.body;setBody(result.body);versionRef.current=result.version;writer.current?.reset(result.body,result.version); }
       setView((result.amendment_status||result.status)==="draft"?"edit":"preview");
@@ -352,8 +359,8 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
         const historyResult=await api.get(`/api/agent/travel-plans/${reference}/revisions`,{responseMode:"data"}).catch(()=>null);
         if(historyResult)setHistory(historyResult.items||[]);
       }
-      const titles={"start-update":"Update draft created","update/review":"Update submitted for review","update/approve":"Update approved","update/return":"Update returned to draft","update/discard":"Update discarded",convert:"Travel pack created",approve:"Travel plan approved","return-draft":"Returned to draft","submit-review":"Review requested"};
-      pushToast({ tone: "success", title: titles[action]||"Travel plan updated" });
+      const titles={"start-update":"Update draft created","start-proposal-update":"Linked proposal created","update/review":"Update submitted for review","update/approve":"Update approved","update/publish":"Update published","update/return":"Update returned to draft","update/discard":"Update discarded",convert:"Travel pack created",approve:"Travel plan approved","return-draft":"Returned to draft","submit-review":"Review requested"};
+      pushToast({ tone: "success", title: titles[action]||"Travel plan updated",message:action==="update/publish"&&result.acceptanceRequired?"Participants must accept the revised proposal.":undefined });
     } catch (nextError) { pushToast({ tone: "error", title: "Travel plan not updated", message: nextError.message }); }
     finally { actionLock.current = false; setBusy(""); }
   };
@@ -378,7 +385,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
   const missingCount = travelPlanSectionOptions.filter(([type]) => !body.sections.some(section => section.type === type)).length;
   return <section className="travel-plan-builder" aria-label={`Edit ${body.trip.title}`}>
     <header className="travel-plan-builder__header">
-      <div><Button type="button" variant="secondary" icon="back" iconPosition="start" disabled={Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"} onClick={requestBack}>Back to {record.stage === "pack" ? "Travel Packs" : "Proposals"}</Button><h2>{body.trip.title}</h2><p className="travel-plan-builder__meta">{record.reference} · {label(record.status)}{updating&&" · Update "+label(record.amendment_status)}</p></div>
+      <div><Button type="button" variant="secondary" icon="back" iconPosition="start" disabled={Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"} onClick={requestBack}>Back to {record.stage === "pack" ? "Travel Packs" : "Proposals"}</Button><h2>{body.trip.title}</h2><p className="travel-plan-builder__meta">{record.reference} · {label(record.status)}{updating&&" · Update "+label(record.amendment_status)}{record.client_updated_at&&` · Updated ${updatedDate(record.client_updated_at)}`}</p></div>
     </header>
     <div className="travel-plan-builder__command">
       <div className="travel-plan-builder__view-switch" role="group" aria-label="Builder view">
@@ -389,7 +396,9 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
       <div className="travel-plan-builder__actions">{editable && <Button type="button" icon="save" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "save"} loadingLabel="Saving…" onClick={save}>Save draft</Button>}
         {editable && canSubmit && <Button type="button" variant="primary" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === (updating?"update/review":"submit-review")} loadingLabel="Submitting…" onClick={() => transition(updating?"update/review":"submit-review")}>Send for review</Button>}
         {planningAllowed && ["draft", "ready_for_review"].includes(workingStatus) && canApprove && <Button type="button" variant="primary" icon="check" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === (updating?"update/approve":"approve")} loadingLabel="Approving…" onClick={() => transition(updating?"update/approve":"approve")}>{updating?"Approve update":"Approve"}</Button>}
+        {updating&&workingStatus==="approved"&&canApprove&&<Button type="button" variant="primary" icon="send" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy==="update/publish"} loadingLabel="Publishing…" onClick={()=>setConfirmPublishUpdate(true)}>Publish update</Button>}
         {canStartUpdate&&<Button type="button" variant="primary" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy==="start-update"} loadingLabel="Opening…" onClick={()=>transition("start-update")}>{record.stage==="pack"?"Update Travel Pack":"Update Proposal"}</Button>}
+        {record.stage==="pack"&&record.proposal_snapshot_revision_id&&canWrite&&!updating&&<Button type="button" variant="secondary" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy==="start-proposal-update"} loadingLabel="Creating…" onClick={()=>transition("start-proposal-update")}>Update proposal</Button>}
         {["ready_for_review","approved"].includes(workingStatus)&&canApprove&&(!canStartUpdate||updating)&&<Button type="button" variant="secondary" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy===(updating?"update/return":"return-draft")} loadingLabel="Returning…" onClick={()=>setConfirmReturn(true)}>{workingStatus==="approved"?"Reopen draft":"Return for correction"}</Button>}
         {updating&&(canApprove||(canWrite&&workingStatus==="draft"))&&<Button type="button" variant="secondary" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy==="update/discard"} loadingLabel="Discarding…" onClick={()=>setConfirmDiscardUpdate(true)}>Discard update</Button>}
       </div>
@@ -440,6 +449,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onD
 <HistoryDisclosure title="Version history" count={history.length}><ActivityList title="Travel plan revisions" items={history.map(item => ({ ...item, reference: `${reference}-${item.version}`, action: `${label(item.stage)} revision ${item.version}`, actorName: item.actorName }))}/></HistoryDisclosure>
     <ERPConfirmDialog open={confirmReturn} title="Return to draft?" message={updating?"The update will need approval again. The current client version remains unchanged.":"The plan will need approval again before it can be sent."} confirmLabel="Return to draft" onCancel={() => setConfirmReturn(false)} onConfirm={() => { setConfirmReturn(false); void transition(updating?"update/return":"return-draft"); }}/>
     <ERPConfirmDialog open={confirmDiscardUpdate} title="Discard this update?" message="The previously approved version will remain current." confirmLabel="Discard update" confirmTone="danger" onCancel={()=>setConfirmDiscardUpdate(false)} onConfirm={()=>{setConfirmDiscardUpdate(false);void transition("update/discard");}}/>
+    <ERPConfirmDialog open={confirmPublishUpdate} title="Publish this update?" message={record.stage==="proposal"?"Participants will receive a revision-bound link. Material changes require a new decision.":"Travellers will receive a new revision-bound link with updated access dates."} confirmLabel="Publish update" onCancel={()=>setConfirmPublishUpdate(false)} onConfirm={()=>{setConfirmPublishUpdate(false);void transition("update/publish");}}/>
     <ERPConfirmDialog open={confirmExit} title="Discard unsaved changes?" message="Your unsaved edits will be lost when you leave this travel plan." confirmLabel="Discard changes" confirmTone="danger" onCancel={() => setConfirmExit(false)} onConfirm={() => { setConfirmExit(false); if (saveState.status !== "saving" && !busy) onBack(); }}/>
   </section>;
 }

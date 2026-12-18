@@ -63,8 +63,12 @@ test("Travel Plans workspace connects live list, create, autosave, revision and 
   assert.match(builder, /<ERPConfirmDialog open=\{confirmExit\}/);
   assert.match(builder, /\/draft`/);
   assert.match(builder, /\/revisions`/);
-  assert.match(builder, /transition\("submit-review"\)/);
-  assert.match(builder, /transition\("approve"\)/);
+  assert.match(builder, /transition\(updating\?"update\/review":"submit-review"\)/);
+  assert.match(builder, /transition\(updating\?"update\/approve":"approve"\)/);
+  assert.match(builder, /transition\("start-update"\)/);
+  assert.match(builder, /transition\("start-proposal-update"\)/);
+  assert.match(builder, /transition\("update\/publish"\)/);
+  assert.match(builder, /Clients continue to see the previous approved version/);
   for (const operation of ["duplicateSection", "removeSection", "moveSection", "visible: !item.visible", "createTravelPlanSection"]) assert.match(builder, new RegExp(operation.replaceAll("!", "\\!")));
 });
 
@@ -92,6 +96,23 @@ test("isolated workspace preview keeps Travel Plan creation and autosave in memo
   assert.equal(saved.version, 2);
   assert.equal(saved.body.trip.title, "Saved locally");
   assert.equal((await fixture.get(`/api/agent/travel-plans/${created.reference}/revisions`)).items.length, 2);
+});
+
+test("isolated workspace keeps published travel plans live while an update is edited and published",async()=>{
+  const fixture=createWorkspaceFixture({role:"owner",interactivePreview:true});
+  const listed=await fixture.get("/api/agent/travel-plans?stage=proposal");
+  const reference=listed.items[0].reference;
+  const approved=await fixture.post(`/api/agent/travel-plans/${reference}/approve`,{json:{expectedVersion:1}});
+  const started=await fixture.post(`/api/agent/travel-plans/${reference}/start-update`,{json:{expectedVersion:approved.version}});
+  const title=started.body.trip.title+" — revised";
+  const saved=await fixture.post(`/api/agent/travel-plans/${reference}/draft`,{json:{expectedVersion:started.version,body:{...started.body,trip:{...started.body.trip,title}}}});
+  assert.equal(saved.status,"approved");
+  assert.equal(saved.amendment_status,"draft");
+  const accepted=await fixture.post(`/api/agent/travel-plans/${reference}/update/approve`,{json:{expectedVersion:saved.version}});
+  const published=await fixture.post(`/api/agent/travel-plans/${reference}/update/publish`,{json:{expectedVersion:accepted.version}});
+  assert.equal(published.amendment_status,null);
+  assert.equal(published.body.trip.title,title);
+  assert.ok(published.client_updated_at);
 });
 
 
