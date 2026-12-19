@@ -19,10 +19,11 @@
   recipient readiness and document assignments remain authoritative gates.
 - Clarified proposal acceptance, decline and change-request confirmation/action
   copy. Reused the existing decision, terms, notification and audit flows.
-- Local checks passed: focused API 38/38, full portal 91/91, full web 128/128,
-  affected lint/typecheck, responsive Chrome matrix, repository security hook
-  and whitespace checks. Staging, provider receipt and production promotion are
-  not claimed. Licensed Pecita WOFF2 remains an owner-supplied asset blocker.
+- Local checks passed: full API 361/361, portal 91/91, web 128/128, isolated
+  PostgreSQL 25/25 with restart/logical restore, affected lint/typecheck/builds,
+  responsive Chrome matrix, repository security hook and whitespace checks.
+  Staging, provider receipt and production promotion are not claimed. Licensed
+  Pecita WOFF2 remains an owner-supplied asset blocker.
 
 ## 2026-12-19 — Amendment publication repair and modal previews
 

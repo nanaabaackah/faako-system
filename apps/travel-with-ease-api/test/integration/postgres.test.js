@@ -330,7 +330,7 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     }
   });
 
-  await context.test("progressive questionnaire updates the same tenant enquiry without another outbox item", async () => {
+  await context.test("progressive questionnaire updates the same tenant enquiry and queues one completion acknowledgement", async () => {
     const repository = new PostgresLeadRepository(pool, options);
     const intake = {
       submissionId: randomUUID(), enquiryType: "trip", service: "not_sure",
@@ -370,10 +370,13 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal(after.contact.email, contact.email);
     assert.equal(after.details.submissionId, intake.submissionId);
     assert.equal(after.details.questionnaireVersion, QUESTIONNAIRE_VERSION);
-    assert.equal((await pool.query(
-      "SELECT count(*)::int AS n FROM twe.notification_outbox WHERE organisation_id=$1 AND enquiry_id=$2",
+    assert.deepEqual((await pool.query(
+      "SELECT event_type,count(*)::int AS n FROM twe.notification_outbox WHERE organisation_id=$1 AND enquiry_id=$2 GROUP BY event_type ORDER BY event_type",
       [organisationId, created.inquiryId],
-    )).rows[0].n, 1);
+    )).rows,[
+      {event_type:"enquiry_received",n:1},
+      {event_type:"questionnaire_submitted",n:1},
+    ]);
     assert.equal(await repository.continuationContext(created.inquiryId), null);
     await assert.rejects(repository.completeEnquiryContinuation(created.inquiryId, {
       ...completion, submissionId: randomUUID(),
@@ -1375,9 +1378,12 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   let built = 0;
   const buildPayload = enquiry => { assert.equal(typeof enquiry.contact.email, "string"); assert.ok(enquiry.id); built++; return payload; };
   const claims = await Promise.all([outbox.claim(buildPayload), outbox.claim(buildPayload)]);
-  assert.equal(claims.filter(Boolean).length, 1, "Concurrent workers cannot own the same job");
-  assert.equal(built, 1, "Only the claimed tenant enquiry creates a payload");
-  const claimed = claims.find(Boolean);
+  const claimedJobs=claims.filter(Boolean);
+  assert.ok(claimedJobs.length>=1,"An eligible acknowledgement event is claimed");
+  assert.equal(new Set(claimedJobs.map(job=>job.id)).size,claimedJobs.length,"Concurrent workers cannot own the same job");
+  assert.equal(built,claimedJobs.length,"Each distinct claimed event creates one payload");
+  const [claimed,...otherClaims]=claimedJobs;
+  for(const otherClaimed of otherClaims)assert.equal(await outbox.finish(otherClaimed,`distinct-event-${otherClaimed.id}`),true);
   assert.equal(await new NotificationOutbox(pool, otherOrg).claim(payload), undefined);
   await pool.query("UPDATE twe.notification_outbox SET lease_until = now() - interval '1 second' WHERE id = $1", [claimed.id]);
   const reclaimed = await outbox.claim({ ...payload, text: "Changed configuration must not rewrite retry payload" });

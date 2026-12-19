@@ -690,9 +690,12 @@ blocked on that asset.
 
 Local evidence:
 
-- TWE API focused acknowledgement/date tests: 38/38 passed;
+- TWE API full regression: 361/361 passed, including focused
+  acknowledgement/date coverage;
 - TWE portal full regression: 91/91 passed;
 - TWE web full regression: 128/128 passed;
+- isolated PostgreSQL 17.11: 25/25 passed across 52 tables and 658 synthetic
+  rows, including runtime grants, restart persistence and logical restore;
 - shared UI, portal and web lint/typecheck: passed;
 - isolated Chrome layout matrix: proposal and Travel Pack, Classic/Editorial/
   Immersive, desktop/mobile preview modes, and 320, 375, 390, 430, 768 and
