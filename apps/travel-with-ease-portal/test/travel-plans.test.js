@@ -185,12 +185,13 @@ test("Add all sections preserves existing content, order, defaults and the secti
   assert.equal(addMissingTravelPlanSections(full), full);
 });
 
-test("Builder view controls are part of the sticky command bar", () => {
+test("Builder preview opens the shared modal from the sticky command bar", () => {
   const builder = source("components/TravelPlanBuilder.jsx");
   const command = builder.slice(builder.indexOf('className="travel-plan-builder__command"'), builder.indexOf("{error &&"));
-  assert.match(command, /travel-plan-builder__view-switch/);
-  assert.match(command, /setView\("edit"\)/);
-  assert.match(command, /setView\("preview"\)/);
+  assert.match(command, /aria-haspopup="dialog"/);
+  assert.match(command, /setPreviewOpen\(true\)/);
+  assert.match(builder, /<PreviewModal open=\{previewOpen\}/);
+  assert.doesNotMatch(command, /setView/);
   assert.match(builder, /onClick=\{addAllSections\}>Add all sections/);
   assert.match(source("styles/travel-plans.css"), /\.travel-plan-builder__command\s*\{[^}]*position: sticky/);
 });

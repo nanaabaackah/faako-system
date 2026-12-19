@@ -190,21 +190,26 @@ try {
     await articleBody.evaluate(node => node.setSelectionRange(0, node.value.length));
     await articleEditor.getByRole("button", { name: "Bulleted list", exact: true }).click();
     await expect(articleBody).toHaveValue("- **Pack** your bag\n- Check your passport");
-    await articleEditor.getByRole("button", { name: "Preview", exact: true }).click();
-    const formattedPreview = articleEditor.locator(".twe-rich-preview");
+    const richTextPreviewTrigger = articleEditor.getByRole("button", { name: "Preview", exact: true });
+    await richTextPreviewTrigger.click();
+    const richTextPreviewDialog = page.getByRole("dialog", { name: "Full article preview", exact: true });
+    await expect(richTextPreviewDialog).toBeVisible();
+    const formattedPreview = richTextPreviewDialog.locator(".twe-rich-preview");
     await expect(formattedPreview.locator("li strong")).toHaveText("Pack");
     await expect(formattedPreview.locator("li")).toHaveCount(2);
+    await richTextPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(richTextPreviewDialog).toHaveCount(0);
+    await expect(richTextPreviewTrigger).toBeFocused();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Formatting controls wrap without overflow");
     await page.getByLabel("Website CTA button text (optional)").first().fill("Plan my trip");
     const contentSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await contentSave.isEnabled()) await contentSave.click();
     else await page.getByText(/Saved · version/).waitFor();
-    await page
-      .getByRole("button", { name: "Preview saved content", exact: true })
-      .click();
-    await page
-      .getByRole("heading", { name: "Changed demo article", exact: true })
-      .waitFor();
+    await page.getByRole("button", { name: "Preview saved content", exact: true }).click();
+    const journalPreviewDialog = page.getByRole("dialog", { name: "Journal preview", exact: true });
+    await journalPreviewDialog.getByRole("heading", { name: "Changed demo article", exact: true }).waitFor();
+    await journalPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(journalPreviewDialog).toHaveCount(0);
     await select("travel-footprint");
     const countryField = page.getByLabel(/^Combined verified total/).first();
     await countryField.waitFor({state:"attached"});
@@ -218,12 +223,11 @@ try {
     const invitationSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await invitationSave.isEnabled()) await invitationSave.click();
     else await page.getByText(/Saved · version/).waitFor();
-    await page
-      .getByRole("button", { name: "Preview saved content", exact: true })
-      .click();
-    await page
-      .getByText("Kenya: 13 verified combined trips", { exact: true })
-      .waitFor();
+    await page.getByRole("button", { name: "Preview saved content", exact: true }).click();
+    const footprintPreviewDialog = page.getByRole("dialog", { name: "Travel footprint preview", exact: true });
+    await footprintPreviewDialog.getByText("Kenya: 13 verified combined trips", { exact: true }).waitFor();
+    await footprintPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(footprintPreviewDialog).toHaveCount(0);
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -362,8 +366,11 @@ try {
     await page.getByLabel(/^Heading/).fill("Synthetic acknowledgement");
     assert.equal(await page.getByRole("button", { name: "Activate saved template", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "Preview email", exact: true }).click();
+    const acknowledgementPreviewDialog = page.getByRole("dialog", { name: "Enquiry acknowledgement email preview", exact: true });
     await page.frameLocator('iframe[title="Enquiry acknowledgement preview"]')
       .getByRole("heading", { name: "Synthetic acknowledgement", exact: true }).waitFor();
+    await acknowledgementPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(acknowledgementPreviewDialog).toHaveCount(0);
     const templateSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await templateSave.isEnabled()) await templateSave.click({ timeout: 1000 }).catch(() => {});
     await page.getByText(/^Draft revision 1 ·/).waitFor();
@@ -391,6 +398,9 @@ try {
     const invitationPreview = page.frameLocator('iframe[title="Staff invitation preview"]');
     await invitationPreview.getByRole("heading", { name: "Synthetic team invitation", exact: true }).waitFor();
     assert.match(await invitationPreview.locator("body").innerText(), /does not grant workspace access/);
+    const invitationPreviewDialog = page.getByRole("dialog", { name: "Staff invitation email preview", exact: true });
+    await invitationPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(invitationPreviewDialog).toHaveCount(0);
     const invitationTemplateSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await invitationTemplateSave.isEnabled()) await invitationTemplateSave.click({ timeout: 1000 }).catch(() => {});
     await page.getByText(/^Draft revision 1 ·/).waitFor();
@@ -428,6 +438,9 @@ try {
     await expect(page.locator('iframe[title="Sample journey preview"]')).toHaveClass("template-preview-mobile");
     await expect(page.getByRole("button", { name: "Mobile", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: "Desktop", exact: true })).toHaveAttribute("aria-pressed", "false");
+    const packagePreviewDialog = page.getByRole("dialog", { name: "Sample journey email preview", exact: true });
+    await packagePreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(packagePreviewDialog).toHaveCount(0);
     const packageTemplateSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await packageTemplateSave.isEnabled()) await packageTemplateSave.click({ timeout: 1000 }).catch(() => {});
     await page.getByText(/^Draft revision 1 ·/).waitFor();

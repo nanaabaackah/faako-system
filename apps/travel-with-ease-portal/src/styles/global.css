@@ -1814,6 +1814,17 @@ body .ui-erp-modal { min-width: 0; max-height: calc(100dvh - max(12px, env(safe-
 body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__header > div { min-width: 0; overflow-wrap: anywhere; }
 body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__header h2 { font-family: var(--twe-font-display); font-weight: 400; -webkit-text-stroke: .024em currentColor; font-size: 1.4rem; line-height: 1.2; }
 body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__body { min-width: 0; overflow-wrap: anywhere; }
+body .twe-preview-modal { width: min(100%, 72rem); }
+body .twe-preview-modal .ui-erp-dialog__body { padding: 0; }
+body .twe-preview-modal__content { min-width: 0; max-width: 100%; padding: 16px; }
+body .twe-preview-modal__content > * { min-width: 0; max-width: 100%; }
+body .twe-preview-modal :is(.workspace-panel,.visual-preview) { margin: 0; border: 0; box-shadow: none; }
+body .twe-preview-modal .media-preview { display: block; width: auto; max-width: 100%; max-height: calc(100dvh - 240px); margin-inline: auto; object-fit: contain; }
+body .twe-media-preview-figure { display: grid; gap: 8px; margin: 0; text-align: center; }
+body .twe-email-preview-modal .template-preview { min-width: 0; }
+body .twe-email-preview-modal .template-preview iframe { min-height: min(760px, calc(100dvh - 280px)); }
+body .twe-website-preview-modal .visual-preview__canvas { max-height: calc(100dvh - 300px); }
+body .twe-travel-plan-preview-modal .travel-plan-preview { max-width: none; }
 body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__footer { flex-wrap: wrap; }
 body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__footer .ui-erp-action-bar { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 body :is(.ui-erp-modal,.ui-erp-drawer) :is(.ui-erp-action,.ui-erp-icon-action,.ui-button) { min-height: 44px; max-width: 100%; }
@@ -1823,6 +1834,9 @@ body :is(.ui-erp-modal,.ui-erp-drawer) :is(.ui-erp-action,.ui-erp-icon-action,.u
   body .ui-erp-modal .ui-erp-dialog__footer > .ui-erp-action-bar { width: 100%; }
   body .ui-erp-modal .ui-erp-dialog__footer .ui-erp-action { flex: 1 1 auto; white-space: normal; }
   body .ui-erp-modal :is(input:not([type=checkbox]):not([type=radio]),textarea,.ui-dropdown-field__trigger) { font-size: 16px; }
+  body .twe-preview-modal__content { padding: 12px; }
+  body .twe-preview-modal .ui-erp-dialog__footer .ui-button { width: 100%; }
+  body .twe-email-preview-modal .template-preview iframe { min-height: calc(100dvh - 280px); }
 }
 
 /* Action buttons have a visible boundary; navigation remains unchanged. */

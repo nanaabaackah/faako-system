@@ -23,7 +23,10 @@ export class TravelPlanAmendmentPublication {
         FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL FOR UPDATE`,[this.organisationId,reference])).rows[0];
       this.repository.assertTransition(plan,expectedVersion,plan?.status);
       if(plan.amendment_status!=="approved"||!plan.draft_revision_id||!plan.approved_revision_id||plan.amendment_base_revision_id!==plan.approved_revision_id)throw conflict("Approve the current update before publishing it.");
-      const revisions=await client.query("SELECT id,body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=ANY($3::uuid[]) FOR SHARE",[this.organisationId,plan.id,[plan.approved_revision_id,plan.draft_revision_id]]);
+      // Revisions are append-only and the parent plan row is already locked.
+      // A row-lock clause would additionally require UPDATE privilege, which the
+      // deliberately restricted runtime role must never receive for history.
+      const revisions=await client.query("SELECT id,body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=ANY($3::uuid[])",[this.organisationId,plan.id,[plan.approved_revision_id,plan.draft_revision_id]]);
       const bodies=new Map(revisions.rows.map(item=>[item.id,travelPlanBodySchema.parse(item.body)]));
       const before=bodies.get(plan.approved_revision_id),next=bodies.get(plan.draft_revision_id);
       if(!before||!next)throw conflict("The approved update is unavailable.");
@@ -54,7 +57,7 @@ export class TravelPlanAmendmentPublication {
     const participants=(await client.query(`SELECT p.id,p.name,p.email,d.id AS decision_id,d.decision,d.selected_option_id,d.terms_version,d.comment
       FROM twe.proposal_participants p LEFT JOIN twe.proposal_participant_decisions d
       ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
-      WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id FOR SHARE OF p`,[this.organisationId,plan.id,plan.approved_revision_id])).rows;
+      WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id`,[this.organisationId,plan.id,plan.approved_revision_id])).rows;
     const priorShares=await this.closeMessages(client,"proposal_shares",plan.id,plan.approved_revision_id);
     if(participants.length&&!this.proposalDelivery)throw new TravelPlanError(503,"service_unavailable","Updated proposal delivery is not available.");
     const impact=proposalAmendmentImpact(before,next);

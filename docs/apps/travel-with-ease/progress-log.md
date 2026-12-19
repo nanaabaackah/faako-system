@@ -1,5 +1,29 @@
 # Travel With Ease progress log
 
+## 2026-12-19 — Amendment publication repair and modal previews
+
+- Diagnosed the staging amendment-publication 500 as a PostgreSQL runtime-role
+  permission failure: immutable revision reads used `FOR SHARE`, which requires
+  an update privilege the restricted role intentionally does not have. Removed
+  the unnecessary row lock while retaining the locked parent plan and atomic
+  publication transaction; the regression now runs explicitly as the runtime
+  role.
+- Moved staff-triggered website, email, questionnaire, media, rich-text,
+  Proposal and Travel Pack previews into one shared responsive Faako dialog.
+  The existing dialog lifecycle provides focus containment and restoration,
+  Escape/backdrop dismissal and background scroll locking. Passive thumbnails
+  and in-editor image placement controls remain inline.
+- Tightened shared dropdown and combobox option shrinking and ellipsis behaviour
+  without altering stored values or applying global horizontal-overflow masks.
+  The isolated fixture now includes unusually long names, email addresses and
+  package labels.
+- Portal lint/typecheck, shared UI lint/typecheck, production build and all
+  90 portal tests passed. Isolated Chrome acceptance passed at 320, 375, 390,
+  430, 768 and 1440px with element-level overflow checks, modal Escape/focus
+  behaviour and a no-JavaScript public-page check. Hosted staging publication
+  remains unverified until the branch is merged and deployed; production was
+  not changed.
+
 ## 2026-12-18 — Proposal and Travel Pack amendments
 
 - Added private update drafts for previously approved client records, preserving
