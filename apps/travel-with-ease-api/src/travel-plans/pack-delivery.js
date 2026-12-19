@@ -56,9 +56,12 @@ export class TravelPackDelivery {
   async roster(client,plan) {
     if (!plan.proposal_snapshot_revision_id) return [];
     if(plan.applied_proposal_id){
+      // Revisions are append-only and the caller already holds the pack row
+      // lock. A row-lock clause here would require UPDATE privilege that the
+      // restricted runtime role deliberately lacks for revision history.
       const applied=(await client.query(`SELECT r.id FROM twe.travel_plan_revisions r
         JOIN twe.travel_plans p ON p.organisation_id=r.organisation_id AND p.id=r.plan_id
-        WHERE r.organisation_id=$1 AND r.plan_id=$2 AND r.id=$3 AND r.stage='proposal' AND p.archived_at IS NULL FOR SHARE OF r`,[this.organisationId,plan.applied_proposal_id,plan.applied_proposal_revision_id])).rows[0];
+        WHERE r.organisation_id=$1 AND r.plan_id=$2 AND r.id=$3 AND r.stage='proposal' AND p.archived_at IS NULL`,[this.organisationId,plan.applied_proposal_id,plan.applied_proposal_revision_id])).rows[0];
       if(!applied)throw conflict("The accepted proposal revision linked to this Travel Pack is unavailable.");
       return (await client.query(`SELECT p.name,p.email,d.decision FROM twe.proposal_participants p
         LEFT JOIN twe.proposal_participant_decisions d ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id

@@ -597,8 +597,19 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal(packAfter.applied_proposal_id,linked.id);
     assert.equal(packAfter.applied_proposal_revision_id,linkedApproved.approved_revision_id);
     await repository.startAmendment(linked.reference,linkedApproved.version,editor,"linked-proposal-next-update");
-    const delivery=new TravelPackDelivery(pool,organisationId,"test",{enabled:true});
-    assert.deepEqual((await delivery.get(proposal.reference)).recipients.map(item=>item.email).sort(),["linked-a@example.invalid","linked-b@example.invalid"]);
+    // Delivery runs as the hosted API role: resolving the applied proposal
+    // roster must not depend on UPDATE privilege over immutable revisions.
+    const runtimeClient=await pool.connect();
+    try {
+      await runtimeClient.query("SET ROLE twe_test_runtime");
+      const query=(...args)=>runtimeClient.query(...args);
+      const runtimePool={query,connect:async()=>({query,release(){}})};
+      const delivery=new TravelPackDelivery(runtimePool,organisationId,"test",{enabled:true});
+      assert.deepEqual((await delivery.get(proposal.reference)).recipients.map(item=>item.email).sort(),["linked-a@example.invalid","linked-b@example.invalid"]);
+    } finally {
+      await runtimeClient.query("RESET ROLE");
+      runtimeClient.release();
+    }
     assert.equal((await payments.get(proposal.reference)).paidMinor,5000);
   });
 
