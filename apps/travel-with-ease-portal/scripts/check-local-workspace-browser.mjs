@@ -10,8 +10,8 @@ const require = createRequire(
 );
 const { chromium } = require("@playwright/test");
 const output = await mkdtemp(path.join(tmpdir(), "twe-workspace-refinements-"));
-const portal = "http://127.0.0.1:5188",
-  web = "http://127.0.0.1:4328";
+const portal = `http://127.0.0.1:${process.env.TWE_PORTAL_PORT || 5188}`,
+  web = `http://127.0.0.1:${process.env.TWE_PUBLIC_PORT || 4328}`;
 for (const origin of [portal, web]) {
   let ready = false;
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -46,7 +46,8 @@ const browser = await chromium.launch({
     : {}),
 });
 try {
-  for (const width of [320, 390, 768, 1440]) {
+  const widths = [320, 375, 390, 430, 768, 1440];
+  for (const width of widths) {
     assert.equal((await reset()).status, 200);
     const context = await browser.newContext({
       viewport: { width, height: 1000 },
@@ -54,6 +55,20 @@ try {
       reducedMotion: "reduce",
     });
     const page = await context.newPage();
+    const assertNoHorizontalOverflow = async label => {
+      const result = await page.evaluate(() => ({
+        viewport: innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        offenders: [...document.querySelectorAll("body *")].filter(node => {
+          if (!(node instanceof HTMLElement) || !node.getClientRects().length) return false;
+          if (node.closest(".visual-preview__canvas")) return false;
+          const rect = node.getBoundingClientRect();
+          return rect.right > innerWidth + 1 || rect.left < -1;
+        }).slice(0, 10).map(node => ({ tag: node.tagName, className: node.className, text: node.textContent?.trim().slice(0, 80) })),
+      }));
+      assert.equal(result.documentWidth <= result.viewport, true, `${label}: document overflow ${JSON.stringify(result)}`);
+      assert.deepEqual(result.offenders, [], `${label}: elements escape the viewport`);
+    };
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route("**/*", (route) =>
@@ -68,18 +83,16 @@ try {
     await page
       .getByRole("complementary", { name: "Local workspace preview" })
       .waitFor();
-    assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-      true,
-    );
+    await assertNoHorizontalOverflow("dashboard");
     await page.screenshot({
       path: path.join(output, `dashboard-${width}.png`),
       fullPage: true,
     });
     const navigate = name => navigateWorkspace(page, name);
     await navigate("Content");
+    const websiteContentTab = page.getByRole("button", { name: "Website Content", exact: true });
+    if (await websiteContentTab.isVisible()) await websiteContentTab.click();
+    await page.getByLabel(/^Heading/).waitFor();
     await page.getByLabel(/^Heading/).fill("Local-only edited heading");
     await page.waitForFunction(() =>
       document
@@ -89,6 +102,8 @@ try {
     await page
       .getByRole("button", { name: "Preview saved content", exact: true })
       .click();
+    const contentPreview = page.getByRole("dialog", { name: /preview/i });
+    await contentPreview.waitFor();
     await page
       .getByRole("heading", { name: "Local-only edited heading", exact: true })
       .waitFor();
@@ -96,7 +111,15 @@ try {
       path: path.join(output, `content-${width}.png`),
       fullPage: true,
     });
+    await assertNoHorizontalOverflow("content preview dialog");
+    await page.keyboard.press("Escape");
+    await contentPreview.waitFor({ state: "detached" });
+    const contentPreviewButton = page.getByRole("button", { name: "Preview saved content", exact: true });
+    await contentPreviewButton.waitFor();
+    assert.equal(await contentPreviewButton.evaluate(node => document.activeElement === node), true, "content preview returns focus to its trigger");
     await navigate("Enquiries");
+    await page.getByRole("button", { name: /Alexandra-Montgomery-Worthington/ }).waitFor();
+    await assertNoHorizontalOverflow("enquiry list with long values");
     await page
       .getByRole("button", { name: /Demo Traveller/ })
       .first()
@@ -108,9 +131,18 @@ try {
     await navigate("Travel Packs");
     await page.getByRole("button",{name:/Istanbul editorial Travel Pack/}).click();
     await page.getByRole("heading",{name:"Istanbul editorial Travel Pack",exact:true}).waitFor();
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await assertNoHorizontalOverflow("travel pack");
     assert.equal(await page.getByText(/Updated 27 Oct 2026/).count()>0,true);
     assert.equal(await page.getByText("Welcome to your private Travel Pack.",{exact:true}).count(),1);
+    const packPreviewButton = page.getByRole("button", { name: "Preview", exact: true });
+    await packPreviewButton.click();
+    const packPreview = page.getByRole("dialog", { name: "Travel Pack preview", exact: true });
+    await packPreview.waitFor();
+    await assertNoHorizontalOverflow("travel pack preview dialog");
+    await page.screenshot({path:path.join(output,`travel-pack-preview-${width}.png`),fullPage:true});
+    await page.keyboard.press("Escape");
+    await packPreview.waitFor({ state: "detached" });
+    assert.equal(await packPreviewButton.evaluate(node => document.activeElement === node), true, "Travel Pack preview returns focus to its trigger");
     await page.screenshot({path:path.join(output,`travel-pack-${width}.png`),fullPage:true});
     await page
       .getByRole("button", { name: "Preview role", exact: true })
@@ -245,7 +277,7 @@ try {
   console.log(
     JSON.stringify({
       passed: true,
-      widths: [320, 390, 768, 1440],
+      widths,
       noJavaScript: true,
       screenshots: output,
       providers: "none; isolated local fixtures",

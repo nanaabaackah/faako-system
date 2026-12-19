@@ -40,11 +40,14 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       status: "contacted",
       version: 1,
       contact: {
-        name: "Sample Guest",
-        email: "guest@example.invalid",
+        name: "Alexandra-Montgomery-Worthington-with-an-unusually-long-client-name",
+        email: "alexandra.montgomery.worthington+responsive-regression@example.invalid",
         phone: "",
       },
-      details: { package: "Example package — not an actual offer" },
+      details: {
+        destination: "The Greater Accra–Istanbul–Cappadocia–Antalya multi-city itinerary with an unusually long destination label",
+        package: "A deliberately long multi-destination package name for responsive regression coverage across compact screens",
+      },
       created_at: timestamp,
     },
   ];

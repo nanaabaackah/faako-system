@@ -12,6 +12,7 @@ import {
   ERPModal,
   useToast,
 } from "@faako/ui";
+import PreviewModal from "./PreviewModal.jsx";
 
 const driveDiagnosticLabels = Object.freeze({
   oauth_refresh_expired_or_revoked: "OAuth refresh access expired or was revoked",
@@ -93,6 +94,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [replacement, setReplacement] = useState("");
   const [preview, setPreview] = useState(null);
+  const previewTrigger = useRef(null);
   const [archiveTarget, setArchiveTarget] = useState(null);
   const [logoResult, setLogoResult] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
@@ -330,6 +332,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
     }
   }
   const showPreview = useCallback(async (item) => {
+    previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPreviewBusy(item.id);
     setState({ loading: false, error: "", message: "" });
     try {
@@ -675,8 +678,8 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           </p>
         </div>
       )}
-      {preview && (
-        <figure>
+      <PreviewModal open={Boolean(preview)} title="Image preview" description={preview?.alt || "Selected media asset"} onClose={() => setPreview(null)} returnFocusRef={previewTrigger}>
+        {preview && <figure className="twe-media-preview-figure">
           <img
             className="media-preview"
             src={preview.url}
@@ -684,12 +687,9 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             width={preview.width}
             height={preview.height}
           />
-          <figcaption>Preview</figcaption>
-          <Button type="button" onClick={() => setPreview(null)}>
-            Close preview
-          </Button>
-        </figure>
-      )}
+          <figcaption>{preview.alt || "Media asset"}</figcaption>
+        </figure>}
+      </PreviewModal>
     </section>
   );
 
