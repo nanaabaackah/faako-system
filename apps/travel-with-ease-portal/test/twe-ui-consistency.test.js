@@ -37,9 +37,13 @@ test("staff preview actions use the shared accessible modal instead of inline pa
 });
 
 test("delivery and booking attachment choice controls use Faako and preserve delivery restrictions", () => {
-  const delivery = portal("components/PackDeliveryPanel.jsx"), attachments = portal("components/BookingAttachments.jsx");
+  const delivery = portal("components/PackDeliveryPanel.jsx"), builder = portal("components/TravelPlanBuilder.jsx"), attachments = portal("components/BookingAttachments.jsx");
   assert.match(delivery, /<Checkbox key=\{item.email\}/);
-  assert.match(delivery, /!data\.deliveryEnabled\|\|!data\.fullyPaid\|\|!assigned/);
+  assert.match(delivery, /data\.deliveryEnabled&&data\.fullyPaid/);
+  assert.match(delivery, /!assigned/);
+  assert.match(delivery, /onPrimaryActionChange/);
+  assert.match(builder, />Send Travel Pack<\/Button>/);
+  assert.doesNotMatch(delivery, />Send travel pack<\/Button>/);
   assert.match(delivery, /loading=\{pending\("resend",share.id\)\}/);
   assert.match(attachments, /<FileUpload key=\{revision\}/);
   assert.match(attachments, /<Checkbox label="Contains no passports/);

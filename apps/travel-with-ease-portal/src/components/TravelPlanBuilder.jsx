@@ -265,6 +265,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
   const [saveState, setSaveState] = useState({ status: "saved", error: "", dirty: false });
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewViewport, setPreviewViewport] = useState("desktop");
+  const [deliveryAction, setDeliveryAction] = useState(null);
   const [newSectionType, setNewSectionType] = useState("itinerary");
 
   useEffect(() => {
@@ -390,6 +391,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     <div className="travel-plan-builder__command">
       <p role="status" data-save-state={saveState.status}>{saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Save needs attention" : saveState.dirty ? "Unsaved changes" : `Saved · version ${versionRef.current}`}</p>
       <div className="travel-plan-builder__actions"><Button type="button" icon="preview" variant="secondary" aria-haspopup="dialog" onClick={() => setPreviewOpen(true)}>Preview</Button>{editable && <Button type="button" icon="save" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "save"} loadingLabel="Saving…" onClick={save}>Save draft</Button>}
+        {deliveryAction&&<Button type="button" variant="primary" icon="send" disabled={deliveryAction.disabled} loading={deliveryAction.pending} loadingLabel="Sending…" onClick={deliveryAction.activate}>Send Travel Pack</Button>}
         {editable && canSubmit && <Button type="button" variant="primary" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === (updating?"update/review":"submit-review")} loadingLabel="Submitting…" onClick={() => transition(updating?"update/review":"submit-review")}>Send for review</Button>}
         {planningAllowed && ["draft", "ready_for_review"].includes(workingStatus) && canApprove && <Button type="button" variant="primary" icon="check" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === (updating?"update/approve":"approve")} loadingLabel="Approving…" onClick={() => transition(updating?"update/approve":"approve")}>{updating?"Approve update":"Approve"}</Button>}
         {updating&&workingStatus==="approved"&&canApprove&&<Button type="button" variant="primary" icon="send" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy==="update/publish"} loadingLabel="Publishing…" onClick={()=>setConfirmPublishUpdate(true)}>Publish update</Button>}
@@ -404,7 +406,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     {updating&&<InlineNotice tone="info" title={workingStatus==="approved"?"Update approved, not published":"Unpublished update"} message="Clients continue to see the previous approved version."/>}
     {!updating && record.stage === "proposal" && ["approved","sent","viewed","accepted","declined","expired"].includes(record.status) && <ProposalParticipantsPanel api={api} session={session} record={record} disabled={Boolean(busy)} onBusyChange={setParticipantBusy} onConvert={()=>transition("convert")}/>}
     {record.stage === "pack" && <TravelPlanPaymentPanel api={api} session={session} reference={reference} currency={body.trip.currency} disabled={Boolean(busy)} onBusyChange={setPaymentBusy} onDepositChange={setDepositConfirmed}/>}
-    {!updating && record.stage==="pack" && ["approved","delivered"].includes(record.status) && <PackDeliveryPanel api={api} session={session} record={record} disabled={Boolean(busy)||paymentBusy} onBusyChange={setParticipantBusy}/>}
+    {!updating && record.stage==="pack" && ["approved","delivered"].includes(record.status) && <PackDeliveryPanel api={api} session={session} record={record} disabled={Boolean(busy)||paymentBusy} onBusyChange={setParticipantBusy} onPrimaryActionChange={setDeliveryAction}/>}
     {record.stage === "pack" && !planningAllowed && record.status === "draft" && <p className="travel-plan-section-note">Confirm the required deposit to unlock planning.</p>}
     {["approved","sent","viewed","accepted","declined","expired","delivered"].includes(record.status)&&<CommunicationHistory api={api} reference={reference}/>}
     {!editable ? <TravelPlanPreview body={body} isPack={record.stage==="pack"}/> : <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy || participantBusy}>

@@ -39,6 +39,8 @@ test("client documents apply the approved cover and section layout contract",()=
   const shared=readFileSync(new URL("../../../packages/ui/src/components/TWETravelDocument.tsx",import.meta.url),"utf8");
   assert.match(client,/<TWETravelDocument as="div"/);
   assert.match(client,/<TWETravelDocumentSection id=/);
+  assert.match(client,/Send change request/);
+  assert.match(client,/accept this proposal/);
   assert.match(shared,/data-document-layout=\{layout\}/);
   assert.match(shared,/data-layout=\{layout\}/);
   for(const layout of ["classic","editorial","immersive"]) assert.match(styles,new RegExp(`data-layout=\\"${layout}\\"`));
