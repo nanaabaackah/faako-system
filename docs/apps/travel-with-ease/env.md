@@ -63,6 +63,7 @@ The table records current/future variable names, not implemented capabilities. P
 | `PORT` | API | No | No | Listen port |
 | `APP_ENV` | API | Yes | No | Validated modes; both hosted environments require verified startup preflight |
 | `ALLOWED_ORIGINS` | API | Hosted | No | Comma-separated exact HTTPS allowed origins; include the configured portal origin |
+| `TWE_TRUST_PROXY_HOPS` | API | Hosted | No | `0` (default), `1` or `2`. Number of trusted reverse-proxy hops that append `X-Forwarded-For`. Set the verified hosted value (Railway edge = `1`; add one only for a verified extra proxy). At `0` every client appears to come from the proxy address, so address-based limits become shared. Client proposal/pack routes are limited per private link first, with an address ceiling of ten times the per-link quota. |
 | `DATABASE_URL` | API | Production | Yes | PostgreSQL connection URL |
 | `TWE_MIGRATION_DATABASE_URL` | Migration CLI | PostgreSQL setup | Yes | Separate migration-role connection URL |
 | `TWE_ORGANISATION_ID` | API / migrations | PostgreSQL mode | No | Server-owned UUID; must match persisted DB identity |

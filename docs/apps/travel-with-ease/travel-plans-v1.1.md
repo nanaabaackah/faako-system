@@ -706,3 +706,27 @@ Local evidence:
 This is local evidence only. Migration deployment, hosted notification receipt,
 client-link parity acceptance against staging, licensed Pecita acceptance and
 production promotion remain open. Production was not changed.
+
+## Launch blocker remediation — 19 December 2026
+
+Readiness audit findings P0-01, P0-02 and SEC-04 are remediated on
+`fix/twe-v11-launch-blockers`:
+
+- Group Travel Pack delivery after an applied linked proposal no longer takes a
+  row lock on append-only revision history. The previous lock required UPDATE
+  privilege that the restricted runtime role does not hold and returned HTTP 500
+  for the delivery panel and send action. The integration test now runs this
+  path as the runtime role, and a static guard rejects any row lock on a table
+  the runtime role cannot update.
+- Client proposal and pack routes are limited per private link, so one traveller,
+  shared office/mobile address or proxy hop cannot block other travellers. The
+  address quota remains as a ceiling of ten times the per-link quota. Hosted
+  `TWE_TRUST_PROXY_HOPS` must still be verified against the Railway/Cloudflare
+  edge chain.
+- Verification codes are limited to ten per link in a rolling day instead of
+  ten for the lifetime of the link. Long-lived pack links therefore cannot lock
+  out a traveller who changes devices. No migration is required.
+
+Local evidence: API regression suite and the PostgreSQL integration suite on a
+disposable PostgreSQL 16 cluster passed; CI remains the PostgreSQL 17 gate. No
+hosted environment, migration or client communication was changed.

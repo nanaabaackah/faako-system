@@ -32,16 +32,20 @@ const safeEqual = (left, right) => {
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
-export const createLimiter = ({ limit, windowMs, maxClients = 10_000, clock = Date.now }) => {
+// `key` selects the quota bucket (client address by default). `evictWhenFull`
+// drops the oldest bucket instead of rejecting new keys, so keys that callers
+// can mint (such as share identifiers) cannot exhaust the table for everyone.
+export const createLimiter = ({ limit, windowMs, maxClients = 10_000, clock = Date.now, key: keyFor = (req) => req.ip || "unknown", evictWhenFull = false }) => {
   const clients = new Map();
   let nextSweep = 0;
   return (req, res, next) => {
-    const key = req.ip || "unknown";
+    const key = keyFor(req);
     const now = clock();
     if (now >= nextSweep) {
       for (const [client, state] of clients) if (state.resetAt <= now) clients.delete(client);
       nextSweep = now + Math.min(windowMs, 60_000);
     }
+    if (!clients.has(key) && clients.size >= maxClients && evictWhenFull) clients.delete(clients.keys().next().value);
     if (!clients.has(key) && clients.size >= maxClients) {
       res.setHeader("Retry-After", "60");
       return res.status(429).json(createErrorResponse({ code: "rate_limited", message: "Too many requests. Please try again shortly." }, { requestId: req.requestId, retryAfterSeconds: 60 }));
