@@ -7,6 +7,7 @@ import { createTravelPlanSchema, travelPlanBodySchema, travelPlanReferences } fr
 import { TravelPlanRepository } from "../src/travel-plans/repository.js";
 import { travelPlanRoutes } from "../src/travel-plans/routes.js";
 import { isAllowedPortalApiRoute } from "../src/portal/proxy.js";
+import { readFileSync } from "node:fs";
 
 const ids = {
   section: "10000000-0000-4000-8000-000000000001",
@@ -129,6 +130,11 @@ test("Travel Plan dashboard counts are organisation-scoped and independent of pa
   } };
   const repository = new TravelPlanRepository(pool, "tenant");
   assert.deepEqual(await repository.summary(), { proposal: { total: 135, statuses: { draft: 120, approved: 15 } }, pack: { total: 7, statuses: { delivered: 7 } } });
+});
+
+test("travel plan list and detail serialize calendar dates without driver-specific timestamps", () => {
+  const repository = readFileSync(new URL("../src/travel-plans/repository.js", import.meta.url), "utf8");
+  assert.match(repository, /p\.start_date::text AS start_date,p\.end_date::text AS end_date/g);
 });
 
 test("Approval transition accepts drafts and review submissions but rejects stale or invalid states", () => {

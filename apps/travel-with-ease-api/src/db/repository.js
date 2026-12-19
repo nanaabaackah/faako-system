@@ -109,6 +109,10 @@ export class PostgresLeadRepository {
         `UPDATE twe.enquiries SET kind = $3, contact = $4, details = $5, updated_at = now()
          WHERE organisation_id = $1 AND id = $2`,
         [this.organisationId, enquiryId, next.kind, next.contact, next.details]);
+      await client.query(
+        `INSERT INTO twe.notification_outbox (id, organisation_id, enquiry_id, event_type)
+         VALUES ($1, $2, $3, 'questionnaire_submitted')`,
+        [randomUUID(), this.organisationId, enquiryId]);
       return { inquiryId: enquiryId, status: "completed", replayed: false };
     });
   }
