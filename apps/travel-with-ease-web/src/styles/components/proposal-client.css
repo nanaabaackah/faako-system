@@ -4,6 +4,7 @@
 .private-proposal__header img{width:160px;height:54px;object-fit:contain;max-width:100%}
 .private-proposal__main{width:min(100% - 32px,960px);margin:0 auto;flex:1;padding:32px 0 48px}
 .private-proposal__access{width:min(100%,460px);margin:24px auto;padding:32px;border:1px solid #dde1e8;border-radius:16px;display:grid;gap:16px}
+.private-proposal__access--loading{width:100%;max-width:none;min-height:calc(100vh - 150px);margin:0;border:0;border-radius:0;padding:0;align-items:stretch}
 .private-proposal h1,.private-proposal h2,.private-proposal h3,.private-proposal p{margin:0}
 .private-proposal__access h1{font-size:clamp(2rem,5vw,2.75rem)}
 .private-proposal__eyebrow{font-size:.8125rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#76551c}
@@ -13,7 +14,20 @@
 .private-proposal__document{display:grid;gap:24px}
 .private-proposal__cover{background:var(--brand-navy);color:white;border-radius:16px;padding:clamp(24px,6vw,56px);display:grid;gap:16px}
 .private-proposal__cover .private-proposal__eyebrow{color:var(--brand-gold)}
+.private-proposal__cover[data-layout="classic"]{min-height:420px;align-content:center;border:1px solid var(--brand-gold);border-radius:0;background:#f5efe5;color:var(--brand-navy)}
+.private-proposal__cover[data-layout="classic"] h1{max-width:14ch;font-family:Georgia,"Times New Roman",serif;font-size:clamp(2.75rem,7vw,5rem);line-height:1.05}
+.private-proposal__cover[data-layout="editorial"]{min-height:480px;align-content:end;border-radius:0;background:var(--brand-navy)}
+.private-proposal__cover[data-layout="editorial"] h1{max-width:12ch;font-size:clamp(3rem,8vw,6rem);line-height:.96}
+.private-proposal__cover[data-layout="immersive"]{min-height:min(76vh,720px);align-content:end;border-radius:0;background:linear-gradient(150deg,rgba(1,12,51,.38),rgba(1,12,51,.98)),radial-gradient(circle at 75% 20%,#9f7b3d 0,transparent 42%),#172447}
+.private-proposal__cover[data-layout="immersive"] h1{max-width:11ch;font-size:clamp(3.25rem,9vw,7rem);line-height:.92;text-wrap:balance}
 .private-proposal__section{border:1px solid #dde1e8;border-radius:16px;padding:clamp(20px,4vw,32px);display:grid;gap:16px}
+.private-proposal__section[data-layout="classic"]{border-radius:0;border-color:#c9b98e;background:#faf7f1}
+.private-proposal__section[data-layout="classic"]>h2{font-family:Georgia,"Times New Roman",serif;border-bottom:1px solid var(--brand-gold);padding-bottom:16px}
+.private-proposal__section[data-layout="editorial"]{border:0;border-top:1px solid #dce1e8;border-radius:0;padding-inline:0}
+.private-proposal__section[data-layout="editorial"] .private-proposal__options>article{border:0;border-radius:0;border-top:1px solid #dce1e8;padding-inline:0}
+.private-proposal__section[data-layout="immersive"]{border:0;border-radius:0;padding:clamp(28px,6vw,64px);background:var(--brand-navy);color:#fff}
+.private-proposal__section[data-layout="immersive"] :is(h2,h3,.private-proposal__total,.private-proposal__eyebrow){color:var(--brand-gold)}
+.private-proposal__section[data-layout="immersive"] :is(.private-proposal__options>article,.private-proposal__timeline>article){border-color:rgba(216,181,106,.55);border-radius:0;background:transparent}
 .private-proposal__section h2{font-size:clamp(1.75rem,4vw,2.5rem)}
 .private-proposal__section h3{font-size:1.375rem}
 .private-proposal__items,.private-proposal__timeline,.private-proposal__options{display:grid;gap:16px;min-width:0}
@@ -43,6 +57,21 @@
 @font-face{font-family:"TWE Personal Note";src:local("Pecita");font-display:swap}
 .private-pack{--font-personal-note:"TWE Personal Note",var(--font-body);background:#fff}
 .private-pack__cover{border:1px solid var(--brand-gold);border-radius:12px;overflow:hidden;background:#fff}
+.private-pack__cover[data-layout="classic"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.8fr);min-height:540px;background:#f5efe5}
+.private-pack__cover[data-layout="classic"]>.private-pack__photos{grid-column:2;grid-row:1;height:100%}
+.private-pack__cover[data-layout="classic"]>.private-pack__photos :is(.private-pack__photo,img,.private-pack__photo-placeholder){height:100%}
+.private-pack__cover[data-layout="classic"]>.private-pack__cover-inner{grid-column:1;grid-row:1;align-content:center;text-align:left}
+.private-pack__cover[data-layout="classic"] .private-pack__trip-facts{grid-template-columns:1fr;text-align:left}
+.private-pack__cover[data-layout="classic"] .private-pack__trip-facts>div{padding-inline:0;text-align:left}
+.private-pack__cover[data-layout="classic"] .private-pack__trip-facts>div+div{border-left:0;border-top:1px solid var(--brand-gold)}
+.private-pack__cover[data-layout="editorial"] .private-pack__cover-inner{text-align:left}
+.private-pack__cover[data-layout="editorial"] .private-pack__cover-inner h1{max-width:12ch;font-size:clamp(3rem,8vw,6rem);line-height:.96}
+.private-pack__cover[data-layout="immersive"]{position:relative;min-height:min(80vh,760px);display:grid;align-items:end;background:var(--brand-navy);color:#fff}
+.private-pack__cover[data-layout="immersive"]>.private-pack__photos{position:absolute;inset:0;height:100%}
+.private-pack__cover[data-layout="immersive"]>.private-pack__photos::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(1,12,51,.05) 20%,rgba(1,12,51,.92) 100%)}
+.private-pack__cover[data-layout="immersive"]>.private-pack__photos :is(.private-pack__photo,img,.private-pack__photo-placeholder){height:100%}
+.private-pack__cover[data-layout="immersive"]>.private-pack__cover-inner{position:relative;z-index:1;color:#fff;text-align:left}
+.private-pack__cover[data-layout="immersive"] .private-pack__trip-facts{border-color:rgba(216,181,106,.7)}
 .private-pack__cover-band{background:var(--brand-navy);border-bottom:3px solid var(--brand-gold);color:var(--brand-gold);padding:24px;text-align:center;font-family:var(--font-impact);font-size:.8125rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700}
 .private-pack__cover-inner{padding:clamp(24px,5vw,48px);display:grid;gap:24px;text-align:center}
 .private-pack__prepared{display:grid;gap:4px}.private-pack__prepared span{font-size:.8125rem}.private-pack__prepared strong{font-size:1.25rem}
@@ -53,6 +82,7 @@
 .private-pack__day-list{display:grid}.private-pack__day-list>div{display:grid;grid-template-columns:minmax(90px,130px) 1fr;gap:16px;align-items:start;padding:12px 0;border-bottom:1px solid #e1e4e9}.private-pack__day-list small{display:block;color:#76551c}.private-pack__day-list p{padding-left:12px;border-left:1px solid var(--brand-gold)}
 .private-pack__closing{background:var(--brand-navy);color:#fff;border-top:4px solid var(--brand-gold);border-radius:12px;padding:clamp(24px,5vw,48px);display:grid;gap:24px}.private-pack__closing h2{color:var(--brand-gold)}.private-pack__personal-note{font-family:var(--font-personal-note);font-weight:400;font-size:1.25rem;line-height:1.7;white-space:pre-wrap}
 @media(max-width:600px){.private-pack__trip-facts{grid-template-columns:1fr}.private-pack__trip-facts>div+div{border-left:0;border-top:1px solid var(--brand-gold)}.private-pack__cover-band{padding:16px}.private-pack__cover-inner{padding:24px}.private-pack__day-list>div{grid-template-columns:90px 1fr;gap:8px}}
+@media(max-width:700px){.private-pack__cover[data-layout="classic"]{grid-template-columns:1fr;min-height:0}.private-pack__cover[data-layout="classic"]>.private-pack__photos{grid-column:1;grid-row:1;height:280px}.private-pack__cover[data-layout="classic"]>.private-pack__cover-inner{grid-column:1;grid-row:2}.private-proposal__section[data-layout="immersive"]{padding-inline:20px}}
 
 .private-pack__flight-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;justify-items:center}
 .private-pack__flight-ticket{width:min(100%,344px);min-width:0;display:grid;gap:8px;align-content:start}
@@ -145,3 +175,19 @@
 
 .private-pack .private-pack__trip-facts>div{display:grid;justify-content:stretch;border-bottom:0;text-align:center;padding:16px 12px}
 @media(max-width:600px){.private-pack .private-pack__trip-facts>div+div{border-left:0;border-top:1px solid var(--brand-gold)}}
+
+/* Keep the selected section composition authoritative in Travel Packs. These
+   rules follow the default editorial flow so layout switching remains visible. */
+.private-pack .private-proposal__section[data-layout="classic"]{border:1px solid #c9b98e;border-radius:0;padding:32px;background:#faf7f1;color:var(--brand-navy)}
+.private-pack .private-proposal__section[data-layout="classic"]>h2{font-family:Georgia,"Times New Roman",serif;border-bottom:1px solid var(--brand-gold);padding-bottom:16px}
+.private-pack .private-proposal__section[data-layout="immersive"]{border:0;border-radius:0;padding:clamp(32px,6vw,64px);background:var(--brand-navy);color:#fff}
+.private-pack .private-proposal__section[data-layout="immersive"] :is(h2,h3,.private-proposal__total,.private-proposal__eyebrow,.private-pack__time){color:var(--brand-gold)}
+.private-pack .private-proposal__section[data-layout="immersive"] :is(.private-proposal__options>article,.private-proposal__timeline>article,.private-proposal__items>article+article){border-color:rgba(216,181,106,.55);background:transparent}
+@media(max-width:600px){.private-pack .private-proposal__section[data-layout="classic"],.private-pack .private-proposal__section[data-layout="immersive"]{padding:24px 20px}}
+
+@keyframes twe-document-enter{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes twe-document-image{from{opacity:.35;transform:scale(1.025)}to{opacity:1;transform:none}}
+.private-proposal__document>:is(.private-proposal__cover,.private-pack__cover,.private-proposal__section,.private-pack__contents,.private-pack__closing){animation:twe-document-enter .55s both;animation-delay:calc(var(--document-order,0) * 45ms)}
+.private-proposal__document>:nth-child(2){--document-order:1}.private-proposal__document>:nth-child(3){--document-order:2}.private-proposal__document>:nth-child(4){--document-order:3}.private-proposal__document>:nth-child(5){--document-order:4}.private-proposal__document>:nth-child(n+6){--document-order:5}
+.private-pack__photo img{animation:twe-document-image .7s ease-out both}
+@media(prefers-reduced-motion:reduce){.private-proposal__document *{scroll-behavior:auto!important}.private-proposal__document>:is(.private-proposal__cover,.private-pack__cover,.private-proposal__section,.private-pack__contents,.private-pack__closing),.private-pack__photo img{animation:none!important;transition:none!important}}

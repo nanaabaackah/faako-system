@@ -82,6 +82,8 @@ test("Travel Plan preview uses TWE editorial content without Gamma branding or e
   assert.match(preview, /day\.experiences\?\.map/);
   assert.match(preview, /<FlightDetails item=\{item\}/);
   assert.match(preview, /<AccommodationDetails item=\{item\}/);
+  assert.match(preview, /<TWETravelDocument/);
+  assert.match(preview, /<TWETravelDocumentSection/);
   assert.match(styles, /html\[data-admin-theme="dark"\]/);
   assert.match(styles, /@media \(max-width: 760px\)/);
 });
@@ -117,8 +119,8 @@ test("isolated workspace keeps published travel plans live while an update is ed
 
 
 test("Travel Plans only advertise supported layouts and tolerate incomplete draft values", () => {
-  assert.deepEqual(getTravelPlanLayouts("flights"), ["editorial", "classic", "tickets"]);
-  assert.deepEqual(getTravelPlanLayouts("dining"), ["editorial", "classic", "split"]);
+  assert.deepEqual(getTravelPlanLayouts("flights"), ["editorial", "classic", "immersive", "tickets"]);
+  assert.deepEqual(getTravelPlanLayouts("dining"), ["editorial", "classic", "immersive", "split"]);
   assert.equal(formatTravelPlanLabel("ready_for_review"), "Ready for review");
   assert.equal(formatTravelPlanDate("invalid"), "Dates to be confirmed");
   assert.equal(formatTravelPlanMoney(100, "U"), "Check pricing");
@@ -202,6 +204,9 @@ test("Builder preview opens the shared modal from the sticky command bar", () =>
   assert.match(command, /aria-haspopup="dialog"/);
   assert.match(command, /setPreviewOpen\(true\)/);
   assert.match(builder, /<PreviewModal open=\{previewOpen\}/);
+  assert.match(builder, /aria-label="Preview size"/);
+  assert.match(builder, /data-viewport=\{previewViewport\}/);
+  assert.match(builder, />Desktop<.*>Mobile</s);
   assert.doesNotMatch(command, /setView/);
   assert.match(builder, /onClick=\{addAllSections\}>Add all sections/);
   assert.match(source("styles/travel-plans.css"), /\.travel-plan-builder__command\s*\{[^}]*position: sticky/);

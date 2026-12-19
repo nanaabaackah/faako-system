@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, TextField, TextareaField, Radio, Checkbox, IconsaxIcon, AnimatedLoadingState, ToastProvider, useToast } from "@faako/ui";
+import { Button, TextField, TextareaField, Radio, Checkbox, IconsaxIcon, AnimatedLoadingState, ToastProvider, TWETravelDocument, TWETravelDocumentSection, useToast } from "@faako/ui";
 import { proposalLinkFromHash, normalizeVerificationCode, proposalMoney, proposalDate, proposalRequest, packAccessUntil, fetchPackDocument } from "../lib/proposal-client.js";
 import "@faako/ui/twe-feedback.css";
 import PackFlightTicket from "./PackFlightTicket.jsx";
@@ -39,12 +39,12 @@ function ProposalSection({section,isPack=false,link}) {
     case "safety":content=<><dl>{c.emergency.map(item=><div key={item.id}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl><Lines items={c.guidance}/></>;break;
     default:return null;
   }
-  return <section id={"section-"+section.id} tabIndex={isPack?-1:undefined} className="private-proposal__section"><h2>{section.title}</h2>{content}{isPack&&<PackNote value={section.clientNotes}/>}</section>;
+  return <TWETravelDocumentSection id={"section-"+section.id} tabIndex={isPack?-1:undefined} className="private-proposal__section" layout={section.layout || "editorial"} title={section.title}>{content}{isPack&&<PackNote value={section.clientNotes}/>}</TWETravelDocumentSection>;
 }
 function PackCover({pack,preparedFor,link}) {
   const trip=pack.trip;
   const nights=(Date.parse(trip.endDate+"T00:00:00Z")-Date.parse(trip.startDate+"T00:00:00Z"))/86400000;
-  return <section className="private-pack__cover">
+  return <section className="private-pack__cover" data-layout={pack.cover.layout || "editorial"}>
     {pack.cover.photo?<PackPhotos api={API} link={link} photos={[pack.cover.photo]} priority/>:<div className="private-pack__cover-band"/>}
     <div className="private-pack__cover-inner">
       <h1>{pack.cover.headline}</h1>
@@ -174,7 +174,7 @@ function ProposalClientContent({mode}){
     const receipt=await proposalRequest(API,"decision",{link,decision:{decision:choice,selectedOptionId:choice==="accepted"&&option?option:null,comment:comment.trim()||null,termsVersion:data.terms.version}},signal);
     if(!signal.aborted&&active.current){setData(current=>({...current,decision:receipt}));setComment("");pushToast({id:"proposal-decision",tone:"success",title:"Your response has been recorded"});}
   });};
-  if(state==="loading")return <section className="private-proposal__access"><AnimatedLoadingState title={isPack?"Opening your travel pack":"Opening your proposal"} message={null}/></section>;
+  if(state==="loading")return <section className="private-proposal__access private-proposal__access--loading"><AnimatedLoadingState page variant="detail" title={isPack?"Opening your travel pack":"Opening your proposal"} message={null}/></section>;
   if(state==="unavailable")return <section className="private-proposal__access"><h1>Link unavailable</h1><p>This private link is invalid or has expired. Contact Travel With Ease for help.</p></section>;
   if(state==="retry")return <section className="private-proposal__access"><h1>Unable to open {isPack?"your travel pack":"your proposal"}</h1><Button type="button" loading={busy==="open"} onClick={()=>run("open",open)}>Try again</Button></section>;
   if(state==="verify")return <section className="private-proposal__access"><h1>Verify your email</h1><p>{requested?"Enter the six-digit code sent to your email.":"Verify once to access your "+(isPack?"travel pack.":"proposal.")}</p>
@@ -187,8 +187,8 @@ function ProposalClientContent({mode}){
   const proposal=isPack?data.pack:data.proposal;
   const accessUntil=isPack?packAccessUntil(data.expiresAt):"";
   const options=proposal.sections.filter(section=>section.type==="budget").flatMap(section=>section.content.options);
-  return <div className={"private-proposal__document"+(isPack?" private-pack__document":"")}>
-    {isPack?<PackCover pack={proposal} preparedFor={data.preparedFor} link={link}/>:<section className="private-proposal__cover"><p className="private-proposal__eyebrow">{isPack?"Your travel pack":"Your group proposal"}</p><h1>{proposal.cover.headline}</h1>{proposal.cover.subheading&&<p>{proposal.cover.subheading}</p>}<p>{proposal.trip.destination} · {proposalDate(proposal.trip.startDate)} — {proposalDate(proposal.trip.endDate)}</p></section>}
+  return <TWETravelDocument as="div" className={"private-proposal__document"+(isPack?" private-pack__document":"")} kind={isPack ? "pack" : "proposal"} layout={proposal.cover.layout || "editorial"}>
+    {isPack?<PackCover pack={proposal} preparedFor={data.preparedFor} link={link}/>:<section className="private-proposal__cover" data-layout={proposal.cover.layout || "editorial"}><p className="private-proposal__eyebrow">Your group proposal</p><h1>{proposal.cover.headline}</h1>{proposal.cover.subheading&&<p>{proposal.cover.subheading}</p>}<p>{proposal.trip.destination} · {proposalDate(proposal.trip.startDate)} — {proposalDate(proposal.trip.endDate)}</p></section>}
     {isPack&&<><PackContents sections={proposal.sections} details={proposal.packDetails} hasClosing={Boolean(proposal.closing)} hasDocuments={Boolean(data.documents?.length)}/>
       {proposal.packDetails?.welcome&&<section id="pack-welcome" tabIndex={-1} className="private-proposal__section"><h2>Welcome{data.preparedFor?", "+data.preparedFor:""}</h2><p className="private-pack__personal-note">{proposal.packDetails.welcome}</p></section>}
       {(proposal.packDetails?.purpose||proposal.packDetails?.practicalInfo)&&<section id="pack-essentials" tabIndex={-1} className="private-proposal__section"><h2>Your trip at a glance</h2>{proposal.packDetails.purpose&&<p><strong>Trip purpose:</strong> {proposal.packDetails.purpose}</p>}<p>{proposal.trip.destination} · {proposalDate(proposal.trip.startDate)} – {proposalDate(proposal.trip.endDate)}</p>{proposal.packDetails.practicalInfo&&<p className="private-pack__multiline">{proposal.packDetails.practicalInfo}</p>}</section>}
@@ -211,5 +211,5 @@ function ProposalClientContent({mode}){
           <Button type="submit" variant="primary" disabled={!terms||Boolean(busy)} loading={busy==="decision"} loadingLabel="Submitting…">Submit response</Button>
         </form>}
     </section>}
-  </div>;
+  </TWETravelDocument>;
 }

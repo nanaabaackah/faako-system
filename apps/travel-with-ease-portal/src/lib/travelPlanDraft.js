@@ -19,10 +19,9 @@ export const travelPlanSectionOptions = [
 
 export const formatTravelPlanLabel = value => String(value || "").replaceAll("_", " ").replace(/^./, character => character.toUpperCase());
 
-// Image-based layouts require protected media selection; do not advertise them as working yet.
 export function getTravelPlanLayouts(type) {
   const preferred = travelPlanSectionOptions.find(([value]) => value === type)?.[2];
-  return [...new Set(["editorial", "classic", preferred].filter(Boolean))];
+  return [...new Set(["editorial", "classic", "immersive", preferred].filter(Boolean))];
 }
 
 const textCollection = () => ({ items: [] });
