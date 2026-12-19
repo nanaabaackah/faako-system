@@ -1,5 +1,29 @@
 # Travel With Ease progress log
 
+## 2026-12-19 — Document layouts, acknowledgements and delivery actions
+
+- Added a shared Faako travel-document layout contract to the CMS working-draft
+  preview and approved client renderer. Classic, Editorial and Immersive now
+  change cover composition, typography hierarchy and section treatment rather
+  than applying minor colour variations.
+- Added desktop/mobile controls to the existing responsive preview modal,
+  page-level private-document loading, reduced-motion-aware entrance/image
+  motion and a durable browser matrix for 320, 375, 390, 430, 768 and 1440px.
+- Corrected Travel Plan list date projection and range formatting. Real dates
+  render once as a concise range; genuinely missing dates use one fallback.
+- Personalised initial-enquiry and completed-questionnaire acknowledgements from
+  allowlisted saved submission data. The two idempotent outbox event types avoid
+  duplicate customer/staff messages. Migration 041 is required before rollout.
+- Moved the eligible initial Send Travel Pack action into the sticky action bar
+  without duplicating the delivery control. Approval, full payment, permissions,
+  recipient readiness and document assignments remain authoritative gates.
+- Clarified proposal acceptance, decline and change-request confirmation/action
+  copy. Reused the existing decision, terms, notification and audit flows.
+- Local checks passed: focused API 38/38, full portal 91/91, full web 128/128,
+  affected lint/typecheck, responsive Chrome matrix, repository security hook
+  and whitespace checks. Staging, provider receipt and production promotion are
+  not claimed. Licensed Pecita WOFF2 remains an owner-supplied asset blocker.
+
 ## 2026-12-19 — Amendment publication repair and modal previews
 
 - Diagnosed the staging amendment-publication 500 as a PostgreSQL runtime-role
