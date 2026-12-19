@@ -1,4 +1,5 @@
 import { formatTravelPlanDate, formatTravelPlanMoney } from "../lib/travelPlanDraft.js";
+import { TWETravelDocument, TWETravelDocumentSection } from "@faako/ui";
 import { DraftPhotos } from "./TravelPlanPhotoPicker.jsx";
 const Note=({value})=>value?<p className="travel-plan-preview__note">{value}</p>:null;
 
@@ -57,23 +58,24 @@ function SectionContent({ section, currency, isPack }) {
 }
 
 export default function TravelPlanPreview({ body, compact = false, isPack = false }) {
-  return <article className={`travel-plan-preview${compact ? " travel-plan-preview--compact" : ""}`} data-cover-layout={body.cover.layout} data-pack={isPack||undefined}>
-    {isPack&&body.cover.heroMediaId&&<DraftPhotos photos={[{mediaId:body.cover.heroMediaId,alt:body.trip.destination}]}/>}
+  return <TWETravelDocument className={`travel-plan-preview${compact ? " travel-plan-preview--compact" : ""}`} kind={isPack ? "pack" : "proposal"} layout={body.cover.layout}>
     <header className="travel-plan-preview__cover">
-      <p>{body.trip.destination}</p>
-      <h2>{body.cover.headline}</h2>
-      {body.cover.subheading && <p>{body.cover.subheading}</p>}
-      <dl><div><dt>Trip</dt><dd>{formatTravelPlanDate(body.trip.startDate)} – {formatTravelPlanDate(body.trip.endDate)}</dd></div><div><dt>Prepared for</dt><dd>{body.trip.travellerLabel || "Traveller"}</dd></div></dl>
+      {isPack&&body.cover.heroMediaId&&<div className="travel-plan-preview__cover-media"><DraftPhotos photos={[{mediaId:body.cover.heroMediaId,alt:body.trip.destination}]}/></div>}
+      <div className="travel-plan-preview__cover-copy"><p>{body.trip.destination}</p>
+        <h2>{body.cover.headline}</h2>
+        {body.cover.subheading && <p>{body.cover.subheading}</p>}
+        <dl><div><dt>Trip</dt><dd>{formatTravelPlanDate(body.trip.startDate)} – {formatTravelPlanDate(body.trip.endDate)}</dd></div><div><dt>Prepared for</dt><dd>{body.trip.travellerLabel || "Traveller"}</dd></div></dl>
+      </div>
     </header>
     <div className="travel-plan-preview__contents">
-      {isPack&&body.packDetails?.welcome&&<section><h3>Welcome</h3><p className="travel-plan-preview__multiline">{body.packDetails.welcome}</p></section>}
-      {isPack&&(body.packDetails?.purpose||body.packDetails?.practicalInfo)&&<section><h3>Your trip at a glance</h3>{body.packDetails.purpose&&<p>{body.packDetails.purpose}</p>}{body.packDetails.practicalInfo&&<p className="travel-plan-preview__multiline">{body.packDetails.practicalInfo}</p>}</section>}
-      {body.sections.filter(section => section.visible&&(!isPack||section.type!=="documents"||section.content.items.length)).map(section => <section key={section.id} data-layout={section.layout}>
-        <h3>{section.title}</h3>
-        <SectionContent section={section} currency={body.trip.currency} isPack={isPack}/>{isPack&&<Note value={section.clientNotes}/>}
-      </section>)}
-      {isPack&&body.packDetails?.insurance&&<section><h3>Travel insurance</h3><p className="travel-plan-preview__multiline">{body.packDetails.insurance}</p></section>}
+      {isPack&&body.packDetails?.welcome&&<TWETravelDocumentSection headingLevel={3} title="Welcome"><p className="travel-plan-preview__multiline">{body.packDetails.welcome}</p></TWETravelDocumentSection>}
+      {isPack&&(body.packDetails?.purpose||body.packDetails?.practicalInfo)&&<TWETravelDocumentSection headingLevel={3} title="Your trip at a glance">{body.packDetails.purpose&&<p>{body.packDetails.purpose}</p>}{body.packDetails.practicalInfo&&<p className="travel-plan-preview__multiline">{body.packDetails.practicalInfo}</p>}</TWETravelDocumentSection>}
+      {body.sections.filter(section => section.visible&&(!isPack||section.type!=="documents"||section.content.items.length)).map(section => <TWETravelDocumentSection key={section.id} headingLevel={3} layout={section.layout} title={section.title}>
+        <SectionContent section={section} currency={body.trip.currency} isPack={isPack}/>
+        {isPack&&<Note value={section.clientNotes}/>}
+      </TWETravelDocumentSection>)}
+      {isPack&&body.packDetails?.insurance&&<TWETravelDocumentSection headingLevel={3} title="Travel insurance"><p className="travel-plan-preview__multiline">{body.packDetails.insurance}</p></TWETravelDocumentSection>}
       {body.closing.visible && <section className="travel-plan-preview__closing"><h3>{body.closing.heading}</h3><p>{body.closing.message}</p>{isPack&&body.closing.mediaId&&<DraftPhotos photos={[{mediaId:body.closing.mediaId,alt:"Travel memories"}]}/>} {!isPack&&body.closing.action !== "none" && <span>{body.closing.actionLabel || "Continue"}</span>}</section>}
     </div>
-  </article>;
+  </TWETravelDocument>;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createTravelPlanDraft, createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptions, formatTravelPlanMoney, formatTravelPlanDate, getTravelPlanLayouts, formatTravelPlanLabel } from "../src/lib/travelPlanDraft.js";
+import { createTravelPlanDraft, createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptions, formatTravelPlanMoney, formatTravelPlanDate, formatTravelPlanDateRange, getTravelPlanLayouts, formatTravelPlanLabel } from "../src/lib/travelPlanDraft.js";
 import { createWorkspaceFixture } from "./fixtures/workspace.js";
 
 const source = path => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
@@ -82,6 +82,8 @@ test("Travel Plan preview uses TWE editorial content without Gamma branding or e
   assert.match(preview, /day\.experiences\?\.map/);
   assert.match(preview, /<FlightDetails item=\{item\}/);
   assert.match(preview, /<AccommodationDetails item=\{item\}/);
+  assert.match(preview, /<TWETravelDocument/);
+  assert.match(preview, /<TWETravelDocumentSection/);
   assert.match(styles, /html\[data-admin-theme="dark"\]/);
   assert.match(styles, /@media \(max-width: 760px\)/);
 });
@@ -117,10 +119,10 @@ test("isolated workspace keeps published travel plans live while an update is ed
 
 
 test("Travel Plans only advertise supported layouts and tolerate incomplete draft values", () => {
-  assert.deepEqual(getTravelPlanLayouts("flights"), ["editorial", "classic", "tickets"]);
-  assert.deepEqual(getTravelPlanLayouts("dining"), ["editorial", "classic", "split"]);
+  assert.deepEqual(getTravelPlanLayouts("flights"), ["editorial", "classic", "immersive", "tickets"]);
+  assert.deepEqual(getTravelPlanLayouts("dining"), ["editorial", "classic", "immersive", "split"]);
   assert.equal(formatTravelPlanLabel("ready_for_review"), "Ready for review");
-  assert.equal(formatTravelPlanDate("invalid"), "Dates to confirm");
+  assert.equal(formatTravelPlanDate("invalid"), "Dates to be confirmed");
   assert.equal(formatTravelPlanMoney(100, "U"), "Check pricing");
   assert.equal(formatTravelPlanMoney(Number.MAX_SAFE_INTEGER + 1, "USD"), "Check pricing");
   const builder = source("components/TravelPlanBuilder.jsx");
@@ -133,6 +135,17 @@ test("Travel Plans only advertise supported layouts and tolerate incomplete draf
       if (layout !== "timeline") assert.ok(styles.includes('data-layout="' + layout + '"'));
     }
   }
+});
+
+test("Travel Plan dates accept API timestamps and lists render one concise range fallback", () => {
+  assert.equal(formatTravelPlanDate("2027-02-12T00:00:00.000Z"), "12 Feb 2027");
+  assert.equal(formatTravelPlanDateRange("2027-02-12", "2027-02-19T00:00:00.000Z"), "12–19 February 2027");
+  assert.equal(formatTravelPlanDateRange("2027-02-28", "2027-03-03"), "28 February–3 March 2027");
+  assert.equal(formatTravelPlanDateRange("", ""), "Dates to be confirmed");
+  assert.equal(formatTravelPlanDateRange("2027-03-03", "2027-02-28"), "Dates to be confirmed");
+  const workspace = source("components/TravelPlans.jsx");
+  assert.match(workspace, /formatTravelPlanDateRange\(item\.start_date, item\.end_date\)/);
+  assert.doesNotMatch(workspace, /formatTravelPlanDate\(item\.start_date\).*formatTravelPlanDate\(item\.end_date\)/s);
 });
 
 
@@ -191,6 +204,9 @@ test("Builder preview opens the shared modal from the sticky command bar", () =>
   assert.match(command, /aria-haspopup="dialog"/);
   assert.match(command, /setPreviewOpen\(true\)/);
   assert.match(builder, /<PreviewModal open=\{previewOpen\}/);
+  assert.match(builder, /aria-label="Preview size"/);
+  assert.match(builder, /data-viewport=\{previewViewport\}/);
+  assert.match(builder, />Desktop<.*>Mobile</s);
   assert.doesNotMatch(command, /setView/);
   assert.match(builder, /onClick=\{addAllSections\}>Add all sections/);
   assert.match(source("styles/travel-plans.css"), /\.travel-plan-builder__command\s*\{[^}]*position: sticky/);

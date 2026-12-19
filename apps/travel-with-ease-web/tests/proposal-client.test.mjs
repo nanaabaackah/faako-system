@@ -33,3 +33,16 @@ test("private proposal is isolated from marketing analytics and uses shared cont
   assert.doesNotMatch(client,/localStorage\.|sessionStorage\.|dangerouslySetInnerHTML/);
   assert.match(source("public/_headers"),/\/proposal\n\s+X-Robots-Tag: noindex/);
 });
+test("client documents apply the approved cover and section layout contract",()=>{
+  const source=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const client=source("src/components/ProposalClient.jsx"),styles=source("src/styles/components/proposal-client.css");
+  const shared=readFileSync(new URL("../../../packages/ui/src/components/TWETravelDocument.tsx",import.meta.url),"utf8");
+  assert.match(client,/<TWETravelDocument as="div"/);
+  assert.match(client,/<TWETravelDocumentSection id=/);
+  assert.match(client,/Send change request/);
+  assert.match(client,/accept this proposal/);
+  assert.match(shared,/data-document-layout=\{layout\}/);
+  assert.match(shared,/data-layout=\{layout\}/);
+  for(const layout of ["classic","editorial","immersive"]) assert.match(styles,new RegExp(`data-layout=\\"${layout}\\"`));
+  assert.match(styles,/@media\(prefers-reduced-motion:reduce\)/);
+});

@@ -98,14 +98,14 @@ export class TravelPlanRepository {
     if (stage) { values.push(stage); clauses.push(`p.stage=$${values.length}`); }
     if (status) { values.push(status); clauses.push(`p.status=$${values.length}`); }
     values.push(limit, offset);
-    const result = await this.pool.query(`SELECT p.id,p.reference,p.stage,p.status,p.source_kind,p.title,p.destination,p.start_date,p.end_date,p.currency,p.version,p.updated_at,
+    const result = await this.pool.query(`SELECT p.id,p.reference,p.stage,p.status,p.source_kind,p.title,p.destination,p.start_date::text AS start_date,p.end_date::text AS end_date,p.currency,p.version,p.updated_at,
       p.amendment_status,p.client_updated_at,p.related_pack_id,p.approved_revision_id IS NOT NULL AS has_approved_revision
       FROM twe.travel_plans p WHERE ${clauses.join(" AND ")} ORDER BY p.updated_at DESC,p.id DESC LIMIT $${values.length - 1} OFFSET $${values.length}`, values);
     return result.rows;
   }
 
   async get(reference) {
-    const result = await this.pool.query(`SELECT p.id,p.reference,p.stage,p.status,p.source_kind,p.source_enquiry_id,p.source_template_id,p.title,p.destination,p.start_date,p.end_date,p.currency,p.version,
+    const result = await this.pool.query(`SELECT p.id,p.reference,p.stage,p.status,p.source_kind,p.source_enquiry_id,p.source_template_id,p.title,p.destination,p.start_date::text AS start_date,p.end_date::text AS end_date,p.currency,p.version,
       p.draft_revision_id,p.approved_revision_id,p.proposal_snapshot_revision_id,p.amendment_status,p.amendment_base_revision_id,p.related_pack_id,p.applied_proposal_id,p.applied_proposal_revision_id,p.client_updated_at,p.created_at,p.updated_at,r.body
       FROM twe.travel_plans p JOIN twe.travel_plan_revisions r ON r.organisation_id=p.organisation_id AND r.plan_id=p.id AND r.id=p.draft_revision_id
       WHERE p.organisation_id=$1 AND p.reference=$2 AND p.archived_at IS NULL`, [this.organisationId, reference]);

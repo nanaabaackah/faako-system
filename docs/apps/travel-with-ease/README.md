@@ -17,10 +17,12 @@ hosted operational acceptance are separate evidence sets.
 
 ## Current development — Travel Plans v1.1.0
 
-The approved v1.1.0 module uses one Proposal/Travel Pack domain and renderer.
-The foundation slice is in implementation; portal screens, sharing, document
-upload, PDFs and delivery are not yet complete. Travel Plan operations remain
-separate from website CMS publication and do not trigger Pages deployments.
+The approved v1.1.0 module uses one Proposal/Travel Pack domain and shared
+document-layout contract. Portal editing, private client access, revisions,
+sharing, payment-gated delivery, protected photos and booking-document selection
+are implemented locally. PDF/offline delivery, the licensed Pecita webfont and
+hosted staging acceptance remain open. Travel Plan operations remain separate
+from website CMS publication and do not trigger Pages deployments.
 
 ## Production-readiness audit — 2026-11-29 (historical decision)
 

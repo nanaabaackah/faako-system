@@ -46,6 +46,7 @@ export class NotificationOutbox {
           job.delivery_payload = await payload({
             id: enquiry.rows[0].id,
             kind: enquiry.rows[0].kind,
+            notificationEvent: job.event_type || "enquiry_received",
             contact: enquiry.rows[0].contact,
             details: enquiry.rows[0].details,
             createdAt: enquiry.rows[0].created_at,
@@ -84,7 +85,7 @@ export class NotificationOutbox {
       );
       if (result.rowCount !== 1) return false;
       const messages = [
-        { providerId: ids.customer, template: "enquiry-acknowledgement", payload: job.delivery_payload },
+        { providerId: ids.customer, template: job.event_type === "questionnaire_submitted" ? "questionnaire-acknowledgement" : "enquiry-acknowledgement", payload: job.delivery_payload },
         { providerId: ids.staff, template: "enquiry-staff-notification", payload: job.delivery_payload?.staff },
       ].filter(item => item.providerId && item.payload);
       for (const item of messages) await client.query(

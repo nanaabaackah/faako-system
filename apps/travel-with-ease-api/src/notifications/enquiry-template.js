@@ -55,6 +55,7 @@ export function enquiryTemplate({
   copy = defaultEnquiryCopy,
   ctaUrl = "https://travelwitheasegh.com",
   continuation = false,
+  questionnaireSubmitted = false,
   context = {},
 } = {}) {
   const greeting = name.trim()
@@ -65,10 +66,34 @@ export function enquiryTemplate({
   const interpolate = value => value.replace(/\{\{(customer|service|package)\}\}/g, (_, key) => values[key]);
   const limits = { subject: 160, heading: 160, message: 6000, ctaLabel: 60, continuationCtaLabel: 60 };
   copy = Object.fromEntries(Object.entries(copy).map(([key, value]) => [key, interpolate(value).slice(0, limits[key] || 160)]));
-  const heading = test ? "Email delivery preview" : copy.heading;
+  const heading = test ? "Email delivery preview" : questionnaireSubmitted ? "We’ve received your trip details" : copy.heading;
+  const details = context.details && typeof context.details === "object" ? context.details : {};
+  const answers = details.answers && typeof details.answers === "object" ? details.answers : {};
+  const clean = value => {
+    const result = safe(value);
+    return result && !/^help me choose$/i.test(result) ? result : "";
+  };
+  const dateRange = value => {
+    const match = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/.exec(clean(value));
+    if (!match) return clean(value);
+    const dates = match.slice(1).map(item => new Date(`${item}T00:00:00Z`));
+    if (dates.some(date => !Number.isFinite(date.valueOf()))) return clean(value);
+    const start = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(dates[0]);
+    const end = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(dates[1]);
+    return `${start}–${end}`;
+  };
+  const summary = [
+    ["Destination", clean(details.destination) || clean(answers["541981576"]) || clean(answers["300000010"])],
+    ["Trip type", clean(details.enquiryType) || clean(answers["1087568926"]) || clean(answers["300000006"])],
+    ["Proposed travel dates", dateRange(details.travelTimeframe || answers["2025794352"] || answers["300000011"])],
+    ["Travellers", Number.isSafeInteger(details.travellers) ? String(details.travellers) : clean(answers["836507955"]) || clean(answers["300000015"])],
+    [context.packageTitle ? "Package" : "Service", clean(context.packageTitle) || clean(context.serviceTitle)],
+    ["Enquiry reference", typeof context.reference === "string" ? context.reference.slice(0, 8).toUpperCase() : ""],
+  ].filter(([, value]) => value);
+  const summaryMessage = summary.length ? `\n\nYour enquiry details:\n${summary.map(([label, value]) => `- **${label}:** ${value}`).join("\n")}` : "";
   const message = test
     ? "This is a test of the Travel With Ease email template. No enquiry, booking or payment was created by this preview."
-    : `${copy.message}${continuation ? "\n\nComplete your trip details using the link below. Valid for 14 days." : ""}\n\nThis acknowledgement is not a booking or payment confirmation.`;
+    : `${copy.message}${summaryMessage}${continuation ? "\n\nComplete your trip details using the link below. Valid for 14 days." : ""}\n\nThis acknowledgement is not a booking or payment confirmation.`;
   const effectiveCopy = continuation
     ? { ...copy, ctaLabel: copy.continuationCtaLabel || "Complete your trip details" }
     : copy;
