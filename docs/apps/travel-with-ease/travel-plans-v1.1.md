@@ -362,8 +362,9 @@ need integration and hosted acceptance; no activation authorised.
 Owner direction: do not require clients to verify repeatedly. Once email is
 verified, remember the browser for the lifetime of that valid private link.
 Remove the former 15-minute recipient-proof expiry. The verified proof is
-bound to the same share, participant, tenant, environment, revision, generation
-and expiry as the link, but has a separate cryptographic purpose. Keep it in a
+bound to the same share, tenant, environment, generation and recipient as the
+link (v2; v1 proofs were also revision-bound), carries the expiry used for its
+cookie, and has a separate cryptographic purpose. Keep it in a
 host-only HttpOnly, Secure (hosted), SameSite=Strict cookie scoped to the
 proposal API. Client calls use credentials: include and first attempt to open
 with the saved cookie; only prompt for the six-digit code when verification
@@ -599,12 +600,12 @@ return it for correction, discard it or publish it. Discard restores the
 approved revision pointer; publication advances it atomically and records the
 client-visible update date.
 
-Publication replaces revision-bound links rather than weakening their scope.
-Old proposal or pack shares are revoked in the same transaction that queues
-replacement communication records. Pack link expiry is recalculated from the
-new trip end date. If delivery configuration is unavailable and recipients need
-notification, publication fails closed and the transaction rolls back. Existing
-client access therefore remains valid until a complete replacement can commit.
+Publication keeps each client's existing link (superseded 19 December 2026:
+see "Stable client links across amendments" below). The share row moves to the
+new revision in the same transaction that queues the update notification. Pack
+link expiry is recalculated from the new trip end date. If delivery
+configuration is unavailable and recipients need notification, publication
+fails closed and the transaction rolls back.
 
 Proposal changes to dates, currency, pricing/budget or agreed flight,
 accommodation, itinerary, transportation or inclusion sections are material.
@@ -730,3 +731,41 @@ Readiness audit findings P0-01, P0-02 and SEC-04 are remediated on
 Local evidence: API regression suite and the PostgreSQL integration suite on a
 disposable PostgreSQL 16 cluster passed; CI remains the PostgreSQL 17 gate. No
 hosted environment, migration or client communication was changed.
+
+## Stable client links across amendments — 19 December 2026
+
+Owner direction (audit decision 2): a client's link keeps working after an
+approved amendment is published (AMD-01).
+
+- New links are `v2.<share>.<mac>` (proposal) and `p2.<share>.<mac>` (pack). The
+  MAC binds purpose, environment, organisation, plan, share id, generation and
+  recipient email. Revision, participant and expiry are no longer in the token;
+  every request reads the current approved revision and `expires_at` from the
+  share row, which must be unrevoked, unexpired and in the same environment.
+- Verified-recipient proofs are `v2/p2.<share>.<expiry>.<mac>` with the same
+  binding plus the expiry that sets the HttpOnly cookie lifetime. A browser
+  verified before an amendment stays verified until that expiry.
+- Publishing an amendment updates the active share in place: new revision (and
+  proposal participant), refreshed expiry, new notification pair and reset
+  delivery state. Queued notifications for the replaced revision are
+  suppressed. Share id and generation are unchanged, so the link a client
+  already holds resolves to the newly published content. A pack share keeps
+  `first_sent_at` and is readable immediately; a materially changed proposal
+  returns to `approved` and, as before, opens again once the update email is
+  sent. Material proposal changes still require every participant to accept
+  again through the same link.
+- Regenerate and revoke are unchanged: regenerate creates the next generation
+  and revokes the previous share, so earlier links stop working.
+- Legacy `v1`/`p1` links still verify until their share is first amended or
+  expires. The amendment's update email carries the stable v2/p2 link.
+- Migration `042_stable_proposal_links.sql` adds `proposal_shares.refreshed_at`
+  and measures the seven-day proposal window from it when set. It is additive
+  and compatible with the previous release; deploy it before this code
+  (Railway `preDeployCommand` applies it). Rollback is the previous application
+  release with the column retained; links issued as v2 would then stop
+  verifying and need regeneration, so roll back only before client sends.
+
+Evidence: unit capability tests cover v2 binding, amendment survival and legacy
+v1/p1 verification; the PostgreSQL integration suite asserts that publication
+keeps share ids and generations, revokes nothing, suppresses replaced
+notifications and that links issued before the amendment still verify.

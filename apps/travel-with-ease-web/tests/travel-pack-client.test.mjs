@@ -7,6 +7,11 @@ test("pack and proposal links cannot be substituted",()=>{
   assert.equal(proposalLinkFromHash("#access="+link,"pack"),link);
   assert.equal(proposalLinkFromHash("#access="+link),"");
   assert.equal(proposalLinkFromHash("#access="+link.replace("p1.","v1."),"pack"),"");
+  const stable="p2."+id+"."+"a".repeat(43);
+  assert.equal(proposalLinkFromHash("#access="+stable,"pack"),stable);
+  assert.equal(proposalLinkFromHash("#access="+stable),"");
+  assert.equal(proposalLinkFromHash("#access="+stable.replace("p2.","v2.")),stable.replace("p2.","v2."));
+  assert.equal(proposalLinkFromHash("#access="+stable.replace("p2.","v2."),"pack"),"");
   assert.equal(normalizeVerificationCode("001234"),"001234");
 });
 test("pack client sends cookies, does not cache, and has no decision endpoint",async()=>{

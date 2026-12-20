@@ -3,8 +3,9 @@ import { z } from "zod";
 import { createErrorResponse,createSuccessResponse } from "@faako/api-contracts";
 import { TravelPlanError } from "./schema.js";
 import { clientLimits } from "./public-limits.js";
+import { packTokenPattern } from "./pack-capabilities.js";
 
-const token=z.string().regex(/^p1\.[0-9a-f-]{36}\.[0-9]{10,12}\.[A-Za-z0-9_-]{43}$/);
+const token=z.string().regex(packTokenPattern);
 const linkSchema=z.object({link:token}).strict();
 const codeSchema=linkSchema.extend({code:z.string().regex(/^[0-9]{6}$/)}).strict();
 export function packSessionCookieName(link) {

@@ -35,6 +35,8 @@ import { ProposalParticipants } from "../../src/travel-plans/participants.js";
 import { ProposalDelivery } from "../../src/travel-plans/proposal-delivery.js";
 import { TravelPackDelivery } from "../../src/travel-plans/pack-delivery.js";
 import { TravelPlanAmendmentPublication } from "../../src/travel-plans/amendment-publication.js";
+import { createProposalCapabilities } from "../../src/travel-plans/proposal-capabilities.js";
+import { createPackCapabilities } from "../../src/travel-plans/pack-capabilities.js";
 import { TravelPlanPayments } from "../../src/travel-plans/payments.js";
 import approved from "../../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
 
@@ -480,7 +482,7 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal((await repository.history(created.reference)).length,3);
   });
 
-  await context.test("material proposal publication preserves decisions and replaces revision-bound access atomically",async()=>{
+  await context.test("material proposal publication preserves decisions and keeps each client link stable",async()=>{
     const editor={id:preservedUser,role:"editor",organisationId};
     const owner={...editor,role:"owner"};
     const repository=new TravelPlanRepository(pool,organisationId);
@@ -498,6 +500,9 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     const started=await repository.startAmendment(created.reference,1,editor,"material-start");
     const saved=await repository.save(created.reference,{...started.body,trip:{...started.body.trip,startDate:"2028-02-10",endDate:"2028-02-15"}},started.version,editor,"material-save");
     await repository.changeAmendment(created.reference,saved.version,"approve",owner,"material-review");
+    const linkKeys=createProposalCapabilities({environment:"test",key:Buffer.alloc(32,9)});
+    const sharesBefore=(await pool.query("SELECT * FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 ORDER BY recipient_email",[organisationId,created.id,approved.approved_revision_id])).rows;
+    const linksBefore=sharesBefore.map(share=>linkKeys.issueLink(share));
     // Publication runs as the hosted API role. Revision history is immutable,
     // so reading it must not rely on UPDATE privilege through a row-lock clause.
     const runtimeClient=await pool.connect();
@@ -522,8 +527,20 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.proposal_participant_decisions WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3",[organisationId,created.id,approved.approved_revision_id])).rows[0].n,2);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.proposal_participants WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3",[organisationId,created.id,current.approved_revision_id])).rows[0].n,2);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.proposal_participant_decisions WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3",[organisationId,created.id,current.approved_revision_id])).rows[0].n,0);
-    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 AND revoked_at IS NOT NULL",[organisationId,created.id,approved.approved_revision_id])).rows[0].n,2);
-    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 AND revoked_at IS NULL",[organisationId,created.id,current.approved_revision_id])).rows[0].n,2);
+    // The same share rows move to the new revision: nothing is revoked, the
+    // generation is unchanged and links issued before the amendment verify.
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revoked_at IS NOT NULL",[organisationId,created.id])).rows[0].n,0);
+    const sharesAfter=(await pool.query("SELECT * FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 ORDER BY recipient_email",[organisationId,created.id,current.approved_revision_id])).rows;
+    assert.deepEqual(sharesAfter.map(share=>[share.id,share.generation]),sharesBefore.map(share=>[share.id,share.generation]));
+    sharesAfter.forEach((share,index)=>{
+      assert.ok(share.refreshed_at);
+      assert.notEqual(share.participant_id,sharesBefore[index].participant_id);
+      assert.notEqual(share.client_message_id,sharesBefore[index].client_message_id);
+      assert.equal(share.delivery_status,"pending");
+      assert.equal(linkKeys.verifyLink(share,linksBefore[index]),true);
+    });
+    const replaced=sharesBefore.flatMap(share=>[share.client_message_id,share.staff_message_id]);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.communication_messages WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND status='suppressed'",[organisationId,replaced])).rows[0].n,4);
     assert.equal((await new TravelPlanRepository(pool,otherOrg).get(created.reference)),null);
     const currentRoster=await participants.get(created.reference);
     for(const item of currentRoster.items)await pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted',$6)",[randomUUID(),organisationId,created.id,current.approved_revision_id,item.id,proposalConfig.terms.version]);
@@ -535,9 +552,12 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal(carried.status,"accepted");
     assert.equal(carried.acceptanceRequired,false);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.proposal_participant_decisions WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 AND carried_from_decision_id IS NOT NULL",[organisationId,created.id,carried.approved_revision_id])).rows[0].n,2);
+    const sharesLater=(await pool.query("SELECT * FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 ORDER BY recipient_email",[organisationId,created.id,carried.approved_revision_id])).rows;
+    assert.deepEqual(sharesLater.map(share=>share.id),sharesBefore.map(share=>share.id));
+    sharesLater.forEach((share,index)=>assert.equal(linkKeys.verifyLink(share,linksBefore[index]),true));
   });
 
-  await context.test("Travel Pack publication preserves payments and recalculates replacement-link expiry",async()=>{
+  await context.test("Travel Pack publication preserves payments, keeps the client link and recalculates its expiry",async()=>{
     const editor={id:preservedUser,role:"editor",organisationId};
     const owner={...editor,role:"owner"};
     const repository=new TravelPlanRepository(pool,organisationId);
@@ -550,17 +570,23 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     const delivery=new TravelPackDelivery(pool,organisationId,"test",{enabled:true});
     await delivery.queue(created.reference,{expectedVersion:1,recipient:{name:"Pack Traveller",email:"pack-update@example.invalid"},documentAssignments:[]},owner,"pack-update-send");
     const before=await repository.get(created.reference);
-    const oldShare=(await pool.query("SELECT id,expires_at FROM twe.travel_pack_shares WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3",[organisationId,created.id,before.approved_revision_id])).rows[0];
+    const oldShare=(await pool.query("SELECT *,trip_end_date::text AS trip_end_date FROM twe.travel_pack_shares WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3",[organisationId,created.id,before.approved_revision_id])).rows[0];
+    const packKeys=createPackCapabilities({environment:"test",key:Buffer.alloc(32,9)});
+    const savedLink=packKeys.issueLink(oldShare);
     const started=await repository.startAmendment(created.reference,1,editor,"pack-update-start");
     const saved=await repository.save(created.reference,{...started.body,trip:{...started.body.trip,endDate:"2028-04-15"}},started.version,editor,"pack-update-save");
     await repository.changeAmendment(created.reference,saved.version,"approve",owner,"pack-update-review");
     const published=await new TravelPlanAmendmentPublication(repository,{packDelivery:delivery}).publish(created.reference,saved.version,owner,"pack-update-publish");
     assert.equal(published.notificationsQueued,1);
     assert.equal((await payments.get(created.reference)).paidMinor,10000);
-    const replacement=(await pool.query("SELECT expires_at,trip_end_date::text AS trip_end_date FROM twe.travel_pack_shares WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 AND revoked_at IS NULL",[organisationId,created.id,published.approved_revision_id])).rows[0];
-    assert.equal(replacement.trip_end_date,"2028-04-15");
-    assert.ok(Date.parse(replacement.expires_at)>Date.parse(oldShare.expires_at));
-    assert.ok((await pool.query("SELECT revoked_at FROM twe.travel_pack_shares WHERE organisation_id=$1 AND id=$2",[organisationId,oldShare.id])).rows[0].revoked_at);
+    const refreshed=(await pool.query("SELECT *,trip_end_date::text AS trip_end_date FROM twe.travel_pack_shares WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 AND revoked_at IS NULL",[organisationId,created.id,published.approved_revision_id])).rows[0];
+    assert.equal(refreshed.id,oldShare.id);
+    assert.equal(refreshed.generation,oldShare.generation);
+    assert.equal(refreshed.trip_end_date,"2028-04-15");
+    assert.ok(Date.parse(refreshed.expires_at)>Date.parse(oldShare.expires_at));
+    assert.notEqual(refreshed.client_message_id,oldShare.client_message_id);
+    assert.equal(packKeys.verifyLink(refreshed,savedLink),true);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.travel_pack_shares WHERE organisation_id=$1 AND plan_id=$2",[organisationId,created.id])).rows[0].n,1);
   });
 
   await context.test("an accepted post-pack proposal creates a private pack amendment without moving its payment ledger",async()=>{

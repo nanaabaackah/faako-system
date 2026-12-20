@@ -4,7 +4,8 @@ export function proposalLinkFromHash(hash, mode = "proposal") {
   const tokens = params.getAll("access");
   if (tokens.length !== 1) return "";
   const token = tokens[0];
-  const pattern = mode === "pack" ? /^p1\.[0-9a-f-]{36}\.[0-9]{10,12}\.[A-Za-z0-9_-]{43}$/ : /^v1\.[0-9a-f-]{36}\.[0-9]{10}\.[A-Za-z0-9_-]{43}$/;
+  // v1/p1 links carry a fixed expiry; v2/p2 links stay stable across amendments.
+  const pattern = mode === "pack" ? /^(?:p1\.[0-9a-f-]{36}\.[0-9]{10,12}|p2\.[0-9a-f-]{36})\.[A-Za-z0-9_-]{43}$/ : /^(?:v1\.[0-9a-f-]{36}\.[0-9]{10}|v2\.[0-9a-f-]{36})\.[A-Za-z0-9_-]{43}$/;
   return pattern.test(token || "") ? token : "";
 }
 export const normalizeVerificationCode = value => String(value).replace(/[^0-9]/g, "").slice(0,6);

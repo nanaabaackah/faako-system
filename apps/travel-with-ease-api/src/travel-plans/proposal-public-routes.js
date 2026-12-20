@@ -17,8 +17,8 @@ const decideSchema=viewSchema.extend({decision:z.object({
 // Each verified share gets a separate, host-only HttpOnly cookie. It is
 // never returned in JSON or stored in browser-accessible storage.
 export function proposalSessionCookieName(link) {
-  const match=/^v1\.([0-9a-f-]{36})\.[0-9]{10}\.[A-Za-z0-9_-]{43}$/.exec(link || "");
-  return match ? "twe_proposal_" + match[1] : null;
+  const match=/^(?:v1\.([0-9a-f-]{36})\.[0-9]{10}|v2\.([0-9a-f-]{36})(?:\.[0-9]{10})?)\.[A-Za-z0-9_-]{43}$/.exec(link || "");
+  return match ? "twe_proposal_" + (match[1] || match[2]) : null;
 }
 function readSession(req,link) {
   const name=proposalSessionCookieName(link);

@@ -27,7 +27,9 @@ async function serve(context, mount) {
 test("share identifiers are read only from well-formed private links", () => {
   assert.equal(shareIdFromLink(proposalLink(1)), shareId(1));
   assert.equal(shareIdFromLink(packLink(2)), shareId(2));
-  for (const value of [undefined, null, 7, "", "v2." + shareId(1) + ".1", "v1.not-a-uuid.1900000000.x"]) assert.equal(shareIdFromLink(value), null);
+  assert.equal(shareIdFromLink("v2." + shareId(3) + "." + "a".repeat(43)), shareId(3));
+  assert.equal(shareIdFromLink("p2." + shareId(4) + "." + "a".repeat(43)), shareId(4));
+  for (const value of [undefined, null, 7, "", "v3." + shareId(1) + ".1", "v1.not-a-uuid.1900000000.x"]) assert.equal(shareIdFromLink(value), null);
 });
 
 test("one traveller exhausting a proposal link does not block other links from the same address", async (context) => {

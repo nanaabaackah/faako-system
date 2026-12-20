@@ -2,7 +2,7 @@
 // often share one office, home or mobile-carrier address, so an address-only
 // quota lets one traveller (or a proxy hop) block everyone else. The address
 // quota remains as a generous ceiling against a single source minting links.
-const linkPattern = /^(?:v1|p1)\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\./;
+const linkPattern = /^(?:v1|v2|p1|p2)\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\./;
 export const CLIENT_LIMIT_WINDOW_MS = 10 * 60_000;
 export const CLIENT_CEILING_FACTOR = 10;
 

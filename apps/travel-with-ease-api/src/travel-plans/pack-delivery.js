@@ -102,6 +102,14 @@ export class TravelPackDelivery {
         const generation=(await client.query("SELECT COALESCE(max(generation),0)::int+1 AS next FROM twe.travel_pack_shares WHERE organisation_id=$1 AND plan_id=$2 AND recipient_email=$3",[this.organisationId,plan.id,item.email])).rows[0].next;
         await client.query("INSERT INTO twe.travel_pack_shares(id,organisation_id,plan_id,revision_id,environment,recipient_email,recipient_name,generation,trip_end_date,expires_at,created_by,client_message_id,staff_message_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",[share,this.organisationId,plan.id,plan.approved_revision_id,this.environment,item.email,item.name,generation,tripEndDate,expiresAt,actor.id,customer,staff]);
   }
+  // Amendments update the existing share in place so the traveller's saved
+  // link keeps working. first_sent_at is kept: the link was already delivered.
+  async refreshShare(client,plan,item,tripEndDate,expiresAt,prior) {
+    const {customer,staff}=await this.createMessages(client,plan,item,prior);
+    await client.query(`UPDATE twe.travel_pack_shares SET revision_id=$3,recipient_name=$4,trip_end_date=$5,expires_at=$6,client_message_id=$7,staff_message_id=$8,
+      delivery_status='pending',attempts=0,available_at=now(),first_attempt_at=NULL,lease_token=NULL,lease_until=NULL,last_error_code=NULL
+      WHERE organisation_id=$1 AND id=$2 AND revoked_at IS NULL`,[this.organisationId,prior.id,plan.approved_revision_id,item.name,tripEndDate,expiresAt,customer,staff]);
+  }
   async manage(reference,input,actor,requestId) {
     if(!hasPermission(actor,"plans.deliver",this.organisationId))throw new TravelPlanError(403,"permission_error","Delivery requires Owner or Superadmin.");
     const value=packLinkActionSchema.parse(input);
