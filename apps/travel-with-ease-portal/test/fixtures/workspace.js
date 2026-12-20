@@ -4,7 +4,7 @@ import { INTAKE_FORM_ID, defaultIntakeDefinition, intakeDefinitionSchema } from 
 import { DETAILED_FORM_ID, defaultDetailedDefinition, detailedDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import { ROLE_PERMISSIONS } from "../../../travel-with-ease-api/src/auth/permissions.js";
 import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
-import { createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
+import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
   if(!Object.hasOwn(ROLE_PERMISSIONS,role))role='owner';
   const templates = new Map(Object.entries(defaultTemplateCopies).map(([slug, defaults]) => [slug, { version: 0, draft: { ...defaults }, active: { ...defaults }, active_version: null }]));
@@ -40,11 +40,14 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       status: "contacted",
       version: 1,
       contact: {
-        name: "Sample Guest",
-        email: "guest@example.invalid",
+        name: "Alexandra-Montgomery-Worthington-with-an-unusually-long-client-name",
+        email: "alexandra.montgomery.worthington+responsive-regression@example.invalid",
         phone: "",
       },
-      details: { package: "Example package — not an actual offer" },
+      details: {
+        destination: "The Greater Accra–Istanbul–Cappadocia–Antalya multi-city itinerary with an unusually long destination label",
+        package: "A deliberately long multi-destination package name for responsive regression coverage across compact screens",
+      },
       created_at: timestamp,
     },
   ];
@@ -56,12 +59,23 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   const initialTravelBody = createTravelPlanDraft({ start: new Date("2026-09-20T00:00:00Z"), durationDays: 6 });
   initialTravelBody.trip = { ...initialTravelBody.trip, title: "Istanbul with the Squad", destination: "Istanbul, Türkiye", travellerLabel: "Demo Traveller" };
   initialTravelBody.cover = { ...initialTravelBody.cover, headline: "Istanbul with the Squad", subheading: "Six days of culture, food and time together." };
+  const demoPackBody=addMissingTravelPlanSections(createTravelPlanDraft({start:new Date("2027-04-12T00:00:00Z"),durationDays:7}));
+  demoPackBody.trip={...demoPackBody.trip,title:"Istanbul editorial Travel Pack",destination:"Istanbul, Türkiye",travellerLabel:"Demo Traveller"};
+  demoPackBody.cover={...demoPackBody.cover,headline:"Istanbul, thoughtfully planned",subheading:"A private seven-day guide for the journey."};
+  demoPackBody.packDetails={welcome:"Welcome to your private Travel Pack.",purpose:"Group journey",practicalInfo:"Keep this guide available throughout the trip.",insurance:"Review your travel insurance before departure."};
+  demoPackBody.sections=demoPackBody.sections.map(section=>section.type==="flights"?{...section,layout:"tickets"}:section.type==="itinerary"?{...section,layout:"timeline"}:section);
   const travelPlans = new Map([["TP-A10000000001", {
     id: "a1000000-0000-4000-8000-000000000001", reference: "TP-A10000000001", stage: "proposal", status: "draft", source_kind: "enquiry",
     title: initialTravelBody.trip.title, destination: initialTravelBody.trip.destination, start_date: initialTravelBody.trip.startDate, end_date: initialTravelBody.trip.endDate,
     currency: initialTravelBody.trip.currency, version: 1, body: initialTravelBody, updated_at: timestamp,
     revisions: [{ version: 1, stage: "proposal", actorName: "Demo Owner", created_at: timestamp }],
-  }]]);
+  }],...(interactivePreview?[["TP-A10000000002",{
+    id:"a1000000-0000-4000-8000-000000000002",reference:"TP-A10000000002",stage:"pack",status:"approved",source_kind:"enquiry",
+    title:demoPackBody.trip.title,destination:demoPackBody.trip.destination,start_date:demoPackBody.trip.startDate,end_date:demoPackBody.trip.endDate,
+    currency:demoPackBody.trip.currency,version:1,body:demoPackBody,updated_at:timestamp,client_updated_at:timestamp,
+    approved_revision_id:"demo-pack-approved-1",proposal_snapshot_revision_id:"demo-proposal-snapshot-1",
+    revisions:[{version:1,stage:"pack",actorName:"Demo Owner",created_at:timestamp}],
+  }]]:[])]);
   let signedIn = true;
   const fail = (status, message) => {
     throw Object.assign(new Error(message), { status });
@@ -174,6 +188,17 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         const status = url.searchParams.get("status");
         return copy({ items: [...travelPlans.values()].filter(item => (!stage || item.stage === stage) && (!status || item.status === status)).map(({ body: _body, revisions: _revisions, ...item }) => item) });
       }
+      const paymentMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/payments$/);
+      if(paymentMatch){
+        if(!travelPlans.has(paymentMatch[1]))return fail(404,"Demo travel plan not found.");
+        return {status:"fully_paid",version:1,currency:"USD",feeMinor:10000,depositMinor:5000,paidMinor:10000,balanceMinor:0,depositConfirmed:true,fullyPaid:true,history:[],hasMore:false};
+      }
+      const packDeliveryMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/pack-delivery$/);
+      if(packDeliveryMatch){
+        if(!travelPlans.has(packDeliveryMatch[1]))return fail(404,"Demo travel plan not found.");
+        return {deliveryEnabled:false,fullyPaid:true,status:"approved",version:1,group:true,recipients:[],shares:[],documents:[]};
+      }
+      if(url.pathname==="/api/agent/communications")return {items:[],nextOffset:null};
       const travelPlanMatch = url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})(\/revisions)?$/);
       if (travelPlanMatch) {
         const plan = travelPlans.get(travelPlanMatch[1]);
@@ -273,16 +298,46 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         travelPlans.set(reference, plan);
         return copy(plan);
       }
-      const travelPlanAction = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/(draft|submit-review|approve|return-draft)$/);
+      const travelPlanAction = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/(draft|submit-review|approve|return-draft|start-update|start-proposal-update|update\/(?:review|approve|return|publish|discard))$/);
       if (travelPlanAction) {
         const plan = travelPlans.get(travelPlanAction[1]);
         if (!plan) return fail(404, "Demo travel plan not found.");
         if (json.expectedVersion !== plan.version) return fail(409, "Demo travel plan changed. Reload.");
         if (travelPlanAction[2] === "draft") {
-          if (plan.status !== "draft") return fail(409, "Only drafts can be edited.");
-          plan.body = copy(json.body); plan.version++; plan.status = "draft";
+          if ((plan.amendment_status || plan.status) !== "draft") return fail(409, "Only drafts can be edited.");
+          plan.body = copy(json.body); plan.version++;
+          if(!plan.amendment_status)plan.status = "draft";
           Object.assign(plan, { title: plan.body.trip.title, destination: plan.body.trip.destination, start_date: plan.body.trip.startDate, end_date: plan.body.trip.endDate, currency: plan.body.trip.currency, updated_at: new Date().toISOString() });
           plan.revisions.unshift({ version: plan.version, stage: plan.stage, actorName: session.user.displayName, created_at: plan.updated_at });
+          if(plan.amendment_status)plan.amendment_status="draft";
+        } else if(travelPlanAction[2]==="start-update") {
+          if(!plan.approved_revision_id||plan.amendment_status)return fail(409,"This demo plan cannot start an update.");
+          plan.version++;plan.amendment_status="draft";plan.revisions.unshift({version:plan.version,stage:plan.stage,actorName:session.user.displayName,created_at:new Date().toISOString()});
+        } else if(travelPlanAction[2]==="start-proposal-update") {
+          if(plan.stage!=="pack"||!plan.approved_revision_id||!plan.proposal_snapshot_revision_id)return fail(409,"This demo pack cannot start a linked proposal.");
+          const linkedId=`a1000000-0000-4000-8000-${String(travelPlans.size+1).padStart(12,"0")}`;
+          const linkedReference=`TP-A1${String(travelPlans.size+1).padStart(10,"0")}`;
+          const linked={...copy(plan),id:linkedId,reference:linkedReference,stage:"proposal",status:"draft",version:1,related_pack_id:plan.id,approved_revision_id:null,proposal_snapshot_revision_id:null,amendment_status:null,client_updated_at:null,revisions:[{version:1,stage:"proposal",actorName:session.user.displayName,created_at:new Date().toISOString()}]};
+          travelPlans.set(linkedReference,linked);
+          return copy(linked);
+        } else if(travelPlanAction[2].startsWith("update/")) {
+          const action=travelPlanAction[2].split("/")[1];
+          if(action==="review"){
+            if(!ROLE_PERMISSIONS[role].includes("plans.review.submit")||plan.amendment_status!=="draft")return fail(403,"Only an Editor can submit this update.");
+            plan.amendment_status="ready_for_review";
+          } else {
+            if(!ROLE_PERMISSIONS[role].includes("plans.approve")&&!(action==="discard"&&plan.amendment_status==="draft"))return fail(403,"Approval requires Owner or Superadmin.");
+            if(action==="approve")plan.amendment_status="approved";
+            if(action==="return")plan.amendment_status="draft";
+            if(action==="discard"){
+              plan.amendment_status=null;
+              if(plan.approved_body)plan.body=copy(plan.approved_body);
+            }
+            if(action==="publish"){
+              if(plan.amendment_status!=="approved")return fail(409,"Approve this update before publishing.");
+              plan.amendment_status=null;plan.client_updated_at=new Date().toISOString();plan.approved_revision_id=`demo-approved-${plan.version}`;plan.approved_body=copy(plan.body);
+            }
+          }
         } else if (travelPlanAction[2] === "submit-review") {
           if (!ROLE_PERMISSIONS[role].includes("plans.review.submit")) return fail(403, "Only an Editor can submit for review.");
           if (plan.status !== "draft") return fail(409, "Demo plan must be a draft.");
@@ -294,7 +349,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
             plan.status = "draft";
           } else {
             if (!["draft", "ready_for_review"].includes(plan.status)) return fail(409, "Demo plan must be a draft or ready for review.");
-            plan.status = "approved";
+            plan.status = "approved";plan.approved_revision_id=`demo-approved-${plan.version}`;plan.client_updated_at=new Date().toISOString();plan.approved_body=copy(plan.body);
           }
         }
         return copy(plan);

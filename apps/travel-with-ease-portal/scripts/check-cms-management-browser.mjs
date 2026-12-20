@@ -179,7 +179,7 @@ try {
       await calendar.waitFor({ state: "hidden" });
       const write = (suffix) => page.waitForResponse(response => {
         const request = response.request();
-        return request.method() === "POST" && new URL(request.url()).pathname.match(/^\/api\/agent\/travel-plans(?:\/TP-[A-F0-9]{12}\/[^/]+)?$/) && new URL(request.url()).pathname.endsWith(suffix);
+        return request.method() === "POST" && new URL(request.url()).pathname.match(/^\/api\/agent\/travel-plans(?:\/TP-[A-F0-9]{12}(?:\/[^/]+){1,2})?$/) && new URL(request.url()).pathname.endsWith(suffix);
       });
       const created = write("/travel-plans");
       await modal.getByRole("button", { name: "Create group proposal", exact: true }).click();
@@ -207,9 +207,11 @@ try {
       assert.equal(await command.evaluate(node => getComputedStyle(node).position), "sticky");
       const previewAction = command.getByRole("button", { name: "Preview", exact: true });
       await previewAction.click();
-      await expect(builder.locator(".travel-plan-preview")).toBeVisible();
-      await expect(previewAction).toHaveAttribute("aria-pressed", "true");
-      await command.getByRole("button", { name: "Edit", exact: true }).click();
+      const proposalPreviewDialog = page.getByRole("dialog", { name: "Proposal preview", exact: true });
+      await expect(proposalPreviewDialog.locator(".travel-plan-preview")).toBeVisible();
+      await proposalPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+      await expect(proposalPreviewDialog).toHaveCount(0);
+      await expect(previewAction).toBeFocused();
       await expect(builder.locator(".travel-plan-builder__form")).toBeVisible();
       const addAll = builder.getByRole("button", { name: "Add all sections", exact: true });
       await addAll.click();
@@ -231,9 +233,22 @@ try {
       assert.ok(approvalResponse.ok());
       assert.match(approvalResponse.request().headers()["content-type"], /application\/json/i);
       await expect(builder.locator(".travel-plan-builder__header p")).toContainText("Approved");
-      await expect(builder.getByRole("button", { name: "Edit", exact: true })).toBeDisabled();
+      await expect(builder.locator(".travel-plan-builder__form")).toHaveCount(0);
       await expect(builder.getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0);
-      await expect(builder.getByRole("button", { name: "Reopen draft", exact: true })).toBeVisible();
+      await expect(builder.getByRole("button", { name: "Reopen draft", exact: true })).toHaveCount(0);
+      const startUpdate = write("/start-update");
+      await builder.getByRole("button", { name: "Update Proposal", exact: true }).click();
+      assert.ok((await startUpdate).ok());
+      await expect(builder.locator(".travel-plan-builder__header p")).toContainText("Approved · Update Draft");
+      await expect(builder.locator(".travel-plan-builder__form")).toBeVisible();
+      await expect(builder.getByRole("button", { name: "Save draft", exact: true })).toBeVisible();
+      const discardUpdate = write("/update/discard");
+      await builder.getByRole("button", { name: "Discard update", exact: true }).click();
+      const discardDialog = page.getByRole("alertdialog", { name: "Discard this update?" });
+      await discardDialog.getByRole("button", { name: "Discard update", exact: true }).click();
+      assert.ok((await discardUpdate).ok());
+      await expect(builder.locator(".travel-plan-builder__header p")).not.toContainText("Update Draft");
+      await expect(builder.getByRole("button", { name: "Update Proposal", exact: true })).toBeVisible();
       await builder.getByRole("button", { name: "Back to Proposals", exact: true }).click();
       await workspace.getByRole("heading", { name: "Proposals", exact: true }).waitFor();
     }
@@ -352,7 +367,13 @@ try {
     );
     await hero.getByLabel("Desktop vertical focus").fill("25");
     await visible("Save draft").click();
-    await visible("Preview saved content").click();
+    const websitePreviewTrigger = visible("Preview saved content");
+    await websitePreviewTrigger.click();
+    const websitePreviewDialog = page.getByRole("dialog", { name: "Home preview", exact: true });
+    await expect(websitePreviewDialog.getByRole("region", { name: "Saved content preview", exact: true })).toBeVisible();
+    await websitePreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(websitePreviewDialog).toHaveCount(0);
+    await expect(websitePreviewTrigger).toBeFocused();
     await hero.getByRole("button", { name: "Reset to approved image", exact: true }).click();
     await visible("Save draft").click();
     await navigate("Appearance");

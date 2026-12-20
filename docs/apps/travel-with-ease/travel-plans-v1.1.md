@@ -1,6 +1,6 @@
 # Travel Plans v1.1.0 implementation record
 
-Updated: 13 December 2026
+Updated: 19 December 2026
 
 This record distinguishes verified implementation from approved scope. It does
 not claim staging or production acceptance.
@@ -47,10 +47,12 @@ The second implementation slice now provides:
 - a responsive, brand-aligned editorial preview using the existing Faako UI,
   tokens, icons, loading states and toast system.
 
-The portal does not publish through the public website pipeline. Template and
-resource CRUD, protected media/document selection, client sharing, recipient
-confirmation, PDF generation, delivery tracking and staging visual acceptance
-remain incomplete and must not be presented as delivered.
+The portal does not publish through the public website pipeline. Protected
+client proposal/pack access, recipient verification, revision-bound sharing,
+payment-gated pack delivery, protected photography and booking-document
+selection are implemented. Bounded PDF generation, approved offline delivery,
+licensed Pecita packaging and hosted staging acceptance remain incomplete and
+must not be presented as delivered.
 
 ## Enquiry workspace lifecycle slice
 
@@ -62,8 +64,11 @@ history. The portal reuses the shared fields, dialogs, spacing tokens, loading
 states and toast system; PATCH writes now use the same session and pending-write
 guard as POST writes.
 
-Questionnaire assignment and secure-link controls, linked Travel Plan creation,
-communications/activity panels and central email history are not yet connected.
+Communications history and the central email history are connected.
+Questionnaire assignment/secure-link controls, linked Travel Plan creation from
+Enquiry Details and consolidated activity remain incomplete. Hosted Resend
+receipt/replay acceptance and the remaining non-enquiry sender adoption also
+remain release gates.
 
 ## Data classification
 
@@ -582,3 +587,122 @@ The client-facing Travel Pack now uses a separate allowlisted projection of the 
 Pack editors select cover, stay, itinerary, dining, transportation, recommendation and closing photography from the existing private photo library. Every photo is requested with the verified recipient cookie and pack capability via a credentialed, no-store POST. Only a photo in that share's current approved revision can be resolved. The projection contains opaque photo references rather than media IDs or object keys; archived, non-photo or cross-organisation assets are unavailable. The browser displays local object URLs and releases them on unmount. No public bucket, new service or DB migration is required.
 
 The editorial view reserves styled panels for the cover, contents, tickets and closing; ordinary sections use white space and horizontal dividers. Packing and requirements checkboxes are local to the open page and are not saved centrally. Existing packs need explicit review and approval to add new client notes and image selections; no historical private notes are automatically published. Protected booking attachments retain their existing permissions and configuration.
+
+## Proposal and Travel Pack revision lifecycle — 17 December 2026
+
+Implementation on `feat/twe-travel-plan-amendments` adds an unpublished update
+state to the existing Travel Plan aggregate. Starting an update copies the
+current approved revision into a new immutable draft while leaving the client
+status, approved revision and active access unchanged. Editors can autosave and
+submit the update for review. Owners and Superadmins can approve directly,
+return it for correction, discard it or publish it. Discard restores the
+approved revision pointer; publication advances it atomically and records the
+client-visible update date.
+
+Publication replaces revision-bound links rather than weakening their scope.
+Old proposal or pack shares are revoked in the same transaction that queues
+replacement communication records. Pack link expiry is recalculated from the
+new trip end date. If delivery configuration is unavailable and recipients need
+notification, publication fails closed and the transaction rolls back. Existing
+client access therefore remains valid until a complete replacement can commit.
+
+Proposal changes to dates, currency, pricing/budget or agreed flight,
+accommodation, itinerary, transportation or inclusion sections are material.
+They create a fresh participant roster with pending decisions. Earlier
+participant decisions and terms remain append-only. A non-material editorial
+change to an already accepted proposal carries each accepted decision forward
+with an explicit same-tenant history link. Payments remain on the Travel Pack
+ledger and are neither copied nor recalculated by proposal publication.
+
+An approved or delivered group Travel Pack can create a linked proposal from
+its accepted proposal snapshot. Once that linked proposal is accepted, applying
+it creates a private Travel Pack amendment; the published pack and payment
+ledger remain current until the normal pack review and publication workflow is
+completed. The exact applied proposal and accepted revision are retained on the
+pack for immutable roster and audit resolution.
+
+Local verification completed in this branch:
+
+- focused amendment, migration and portal fixture tests: 25/25 passed;
+- isolated PostgreSQL 17.11 suite: 25/25 passed across 52 tables and 656
+  synthetic rows, including restart persistence and logical restore;
+- API tests: 356/356 passed; portal tests: 89/89 passed; web tests: 126/127
+  passed with one intentional source-only artifact skip;
+- API, portal and web lint/typecheck/build checks passed. The portal performance
+  budget reported 121,438 gzip bytes initial JavaScript and 29,100 gzip bytes
+  largest CSS;
+- the local browser workspace passed at 320, 390, 768 and 1440 pixels, including
+  its no-JavaScript fallback.
+
+No migration has been applied to staging or production, no client email was
+sent, and no branch was merged. Hosted delivery, remembered-browser behavior,
+hosted mobile acceptance and notification receipt remain acceptance gates.
+
+## Document design, preview and acknowledgement refinement — 19 December 2026
+
+The CMS draft preview and published client renderer now share the Faako travel
+document root and section layout contract. Draft preview remains permissioned
+and renders the current working revision; client links continue to resolve only
+the approved revision. The existing responsive modal now provides explicit
+desktop and mobile preview frames.
+
+Classic, Editorial and Immersive now produce distinct cover and section
+compositions without changing content:
+
+- Classic is restrained, cream and serif-led with formal dividers;
+- Editorial uses large magazine typography, open sections and image-led flow;
+- Immersive uses a deeper destination canvas, large cover composition and
+  image overlays when approved media exists.
+
+Vertical flight tickets, contents navigation, traveller notes, protected
+photos, checklists and source section order remain intact. Reduced-motion users
+receive the same content without entrance or image animation. Initial private
+document loading occupies the available page; component loading and upload
+progress retain their existing boundaries.
+
+The Travel Plan list now consumes date-only API values and one shared date-range
+formatter. Real dates render as a concise range and a missing range renders
+`Dates to be confirmed` once. Draft/amendment saves continue to update the same
+authoritative start/end fields.
+
+Initial enquiry and completed-questionnaire acknowledgements are separate,
+idempotent outbox events. Customer messages use the saved name and include only
+allowlisted submitted destination, trip type, travel dates, traveller count,
+service/package and enquiry reference values that exist. The booking disclaimer
+is retained. Questionnaire completion does not create a duplicate staff “new
+enquiry” message. Migration `041_questionnaire_acknowledgements.sql` must be
+deployed before the code that writes the new event type.
+
+The initial Travel Pack send action is exposed once in the sticky builder action
+bar only after approval, full payment and delivery configuration are satisfied.
+Recipient and booking-document assignment still gate enabling the action. The
+existing confirmation, idempotency, link, permission and Sileo feedback paths
+are reused. Proposal response actions now state whether the client is accepting,
+declining or requesting changes; acceptance does not claim that a booking is
+confirmed.
+
+The original reference identifies Pecita for welcome letters, personal notes
+and closing messages. The repository does not contain an approved licensed full
+Pecita webfont. The PDF subset must not be extracted or repackaged. Keep the
+current body-font fallback until the owner supplies the licensed WOFF2 asset and
+web embedding rights; self-hosting and final typography visual acceptance remain
+blocked on that asset.
+
+Local evidence:
+
+- TWE API full regression: 361/361 passed, including focused
+  acknowledgement/date coverage;
+- TWE portal full regression: 91/91 passed;
+- TWE web full regression: 128/128 passed;
+- isolated PostgreSQL 17.11: 25/25 passed across 52 tables and 658 synthetic
+  rows, including runtime grants, restart persistence and logical restore;
+- shared UI, portal and web lint/typecheck: passed;
+- isolated Chrome layout matrix: proposal and Travel Pack, Classic/Editorial/
+  Immersive, desktop/mobile preview modes, and 320, 375, 390, 430, 768 and
+  1440px widths passed element-level overflow checks; and
+- repository security hook and whitespace checks: passed for the logical
+  implementation commits.
+
+This is local evidence only. Migration deployment, hosted notification receipt,
+client-link parity acceptance against staging, licensed Pecita acceptance and
+production promotion remain open. Production was not changed.

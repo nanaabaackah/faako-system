@@ -13,6 +13,7 @@ import CommunicationHistory from "./CommunicationHistory.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import RichTextField from "./RichTextField.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
+import PreviewModal from "./PreviewModal.jsx";
 import logo from "../../../travel-with-ease-web/public/brand/Primary gold.webp";
 import instagram from "../../../travel-with-ease-web/public/brand/social/instagram.png";
 import tiktok from "../../../travel-with-ease-web/public/brand/social/tiktok.png";
@@ -43,6 +44,7 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
   const [record, setRecord] = useState(null);
   const [copy, setCopy] = useState(null);
   const [preview, setPreview] = useState(null);
+  const previewTrigger = useRef(null);
   const [operation, setOperation] = useState("");
   const busy = Boolean(operation);
   const [error, setError] = useState("");
@@ -163,6 +165,7 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
   async function action(kind, revision) {
     if (busy || (kind === "activate" && !canActivate) || (["activate", "restore", "test"].includes(kind) && (dirty || saving))) return;
     if (kind === "draft") { await writer.current?.flush(); return; }
+    if (kind === "preview") previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setOperation(kind);
     setError("");
     try {
@@ -300,33 +303,24 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
               <div className="twe-builder-body"><Button type="button" disabled={busy || saving || dirty || Boolean(confirmation)} onClick={() => setConfirmation({ kind: "test" })}>Send test email</Button></div>
             </details>
           </form>
-          <section
-            className="template-preview"
-            aria-labelledby="template-preview-heading"
-          >
-            <h2 id="template-preview-heading">Email preview</h2>
-            {preview ? (
-              <>
-                <p>Subject: {preview.subject}</p>
-                <div className="template-actions" role="group" aria-label="Preview size">
-                  <Button type="button" variant={previewWidth === "desktop" ? "primary" : "secondary"} aria-pressed={previewWidth === "desktop"} onClick={() => setPreviewWidth("desktop")}>Desktop</Button>
-                  <Button type="button" variant={previewWidth === "mobile" ? "primary" : "secondary"} aria-pressed={previewWidth === "mobile"} onClick={() => setPreviewWidth("mobile")}>Mobile</Button>
-                </div>
-                <iframe
-                  className={previewWidth === "mobile" ? "template-preview-mobile" : "template-preview-desktop"}
-                  title={`${definition.label} preview`}
-                  sandbox=""
-                  referrerPolicy="no-referrer"
-                  srcDoc={previewHtml}
-                />
-              </>
-            ) : (
-              <p>No preview yet.</p>
-            )}
-          </section>
         </div>
         </>
       )}
+      <PreviewModal open={Boolean(preview)} title={`${definition.label} email preview`} description={preview ? `Subject: ${preview.subject}` : ""} onClose={() => setPreview(null)} className="twe-email-preview-modal" returnFocusRef={previewTrigger}>
+        {preview && <section className="template-preview" aria-label="Email preview">
+          <div className="template-actions" role="group" aria-label="Preview size">
+            <Button type="button" variant={previewWidth === "desktop" ? "primary" : "secondary"} aria-pressed={previewWidth === "desktop"} onClick={() => setPreviewWidth("desktop")}>Desktop</Button>
+            <Button type="button" variant={previewWidth === "mobile" ? "primary" : "secondary"} aria-pressed={previewWidth === "mobile"} onClick={() => setPreviewWidth("mobile")}>Mobile</Button>
+          </div>
+          <iframe
+            className={previewWidth === "mobile" ? "template-preview-mobile" : "template-preview-desktop"}
+            title={`${definition.label} preview`}
+            sandbox=""
+            referrerPolicy="no-referrer"
+            srcDoc={previewHtml}
+          />
+        </section>}
+      </PreviewModal>
       {record && <HistoryDisclosure title="Version history" count={history.length}>
         <Button type="button" icon="refresh" loading={historyLoading} loadingLabel="Loading history…" disabled={busy || saving || historyLoading} onClick={loadHistory}>Load history</Button>
         {historyError && <InlineNotice tone="danger" title="History unavailable" message={historyError}/>}

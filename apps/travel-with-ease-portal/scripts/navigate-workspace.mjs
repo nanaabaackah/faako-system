@@ -6,6 +6,7 @@ export async function navigateWorkspace(page, name) {
       Templates: ["Communications"], Staff: ["Administration", "Staff access"],
       Activity: ["Administration", "Activity"], System: ["Administration", "System administration"],
       "Enquiry forms": ["Enquiries", "Enquiry forms"], "Detailed questionnaire": ["Enquiries", "Detailed questionnaire"],
+      Proposals: ["Travel Plans", "Proposals"], "Travel Packs": ["Travel Plans", "Travel Packs"],
       Home: ["Overview"] };
     if (name === "Account") {
       await page.locator(".twe-faako-sidebar").getByRole("button", {name: /^My profile,/}).click();

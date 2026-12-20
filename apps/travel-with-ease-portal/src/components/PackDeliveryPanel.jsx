@@ -1,8 +1,8 @@
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {AnimatedLoadingState,Checkbox,ERPConfirmDialog,TextField,useToast} from "@faako/ui";
 import Button from "./ActionButton.jsx";
 const date=value=>new Intl.DateTimeFormat("en-GH",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(new Date(value).getTime()-1000));
-export default function PackDeliveryPanel({api,session,record,disabled,onBusyChange}){
+export default function PackDeliveryPanel({api,session,record,disabled,onBusyChange,onPrimaryActionChange}){
   const {pushToast}=useToast();
   const [data,setData]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(true),[refresh,setRefresh]=useState(0);
   const [name,setName]=useState(""),[email,setEmail]=useState(""),[confirmation,setConfirmation]=useState(null),[operation,setOperation]=useState(null);
@@ -22,6 +22,14 @@ export default function PackDeliveryPanel({api,session,record,disabled,onBusyCha
   const selectedEmails=id=>assignments[id]||[];
   const recipientOptions=data?.group?data.recipients:[{name:name.trim(),email:email.trim().toLowerCase()}];
   const assigned=documents.every(doc=>selectedEmails(doc.documentId).length>0&&selectedEmails(doc.documentId).every(value=>recipientOptions.some(item=>item.email===value)));
+  const showPrimaryAction=Boolean(canDeliver&&data&&data.shares.length===0&&data.status==="approved"&&data.deliveryEnabled&&data.fullyPaid);
+  const primaryActionDisabled=Boolean(disabled||busy||!assigned||(data?.group&&recipientOptions.length===0)||(!data?.group&&(!name.trim()||!email.includes("@"))));
+  const sendPending=pending("send");
+  const requestSend=useCallback(()=>setConfirmation({action:"send"}),[]);
+  useEffect(()=>{
+    onPrimaryActionChange?.(showPrimaryAction?{activate:requestSend,disabled:primaryActionDisabled,pending:sendPending}:null);
+    return()=>onPrimaryActionChange?.(null);
+  },[onPrimaryActionChange,primaryActionDisabled,requestSend,sendPending,showPrimaryAction]);
   const selectRecipient=(id,value,checked)=>setAssignments(current=>({...current,[id]:checked?[...new Set([...(current[id]||[]),value])]:(current[id]||[]).filter(email=>email!==value)}));
   const mutate=async()=>{
     if(!confirmation||lock.current||disabled||!canDeliver)return;
@@ -42,7 +50,6 @@ export default function PackDeliveryPanel({api,session,record,disabled,onBusyCha
       {canDeliver&&data.shares.length===0&&data.status==="approved"&&<>
         {!data.group&&<div className="travel-plan-editor-grid"><TextField label="Traveller name" value={name} maxLength={160} onChange={e=>setName(e.target.value)}/><TextField label="Email" type="email" value={email} maxLength={254} onChange={e=>{setEmail(e.target.value);setAssignments({});}}/></div>}
         {documents.length>0&&<fieldset className="travel-pack-delivery__assignments"><legend>Booking attachment access</legend>{documents.map(doc=><div key={doc.documentId}><strong>{doc.label}</strong>{recipientOptions.filter(item=>item.email.includes("@")).map(item=><Checkbox key={item.email} label={item.name ? `${item.name} · ${item.email}` : item.email} checked={selectedEmails(doc.documentId).includes(item.email)} disabled={disabled||busy} onChange={event=>selectRecipient(doc.documentId,item.email,event.target.checked)}/>)}</div>)}</fieldset>}
-        <Button type="button" className="travel-pack-delivery__send" variant="primary" loading={pending("send")} loadingLabel="Sending…" disabled={disabled||busy||!data.deliveryEnabled||!data.fullyPaid||!assigned||(!data.group&&(!name.trim()||!email.includes("@")))} onClick={()=>setConfirmation({action:"send"})}>Send travel pack</Button>
       </>}
       {data.shares.map(share=>{
         const expired=new Date(share.expires_at).getTime()<=Date.now();

@@ -110,3 +110,19 @@ test("personalised email retains the secure questionnaire link and fixed staging
   const broken = new ResendSender(notificationConfig, null, async () => { throw new Error("private"); });
   await assert.rejects(broken.preparePayload(enquiry({}), pool), { code: "template_lookup_failed" });
 });
+
+test("resolved catalogue context is combined with submitted details without trusting package labels", async () => {
+  const { service, pool } = fixture({ [specific]: copy("Reviewed Island Escape", packageTemplateSlug) });
+  const sender = new ResendSender({
+    environment: "staging", from: "test@example.invalid",
+    portalOrigin: "https://portal-staging.travelwitheasegh.com",
+    publicOrigin: "https://staging.travelwitheasegh.com",
+  }, null, (value, client) => service.resolveDelivery(value, client));
+  const payload = await sender.preparePayload(enquiry({
+    entryType: "package", selectedPackageId: published.id,
+    selectedPackageTitle: "Visitor supplied text", destination: "Accra",
+  }), pool);
+  assert.match(payload.text, /Destination: Accra/);
+  assert.match(payload.text, /Package: Island Escape/);
+  assert.doesNotMatch(payload.text, /Visitor supplied text/);
+});

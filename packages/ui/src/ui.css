@@ -998,6 +998,8 @@
   border-radius: 1rem;
   background: var(--sys-surface-strong);
   box-shadow: var(--sys-shadow-lg);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .ui-combobox-field__option {
@@ -1011,8 +1013,15 @@
   color: var(--sys-text);
   text-align: left;
   cursor: pointer;
+  min-width: 0;
 }
 
+.ui-combobox-field__option > :is(strong, span) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ui-combobox-field__option span,
 .ui-combobox-field__empty { color: var(--sys-muted); font-size: 0.8rem; }
 .ui-combobox-field__option.is-active { background: var(--sys-accent-soft); color: var(--sys-accent); }
@@ -1046,6 +1055,7 @@
   font-size: 0.86rem;
   font-weight: 700;
   color: var(--text-subtle, var(--sys-muted));
+  overflow-wrap: anywhere;
 }
 
 .ui-field__required {
@@ -1055,6 +1065,7 @@
 .ui-field__message {
   font-size: 0.8rem;
   color: var(--sys-muted);
+  overflow-wrap: anywhere;
 }
 
 .ui-field__message--error {
@@ -1477,6 +1488,14 @@
   cursor: pointer;
   touch-action: manipulation;
   transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+  min-width: 0;
+}
+
+.ui-dropdown-field__option > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ui-dropdown-field__option:hover,

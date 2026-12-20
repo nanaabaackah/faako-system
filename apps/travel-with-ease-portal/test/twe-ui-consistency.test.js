@@ -20,15 +20,30 @@ test("travel plan payment values align and mobile actions retain status feedback
   assert.match(builder, /<dl className="travel-plan-payment-summary">/);
   assert.match(styles, /\.travel-plan-payment-summary dd \{ margin: 0;/);
   assert.match(styles, /\.travel-plan-payment-summary dd \{ text-align: end;/);
-  assert.match(builder, /view === "edit" \? "primary" : "secondary"/);
+  assert.match(builder, /<PreviewModal open=\{previewOpen\}/);
+  assert.match(builder, /aria-haspopup="dialog"/);
   assert.doesNotMatch(global, /\.portal-shell \.twe-action-button \.action-icon\s*\{[^}]*display:\s*none/);
   assert.match(global, /\.twe-action-button\.is-loading \.action-icon \{ display: inline-flex;/);
 });
 
+test("staff preview actions use the shared accessible modal instead of inline panels", () => {
+  const previewModal = portal("components/PreviewModal.jsx");
+  assert.match(previewModal, /<ERPModal/);
+  assert.match(previewModal, /closeOnBackdrop/);
+  for (const component of ["WebsiteContent", "EmailTemplates", "IntakeFormEditor", "MediaLibrary", "RichTextField", "TravelPlanBuilder"]) {
+    assert.match(portal(`components/${component}.jsx`), /<PreviewModal/);
+  }
+  assert.doesNotMatch(portal("components/WebsiteContent.jsx"), /cms-editor-view-switch/);
+});
+
 test("delivery and booking attachment choice controls use Faako and preserve delivery restrictions", () => {
-  const delivery = portal("components/PackDeliveryPanel.jsx"), attachments = portal("components/BookingAttachments.jsx");
+  const delivery = portal("components/PackDeliveryPanel.jsx"), builder = portal("components/TravelPlanBuilder.jsx"), attachments = portal("components/BookingAttachments.jsx");
   assert.match(delivery, /<Checkbox key=\{item.email\}/);
-  assert.match(delivery, /!data\.deliveryEnabled\|\|!data\.fullyPaid\|\|!assigned/);
+  assert.match(delivery, /data\.deliveryEnabled&&data\.fullyPaid/);
+  assert.match(delivery, /!assigned/);
+  assert.match(delivery, /onPrimaryActionChange/);
+  assert.match(builder, />Send Travel Pack<\/Button>/);
+  assert.doesNotMatch(delivery, />Send travel pack<\/Button>/);
   assert.match(delivery, /loading=\{pending\("resend",share.id\)\}/);
   assert.match(attachments, /<FileUpload key=\{revision\}/);
   assert.match(attachments, /<Checkbox label="Contains no passports/);

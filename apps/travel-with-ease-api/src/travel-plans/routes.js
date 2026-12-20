@@ -2,6 +2,7 @@ import { Router, raw } from "express";
 import { BookingAttachments,maxBookingUploadBytes } from "./booking-attachments.js";
 import { TravelPlanPayments } from "./payments.js";
 import { TravelPackDelivery } from "./pack-delivery.js";
+import { TravelPlanAmendmentPublication } from "./amendment-publication.js";
 import { readPackDeliveryConfig } from "./pack-outbox.js";
 import { ProposalParticipants } from "./participants.js";
 import { ProposalDelivery, proposalDeliveryConfig, proposalDeliveryAvailable } from "./proposal-delivery.js";
@@ -90,6 +91,27 @@ export function travelPlanRoutes({ repository, auth }) {
   });
   router.post("/:reference/payment-reversals",auth.requireMutation,auth.requirePermission("plans.approve"),async (req,res)=>{
     send(req,res,await payments.record(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId,"reversal"));
+  });
+  router.post("/:reference/start-update", auth.requireMutation, auth.requirePermission("plans.write"), async (req,res)=>{
+    const {expectedVersion}=transitionTravelPlanSchema.parse(req.body);
+    send(req,res,await repository.startAmendment(travelPlanReferenceSchema.parse(req.params.reference),expectedVersion,req.staff,req.requestId));
+  });
+  router.post("/:reference/start-proposal-update",auth.requireMutation,auth.requirePermission("plans.write"),async(req,res)=>{
+    const {expectedVersion}=transitionTravelPlanSchema.parse(req.body);
+    send(req,res,await repository.startProposalAfterPack(travelPlanReferenceSchema.parse(req.params.reference),expectedVersion,req.staff,req.requestId),201);
+  });
+  router.post("/:reference/update/:action", auth.requireMutation, async (req,res)=>{
+    const action=z.enum(["review","approve","return","publish","discard"]).parse(req.params.action);
+    const {expectedVersion}=transitionTravelPlanSchema.parse(req.body);
+    if(action!=="publish")return send(req,res,await repository.changeAmendment(travelPlanReferenceSchema.parse(req.params.reference),expectedVersion,action,req.staff,req.requestId));
+    let proposalConfig=null,packConfig=null;
+    try{proposalConfig=proposalDeliveryConfig();}catch{/* Publication fails closed when recipients need notification. */}
+    try{packConfig=readPackDeliveryConfig();}catch{/* Publication fails closed when recipients need notification. */}
+    const publisher=new TravelPlanAmendmentPublication(repository,{
+      proposalDelivery:proposalConfig?new ProposalDelivery(repository.pool,repository.organisationId,proposalConfig):null,
+      packDelivery:packConfig?new TravelPackDelivery(repository.pool,repository.organisationId,process.env.APP_ENV||"development",{enabled:true}):null,
+    });
+    send(req,res,await publisher.publish(travelPlanReferenceSchema.parse(req.params.reference),expectedVersion,req.staff,req.requestId));
   });
   router.post("/:reference/draft", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
     const { body, expectedVersion } = saveTravelPlanSchema.parse(req.body);

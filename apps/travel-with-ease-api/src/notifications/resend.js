@@ -83,7 +83,8 @@ export class ResendSender {
   payload(enquiry = {}, { test = false, copy = this.templateCopy, context = {} } = {}) {
     const production = this.config.environment === "production";
     const contact = enquiry.contact || enquiry;
-    const continuation = !test && enquiry.id && enquiry.kind !== "legacy_estimator" && this.continuationLinks
+    const questionnaireSubmitted = enquiry.notificationEvent === "questionnaire_submitted";
+    const continuation = !test && !questionnaireSubmitted && enquiry.id && enquiry.kind !== "legacy_estimator" && this.continuationLinks
       ? this.continuationLinks.issue(enquiry.id, enquiry.createdAt)
       : null;
     return {
@@ -93,11 +94,12 @@ export class ResendSender {
         name: typeof contact.name === "string" ? contact.name : "",
         test,
         copy,
-        context,
+        context: { ...context, details: enquiry.details, reference: enquiry.id },
         continuation: Boolean(continuation),
+        questionnaireSubmitted,
         ...(continuation ? { ctaUrl: continuation.url } : {}),
       }),
-      ...(!test && enquiry.id ? { staff: staffNotification(this.config, enquiry.id) } : {}),
+      ...(!test && enquiry.id && !questionnaireSubmitted ? { staff: staffNotification(this.config, enquiry.id) } : {}),
     };
   }
   async sendTemplateTest(slug, copy, attemptId, packageLabel) {
@@ -148,7 +150,7 @@ export class ResendSender {
     const { staff, ...customer } = payload || {};
     if (!validMessage(customer, this.config.from) ||
       (!production && customer.to[0] !== testMailbox) ||
-      (production && job.enquiry_id && !staff))
+      (production && job.enquiry_id && !staff && job.event_type !== "questionnaire_submitted"))
       throw new Error("delivery_configuration_changed");
     if (staff) {
       if (!uuid.safeParse(job.enquiry_id).success || !validMessage(staff, this.config.from))

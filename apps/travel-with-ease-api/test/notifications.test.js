@@ -208,6 +208,47 @@ test("template includes public company identity, escaped greeting and plaintext"
     /No enquiry, booking or payment was created/,
   );
 });
+
+test("acknowledgements include only available submitted trip details and a short reference", () => {
+  const template = enquiryTemplate({
+    name: "Ama Mensah",
+    context: {
+      reference: "57f9be65-c7aa-4bf8-97ce-e60fdb8e3c33",
+      serviceTitle: "Full Trip Planning",
+      details: {
+        destination: "Lisbon",
+        enquiryType: "celebration",
+        travelTimeframe: "2027-02-12 to 2027-02-19",
+        travellers: 4,
+      },
+    },
+  });
+  for (const output of [template.html, template.text]) {
+    for (const value of ["Ama Mensah", "Lisbon", "celebration", "12 Feb 2027–19 Feb 2027", "4", "Full Trip Planning", "57F9BE65"]) assert.match(output, new RegExp(value));
+    assert.doesNotMatch(output, /Package:/);
+    assert.match(output, /not a booking or payment confirmation/i);
+  }
+});
+
+test("questionnaire acknowledgement omits missing fields and does not issue another continuation or staff email", () => {
+  const sender = new ResendSender(
+    readNotificationConfig({ ...env, APP_ENV: "production" }),
+    null,
+    defaultEnquiryCopy,
+    { issue: () => { throw new Error("completion must not issue a continuation"); } },
+  );
+  const payload = sender.payload({
+    id: "57f9be65-c7aa-4bf8-97ce-e60fdb8e3c33",
+    notificationEvent: "questionnaire_submitted",
+    contact: { name: "Ama Mensah", email: "customer@example.invalid" },
+    details: { answers: { "541981576": "Lisbon", "836507955": "2" } },
+  }, { context: {} });
+  assert.match(payload.html, /We’ve received your trip details/);
+  assert.match(payload.text, /Destination: Lisbon/);
+  assert.match(payload.text, /Travellers: 2/);
+  assert.doesNotMatch(payload.text, /Trip type:|Proposed travel dates:|Package:|Service:|Complete your trip details/);
+  assert.equal(payload.staff, undefined);
+});
 test("failure preserves durable retry policy without logging provider details", async () => {
   const job = { id: "synthetic" };
   const actions = [];

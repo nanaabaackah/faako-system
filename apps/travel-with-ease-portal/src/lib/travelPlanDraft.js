@@ -19,10 +19,9 @@ export const travelPlanSectionOptions = [
 
 export const formatTravelPlanLabel = value => String(value || "").replaceAll("_", " ").replace(/^./, character => character.toUpperCase());
 
-// Image-based layouts require protected media selection; do not advertise them as working yet.
 export function getTravelPlanLayouts(type) {
   const preferred = travelPlanSectionOptions.find(([value]) => value === type)?.[2];
-  return [...new Set(["editorial", "classic", preferred].filter(Boolean))];
+  return [...new Set(["editorial", "classic", "immersive", preferred].filter(Boolean))];
 }
 
 const textCollection = () => ({ items: [] });
@@ -73,11 +72,42 @@ export function createTravelPlanDraft({ start = new Date(), durationDays = 6 } =
   };
 }
 
+function travelPlanDate(value) {
+  if (value instanceof Date) return Number.isFinite(value.valueOf()) ? value : null;
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  if (!normalized) return null;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(normalized)
+    ? new Date(`${normalized}T00:00:00Z`)
+    : new Date(normalized);
+  return Number.isFinite(date.valueOf()) ? date : null;
+}
+
 export function formatTravelPlanDate(value) {
-  if (!value) return "Dates to confirm";
-  const date = new Date(`${value}T00:00:00Z`);
-  if (!Number.isFinite(date.valueOf())) return "Dates to confirm";
+  const date = travelPlanDate(value);
+  if (!date) return "Dates to be confirmed";
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date);
+}
+
+export function formatTravelPlanDateRange(startValue, endValue) {
+  const start = travelPlanDate(startValue);
+  const end = travelPlanDate(endValue);
+  if (!start || !end || end.valueOf() < start.valueOf()) return "Dates to be confirmed";
+  const day = value => new Intl.DateTimeFormat("en-GB", { day: "numeric", timeZone: "UTC" }).format(value);
+  const monthYear = value => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(value);
+  if (start.getUTCFullYear() === end.getUTCFullYear() && start.getUTCMonth() === end.getUTCMonth()) {
+    return start.getUTCDate() === end.getUTCDate()
+      ? `${day(start)} ${monthYear(start)}`
+      : `${day(start)}–${day(end)} ${monthYear(end)}`;
+  }
+  const startLabel = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    ...(start.getUTCFullYear() === end.getUTCFullYear() ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  }).format(start);
+  const endLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(end);
+  return `${startLabel}–${endLabel}`;
 }
 
 export function formatTravelPlanMoney(amountMinor, currency = "GHS") {

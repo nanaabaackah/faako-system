@@ -7,6 +7,7 @@ import "../styles/email-templates.css";
 import IntakeFormPreview from "./IntakeFormPreview.jsx";
 import DetailedFormPreview from "./DetailedFormPreview.jsx";
 import DetailedQuestionFields from "./DetailedQuestionFields.jsx";
+import PreviewModal from "./PreviewModal.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 
 
@@ -144,13 +145,15 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
       <div className="twe-communication-command-bar">
       <p className="twe-editor-status" role="status">Active version {record.activeVersion} · {(saving || busy) && <span className="twe-action-spinner" aria-hidden="true"/>} {operation ? ({ history: "Loading history…", activate: "Activating form…", restore: "Restoring draft…" }[operation] || "Working…") : saving ? "Saving draft…" : saveState.dirty ? "Unsaved changes" : "Draft saved"}</p>
       <div className="editor-actions">
-        <Button type="button" icon="preview" aria-expanded={preview} onClick={() => setPreview(value => !value)}>{preview ? "Close preview" : "Preview draft"}</Button>
+        <Button type="button" icon="preview" aria-haspopup="dialog" onClick={() => setPreview(true)}>Preview draft</Button>
         <Button type="button" icon="save" disabled={blocked || saving || !saveState.dirty} onClick={() => writer.current?.flush()}>Save draft</Button>
         {canPublish && <Button type="button" icon="check" disabled={blocked || saving || saveState.dirty || record.revision === 0} onClick={() => setConfirmation({ action: "activate" })}>Activate form</Button>}
       </div>
       </div>
       {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>}
-      {preview && (detailed ? <DetailedFormPreview key={record.revision} definition={definition}/> : <IntakeFormPreview key={record.revision} definition={definition}/>)}
+      <PreviewModal open={preview} title={detailed ? "Detailed questionnaire preview" : "Initial enquiry form preview"} description="Preview of the current draft. No client submission will be created." onClose={() => setPreview(false)}>
+        {detailed ? <DetailedFormPreview key={record.revision} definition={definition}/> : <IntakeFormPreview key={record.revision} definition={definition}/>}
+      </PreviewModal>
       {detailed ? <DetailedQuestionFields definition={definition} edit={edit} blocked={blocked}/> : <>
       <TextField label="Form heading" value={definition.title} maxLength={160} disabled={blocked} required onChange={event => edit(body => ({ ...body, title: event.target.value }))}/>
       <div className="cms-editor-groups">

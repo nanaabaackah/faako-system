@@ -47,7 +47,7 @@ export class ProposalClient extends RecipientVerification {
     if (!shareId) throw unavailable();
     const lookup=(await client.query("SELECT plan_id FROM twe.proposal_shares WHERE organisation_id=$1 AND environment=$2 AND id=$3",[this.organisationId,this.environment,shareId])).rows[0];
     if (!lookup) throw unavailable();
-    const plan=(await client.query("SELECT id,stage,status,approved_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE",[this.organisationId,lookup.plan_id])).rows[0];
+    const plan=(await client.query("SELECT id,stage,status,approved_revision_id,client_updated_at FROM twe.travel_plans WHERE organisation_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE",[this.organisationId,lookup.plan_id])).rows[0];
     if (!plan || plan.stage!=="proposal" || !["sent","viewed","accepted","declined"].includes(plan.status)) throw unavailable();
     const share=(await client.query("SELECT * FROM twe.proposal_shares WHERE organisation_id=$1 AND environment=$2 AND id=$3 AND plan_id=$4 AND revision_id=$5 AND revoked_at IS NULL AND expires_at>now() FOR UPDATE",[this.organisationId,this.environment,shareId,plan.id,plan.approved_revision_id])).rows[0];
     if (!share || !this.capabilities.verifyLink(share,link) || (proof!==null && !this.capabilities.verifyRecipient(share,proof))) throw unavailable();
@@ -63,7 +63,7 @@ export class ProposalClient extends RecipientVerification {
       const prior=(await client.query("SELECT decision,selected_option_id,created_at FROM twe.proposal_participant_decisions WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 AND participant_id=$4",[this.organisationId,plan.id,share.revision_id,share.participant_id])).rows[0];
       await client.query("UPDATE twe.proposal_shares SET first_viewed_at=COALESCE(first_viewed_at,now()),last_viewed_at=now() WHERE organisation_id=$1 AND id=$2",[this.organisationId,share.id]);
       if(plan.status==="sent") await client.query("UPDATE twe.travel_plans SET status='viewed',updated_at=now() WHERE organisation_id=$1 AND id=$2",[this.organisationId,plan.id]);
-      return {proposal:projectProposal(revision.body),terms:{version:terms.terms_version,text:terms.terms_text},decision:prior?{decision:prior.decision,selectedOptionId:prior.selected_option_id,decidedAt:prior.created_at}:null};
+      return {proposal:projectProposal(revision.body),updatedAt:plan.client_updated_at,terms:{version:terms.terms_version,text:terms.terms_text},decision:prior?{decision:prior.decision,selectedOptionId:prior.selected_option_id,decidedAt:prior.created_at}:null};
     });
   }
   async decide(link,proof,input,requestId) {
