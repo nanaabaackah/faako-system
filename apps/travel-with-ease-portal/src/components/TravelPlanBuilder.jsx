@@ -7,11 +7,11 @@ import TravelCurrencyField from "./TravelCurrencyField.jsx";
 import PackDeliveryPanel from "./PackDeliveryPanel.jsx";
 import CommunicationHistory from "./CommunicationHistory.jsx";
 import BookingAttachments from "./BookingAttachments.jsx";
-import TravelPlanSectionEditor from "./TravelPlanSectionEditor.jsx";
+import TravelPlanSectionEditor, { FactList, StringList } from "./TravelPlanSectionEditor.jsx";
 import TravelPlanPhotoPicker from "./TravelPlanPhotoPicker.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
-import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptions, getTravelPlanLayouts, formatTravelPlanLabel as label } from "../lib/travelPlanDraft.js";
+import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptionsFor, getTravelPlanLayouts, formatTravelPlanLabel as label } from "../lib/travelPlanDraft.js";
 
 // Loaded on demand: the shared client document and its ticket animation are
 // only needed when staff open a preview.
@@ -314,7 +314,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     ...current,
     trip: { ...current.trip, [key]: value },
     sections: key === "currency"
-      ? current.sections.map(section => section.type === "budget" ? { ...section, content: { ...section.content, currency: value } } : section)
+      ? current.sections.map(section => ["budget", "spending"].includes(section.type) ? { ...section, content: { ...section.content, currency: value } } : section)
       : current.sections,
   }));
   const editCover = (key, value) => edit(current => ({ ...current, cover: { ...current.cover, [key]: value } }));
@@ -333,7 +333,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     return { ...current, sections: [...current.sections.slice(0, index + 1), copy, ...current.sections.slice(index + 1)] };
   });
   const removeSection = section => edit(current => ({ ...current, sections: current.sections.filter(item => item.id !== section.id) }));
-  const addAllSections = () => edit(addMissingTravelPlanSections);
+  const addAllSections = () => edit(current => addMissingTravelPlanSections(current, { stage: record.stage }));
   const addSection = () => edit(current => ({ ...current, sections: [...current.sections, createTravelPlanSection(newSectionType, current.trip.startDate, current.trip.currency)] }));
 
   const save = async event => {
@@ -386,7 +386,8 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
   const canWrite=session.user.permissions.includes("plans.write");
   const canStartUpdate=canWrite&&planningAllowed&&!updating&&Boolean(record.approved_revision_id)&&(record.stage==="proposal"?["approved","sent","viewed","accepted","declined","expired"].includes(record.status):["approved","delivered"].includes(record.status));
   const editable = planningAllowed && workingStatus === "draft" && canWrite;
-  const missingCount = travelPlanSectionOptions.filter(([type]) => !body.sections.some(section => section.type === type)).length;
+  const sectionOptions = travelPlanSectionOptionsFor(record?.stage);
+  const missingCount = sectionOptions.filter(([type]) => !body.sections.some(section => section.type === type)).length;
   return <section className="travel-plan-builder" aria-label={`Edit ${body.trip.title}`}>
     <header className="travel-plan-builder__header">
       <div><Button type="button" variant="secondary" icon="back" iconPosition="start" disabled={Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"} onClick={requestBack}>Back to {record.stage === "pack" ? "Travel Packs" : "Proposals"}</Button><h2>{body.trip.title}</h2><p className="travel-plan-builder__meta">{record.reference} · {label(record.status)}{updating&&" · Update "+label(record.amendment_status)}{record.client_updated_at&&` · Updated ${updatedDate(record.client_updated_at)}`}</p></div>
@@ -419,6 +420,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
         <DateField label="Start date" clearable={false} required value={body.trip.startDate} onChange={event => editTrip("startDate", event.target.value)}/>
         <DateField label="End date" clearable={false} required value={body.trip.endDate} onChange={event => editTrip("endDate", event.target.value)}/>
         <TextField label="Prepared for" maxLength={160} value={body.trip.travellerLabel || ""} onChange={event => editTrip("travellerLabel", event.target.value)}/>
+        <TextField label="Number of travellers" type="number" min="1" max="500" value={body.trip.travellerCount ?? ""} onChange={event => editTrip("travellerCount", event.target.value === "" ? undefined : Math.min(500, Math.max(1, Math.round(Number(event.target.value)))))}/>
         <TravelCurrencyField value={body.trip.currency} disabled={body.sections.some(section=>section.type==="budget"&&section.content.options.some(option=>option.lines.some(line=>line.amountMinor>0)))} onChange={event => editTrip("currency", event.target.value)}/>
       </div></fieldset>
       <fieldset className="travel-plan-editor-panel"><legend>Cover</legend><div className="travel-plan-editor-grid">
@@ -426,8 +428,8 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
         <TextField label="Headline" required maxLength={160} value={body.cover.headline} onChange={event => editCover("headline", event.target.value)}/>
         <TextareaField label="Subheading" maxLength={500} value={body.cover.subheading || ""} onChange={event => editCover("subheading", event.target.value)}/>
       </div>{record.stage==="pack"&&<TravelPlanPhotoPicker api={api} session={session} single maximum={1} label="Cover image" photos={body.cover.heroMediaId?[{mediaId:body.cover.heroMediaId,alt:body.trip.destination}]:[]} onChange={photos=>editCover("heroMediaId",photos[0]?.mediaId||null)}/>}</fieldset>
-      {record.stage==="pack"&&<fieldset className="travel-plan-editor-panel"><legend>Welcome & trip essentials</legend><div className="travel-plan-editor-grid"><TextareaField label="Welcome letter" rows={5} maxLength={4000} value={body.packDetails?.welcome||""} onChange={event=>editPackDetails("welcome",event.target.value)}/><TextField label="Trip purpose" maxLength={200} value={body.packDetails?.purpose||""} onChange={event=>editPackDetails("purpose",event.target.value)}/><TextareaField label="Practical information" rows={4} maxLength={4000} value={body.packDetails?.practicalInfo||""} onChange={event=>editPackDetails("practicalInfo",event.target.value)}/><TextareaField label="Travel insurance guidance" rows={4} maxLength={4000} value={body.packDetails?.insurance||""} onChange={event=>editPackDetails("insurance",event.target.value)}/></div></fieldset>}
-      <section className="travel-plan-editor-panel" aria-labelledby="plan-sections-heading"><div className="travel-plan-editor-panel__title"><h3 id="plan-sections-heading">Plan sections</h3><div className="travel-plan-add-section"><SelectField label="Section type" value={newSectionType} onChange={event => setNewSectionType(event.target.value)}>{travelPlanSectionOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</SelectField><Button type="button" icon="plus" disabled={body.sections.length >= 80} onClick={addSection}>Add section</Button><Button type="button" icon="plus" variant="secondary" disabled={!missingCount || body.sections.length + missingCount > 80} onClick={addAllSections}>Add all sections</Button></div></div>
+      {record.stage==="pack"&&<fieldset className="travel-plan-editor-panel"><legend>Welcome & trip essentials</legend><div className="travel-plan-editor-grid"><TextareaField label="Welcome letter" rows={5} maxLength={4000} value={body.packDetails?.welcome||""} onChange={event=>editPackDetails("welcome",event.target.value)}/><TextField label="Trip purpose" maxLength={200} value={body.packDetails?.purpose||""} onChange={event=>editPackDetails("purpose",event.target.value)}/><TextareaField label="Practical information" rows={4} maxLength={4000} value={body.packDetails?.practicalInfo||""} onChange={event=>editPackDetails("practicalInfo",event.target.value)}/><TextareaField label="Travel insurance guidance" rows={4} maxLength={4000} value={body.packDetails?.insurance||""} onChange={event=>editPackDetails("insurance",event.target.value)}/><TextField label="Sign-off" placeholder="With love," maxLength={80} value={body.packDetails?.signOff||""} onChange={event=>editPackDetails("signOff",event.target.value)}/><TextField label="Signature name" placeholder="Abena" maxLength={80} value={body.packDetails?.signature||""} onChange={event=>editPackDetails("signature",event.target.value)}/><TextareaField label="Planner's note" rows={3} maxLength={1000} value={body.packDetails?.plannerNote||""} onChange={event=>editPackDetails("plannerNote",event.target.value)}/></div><FactList title="Trip facts" hint="Weather, time zone, language, currency, visa, flight time." values={body.packDetails?.facts||[]} maximum={12} onChange={facts=>editPackDetails("facts",facts)}/><StringList title="When you land" values={body.packDetails?.onArrival||[]} maximum={20} onChange={onArrival=>editPackDetails("onArrival",onArrival)}/></fieldset>}
+      <section className="travel-plan-editor-panel" aria-labelledby="plan-sections-heading"><div className="travel-plan-editor-panel__title"><h3 id="plan-sections-heading">Plan sections</h3><div className="travel-plan-add-section"><SelectField label="Section type" value={newSectionType} onChange={event => setNewSectionType(event.target.value)}>{sectionOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</SelectField><Button type="button" icon="plus" disabled={body.sections.length >= 80} onClick={addSection}>Add section</Button><Button type="button" icon="plus" variant="secondary" disabled={!missingCount || body.sections.length + missingCount > 80} onClick={addAllSections}>Add all sections</Button></div></div>
         <ol className="travel-plan-section-list">{body.sections.map((section, index) => <li key={section.id}>
           <div className="travel-plan-section-list__heading"><div><small>{label(section.type)}</small><TextField label="Section title" hideLabel value={section.title} maxLength={120} onChange={event => editSection(section.id, item => ({ ...item, title: event.target.value }))}/></div><span>{section.visible ? "Visible" : "Hidden"}</span></div>
           {section.type==="documents"&&record.stage==="pack"?<BookingAttachments api={api} session={session} reference={reference} section={section} onChange={next=>editSection(section.id,()=>next)} onBusyChange={setParticipantBusy}/>:<TravelPlanSectionEditor section={section} trip={body.trip} isPack={record.stage==="pack"} api={api} session={session} onChange={next => editSection(section.id, () => next)}/>}

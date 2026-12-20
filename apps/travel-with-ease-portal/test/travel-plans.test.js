@@ -98,7 +98,10 @@ test("workspace preview uses the API client projection", async () => {
     const preview = await fixture.post(`/api/agent/travel-plans/${plan.reference}/client-preview`, { json: { body: record.body } });
     assert.equal(preview.kind, stage);
     assert.equal(preview.document.cover.headline, record.body.cover.headline);
-    assert.equal(JSON.stringify(preview.document).includes("bookingReference"), false);
+    // Proposals never carry booking references; packs carry only those staff
+    // marked "show to traveller" (the demo pack marks both of its references).
+    const shown = JSON.stringify(preview.document).match(/"bookingReference":"[^"]+"/g) || [];
+    assert.deepEqual(shown, stage === "pack" ? ['"bookingReference":"DEMO01"', '"bookingReference":"HOTEL-DEMO"'] : []);
     await assert.rejects(fixture.post(`/api/agent/travel-plans/${plan.reference}/client-preview`, { json: { body: { invalid: true } } }), { status: 400 });
   }
 });
@@ -257,4 +260,18 @@ test("travel plans use a shared currency dropdown and explicit back navigation",
   assert.match(workspace,/<TravelCurrencyField/);
   assert.doesNotMatch(builder,/<TextField label="Currency"/);
   assert.doesNotMatch(builder,/<p>Structure<\/p>/);
+});
+
+test("new reference-pack sections validate against the API schema and the trip budget stays pack-only", async () => {
+  const { travelPlanBodySchema } = await import("../../travel-with-ease-api/src/travel-plans/schema.js");
+  const { travelPlanSectionOptionsFor } = await import("../src/lib/travelPlanDraft.js");
+  const draft = createTravelPlanDraft({ start: new Date("2027-03-15T00:00:00Z") });
+  const pack = addMissingTravelPlanSections(draft, { stage: "pack" });
+  const proposal = addMissingTravelPlanSections(draft, { stage: "proposal" });
+  assert.equal(travelPlanBodySchema.safeParse(pack).success, true);
+  assert.equal(travelPlanBodySchema.safeParse(proposal).success, true);
+  assert.ok(pack.sections.some(section => section.type === "spending"));
+  assert.ok(proposal.sections.some(section => section.type === "essentials"));
+  assert.equal(proposal.sections.some(section => section.type === "spending"), false);
+  assert.equal(travelPlanSectionOptionsFor("proposal").some(([type]) => type === "spending"), false);
 });

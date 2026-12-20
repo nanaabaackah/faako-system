@@ -684,10 +684,10 @@ confirmed.
 
 The original reference identifies Pecita for welcome letters, personal notes
 and closing messages. The repository does not contain an approved licensed full
-Pecita webfont. The PDF subset must not be extracted or repackaged. Keep the
-current body-font fallback until the owner supplies the licensed WOFF2 asset and
-web embedding rights; self-hosting and final typography visual acceptance remain
-blocked on that asset.
+Pecita webfont. The PDF subset must not be extracted or repackaged.
+Superseded on 20 December 2026: the owner chose Cedarville Cursive (Google
+Fonts, OFL) for personal notes instead of Pecita; see "Reference pack parity"
+below.
 
 Local evidence:
 
@@ -798,3 +798,54 @@ details, flight tickets).
 Evidence: API projection tests, portal fixture tests (the workspace fixture
 uses the same projection), UI formatting tests, and the browser layout check
 across proposal/pack, three cover layouts and widths 320–1440 px.
+
+## Reference pack parity, typography and Save as PDF — 20 December 2026
+
+Readiness findings DOC-PAR, TYPO-01 and BR-02, measured against the owner's
+current reference travel pack. All schema additions are optional, so existing
+revisions validate unchanged and no migration is needed. Rollback note: a
+revision saved with the new fields or sections will not validate on an older
+build, so roll back only before staff use them, or roll forward.
+
+- Trip: traveller count. Pack details: sign-off, signature name, planner's
+  note, structured trip facts (time zone, currency, visa…) and a "when you
+  land" checklist.
+- Flights: outbound/return label, airport codes and terminals, stops, derived
+  duration; pack only: seat, check-in timing, cabin and checked baggage,
+  airline policies.
+- Stays: pack only: check-in/out times, nights, inclusions, phone, email,
+  https directions link, airport transfer. The first stay with transfer or
+  check-in details appears as "Your first night · show your driver" in
+  quick-access details.
+- Itinerary days: city and weekday date; "Pickup" is shown as "Get there".
+  Dining: cuisine and price level. Safety: numbered guidance, do's and don'ts.
+- New sections: "Know before you go" (label/value facts) and "Trip budget"
+  (estimated vs actual per category with totals, pack only; never projected
+  into a proposal and not offered in the proposal editor).
+- Section "contents description" shown under each entry in What's inside.
+- BR-02 booking references: per flight and stay, "Show booking reference to
+  travellers". Proposals never include references. Packs include one only when
+  the flag is set. Existing items default to hidden, so live packs do not
+  change without staff action; items added to a pack default to shown. The
+  flag and contents descriptions are not material proposal changes.
+- A proposal update merged into an existing pack keeps pack-only item details
+  (including flight traveller notes, previously dropped) and keeps pack-only
+  trip budget sections.
+
+Typography: self-hosted OFL 1.1 fonts in `packages/ui/src/travel-document/fonts`
+(Fontsource 5.3.1 Latin WOFF2, licences alongside). Classic uses Cormorant
+Garamond headings and Lato body text; personal notes use Cedarville Cursive;
+the signature and pack closing heading use Meow Script. Editorial and
+Immersive keep the brand fonts. Fonts are same-origin, so the existing
+`font-src 'self'` policies apply; no Google request is made for them.
+
+Save as PDF (owner decision 1): the travel pack has a "Save as PDF" button.
+It loads every photo (normally loaded on scroll) and the fonts, then opens the
+browser print dialog. The print stylesheet uses A4, starts each section on a
+new page, keeps colours, hides controls and prints link destinations.
+
+Evidence: API parity tests (projection, validation, booking-reference flag,
+amendment merge), UI format tests, portal schema test for new sections, the
+browser layout check across proposal/pack, three cover layouts and 320–1440 px,
+screenshots of every new block at 375 and 1200 px, and a print-emulated A4 PDF
+(17 pages for the demo pack) embedding all four font families.

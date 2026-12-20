@@ -19,8 +19,19 @@ test("one view renders the client document and the staff preview", () => {
   assert.match(view, /renderPhotos: RenderPhotos/);
   assert.match(view, /renderDocumentAction\?: \(file: TravelDocumentFile\) => ReactNode/);
   // The view never fetches, stores or receives capabilities or media ids.
-  assert.doesNotMatch(view, /fetch\(|localStorage|sessionStorage|mediaId|dangerouslySetInnerHTML|bookingReference/);
+  assert.doesNotMatch(view, /fetch\(|localStorage|sessionStorage|mediaId|dangerouslySetInnerHTML/);
+  // Booking references are rendered only when the API projection includes one,
+  // which it does only for pack items staff marked "show to traveller".
+  assert.doesNotMatch(view, /showBookingReference/);
   const css = source("travel-document.css");
   for (const layout of ["classic", "editorial", "immersive"]) assert.match(css, new RegExp(`data-layout="${layout}"`));
   assert.match(css, /\.tear-ticket\{/);
+});
+
+test("travel durations and nights come from the projected values", async () => {
+  const { travelDuration, travelNights, travelWeekdayDate } = await import("../src/travel-document/format.ts");
+  assert.equal(travelDuration("2027-01-01T09:00:00+01:00", "2027-01-01T15:30:00Z"), "7h 30m");
+  assert.equal(travelDuration("2027-01-01T09:00:00Z", "2027-01-01T08:00:00Z"), "");
+  assert.equal(travelNights("2027-01-01", "2027-01-05"), 4);
+  assert.match(travelWeekdayDate("2027-01-01"), /Friday/);
 });

@@ -29,3 +29,19 @@ export function travelAccessUntil(expiresAt: string): string {
   const expiry = new Date(expiresAt).getTime();
   return Number.isFinite(expiry) ? new Intl.DateTimeFormat("en-GH", { dateStyle: "long", timeZone: "UTC" }).format(new Date(expiry - 1000)) : "";
 }
+
+export function travelWeekdayDate(date: string): string {
+  return new Intl.DateTimeFormat("en-GH", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(date + "T00:00:00Z"));
+}
+
+export function travelNights(checkIn: string, checkOut: string): number {
+  return Math.max(0, Math.round((Date.parse(checkOut + "T00:00:00Z") - Date.parse(checkIn + "T00:00:00Z")) / 86400000));
+}
+
+// Flight duration from the offset-aware departure and arrival times.
+export function travelDuration(departure: string, arrival: string): string {
+  const minutes = Math.round((Date.parse(arrival) - Date.parse(departure)) / 60000);
+  if (!Number.isFinite(minutes) || minutes <= 0) return "";
+  const hours = Math.floor(minutes / 60), rest = minutes % 60;
+  return [hours ? hours + "h" : "", rest ? rest + "m" : ""].filter(Boolean).join(" ");
+}
