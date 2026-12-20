@@ -2,7 +2,7 @@
 import Icon from "./Icon.jsx";
 import { programmePillars } from "../content/home.js";
 import "../styles/components/home-programmes.css";
-const { programmes = [] } = Astro.props;
+const { programmes = [], id } = Astro.props;
 const fallbackImagery = [
   { base: "tema-school-audience", alt: "Students participating in a TTNGH mental health education session" },
   { base: "vision-conversation", alt: "Participants in conversation during a TTNGH community programme" },
@@ -21,7 +21,7 @@ const entries = programmes.length ? programmes.slice(0, 4).map((programme, index
   localImage: fallbackImagery[index],
 }));
 ---
-<section class="home-programmes home-shell" aria-labelledby="programmes-title" data-reveal>
+<section id={id} class="home-programmes home-shell" aria-labelledby="programmes-title" data-reveal>
   <div class="programme-introduction">
     <div><h2 id="programmes-title">Our programmes.</h2><p>Practical, community-focused initiatives that support mental health and well-being.</p></div>
     <a class="text-link" href="/programmes">View all programmes <Icon name="arrow-right" /></a>

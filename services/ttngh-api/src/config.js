@@ -30,5 +30,5 @@ export function loadConfig(env) {
     acknowledgement: env.TTNGH_ACKNOWLEDGEMENT_APPROVED !== "false", webhookSecret: env.SANITY_WEBHOOK_SECRET || "", buildHook,
     project: env.SANITY_PROJECT_ID, dataset: env.SANITY_DATASET,
     // Default: no proxy trust. Set explicit proxy addresses/subnets only after verifying Railway topology.
-    trustedProxies: list("TTNGH_TRUSTED_PROXY_CIDRS"), limit: 5, windowMs: 15 * 60 * 1000 };
+    trustedProxies: list("TTNGH_TRUSTED_PROXY_CIDRS"), proxyDiagnostics: env.TTNGH_PROXY_DIAGNOSTICS === "true", limit: 5, windowMs: 15 * 60 * 1000 };
 }
