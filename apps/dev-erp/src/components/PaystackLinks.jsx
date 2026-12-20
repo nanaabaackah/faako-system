@@ -269,7 +269,7 @@ export default function PaystackLinks({
               <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "eligible:" + link.reference} loadingLabel="Loading" onClick={() => chooseInvoice(link)}>Attach to invoice</ERPSecondaryAction>
               {attachLink === link.reference && busy !== "eligible:" + link.reference ? <div className="stack">
                 {eligibleInvoices.length ? <>
-                  <SelectField label="Invoice" value={attachInvoiceId} onChange={event => setAttachInvoiceId(event.target.value)}><option value="">Select invoice</option>{eligibleInvoices.map(invoice => <option key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} · {money(Math.round(invoice.balance * 100))} due</option>)}</SelectField>
+                  <SelectField label="Invoice" value={attachInvoiceId} onChange={event => setAttachInvoiceId(event.target.value)}><option value="">Select invoice</option>{eligibleInvoices.map(invoice => <option key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} · {money(invoice.balancePesewas ?? Math.round(invoice.balance * 100))} due</option>)}</SelectField>
                   <ERPPrimaryAction className="button button-primary" disabled={!attachInvoiceId || Boolean(busy)} loading={busy === "invoice:" + link.reference} loadingLabel="Attaching" onClick={() => prepareInvoice(link, attachInvoiceId)}>Attach payment</ERPPrimaryAction>
                 </> : <small>No matching outstanding invoices.</small>}
               </div> : null}

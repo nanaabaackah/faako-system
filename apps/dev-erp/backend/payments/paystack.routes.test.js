@@ -193,3 +193,24 @@ test("standalone invoice creation is scoped, uses the persisted organization, an
   assert.equal(allowed.body.invoiceId, 55);
   assert.equal(calls, 1);
 });
+
+test("eligible standalone invoices use exact minor-unit balances and organization scope", async () => {
+  let invoiceQuery;
+  const settledStandalone = { ...intent, type: "STANDALONE", status: "SETTLED", amountPesewas: 1020n, currency: "GHS", customerEmail: "client@example.com" };
+  const s = setup({ prisma: {
+    devErpPaystackPaymentIntent: { findFirst: async ({ where }) => where.reference === reference && where.organizationId === 7 ? settledStandalone : null },
+    invoice: { findMany: async query => {
+      invoiceQuery = query;
+      return [
+        { id: 1, invoiceNumber: "INV-1", total: "10.30", paidAmount: "0.10", paymentLedgerActivatedAt: new Date() },
+        { id: 2, invoiceNumber: "INV-2", total: "10.30", paidAmount: "0.11", paymentLedgerActivatedAt: new Date() },
+        { id: 3, invoiceNumber: "INV-3", total: "10.30", paidAmount: "0.10", paymentLedgerActivatedAt: null },
+      ];
+    } },
+  } });
+  const res = response();
+  await s.handlers.eligibleInvoices({ user, params: { reference } }, res, next);
+  assert.equal(invoiceQuery.where.organizationId, 7);
+  assert.equal(invoiceQuery.where.currency, "GHS");
+  assert.deepEqual(res.body.invoices, [{ id: 1, invoiceNumber: "INV-1", balance: 10.2, balancePesewas: 1020 }]);
+});

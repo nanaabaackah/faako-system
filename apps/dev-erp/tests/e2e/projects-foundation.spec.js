@@ -172,10 +172,13 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(skeleton).toBeVisible();
       await expect(skeleton).toHaveAttribute("aria-busy", "true");
       await expect(skeleton.locator(".ui-animated-loading-state__skeleton-sidebar")).toHaveCount(0);
-      const bounds = await skeleton.boundingBox();
-      const content = await page.locator(".erp-page-body").boundingBox();
-      expect(bounds.width).toBeGreaterThanOrEqual(content.width - 2);
-      expect(bounds.height).toBeGreaterThan(400);
+      const dimensions = await skeleton.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+        const content = element.parentElement.getBoundingClientRect();
+        return { width: bounds.width, height: bounds.height, contentWidth: content.width };
+      });
+      expect(dimensions.width).toBeGreaterThanOrEqual(dimensions.contentWidth - 2);
+      expect(dimensions.height).toBeGreaterThan(400);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
     } finally {
       release();

@@ -4,6 +4,17 @@ import { settlePaystackInvoice, settlePaystackStandalone, reconcilePaystackRefun
 
 const validReference = (value) => typeof value === "string" && /^DEV-[a-f0-9]{64}$/.test(value);
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
+const minorUnitsFromDecimal = (value) => {
+  const match = String(value).match(/^(-?)(\d+)(?:\.(\d+))?$/);
+  if (!match || (match[3]?.slice(2).match(/[1-9]/))) throw new Error("Invalid currency amount.");
+  const amount = (BigInt(match[2]) * 100n) + BigInt((match[3] || "").padEnd(2, "0").slice(0, 2) || "0");
+  return match[1] ? -amount : amount;
+};
+const safeMinorUnitsNumber = (value) => {
+  const amount = Number(value);
+  if (!Number.isSafeInteger(amount)) throw new Error("Currency amount is outside the supported range.");
+  return amount;
+};
 
 // Require explicit live activation in production; never allow test keys there.
 export const resolvePaystackTestConfig = (env, isProduction) => {
@@ -160,7 +171,14 @@ export const createPaystackHandlers = ({
       where: { organizationId: intent.organizationId, archivedAt: null, currency: intent.currency, status: { in: ["SENT", "ACCEPTED", "OVERDUE"] }, clientEmail: { equals: intent.customerEmail, mode: "insensitive" }, devErpPaystackIntents: { none: { status: "PENDING" } } },
       orderBy: { issueDate: "desc" }, select: { id: true, invoiceNumber: true, total: true, paidAmount: true, paymentLedgerActivatedAt: true },
     });
-    return res.json({ invoices: rows.filter(row => (row.paymentLedgerActivatedAt || Number(row.paidAmount) === 0) && Math.round((Number(row.total) - Number(row.paidAmount)) * 100) >= Number(intent.amountPesewas)).map(row => ({ id: row.id, invoiceNumber: row.invoiceNumber, balance: Number(row.total) - Number(row.paidAmount) })) });
+    const invoices = rows.flatMap(row => {
+      const paidAmountPesewas = minorUnitsFromDecimal(row.paidAmount);
+      const balancePesewas = minorUnitsFromDecimal(row.total) - paidAmountPesewas;
+      if ((!row.paymentLedgerActivatedAt && paidAmountPesewas !== 0n) || balancePesewas < intent.amountPesewas) return [];
+      const exactBalancePesewas = safeMinorUnitsNumber(balancePesewas);
+      return [{ id: row.id, invoiceNumber: row.invoiceNumber, balance: exactBalancePesewas / 100, balancePesewas: exactBalancePesewas }];
+    });
+    return res.json({ invoices });
   });
   const sendReceipt = safe(async (req, res) => {
     if (!allowed(req.user)) return res.status(403).json({ error: "Organization access is required." });
