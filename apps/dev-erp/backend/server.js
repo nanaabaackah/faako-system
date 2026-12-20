@@ -27,6 +27,7 @@ import {
 } from "./auth/auth.middleware.js";
 import { createCapabilityAccessMiddleware } from "./auth/capabilities.js";
 import { createNotificationSummary } from "./utils/notificationSummary.js";
+import { createPublicInvoiceResponseHandler } from "./invoices/publicInvoiceResponse.js";
 import {
   PAYMENT_LINK_PENDING,
   PendingPaymentLinkError,
@@ -11137,48 +11138,14 @@ app.get("/api/invoices/view/:token", async (req, res) => {
   res.json({ invoice: serializePublicInvoice(invoice) });
 });
 
-app.post("/api/invoices/view/:token/accept", async (req, res) => {
-  const invoice = await resolveInvoiceWithToken(req.params.token);
-  if (!invoice) return res.status(404).json({ error: "Invoice link not found." });
-
-  const isExpired = invoice.viewTokenExpiresAt && new Date() > new Date(invoice.viewTokenExpiresAt);
-  if (isExpired) return res.status(410).json({ error: "This invoice link has expired.", expired: true });
-
-  if (!["QUOTATION", "SENT"].includes(invoice.status)) {
-    return res.status(409).json({ error: "This invoice has already been responded to." });
-  }
-
-  await prisma.invoice.update({
-    where: { id: invoice.id },
-    data: { status: "ACCEPTED", respondedAt: new Date() },
-  });
-
-  res.json({ message: "Quotation accepted. Thank you!" });
+const respondToPublicInvoice = createPublicInvoiceResponseHandler({
+  prisma,
+  resolveInvoiceWithToken,
+  writeAuditLog,
+  environment: APP_ENV,
 });
-
-app.post("/api/invoices/view/:token/decline", async (req, res) => {
-  const invoice = await resolveInvoiceWithToken(req.params.token);
-  if (!invoice) return res.status(404).json({ error: "Invoice link not found." });
-
-  const isExpired = invoice.viewTokenExpiresAt && new Date() > new Date(invoice.viewTokenExpiresAt);
-  if (isExpired) return res.status(410).json({ error: "This invoice link has expired.", expired: true });
-
-  if (!["QUOTATION", "SENT"].includes(invoice.status)) {
-    return res.status(409).json({ error: "This invoice has already been responded to." });
-  }
-
-  // A pending payment link may still be paid; the conditional update also
-  // refuses a link created after the read above.
-  const declined = await prisma.invoice.updateMany({
-    where: { id: invoice.id, status: invoice.status, ...pendingLinkWhere },
-    data: { status: "DECLINED", respondedAt: new Date() },
-  });
-  if (declined.count !== 1) {
-    return res.status(409).json({ error: "This invoice can't be declined right now. Please contact the sender." });
-  }
-
-  res.json({ message: "Quotation declined." });
-});
+app.post("/api/invoices/view/:token/accept", respondToPublicInvoice("accept"));
+app.post("/api/invoices/view/:token/decline", respondToPublicInvoice("decline"));
 
 // Legacy Job Searcher / Productivity routes are retired.
 // Historical productivity records are retained to preserve user-data lifecycle handling.

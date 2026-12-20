@@ -16,7 +16,7 @@ const formatAmount = (amount, currency) => formatAmountAsGhs(amount, currency);
 
 const STATUS_LABELS = {
   QUOTATION: "Awaiting your response",
-  SENT: "Awaiting your response",
+  SENT: "Awaiting payment",
   ACCEPTED: "Accepted — thank you!",
   DECLINED: "Declined",
   PAID: "Paid",
@@ -87,7 +87,7 @@ const InvoiceView = () => {
     }
   };
 
-  const canRespond = invoice && ["QUOTATION", "SENT"].includes(invoice.status);
+  const canRespond = invoice?.status === "QUOTATION";
   const orgName = invoice?.organizationName || "By Nana";
   const paidAmount = Number(invoice?.paidAmount || 0);
   const balanceDue =
