@@ -30,6 +30,7 @@ import { createNotificationSummary } from "./utils/notificationSummary.js";
 import { createPublicInvoiceResponseHandler } from "./invoices/publicInvoiceResponse.js";
 import { deleteDraftInvoice } from "./invoices/invoiceDeletion.js";
 import { InvoiceNumberConflictError, withInvoiceNumber } from "./invoices/invoiceNumbering.js";
+import { buildInvoiceUpdateAuditEvent } from "./invoices/invoiceAudit.js";
 import {
   PAYMENT_LINK_PENDING,
   PendingPaymentLinkError,
@@ -10135,6 +10136,14 @@ app.post("/api/invoices", authMiddleware, requireAdmin, async (req, res) => {
   res.status(201).json(serializeInvoice(invoice));
 });
 
+const auditInvoiceUpdate = (req, before, after) => {
+  const event = buildInvoiceUpdateAuditEvent({
+    before, after, actor: req.user,
+    requestId: String(req.headers["x-request-id"] || ""), ipAddress: req.ip,
+  });
+  return event ? writeAuditLog(prisma, event, { environment: APP_ENV }) : null;
+};
+
 const sendPendingLinkConflict = (res, action) => res.status(409).json({
   error: new PendingPaymentLinkError(action).message,
   code: PAYMENT_LINK_PENDING,
@@ -10435,6 +10444,7 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
     throw error;
   });
   if (!updatedInvoice) return res.status(409).json({ error: "Invoice changed while editing. Reload before saving." });
+  await auditInvoiceUpdate(req, invoice, updatedInvoice);
 
   res.json(serializeInvoice(updatedInvoice));
 });
@@ -11008,10 +11018,15 @@ app.post("/api/invoices/:id/accept", authMiddleware, requireAdmin, async (req, r
   }
 
   const updated = await prisma.invoice.update({
-    where: { id: invoice.id },
+    where: { id: invoice.id, status: invoice.status },
     data: { status: "ACCEPTED", respondedAt: new Date() },
     include: { organization: { select: { id: true, name: true, slug: true } }, lineItems: { orderBy: { sortOrder: "asc" } } },
+  }).catch(error => {
+    if (error?.code === "P2025") return null;
+    throw error;
   });
+  if (!updated) return res.status(409).json({ error: "Invoice changed while accepting. Reload and try again." });
+  await auditInvoiceUpdate(req, invoice, updated);
   res.json(serializeInvoice(updated));
 });
 
@@ -11044,6 +11059,7 @@ app.post("/api/invoices/:id/decline", authMiddleware, requireAdmin, async (req, 
     throw error;
   });
   if (!updated) return res.status(409).json({ error: "Invoice changed while declining. Reload and try again." });
+  await auditInvoiceUpdate(req, invoice, updated);
   res.json(serializeInvoice(updated));
 });
 
