@@ -22,6 +22,7 @@ The organisation must name a CMS administrator and backup administrator, editori
 | newsArticle | /news and /news/[slug] | Author/date, title, summary/body, image/alt, slug and SEO |
 | resource | /resources and /resources/[slug] | Author/owner/reviewer, approved review/date, linked sources, answer-first summary, urgent-support notice when relevant, slug and SEO |
 | teamMember | /team | Approved biography, name/role, image/alt, publication consent; separately approved public links |
+| siteSettings.founder | /about, /team | A required reference to one existing, consented team profile. That profile also needs a quote. |
 | impactStat | Homepage and /impact | Verified value/label, measurement period, source and responsible owner |
 | partner | Homepage partner section | Name, logo/alt, safe link; approved context only |
 | pageContent | Inner-page heroes and ScrollExpand calls to action | Approved page copy, images, internal links and SEO; design and technical behaviour remain code-owned |
@@ -88,3 +89,28 @@ Visit /cms or the approved Studio URL. Sign in with the same method used to acce
 ## Monthly review
 
 Review resource dates, programme availability, event registrations, contact details, photo consent and impact sources. Check failed builds/webhooks and record approval evidence. No contact-message retention or case management belongs in the CMS.
+
+## Choosing the founder
+
+The founder is chosen once, in **Site settings → Founder**, by selecting an
+existing team profile. Do not create a second profile for the founder, and do
+not tick a founder box on team profiles: that legacy flag is hidden and only
+read until Site settings names a founder.
+
+The website build stops with a message that names the fix when:
+
+- Site settings points to a team profile that is not published;
+- no founder is chosen and the legacy flag is on zero or several profiles;
+- the founder profile has no quote.
+
+To move existing data, run the migration as a dry run first, review it, then
+apply it, staging before production:
+
+```sh
+pnpm --dir apps/ttngh/studio exec sanity migration run set-founder-reference --dataset staging
+pnpm --dir apps/ttngh/studio exec sanity migration run set-founder-reference --dataset staging --no-dry-run
+```
+
+The migration only sets the reference to the profile that already carries the
+legacy flag, and refuses to guess when there is not exactly one.
+

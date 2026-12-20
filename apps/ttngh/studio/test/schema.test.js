@@ -55,3 +55,19 @@ test("team publication requires one consented founder and approved public links"
 test("gallery albums require approved consented Sanity photographs",()=>{const album={_id:"album",_type:"galleryAlbum",title:"Test album",slug:{current:"test-album"},summary:"Approved album summary",photos:[{...image,consentStatus:"approved"}]};assert.equal(validateCmsDocuments([album]).length,1);assert.throws(()=>validateCmsDocuments([{...album,photos:[{...image,consentStatus:"withdrawn"}]}]));});
 test("programme safeguarding gate and event date ordering",()=>{assert.ok(contentIssues({...base,body:"Programme body",_type:"programme"}).some(message=>message.includes("Safeguarding")));assert.ok(contentIssues({...base,_type:"event",start:"2025-01-02",end:"2025-01-01"}).some(message=>message.includes("Event end")));});
 test("news and resources use constrained Portable Text without raw HTML",()=>{const schema=schemaTypes.find(item=>item.name==="newsArticle");const field=schema.fields.find(item=>item.name==="body");assert.equal(field.type,"array");assert.ok(!JSON.stringify(field).includes("html"));assert.throws(()=>validateCmsDocuments([{...base,_type:"newsArticle",body:[{_type:"html",value:"<script>"}]}]));});
+test("the founder is a single required reference in Site settings",()=>{
+ const settings=schemaTypes.find(schema=>schema.name==="siteSettings");
+ const founder=settings.fields.find(field=>field.name==="founder");
+ assert.equal(founder.type,"reference");
+ assert.deepEqual(founder.to,[{type:"teamMember"}]);
+ assert.ok(founder.validation);
+ const legacy=schemaTypes.find(schema=>schema.name==="teamMember").fields.find(field=>field.name==="isFounder");
+ assert.equal(legacy.hidden,true);
+ assert.equal(legacy.readOnly,true);
+});
+test("the founder migration reuses the existing profile and never guesses",async()=>{
+ const { founderReferenceFrom } = await import("../migrations/set-founder-reference/plan.js");
+ assert.deepEqual(founderReferenceFrom(["team-anthonia"]),{_type:"reference",_ref:"team-anthonia"});
+ assert.throws(()=>founderReferenceFrom([]));
+ assert.throws(()=>founderReferenceFrom(["a","b"]));
+});

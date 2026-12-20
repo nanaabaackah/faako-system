@@ -4,6 +4,13 @@ const titled = [text("title", 120, true), slug, text("summary", 320, true), seo]
 const date = name => ({ name, type: "datetime", validation: Rule => Rule.required() });
 const bool = name => ({ name, type: "boolean", initialValue: false });
 const order = { name: "sortOrder", type: "number", initialValue: 0 };
+const founderField = {
+ ...ref("founder","teamMember"), title:"Founder",
+ description:"Choose the existing team profile shown as the founder on the About and Team pages. Only one founder can be selected, and that profile needs a quote.",
+ options:{filter:"consentStatus == \"approved\""},
+ validation:Rule=>Rule.required(),
+};
+const legacyFounderFlag = {...bool("isFounder"), title:"Founder (legacy)", description:"Replaced by the Founder field in Site settings.", hidden:true, readOnly:true};
 const heroActions = {
  name: "actions", title: "Hero buttons", type: "array", description: "Edit button labels only. The first button always supports donations; the second always opens programmes.",
  validation: Rule=>Rule.required().length(2),
@@ -60,14 +67,14 @@ const initialValues = {
  impactStat: { verificationStatus: "pending" },
 };
 const documents = {
- siteSettings: [text("organisationName",120,true),text("tagline",120,true),text("summary",1000,true),text("email",160,true),text("phone",80),text("whatsapp",80),text("address",500),links("socials"),seo,text("registrationDetails",2000)],
+ siteSettings: [text("organisationName",120,true),text("tagline",120,true),text("summary",1000,true),text("email",160,true),text("phone",80),text("whatsapp",80),text("address",500),links("socials"),seo,text("registrationDetails",2000),founderField],
  homePage: [text("heroTitle",120,true),text("heroSubtitle",320,true),image("heroImage"),heroActions,pathways,text("introduction",2000,true),refs("featuredProgrammes",["programme"]),ref("featuredEvent","event"),refs("featuredUpdates",["newsArticle","resource"]),refs("impact",["impactStat"]),refs("partners",["partner"])],
  pageContent: pageContentFields,
  programme: [...titled,text("body",20000,true),text("category",120,true),text("audience",600,true),text("format",200,true),text("availability",500,true),text("location",500),image(),text("actionLabel",60),text("actionHref",2048),choice("safeguardingState",["pending","approved"]),text("owner",160,true)],
  event: [...titled,{name:"calendarUid",title:"Google Calendar UID",type:"string",description:"Optional exact UID from the public Google Calendar ICS feed (not the title or event URL). Use one published editorial record per UID; recurring occurrences share that record. Duplicate published UIDs block the website build.",validation:Rule=>Rule.max(512).custom(value=>!value || (value.trim() === value && !/[\s<>]/.test(value)) || "Paste the exact UID without spaces or markup.")},text("description",20000,true),date("start"),date("end"),{...text("timezone",80,true),initialValue:"Africa/Accra"},choice("format",["in-person","online"]),text("venue",180),text("address",400),text("onlineUrl",2048),text("registrationUrl",2048),choice("registrationState",["not-open","open","closed","not-required"]),{name:"capacity",type:"number",validation:Rule=>Rule.integer().positive()},bool("capacityApproved"),text("accessibility",1200,true),ref("relatedProgramme","programme"),image(),text("owner",160,true)],
  newsArticle: [...titled,portableBody,text("author",160,true),date("publishedAt"),image(),text("category",120),ref("relatedProgramme","programme")],
  resource: [...titled,portableBody,text("category",120),text("owner",160,true),text("author",160,true),text("reviewer",160,true),date("publishedAt"),date("lastReviewed"),choice("reviewState",["pending","approved"]),{name:"sources",type:"array",of:[{type:"object",fields:[text("title",200,true),{name:"url",type:"url",validation:Rule=>Rule.required().uri({scheme:["https"]})}]}]},bool("urgentSupportRelevant"),text("urgentSupportNotice",2000),refs("relatedResources",["resource"]),refs("relatedProgrammes",["programme"]),image()],
- teamMember: [text("name",120,true),text("role",160,true),text("biography",5000,true),bool("isFounder"),text("quote",1000),image(),links("publicLinks"),bool("publicLinksApproved"),order,choice("consentStatus",["pending","approved","withdrawn"])],
+ teamMember: [text("name",120,true),text("role",160,true),text("biography",5000,true),legacyFounderFlag,{...text("quote",1000),description:"Required for the profile chosen as founder in Site settings."},image(),links("publicLinks"),bool("publicLinksApproved"),order,choice("consentStatus",["pending","approved","withdrawn"])],
  impactStat: [text("value",60,true),text("label",180,true),text("period",180,true),text("source",2000,true),text("owner",160,true),choice("verificationStatus",["pending","verified"])],
  partner: [text("name",120,true),image("logo"),text("link",2048),text("context",2000),order],
  galleryAlbum: [text("title",120,true),slug,text("summary",500,true),galleryPhoto,order],
