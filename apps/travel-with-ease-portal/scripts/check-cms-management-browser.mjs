@@ -215,7 +215,7 @@ try {
       await expect(builder.locator(".travel-plan-builder__form")).toBeVisible();
       const addAll = builder.getByRole("button", { name: "Add all sections", exact: true });
       await addAll.click();
-      await expect(builder.locator(".travel-plan-section-list > li")).toHaveCount(13);
+      await expect(builder.locator(".travel-plan-section-list > li")).toHaveCount(14);
       await expect(addAll).toBeDisabled();
       await expect(builder.getByRole("textbox", { name: /^Plan title\b/ })).toHaveValue("Browser acceptance updated");
       const bulkSave = write("/draft");
@@ -223,8 +223,10 @@ try {
       const bulkResponse = await bulkSave;
       assert.ok(bulkResponse.ok());
       const sections = bulkResponse.request().postDataJSON().body.sections;
-      assert.equal(sections.length, 13);
-      assert.equal(new Set(sections.map(section => section.type)).size, 13);
+      assert.equal(sections.length, 14);
+      assert.equal(new Set(sections.map(section => section.type)).size, 14);
+      assert.ok(sections.some(section => section.type === "essentials"));
+      assert.ok(!sections.some(section => section.type === "spending"), "the trip budget is pack-only");
       await expect(builder.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
       await expect(builder.getByRole("button", { name: "Send for review", exact: true })).toHaveCount(0);
       const approval = write("/approve");
