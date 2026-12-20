@@ -1,9 +1,6 @@
 import { emailSchema } from "@faako/validation";
-import { calendarUrl } from "./calendar/service.js";
 
 export function loadConfig(env) {
-  const calendarId = env.TTNGH_GOOGLE_CALENDAR_ID?.trim() || "";
-  if (calendarId) calendarUrl(calendarId);
   const list = name => (env[name] || "").split(",").map(value => value.trim()).filter(Boolean);
   const origins = list("TTNGH_ALLOWED_ORIGINS");
   if (!origins.length || origins.some(value => {
@@ -11,7 +8,7 @@ export function loadConfig(env) {
   })) throw new Error("Configure exact TTNGH_ALLOWED_ORIGINS");
   const enabled = env.TTNGH_CONTACT_ENABLED === "true";
   // Use the existing Railway TTNGH database. Lack of contact storage must not
-  // prevent the health, calendar or CMS publishing endpoints from starting.
+  // prevent the health or CMS publishing endpoints from starting.
   const databaseUrl = env.DATABASE_URL?.trim() || "";
   const replyTo = env.TTNGH_REPLY_TO?.trim() || "thethrivingnetwork@gmail.com";
   if (!emailSchema.safeParse(replyTo).success) throw new Error("TTNGH_REPLY_TO must be a valid email address");
@@ -26,7 +23,7 @@ export function loadConfig(env) {
     if (url.protocol !== "https:" || url.hostname !== "api.cloudflare.com" || !url.pathname.startsWith("/client/v4/pages/webhooks/deploy_hooks/") || url.username || url.password) throw new Error("Invalid Cloudflare build hook URL");
     buildHook = url.href;
   }
-  return { calendarId, origins, enabled, databaseUrl, replyTo, secret, hostnames, resendKey: env.RESEND_API_KEY, from: env.TTNGH_MAIL_FROM, to: env.TTNGH_ENQUIRY_TO,
+  return { origins, enabled, databaseUrl, replyTo, secret, hostnames, resendKey: env.RESEND_API_KEY, from: env.TTNGH_MAIL_FROM, to: env.TTNGH_ENQUIRY_TO,
     acknowledgement: env.TTNGH_ACKNOWLEDGEMENT_APPROVED !== "false", webhookSecret: env.SANITY_WEBHOOK_SECRET || "", buildHook,
     project: env.SANITY_PROJECT_ID, dataset: env.SANITY_DATASET,
     // Default: no proxy trust. Set explicit proxy addresses/subnets only after verifying Railway topology.
