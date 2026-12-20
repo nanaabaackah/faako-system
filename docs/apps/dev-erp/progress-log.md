@@ -1,5 +1,23 @@
 # Dev ERP Progress Log
 
+### 2026-12-20 — Draft-only invoice deletion, one invoice-number allocator, invoice edit audit (F-04, F-05)
+
+Feature/change name: Financial documents can no longer be hard-deleted, invoice numbers can no longer collide, and staff invoice changes are audited.
+
+What changed:
+
+- **Deletion (F-04).** `DELETE /api/invoices/:id` removes only unused `DRAFT` invoices. It runs under an invoice row lock and is refused with a code when there is a proposal or schedule link, any paid or ledger amount, payments, ledger entries, idempotency claims, Paystack intents, accounting entries or credit notes. Everything else must be archived. A deletion audit event records a snapshot with no client contact details. In Invoicing, the delete action shows only for drafts, and bulk delete skips non-drafts and reports them.
+- **Numbering (F-05).** Every create path uses `allocateInvoiceNumber`: manual invoices, the accounting handoff, the legacy and structured proposal handoffs, and standalone receipt allocation. Each number is `INV-YYYYMM-OOO-NNNN`, taking the highest sequence + 1 under the organization row lock. This replaces `count + 1`, which repeated an existing number after any deletion. A staff-chosen duplicate returns `409 INVOICE_NUMBER_EXISTS`. An allocated number that collides with a manual one is retried.
+- **Audit.** Invoice edits, status changes (including voids), and staff accept and decline write `INVOICE_UPDATED` or `INVOICE_STATUS_CHANGED`. They record before and after values for number, organization, status, currency, dates and amounts, and the line-item count. Client name, email, address and notes are recorded only as changed. Unchanged saves write nothing. Staff accept now uses a conditional update.
+
+Data impact: None. No migration.
+
+Security impact: Narrows destructive operations. Adds financial audit coverage without personal data.
+
+Testing done: Unit tests for deletion blockers, numbering (allocation, conflict detection, retry) and the audit event builder. Postgres harness: 5 concurrent creates get 0001–0005; after deleting 0003, the next number is 0006; a real unique violation is detected; a requested duplicate returns 409; deletion is blocked by history.
+
+Rollback notes: Revert the commits. No data cleanup is needed.
+
 ### 2026-12-20 — Invoice credit notes (F-07, owner decision N-4)
 
 Feature/change name: Staff can reduce what a client owes on an issued invoice with an immutable credit note.
