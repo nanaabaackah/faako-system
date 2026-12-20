@@ -1,5 +1,31 @@
 # Dev ERP Progress Log
 
+### 2026-12-20 — Double-collection guards and Paystack payments awaiting review
+
+Feature/change name: No second payment while a Paystack link can still be paid, and no verified payment left unrecorded.
+
+What changed:
+
+- Manual payment recording and verification, financial invoice edits, archive, delete, and staff and public decline are refused while a Paystack link is pending.
+- A Paystack-verified payment that the ledger refuses is now held as `NEEDS_REVIEW` with its reason. It produces one audit event and a badge count. The webhook stops retrying, and staff can retry posting or reconcile a refund.
+
+Data impact: Additive migration `20261220090000_paystack_payment_review` adds two nullable columns to `DevErpPaystackPaymentIntent`. Existing rows are unchanged.
+
+Security impact: All guards are enforced on the backend and scoped to the invoice's organization. The public decline response reveals no payment details. The review reason contains ledger messages only, with no customer data.
+
+Testing done:
+
+- Unit tests for the guard, the ledger fakes, the webhook acknowledgement and the notification badges.
+- The disposable-PostgreSQL ledger harness covering:
+  - review creation, concurrent replay without a duplicate alert, and blocked manual payments;
+  - refunding a payment in review without ledger changes;
+  - the database-level conditional update guard.
+- A Playwright review-state flow.
+
+Rollback notes: Revert the code first, then drop the two columns if required. Resolve any `NEEDS_REVIEW` links before rollback, because older code treats them as unrecognized.
+
+Next step: F-06, so that the public invoice link can decline quotations only.
+
 ### 2026-12-20 — Paystack payment link cancellation, expiry and failed starts
 
 Feature/change name: Unpaid payment links no longer block an invoice permanently.

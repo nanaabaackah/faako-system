@@ -27,6 +27,8 @@ export const serializePaystackIntent = (intent) => ({
   receiptEmailStatus: intent.receiptEmailStatus || "NOT_SENT",
   lastProviderStatus: intent.lastProviderStatus || null,
   lastProviderCheckedAt: intent.lastProviderCheckedAt || null,
+  reviewReason: intent.status === "NEEDS_REVIEW" ? intent.reviewReason || null : null,
+  reviewRequiredAt: intent.status === "NEEDS_REVIEW" ? intent.reviewRequiredAt || null : null,
 });
 
 // Scope and actor must come from the authenticated server, not untrusted request data.

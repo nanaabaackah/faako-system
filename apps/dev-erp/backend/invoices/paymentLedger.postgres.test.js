@@ -11,6 +11,7 @@ import { Pool } from "pg";
 import { createInvoicePaymentHandlers, settlePaystackInvoice, settlePaystackStandalone, reconcilePaystackRefund, allocateStandaloneReceipt } from "./paymentLedger.js";
 import { createPaystackPaymentLink } from "../payments/paystackRequests.js";
 import { retirePaystackLink } from "../payments/paystackLifecycle.js";
+import { pendingLinkWhere } from "../payments/pendingLinkGuard.js";
 
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
@@ -148,7 +149,11 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
     amountPesewas: 3500n, currency: "GHS",
   } });
   const gateway = { verify: async () => ({ reference, status: "success", amountPesewas: 3500, currency: "GHS", paidAt: "2026-10-18T11:30:00Z" }) };
-  await assert.rejects(settlePaystackInvoice({ prisma, gateway: { verify: async () => ({ ...await gateway.verify(), amountPesewas: 3400 }) }, reference }), /amount mismatch/i);
+  // A verified charge for an unexpected amount is held for review, never posted.
+  const mismatch = await settlePaystackInvoice({ prisma, gateway: { verify: async () => ({ ...await gateway.verify(), amountPesewas: 3400 }) }, reference });
+  assert.equal(mismatch.needsReview, true);
+  assert.match(mismatch.reason, /amount mismatch/i);
+  assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { id: intent.id } })).status, "NEEDS_REVIEW");
   assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: legacyInvoice.id } }), 0);
   const settled = await Promise.all([1, 2].map(() => settlePaystackInvoice({ prisma, gateway, reference })));
   assert.equal(settled[0].paymentId, settled[1].paymentId);
@@ -167,9 +172,25 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
     reference: extraReference, invoiceId: legacyInvoice.id, customerEmail: "client@example.invalid",
     amountPesewas: 100n, currency: "GHS",
   } });
-  await assert.rejects(settlePaystackInvoice({ prisma, gateway: { verify: async () => ({ reference: extraReference, status: "success", amountPesewas: 100, currency: "GHS", paidAt: "2026-10-18T11:30:00Z" }) }, reference: extraReference }), /overpay/i);
-  assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { id: extra.id } })).status, "PENDING");
+  // An overpaying verified charge becomes exactly one review item and one
+  // audit event; webhook replays neither post it nor duplicate the alert.
+  const extraGateway = { verify: async () => ({ reference: extraReference, status: "success", amountPesewas: 100, currency: "GHS", paidAt: "2026-10-18T11:30:00Z" }) };
+  const held = await Promise.all([1, 2].map(() => settlePaystackInvoice({ prisma, gateway: extraGateway, reference: extraReference })));
+  assert.deepEqual(held.map(item => item.needsReview), [true, true]);
+  assert.match(held[0].reason, /overpay/i);
+  assert.deepEqual(held.map(item => item.idempotentReplay).sort(), [false, true]);
+  const heldIntent = await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { id: extra.id } });
+  assert.equal(heldIntent.status, "NEEDS_REVIEW");
+  assert.match(heldIntent.reviewReason, /overpay/i);
+  assert.ok(heldIntent.reviewRequiredAt);
+  assert.equal(await prisma.auditLog.count({ where: { organizationId: organization.id, action: "PAYSTACK_PAYMENT_NEEDS_REVIEW", metadata: { path: ["reference"], equals: extraReference } } }), 1);
   assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: legacyInvoice.id } }), 1);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: legacyInvoice.id } })).paidAmount), 50);
+  // While it awaits review, no other payment can be posted to the invoice.
+  const blockedRecord = response();
+  await handlers.record(request({ invoiceId: legacyInvoice.id, userId: users[0].id, organizationId: organization.id, key: `blocked-${suffix}`, body: { amount: "1.00", method: "CASH" } }), blockedRecord);
+  assert.equal(blockedRecord.statusCode, 409);
+  assert.equal(blockedRecord.body.code, "PAYMENT_REVIEW_PENDING");
 
   const standalone = await prisma.devErpStandalonePaymentRequest.create({ data: {
     organizationId: organization.id, createdByUserId: users[0].id,
@@ -191,7 +212,7 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   assert.equal(failed.status, "PENDING");
   assert.equal(failed.lastProviderStatus, "failed");
   assert.ok(failed.lastProviderCheckedAt);
-  await assert.rejects(settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 2999), reference: firstRef }), /amount mismatch/i);
+  assert.equal((await settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 2999), reference: firstRef })).needsReview, true);
   const results = await Promise.all([1, 2].map(() => settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000), reference: firstRef })));
   assert.equal(results[0].accountingEntryId, results[1].accountingEntryId);
   assert.deepEqual(results.map(item => item.idempotentReplay).sort(), [false, true]);
@@ -216,7 +237,9 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   assert.equal((await prisma.devErpStandalonePaymentRequest.findUniqueOrThrow({ where: { id: standalone.id } })).receivedPesewas, 3000n);
   const crossRef = `CROSS-${suffix}`;
   await createStandaloneIntent(crossRef, 2000n, otherOrganization.id);
-  await assert.rejects(settlePaystackStandalone({ prisma, gateway: gatewayFor(crossRef, 2000), reference: crossRef }), /reconciliation/i);
+  const crossHeld = await settlePaystackStandalone({ prisma, gateway: gatewayFor(crossRef, 2000), reference: crossRef });
+  assert.equal(crossHeld.needsReview, true);
+  assert.match(crossHeld.reason, /reconciliation/i);
   const finalRef = `FINAL-${suffix}`;
   await createStandaloneIntent(finalRef, 2000n);
   await settlePaystackStandalone({ prisma, gateway: gatewayFor(finalRef, 2000), reference: finalRef });
@@ -225,7 +248,10 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   assert.equal(complete.status, "PAID");
   const overflowRef = `OVERFLOW-${suffix}`;
   await createStandaloneIntent(overflowRef, 100n);
-  await assert.rejects(settlePaystackStandalone({ prisma, gateway: gatewayFor(overflowRef, 100), reference: overflowRef }), /overpay/i);
+  const overflowHeld = await settlePaystackStandalone({ prisma, gateway: gatewayFor(overflowRef, 100), reference: overflowRef });
+  assert.equal(overflowHeld.needsReview, true);
+  assert.match(overflowHeld.reason, /overpay/i);
+  assert.equal(await prisma.devErpPaystackPaymentIntent.count({ where: { organizationId: organization.id, type: "STANDALONE", status: "NEEDS_REVIEW" } }), 1);
   assert.equal(await prisma.accountingEntry.count({ where: { organizationId: organization.id, source: "PAYSTACK_STANDALONE", sourceRef: { in: [`paystack:${firstRef}`, `paystack:${finalRef}`] } } }), 2);
   assert.equal(await prisma.accountingEntry.count({ where: { source: "PAYSTACK_STANDALONE", sourceRef: { in: [`paystack:${overflowRef}`, `paystack:${crossRef}`] } } }), 0);
 
@@ -281,10 +307,36 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference: link.reference } })).status, "SETTLED");
   assert.equal((await settlePaystackInvoice({ prisma, gateway: lateGateway(replacement.reference), reference: replacement.reference })).settled, true);
   assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: linkInvoice.id } })).paidAmount), 20);
-  // The ledger still refuses a late payment that would overpay; the link stays retired for reconciliation.
-  await assert.rejects(settlePaystackInvoice({ prisma, gateway: lateGateway(refused.reference), reference: refused.reference }), /overpay/i);
-  assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference: refused.reference } })).status, "FAILED");
+  // A late payment on a retired link that would overpay is held for review.
+  const lateHeld = await settlePaystackInvoice({ prisma, gateway: lateGateway(refused.reference), reference: refused.reference });
+  assert.equal(lateHeld.needsReview, true);
+  assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference: refused.reference } })).status, "NEEDS_REVIEW");
   assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: linkInvoice.id } })).paidAmount), 20);
+  // Refunding it in Paystack closes the review without touching the ledger.
+  const ledgerBefore = await prisma.invoicePaymentLedgerEntry.count({ where: { invoiceId: linkInvoice.id } });
+  const reviewRefund = await reconcilePaystackRefund({ prisma, reference: refused.reference, refundId: 30001, userId: users[0].id, gateway: {
+    verify: async () => ({ reference: refused.reference, transactionId: 40001, amountPesewas: 1000, currency: "GHS", status: "reversed" }),
+    fetchRefund: async () => ({ id: 30001, transactionId: 40001, amountPesewas: 1000, currency: "GHS", status: "processed", processedAt: "2026-12-20T11:00:00Z" }),
+  } });
+  assert.equal(reviewRefund.processed, true);
+  assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference: refused.reference } })).status, "REFUNDED");
+  assert.equal(await prisma.invoicePaymentLedgerEntry.count({ where: { invoiceId: linkInvoice.id } }), ledgerBefore);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: linkInvoice.id } })).paidAmount), 20);
+
+  // Invoice mutations guarded at the database: a pending link fails the conditional update.
+  const guardedInvoice = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `GUARD-${suffix}`, status: "SENT", currency: "GHS", issueDate: new Date(),
+    clientName: "Guard test", clientEmail: "client@example.invalid", subtotal: "20.00", total: "20.00",
+  } });
+  const guardedLink = await createPaystackPaymentLink({ ...linkParams, invoiceId: guardedInvoice.id, amount: "20.00", idempotencyKey: "guarded-invoice-" + suffix });
+  await assert.rejects(prisma.invoice.update({ where: { id: guardedInvoice.id, ...pendingLinkWhere }, data: { archivedAt: new Date() } }), error => error.code === "P2025");
+  assert.equal((await prisma.invoice.updateMany({ where: { id: guardedInvoice.id, status: "SENT", ...pendingLinkWhere }, data: { status: "DECLINED" } })).count, 0);
+  const pendingRecord = response();
+  await handlers.record(request({ invoiceId: guardedInvoice.id, userId: users[0].id, organizationId: organization.id, key: `pending-link-${suffix}`, body: { amount: "5.00", method: "CASH" } }), pendingRecord);
+  assert.equal(pendingRecord.statusCode, 409);
+  assert.equal(pendingRecord.body.code, "PAYMENT_LINK_PENDING");
+  await retirePaystackLink({ prisma, reference: guardedLink.reference, organizationId: organization.id, userId: users[0].id, status: "CANCELLED", gateway: { verify: async () => ({ status: "abandoned" }) } });
+  assert.equal((await prisma.invoice.updateMany({ where: { id: guardedInvoice.id, status: "SENT", ...pendingLinkWhere }, data: { status: "DECLINED" } })).count, 1);
 
   const verifiedRefundGateway = (ref, amount, transactionId, refundId, status = "processed") => ({
     verify: async () => ({ reference: ref, transactionId, amountPesewas: amount, currency: "GHS", status: "reversed" }),

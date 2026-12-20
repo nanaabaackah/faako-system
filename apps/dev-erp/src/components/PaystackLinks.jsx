@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { ERPPrimaryAction, ERPSecondaryAction, SelectField, useToast } from "@faako/ui";
 import { apiGet, apiPost } from "../api/client";
 
-const statusLabels = { PENDING: "Awaiting payment", SETTLED: "Paid", REFUNDED: "Refunded", CANCELLED: "Cancelled", EXPIRED: "Expired", FAILED: "Link not created" };
+const statusLabels = { PENDING: "Awaiting payment", SETTLED: "Paid", REFUNDED: "Refunded", CANCELLED: "Cancelled", EXPIRED: "Expired", FAILED: "Link not created", NEEDS_REVIEW: "Paid, needs review" };
 const providerReview = link => link.status !== "REFUNDED" && ["reversed", "reversal_pending"].includes(link.lastProviderStatus);
 const paymentStatusLabel = link => {
   if (providerReview(link)) return "Reversal needs review";
@@ -119,6 +119,7 @@ export default function PaystackLinks({
       if (result.settled) await callbacks.current.onSettled?.();
       if (mounted.current) {
         if (result.settled) callbacks.current.onNotice?.("Payment confirmed.");
+        else if (result.needsReview) callbacks.current.onError?.("Paystack collected this payment but it could not be posted: " + (result.reason || "review required") + ".");
         else if (result.expired) pushToast({ id: "payment-status", tone: "info", title: "Link expired", message: "Paystack confirmed this link was not paid. You can create a new one." });
         else if (["reversed", "reversal_pending"].includes(result.providerStatus)) callbacks.current.onError?.("A provider reversal requires review.");
         else if (["failed", "abandoned"].includes(result.providerStatus)) pushToast({ id: "payment-status", tone: "warning", title: "Payment incomplete", message: "Review the existing link before creating another." });
@@ -259,12 +260,15 @@ export default function PaystackLinks({
           <div>
             <div className="payment-links__summary">
               <strong>{money(link.amountPesewas)}</strong>
-            <span className={"status-pill is-" + (providerReview(link) ? "warning" : link.status === "SETTLED" ? "success" : link.status === "PENDING" ? "warning" : "info")}>
+            <span className={"status-pill is-" + (link.status === "NEEDS_REVIEW" ? "danger" : providerReview(link) ? "warning" : link.status === "SETTLED" ? "success" : link.status === "PENDING" ? "warning" : "info")}>
               {paymentStatusLabel(link)}
             </span>
             </div>
             {link.customerName ? <p className="muted">{link.customerName}</p> : null}
             {link.description ? <p className="muted">{link.description}</p> : null}
+            {link.status === "NEEDS_REVIEW" ? <p className="payment-links__review" role="note">
+              Paystack collected this payment but it could not be posted{link.reviewReason ? ": " + link.reviewReason : "."} Resolve the cause and verify again, or refund it in Paystack and reconcile the refund.
+            </p> : null}
             {link.createdAt ? <small>{new Date(link.createdAt).toLocaleDateString("en-GB")}</small> : null}
           </div>
           <div className="invoice-payment-history__actions">
@@ -277,7 +281,7 @@ export default function PaystackLinks({
             {!invoiceId && link.linkedInvoice && !link.linkedInvoice.archivedAt ? <Link className="button button-ghost" to={"/invoicing?invoiceId=" + link.linkedInvoice.id}>View invoice</Link> : null}
             {!invoiceId && link.linkedInvoice?.archivedAt ? <small>{link.linkedInvoice.invoiceNumber} · Archived</small> : null}
             {!invoiceId && !link.linkedInvoice && link.status === "SETTLED" && !providerReview(link) ? <ERPPrimaryAction className="button button-primary" icon={<FiFileText />} disabled={Boolean(busy)} loading={busy === "invoice:" + link.reference} loadingLabel="Creating" onClick={() => prepareInvoice(link)}>Generate invoice</ERPPrimaryAction> : null}
-            {["PENDING", "SETTLED"].includes(link.status) ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>Verify payment</ERPSecondaryAction> : null}
+            {["PENDING", "SETTLED", "NEEDS_REVIEW"].includes(link.status) ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>{link.status === "NEEDS_REVIEW" ? "Retry posting" : "Verify payment"}</ERPSecondaryAction> : null}
             <details className="payment-links__more">
               <summary>More actions</summary>
               <div className="payment-links__more-actions">
@@ -294,8 +298,8 @@ export default function PaystackLinks({
                 </> : <small>No matching outstanding invoices.</small>}
               </div> : null}
             </> : null}
-            {link.status === "SETTLED" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => { setRefundLink(refundLink === link.reference ? "" : link.reference); setRefundId(""); }}>Reconcile refund</ERPSecondaryAction> : null}
-            {link.status === "SETTLED" && refundLink === link.reference ? <form className="stack payment-links__refund" onSubmit={event => reconcileRefund(event, link)}>
+            {["SETTLED", "NEEDS_REVIEW"].includes(link.status) ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} onClick={() => { setRefundLink(refundLink === link.reference ? "" : link.reference); setRefundId(""); }}>Reconcile refund</ERPSecondaryAction> : null}
+            {["SETTLED", "NEEDS_REVIEW"].includes(link.status) && refundLink === link.reference ? <form className="stack payment-links__refund" onSubmit={event => reconcileRefund(event, link)}>
               <label className="form-field"><span>Paystack refund ID</span><input className="input" inputMode="numeric" pattern="[0-9]+" required value={refundId} disabled={Boolean(busy)} onChange={event => setRefundId(event.target.value)} /></label>
               <ERPPrimaryAction className="button button-primary" type="submit" disabled={Boolean(busy)} loading={busy === "refund:" + link.reference} loadingLabel="Verifying">Verify refund</ERPPrimaryAction>
             </form> : null}

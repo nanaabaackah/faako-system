@@ -70,8 +70,19 @@ export const createNotificationSummary = ({ prisma, resolveOrganizationReadScope
     if (canRead(user, "invoicing") || canRead(user, "accounting")) {
       const scope = await resolveOrganizationReadScope({ user, requestedByAdmin: user.roleName === "Admin", ownAccessError: "You can only access records for your own organization." });
       if (scope.error) throw Object.assign(new Error(scope.error), { status: scope.status });
-      if (canRead(user, "invoicing")) add("/invoicing", () => prisma.invoice.count({ where: { ...scope.organizationFilter, archivedAt: null, status: "OVERDUE" } }));
-      if (canRead(user, "accounting")) add("/accounting", () => getOverdueAccountingCount(prisma, scope.organizationFilter, date));
+      // Paystack-verified payments that could not be posted need staff action.
+      const paymentReviews = (type) => prisma.devErpPaystackPaymentIntent.count({ where: { ...scope.organizationFilter, type, status: "NEEDS_REVIEW" } });
+      if (canRead(user, "invoicing")) add("/invoicing", async () => {
+        const [overdue, reviews] = await Promise.all([
+          prisma.invoice.count({ where: { ...scope.organizationFilter, archivedAt: null, status: "OVERDUE" } }),
+          paymentReviews("INVOICE"),
+        ]);
+        return overdue + reviews;
+      });
+      if (canRead(user, "accounting")) add("/accounting", async () => {
+        const [overdue, reviews] = await Promise.all([getOverdueAccountingCount(prisma, scope.organizationFilter, date), paymentReviews("STANDALONE")]);
+        return overdue + reviews;
+      });
     }
     if (canRead(user, "system-health")) {
       // Keep legacy website/API coverage while exposing actual incident counts separately.

@@ -4674,6 +4674,16 @@ textarea.input {
   align-items: center;
   gap: 8px;
 }
+.payment-links__review {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--danger);
+  border-radius: 6px;
+  background: var(--danger-soft);
+  color: var(--ink);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
 .payment-links__more { min-width: 0; max-width: 100%; }
 .payment-links__more[open] { flex-basis: 100%; }
 .payment-links__more summary {

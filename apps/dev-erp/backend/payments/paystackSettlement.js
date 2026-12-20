@@ -43,7 +43,7 @@ export const validateVerifiedPaystackPayment = ({ intent, transaction }) => {
 /** The existing ledger permits one full refund per original payment.
  * Partial refunds and chargebacks require a separate reconciliation model. */
 export const validateVerifiedPaystackRefund = ({ intent, transaction, refund, refundId }) => {
-  if (!intent || !["SETTLED", "REFUNDED"].includes(intent.status) || intent.provider !== "PAYSTACK") throw new PaystackGatewayError("Only confirmed payments can be reconciled.", 409);
+  if (!intent || !["SETTLED", "REFUNDED", "NEEDS_REVIEW"].includes(intent.status) || intent.provider !== "PAYSTACK") throw new PaystackGatewayError("Only confirmed payments can be reconciled.", 409);
   if (!transaction || transaction.reference !== intent.reference || transaction.currency !== "GHS" || intent.currency !== "GHS" ||
       !Number.isSafeInteger(transaction.transactionId) || transaction.transactionId <= 0 ||
       transaction.amountPesewas !== normalizeIntentAmount(intent.amountPesewas)) throw new PaystackGatewayError("Refund transaction mismatch.", 409);
