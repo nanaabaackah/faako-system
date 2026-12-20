@@ -1,5 +1,16 @@
 # TTNGH live calendar: implementation and handoff
 
+> **Disconnected on 20 December 2026 (owner decision).** The Google Calendar connection
+> has been removed. The website's month calendar now shows published Sanity events
+> only, built into the page at build time; see
+> [content operations](content-operations.md#events-and-the-calendar). The Railway
+> `/api/calendar/events` endpoint, its `node-ical` dependency and
+> `TTNGH_GOOGLE_CALENDAR_ID` were removed. The live upcoming-dates cards were removed
+> too. The Sanity `calendarUid` field is hidden unless it already has a value, and is
+> read-only. This document is kept as the record of the previous design in case the
+> feed is reconnected; restore the removed code from git history rather than
+> rewriting it.
+
 Updated 21 October 2026. Feature branch: `feat/ttngh-live-calendar`, based on inspected
 `origin/main` at `54c42c77b821de2160921527b063f051183b1776`.
 Initial implementation was review-only. On 21 October 2026 the user approved moving
