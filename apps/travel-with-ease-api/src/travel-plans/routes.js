@@ -5,6 +5,7 @@ import { TravelPackDelivery } from "./pack-delivery.js";
 import { TravelPlanAmendmentPublication } from "./amendment-publication.js";
 import { readPackDeliveryConfig } from "./pack-outbox.js";
 import { ProposalParticipants } from "./participants.js";
+import { clientPreview } from "./client-preview.js";
 import { ProposalDelivery, proposalDeliveryConfig, proposalDeliveryAvailable } from "./proposal-delivery.js";
 import { z } from "zod";
 import { createErrorResponse, createSuccessResponse } from "@faako/api-contracts";
@@ -112,6 +113,12 @@ export function travelPlanRoutes({ repository, auth }) {
       packDelivery:packConfig?new TravelPackDelivery(repository.pool,repository.organisationId,process.env.APP_ENV||"development",{enabled:true}):null,
     });
     send(req,res,await publisher.publish(travelPlanReferenceSchema.parse(req.params.reference),expectedVersion,req.staff,req.requestId));
+  });
+  // POST only so the unsaved working body can be sent; it changes nothing.
+  router.post("/:reference/client-preview", auth.requireMutation, async (req, res) => {
+    const { body } = z.object({ body: z.unknown() }).strict().parse(req.body);
+    const plan = found(await repository.get(travelPlanReferenceSchema.parse(req.params.reference)));
+    send(req, res, clientPreview(plan.stage, body));
   });
   router.post("/:reference/draft", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
     const { body, expectedVersion } = saveTravelPlanSchema.parse(req.body);

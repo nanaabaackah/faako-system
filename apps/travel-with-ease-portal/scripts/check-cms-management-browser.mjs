@@ -208,7 +208,7 @@ try {
       const previewAction = command.getByRole("button", { name: "Preview", exact: true });
       await previewAction.click();
       const proposalPreviewDialog = page.getByRole("dialog", { name: "Proposal preview", exact: true });
-      await expect(proposalPreviewDialog.locator(".travel-plan-preview")).toBeVisible();
+      await expect(proposalPreviewDialog.locator(".twe-staff-document-preview")).toBeVisible();
       await proposalPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
       await expect(proposalPreviewDialog).toHaveCount(0);
       await expect(previewAction).toBeFocused();

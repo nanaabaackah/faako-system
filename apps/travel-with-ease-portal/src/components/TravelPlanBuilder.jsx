@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AnimatedLoadingState, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import ActivityList from "./ActivityList.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
-import TravelPlanPreview from "./TravelPlanPreview.jsx";
 import TravelCurrencyField from "./TravelCurrencyField.jsx";
 import PackDeliveryPanel from "./PackDeliveryPanel.jsx";
 import CommunicationHistory from "./CommunicationHistory.jsx";
@@ -13,6 +12,10 @@ import TravelPlanPhotoPicker from "./TravelPlanPhotoPicker.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptions, getTravelPlanLayouts, formatTravelPlanLabel as label } from "../lib/travelPlanDraft.js";
+
+// Loaded on demand: the shared client document and its ticket animation are
+// only needed when staff open a preview.
+const TravelPlanPreview = lazy(() => import("./TravelPlanPreview.jsx"));
 
 
 function renewIds(value) {
@@ -409,7 +412,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     {!updating && record.stage==="pack" && ["approved","delivered"].includes(record.status) && <PackDeliveryPanel api={api} session={session} record={record} disabled={Boolean(busy)||paymentBusy} onBusyChange={setParticipantBusy} onPrimaryActionChange={setDeliveryAction}/>}
     {record.stage === "pack" && !planningAllowed && record.status === "draft" && <p className="travel-plan-section-note">Confirm the required deposit to unlock planning.</p>}
     {["approved","sent","viewed","accepted","declined","expired","delivered"].includes(record.status)&&<CommunicationHistory api={api} reference={reference}/>}
-    {!editable ? <TravelPlanPreview body={body} isPack={record.stage==="pack"}/> : <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy || participantBusy}>
+    {!editable ? <Suspense fallback={null}><TravelPlanPreview api={api} session={session} reference={reference} body={body} isPack={record.stage==="pack"}/></Suspense> : <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy || participantBusy}>
       <fieldset className="travel-plan-editor-panel"><legend>Trip details</legend><div className="travel-plan-editor-grid">
         <TextField label="Plan title" required maxLength={160} value={body.trip.title} onChange={event => editTrip("title", event.target.value)}/>
         <TextField label="Destination" required maxLength={160} value={body.trip.destination} onChange={event => editTrip("destination", event.target.value)}/>
@@ -447,11 +450,11 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
 <HistoryDisclosure title="Version history" count={history.length}><ActivityList title="Travel plan revisions" items={history.map(item => ({ ...item, reference: `${reference}-${item.version}`, action: `${label(item.stage)} revision ${item.version}`, actorName: item.actorName }))}/></HistoryDisclosure>
     <PreviewModal open={previewOpen} title={`${record.stage === "pack" ? "Travel Pack" : "Proposal"} preview`} description="Preview of the current working version. Client access is unchanged." onClose={() => setPreviewOpen(false)} className="twe-travel-plan-preview-modal">
       <div className="travel-plan-preview-toolbar" role="group" aria-label="Preview size"><Button type="button" icon={null} variant={previewViewport === "desktop" ? "primary" : "secondary"} aria-pressed={previewViewport === "desktop"} onClick={() => setPreviewViewport("desktop")}>Desktop</Button><Button type="button" icon={null} variant={previewViewport === "mobile" ? "primary" : "secondary"} aria-pressed={previewViewport === "mobile"} onClick={() => setPreviewViewport("mobile")}>Mobile</Button></div>
-      <div className="travel-plan-preview-frame" data-viewport={previewViewport}><TravelPlanPreview body={body} isPack={record.stage === "pack"}/></div>
+      <div className="travel-plan-preview-frame" data-viewport={previewViewport}>{previewOpen&&<Suspense fallback={null}><TravelPlanPreview api={api} session={session} reference={reference} body={body} isPack={record.stage === "pack"}/></Suspense>}</div>
     </PreviewModal>
     <ERPConfirmDialog open={confirmReturn} title="Return to draft?" message={updating?"The update will need approval again. The current client version remains unchanged.":"The plan will need approval again before it can be sent."} confirmLabel="Return to draft" onCancel={() => setConfirmReturn(false)} onConfirm={() => { setConfirmReturn(false); void transition(updating?"update/return":"return-draft"); }}/>
     <ERPConfirmDialog open={confirmDiscardUpdate} title="Discard this update?" message="The previously approved version will remain current." confirmLabel="Discard update" confirmTone="danger" onCancel={()=>setConfirmDiscardUpdate(false)} onConfirm={()=>{setConfirmDiscardUpdate(false);void transition("update/discard");}}/>
-    <ERPConfirmDialog open={confirmPublishUpdate} title="Publish this update?" message={record.stage==="proposal"?"Participants will receive a revision-bound link. Material changes require a new decision.":"Travellers will receive a new revision-bound link with updated access dates."} confirmLabel="Publish update" onCancel={()=>setConfirmPublishUpdate(false)} onConfirm={()=>{setConfirmPublishUpdate(false);void transition("update/publish");}}/>
+    <ERPConfirmDialog open={confirmPublishUpdate} title="Publish this update?" message={record.stage==="proposal"?"Participants are emailed that the proposal has changed. Their existing link opens this version. Material changes require a new decision.":"Travellers are emailed that their travel pack has changed. Their existing link opens this version, with access dates updated to the new trip end."} confirmLabel="Publish update" onCancel={()=>setConfirmPublishUpdate(false)} onConfirm={()=>{setConfirmPublishUpdate(false);void transition("update/publish");}}/>
     <ERPConfirmDialog open={confirmExit} title="Discard unsaved changes?" message="Your unsaved edits will be lost when you leave this travel plan." confirmLabel="Discard changes" confirmTone="danger" onCancel={() => setConfirmExit(false)} onConfirm={() => { setConfirmExit(false); if (saveState.status !== "saving" && !busy) onBack(); }}/>
   </section>;
 }

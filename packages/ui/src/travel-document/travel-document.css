@@ -191,3 +191,35 @@
 .private-proposal__document>:nth-child(2){--document-order:1}.private-proposal__document>:nth-child(3){--document-order:2}.private-proposal__document>:nth-child(4){--document-order:3}.private-proposal__document>:nth-child(5){--document-order:4}.private-proposal__document>:nth-child(n+6){--document-order:5}
 .private-pack__photo img{animation:twe-document-image .7s ease-out both}
 @media(prefers-reduced-motion:reduce){.private-proposal__document *{scroll-behavior:auto!important}.private-proposal__document>:is(.private-proposal__cover,.private-pack__cover,.private-proposal__section,.private-pack__contents,.private-pack__closing),.private-pack__photo img{animation:none!important;transition:none!important}}
+
+/* Decorative flight ticket stub (TearTicket). */
+.tear-ticket{position:relative;width:min(var(--tt-w),100%);color:var(--tt-ink);-webkit-tap-highlight-color:transparent}
+.tear-ticket[data-disabled]{opacity:.6}
+.tear-ticket__stage{position:absolute;top:0;left:0;width:var(--tt-w);height:var(--tt-h);transform-origin:top left;transition:transform 650ms cubic-bezier(.22,1,.36,1)}
+.tear-ticket__plane{filter:drop-shadow(0 2px 2px rgb(0 0 0 / 10%)) drop-shadow(0 14px 18px rgb(0 0 0 / 12%));position:absolute;inset:0}
+.tear-ticket__piece{position:absolute;inset:0;pointer-events:none}
+.tear-ticket__piece--stub{outline:none;will-change:transform}
+.tear-ticket__piece--stub:not([aria-disabled]):hover{filter:brightness(1.06)}
+.tear-ticket__piece--stub:focus-visible{filter:drop-shadow(0 0 3px var(--tt-ink))}
+.tear-ticket__edge{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.tear-ticket__edge path{fill:none;stroke:var(--tt-edge);stroke-width:var(--tt-edge-w)}
+.tear-ticket__paper{position:absolute;inset:0;background:var(--tt-bg);pointer-events:auto}
+.tear-ticket__paper--stub{background:var(--tt-stub-bg);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.tear-ticket[data-grabbing] .tear-ticket__paper--stub{cursor:grabbing}
+.tear-ticket[data-disabled] .tear-ticket__paper--stub{cursor:default}
+.tear-ticket__art{position:absolute;top:8px;left:8px;width:calc(var(--tt-body-w) - 16px);height:calc(var(--tt-body-h)*.78 - 16px);border-radius:var(--tt-art-radius);overflow:hidden}
+.tear-ticket__image{position:absolute;top:calc(var(--tt-parallax)*-1);left:calc(var(--tt-parallax)*-1);width:calc(100% + var(--tt-parallax)*2);max-width:none;height:calc(100% + var(--tt-parallax)*2);object-fit:cover;-webkit-user-drag:none}
+.tear-ticket__scrim{position:absolute;inset:0;background:linear-gradient(to top,var(--tt-bg) 0%,color-mix(in srgb,var(--tt-bg) 72%,transparent) 30%,color-mix(in srgb,var(--tt-bg) 18%,transparent) 58%,transparent 80%)}
+.tear-ticket__content{position:absolute;top:0;left:0;width:var(--tt-body-w);height:var(--tt-body-h)}
+.tear-ticket__stub{position:absolute;top:0;right:0;bottom:0;width:var(--tt-stub)}
+.tear-ticket[data-orientation="vertical"] .tear-ticket__stub{top:auto;left:0;width:auto;height:var(--tt-stub)}
+.tear-ticket__sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.tear-ticket__stage{transition:none}}
+
+/* Section-specific layouts offered in the CMS. They previously styled only
+   the staff preview; the client document now renders them too. */
+.private-proposal__section[data-layout="tickets"] .private-proposal__items>article{border:1px dashed var(--brand-gold);border-radius:8px;padding:16px}
+.private-proposal__section[data-layout="checklist"] .private-proposal__items{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.private-proposal__section:is([data-layout="split"],[data-layout="feature_grid"]) .private-proposal__items{grid-template-columns:repeat(2,minmax(0,1fr))}
+.private-proposal__section[data-layout="comparison"] .private-proposal__options{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:600px){.private-proposal__section:is([data-layout="split"],[data-layout="feature_grid"]) .private-proposal__items,.private-proposal__section[data-layout="comparison"] .private-proposal__options{grid-template-columns:1fr}}

@@ -72,20 +72,35 @@ test("Travel Plans workspace connects live list, create, autosave, revision and 
   for (const operation of ["duplicateSection", "removeSection", "moveSection", "visible: !item.visible", "createTravelPlanSection"]) assert.match(builder, new RegExp(operation.replaceAll("!", "\\!")));
 });
 
-test("Travel Plan preview uses TWE editorial content without Gamma branding or emoji glyphs", () => {
+test("Travel Plan preview renders the client projection through the shared client document", () => {
   const preview = source("components/TravelPlanPreview.jsx");
+  const builder = source("components/TravelPlanBuilder.jsx");
   const styles = source("styles/travel-plans.css");
   assert.doesNotMatch(preview, /gamma\.app|🇹🇷|✈️|✅|❌|💰/u);
-  assert.match(preview, /travel-plan-preview__timeline/);
-  assert.match(preview, /travel-plan-preview__pricing/);
-  assert.match(preview, /draftTotal\(option\.lines\)/);
-  assert.match(preview, /day\.experiences\?\.map/);
-  assert.match(preview, /<FlightDetails item=\{item\}/);
-  assert.match(preview, /<AccommodationDetails item=\{item\}/);
-  assert.match(preview, /<TWETravelDocument/);
-  assert.match(preview, /<TWETravelDocumentSection/);
+  assert.match(preview, /import \{ TravelDocumentView \} from "@faako\/ui\/travel-document"/);
+  assert.match(preview, /\/client-preview`/);
+  assert.match(preview, /"X-CSRF-Token": session\.csrfToken/);
+  assert.match(preview, /photoMedia\[photo\.ref\]/);
+  // No local projection: hidden sections and staff-only fields are removed by the API.
+  assert.doesNotMatch(preview, /bookingReference|section\.visible|draftTotal/);
+  assert.match(builder, /const TravelPlanPreview = lazy\(\(\) => import\("\.\/TravelPlanPreview\.jsx"\)\)/);
+  assert.match(builder, /Their existing link opens this version/);
+  assert.doesNotMatch(builder, /revision-bound link/);
   assert.match(styles, /html\[data-admin-theme="dark"\]/);
-  assert.match(styles, /@media \(max-width: 760px\)/);
+  assert.match(styles, /\.twe-staff-document-preview\.private-proposal/);
+});
+
+test("workspace preview uses the API client projection", async () => {
+  const fixture = createWorkspaceFixture({ role: "owner", interactivePreview: true });
+  for (const stage of ["proposal", "pack"]) {
+    const plan = (await fixture.get(`/api/agent/travel-plans?stage=${stage}`)).items[0];
+    const record = await fixture.get(`/api/agent/travel-plans/${plan.reference}`);
+    const preview = await fixture.post(`/api/agent/travel-plans/${plan.reference}/client-preview`, { json: { body: record.body } });
+    assert.equal(preview.kind, stage);
+    assert.equal(preview.document.cover.headline, record.body.cover.headline);
+    assert.equal(JSON.stringify(preview.document).includes("bookingReference"), false);
+    await assert.rejects(fixture.post(`/api/agent/travel-plans/${plan.reference}/client-preview`, { json: { body: { invalid: true } } }), { status: 400 });
+  }
 });
 
 test("isolated workspace preview keeps Travel Plan creation and autosave in memory", async () => {
@@ -129,7 +144,8 @@ test("Travel Plans only advertise supported layouts and tolerate incomplete draf
   const workspace = source("components/TravelPlans.jsx");
   assert.match(builder, /if \(actionLock\.current\) return/);
   assert.match(workspace, /if \(createLock\.current\) return/);
-  const styles = source("styles/travel-plans.css");
+  // The client document and staff preview share one stylesheet.
+  const styles = readFileSync(new URL("../../../packages/ui/src/travel-document/travel-document.css", import.meta.url), "utf8");
   for (const type of ["flights", "accommodation", "itinerary", "budget", "dining", "packing"]) {
     for (const layout of getTravelPlanLayouts(type)) {
       if (layout !== "timeline") assert.ok(styles.includes('data-layout="' + layout + '"'));

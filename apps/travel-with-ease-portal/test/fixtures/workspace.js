@@ -3,6 +3,7 @@ import { defaultTemplateCopies, defaultCopyForTemplate, emailTemplateOptions, pa
 import { INTAKE_FORM_ID, defaultIntakeDefinition, intakeDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/intake-definition.js";
 import { DETAILED_FORM_ID, defaultDetailedDefinition, detailedDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import { ROLE_PERMISSIONS } from "../../../travel-with-ease-api/src/auth/permissions.js";
+import { clientPreview } from "../../../travel-with-ease-api/src/travel-plans/client-preview.js";
 import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
@@ -287,6 +288,14 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         return { signedOut: true };
       }
       if (!signedIn) return fail(401, "Demo signed out.");
+      const previewMatch = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/client-preview$/);
+      if (previewMatch) {
+        // Same server projection the API applies, so the demo preview matches.
+        const plan = travelPlans.get(previewMatch[1]);
+        if (!plan) return fail(404, "Travel plan not found.");
+        try { return copy(clientPreview(plan.stage, json.body)); }
+        catch { return fail(400, "Check the highlighted fields."); }
+      }
       if (path === "/api/agent/travel-plans") {
         const reference = `TP-A1${String(travelPlans.size + 1).padStart(10, "0")}`;
         const plan = {

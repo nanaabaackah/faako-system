@@ -769,3 +769,32 @@ Evidence: unit capability tests cover v2 binding, amendment survival and legacy
 v1/p1 verification; the PostgreSQL integration suite asserts that publication
 keeps share ids and generations, revokes nothing, suppresses replaced
 notifications and that links issued before the amendment still verify.
+
+## Staff preview parity — 20 December 2026
+
+Readiness finding UI-01: the CMS preview rendered the raw draft with its own
+markup, so staff could see content a client never would (hidden fields,
+unstyled layouts) and miss content a client would (pack contents, quick-access
+details, flight tickets).
+
+- `POST /api/agent/travel-plans/:reference/client-preview` (`plans.read`, CSRF,
+  travel-plan body limit) validates the unsaved working body and returns the
+  exact client projection (`projectProposal` or `buildPackProjection`). It
+  writes nothing and creates no client capability. Photo references map to
+  media ids for the permissioned staff media route; clients still receive only
+  opaque references. Standard booking documents are listed as they appear to a
+  granted traveller; sensitive documents are never shown.
+- `@faako/ui/travel-document` holds the one document renderer
+  (`TravelDocumentView`, flight ticket, tear ticket, formatting) and
+  `@faako/ui/travel-document.css`. The private client page and the CMS preview
+  both use it; only verification, the response form, document downloads and
+  photo loading differ. The CMS loads it on demand.
+- Section layouts offered in the CMS (`tickets`, `checklist`, `split`,
+  `feature_grid`, `comparison`) were previously styled only in the staff
+  preview. The shared stylesheet now styles them, so clients see them too.
+- The publish-update confirmation no longer promises a new link; travellers
+  keep their existing link (see stable client links above).
+
+Evidence: API projection tests, portal fixture tests (the workspace fixture
+uses the same projection), UI formatting tests, and the browser layout check
+across proposal/pack, three cover layouts and widths 320–1440 px.
