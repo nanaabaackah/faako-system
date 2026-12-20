@@ -1,5 +1,30 @@
 # Dev ERP Progress Log
 
+### 2026-12-20 — Paystack payment link cancellation, expiry and failed starts
+
+Feature/change name: Unpaid payment links no longer block an invoice permanently.
+
+What changed:
+
+- Staff can cancel a pending link from **More actions**. Paystack is checked first, and a paid or in-progress link is refused.
+- Verifying a link that is at least 24 hours old and that Paystack confirms is unpaid now marks it `EXPIRED`.
+- A link that Paystack explicitly refuses to create is marked `FAILED` instead of staying `PENDING` forever.
+- A payment that Paystack later verifies on a retired link is recorded, not rejected.
+
+Data impact: No migration. New status values `CANCELLED`, `EXPIRED` and `FAILED` are used in the existing `DevErpPaystackPaymentIntent.status` string column. Existing records are unchanged.
+
+Security impact: The new cancel route is authenticated, Admin-only, organization-scoped and covered by the existing `invoicing` capability route. Cancellation and expiry write audit events with no customer details.
+
+Testing done:
+
+- Unit tests for the gateway refusal and not-found classification, lifecycle rules, routes and settlement.
+- A disposable-PostgreSQL ledger scenario covering cancel, refused start, a replacement link, a late payment on a cancelled link, and overpayment refusal on a retired link.
+- A Playwright cancel flow.
+
+Rollback notes: Revert the change. Links already marked `CANCELLED`, `EXPIRED` or `FAILED` stop blocking new links. After a rollback they still won't block, because only `PENDING` blocks, but the old validator would again reject a late payment on them.
+
+Next step: P0-03, an exception queue for payments that are verified but cannot be posted, and a pending-link check for manual payments.
+
 ### 2026-10-17 — Proposal production-readiness re-audit
 
 Feature/change name: Post-implementation validation and release-gate refresh

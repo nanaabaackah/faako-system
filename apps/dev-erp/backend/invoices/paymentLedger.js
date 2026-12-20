@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
-import { validateVerifiedPaystackPayment, validateVerifiedPaystackRefund } from "../payments/paystackSettlement.js";
+import { RETIRED_PAYSTACK_STATUSES, validateVerifiedPaystackPayment, validateVerifiedPaystackRefund } from "../payments/paystackSettlement.js";
+
+const collectibleIntentStatus = (status) => status === "PENDING" || RETIRED_PAYSTACK_STATUSES.includes(status);
 
 const METHODS = new Set(["MOBILE_MONEY", "BANK_TRANSFER", "CASH", "CARD_GATEWAY", "OTHER"]);
 const ADJUSTMENT_TYPES = new Set(["CORRECTION", "RECONCILIATION_ADJUSTMENT"]);
@@ -345,7 +347,7 @@ export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
       if (!posted) throw new PaymentError(409, "Payment ledger requires reconciliation.");
       return { settled: true, paymentId: existing.id, idempotentReplay: true };
     }
-    if (intent.status !== "PENDING" || existing) throw new PaymentError(409, "Payment requires reconciliation.");
+    if (!collectibleIntentStatus(intent.status) || existing) throw new PaymentError(409, "Payment requires reconciliation.");
     const invoice = await tx.invoice.findFirst({ where: { id: intent.invoiceId, organizationId: intent.organizationId, archivedAt: null } });
     if (!invoice || invoice.currency !== decision.currency || !["SENT", "ACCEPTED", "OVERDUE", "PAID"].includes(invoice.status)) {
       throw new PaymentError(409, "Invoice requires reconciliation.");
@@ -403,7 +405,7 @@ export const settlePaystackStandalone = async ({ prisma, gateway, reference }) =
       }
       return { settled: true, accountingEntryId: existing.id, idempotentReplay: true };
     }
-    if (intent.status !== "PENDING" || existing || request.cancelledAt || !["OPEN", "PARTIAL", "PAID"].includes(request.status)) {
+    if (!collectibleIntentStatus(intent.status) || existing || request.cancelledAt || !["OPEN", "PARTIAL", "PAID"].includes(request.status)) {
       throw new PaymentError(409, "Payment request requires reconciliation.");
     }
     const received = request.receivedPesewas + amount;

@@ -101,7 +101,15 @@ export const createPaystackPaymentLink = async ({ prisma, gateway, callbackUrl, 
   let checkout;
   try {
     checkout = await gateway.initialize({ reference, amountPesewas: Number(requested), email: prepared.intent.customerEmail, callbackUrl: callback.toString() });
-  } catch {
+  } catch (error) {
+    // A definitive refusal created no transaction, so the request must not
+    // block the invoice. An uncertain outcome stays PENDING until verified.
+    if (error?.rejected) {
+      await prisma.devErpPaystackPaymentIntent.updateMany({
+        where: { id: prepared.intent.id, status: "PENDING", checkoutUrl: null },
+        data: { status: "FAILED", lastProviderCheckedAt: new Date() },
+      });
+    }
     const current = await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference } });
     return serializePaystackIntent(current);
   }

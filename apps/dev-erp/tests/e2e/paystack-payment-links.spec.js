@@ -9,6 +9,7 @@ const reference = "DEV-" + "a".repeat(64);
 
 async function mockFinance(page, { enabled = true, dark = false } = {}) {
   const writes = [];
+  const cancels = [];
   let links = [];
   let verifyAttempts = 0;
   await page.addInitScript(({ admin, dark }) => {
@@ -38,9 +39,16 @@ async function mockFinance(page, { enabled = true, dark = false } = {}) {
       links = links.map(link => ({ ...link, status: "SETTLED", checkoutUrl: null, lastProviderStatus: "success" }));
       return reply({ settled: true });
     }
+    if (pathname === "/api/invoice-payments/paystack/" + reference + "/cancel") {
+      cancels.push(req.method());
+      if (cancels.length === 1) return reply({ error: "A payment on this link may still be in progress. Try again shortly." }, 409);
+      links = links.map(link => ({ ...link, status: "CANCELLED", checkoutUrl: null, lastProviderStatus: "abandoned" }));
+      return reply(links[0]);
+    }
     if (pathname === "/api/invoice-payments/paystack/" + reference + "/refund") return reply({ processed: false, providerStatus: "pending" });
     return reply({ notifications: [], unreadCount: 0 });
   });
+  writes.cancels = cancels;
   return writes;
 }
 
@@ -113,4 +121,44 @@ test("disabled Paystack configuration does not expose payment actions on desktop
   await expect(page).toHaveURL(/\/accounting(?:\?.*)?$/);
   await expect(page.getByRole("region", { name: "Payment links" })).toHaveCount(0);
   expect(writes).toHaveLength(0);
+});
+
+test("an unpaid payment link can be cancelled only after confirmation and a provider check", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const writes = await mockFinance(page);
+  await page.goto("/accounting", { waitUntil: "domcontentloaded" });
+  const panel = page.getByRole("region", { name: "Payment links" });
+  await panel.getByRole("button", { name: "Create link" }).click();
+  await panel.getByLabel("Customer name").fill("Test customer");
+  await panel.getByLabel("Customer email").fill("customer@example.invalid");
+  await panel.getByLabel("Description").fill("Test consultation");
+  await panel.getByLabel("Amount (GHS)").fill("12.50");
+  await panel.getByRole("button", { name: "Generate payment link" }).click();
+  await expect(panel.getByText("Awaiting payment", { exact: true })).toBeVisible();
+  await panel.getByText("More actions", { exact: true }).click();
+  const cancel = panel.getByRole("button", { name: "Cancel link" });
+
+  page.once("dialog", dialog => dialog.dismiss());
+  await cancel.click();
+  await expect(panel.getByText("Awaiting payment", { exact: true })).toBeVisible();
+  expect(writes.cancels).toHaveLength(0);
+
+  page.once("dialog", dialog => {
+    expect(dialog.message()).toContain("a paid link is never cancelled");
+    return dialog.accept();
+  });
+  await cancel.click();
+  const viewport = page.locator(".ui-toast-viewport--twe");
+  await expect(viewport.locator(".ui-toast--error")).toContainText("may still be in progress");
+  await expect(panel.getByText("Awaiting payment", { exact: true })).toBeVisible();
+
+  page.once("dialog", dialog => dialog.accept());
+  await cancel.click();
+  await expect(panel.getByText("Cancelled", { exact: true })).toBeVisible();
+  await expect(viewport.locator(".ui-toast--success")).toContainText("Payment link cancelled.");
+  await expect(panel.getByRole("button", { name: "Cancel link" })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "Open link" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Verify payment" })).toHaveCount(0);
+  expect(writes.cancels).toEqual(["POST", "POST"]);
+  expect(writes).toHaveLength(1);
 });

@@ -61,6 +61,23 @@ Notes:
 - Invoice status should remain unchanged until verified settlement rules are implemented.
 - Any status mapping must preserve existing `DRAFT`, `QUOTATION`, `SENT`, `ACCEPTED`, `DECLINED`, `PAID`, `OVERDUE`, and `VOID` behavior.
 
+### Payment Link Lifecycle (implemented December 2026)
+
+Only a `PENDING` link blocks a new link for the same invoice. A link leaves `PENDING` in one of these ways:
+
+| Status | How it is reached | Paystack check |
+| --- | --- | --- |
+| `SETTLED` | Verified payment through **Verify payment** or the signed webhook. | `success` |
+| `CANCELLED` | Staff choose **Cancel link** (`POST /api/invoice-payments/paystack/:reference/cancel`). | Must be `abandoned`, `failed` or unknown to Paystack. |
+| `EXPIRED` | Staff verify a link at least 24 hours old (`PAYSTACK_LINK_EXPIRY_MS`) that Paystack confirms is unpaid. | Must be `abandoned`, `failed` or unknown to Paystack. |
+| `FAILED` | Paystack refuses to create the transaction with an explicit 4xx response. | Not applicable: no transaction exists. |
+
+- A paid or in-progress link (`success`, `ongoing`, `pending`, `processing`, `queued`) is never cancelled or expired.
+- A timeout, network failure, 5xx response or duplicate-reference response is uncertain. The link stays `PENDING` until staff verify or cancel it.
+- A payment that Paystack later verifies on a `CANCELLED`, `EXPIRED` or `FAILED` link is still recorded, because the money was collected. The ledger still refuses any posting that would overpay. Such a payment stays in its retired status for manual reconciliation.
+- Cancellation and expiry write `PAYSTACK_LINK_CANCELLED` and `PAYSTACK_LINK_EXPIRED` audit events with the reference, provider status and amount. They contain no customer details.
+- No schema change was needed: `status` is a string column.
+
 ### Webhook Confirmation
 
 - Future webhook route should verify Paystack signatures before reading event payloads.
