@@ -31,6 +31,7 @@ import { createPublicInvoiceResponseHandler } from "./invoices/publicInvoiceResp
 import { deleteDraftInvoice } from "./invoices/invoiceDeletion.js";
 import { InvoiceNumberConflictError, withInvoiceNumber } from "./invoices/invoiceNumbering.js";
 import { buildInvoiceUpdateAuditEvent } from "./invoices/invoiceAudit.js";
+import { CreditNoteError, issueCreditNote, parseCreditNoteRequest, serializeCreditNote } from "./invoices/creditNotes.js";
 import {
   PAYMENT_LINK_PENDING,
   PendingPaymentLinkError,
@@ -7230,7 +7231,8 @@ const buildInvoiceAccountingEntries = (invoices = [], { start, end }) => {
   return invoices.flatMap((invoice) => {
     const total = roundCurrencyAmount(resolveAccountingAmount(invoice.total));
     const paidAmount = roundCurrencyAmount(resolveAccountingAmount(invoice.paidAmount));
-    const paymentSummary = buildInvoicePaymentSummary({ total, paidAmount });
+    const creditedAmount = roundCurrencyAmount(resolveAccountingAmount(invoice.creditedAmount ?? 0));
+    const paymentSummary = buildInvoicePaymentSummary({ total, paidAmount, creditedAmount });
     const dueDate = invoice.dueDate || invoice.issueDate || invoice.createdAt;
     const detailParts = [
       invoice.clientName ? `Client: ${invoice.clientName}` : null,
@@ -10353,7 +10355,22 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
     return res.status(400).json({ error: "dueDate cannot be earlier than issueDate" });
   }
 
-  const nextTotal = Number(updateData.total ?? invoice.total);
+  const grossTotal = Number(updateData.total ?? invoice.total);
+  const creditedAmount = Number(invoice.creditedAmount ?? 0);
+  // A credit note is issued against the invoice as it stood. Changing what it
+  // credits would leave the credit note and the balance inconsistent.
+  if (creditedAmount > 0 && (
+    Math.round(grossTotal * 100) !== Math.round(Number(invoice.total) * 100)
+    || (updateData.currency ?? invoice.currency) !== invoice.currency
+    || (updateData.organizationId ?? invoice.organizationId) !== invoice.organizationId
+    || (updateData.invoiceNumber ?? invoice.invoiceNumber) !== invoice.invoiceNumber
+  )) {
+    return res.status(409).json({
+      error: "This invoice has credit notes. Its total, currency, organization and number can no longer change.",
+      code: "CREDIT_NOTES_EXIST",
+    });
+  }
+  const nextTotal = Math.round((grossTotal - creditedAmount) * 100) / 100;
   let nextPaidAmount = Number(updateData.paidAmount ?? invoice.paidAmount ?? 0);
   let nextStatus = updateData.status ?? invoice.status;
   if (nextStatus === "PAID" && nextPaidAmount < nextTotal) {
@@ -10404,7 +10421,7 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
   // what it collects or leave its payment with nowhere to post.
   const affectsPendingLink = invoiceEditAffectsPendingLink({
     invoice,
-    next: { total: nextTotal, currency: updateData.currency ?? invoice.currency, organizationId: nextOrganizationId, status: nextStatus },
+    next: { total: grossTotal, currency: updateData.currency ?? invoice.currency, organizationId: nextOrganizationId, status: nextStatus },
   });
   if (affectsPendingLink && await findPendingPaystackLink(prisma, { invoiceId: invoice.id, organizationId: invoice.organizationId })) {
     return sendPendingLinkConflict(res, "change this invoice's total, currency, organization or status");
@@ -10447,6 +10464,49 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
   await auditInvoiceUpdate(req, invoice, updatedInvoice);
 
   res.json(serializeInvoice(updatedInvoice));
+});
+
+const scopedInvoiceWhere = (req, invoiceId) => isGlobalAdmin(req.user)
+  ? { id: invoiceId, archivedAt: null }
+  : { id: invoiceId, organizationId: req.user.organizationId, archivedAt: null };
+
+app.get("/api/invoices/:id/credit-notes", authMiddleware, requireAdmin, async (req, res) => {
+  const invoiceId = parseInvoiceId(req.params.id);
+  if (!invoiceId) return res.status(400).json({ error: "Invoice id must be a valid number." });
+  const invoice = await prisma.invoice.findFirst({ where: scopedInvoiceWhere(req, invoiceId), select: { id: true, organizationId: true } });
+  if (!invoice) return res.status(404).json({ error: "Invoice not found." });
+  const notes = await prisma.invoiceCreditNote.findMany({
+    where: { invoiceId: invoice.id, organizationId: invoice.organizationId },
+    include: { issuedByUser: { select: { id: true, fullName: true } } },
+    orderBy: { issuedAt: "asc" },
+  });
+  res.json({ creditNotes: notes.map(serializeCreditNote) });
+});
+
+app.post("/api/invoices/:id/credit-notes", authMiddleware, requireAdmin, async (req, res) => {
+  const invoiceId = parseInvoiceId(req.params.id);
+  if (!invoiceId) return res.status(400).json({ error: "Invoice id must be a valid number." });
+  let request;
+  try {
+    request = parseCreditNoteRequest(req.body, req.headers["idempotency-key"] ?? req.body?.idempotencyKey);
+  } catch (error) {
+    if (error instanceof CreditNoteError) return res.status(error.status).json({ error: error.message, code: error.code });
+    throw error;
+  }
+  const result = await issueCreditNote({
+    prisma, invoiceWhere: scopedInvoiceWhere(req, invoiceId), request, userId: req.user.userId,
+    auditContext: {
+      actorLabel: req.user.fullName || req.user.email || null,
+      requestId: String(req.headers["x-request-id"] || ""),
+      ipAddress: req.ip ?? null,
+    },
+  });
+  if (result.body) return res.status(result.status).json(result.body);
+  res.status(result.status).json({
+    creditNote: serializeCreditNote(result.note),
+    invoice: serializeInvoice(result.invoice),
+    ...(result.replay ? { idempotentReplay: true } : {}),
+  });
 });
 
 app.post("/api/invoices/:id/archive", authMiddleware, requireAdmin, async (req, res) => {
@@ -10605,7 +10665,8 @@ const legacyCumulativeInvoicePaymentHandler = async (req, res) => {
     typeof req.body?.note === "string" && req.body.note.trim()
       ? req.body.note.trim().slice(0, 500)
       : null;
-  const total = roundCurrencyAmount(invoice.total);
+  // Credit notes reduce what can still be collected.
+  const total = roundCurrencyAmount(Number(invoice.total) - Number(invoice.creditedAmount ?? 0));
   const previousPaidAmount = roundCurrencyAmount(invoice.paidAmount ?? 0);
   const currentPaymentSummary = buildInvoicePaymentSummary({
     total,
@@ -12420,6 +12481,7 @@ const serializeInvoice = (invoice) => ({
       typeof invoice.paidAmount?.toNumber === "function"
         ? invoice.paidAmount.toNumber()
         : Number(invoice.paidAmount ?? 0),
+    creditedAmount: Number(invoice.creditedAmount ?? 0),
   }),
   viewToken: invoice.viewToken ?? null,
   viewTokenExpiresAt: invoice.viewTokenExpiresAt ? invoice.viewTokenExpiresAt.toISOString() : null,

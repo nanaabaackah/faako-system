@@ -201,11 +201,11 @@ export const createPaystackHandlers = ({
     if (!intent || intent.type !== "STANDALONE" || intent.status !== "SETTLED") return res.status(404).json({ error: "Confirmed standalone payment not found." });
     const rows = await prisma.invoice.findMany({
       where: { organizationId: intent.organizationId, archivedAt: null, currency: intent.currency, status: { in: ["SENT", "ACCEPTED", "OVERDUE"] }, clientEmail: { equals: intent.customerEmail, mode: "insensitive" }, devErpPaystackIntents: { none: { status: { in: ["PENDING", "NEEDS_REVIEW"] } } } },
-      orderBy: { issueDate: "desc" }, select: { id: true, invoiceNumber: true, total: true, paidAmount: true, paymentLedgerActivatedAt: true },
+      orderBy: { issueDate: "desc" }, select: { id: true, invoiceNumber: true, total: true, creditedAmount: true, paidAmount: true, paymentLedgerActivatedAt: true },
     });
     const invoices = rows.flatMap(row => {
       const paidAmountPesewas = minorUnitsFromDecimal(row.paidAmount);
-      const balancePesewas = minorUnitsFromDecimal(row.total) - paidAmountPesewas;
+      const balancePesewas = minorUnitsFromDecimal(row.total) - minorUnitsFromDecimal(row.creditedAmount ?? 0) - paidAmountPesewas;
       if ((!row.paymentLedgerActivatedAt && paidAmountPesewas !== 0n) || balancePesewas < intent.amountPesewas) return [];
       const exactBalancePesewas = safeMinorUnitsNumber(balancePesewas);
       return [{ id: row.id, invoiceNumber: row.invoiceNumber, balance: exactBalancePesewas / 100, balancePesewas: exactBalancePesewas }];

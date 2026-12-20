@@ -1,6 +1,7 @@
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
 import PaystackLinks from "../../components/PaystackLinks";
+import InvoiceCreditNotes from "../../components/InvoiceCreditNotes";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -253,10 +254,11 @@ const buildInvoiceForm = ({ organizationId = "", invoice = null } = {}) => ({
 });
 
 const getInvoicePaymentSummary = (invoice = {}) => {
-  const total = Number(invoice?.total || 0);
+  const total = Number(invoice?.total || 0) - Number(invoice?.creditedAmount || 0);
   const paidAmount = Number(invoice?.paidAmount || 0);
   return {
     paidAmount,
+    creditedAmount: Number(invoice?.creditedAmount || 0),
     balanceDue:
       invoice?.balanceDue !== undefined
         ? Number(invoice.balanceDue)
@@ -1496,6 +1498,12 @@ const Invoicing = () => {
                   <span>Payment received</span>
                   <strong>{formatAmount(selectedInvoicePayment.paidAmount, selectedInvoice.currency)}</strong>
                 </div>
+                {selectedInvoicePayment.creditedAmount > 0 ? (
+                  <div className="invoice-preview-stat">
+                    <span>Credited</span>
+                    <strong>{formatAmount(selectedInvoicePayment.creditedAmount, selectedInvoice.currency)}</strong>
+                  </div>
+                ) : null}
                 <div className="invoice-preview-stat">
                   <span>Issue date</span>
                   <strong>{formatDate(selectedInvoice.issueDate)}</strong>
@@ -1549,6 +1557,20 @@ const Invoicing = () => {
                     </div>
                     <p className="invoice-preview-note">{selectedInvoice.notes}</p>
                   </section>
+                ) : null}
+
+                {isAdmin ? (
+                  <InvoiceCreditNotes
+                    key={`credit-${selectedInvoice.id}`}
+                    invoice={selectedInvoice}
+                    balance={selectedInvoicePayment.balanceDue}
+                    onError={(message) => setPaymentFeedback({ tone: "error", message })}
+                    onNotice={(message) => setPaymentFeedback({ tone: "success", message })}
+                    onIssued={(nextInvoice) => {
+                      setInvoices((previous) => previous.map((invoice) => (invoice.id === nextInvoice.id ? nextInvoice : invoice)));
+                      setSelectedInvoice((current) => (current?.id === nextInvoice.id ? nextInvoice : current));
+                    }}
+                  />
                 ) : null}
 
                 {isAdmin && selectedInvoice.currency === "GHS" ? (

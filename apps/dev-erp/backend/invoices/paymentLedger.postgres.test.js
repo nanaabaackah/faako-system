@@ -14,6 +14,7 @@ import { retirePaystackLink } from "../payments/paystackLifecycle.js";
 import { pendingLinkWhere } from "../payments/pendingLinkGuard.js";
 import { deleteDraftInvoice } from "./invoiceDeletion.js";
 import { invoiceNumberPrefix, isInvoiceNumberConflict, withInvoiceNumber } from "./invoiceNumbering.js";
+import { creditNotePrefix, issueCreditNote, parseCreditNoteRequest } from "./creditNotes.js";
 
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
@@ -412,6 +413,42 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: allocatedInvoiceId } })).paidAmount), 0);
   assert.equal(await prisma.invoicePaymentLedgerEntry.count({ where: { invoiceId: allocatedInvoiceId, entryType: "REFUND" } }), 1);
   assert.equal(await prisma.accountingEntry.count({ where: { source: "PAYSTACK_STANDALONE", sourceRef: "paystack:refund:10002" } }), 1);
+
+  // Credit notes: concurrent credits cannot exceed the unpaid balance, and
+  // payments cannot exceed the credited total.
+  const creditedInvoice = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `CREDIT-${suffix}`, status: "SENT", currency: "GHS", issueDate: new Date(),
+    clientName: "Sanitized Credit Client", subtotal: "100.00", total: "100.00", paidAmount: "0.00",
+  } });
+  const creditPayment = response();
+  await handlers.record(request({ invoiceId: creditedInvoice.id, userId: users[0].id, organizationId: organization.id, key: `credit-pay-${suffix}`, body: { amount: "40.00", currency: "GHS", method: "CASH", paidAt: "2026-12-20" } }), creditPayment);
+  assert.equal(creditPayment.statusCode, 201);
+  const creditWhere = { id: creditedInvoice.id, organizationId: organization.id, archivedAt: null };
+  const credits = await Promise.all([1, 2].map((n) => issueCreditNote({
+    prisma, invoiceWhere: creditWhere, userId: users[0].id,
+    request: parseCreditNoteRequest({ amount: "40.00", reason: "Amended down" }, `credit-${n}-${suffix}`),
+  })));
+  assert.deepEqual(credits.map((result) => result.status).sort(), [201, 409]);
+  assert.equal(credits.find((result) => result.status === 409).body.code, "CREDIT_EXCEEDS_BALANCE");
+  assert.equal(credits.find((result) => result.status === 201).note.creditNoteNumber, `${creditNotePrefix(organization.id)}-0001`);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: creditedInvoice.id } })).creditedAmount), 40);
+  const crossTenantCredit = await issueCreditNote({
+    prisma, invoiceWhere: { ...creditWhere, organizationId: otherOrganization.id }, userId: users[0].id,
+    request: parseCreditNoteRequest({ amount: "1.00", reason: "Wrong tenant" }, `credit-x-${suffix}`),
+  });
+  assert.equal(crossTenantCredit.status, 404);
+  const overCredited = response();
+  await handlers.record(request({ invoiceId: creditedInvoice.id, userId: users[0].id, organizationId: organization.id, key: `credit-pay2-${suffix}`, body: { amount: "30.00", currency: "GHS", method: "CASH", paidAt: "2026-12-20" } }), overCredited);
+  assert.equal(overCredited.statusCode, 409);
+  const settling = response();
+  await handlers.record(request({ invoiceId: creditedInvoice.id, userId: users[0].id, organizationId: organization.id, key: `credit-pay3-${suffix}`, body: { amount: "20.00", currency: "GHS", method: "CASH", paidAt: "2026-12-20" } }), settling);
+  assert.equal(settling.statusCode, 201);
+  const settledCredit = await prisma.invoice.findUniqueOrThrow({ where: { id: creditedInvoice.id } });
+  assert.equal(settledCredit.status, "PAID");
+  assert.equal(Number(settledCredit.paidAmount), 60);
+  await assert.rejects(pool.query(`INSERT INTO "InvoiceCreditNote" ("organizationId","invoiceId","creditNoteNumber","amount","currency","reason","issuedByUserId","idempotencyKey","requestFingerprint")
+    VALUES ($1,$2,'CN-NEG',-1,'GHS','x',$3,'neg-key-1','x')`, [organization.id, creditedInvoice.id, users[0].id]), /InvoiceCreditNote_amount_positive/);
+  assert.equal((await deleteDraftInvoice({ prisma, invoiceId: creditedInvoice.id, organizationId: organization.id })).status, 409);
 
   const posted = await prisma.invoicePaymentLedgerEntry.findFirstOrThrow({ where: { paymentId, entryType: "PAYMENT" } });
   await assert.rejects(prisma.invoicePaymentLedgerEntry.update({ where: { id: posted.id }, data: { reason: "mutation attempt" } }), /immutable/i);

@@ -15,6 +15,9 @@ export const findInvoiceDeletionBlocker = async (client, invoice) => {
   if (nonZero(invoice.paidAmount) || nonZero(invoice.legacyPaidAmount) || invoice.paymentLedgerActivatedAt) {
     return block("PAYMENT_HISTORY_EXISTS", "This invoice has payment history and cannot be deleted. Archive it instead.");
   }
+  if (nonZero(invoice.creditedAmount)) {
+    return block("CREDIT_NOTES_EXIST", "This invoice has credit notes and cannot be deleted. Archive it instead.");
+  }
   const scope = { invoiceId: invoice.id, organizationId: invoice.organizationId };
   const [payments, ledgerEntries, claims, paystackLinks, accountingEntries] = await Promise.all([
     client.invoicePayment.count({ where: scope }),

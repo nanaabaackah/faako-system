@@ -27,7 +27,7 @@ export const getOverdueAccountingCount = async (prisma, organizationFilter, now)
     }),
     prisma.invoice.findMany({
       where: { ...base, status: { in: OPEN_INVOICE_STATUSES } },
-      select: { status: true, total: true, paidAmount: true, dueDate: true, issueDate: true, createdAt: true },
+      select: { status: true, total: true, creditedAmount: true, paidAmount: true, dueDate: true, issueDate: true, createdAt: true },
     }),
   ]);
   // The accounting listing excludes manual revenue linked to any non-archived
@@ -43,7 +43,7 @@ export const getOverdueAccountingCount = async (prisma, organizationFilter, now)
   const receivableCount = receivables.filter((invoice) => {
     const date = invoice.dueDate || invoice.issueDate || invoice.createdAt;
     return validDate(date) && (invoice.status === "OVERDUE" || date < now)
-      && buildInvoicePaymentSummary({ total: number(invoice.total), paidAmount: number(invoice.paidAmount) }).balanceDue > 0;
+      && buildInvoicePaymentSummary({ total: number(invoice.total), creditedAmount: number(invoice.creditedAmount), paidAmount: number(invoice.paidAmount) }).balanceDue > 0;
   }).length;
   // External Faako subscription rows are PAID only, so they cannot affect this count.
   return manualCount + receivableCount;

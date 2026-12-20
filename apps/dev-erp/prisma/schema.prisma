@@ -26,6 +26,7 @@ model Organization {
   invoices                 Invoice[]
   invoicePayments          InvoicePayment[]
   invoicePaymentLedger     InvoicePaymentLedgerEntry[]
+  invoiceCreditNotes       InvoiceCreditNote[]
   paymentIdempotencyClaims PaymentIdempotencyClaim[]
   proposals                Proposal[]
   commercialCatalogueItems CommercialCatalogueItem[]
@@ -92,6 +93,7 @@ model User {
   verifiedInvoicePayments InvoicePayment[]            @relation("InvoicePaymentVerifiedBy")
   rejectedInvoicePayments InvoicePayment[]            @relation("InvoicePaymentRejectedBy")
   paymentLedgerEntries    InvoicePaymentLedgerEntry[] @relation("PaymentLedgerActor")
+  issuedCreditNotes       InvoiceCreditNote[]         @relation("CreditNoteIssuer")
   createdDevErpPaystackIntents DevErpPaystackPaymentIntent[] @relation("DevErpPaystackIntentCreatedBy")
   createdDevErpStandaloneRequests DevErpStandalonePaymentRequest[] @relation("DevErpStandaloneCreatedBy")
 
@@ -330,6 +332,7 @@ model Invoice {
   discount                 Decimal                      @default(0) @db.Decimal(14, 2)
   total                    Decimal                      @db.Decimal(14, 2)
   paidAmount               Decimal                      @default(0) @db.Decimal(14, 2)
+  creditedAmount           Decimal                      @default(0) @db.Decimal(14, 2)
   legacyPaidAmount         Decimal?                     @db.Decimal(14, 2)
   paymentLedgerActivatedAt DateTime?
   proposalVersionId        Int?
@@ -347,6 +350,7 @@ model Invoice {
   lineItems                InvoiceLineItem[]
   payments                 InvoicePayment[]
   paymentLedgerEntries     InvoicePaymentLedgerEntry[]
+  creditNotes              InvoiceCreditNote[]
   paymentIdempotencyClaims PaymentIdempotencyClaim[]
   devErpPaystackIntents DevErpPaystackPaymentIntent[]
 
@@ -402,6 +406,29 @@ model InvoicePayment {
   @@index([organizationId, verificationStatus, createdAt])
   @@index([invoiceId, paymentDate])
   @@index([correctsPaymentId])
+}
+
+/// Immutable credit against an invoice's unpaid balance. Invoice.creditedAmount
+/// is the sum of its credit notes; collectible = total - creditedAmount - paidAmount.
+model InvoiceCreditNote {
+  id               Int          @id @default(autoincrement())
+  organizationId   Int
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  invoiceId        Int
+  invoice          Invoice      @relation(fields: [invoiceId], references: [id])
+  creditNoteNumber String
+  amount           Decimal      @db.Decimal(14, 2)
+  currency         CurrencyCode
+  reason           String
+  issuedAt         DateTime     @default(now())
+  issuedByUserId   Int
+  issuedByUser     User         @relation("CreditNoteIssuer", fields: [issuedByUserId], references: [id])
+  idempotencyKey   String
+  requestFingerprint String
+
+  @@unique([organizationId, creditNoteNumber])
+  @@unique([organizationId, idempotencyKey])
+  @@index([invoiceId, issuedAt])
 }
 
 model InvoicePaymentLedgerEntry {

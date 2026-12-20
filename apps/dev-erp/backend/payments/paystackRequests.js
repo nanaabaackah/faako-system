@@ -63,7 +63,7 @@ export const createPaystackPaymentLink = async ({ prisma, gateway, callbackUrl, 
         const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, organizationId, archivedAt: null } });
         if (!invoice) fail("Invoice not found.", 404);
         if (invoice.currency !== "GHS" || !["SENT", "ACCEPTED", "OVERDUE"].includes(invoice.status)) fail("Invoice is not eligible for Paystack.", 409);
-        const balance = balanceCents(invoice.total) - balanceCents(invoice.paidAmount);
+        const balance = balanceCents(invoice.total) - balanceCents(invoice.creditedAmount ?? 0) - balanceCents(invoice.paidAmount);
         if (requested > balance) fail("Payment exceeds the outstanding invoice balance.", 409);
         const pending = await tx.devErpPaystackPaymentIntent.findFirst({ where: { invoiceId, organizationId, status: "PENDING" } });
         if (pending) fail("An existing payment link requires settlement or reconciliation.", 409);

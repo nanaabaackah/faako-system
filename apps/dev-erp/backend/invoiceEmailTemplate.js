@@ -220,7 +220,8 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
   const discount = Number(invoice?.discount ?? 0);
   const total = Number(invoice?.total ?? subtotal + taxAmount - discount);
   const paidAmount = Math.max(Number(invoice?.paidAmount ?? 0), 0);
-  const balanceDue = Math.max(total - paidAmount, 0);
+  const creditedAmount = Math.max(Number(invoice?.creditedAmount ?? 0), 0);
+  const balanceDue = Math.max(total - creditedAmount - paidAmount, 0);
   const invoiceNumber = invoice?.invoiceNumber || "DRAFT";
   const clientName = invoice?.clientName || "Client";
   const clientEmail = invoice?.clientEmail || "N/A";

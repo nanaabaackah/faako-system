@@ -1,5 +1,28 @@
 # Dev ERP Progress Log
 
+### 2026-12-20 — Invoice credit notes (F-07, owner decision N-4)
+
+Feature/change name: Staff can reduce what a client owes on an issued invoice with an immutable credit note.
+
+What changed:
+
+- New `InvoiceCreditNote` model and `Invoice.creditedAmount`. The client owes `total - creditedAmount - paidAmount`. See `invoice-credit-notes.md`.
+- `POST` and `GET /api/invoices/:id/credit-notes` are Admin only and tenant-scoped. They use idempotency keys, the invoice row lock, and a per-organization `CN-` number sequence.
+- The payment ledger, Paystack links, standalone allocation, the notification badge, invoice email balances and invoice responses all use the credited total.
+- Amendment carry-forward counts earlier invoices net of credit notes. The audit's scenario 3 (paid 1,000 of 1,500, revised to 1,200) is accepted after a 300 credit note. The staff workspace shows the credit needed.
+- After a credit note, an invoice's total, currency, organization and number are locked, and it cannot be deleted.
+- Invoice detail adds a "Credit notes" card and a "Credited" figure.
+
+Data impact: Additive migration `20261220120000_invoice_credit_notes`. Existing invoices get `creditedAmount = 0`, so no balance changes.
+
+Security impact: Admin-only routes. Tenant scope is applied server-side. No client contact data or free-text reason goes into audit metadata.
+
+Testing done: Unit tests for validation, balance limits including payments awaiting verification, link and review blocks, status transitions, tenant scoping, idempotent replay and conflict, numbering, and amendment carry-forward. Postgres harness: concurrent credits cannot exceed the balance, payments cannot exceed the credited total, and the database rejects a non-positive amount.
+
+Rollback notes: Revert the code first. Drop the table and column only if no credit note has been issued.
+
+Next step: Optional "link existing invoice to proposal" for invoices raised outside the proposal schedule. Until then, those still require reconciliation.
+
 ### 2026-12-20 — Client invoice links respond to quotations only
 
 Feature/change name: An issued invoice can no longer be declined, or accepted, by the client through its link.
