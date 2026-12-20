@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { RETIRED_PAYSTACK_STATUSES, validateVerifiedPaystackPayment, validateVerifiedPaystackRefund } from "../payments/paystackSettlement.js";
 import { PaystackGatewayError } from "../payments/paystackGateway.js";
 import { PendingPaymentLinkError, assertNoPendingPaystackLink } from "../payments/pendingLinkGuard.js";
+import { allocateInvoiceNumber } from "./invoiceNumbering.js";
 
 // NEEDS_REVIEW: Paystack verified the payment but it could not be posted. It is
 // retried on the next verification once the cause has been resolved.
@@ -518,14 +519,9 @@ export const allocateStandaloneReceipt = async ({ prisma, reference, organizatio
       }
       await assertNoOutstandingPaystack(tx, invoice, "attach another payment");
     } else {
-      // Use the invoice number allocator under an organization lock.
-      await tx.$queryRawUnsafe('SELECT "id" FROM "Organization" WHERE "id" = $1 FOR UPDATE', organizationId);
+      // The shared allocator locks the organization row before numbering.
       const issueDate = dateOnly(new Date());
-      const stamp = issueDate.toISOString().slice(0, 7).replace("-", "");
-      const prefix = `INV-${stamp}-${String(organizationId).padStart(3, "0")}`;
-      const latest = await tx.invoice.findMany({ where: { organizationId, invoiceNumber: { startsWith: prefix + "-" } }, select: { invoiceNumber: true } });
-      const number = Math.max(0, ...latest.map(row => Number(row.invoiceNumber.slice(prefix.length + 1)) || 0)) + 1;
-      const invoiceNumber = prefix + "-" + String(number).padStart(4, "0");
+      const invoiceNumber = await allocateInvoiceNumber(tx, organizationId, issueDate);
       const total = decimalFromCents(amount);
       invoice = await tx.invoice.create({ data: {
         organizationId, invoiceNumber, status: "DRAFT", currency: intent.currency,

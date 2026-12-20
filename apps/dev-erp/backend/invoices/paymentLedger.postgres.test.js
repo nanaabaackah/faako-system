@@ -13,6 +13,7 @@ import { createPaystackPaymentLink } from "../payments/paystackRequests.js";
 import { retirePaystackLink } from "../payments/paystackLifecycle.js";
 import { pendingLinkWhere } from "../payments/pendingLinkGuard.js";
 import { deleteDraftInvoice } from "./invoiceDeletion.js";
+import { invoiceNumberPrefix, isInvoiceNumberConflict, withInvoiceNumber } from "./invoiceNumbering.js";
 
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
@@ -360,6 +361,31 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   assert.equal(deletedDraft.status, 200);
   assert.equal(deletedDraft.snapshot.lineItemCount, 1);
   assert.equal(await prisma.invoice.count({ where: { id: { in: [draftInvoice.id, linkInvoice.id, draftWithHistory.id] } } }), 2);
+
+  // Shared numbering: concurrent creates get distinct sequences, a deleted
+  // draft leaves a gap that is never reused, and real unique violations on
+  // the number are recognised.
+  const numberingDate = new Date("2031-03-15T00:00:00Z");
+  const prefix = invoiceNumberPrefix(organization.id, numberingDate);
+  const createNumbered = () => withInvoiceNumber(prisma, { organizationId: organization.id, date: numberingDate }, (tx, invoiceNumber) => tx.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber, status: "DRAFT", currency: "GHS", issueDate: numberingDate,
+    clientName: "Numbering", subtotal: "1.00", total: "1.00",
+  } }));
+  const numbered = await Promise.all([1, 2, 3, 4, 5].map(createNumbered));
+  assert.deepEqual(numbered.map(item => item.invoiceNumber).sort(), [1, 2, 3, 4, 5].map(n => `${prefix}-000${n}`));
+  const third = numbered.find(item => item.invoiceNumber === `${prefix}-0003`);
+  assert.equal((await deleteDraftInvoice({ prisma, invoiceId: third.id, organizationId: organization.id })).status, 200);
+  assert.equal((await createNumbered()).invoiceNumber, `${prefix}-0006`);
+  const duplicate = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `${prefix}-0006`, status: "DRAFT", currency: "GHS", issueDate: numberingDate,
+    clientName: "Duplicate", subtotal: "1.00", total: "1.00",
+  } }).then(() => null, error => error);
+  assert.ok(duplicate, "duplicate invoice number must be rejected");
+  assert.equal(isInvoiceNumberConflict(duplicate), true);
+  await assert.rejects(withInvoiceNumber(prisma, { organizationId: organization.id, requested: `${prefix}-0006` }, (tx, invoiceNumber) => tx.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber, status: "DRAFT", currency: "GHS", issueDate: numberingDate,
+    clientName: "Requested", subtotal: "1.00", total: "1.00",
+  } })), error => error.status === 409 && error.code === "INVOICE_NUMBER_EXISTS");
 
   const verifiedRefundGateway = (ref, amount, transactionId, refundId, status = "processed") => ({
     verify: async () => ({ reference: ref, transactionId, amountPesewas: amount, currency: "GHS", status: "reversed" }),
