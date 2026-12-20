@@ -12,6 +12,7 @@ import { createInvoicePaymentHandlers, settlePaystackInvoice, settlePaystackStan
 import { createPaystackPaymentLink } from "../payments/paystackRequests.js";
 import { retirePaystackLink } from "../payments/paystackLifecycle.js";
 import { pendingLinkWhere } from "../payments/pendingLinkGuard.js";
+import { deleteDraftInvoice } from "./invoiceDeletion.js";
 
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
@@ -337,6 +338,28 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   assert.equal(pendingRecord.body.code, "PAYMENT_LINK_PENDING");
   await retirePaystackLink({ prisma, reference: guardedLink.reference, organizationId: organization.id, userId: users[0].id, status: "CANCELLED", gateway: { verify: async () => ({ status: "abandoned" }) } });
   assert.equal((await prisma.invoice.updateMany({ where: { id: guardedInvoice.id, status: "SENT", ...pendingLinkWhere }, data: { status: "DECLINED" } })).count, 1);
+
+  // Only an unused draft can be deleted; anything with history is refused under the row lock.
+  const draftInvoice = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `DRAFT-${suffix}`, status: "DRAFT", currency: "GHS", issueDate: new Date(),
+    clientName: "Draft test", subtotal: "10.00", total: "10.00",
+    lineItems: { create: [{ description: "Item", quantity: "1.00", unitPrice: "10.00", amount: "10.00", sortOrder: 0 }] },
+  } });
+  const draftWithHistory = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `DRAFT-HIST-${suffix}`, status: "DRAFT", currency: "GHS", issueDate: new Date(),
+    clientName: "Draft history", subtotal: "10.00", total: "10.00",
+  } });
+  await prisma.devErpPaystackPaymentIntent.create({ data: {
+    organizationId: organization.id, createdByUserId: users[0].id, type: "INVOICE", reference: `DRAFT-HIST-${suffix}`,
+    invoiceId: draftWithHistory.id, customerEmail: "client@example.invalid", amountPesewas: 1000n, currency: "GHS", status: "CANCELLED",
+  } });
+  assert.equal((await deleteDraftInvoice({ prisma, invoiceId: linkInvoice.id, organizationId: organization.id })).body.code, "INVOICE_NOT_DRAFT");
+  assert.equal((await deleteDraftInvoice({ prisma, invoiceId: draftWithHistory.id, organizationId: organization.id })).body.code, "PAYMENT_HISTORY_EXISTS");
+  assert.equal((await deleteDraftInvoice({ prisma, invoiceId: draftInvoice.id, organizationId: otherOrganization.id })).status, 404);
+  const deletedDraft = await deleteDraftInvoice({ prisma, invoiceId: draftInvoice.id, organizationId: organization.id });
+  assert.equal(deletedDraft.status, 200);
+  assert.equal(deletedDraft.snapshot.lineItemCount, 1);
+  assert.equal(await prisma.invoice.count({ where: { id: { in: [draftInvoice.id, linkInvoice.id, draftWithHistory.id] } } }), 2);
 
   const verifiedRefundGateway = (ref, amount, transactionId, refundId, status = "processed") => ({
     verify: async () => ({ reference: ref, transactionId, amountPesewas: amount, currency: "GHS", status: "reversed" }),

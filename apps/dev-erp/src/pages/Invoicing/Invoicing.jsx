@@ -539,6 +539,9 @@ const Invoicing = () => {
 
   const invoiceRowColumnClass = isAdmin ? "is-10" : "is-9";
   const selectedInvoiceCount = selectedInvoiceIds.size;
+  const selectedDraftCount = invoices.filter(
+    (invoice) => invoice.status === "DRAFT" && selectedInvoiceIds.has(String(invoice.id))
+  ).length;
   const allVisibleInvoicesSelected =
     isAdmin &&
     invoices.length > 0 &&
@@ -853,7 +856,7 @@ const Invoicing = () => {
     if (!invoice?.id) return;
     if (
       confirmAction &&
-      !window.confirm(`Delete invoice ${invoice.invoiceNumber}? This permanently removes the invoice and its line items.`)
+      !window.confirm(`Delete draft ${invoice.invoiceNumber}? This permanently removes the draft and its line items.`)
     ) {
       return;
     }
@@ -903,12 +906,16 @@ const Invoicing = () => {
     }
   };
 
+  // Only unused drafts can be deleted; issued invoices are archived or voided.
   const handleBulkDeleteInvoices = async () => {
     const selectedInvoices = invoices.filter((invoice) => selectedInvoiceIds.has(String(invoice.id)));
-    if (!selectedInvoices.length) return;
+    const drafts = selectedInvoices.filter((invoice) => invoice.status === "DRAFT");
+    if (!drafts.length) return;
+    const skipped = selectedInvoices.length - drafts.length;
     if (
       !window.confirm(
-        `Delete ${selectedInvoices.length} selected invoice${selectedInvoices.length === 1 ? "" : "s"}? This permanently removes their line items too.`
+        `Delete ${drafts.length} draft${drafts.length === 1 ? "" : "s"}? This permanently removes their line items too.` +
+          (skipped ? ` ${skipped} non-draft invoice${skipped === 1 ? " is" : "s are"} not deleted; archive ${skipped === 1 ? "it" : "them"} instead.` : "")
       )
     ) {
       return;
@@ -917,18 +924,21 @@ const Invoicing = () => {
     setIsBulkActionRunning(true);
     setError("");
     try {
-      await Promise.all(
-        selectedInvoices.map((invoice) =>
+      const results = await Promise.allSettled(
+        drafts.map((invoice) =>
           apiDelete(`/api/invoices/${invoice.id}`, {
             fallbackMessage: "Unable to delete selected invoices",
           })
         )
       );
-      removeInvoicesFromLedger(selectedInvoices.map((invoice) => invoice.id));
+      const deletedIds = drafts.filter((_, index) => results[index].status === "fulfilled").map((invoice) => invoice.id);
+      const failures = results.filter((result) => result.status === "rejected");
+      if (deletedIds.length) removeInvoicesFromLedger(deletedIds);
       await loadInvoices({ silent: true });
-      setNotice(`${selectedInvoices.length} invoice${selectedInvoices.length === 1 ? "" : "s"} deleted.`);
-    } catch (bulkError) {
-      setError(bulkError.message || "Unable to delete selected invoices.");
+      if (deletedIds.length) setNotice(`${deletedIds.length} draft${deletedIds.length === 1 ? "" : "s"} deleted.`);
+      if (failures.length) {
+        setError(`${failures.length} draft${failures.length === 1 ? " was" : "s were"} not deleted: ${failures[0].reason?.message || "Unable to delete invoice."}`);
+      }
     } finally {
       setIsBulkActionRunning(false);
     }
@@ -1288,7 +1298,8 @@ const Invoicing = () => {
                     className="button button-ghost"
                     type="button"
                     onClick={handleBulkDeleteInvoices}
-                    disabled={!selectedInvoiceCount || isBulkActionRunning}
+                    disabled={!selectedDraftCount || isBulkActionRunning}
+                    title={selectedInvoiceCount && !selectedDraftCount ? "Only draft invoices can be deleted. Archive issued invoices instead." : undefined}
                   >
                     <FiTrash2 aria-hidden="true" />
                     <span>Delete</span>
@@ -1407,7 +1418,7 @@ const Invoicing = () => {
                               <span>Archive</span>
                             </button>
                           ) : null}
-                          {isAdmin ? (
+                          {isAdmin && invoice.status === "DRAFT" ? (
                             <button type="button" onClick={() => handleDeleteInvoice(invoice)}>
                               <FiTrash2 aria-hidden="true" />
                               <span>Delete</span>

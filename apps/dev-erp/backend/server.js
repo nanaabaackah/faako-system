@@ -28,6 +28,7 @@ import {
 import { createCapabilityAccessMiddleware } from "./auth/capabilities.js";
 import { createNotificationSummary } from "./utils/notificationSummary.js";
 import { createPublicInvoiceResponseHandler } from "./invoices/publicInvoiceResponse.js";
+import { deleteDraftInvoice } from "./invoices/invoiceDeletion.js";
 import {
   PAYMENT_LINK_PENDING,
   PendingPaymentLinkError,
@@ -10569,37 +10570,20 @@ app.delete("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =
     return res.status(400).json({ error: "Invoice id must be a valid number." });
   }
 
-  const invoice = await prisma.invoice.findFirst({
+  const scoped = await prisma.invoice.findFirst({
     where: requesterIsGlobalAdmin
       ? { id: invoiceId }
       : { id: invoiceId, organizationId: req.user.organizationId },
-    select: {
-      id: true,
-      organizationId: true,
-      invoiceNumber: true,
-    },
+    select: { id: true, organizationId: true },
   });
-
-  if (!invoice) {
+  if (!scoped) {
     return res.status(404).json({ error: "Invoice not found." });
   }
 
-  if (await findPendingPaystackLink(prisma, { invoiceId: invoice.id, organizationId: invoice.organizationId })) {
-    return sendPendingLinkConflict(res, "delete this invoice");
-  }
-  // Paystack link history is financial evidence; it must not be orphaned.
-  const paystackHistory = await prisma.devErpPaystackPaymentIntent.findFirst({
-    where: { invoiceId: invoice.id, organizationId: invoice.organizationId },
-    select: { id: true },
-  });
-  if (paystackHistory) {
-    return res.status(409).json({ error: "This invoice has Paystack payment history and cannot be deleted. Archive it instead.", code: "PAYMENT_HISTORY_EXISTS" });
-  }
-
-  await prisma.$transaction(async (tx) => {
-    await tx.invoiceLineItem.deleteMany({ where: { invoiceId: invoice.id } });
-    await tx.invoice.delete({ where: { id: invoice.id } });
-  });
+  // Only unused drafts can be deleted; checked again under the row lock.
+  const result = await deleteDraftInvoice({ prisma, invoiceId: scoped.id, organizationId: scoped.organizationId });
+  if (result.status !== 200) return res.status(result.status).json(result.body);
+  const { invoice, snapshot } = result;
 
   await writeAuditLog(
     prisma,
@@ -10613,13 +10597,11 @@ app.delete("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =
       category: "financial",
       severity: "warning",
       status: "ok",
-      summary: `Deleted invoice ${invoice.invoiceNumber}.`,
+      summary: `Deleted draft invoice ${invoice.invoiceNumber}.`,
       actorLabel: req.user?.fullName || req.user?.email || null,
       requestId: String(req.headers["x-request-id"] || ""),
       ipAddress: req.ip,
-      metadata: {
-        invoiceNumber: invoice.invoiceNumber,
-      },
+      metadata: snapshot,
     },
     { environment: APP_ENV }
   );
