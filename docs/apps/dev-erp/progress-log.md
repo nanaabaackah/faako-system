@@ -1,5 +1,28 @@
 # Dev ERP Progress Log
 
+### 2026-12-20 — Client invoice links respond to quotations only
+
+Feature/change name: An issued invoice can no longer be declined, or accepted, by the client through its link.
+
+What changed:
+
+- `POST /api/invoices/view/:token/accept` and `/decline` now accept only `QUOTATION` invoices. Previously they also accepted `SENT`, which let a client decline an issued invoice.
+- Answered quotations return "already been responded to". Any other status asks the client to contact the sender.
+- The update is conditional on the status that was read, so a concurrent response or staff change is never overwritten, and a pending payment link still blocks it.
+- Each response writes an `INVOICE_QUOTATION_ACCEPTED_BY_CLIENT` or `INVOICE_QUOTATION_DECLINED_BY_CLIENT` audit event. The link token and IP address are not logged.
+- The client page shows the buttons only for quotations and labels an issued invoice "Awaiting payment".
+- Staff accept and decline actions are unchanged.
+
+Data impact: None. No migration.
+
+Security impact: This narrows an unauthenticated, token-gated write path. Expiry and token checks are unchanged.
+
+Testing done: Unit tests for the handler (allowed and refused statuses, races, expiry, unknown links, audit contents). Playwright tests for the client page with a quotation and with issued invoices.
+
+Rollback notes: Revert the change. No data cleanup is needed.
+
+Next step: F-04 and F-05, protecting financial documents from hard deletion and giving every create path one invoice-number allocator.
+
 ### 2026-12-20 — Double-collection guards and Paystack payments awaiting review
 
 Feature/change name: No second payment while a Paystack link can still be paid, and no verified payment left unrecorded.
