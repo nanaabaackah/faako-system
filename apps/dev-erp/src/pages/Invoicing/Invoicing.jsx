@@ -283,6 +283,8 @@ const buildPaymentForm = (invoice = null) => {
   };
 };
 
+const LINK_RESENDABLE_STATUSES = new Set(["SENT", "ACCEPTED", "OVERDUE"]);
+
 const canRecordInvoicePayment = (invoice = {}) => {
   const payment = getInvoicePaymentSummary(invoice);
   return (
@@ -1046,9 +1048,11 @@ const Invoicing = () => {
     }
   };
 
+  // Drafts are sent; issued invoices get a new link that replaces the old one.
   const handleSendInvoice = async () => {
     if (!selectedInvoice) return;
-    if (selectedInvoice.status !== "DRAFT") {
+    const resend = LINK_RESENDABLE_STATUSES.has(selectedInvoice.status);
+    if (selectedInvoice.status !== "DRAFT" && !resend) {
       setError("Only draft invoices can be sent.");
       return;
     }
@@ -1060,8 +1064,8 @@ const Invoicing = () => {
     setIsSendingInvoice(true);
     setError("");
     try {
-      const payload = await apiPost(`/api/invoices/${selectedInvoice.id}/send`, undefined, {
-        fallbackMessage: "Unable to send invoice",
+      const payload = await apiPost(`/api/invoices/${selectedInvoice.id}/${resend ? "resend-link" : "send"}`, undefined, {
+        fallbackMessage: resend ? "Unable to resend the invoice link" : "Unable to send invoice",
       });
 
       const nextInvoice = payload?.id ? payload : { ...selectedInvoice, status: "SENT" };
@@ -1075,7 +1079,9 @@ const Invoicing = () => {
           : deliveryRecipient || selectedInvoice.clientEmail;
       setSelectedInvoice(nextInvoice);
       await loadInvoices({ silent: true });
-      setNotice(`Invoice ${nextInvoice.invoiceNumber} sent to ${recipientLabel}.`);
+      setNotice(resend
+        ? `New link for ${nextInvoice.invoiceNumber} sent to ${recipientLabel}. The previous link no longer works.`
+        : `Invoice ${nextInvoice.invoiceNumber} sent to ${recipientLabel}.`);
     } catch (sendError) {
       setError(sendError.message || "Unable to send invoice");
     } finally {
@@ -1757,6 +1763,9 @@ const Invoicing = () => {
 	                    ) : null}
 	                    {isAdmin && selectedInvoice.status === "DRAFT" ? (
 	                      <ERPSecondaryAction className="button button-plain" onClick={handleSendInvoice} disabled={!selectedInvoice.clientEmail || isSendingQuotation} loading={isSendingInvoice} icon={<FiMail aria-hidden="true" />}>Send invoice</ERPSecondaryAction>
+                    ) : null}
+                    {isAdmin && LINK_RESENDABLE_STATUSES.has(selectedInvoice.status) ? (
+                      <ERPSecondaryAction className="button button-plain" onClick={handleSendInvoice} disabled={!selectedInvoice.clientEmail || isSendingQuotation} loading={isSendingInvoice} loadingLabel="Sending" icon={<FiMail aria-hidden="true" />}>Resend link</ERPSecondaryAction>
                     ) : null}
                     {isAdmin && ["DRAFT", "SENT"].includes(selectedInvoice.status) ? (
                       <ERPSecondaryAction className="button button-plain" onClick={handleSendQuotation} disabled={!selectedInvoice.clientEmail || isSendingInvoice} loading={isSendingQuotation} icon={<FiMail aria-hidden="true" />}>Send as quotation</ERPSecondaryAction>

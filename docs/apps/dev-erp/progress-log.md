@@ -1,5 +1,51 @@
 # Dev ERP Progress Log
 
+### 2026-12-21 — Invoice links last until 30 days after the due date, and can be resent
+
+Feature/change name: Longer client invoice links and a "Resend link" action (owner decision, 21 Dec 2026).
+
+What changed:
+
+- Invoice links work through the 30th day after the due date. An invoice that is already overdue, or has no due date, gets 30 days from sending. Links were valid for 72 hours.
+- `POST /api/invoices/:id/resend-link` (Admin only, tenant-scoped) emails a new link for `SENT`, `ACCEPTED` and `OVERDUE` invoices. The previous link stops working. If the email fails, the previous link is restored. A double click sends one email.
+- Invoice emails show a credit line when the invoice has credit notes.
+- Quotation links still last 72 hours.
+
+Data impact: None. Links already sent keep their old expiry until resent. Changing a due date does not change an existing link; resend it.
+
+Security impact: Anyone holding an invoice link can view that invoice for longer. Resending revokes the previous link. `INVOICE_LINK_RESENT` is audited without the token or email address.
+
+Testing done: Unit tests for expiry, link rotation, double clicks, email failure, tenant scope and statuses. Playwright tests for the resend action.
+
+Rollback notes: Revert the change. Longer links already issued keep their expiry.
+
+### 2026-12-21 — Clients can pay from their invoice link (F-09)
+
+Feature/change name: "Pay now" on the client invoice page.
+
+What changed:
+
+- `POST /api/invoices/view/:token/pay` returns a Paystack checkout for the invoice behind the link. The token is the only input. The server sets the invoice, amount (`total - creditedAmount - paidAmount`), currency and customer email.
+- An open link is verified with Paystack and reused, including a partial link that staff created. If it was already paid, the payment is posted and the page shows it as paid. An unpaid link older than 24 hours is expired and replaced.
+- Payment is refused while a Paystack payment is in review or reversed.
+- The page shows the button only for GHS invoices in `SENT`, `ACCEPTED` or `OVERDUE` with a client email and at least GHS 1 owed, when Paystack is enabled.
+- `Invoice.viewTokenIssuedByUserId` records who sent the link. The payment is recorded under that staff member, and the audit event `PAYSTACK_LINK_CREATED_BY_CLIENT` has actor type `client`.
+
+Known limits:
+
+- Links sent before this release have no recorded issuer, so they do not offer online payment until staff resend the link.
+- After paying, Paystack shows the existing plain confirmation page, not the invoice.
+
+Data impact: Additive migration `20261221090000_invoice_link_issuer`. Deploy it before the code.
+
+Security impact: Adds an unauthenticated write path, bound to an unexpired link token and limited to 20 requests per 15 minutes. Provider errors are never shown to the client.
+
+Testing done: Unit tests for each payment state. Postgres harness: three simultaneous requests create one checkout, and a confirmed payment posts once. Playwright tests for the client page. Not yet tested against Paystack test mode.
+
+Rollback notes: Revert the code, then optionally drop the column.
+
+Next step: Paystack test-mode acceptance on a preview environment.
+
 ### 2026-12-20 — Draft-only invoice deletion, one invoice-number allocator, invoice edit audit (F-04, F-05)
 
 Feature/change name: Financial documents can no longer be hard-deleted, invoice numbers can no longer collide, and staff invoice changes are audited.

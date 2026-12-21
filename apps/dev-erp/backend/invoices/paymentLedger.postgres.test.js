@@ -14,6 +14,7 @@ import { retirePaystackLink } from "../payments/paystackLifecycle.js";
 import { pendingLinkWhere } from "../payments/pendingLinkGuard.js";
 import { deleteDraftInvoice } from "./invoiceDeletion.js";
 import { invoiceNumberPrefix, isInvoiceNumberConflict, withInvoiceNumber } from "./invoiceNumbering.js";
+import { createPublicInvoicePaymentHandler } from "./publicInvoicePayment.js";
 import { creditNotePrefix, issueCreditNote, parseCreditNoteRequest } from "./creditNotes.js";
 
 const execFileAsync = promisify(execFile);
@@ -449,6 +450,39 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   await assert.rejects(pool.query(`INSERT INTO "InvoiceCreditNote" ("organizationId","invoiceId","creditNoteNumber","amount","currency","reason","issuedByUserId","idempotencyKey","requestFingerprint")
     VALUES ($1,$2,'CN-NEG',-1,'GHS','x',$3,'neg-key-1','x')`, [organization.id, creditedInvoice.id, users[0].id]), /InvoiceCreditNote_amount_positive/);
   assert.equal((await deleteDraftInvoice({ prisma, invoiceId: creditedInvoice.id, organizationId: organization.id })).status, 409);
+
+  // Pay now: simultaneous clicks on the client link open one checkout for the
+  // net balance, and a confirmed payment settles the invoice exactly once.
+  const payInvoice = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `PAYNOW-${suffix}`, status: "SENT", currency: "GHS", issueDate: new Date(),
+    clientName: "Sanitized Pay Client", clientEmail: "pay@example.invalid", subtotal: "100.00", total: "100.00", creditedAmount: "25.00",
+    viewToken: `pay-${suffix}`, viewTokenIssuedByUserId: users[0].id,
+  } });
+  let paidOnPaystack = false;
+  const payNow = createPublicInvoicePaymentHandler({
+    prisma, environment: "test", writeAuditLog: async () => {}, getConfig: () => ({ secretKey: "sk_test_x", callbackUrl: "https://erp.example/api/public/paystack/callback" }),
+    resolveInvoiceWithToken: (token) => prisma.invoice.findFirst({ where: { viewToken: token } }),
+    gatewayFactory: () => ({
+      initialize: async () => ({ authorizationUrl: "https://checkout.paystack.com/paynow" }),
+      verify: async (ref) => ({ reference: ref, amountPesewas: 7500, currency: "GHS", status: paidOnPaystack ? "success" : "abandoned", paidAt: "2026-12-21T10:00:00Z" }),
+    }),
+  });
+  const clickPay = async () => {
+    const res = { ...response(), set() { return this; } };
+    await payNow({ params: { token: `pay-${suffix}` }, headers: {} }, res);
+    return res;
+  };
+  const clicks = await Promise.all([1, 2, 3].map(clickPay));
+  assert.ok(clicks.some((res) => res.body.checkoutUrl), JSON.stringify(clicks.map((res) => res.body)));
+  assert.ok(clicks.every((res) => res.body.amount === 75 || res.body.code === "PAYMENT_RETRY"));
+  const payIntents = await prisma.devErpPaystackPaymentIntent.findMany({ where: { invoiceId: payInvoice.id } });
+  assert.deepEqual(payIntents.map((row) => [Number(row.amountPesewas), row.status, row.createdByUserId]), [[7500, "PENDING", users[0].id]]);
+  paidOnPaystack = true;
+  assert.deepEqual((await clickPay()).body, { paid: true });
+  assert.deepEqual((await clickPay()).body, { paid: true });
+  const paidNow = await prisma.invoice.findUniqueOrThrow({ where: { id: payInvoice.id } });
+  assert.deepEqual([paidNow.status, Number(paidNow.paidAmount)], ["PAID", 75]);
+  assert.equal(await prisma.invoicePaymentLedgerEntry.count({ where: { invoiceId: payInvoice.id } }), 1);
 
   const posted = await prisma.invoicePaymentLedgerEntry.findFirstOrThrow({ where: { paymentId, entryType: "PAYMENT" } });
   await assert.rejects(prisma.invoicePaymentLedgerEntry.update({ where: { id: posted.id }, data: { reason: "mutation attempt" } }), /immutable/i);

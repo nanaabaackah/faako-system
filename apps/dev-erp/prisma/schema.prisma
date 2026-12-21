@@ -94,6 +94,7 @@ model User {
   rejectedInvoicePayments InvoicePayment[]            @relation("InvoicePaymentRejectedBy")
   paymentLedgerEntries    InvoicePaymentLedgerEntry[] @relation("PaymentLedgerActor")
   issuedCreditNotes       InvoiceCreditNote[]         @relation("CreditNoteIssuer")
+  issuedInvoiceLinks      Invoice[]                   @relation("InvoiceLinkIssuer")
   createdDevErpPaystackIntents DevErpPaystackPaymentIntent[] @relation("DevErpPaystackIntentCreatedBy")
   createdDevErpStandaloneRequests DevErpStandalonePaymentRequest[] @relation("DevErpStandaloneCreatedBy")
 
@@ -342,6 +343,8 @@ model Invoice {
   generationKey            String?                      @unique
   viewToken                String?                      @unique
   viewTokenExpiresAt       DateTime?
+  viewTokenIssuedByUserId  Int?
+  viewTokenIssuedByUser    User?                        @relation("InvoiceLinkIssuer", fields: [viewTokenIssuedByUserId], references: [id], onDelete: SetNull)
   respondedAt              DateTime?
   archivedAt               DateTime?
   createdAt                DateTime                     @default(now())
