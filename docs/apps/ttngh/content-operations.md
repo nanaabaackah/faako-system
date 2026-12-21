@@ -76,11 +76,11 @@ Create the site settings, homepage and fixed page documents. Populate and approv
 
 This static site does not provide draft-preview sessions or timed publication scheduling. Date fields describe the publication, not a scheduler. Use approved previews and deliberate publication.
 
-## Events and Google Calendar
+## Events and the calendar
 
-Sanity remains the editorial source for upcoming/past listings, full event pages, schema, registration, accessibility and local calendar downloads. These work without JavaScript. Current/past listing state is evaluated at build time: retain the scheduled rebuild. Google Calendar drives the separate live month grid and selected-day agenda.
+Sanity is the only source for events: upcoming/past listings, full event pages, schema, registration, accessibility, local calendar downloads and the month calendar on the Events page. To put an event on the calendar, publish it in Sanity; it appears after the next website build. Listings work without JavaScript; the month grid needs JavaScript. Current/past state is evaluated at build time, so retain the scheduled rebuild.
 
-The calendar owner maintains an events-only public Google Calendar with approved titles and locations, never private appointments or counselling details. Railway retrieves and caches its ICS feed; the browser sees only TTNGH’s UI. Scheduling updates need no website rebuild. Explicit Google add links and local .ics downloads remain. No OAuth, title matching or synchronisation is introduced. Future editorial enrichment must use an explicit UID link. See [calendar architecture and setup](calendar-data-source.md).
+The Google Calendar connection was removed on 20 December 2026 (owner decision). Do not make a personal Google calendar public for the website. Explicit “Add to Google Calendar” links on event pages remain; they only open Google when a visitor selects them. The old Google Calendar UID field in Studio is hidden unless it already has a value. See the [retired calendar design](calendar-data-source.md).
 
 ## Editor accounts
 

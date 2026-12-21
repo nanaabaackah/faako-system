@@ -1,20 +1,20 @@
 ---
 import Icon from "./Icon.jsx";
+import { calendarEvents } from "../lib/calendar.js";
 import "../styles/components/month-calendar.css";
-const api = import.meta.env.PUBLIC_TTNGH_API_ORIGIN?.trim() || "";
 const { editorialEvents = [] } = Astro.props;
-const eventLinks = editorialEvents.filter(event => event.calendarUid).map(event => ({ uid: event.calendarUid, path: `/events/${event.slug}` }));
+// Published Sanity events only, captured at build time. No external calendar is contacted.
+const events = calendarEvents(editorialEvents);
 ---
-<month-calendar data-api={api} data-event-links={JSON.stringify(eventLinks)}>
+<month-calendar data-events={JSON.stringify(events)}>
   <div class="month-toolbar">
     <button type="button" data-month-prev aria-label="Previous month"><Icon name="arrow-left" /></button>
     <h3 data-month-label aria-live="polite">Event calendar</h3>
     <button type="button" data-month-next aria-label="Next month"><Icon name="arrow-right" /></button>
     <button type="button" data-month-today>Today</button>
   </div>
-  <p class="month-status" data-month-status role="status">Loading the live calendar…</p>
-  <button type="button" class="month-retry" data-month-retry hidden>Try again</button>
-  <table class="month-grid" aria-busy="true">
+  <p class="month-status" data-month-status role="status">Loading the event calendar…</p>
+  <table class="month-grid">
     <caption class="month-caption">Ghana time (Africa/Accra). <span class="month-calendar-sr-only">Use arrow keys to choose a day, or select it to read the agenda.</span></caption>
     <thead><tr>{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(day => <th scope="col">{day}</th>)}</tr></thead>
     <tbody>{Array.from({ length: 6 }, () => <tr>{Array.from({ length: 7 }, () => <td><span class="month-placeholder" aria-hidden="true" /></td>)}</tr>)}</tbody>
@@ -23,7 +23,7 @@ const eventLinks = editorialEvents.filter(event => event.calendarUid).map(event 
     <h4 data-agenda-title>Selected day</h4>
     <div data-agenda-events></div>
   </section>
-  <noscript>Enable JavaScript to view the live calendar, or <a href="/contact?topic=events">ask about event dates</a>. Reviewed event listings remain available on this page.</noscript>
+  <noscript>Enable JavaScript to browse the month calendar. Upcoming and past event listings remain available on this page.</noscript>
 </month-calendar>
 <script>
   import "../scripts/month-calendar.ts";
