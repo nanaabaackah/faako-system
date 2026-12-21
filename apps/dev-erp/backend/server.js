@@ -120,6 +120,7 @@ import {
   serializeAuditLog,
   writeAuditLog,
 } from "./audit/audit.service.js";
+import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
 import { createSystemHealthAiHandler } from "./monitoring/healthAi.controller.js";
 import { registerSystemHealthAiRoutes } from "./monitoring/healthAi.routes.js";
 import { createMonitoringController } from "./monitoring/monitoring.controller.js";
@@ -5013,6 +5014,7 @@ const monitoringRegistry = buildMonitoringRegistry(process.env);
 const monitoringLogger = createMonitoringLogger(apiLogger);
 const monitoringRepository = createMonitoringRepository({ prisma });
 const incidentResponseOptions = buildIncidentResponseOptions(process.env);
+const auditAdminChange = createAdminAudit({ writeAuditLog, prisma, environment: APP_ENV });
 const monitoringAuditWriter = (event) => writeAuditLog(prisma, event, { environment: APP_ENV });
 const monitoringChannelCrypto = createSecretCrypto(process.env.MONITORING_CHANNEL_ENCRYPTION_KEY, { keyName: "MONITORING_CHANNEL_ENCRYPTION_KEY" });
 const maintenanceService = createMaintenanceService({ prisma, isGlobalAdmin, auditWriter: monitoringAuditWriter });
@@ -5431,6 +5433,21 @@ app.patch("/api/access/roles/:id", authMiddleware, requireAdmin, async (req, res
     },
   });
 
+  await auditAdminChange(req, {
+    action: "ROLE_ACCESS_UPDATED",
+    targetType: "role",
+    targetId: role.id,
+    category: "access",
+    summary: `Updated access for the ${role.name} role.`,
+    metadata: {
+      changes: describeChanges(
+        { description: role.description, modules: currentModules, capabilities: currentIncidentCapabilities },
+        { description: updated.description, modules: nextModules, capabilities: nextIncidentCapabilities },
+        ["description", "modules", "capabilities"]
+      ),
+    },
+  });
+
   return res.json({
     role: serializeAccessRole(updated),
   });
@@ -5559,6 +5576,15 @@ app.post("/api/access/users", authMiddleware, requireAdmin, async (req, res) => 
     const invitationResult = await sendAccountInvitationEmail({
       req,
       user: creationResult.user,
+    });
+
+    await auditAdminChange(req, {
+      action: "USER_INVITED",
+      targetType: "user",
+      targetId: creationResult.user.id,
+      category: "access",
+      summary: `Invited ${creationResult.user.fullName || "a user"}.`,
+      metadata: { role: creationResult.user.role?.name ?? null, status: creationResult.user.status },
     });
 
     return res.status(201).json({
@@ -5743,6 +5769,23 @@ app.patch("/api/access/users/:id", authMiddleware, requireAdmin, async (req, res
     include: { role: true },
   });
 
+  await auditAdminChange(req, {
+    action: "USER_ACCESS_UPDATED",
+    targetType: "user",
+    targetId: user.id,
+    category: "access",
+    summary: `Updated ${updatedUser.fullName || "a user"}.`,
+    metadata: {
+      changes: describeChanges(
+        { role: user.role?.name, status: user.status, fullName: user.fullName },
+        { role: updatedUser.role?.name, status: updatedUser.status, fullName: updatedUser.fullName },
+        ["role", "status", "fullName"]
+      ),
+      emailChanged: user.email !== updatedUser.email,
+      passwordChanged: updateData.password !== undefined,
+    },
+  });
+
   return res.json({
     user: serializeAccessUser(updatedUser),
   });
@@ -5781,6 +5824,14 @@ app.post("/api/access/users/:id/resend-invitation", authMiddleware, requireAdmin
     const invitationResult = await sendAccountInvitationEmail({
       req,
       user,
+    });
+
+    await auditAdminChange(req, {
+      action: "USER_INVITATION_RESENT",
+      targetType: "user",
+      targetId: user.id,
+      category: "access",
+      summary: `Resent the invitation to ${user.fullName || "a user"}.`,
     });
 
     return res.json({
@@ -5863,6 +5914,16 @@ app.delete("/api/access/users/:id", authMiddleware, requireAdmin, async (req, re
     };
   }, PRISMA_INTERACTIVE_TRANSACTION_OPTIONS);
 
+  await auditAdminChange(req, {
+    action: "USER_DELETED",
+    targetType: "user",
+    targetId: user.id,
+    category: "access",
+    severity: "warning",
+    summary: `Deleted ${user.fullName || "a user"}.`,
+    metadata: { role: user.role?.name ?? null, status: user.status, ...deletionResult },
+  });
+
   return res.json({
     ok: true,
     deletedUserId: user.id,
@@ -5894,6 +5955,17 @@ app.post("/api/alerts/retention/preview", authMiddleware, requireGlobalAdmin,
 
 app.post("/api/alerts/preferences", authMiddleware, requireAdmin, async (req, res) => {
   await savePersistedAlertPreferences(req.body);
+  await auditAdminChange(req, {
+    action: "ALERT_PREFERENCES_UPDATED",
+    targetType: "alert_preferences",
+    targetId: ALERT_PREFERENCES_KEY,
+    summary: "Updated platform alert settings.",
+    metadata: {
+      changes: describeChanges(before, alertPreferences, ["emailEnabled", "smsEnabled", "notifyOffline", "notifyDegraded"]),
+      emailRecipientsChanged: String(before.emailRecipients) !== String(alertPreferences.emailRecipients),
+      smsRecipientsChanged: String(before.smsRecipients) !== String(alertPreferences.smsRecipients),
+    },
+  });
   res.json(
     serializeAlertPreferences(
       alertPreferences,
@@ -12588,6 +12660,14 @@ app.post("/api/bookings", authMiddleware, requireAdmin, async (req, res) => {
     return sendBookingError(res, error);
   }
 
+  await auditAdminChange(req, {
+    action: "BOOKING_CREATED",
+    targetType: "booking",
+    targetId: booking.id,
+    summary: "Created an appointment.",
+    metadata: { startAt: booking.startAt?.toISOString?.() ?? null, status: booking.status, providerId: booking.providerId },
+  });
+
   // App-owned appointments no longer depend on Google Calendar insertion.
   res.status(201).json(serializeBooking(booking));
 });
@@ -12712,6 +12792,15 @@ app.patch("/api/bookings/:id", authMiddleware, requireAdmin, async (req, res) =>
   } catch (error) {
     return sendBookingError(res, error);
   }
+
+  const bookingChanges = describeChanges(booking, updated, ["title", "startAt", "endAt", "status", "providerId", "location", "meetingPlatform"]);
+  await auditAdminChange(req, {
+    action: updated.status === "CANCELED" && booking.status !== "CANCELED" ? "BOOKING_CANCELED" : "BOOKING_UPDATED",
+    targetType: "booking",
+    targetId: booking.id,
+    summary: updated.status === "CANCELED" && booking.status !== "CANCELED" ? "Canceled an appointment." : "Edited an appointment.",
+    metadata: { changes: bookingChanges },
+  });
 
   // Previously synced calendar data stays stored but is not rewritten.
   res.json(serializeBooking(updated));
@@ -12851,10 +12940,23 @@ app.post("/api/bookings/settings", authMiddleware, requireAdmin, async (req, res
     if (typeof remindersEnabled !== "boolean") return res.status(400).json({ error: "remindersEnabled must be true or false." });
     changes.remindersEnabled = remindersEnabled;
   }
+  const previousSettings = await prisma.bookingSettings.findUnique({
+    where: { organizationId: req.user.organizationId },
+  });
   const settings = await prisma.bookingSettings.upsert({
     where: { organizationId: req.user.organizationId },
     update: changes,
     create: { organizationId: req.user.organizationId, ...changes },
+  });
+  await auditAdminChange(req, {
+    action: "BOOKING_SETTINGS_UPDATED",
+    targetType: "booking_settings",
+    targetId: settings.id,
+    summary: "Updated appointment settings.",
+    metadata: {
+      changes: describeChanges(previousSettings, settings, ["bookingLink", "defaultLocation", "timezone", "remindersEnabled"]),
+      calendarEmailChanged: (previousSettings?.calendarEmail ?? null) !== settings.calendarEmail,
+    },
   });
   res.json({
     bookingLink: sanitizeExternalUrl(settings.bookingLink) ?? "",
@@ -12922,6 +13024,15 @@ app.post("/api/integrations/google/disconnect", authMiddleware, requireAdmin, as
   await prisma.bookingSettings.updateMany({
     where: { organizationId: req.user.organizationId },
     data: { calendarEmail: null },
+  });
+
+  await auditAdminChange(req, {
+    action: "GOOGLE_CALENDAR_DISCONNECTED",
+    targetType: "calendar_integration",
+    targetId: integration?.id,
+    severity: "warning",
+    summary: "Disconnected Google Calendar and removed its imported appointments.",
+    metadata: { deletedBookings: deletedBookings.count },
   });
 
   res.json({
