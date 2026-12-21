@@ -94,6 +94,8 @@ export function ComboboxField<T = unknown>({
             if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true); setActiveIndex((current) => Math.min(current + 1, Math.max(selectable.length - 1, 0))); }
             if (event.key === "ArrowUp") { event.preventDefault(); setActiveIndex((current) => Math.max(current - 1, 0)); }
             if (event.key === "Enter" && open && selectable.length) { event.preventDefault(); commit(activeIndex); }
+            // The first Escape closes only the list, not the dialog around it.
+            if (event.key === "Escape" && open) event.preventDefault();
             if (event.key === "Escape" || event.key === "Tab") setOpen(false);
           }}
         />
