@@ -1824,7 +1824,6 @@ body .twe-media-preview-figure { display: grid; gap: 8px; margin: 0; text-align:
 body .twe-email-preview-modal .template-preview { min-width: 0; }
 body .twe-email-preview-modal .template-preview iframe { min-height: min(760px, calc(100dvh - 280px)); }
 body .twe-website-preview-modal .visual-preview__canvas { max-height: calc(100dvh - 300px); }
-body .twe-travel-plan-preview-modal .travel-plan-preview { max-width: none; }
 body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__footer { flex-wrap: wrap; }
 body :is(.ui-erp-modal,.ui-erp-drawer) .ui-erp-dialog__footer .ui-erp-action-bar { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 body :is(.ui-erp-modal,.ui-erp-drawer) :is(.ui-erp-action,.ui-erp-icon-action,.ui-button) { min-height: 44px; max-width: 100%; }

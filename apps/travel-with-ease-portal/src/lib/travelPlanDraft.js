@@ -14,8 +14,14 @@ export const travelPlanSectionOptions = [
   ["requirements", "Travel requirements", "checklist"],
   ["packing", "Packing list", "checklist"],
   ["safety", "Safety & emergency", "classic"],
+  ["essentials", "Know before you go", "feature_grid"],
+  ["spending", "Trip budget", "classic"],
   ["documents", "Documents", "classic"],
 ];
+
+// The trip budget (estimated vs actual) is never shown in a proposal.
+const packOnlySections = new Set(["spending"]);
+export const travelPlanSectionOptionsFor = stage => travelPlanSectionOptions.filter(([type]) => stage === "pack" || !packOnlySections.has(type));
 
 export const formatTravelPlanLabel = value => String(value || "").replaceAll("_", " ").replace(/^./, character => character.toUpperCase());
 
@@ -43,15 +49,17 @@ export function createTravelPlanSection(type, tripStartDate, currency = "GHS") {
     requirements: { groups: [] },
     packing: { groups: [] },
     safety: { emergency: [], guidance: [] },
+    essentials: { items: [] },
+    spending: { currency, items: [] },
     documents: { items: [] },
   }[sectionType];
   return { id: crypto.randomUUID(), type: sectionType, title, visible: true, layout, content };
 }
 
 // Preserve existing sections, order and content. Add missing supported types only.
-export function addMissingTravelPlanSections(body) {
+export function addMissingTravelPlanSections(body, { stage = "pack" } = {}) {
   const present = new Set(body.sections.map(section => section.type));
-  const missing = travelPlanSectionOptions.filter(([type]) => !present.has(type));
+  const missing = travelPlanSectionOptionsFor(stage).filter(([type]) => !present.has(type));
   const available = 80 - body.sections.length;
   if (!missing.length || missing.length > available) return body;
   return {

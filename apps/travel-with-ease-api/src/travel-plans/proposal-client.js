@@ -17,21 +17,25 @@ export function readProposalClientSettings(env=process.env) {
 const pick=(item,keys)=>Object.fromEntries(keys.filter(key=>item[key]!==undefined).map(key=>[key,item[key]]));
 // Explicit customer projection: no roster, document identifiers, media identifiers,
 // booking references, internal supplier notes or hidden sections.
-export function projectProposal(raw) {
+// The trip spending budget is a pack-only section.
+export function projectProposal(raw,{pack=false}={}) {
   const body=travelPlanBodySchema.parse(raw);
-  const sections=body.sections.filter(section=>section.visible && section.type!=="documents").map(section=>{
+  const sections=body.sections.filter(section=>section.visible && section.type!=="documents" && (pack || section.type!=="spending")).map(section=>{
     const c=section.content;
     let content;
     switch(section.type) {
       case "overview": content=pick(c,["summary","highlights"]); break;
-      case "itinerary": content={days:c.days.map(day=>({...pick(day,["day","date","title","summary"]),experiences:day.experiences.map(item=>pick(item,["heading","text"]))}))}; break;
-      case "flights": content={items:c.items.map(item=>pick(item,["carrier","flightNumber","departure","arrival","cabin"]))}; break;
+      case "itinerary": content={days:c.days.map(day=>({...pick(day,["day","date","title","summary","city"]),experiences:day.experiences.map(item=>pick(item,["heading","text"]))}))}; break;
+      case "flights": content={items:c.items.map(item=>pick(item,["carrier","flightNumber","departure","arrival","cabin","direction","stops"]))}; break;
       case "accommodation": content={items:c.items.map(item=>pick(item,["name","location","checkIn","checkOut","room"]))}; break;
       case "budget": content={...pick(c,["currency","basis"]),options:c.options.map(option=>({...pick(option,["id","name","description","recommended","totalMinor"]),lines:option.lines.map(line=>pick(line,["label","amountMinor","quantity"]))}))}; break;
-      case "dining": case "transportation": case "recommendations": content={items:c.items.map(item=>pick(item,["heading","text"]))}; break;
+      case "dining": content={items:c.items.map(item=>pick(item,["heading","text","cuisine","priceLevel"]))}; break;
+      case "transportation": case "recommendations": content={items:c.items.map(item=>pick(item,["heading","text"]))}; break;
+      case "essentials": content={items:c.items.map(item=>pick(item,["label","value"]))}; break;
+      case "spending": content={currency:c.currency,items:c.items.map(item=>pick(item,["category","estimatedMinor","actualMinor","notes"]))}; break;
       case "inclusions": content=pick(c,["included","excluded"]); break;
       case "requirements": case "packing": content={groups:c.groups.map(group=>({title:group.title,items:group.items.map(item=>pick(item,["label","required"]))}))}; break;
-      case "safety": content=pick(c,["emergency","guidance"]); break;
+      case "safety": content=pick(c,["emergency","guidance","dos","donts"]); break;
       default: return null;
     }
     return {...pick(section,["id","type","title","layout"]),content};
