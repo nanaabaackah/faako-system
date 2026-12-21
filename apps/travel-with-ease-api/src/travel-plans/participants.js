@@ -36,7 +36,7 @@ export class ProposalParticipants {
     return summarizeParticipants(rows);
   }
   async lockPlan(client, reference, write = false) {
-    const { rows } = await client.query("SELECT id,stage,status,version,approved_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL " + (write ? "FOR UPDATE" : "FOR SHARE"), [this.organisationId, reference]);
+    const { rows } = await client.query("SELECT id,stage,status,version,approved_revision_id,destination FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL " + (write ? "FOR UPDATE" : "FOR SHARE"), [this.organisationId, reference]);
     const plan = rows[0];
     if (!plan) throw new TravelPlanError(404, "not_found", "Travel plan not found.");
     if (plan.stage !== "proposal") throw conflict("Group participants belong to proposals.");

@@ -25,7 +25,7 @@ export function packPayload(config,share,capabilities,staff=false) {
   const lastDay=new Date(new Date(share.expires_at).getTime()-1000);
   const accessUntil=new Intl.DateTimeFormat("en-GH",{dateStyle:"long",timeZone:"UTC"}).format(lastDay);
   const to=config.environment==="production"?(staff?"notifications@travelwitheasegh.com":share.recipient_email):"testing@travelwitheasegh.com";
-  return {from:config.from,to:[to],...travelPackDeliveryTemplate({staff,url:url.href,accessUntil,staging:config.environment!=="production"})};
+  return {from:config.from,to:[to],...travelPackDeliveryTemplate({staff,url:url.href,accessUntil,staging:config.environment!=="production",name:share.recipient_name||"",destination:share.destination,startDate:share.start_date,endDate:share.trip_end_date,updated:Boolean(share.updated)})};
 }
 export function canDispatchPack(plan,summary,share,now=Date.now()) {
   return Boolean(plan && share && plan.stage==="pack" && ["approved","delivered"].includes(plan.status) && !plan.archived_at && plan.approved_revision_id===share.revision_id && summary?.fullyPaid && !share.revoked_at && new Date(share.expires_at).getTime()>now);
@@ -49,7 +49,7 @@ export class TravelPackOutbox {
   async dispatch(job,sender,staff=false) {
     return transaction(this.pool,async client=>{
       // Serialize dispatch with plan and ledger mutations. Provider request is bounded.
-      const plan=(await client.query("SELECT id,stage,status,approved_revision_id,archived_at FROM twe.travel_plans WHERE organisation_id=$1 AND id=$2 FOR UPDATE",[this.organisationId,job.plan_id])).rows[0];
+      const plan=(await client.query("SELECT id,stage,status,approved_revision_id,archived_at,destination,start_date::text AS start_date FROM twe.travel_plans WHERE organisation_id=$1 AND id=$2 FOR UPDATE",[this.organisationId,job.plan_id])).rows[0];
       if (!plan) throw new Error("pack_delivery_blocked");
       const share=(await client.query(`SELECT s.*,s.trip_end_date::text AS trip_end_date,c.provider_id AS client_provider_id,m.provider_id AS staff_provider_id
         FROM twe.travel_pack_shares s JOIN twe.communication_messages c ON c.organisation_id=s.organisation_id AND c.id=s.client_message_id
@@ -60,13 +60,13 @@ export class TravelPackOutbox {
       if (!canDispatchPack(plan,summary,share)) throw new Error("pack_delivery_blocked");
       // Recheck the pinned revision at the transport boundary. Until secure
       // attachment acceptance is complete, never dispatch a pack with documents.
-      const revision=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
+      const revision=(await client.query("SELECT body,created_at FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
       if (!revision || visiblePackDocuments(revision.body).length) throw new Error("pack_delivery_blocked");
       if (staff && !share.client_provider_id) throw new Error("client_delivery_unconfirmed");
       const messageId=staff?share.staff_message_id:share.client_message_id;
       const provider=staff?share.staff_provider_id:share.client_provider_id;
       if (!provider) {
-        const providerId=await sender.sendMessage(packPayload(this.config,share,this.capabilities,staff),"twe-"+share.environment+"-pack-"+messageId);
+        const providerId=await sender.sendMessage(packPayload(this.config,{...share,destination:plan.destination,start_date:plan.start_date,updated:new Date(revision.created_at)>new Date(share.created_at)},this.capabilities,staff),"twe-"+share.environment+"-pack-"+messageId);
         const result=await client.query("UPDATE twe.communication_messages SET provider_id=$3,status=CASE WHEN status='queued' THEN 'sent' ELSE status END,updated_at=now(),status_updated_at=CASE WHEN status='queued' THEN now() ELSE status_updated_at END WHERE organisation_id=$1 AND id=$2 AND (provider_id IS NULL OR provider_id=$3)",[this.organisationId,messageId,providerId]);
         if (result.rowCount!==1) throw new Error("provider_reconciliation_required");
       }

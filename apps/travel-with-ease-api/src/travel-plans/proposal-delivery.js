@@ -5,7 +5,7 @@ import { hasPermission } from "../auth/permissions.js";
 import { ProposalParticipants } from "./participants.js";
 import { TravelPlanError } from "./schema.js";
 import { readProposalLinkConfig, createProposalCapabilities } from "./proposal-capabilities.js";
-import { proposalDeliveryTemplate } from "../notifications/enquiry-template.js";
+import { proposalDeliveryTemplate, proposalSubject } from "../notifications/enquiry-template.js";
 import { readProposalClientSettings } from "./proposal-client.js";
 
 const testMailbox = "testing@travelwitheasegh.com";
@@ -24,6 +24,7 @@ export function proposalDeliveryAvailable(env=process.env) {
   try { return Boolean(proposalDeliveryConfig(env)); } catch { return false; }
 }
 const recipientFor=(environment,email)=>environment==="production"?email:testMailbox;
+const openUntil=value=>Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(value)):"";
 export function proposalPayload(config,share,capabilities,staff=false) {
   if (config.environment!==share.environment) throw new Error("delivery_configuration_changed");
   const origin=config.environment==="production"?"https://travelwitheasegh.com":"https://staging.travelwitheasegh.com";
@@ -31,7 +32,8 @@ export function proposalPayload(config,share,capabilities,staff=false) {
   if (staff) url.searchParams.set("section","plans");
   else url.hash="access="+capabilities.issueLink(share);
   return {from:config.from,to:[recipientFor(config.environment,staff?staffMailbox:share.recipient_email)],
-    ...proposalDeliveryTemplate({staff,url:url.href,staging:config.environment!=="production"})};
+    ...proposalDeliveryTemplate({staff,url:url.href,staging:config.environment!=="production",name:share.recipient_name||"",destination:share.destination,
+      startDate:share.start_date,endDate:share.end_date,updated:Boolean(share.refreshed_at),openUntil:openUntil(share.expires_at)})};
 }
 export function assertProposalLinkAction(share,action,now=Date.now()) {
   if (!["resend","regenerate","revoke"].includes(action)) throw conflict("Invalid link action.");
@@ -46,11 +48,11 @@ export function assertProposalLinkAction(share,action,now=Date.now()) {
 
 export class ProposalDelivery {
   constructor(pool,organisationId,config) { Object.assign(this,{pool,organisationId,config}); }
-  async createMessages(client,plan,item,environment,prior=null) {
+  async createMessages(client,plan,item,environment,prior=null,updated=false) {
     const customer=randomUUID(),staff=randomUUID();
     const prefix=environment==="production"?"":"[STAGING] ";
     for (const [messageId,email,name,key,subject,previous] of [
-      [customer,recipientFor(environment,item.email),environment==="production"?item.name:null,"proposal-client",prefix+"Travel With Ease — Your group proposal",prior?.client_message_id],
+      [customer,recipientFor(environment,item.email),environment==="production"?item.name:null,"proposal-client",proposalSubject({name:item.name,destination:plan.destination,updated,staging:environment!=="production"}),prior?.client_message_id],
       [staff,recipientFor(environment,staffMailbox),null,"proposal-staff",prefix+"Travel With Ease — Proposal delivery notice",prior?.staff_message_id],
     ]) await client.query("INSERT INTO twe.communication_messages(id,organisation_id,environment,business_record_type,business_record_id,recipient_email,recipient_name,template_key,subject,resend_of_message_id) VALUES($1,$2,$3,'travel_plan',$4,$5,$6,$7,$8,$9)",[messageId,this.organisationId,environment,plan.id,email,name,key,subject,previous||null]);
     return {customer,staff};
@@ -66,7 +68,7 @@ export class ProposalDelivery {
   // client already holds stays valid. The share moves to the new revision and
   // participant, gets a fresh window and queues an "updated" notification.
   async refreshShare(client,plan,item,prior) {
-    const {customer,staff}=await this.createMessages(client,plan,item,prior.environment,prior);
+    const {customer,staff}=await this.createMessages(client,plan,item,prior.environment,prior,true);
     await client.query(`UPDATE twe.proposal_shares SET revision_id=$3,participant_id=$4,recipient_name=$5,refreshed_at=now(),expires_at=now()+interval '7 days',
       first_viewed_at=NULL,last_viewed_at=NULL,client_message_id=$6,staff_message_id=$7,delivery_status='pending',attempts=0,available_at=now(),
       first_attempt_at=NULL,lease_token=NULL,lease_until=NULL,last_error_code=NULL
@@ -102,7 +104,7 @@ export class ProposalDelivery {
         // Keep the same share, generation, expiry and verified-browser proof.
         // A new communication pair has its own provider idempotency keys.
         await this.closeMessages(client,share,"resend_replaced");
-        const {customer,staff}=await this.createMessages(client,plan,item,share.environment,share);
+        const {customer,staff}=await this.createMessages(client,plan,item,share.environment,share,Boolean(share.refreshed_at));
         await client.query("UPDATE twe.proposal_shares SET client_message_id=$3,staff_message_id=$4,delivery_status='pending',attempts=0,available_at=now(),first_attempt_at=NULL,lease_token=NULL,lease_until=NULL,last_error_code=NULL WHERE organisation_id=$1 AND id=$2",[this.organisationId,share.id,customer,staff]);
       }
       await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:"travel_plan.proposal_link_"+input.action,recordId:share.id,requestId});
@@ -155,7 +157,7 @@ export class ProposalDeliveryOutbox {
     });
   }
   async current(job) {
-    const {rows}=await this.pool.query(`SELECT s.*,c.provider_id AS client_provider_id,m.provider_id AS staff_provider_id,c.resend_of_message_id AS client_resend_of,m.resend_of_message_id AS staff_resend_of
+    const {rows}=await this.pool.query(`SELECT s.*,p.destination,p.start_date::text AS start_date,p.end_date::text AS end_date,c.provider_id AS client_provider_id,m.provider_id AS staff_provider_id,c.resend_of_message_id AS client_resend_of,m.resend_of_message_id AS staff_resend_of
       FROM twe.proposal_shares s JOIN twe.travel_plans p ON p.organisation_id=s.organisation_id AND p.id=s.plan_id
       JOIN twe.communication_messages c ON c.organisation_id=s.organisation_id AND c.id=s.client_message_id
       JOIN twe.communication_messages m ON m.organisation_id=s.organisation_id AND m.id=s.staff_message_id
