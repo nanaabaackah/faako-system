@@ -1,5 +1,36 @@
 # Dev ERP Progress Log
 
+### 2026-12-21 — Version 1.0.0: settings, finance pages, notifications
+
+Feature/change name: v1.0.0 readiness Phases 9, 10 and 12.
+
+Settings:
+
+- Settings has pages for General, Organisation, Finance, Appointments, Notifications, Integrations, Modules, Users & permissions and All organisations. Every save is audited with the old and new values.
+- Organisation holds the business name, contact details and registration and tax numbers. Finance holds the default currency, tax rate, payment terms, invoice notes, payment instructions and invoice number prefix. An empty field uses the built-in default.
+- When those details change, every issued invoice without a copy first gets the old ones. So the client page, PDF and emails keep what was sent. Drafts use the current details.
+- A new invoice prefix starts its own numbering. Existing numbers never change.
+- Appointments has the usual length, start times, shortest notice and gap. They limit what clients can book; staff can still use any free time.
+- Integrations shows only whether each service is set up. Keys never reach the browser.
+
+Finance and notifications:
+
+- Finance is split into Overview, Invoices, Payments, Expenses, Transactions and Reports. Reports totals each currency for a period and exports the transactions.
+- An unused invoice builder in Finance, which nothing could open, is removed.
+- Notifications has the inbox and a history of sent emails. It records the type, recipients, time and result, never the subject or message. "Sent" means the provider accepted the email.
+- The dashboard shows active projects, open proposals, upcoming appointments, money owed, collected and spent.
+- An organisation Admin who is not a platform admin was refused by default on Finance, Invoices, Projects and dashboard totals. "All organisations" now means the ones they may see: their own.
+- Exported text that starts like a formula is escaped.
+
+Known limits:
+
+- The older 60-second status check still runs when alert emails or texts are on. Remove it only after confirming that production alert channels cover the same services.
+- Not configurable yet: logo, proposal sender and default terms, expense categories, meeting providers and monitoring thresholds.
+
+Data impact: Additive `OrganisationProfile` and `EmailDelivery` tables, `Invoice.senderSnapshot`, and four `BookingSettings` columns whose defaults match the previous behaviour.
+Testing done: Unit tests, browser tests at phone, tablet and desktop widths, all migrations on an empty PostgreSQL database, and the new routes against a running server. Not tested: production data, Railway, Paystack test mode, a database restore, or an iPhone.
+Rollback: Redeploy the previous version. The new tables and columns can stay.
+
 ### 2026-12-21 — Clients
 
 Feature/change name: v1.0.0 readiness Phase 8.

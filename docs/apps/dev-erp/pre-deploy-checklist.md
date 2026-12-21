@@ -49,6 +49,7 @@
 
 - Deploy the additive `20261222090000`, `20261222100000` and `20261222110000` booking migrations before the code that uses them.
 - Before an organisation turns on client reminders, set `APPOINTMENT_FROM_EMAIL` to a sender verified in Resend, and check the organisation's timezone in Appointments > Settings.
+- Deploy the additive `20261223110000_organisation_profile` and `20261223120000_email_deliveries` migrations before the code that uses them.
 - Deploy the additive `20261223100000_clients` migration before the code that uses it.
 - Deploy the additive `20261223090000_module_settings` migration before the code that uses it.
 - Before turning Rent off in Settings > Modules, open Rent on every device that records payments offline so they sync, then use Export balances. Rent stays on until someone turns it off.
