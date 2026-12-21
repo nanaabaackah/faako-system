@@ -6,6 +6,7 @@ import TravelCurrencyField from "./TravelCurrencyField.jsx";
 import { createTravelPlanDraft, formatTravelPlanDateRange, formatTravelPlanLabel as label, travelPlanStatus } from "../lib/travelPlanDraft.js";
 import "../styles/travel-plans.css";
 import EnquiryField from "./EnquiryField.jsx";
+import { travelPlanNextStep } from "../lib/nextStep.js";
 import { enquiryTrip } from "../lib/enquiryTrip.js";
 
 const pageSize = 25;
@@ -104,7 +105,7 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
     <SelectField label="Status" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); }}><option value="">All statuses</option>{planStatuses.filter(value => value !== "archived" && (view === "packs" ? !["accepted","declined","expired","sent","viewed","changes_requested"].includes(value) : value !== "delivered")).map(value => <option key={value} value={value}>{label(value)}</option>)}</SelectField>
     {error && <InlineNotice tone="danger" title="Travel Plans request unsuccessful" message={error}/>} 
     {loading ? <AnimatedLoadingState compact title={`Loading ${titleFor(view).toLowerCase()}`}/> : items.length ? <div className="travel-plan-list" role="list">{items.map(item => <article role="listitem" key={item.id}>
-      <button type="button" onClick={() => setSelected(item.reference)} aria-label={`Open ${item.title}`}><div><small>{item.reference}</small><h3>{item.title}</h3><p>{item.destination}</p></div><div className="travel-plan-list__meta"><span data-status={travelPlanStatus(item)}>{label(travelPlanStatus(item))}</span><p>{formatTravelPlanDateRange(item.start_date, item.end_date)}</p><small>Version {item.version}</small></div></button>
+      <button type="button" onClick={() => setSelected(item.reference)} aria-label={`Open ${item.title}`}><div><small>{item.reference}</small><h3>{item.title}</h3><p>{item.destination}</p></div><div className="travel-plan-list__meta"><span data-status={travelPlanStatus(item)}>{label(travelPlanStatus(item))}</span><p>{formatTravelPlanDateRange(item.start_date, item.end_date)}</p>{travelPlanNextStep(item) ? <small className="travel-plan-list__next">{travelPlanNextStep(item)}</small> : <small>Version {item.version}</small>}</div></button>
     </article>)}</div> : <div className="travel-plan-empty"><h3>{status ? "No matching travel plans" : `No ${titleFor(view).toLowerCase()} yet`}</h3>{session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" onClick={openCreate}>Create {creationLabel}</Button>}</div>}
     {(offset > 0 || hasMore) && <div className="editor-actions" aria-label="Travel Plans pagination">
       <Button type="button" icon="back" disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Previous</Button>

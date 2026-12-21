@@ -210,6 +210,17 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         }
         return copy(counts);
       }
+      if (url.pathname === "/api/agent/travel-plans/attention") {
+        const live = [...travelPlans.values()].filter(plan => plan.status !== "archived").map(({ body: _body, revisions: _revisions, ...plan }) => plan);
+        const list = items => ({ total: items.length, items: items.slice(0, 6) });
+        const soon = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), today = new Date().toISOString().slice(0, 10);
+        return copy({
+          reviews: list(live.filter(plan => plan.status === "ready_for_review" || plan.amendment_status === "ready_for_review")),
+          responses: list(live.filter(plan => plan.stage === "proposal" && (plan.changes_requested || plan.status === "accepted"))),
+          payments: list([]),
+          upcoming: list(live.filter(plan => plan.start_date >= today && plan.start_date <= soon && (plan.stage === "pack" || plan.status === "accepted"))),
+        });
+      }
       if (url.pathname === "/api/agent/travel-plans") {
         const stage = url.searchParams.get("stage");
         const status = url.searchParams.get("status");
