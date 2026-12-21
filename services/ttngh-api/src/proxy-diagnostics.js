@@ -18,7 +18,7 @@ testNet.addSubnet("203.0.113.0", 24, "ipv4");
 const clean = value => String(value || "").trim().replace(/^::ffff:(?=\d+\.)/i, "");
 const inList = (list, address) => isIP(address) > 0 && list.check(address, isIP(address) === 6 ? "ipv6" : "ipv4");
 
-export function proxyDiagnostic(req) {
+export function proxyDiagnostic(req, resolvedAddress) {
   const forwarded = String(req.headers["x-forwarded-for"] || "").split(",").map(clean).filter(Boolean);
   if (!forwarded.length) return null; // No proxy hop: the socket address would be the visitor's own.
   const realIp = clean(req.headers["x-real-ip"]);
@@ -34,7 +34,7 @@ export function proxyDiagnostic(req) {
     firstHopIsRealIp: hasRealIp && forwarded[0] === realIp,
     lastHopIsRealIp: hasRealIp && lastHop === realIp,
     // Railway documents X-Real-IP as the visitor's address.
-    visitorResolved: hasRealIp && clean(req.ip) === realIp,
+    visitorResolved: hasRealIp && clean(resolvedAddress) === realIp,
     testForwardedKept: forwarded.some(hop => inList(testNet, hop)),
     testRealIpKept: inList(testNet, realIp),
   };
