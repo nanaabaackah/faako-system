@@ -10,6 +10,8 @@ test("pack shares use separate remembered cookies and verification tables",()=>{
   const token="p1."+id+".1800000000."+"a".repeat(43);
   assert.equal(packSessionCookieName(token),"twe_pack_"+id);
   assert.equal(packSessionCookieName(token.replace("p1.","v1.")),null);
+  assert.equal(packSessionCookieName("p2."+id+"."+"a".repeat(43)),"twe_pack_"+id);
+  assert.equal(packSessionCookieName("v2."+id+"."+"a".repeat(43)),null);
   assert.equal(new RecipientVerification(null,id,"test",null,null,null,"pack").verificationTable,"twe.travel_pack_verifications");
   assert.equal(new RecipientVerification(null,id,"test",null,null,null,"proposal").verificationTable,"twe.proposal_verifications");
   const key=Buffer.alloc(32,7);

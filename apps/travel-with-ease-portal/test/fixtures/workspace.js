@@ -3,6 +3,7 @@ import { defaultTemplateCopies, defaultCopyForTemplate, emailTemplateOptions, pa
 import { INTAKE_FORM_ID, defaultIntakeDefinition, intakeDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/intake-definition.js";
 import { DETAILED_FORM_ID, defaultDetailedDefinition, detailedDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import { ROLE_PERMISSIONS } from "../../../travel-with-ease-api/src/auth/permissions.js";
+import { clientPreview } from "../../../travel-with-ease-api/src/travel-plans/client-preview.js";
 import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
@@ -63,7 +64,20 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   demoPackBody.trip={...demoPackBody.trip,title:"Istanbul editorial Travel Pack",destination:"Istanbul, Türkiye",travellerLabel:"Demo Traveller"};
   demoPackBody.cover={...demoPackBody.cover,headline:"Istanbul, thoughtfully planned",subheading:"A private seven-day guide for the journey."};
   demoPackBody.packDetails={welcome:"Welcome to your private Travel Pack.",purpose:"Group journey",practicalInfo:"Keep this guide available throughout the trip.",insurance:"Review your travel insurance before departure."};
-  demoPackBody.sections=demoPackBody.sections.map(section=>section.type==="flights"?{...section,layout:"tickets"}:section.type==="itinerary"?{...section,layout:"timeline"}:section);
+  demoPackBody.trip.travellerCount=4;
+  Object.assign(demoPackBody.packDetails,{signOff:"With love,",signature:"Abena",plannerNote:"Message me on WhatsApp at any time during the trip.",facts:[{id:"d1000000-0000-4000-8000-000000000001",label:"Time zone",value:"GMT+3"},{id:"d1000000-0000-4000-8000-000000000002",label:"Currency",value:"Turkish lira (TRY)"}],onArrival:["Buy an Istanbulkart at the airport","Message the group when you land"]});
+  // Reference-pack sample data (fictional), so browser checks exercise every block.
+  const demoId=n=>"d2000000-0000-4000-8000-"+String(n).padStart(12,"0");
+  const demoContent={
+    flights:{items:[{id:demoId(1),carrier:"Demo Air",flightNumber:"DA 101",direction:"outbound",departure:{location:"Accra",code:"ACC",terminal:"3",dateTime:"2027-04-12T08:00:00Z"},arrival:{location:"Istanbul",code:"IST",dateTime:"2027-04-12T17:30:00+03:00"},cabin:"Economy",stops:"Non-stop",seat:"Window",holdBaggage:"1 × 23 kg",cabinBaggage:"1 × 8 kg",checkIn:"Opens 3 hours before departure",policies:["Carry your printed hotel booking"],bookingReference:"DEMO01",showBookingReference:true}]},
+    accommodation:{items:[{id:demoId(2),name:"Demo Hotel Sultanahmet",location:"Sultanahmet, Istanbul",checkIn:"2027-04-12",checkOut:"2027-04-18",checkInTime:"14:00",checkOutTime:"11:00",room:"Two twin rooms",inclusions:["Breakfast","Airport transfer"],phone:"+90 000 000 0000",email:"stay@example.com",directionsUrl:"https://maps.example.com/demo-hotel",arrivalTransfer:"Your driver waits in arrivals holding a Travel With Ease sign.",bookingReference:"HOTEL-DEMO",showBookingReference:true,media:[]}]},
+    dining:{items:[{id:demoId(3),heading:"Demo lokanta",text:"Home-style lunch near the bazaar.",cuisine:"Turkish",priceLevel:2,media:[]}]},
+    safety:{emergency:[{id:demoId(4),label:"Emergency",value:"112"}],guidance:["Keep valuables close in crowded areas"],dos:["Cover shoulders in mosques"],donts:["Accept unofficial taxis"]},
+    essentials:{items:[{id:demoId(5),label:"Power",value:"Type C/F, 230 V"},{id:demoId(6),label:"Tipping",value:"About 10% in restaurants"}]},
+    spending:{currency:demoPackBody.trip.currency,items:[{id:demoId(7),category:"Meals",estimatedMinor:150000,actualMinor:120000,notes:"Per person"},{id:demoId(8),category:"Transport",estimatedMinor:40000}]},
+  };
+  demoPackBody.sections=demoPackBody.sections.map(section=>({...section,...(section.type==="flights"?{layout:"tickets",summary:"Outbound flight and baggage"}:section.type==="itinerary"?{layout:"timeline"}:{}),...(demoContent[section.type]?{content:demoContent[section.type]}:{})}));
+  demoPackBody.sections=demoPackBody.sections.map(section=>section.type==="itinerary"?{...section,content:{days:section.content.days.map(day=>({...day,city:"Istanbul"}))}}:section);
   const travelPlans = new Map([["TP-A10000000001", {
     id: "a1000000-0000-4000-8000-000000000001", reference: "TP-A10000000001", stage: "proposal", status: "draft", source_kind: "enquiry",
     title: initialTravelBody.trip.title, destination: initialTravelBody.trip.destination, start_date: initialTravelBody.trip.startDate, end_date: initialTravelBody.trip.endDate,
@@ -287,6 +301,14 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         return { signedOut: true };
       }
       if (!signedIn) return fail(401, "Demo signed out.");
+      const previewMatch = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/client-preview$/);
+      if (previewMatch) {
+        // Same server projection the API applies, so the demo preview matches.
+        const plan = travelPlans.get(previewMatch[1]);
+        if (!plan) return fail(404, "Travel plan not found.");
+        try { return copy(clientPreview(plan.stage, json.body)); }
+        catch { return fail(400, "Check the highlighted fields."); }
+      }
       if (path === "/api/agent/travel-plans") {
         const reference = `TP-A1${String(travelPlans.size + 1).padStart(10, "0")}`;
         const plan = {

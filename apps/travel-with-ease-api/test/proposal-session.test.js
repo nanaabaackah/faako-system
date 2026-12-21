@@ -28,3 +28,10 @@ test("verification creates a private persistent cookie and returning clients reu
   assert.equal(verified,1);
   assert.equal((await send("view",{link,proof})).status,400);
 });
+test("legacy and stable links for one share use the same session cookie",()=>{
+  const mac="a".repeat(43),share=id(1);
+  const name="twe_proposal_"+share;
+  assert.equal(proposalSessionCookieName("v1."+share+".1800000000."+mac),name);
+  assert.equal(proposalSessionCookieName("v2."+share+"."+mac),name);
+  for(const bad of ["v3."+share+"."+mac,"p2."+share+"."+mac,"v2.not-a-share."+mac])assert.equal(proposalSessionCookieName(bad),null);
+});

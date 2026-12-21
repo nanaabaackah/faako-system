@@ -15,14 +15,14 @@
 .private-proposal__cover{background:var(--brand-navy);color:white;border-radius:16px;padding:clamp(24px,6vw,56px);display:grid;gap:16px}
 .private-proposal__cover .private-proposal__eyebrow{color:var(--brand-gold)}
 .private-proposal__cover[data-layout="classic"]{min-height:420px;align-content:center;border:1px solid var(--brand-gold);border-radius:0;background:#f5efe5;color:var(--brand-navy)}
-.private-proposal__cover[data-layout="classic"] h1{max-width:14ch;font-family:Georgia,"Times New Roman",serif;font-size:clamp(2.75rem,7vw,5rem);line-height:1.05}
+.private-proposal__cover[data-layout="classic"] h1{max-width:14ch;font-family:var(--twe-classic-serif);font-size:clamp(2.75rem,7vw,5rem);line-height:1.05}
 .private-proposal__cover[data-layout="editorial"]{min-height:480px;align-content:end;border-radius:0;background:var(--brand-navy)}
 .private-proposal__cover[data-layout="editorial"] h1{max-width:12ch;font-size:clamp(3rem,8vw,6rem);line-height:.96}
 .private-proposal__cover[data-layout="immersive"]{min-height:min(76vh,720px);align-content:end;border-radius:0;background:linear-gradient(150deg,rgba(1,12,51,.38),rgba(1,12,51,.98)),radial-gradient(circle at 75% 20%,#9f7b3d 0,transparent 42%),#172447}
 .private-proposal__cover[data-layout="immersive"] h1{max-width:11ch;font-size:clamp(3.25rem,9vw,7rem);line-height:.92;text-wrap:balance}
 .private-proposal__section{border:1px solid #dde1e8;border-radius:16px;padding:clamp(20px,4vw,32px);display:grid;gap:16px}
 .private-proposal__section[data-layout="classic"]{border-radius:0;border-color:#c9b98e;background:#faf7f1}
-.private-proposal__section[data-layout="classic"]>h2{font-family:Georgia,"Times New Roman",serif;border-bottom:1px solid var(--brand-gold);padding-bottom:16px}
+.private-proposal__section[data-layout="classic"]>h2{font-family:var(--twe-classic-serif);border-bottom:1px solid var(--brand-gold);padding-bottom:16px}
 .private-proposal__section[data-layout="editorial"]{border:0;border-top:1px solid #dce1e8;border-radius:0;padding-inline:0}
 .private-proposal__section[data-layout="editorial"] .private-proposal__options>article{border:0;border-radius:0;border-top:1px solid #dce1e8;padding-inline:0}
 .private-proposal__section[data-layout="immersive"]{border:0;border-radius:0;padding:clamp(28px,6vw,64px);background:var(--brand-navy);color:#fff}
@@ -51,11 +51,25 @@
 .private-proposal__contents{display:flex;gap:8px;flex-wrap:wrap;padding:4px 0 12px}.private-proposal__contents a{border:1px solid #d8dde5;border-radius:8px;padding:8px 12px;color:#010c33;font-size:.875rem;text-decoration:none;line-height:1.5}.private-proposal__contents a:focus-visible,.private-proposal__contents a:hover{border-color:#010c33;text-decoration:underline}.private-proposal__section{scroll-margin-top:24px}
 
 /* Final travel pack: navy/gold editorial treatment from the supplied template.
-   The ordinary content uses the published TWE display/body/impact variables.
-   Pecita is restricted to personal notes. Do not extract a PDF subset as a font.
-   If the licensed full webfont is not installed, use the company body font. */
-@font-face{font-family:"TWE Personal Note";src:local("Pecita");font-display:swap}
-.private-pack{--font-personal-note:"TWE Personal Note",var(--font-body);background:#fff}
+   Editorial and Immersive use the published TWE display/body/impact variables.
+   Self-hosted OFL 1.1 fonts (Fontsource 5.3.1 Latin subsets, licences in
+   ./fonts): Classic uses Cormorant Garamond and Lato like the reference pack;
+   personal notes use Cedarville Cursive (in place of Pecita) and the planner's
+   signature uses Meow Script. Characters outside Latin fall back per glyph. */
+@font-face{font-family:"TWE Classic Display";src:url("./fonts/cormorant-garamond-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"TWE Classic Display";src:url("./fonts/cormorant-garamond-latin-400-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"TWE Classic Display";src:url("./fonts/cormorant-garamond-latin-600-normal.woff2") format("woff2");font-weight:500 600;font-style:normal;font-display:swap}
+@font-face{font-family:"TWE Classic Display";src:url("./fonts/cormorant-garamond-latin-700-normal.woff2") format("woff2");font-weight:700 900;font-style:normal;font-display:swap}
+@font-face{font-family:"TWE Classic Body";src:url("./fonts/lato-latin-400-normal.woff2") format("woff2");font-weight:300 500;font-style:normal;font-display:swap}
+@font-face{font-family:"TWE Classic Body";src:url("./fonts/lato-latin-400-italic.woff2") format("woff2");font-weight:300 500;font-style:italic;font-display:swap}
+@font-face{font-family:"TWE Classic Body";src:url("./fonts/lato-latin-700-normal.woff2") format("woff2");font-weight:600 900;font-style:normal;font-display:swap}
+@font-face{font-family:"TWE Personal Note";src:url("./fonts/cedarville-cursive-latin-400-normal.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"TWE Signature";src:url("./fonts/meow-script-latin-400-normal.woff2") format("woff2");font-weight:400;font-display:swap}
+.twe-travel-document{--twe-classic-serif:"TWE Classic Display",Georgia,"Times New Roman",serif}
+.twe-travel-document[data-document-layout="classic"]{--font-display:var(--twe-classic-serif);--font-body:"TWE Classic Body",system-ui,sans-serif;font-family:var(--font-body)}
+.twe-travel-document[data-document-layout="classic"] :is(h1,h2,h3,h4){font-family:var(--twe-classic-serif);font-weight:600}
+.private-pack,.twe-travel-document{--font-personal-note:"TWE Personal Note",cursive;--font-signature:"TWE Signature",cursive}
+.private-pack{background:#fff}
 .private-pack__cover{border:1px solid var(--brand-gold);border-radius:12px;overflow:hidden;background:#fff}
 .private-pack__cover[data-layout="classic"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.8fr);min-height:540px;background:#f5efe5}
 .private-pack__cover[data-layout="classic"]>.private-pack__photos{grid-column:2;grid-row:1;height:100%}
@@ -80,7 +94,7 @@
 .private-pack__contents{display:grid;gap:16px}.private-pack__contents-list{background:var(--brand-navy);border-top:4px solid var(--brand-gold);border-radius:8px;padding:8px 16px}.private-pack__contents-list button{border:0;background:transparent;color:white;display:grid;grid-template-columns:2.25rem 1fr auto;align-items:center;gap:12px;width:100%;text-align:left;padding:16px 4px;cursor:pointer;font-size:1rem}.private-pack__contents-list button+button{border-top:1px solid #ffffff38}.private-pack__contents-list button:focus-visible{outline:2px solid var(--brand-gold);outline-offset:2px}.private-pack__contents-number,.private-pack__contents-list button>span:last-child{color:var(--brand-gold);font-family:var(--font-impact);font-weight:700}
 .private-pack__quick-flights{display:grid;gap:12px;background:var(--brand-navy);color:#fff;padding:20px;border-radius:8px}.private-pack__quick-flights h3{color:var(--brand-gold)}.private-pack__quick-stays{display:grid;gap:12px;border:1px solid var(--brand-gold);border-radius:8px;padding:20px}.private-pack__quick-flights>div+div,.private-pack__quick-stays>div+div{border-top:1px solid currentColor;padding-top:12px}
 .private-pack__day-list{display:grid}.private-pack__day-list>div{display:grid;grid-template-columns:minmax(90px,130px) 1fr;gap:16px;align-items:start;padding:12px 0;border-bottom:1px solid #e1e4e9}.private-pack__day-list small{display:block;color:#76551c}.private-pack__day-list p{padding-left:12px;border-left:1px solid var(--brand-gold)}
-.private-pack__closing{background:var(--brand-navy);color:#fff;border-top:4px solid var(--brand-gold);border-radius:12px;padding:clamp(24px,5vw,48px);display:grid;gap:24px}.private-pack__closing h2{color:var(--brand-gold)}.private-pack__personal-note{font-family:var(--font-personal-note);font-weight:400;font-size:1.25rem;line-height:1.7;white-space:pre-wrap}
+.private-pack__closing{background:var(--brand-navy);color:#fff;border-top:4px solid var(--brand-gold);border-radius:12px;padding:clamp(24px,5vw,48px);display:grid;gap:24px}.private-pack__closing h2{color:var(--brand-gold)}.private-pack__personal-note{font-family:var(--font-personal-note);font-weight:400;font-size:1.375rem;line-height:1.75;white-space:pre-wrap}
 @media(max-width:600px){.private-pack__trip-facts{grid-template-columns:1fr}.private-pack__trip-facts>div+div{border-left:0;border-top:1px solid var(--brand-gold)}.private-pack__cover-band{padding:16px}.private-pack__cover-inner{padding:24px}.private-pack__day-list>div{grid-template-columns:90px 1fr;gap:8px}}
 @media(max-width:700px){.private-pack__cover[data-layout="classic"]{grid-template-columns:1fr;min-height:0}.private-pack__cover[data-layout="classic"]>.private-pack__photos{grid-column:1;grid-row:1;height:280px}.private-pack__cover[data-layout="classic"]>.private-pack__cover-inner{grid-column:1;grid-row:2}.private-proposal__section[data-layout="immersive"]{padding-inline:20px}}
 
@@ -179,7 +193,7 @@
 /* Keep the selected section composition authoritative in Travel Packs. These
    rules follow the default editorial flow so layout switching remains visible. */
 .private-pack .private-proposal__section[data-layout="classic"]{border:1px solid #c9b98e;border-radius:0;padding:32px;background:#faf7f1;color:var(--brand-navy)}
-.private-pack .private-proposal__section[data-layout="classic"]>h2{font-family:Georgia,"Times New Roman",serif;border-bottom:1px solid var(--brand-gold);padding-bottom:16px}
+.private-pack .private-proposal__section[data-layout="classic"]>h2{font-family:var(--twe-classic-serif);border-bottom:1px solid var(--brand-gold);padding-bottom:16px}
 .private-pack .private-proposal__section[data-layout="immersive"]{border:0;border-radius:0;padding:clamp(32px,6vw,64px);background:var(--brand-navy);color:#fff}
 .private-pack .private-proposal__section[data-layout="immersive"] :is(h2,h3,.private-proposal__total,.private-proposal__eyebrow,.private-pack__time){color:var(--brand-gold)}
 .private-pack .private-proposal__section[data-layout="immersive"] :is(.private-proposal__options>article,.private-proposal__timeline>article,.private-proposal__items>article+article){border-color:rgba(216,181,106,.55);background:transparent}
@@ -191,3 +205,88 @@
 .private-proposal__document>:nth-child(2){--document-order:1}.private-proposal__document>:nth-child(3){--document-order:2}.private-proposal__document>:nth-child(4){--document-order:3}.private-proposal__document>:nth-child(5){--document-order:4}.private-proposal__document>:nth-child(n+6){--document-order:5}
 .private-pack__photo img{animation:twe-document-image .7s ease-out both}
 @media(prefers-reduced-motion:reduce){.private-proposal__document *{scroll-behavior:auto!important}.private-proposal__document>:is(.private-proposal__cover,.private-pack__cover,.private-proposal__section,.private-pack__contents,.private-pack__closing),.private-pack__photo img{animation:none!important;transition:none!important}}
+
+/* Decorative flight ticket stub (TearTicket). */
+.tear-ticket{position:relative;width:min(var(--tt-w),100%);color:var(--tt-ink);-webkit-tap-highlight-color:transparent}
+.tear-ticket[data-disabled]{opacity:.6}
+.tear-ticket__stage{position:absolute;top:0;left:0;width:var(--tt-w);height:var(--tt-h);transform-origin:top left;transition:transform 650ms cubic-bezier(.22,1,.36,1)}
+.tear-ticket__plane{filter:drop-shadow(0 2px 2px rgb(0 0 0 / 10%)) drop-shadow(0 14px 18px rgb(0 0 0 / 12%));position:absolute;inset:0}
+.tear-ticket__piece{position:absolute;inset:0;pointer-events:none}
+.tear-ticket__piece--stub{outline:none;will-change:transform}
+.tear-ticket__piece--stub:not([aria-disabled]):hover{filter:brightness(1.06)}
+.tear-ticket__piece--stub:focus-visible{filter:drop-shadow(0 0 3px var(--tt-ink))}
+.tear-ticket__edge{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.tear-ticket__edge path{fill:none;stroke:var(--tt-edge);stroke-width:var(--tt-edge-w)}
+.tear-ticket__paper{position:absolute;inset:0;background:var(--tt-bg);pointer-events:auto}
+.tear-ticket__paper--stub{background:var(--tt-stub-bg);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.tear-ticket[data-grabbing] .tear-ticket__paper--stub{cursor:grabbing}
+.tear-ticket[data-disabled] .tear-ticket__paper--stub{cursor:default}
+.tear-ticket__art{position:absolute;top:8px;left:8px;width:calc(var(--tt-body-w) - 16px);height:calc(var(--tt-body-h)*.78 - 16px);border-radius:var(--tt-art-radius);overflow:hidden}
+.tear-ticket__image{position:absolute;top:calc(var(--tt-parallax)*-1);left:calc(var(--tt-parallax)*-1);width:calc(100% + var(--tt-parallax)*2);max-width:none;height:calc(100% + var(--tt-parallax)*2);object-fit:cover;-webkit-user-drag:none}
+.tear-ticket__scrim{position:absolute;inset:0;background:linear-gradient(to top,var(--tt-bg) 0%,color-mix(in srgb,var(--tt-bg) 72%,transparent) 30%,color-mix(in srgb,var(--tt-bg) 18%,transparent) 58%,transparent 80%)}
+.tear-ticket__content{position:absolute;top:0;left:0;width:var(--tt-body-w);height:var(--tt-body-h)}
+.tear-ticket__stub{position:absolute;top:0;right:0;bottom:0;width:var(--tt-stub)}
+.tear-ticket[data-orientation="vertical"] .tear-ticket__stub{top:auto;left:0;width:auto;height:var(--tt-stub)}
+.tear-ticket__sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.tear-ticket__stage{transition:none}}
+
+/* Section-specific layouts offered in the CMS. They previously styled only
+   the staff preview; the client document now renders them too. */
+.private-proposal__section[data-layout="tickets"] .private-proposal__items>article{border:1px dashed var(--brand-gold);border-radius:8px;padding:16px}
+.private-proposal__section[data-layout="checklist"] .private-proposal__items{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.private-proposal__section:is([data-layout="split"],[data-layout="feature_grid"]) .private-proposal__items{grid-template-columns:repeat(2,minmax(0,1fr))}
+.private-proposal__section[data-layout="comparison"] .private-proposal__options{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:600px){.private-proposal__section:is([data-layout="split"],[data-layout="feature_grid"]) .private-proposal__items,.private-proposal__section[data-layout="comparison"] .private-proposal__options{grid-template-columns:1fr}}
+
+/* Reference-pack blocks: facts, booking details, do's and don'ts, trip budget. */
+.twe-document-actions{display:flex;justify-content:flex-end;gap:8px;margin-bottom:16px}
+.private-pack__section-summary{margin:-8px 0 16px;color:#586172;font-style:italic}
+.private-pack__contents-list button>span:nth-child(2){display:grid;gap:2px}.private-pack__contents-list button small{font-size:.8125rem;color:#d7dbe6;font-weight:400}
+.private-pack__facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px 16px;margin:8px 0}
+.twe-travel-document :is(.private-pack__facts,.private-pack__fact-grid)>div{display:grid;justify-content:stretch;align-content:start;gap:4px;min-width:0;overflow-wrap:anywhere;padding:8px 0}
+.twe-travel-document :is(.private-pack__facts,.private-pack__fact-grid) dd{text-align:left}
+.private-pack__facts dt,.private-pack__fact-grid dt{font-family:var(--font-impact);font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7a5c1e}
+.private-pack__facts dd,.private-pack__fact-grid dd{margin:0;font-weight:600}
+.private-pack__fact-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin:12px 0}
+.twe-travel-document .private-pack__fact-grid>div{border:1px solid #e6dcc6;border-top:3px solid var(--brand-gold);border-radius:8px;padding:12px;background:#fbf8f2}
+.private-pack__airport-code{font-family:var(--font-impact);font-weight:700;font-size:1.5em;letter-spacing:.04em;color:#fff}
+.private-pack__flight-entry{display:grid;gap:12px;width:min(100%,344px)}
+.private-pack__policies h4,.private-pack__inclusions h4{font-family:var(--font-display);font-size:1rem;margin:8px 0 4px}
+.twe-travel-document .private-pack__facts a{color:var(--brand-navy);text-decoration-color:var(--brand-gold);text-underline-offset:3px}
+.private-pack__first-night{display:grid;gap:8px;border:2px solid var(--brand-gold);border-radius:8px;padding:20px;background:#fbf8f2}
+.private-pack__planner-note{border-left:4px solid var(--brand-gold);background:#fbf8f2;padding:16px 20px;border-radius:0 8px 8px 0;margin-top:16px}
+.private-pack__numbered{display:grid;gap:8px;padding-left:1.5rem}
+.private-pack__dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin-top:16px}
+.private-pack__dos>article{border-radius:8px;padding:16px;border:1px solid #cfe3d4;background:#f3faf5}
+.private-pack__dos>article+article{border-color:#ecd0d0;background:#fcf4f4}
+.private-pack__cuisine{font-size:.875rem;color:#586172;margin:0}
+.private-pack__price-level{letter-spacing:.08em;font-weight:700;color:var(--brand-navy)}.private-pack__price-level>span{opacity:.3}
+.private-pack__table-wrap{overflow-x:auto}
+.private-pack__spending{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.private-pack__spending :is(th,td){text-align:left;padding:10px 12px;border-bottom:1px solid #e1e4e9;vertical-align:top}
+.private-pack__spending thead th{background:var(--brand-navy);color:#fff;font-family:var(--font-impact);font-size:.75rem;letter-spacing:.06em;text-transform:uppercase}
+.private-pack__spending tfoot :is(th,td){font-weight:700;border-top:2px solid var(--brand-gold)}
+.private-pack__signature{display:grid;gap:4px;margin:8px 0 0;justify-items:start}
+.private-pack__signature span{font-family:var(--font-personal-note);font-size:1.25rem}
+.private-pack__signature strong{font-family:var(--font-signature);font-weight:400;font-size:2.75rem;line-height:1.1;color:#9a7330}
+.private-pack__closing .private-pack__signature strong{color:var(--brand-gold)}
+.twe-travel-document .private-pack__closing>h2{font-family:var(--font-signature);font-weight:400;font-size:clamp(2.5rem,6vw,3.5rem)}
+
+/* Save as PDF (browser print). One section per page where it fits, no
+   interactive controls, colours kept, every detail expanded. */
+@page{size:A4;margin:14mm 12mm}
+@media print{
+  html,body{background:#fff!important}
+  .private-proposal__header,.private-proposal__footer,.twe-document-actions,.private-pack__back-contents,.private-pack__restore-ticket,.private-proposal__hint,.private-proposal__response,.ui-toast-viewport{display:none!important}
+  .private-pack,.twe-travel-document{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .private-proposal__main{padding:0!important;max-width:none!important}
+  .private-pack__cover{min-height:0!important;break-after:page}
+  .private-pack__contents{break-after:page}
+  .private-pack__contents-list button>span:last-child{display:none}
+  .twe-travel-document__section,.private-proposal__section,.private-pack__closing{break-before:page;break-inside:auto}
+  :is(.private-pack__fact-grid>div,.private-pack__flight-entry,.private-proposal__items>article,.private-proposal__timeline>article,.private-pack__first-night,.private-pack__dos>article,.private-pack__spending tr,figure){break-inside:avoid}
+  h2,h3{break-after:avoid}
+  .private-pack__flight-ticket .private-pack__tear-ticket{transform:none!important}
+  .private-pack__photo-placeholder:not([role="status"]){display:none}
+  a[href^="https://"]::after{content:" (" attr(href) ")";font-size:.75em;overflow-wrap:anywhere}
+}

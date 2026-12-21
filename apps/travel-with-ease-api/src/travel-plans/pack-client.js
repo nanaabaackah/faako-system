@@ -8,13 +8,18 @@ import { TravelPlanPayments } from "./payments.js";
 import { canDispatchPack } from "./pack-outbox.js";
 
 const unavailable=()=>new TravelPlanError(404,"not_found","This travel pack link is unavailable or expired.");
+// Practical details shown only in the verified travel pack, never in a proposal.
+const packItemFields={
+  flights:["seat","cabinBaggage","holdBaggage","checkIn","policies"],
+  accommodation:["checkInTime","checkOutTime","inclusions","phone","email","directionsUrl","arrivalTransfer"],
+};
 // Only the approved, visible pack may grant access to private photo derivatives.
 export function buildPackProjection(raw) {
   const body=travelPlanBodySchema.parse(raw);
   // Do not release private files or shared booking references before the
   // document permission model is available. No incomplete pack is sent.
   if (body.sections.some(section=>section.visible&&section.type==="documents"&&section.content.items.length)) throw unavailable();
-  const pack=projectProposal(body);
+  const pack=projectProposal(body,{pack:true});
   const photoRefs=new Map();
   const refsById=new Map();
   const photo=(mediaId,alt,caption)=>{
@@ -28,13 +33,17 @@ export function buildPackProjection(raw) {
   };
   const photos=media=>(media||[]).map(item=>photo(item.mediaId,item.alt,item.caption));
   const note=(target,source)=>{if(source.clientNotes)target.clientNotes=source.clientNotes;};
-  if(body.packDetails)pack.packDetails=Object.fromEntries(Object.entries(body.packDetails).filter(([,value])=>Boolean(value)));
+  if(body.packDetails)pack.packDetails=Object.fromEntries(Object.entries(body.packDetails)
+    .filter(([,value])=>Array.isArray(value)?value.length:Boolean(value))
+    .map(([key,value])=>[key,key==="facts"?value.map(({label,value:text})=>({label,value:text})):value]));
+  if(body.trip.travellerCount)pack.trip.travellerCount=body.trip.travellerCount;
   if(body.cover.heroMediaId)pack.cover.photo=photo(body.cover.heroMediaId,body.trip.destination);
   if(pack.closing&&body.closing.mediaId)pack.closing.photo=photo(body.closing.mediaId,"Travel memories");
   const visibleSections=new Map(body.sections.filter(section=>section.visible).map(section=>[section.id,section]));
   for(const section of pack.sections){
     const source=visibleSections.get(section.id);
     note(section,source);
+    if(source.summary)section.summary=source.summary;
     if(section.type==="itinerary"){
       section.content.days.forEach((day,index)=>{
         const original=source.content.days[index];
@@ -51,6 +60,9 @@ export function buildPackProjection(raw) {
         const original=source.content.items[index];
         note(item,original);
         if(original.media?.length)item.photos=photos(original.media);
+        for(const field of packItemFields[section.type]||[])if(original[field]!==undefined&&original[field]!==""&&!(Array.isArray(original[field])&&!original[field].length))item[field]=original[field];
+        // A booking reference reaches the traveller only when staff chose to show it.
+        if(original.showBookingReference&&original.bookingReference)item.bookingReference=original.bookingReference;
       });
     }
   }
@@ -59,7 +71,8 @@ export function buildPackProjection(raw) {
     (["flights","accommodation","dining","transportation","recommendations"].includes(type)?c.items.length:
       ["requirements","packing"].includes(type)?c.groups.some(group=>group.items.length):
       type==="inclusions"?c.included.length||c.excluded.length:
-      type==="safety"?c.emergency.length||c.guidance.length:true));
+      type==="safety"?c.emergency.length||c.guidance.length||c.dos?.length||c.donts?.length:
+      ["essentials","spending"].includes(type)?c.items.length:true));
   return {pack,photoRefs};
 }
 export function projectTravelPack(raw) {return buildPackProjection(raw).pack;}

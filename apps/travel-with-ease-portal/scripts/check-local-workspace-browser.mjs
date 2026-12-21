@@ -133,6 +133,8 @@ try {
     await page.getByRole("heading",{name:"Istanbul editorial Travel Pack",exact:true}).waitFor();
     await assertNoHorizontalOverflow("travel pack");
     assert.equal(await page.getByText(/Updated 27 Oct 2026/).count()>0,true);
+    // Approved packs render the client preview after a debounced projection request.
+    await page.locator(".twe-staff-document-preview").getByText("Welcome to your private Travel Pack.",{exact:true}).waitFor();
     assert.equal(await page.getByText("Welcome to your private Travel Pack.",{exact:true}).count(),1);
     const packPreviewButton = page.getByRole("button", { name: "Preview", exact: true });
     await packPreviewButton.click();

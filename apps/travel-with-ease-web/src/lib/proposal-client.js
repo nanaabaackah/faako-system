@@ -4,17 +4,11 @@ export function proposalLinkFromHash(hash, mode = "proposal") {
   const tokens = params.getAll("access");
   if (tokens.length !== 1) return "";
   const token = tokens[0];
-  const pattern = mode === "pack" ? /^p1\.[0-9a-f-]{36}\.[0-9]{10,12}\.[A-Za-z0-9_-]{43}$/ : /^v1\.[0-9a-f-]{36}\.[0-9]{10}\.[A-Za-z0-9_-]{43}$/;
+  // v1/p1 links carry a fixed expiry; v2/p2 links stay stable across amendments.
+  const pattern = mode === "pack" ? /^(?:p1\.[0-9a-f-]{36}\.[0-9]{10,12}|p2\.[0-9a-f-]{36})\.[A-Za-z0-9_-]{43}$/ : /^(?:v1\.[0-9a-f-]{36}\.[0-9]{10}|v2\.[0-9a-f-]{36})\.[A-Za-z0-9_-]{43}$/;
   return pattern.test(token || "") ? token : "";
 }
 export const normalizeVerificationCode = value => String(value).replace(/[^0-9]/g, "").slice(0,6);
-export function proposalMoney(amount,currency) {
-  const format=new Intl.NumberFormat("en-GH",{style:"currency",currency});
-  return format.format(amount / 10 ** format.resolvedOptions().maximumFractionDigits);
-}
-export function proposalDate(date) {
-  return new Intl.DateTimeFormat("en-GH",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(date+"T00:00:00Z"));
-}
 export async function proposalRequest(base, action, payload, signal, fetcher=fetch, mode="proposal") {
   const actions = mode === "pack" ? ["view","request-code","verify-code"] : ["view","request-code","verify-code","decision"];
   if (!actions.includes(action)) throw new Error("Unknown private client action.");
@@ -32,10 +26,6 @@ export async function proposalRequest(base, action, payload, signal, fetcher=fet
   return json.data;
 }
 
-export function packAccessUntil(expiresAt) {
-  const expiry=new Date(expiresAt).getTime();
-  return Number.isFinite(expiry)?new Intl.DateTimeFormat("en-GH",{dateStyle:"long",timeZone:"UTC"}).format(new Date(expiry-1000)):"";
-}
 
 const documentExtensions={"application/pdf":".pdf","image/jpeg":".jpg","image/png":".png"};
 export async function fetchPackDocument(base,link,entry,signal,fetcher=fetch) {
