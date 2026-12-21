@@ -32,6 +32,8 @@ import { readStoredSessionUser } from "../../utils/authSession";
 import { formatDateTime } from "../../utils/formatters";
 import { useTransientToast } from "../../hooks/useTransientToast";
 
+/* global __DEV_ERP_VERSION__, __DEV_ERP_COMMIT__ */
+
 const DEFAULT_PREFS = {
   email: false,
   slack: false,
@@ -57,6 +59,7 @@ const Settings = () => {
   const [isLoadingPrefs, setIsLoadingPrefs] = useState(true);
   const initialPageLoading = useInitialPageLoading(isLoadingPrefs);
   const [hasSession, setHasSession] = useState(true);
+  const [canManagePlatform, setCanManagePlatform] = useState(true);
   const [isSmsAvailable, setIsSmsAvailable] = useState(false);
   const [storageMode, setStorageMode] = useState("memory");
   const [lastEmailSentAt, setLastEmailSentAt] = useState(null);
@@ -157,6 +160,8 @@ const Settings = () => {
         if (err instanceof ApiError && err.status === 401) {
           setHasSession(false);
           setStatus({ tone: "error", message: "Sign in again to manage alert settings." });
+        } else if (err instanceof ApiError && err.status === 403) {
+          setCanManagePlatform(false);
         } else {
           setStatus({ tone: "error", message: err.message });
         }
@@ -295,7 +300,7 @@ const Settings = () => {
 
       {!isLoadingPrefs ? (
         <>
-          <ErpPanelGrid>
+          {canManagePlatform ? <ErpPanelGrid>
             <ErpPanel>
               <ErpPanelHeader
                 title="Alert subscriptions"
@@ -384,7 +389,9 @@ const Settings = () => {
                 {storageMode !== "database" ? <ERPNotice tone="warning" message="Alert settings may be lost after a restart." compact /> : null}
               </StackGroup>
             </ErpPanel>
-          </ErpPanelGrid>
+          </ErpPanelGrid> : (
+            <ERPNotice compact tone="info" title="Service alerts" message="Service alerts cover every organisation, so only the platform administrator can change them." />
+          )}
 
           {retention && hasSession ? (
             <ErpPanel>
@@ -448,6 +455,9 @@ const Settings = () => {
           </StackGroup>
         </>
       ) : null}
+      <p className="muted">
+        Dev ERP {__DEV_ERP_VERSION__}{__DEV_ERP_COMMIT__ ? ` (${__DEV_ERP_COMMIT__})` : ""}
+      </p>
     </section>
   );
 };

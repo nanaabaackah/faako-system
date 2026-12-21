@@ -62,17 +62,22 @@ export const getAllowedModules = (user) => {
   );
 };
 
-export const isModuleRestrictedUser = (user) => getAllowedModules(user).length > 0;
+const isAdminUser = (user) =>
+  normalizeModuleName(user?.role?.name || user?.roleName) === "admin";
+
+// Mirrors the server: Admin is unrestricted, and any other role sees only the
+// modules it has been given, so an empty list means no modules.
+export const isModuleRestrictedUser = (user) => !isAdminUser(user);
 
 export const hasModuleAccess = (user, moduleKey) => {
   const normalizedKey = normalizeModuleName(moduleKey);
   if (!normalizedKey) return true;
-  const allowedModules = getAllowedModules(user);
-  if (!allowedModules.length) return true;
-  return allowedModules.includes(normalizedKey);
+  if (!isModuleRestrictedUser(user)) return true;
+  return getAllowedModules(user).includes(normalizedKey);
 };
 
 export const isRentOnlyUser = (user) => {
+  if (!isModuleRestrictedUser(user)) return false;
   const allowedModules = getAllowedModules(user);
   return allowedModules.length === 1 && allowedModules[0] === "rent";
 };
@@ -85,11 +90,10 @@ export const getModuleKeyForPath = (pathname) => {
 };
 
 export const getDefaultPathForUser = (user) => {
-  if (isRentOnlyUser(user)) return "/dashboard";
+  if (!isModuleRestrictedUser(user) || isRentOnlyUser(user)) return "/dashboard";
   const allowedModules = getAllowedModules(user);
-  if (!allowedModules.length) return "/dashboard";
   const firstModule = allowedModules.find((module) => MODULE_DEFAULT_PATHS[module]);
-  return MODULE_DEFAULT_PATHS[firstModule] || "/dashboard";
+  return MODULE_DEFAULT_PATHS[firstModule] || "/profile";
 };
 
 export const canAccessPath = (user, pathname) => {
@@ -100,6 +104,7 @@ export const canAccessPath = (user, pathname) => {
   }
   if (!isModuleRestrictedUser(user)) return true;
   const moduleKey = getModuleKeyForPath(path);
-  if (!moduleKey) return true;
+  // Everyone can open their own account page.
+  if (!moduleKey || moduleKey === "profile") return true;
   return hasModuleAccess(user, moduleKey);
 };

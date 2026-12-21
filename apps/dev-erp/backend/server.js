@@ -5031,7 +5031,7 @@ const monitoringManualCheckRateLimit = createManualCheckRateLimit();
 const monitoringMutationRateLimit = createMonitoringMutationRateLimit();
 const requireGlobalAdmin = (req, res, next) => {
   if (!isGlobalAdmin(req.user)) {
-    return res.status(403).json({ error: "Global admin access required" });
+    return res.status(403).json({ error: "Only the platform administrator can do this." });
   }
   return next();
 };
@@ -5919,17 +5919,17 @@ app.delete("/api/access/users/:id", authMiddleware, requireAdmin, async (req, re
   });
 });
 
-app.get("/api/alerts/preferences", authMiddleware, requireAdmin, async (req, res) => {
+app.get("/api/alerts/preferences", authMiddleware, requireGlobalAdmin, async (req, res) => {
   await loadPersistedAlertPreferences();
   res.json({
     ...serializeAlertPreferences(alertPreferences, alertState.lastEmailSentAt, alertState.lastSmsSentAt),
-    retention: isGlobalAdmin(req.user) ? {
+    retention: {
       retentionDays: monitoringRegistry.options.retentionDays,
       hourlyRetentionDays: 90,
       dailyRetentionDays: 365,
       previewScheduled: monitoringRegistry.options.enabled && String(process.env.MONITORING_RETENTION_PREVIEW_ENABLED || "").toLowerCase() === "true",
       deletionEnabled: false,
-    } : null,
+    },
   });
 });
 
@@ -5940,7 +5940,9 @@ app.post("/api/alerts/retention/preview", authMiddleware, requireGlobalAdmin,
     res.json(preview);
   });
 
-app.post("/api/alerts/preferences", authMiddleware, requireAdmin, async (req, res) => {
+app.post("/api/alerts/preferences", authMiddleware, requireGlobalAdmin, async (req, res) => {
+  await loadPersistedAlertPreferences();
+  const before = { ...alertPreferences };
   await savePersistedAlertPreferences(req.body);
   await auditAdminChange(req, {
     action: "ALERT_PREFERENCES_UPDATED",
@@ -5962,7 +5964,7 @@ app.post("/api/alerts/preferences", authMiddleware, requireAdmin, async (req, re
   );
 });
 
-app.post("/api/alerts/test-email", authMiddleware, requireAdmin, async (req, res) => {
+app.post("/api/alerts/test-email", authMiddleware, requireGlobalAdmin, async (req, res) => {
   try {
     await loadPersistedAlertPreferences();
     const requestedRecipients = String(req.body?.emailRecipients ?? "").trim();
@@ -5984,7 +5986,7 @@ app.post("/api/alerts/test-email", authMiddleware, requireAdmin, async (req, res
   }
 });
 
-app.post("/api/alerts/test-sms", authMiddleware, requireAdmin, async (req, res) => {
+app.post("/api/alerts/test-sms", authMiddleware, requireGlobalAdmin, async (req, res) => {
   try {
     await loadPersistedAlertPreferences();
     if (!SMS_NOTIFICATIONS_AVAILABLE) {
@@ -6012,7 +6014,7 @@ app.post("/api/alerts/test-sms", authMiddleware, requireAdmin, async (req, res) 
   }
 });
 
-app.get("/api/reports", authMiddleware, requireAdmin, async (_req, res) => {
+app.get("/api/reports", authMiddleware, requireGlobalAdmin, async (_req, res) => {
   const reports = await buildReportOverviewList();
   res.json({ reports });
 });
@@ -6039,7 +6041,7 @@ const sendAuditReportSummary = async (req, res) => {
 // Audit Logs ownership split.
 app.get("/api/reports/summary", authMiddleware, requireAdmin, sendAuditReportSummary);
 
-app.patch("/api/reports/:key", authMiddleware, requireAdmin, async (req, res) => {
+app.patch("/api/reports/:key", authMiddleware, requireGlobalAdmin, async (req, res) => {
   const key = String(req.params.key || "").trim();
   const definition = getReportDefinitionByKey(key);
   if (!definition) {
@@ -6118,7 +6120,7 @@ app.patch("/api/reports/:key", authMiddleware, requireAdmin, async (req, res) =>
   });
 });
 
-app.post("/api/reports/:key/send", authMiddleware, requireAdmin, async (req, res) => {
+app.post("/api/reports/:key/send", authMiddleware, requireGlobalAdmin, async (req, res) => {
   const key = String(req.params.key || "").trim();
   const definition = getReportDefinitionByKey(key);
   if (!definition) {

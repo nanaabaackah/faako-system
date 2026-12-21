@@ -4,6 +4,7 @@ import {
   canAccessPath,
   getDefaultPathForUser,
   getModuleKeyForPath,
+  hasModuleAccess,
 } from "./moduleAccess.js";
 
 const userWithModules = (modules) => ({
@@ -45,6 +46,26 @@ test("mixed rent roles default to rent while rent-only users keep dashboard land
   assert.equal(canAccessPath(mixedRentUser, "/dashboard"), false);
   assert.equal(canAccessPath(mixedRentUser, "/rent"), true);
   assert.equal(getDefaultPathForUser(mixedRentUser), "/rent");
+});
+
+test("a role without any known module fails closed", () => {
+  for (const user of [
+    { role: { name: "Landlord", permissions: { modules: [] } } },
+    { role: { name: "Tenant", permissions: { modules: ["retired-module"] } } },
+    { role: { name: "Landlord", permissions: null } },
+    {},
+    null,
+  ]) {
+    assert.equal(hasModuleAccess(user, "accounting"), false);
+    assert.equal(canAccessPath(user, "/invoicing"), false);
+    assert.equal(canAccessPath(user, "/profile"), true);
+    assert.equal(getDefaultPathForUser(user), "/profile");
+  }
+});
+
+test("Admin stays unrestricted, whichever field names the role", () => {
+  assert.equal(hasModuleAccess({ roleName: "Admin" }, "accounting"), true);
+  assert.equal(hasModuleAccess({ role: { name: "Admin", permissions: { modules: ["rent"] } } }, "accounting"), true);
 });
 
 test("route mapping covers legacy and nested module paths", () => {
