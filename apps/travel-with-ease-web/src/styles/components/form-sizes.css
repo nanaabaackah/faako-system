@@ -1,0 +1,24 @@
+/* One set of field sizes for the TWE website and CMS. */
+:root {
+  --twe-field-height: 48px;
+  --twe-field-radius: 6px;
+  --twe-field-padding: 16px;
+  --twe-textarea-short: 96px;
+  --twe-textarea-height: 128px;
+  --twe-textarea-long: 192px;
+  --twe-textarea-maximum: 320px;
+}
+
+/* A field beside a taller one keeps its own height. */
+body .ui-field { align-content: start; }
+
+/* Text areas start at a height that suits their limit, grow with the content,
+   then scroll. Without field-sizing support they keep the starting height and
+   can still be resized. */
+.ui-field__textarea {
+  --twe-textarea-start: var(--twe-textarea-height);
+  field-sizing: content;
+  resize: vertical;
+}
+.ui-field__textarea:is([maxlength="160"], [maxlength="240"], [maxlength="320"], [maxlength="500"]) { --twe-textarea-start: var(--twe-textarea-short); }
+.ui-field__textarea:is([maxlength="4000"], [maxlength="6000"]), .twe-rich-field .ui-field__textarea { --twe-textarea-start: var(--twe-textarea-long); }

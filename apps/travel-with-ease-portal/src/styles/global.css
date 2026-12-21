@@ -1,3 +1,4 @@
+@import "../../../travel-with-ease-web/src/styles/components/form-sizes.css";
 :root {
   background: #f4ede3;
   --twe-space-section: var(--sys-space-4);
@@ -1196,13 +1197,13 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .twe-action-button .action-
 /* Shared form geometry applies to the workspace and portalled dialogs. */
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control,.ui-dropdown-field__trigger,.ui-combobox-field__control,.ui-date-field__trigger) {
   border: 1px solid var(--sys-border-strong);
-  border-radius: 7px;
-  min-height: 48px;
+  border-radius: var(--twe-field-radius);
+  min-height: var(--twe-field-height);
   font-size: 16px;
   line-height: 1.6;
 }
-body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__control {
-  padding: 0 14px;
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control,.ui-dropdown-field__trigger,.ui-combobox-field__control,.ui-date-field__trigger) {
+  padding: 0 var(--twe-field-padding);
 }
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control > .ui-field__input,.ui-combobox-field__control > .ui-combobox-field__input) {
   border: 0;
@@ -1210,7 +1211,7 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control > .u
   background-color: transparent;
   box-shadow: none;
   outline: none;
-  min-height: 46px;
+  min-height: calc(var(--twe-field-height) - 2px);
   padding: 10px 0;
   margin: 0;
   font: inherit;
@@ -1218,10 +1219,13 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control > .u
   line-height: 1.6;
 }
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__control > .ui-field__input:is([type="date"],[type="time"],[type="datetime-local"],[type="month"]) {
+  height: calc(var(--twe-field-height) - 2px);
+  padding-block: 0;
   padding-inline-end: 2.75rem;
 }
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__control > .ui-field__textarea {
-  min-height: 128px;
+  min-height: calc(var(--twe-textarea-start) - 2px);
+  max-height: calc(var(--twe-textarea-maximum) - 2px);
 }
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control:focus-within,.ui-dropdown-field__trigger:focus-visible,.ui-combobox-field__control:focus-within,.ui-date-field__trigger:focus-visible) {
   outline: 3px solid #7ab8ff;

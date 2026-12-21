@@ -1,6 +1,8 @@
+@import "./form-sizes.css";
+
 /* TWE-only skin. The shared wrapper owns the one visible field boundary. */
 body .ui-field {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
   color: var(--brand-navy);
 }
 body .ui-field__label {
@@ -10,16 +12,17 @@ body .ui-field__label {
 }
 body .ui-field__control,
 body .ui-dropdown-field__trigger,
+body .ui-date-field__trigger,
 body .ui-combobox-field__control {
   border: 1px solid #858a94;
   border-radius: var(--twe-radius-control);
   background: var(--brand-surface);
   color: var(--brand-navy);
-  min-height: 50px;
+  min-height: var(--twe-field-height);
   box-shadow: none;
 }
 body .ui-field__control {
-  padding: 0 14px;
+  padding: 0 var(--twe-field-padding);
 }
 body .ui-field__input {
   border: 0;
@@ -28,9 +31,13 @@ body .ui-field__input {
   margin: 0;
   background: transparent;
   color: var(--brand-navy);
-  min-height: 48px;
+  min-height: calc(var(--twe-field-height) - 2px);
   font-size: 1rem;
   font-weight: 400;
+}
+body .ui-field__input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) {
+  height: calc(var(--twe-field-height) - 2px);
+  padding-block: 0;
 }
 body .ui-field__input:focus {
   outline: none;
@@ -47,12 +54,12 @@ body .ui-field.is-error .ui-field__control {
   border-color: #a32b2b;
 }
 body .ui-field__textarea {
-  min-height: 120px;
-  resize: vertical;
+  min-height: calc(var(--twe-textarea-start) - 2px);
+  max-height: calc(var(--twe-textarea-maximum) - 2px);
 }
 body .ui-dropdown-field__trigger {
   margin: 0;
-  padding: 10px 14px;
+  padding: 10px var(--twe-field-padding);
   font-size: 1rem;
 }
 body .ui-dropdown-field__popover,
