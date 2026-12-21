@@ -1,5 +1,45 @@
 # Dev ERP Progress Log
 
+### 2026-12-21 — Appointment providers and reminders, receipt resend, one financial summary
+
+Feature/change name: v1.0.0 readiness Phase 5 (F-16, F-17, F-19, F-20 and owner decision N-5).
+
+Appointments:
+
+- Admins make active ERP users bookable, and set their weekly hours and time off, in Appointments > Settings.
+- Clients choose a provider or "Anyone available", and see only free times. "Anyone available" goes to the least busy free provider.
+- Two appointments conflict if they share a provider, or if either has no provider. The check runs inside the organisation's booking lock. Admins can book outside working hours but not over another appointment.
+- An organisation with no providers keeps one shared calendar.
+- Public bookings last 15 minutes to 4 hours, even when the request sends its own end time.
+- Weekends, holidays, hours and emails follow the organisation's timezone (`Africa/Accra` by default). Victoria Day is no longer a week late in years when 25 May is a Monday.
+- Client reminders go out 24 hours and 1 hour before. They are off until an admin turns them on. A missed send window is skipped. Appointments booked less than 24 hours ahead get only the 1-hour reminder.
+
+Payments:
+
+- An admin can resend a receipt whose delivery failed or stalled for 10 minutes. More than 24 hours after payment, the app warns that the client may receive it twice. Each resend is audited as `PAYSTACK_RECEIPT_RESENT`.
+
+Figures:
+
+- `GET /api/accounting/summary` totals the same rows as Accounting. The Dashboard, weekly report and public trust stats all use it.
+- The Dashboard has a period filter, starting at month to date. It used to show all time. Unpaid amounts always cover every date. CAD is converted at today's rate, labelled as such, and also shown unconverted.
+- Weekly report revenue now includes Faako subscriptions, as Accounting does.
+- The Invoicing badge, Accounting badge and both pages share one overdue rule: an unpaid balance after credit notes, from the day after the due date. Invoices with no due date are overdue only if staff mark them so.
+- "Primary DB" status is now a real query. It was always "ok".
+
+Known limits:
+
+- Clients cannot reschedule or cancel an appointment themselves.
+- The Dashboard calendar shows a time as booked when any provider is booked. Use Appointments to book another provider at that time.
+- Receipt emails remain disabled in production, like the rest of the Paystack integration.
+
+Data impact: Three additive migrations: `20261222090000_booking_settings_timezone`, `20261222100000_booking_providers` and `20261222110000_booking_reminders`. Deploy them before the code. Existing appointments have no provider and keep blocking every provider at their time.
+
+Security impact: The public slot list shows provider names and ids only. Provider changes are Admin only, tenant-scoped and audited.
+
+Testing done: Unit tests for timezones, clock changes, holidays, availability, receipts, totals and overdue rules. PostgreSQL tests for simultaneous bookings, tenant isolation and competing reminder workers. Playwright tests at 390, 820 and 1440px. No real email was sent.
+
+Rollback notes: Turn reminders off or revert the code. The new tables and columns can stay.
+
 ### 2026-12-21 — Confirmation dialogs, bulk results and mobile finance fixes
 
 Feature/change name: v1.0.0 readiness Phase 4 (UX and mobile), including F-14.

@@ -47,6 +47,8 @@
 
 ## Inventory/bookings/orders if relevant
 
+- Deploy the additive `20261222090000`, `20261222100000` and `20261222110000` booking migrations before the code that uses them.
+- Before an organisation turns on client reminders, set `APPOINTMENT_FROM_EMAIL` to a sender verified in Resend, and check the organisation's timezone in Appointments > Settings.
 - Verify appointments, bookings, rent records, operational records, and any inventory/order-like flows.
 
 ## Environment variables
