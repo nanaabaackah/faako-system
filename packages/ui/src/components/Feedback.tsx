@@ -676,7 +676,10 @@ const ToastContext = createContext<{
   updateToast: () => {},
 });
 
-function TweToast({ toast, onDismiss, defaultDurationMs }: { toast: ToastRecord; onDismiss: (id: string) => void; defaultDurationMs: number }) {
+// `toast` names the exact message to remove, so a late timer cannot remove its replacement.
+type DismissToast = (id: string, toast?: ToastRecord) => void;
+
+function TweToast({ toast, onDismiss, defaultDurationMs }: { toast: ToastRecord; onDismiss: DismissToast; defaultDurationMs: number }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -686,11 +689,11 @@ function TweToast({ toast, onDismiss, defaultDurationMs }: { toast: ToastRecord;
   const dismiss = useCallback(() => {
     // Reduced-motion users should not wait for an exit animation that is disabled.
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      onDismiss(toast.id);
+      onDismiss(toast.id, toast);
       return;
     }
     setClosing(true);
-  }, [onDismiss, toast.id]);
+  }, [onDismiss, toast]);
   useEffect(() => {
     remaining.current = toast.durationMs ?? defaultDurationMs;
     // A replacement with the same id must not inherit the previous exit animation.
@@ -708,9 +711,9 @@ function TweToast({ toast, onDismiss, defaultDurationMs }: { toast: ToastRecord;
   useEffect(() => {
     if (!closing) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => onDismiss(toast.id), reduced ? 0 : 360);
+    const timer = window.setTimeout(() => onDismiss(toast.id, toast), reduced ? 0 : 360);
     return () => window.clearTimeout(timer);
-  }, [closing, toast.id, onDismiss]);
+  }, [closing, toast, onDismiss]);
   const icon = toast.tone === "success" ? "TickCircle" : toast.tone === "error" || toast.tone === "warning" ? "Danger" : "InfoCircle";
   return <div className={`ui-toast ui-toast--${toast.tone}`} data-expanded={expanded && !closing && Boolean(toast.message)} data-closing={closing}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
@@ -736,7 +739,7 @@ export function ToastViewport({
   presentation?: "default" | "twe";
   defaultDurationMs?: number;
   toasts: ToastRecord[];
-  onDismiss: (id: string) => void;
+  onDismiss: DismissToast;
 }) {
   if (presentation === "twe") return <div className="ui-toast-viewport ui-toast-viewport--twe">{toasts.map(toast => <TweToast key={toast.id} toast={toast} onDismiss={onDismiss} defaultDurationMs={defaultDurationMs} />)}</div>;
   return (
@@ -770,6 +773,10 @@ export function ToastProvider({
 
   const dismissToast = useCallback((id: string) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
+  }, []);
+
+  const dismissRecord = useCallback<DismissToast>((id, record) => {
+    setToasts((current) => current.filter((toast) => (record ? toast !== record : toast.id !== id)));
   }, []);
 
   const pushToast = useCallback(
@@ -822,7 +829,7 @@ export function ToastProvider({
     <ToastContext.Provider value={contextValue}>
       {children}
       {mounted
-        ? createPortal(<ToastViewport toasts={toasts} onDismiss={dismissToast} presentation={presentation} defaultDurationMs={defaultDurationMs} />, document.body)
+        ? createPortal(<ToastViewport toasts={toasts} onDismiss={dismissRecord} presentation={presentation} defaultDurationMs={defaultDurationMs} />, document.body)
         : null}
     </ToastContext.Provider>
   );
