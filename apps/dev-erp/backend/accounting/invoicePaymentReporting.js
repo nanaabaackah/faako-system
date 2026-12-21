@@ -5,7 +5,7 @@ const within = (date, { start, end }) => date instanceof Date && Number.isFinite
 export const invoiceAccountingKey = entry => String(entry.organizationId ?? entry.organization?.id ?? "") + ":" + String(entry.invoiceNumber || "").trim();
 export const isInvoiceLedgerProjection = (entry, ledgerKeys) =>
   ledgerKeys.has(invoiceAccountingKey(entry)) &&
-  (entry.source === "INVOICE_PAYMENT" || /^invoice:\d+:payments?$/.test(entry.sourceRef || ""));
+  (entry.source === "INVOICE_PAYMENT" || entry.source === "PAYSTACK_STANDALONE" || /^invoice:\d+:payments?$/.test(entry.sourceRef || ""));
 
 export const buildDatedInvoicePayments = (invoice, range) => {
   const rows = [];

@@ -4646,3 +4646,53 @@ textarea.input {
     width: 100%;
   }
 }
+
+/* Finance payment records: compact, responsive shared layout. */
+.payment-links .payment-links__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.payment-links .invoice-payment-history__entry {
+  gap: 8px;
+  padding: 12px;
+}
+.payment-links .invoice-payment-history__entry p { margin: 4px 0; }
+.payment-links .ui-erp-action {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.payment-links .invoice-payment-history__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.payment-links__more { min-width: 0; max-width: 100%; }
+.payment-links__more[open] { flex-basis: 100%; }
+.payment-links__more summary {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+.payment-links__more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+}
+@media (max-width: 640px) {
+  .payment-links .ui-erp-action, .payment-links .invoice-payment-history__actions > a,
+  .payment-links__more summary { min-height: 44px; }
+  .payment-links .header-actions { gap: 8px; }
+  .payment-links .invoice-payment-history__actions > a { display: inline-flex; align-items: center; }
+}
