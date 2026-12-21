@@ -57,7 +57,7 @@ test("payment links use top-right expandable toast and retain correct states on 
   await page.emulateMedia({ reducedMotion: "reduce" });
   const writes = await mockFinance(page, { dark: true });
   await page.goto("/accounting", { waitUntil: "domcontentloaded" });
-  await expect(page).toHaveURL(/\/accounting(?:\?.*)?$/);
+  await expect(page).toHaveURL(/\/finance(?:\?.*)?$/);
   const panel = page.getByRole("region", { name: "Payment links" });
   await expect(panel).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -118,7 +118,7 @@ test("disabled Paystack configuration does not expose payment actions on desktop
   const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api/accounting/paystack-links");
   await page.goto("/accounting", { waitUntil: "domcontentloaded" });
   expect((await response).ok()).toBe(true);
-  await expect(page).toHaveURL(/\/accounting(?:\?.*)?$/);
+  await expect(page).toHaveURL(/\/finance(?:\?.*)?$/);
   await expect(page.getByRole("region", { name: "Payment links" })).toHaveCount(0);
   expect(writes).toHaveLength(0);
 });
