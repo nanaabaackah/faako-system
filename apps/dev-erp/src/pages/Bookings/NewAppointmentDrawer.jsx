@@ -26,11 +26,12 @@ const defaults = () => {
     startAt: inputTime(start),
     endAt: inputTime(end),
     meetingPlatform: "GOOGLE_MEET",
+    providerId: "",
     description: "",
   };
 };
-const NewAppointmentDrawer = ({ onClose, onCreated }) => {
-  const [form, setForm] = useState(defaults);
+const NewAppointmentDrawer = ({ providers = [], onClose, onCreated }) => {
+  const [form, setForm] = useState(() => ({ ...defaults(), providerId: String(providers[0]?.id || "") }));
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
   const update = (field) => (event) =>
@@ -57,6 +58,7 @@ const NewAppointmentDrawer = ({ onClose, onCreated }) => {
         endAt: end.toISOString(),
         meetingPlatform: form.meetingPlatform,
         status: "CONFIRMED",
+        ...(form.providerId ? { providerId: Number(form.providerId) } : {}),
       }, { fallbackMessage: "Unable to create appointment." });
       onCreated(created);
     } catch (error) {
@@ -89,6 +91,12 @@ const NewAppointmentDrawer = ({ onClose, onCreated }) => {
             <span>Appointment title</span>
             <input className="input" required maxLength={300} value={form.title} onChange={update("title")}/>
           </label>
+          {providers.length ? (
+            <SelectField fieldClassName="form-field" label="Provider" value={form.providerId} onChange={update("providerId")}>
+              {providers.map((provider) => <option value={String(provider.id)} key={provider.id}>{provider.name}</option>)}
+              <option value="">Not assigned (blocks every provider)</option>
+            </SelectField>
+          ) : null}
           <div className="bookings-datetime-row">
             <DateField fieldClassName="form-field" label="Start date" required clearable={false} value={form.startAt.slice(0, 10)} onChangeValue={(date) => setForm((current) => ({ ...current, startAt: date + current.startAt.slice(10) }))} />
             <TimeField fieldClassName="form-field" label="Start time" required value={form.startAt.slice(11, 16)} onChangeValue={(time) => setForm((current) => ({ ...current, startAt: current.startAt.slice(0, 11) + time }))} />

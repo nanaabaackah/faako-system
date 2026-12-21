@@ -1,10 +1,12 @@
+import { isInvoiceOverdue } from "../../../shared/invoiceOverdue.js";
 import { useConfirm } from "../../hooks/useConfirm";
 import { describeBulkFailures, runBulkAction } from "../../utils/bulkAction";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
+import ClientSelect from "../../components/ClientSelect";
 import PaystackLinks from "../../components/PaystackLinks";
 import InvoiceCreditNotes from "../../components/InvoiceCreditNotes";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   FINANCE_STATUS_LABELS,
@@ -32,6 +34,7 @@ import {
   formatGhsAmount,
 } from "../../utils/displayCurrency";
 import { buildInvoiceNotes } from "../../utils/invoiceNotes";
+import { applyInvoiceDefaults, buildInvoiceDefaults, loadInvoiceProfile } from "../../utils/invoiceDefaults";
 import { calculateInvoiceTotals, downloadInvoicePdf } from "../../utils/invoicePdf";
 
 const INVOICE_STATUS_OPTIONS = [
@@ -243,6 +246,7 @@ const buildInvoiceForm = ({ organizationId = "", invoice = null } = {}) => ({
   currency: invoice?.currency || "CAD",
   issueDate: invoice?.issueDate ? toDateInput(invoice.issueDate) : buildTodayDate(),
   dueDate: invoice?.dueDate ? toDateInput(invoice.dueDate) : buildFutureDate(14),
+  clientId: invoice?.clientId ? String(invoice.clientId) : "",
   clientName: invoice?.clientName || "",
   clientEmail: invoice?.clientEmail || "",
   clientAddress: invoice?.clientAddress || "",
@@ -334,6 +338,8 @@ const Invoicing = () => {
   const [formState, setFormState] = useState(() =>
     buildInvoiceForm({ organizationId: userOrgId || "" })
   );
+  const defaultsRequest = useRef(0);
+  const appliedDefaults = useRef(buildInvoiceDefaults(null));
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [isPdfDownloading, setIsPdfDownloading] = useState(false);
@@ -529,7 +535,7 @@ const Invoicing = () => {
       const displayPaidAmount = convertAmountToDisplayGhs(payment.paidAmount, invoice.currency);
       const displayBalanceDue = convertAmountToDisplayGhs(payment.balanceDue, invoice.currency);
 
-      if (invoice.status === "OVERDUE") {
+      if (isInvoiceOverdue({ status: invoice.status, dueDate: invoice.dueDate, balanceDue: payment.balanceDue })) {
         base.overdueCount += 1;
       }
       if (invoice.status === "PAID") {
@@ -554,7 +560,22 @@ const Invoicing = () => {
     invoices.length > 0 &&
     invoices.every((invoice) => selectedInvoiceIds.has(String(invoice.id)));
 
+  // The form opens with the built-in values, then takes the organisation's own.
+  const applyOrganizationDefaults = async (organizationId) => {
+    const request = ++defaultsRequest.current;
+    try {
+      const next = buildInvoiceDefaults(await loadInvoiceProfile(organizationId));
+      if (request !== defaultsRequest.current) return;
+      const previous = appliedDefaults.current;
+      appliedDefaults.current = next;
+      setFormState((form) => applyInvoiceDefaults(form, previous, next));
+    } catch (loadError) {
+      if (request === defaultsRequest.current) setFormError(loadError.message);
+    }
+  };
+
   const openCreateModal = () => {
+    appliedDefaults.current = buildInvoiceDefaults(null);
     const defaultOrgId =
       selectedOrganizationId && selectedOrganizationId !== "all"
         ? selectedOrganizationId
@@ -563,9 +584,11 @@ const Invoicing = () => {
     setEditingInvoiceId(null);
     setFormError("");
     setShowForm(true);
+    void applyOrganizationDefaults(defaultOrgId);
   };
 
   const openEditModal = (invoice) => {
+    defaultsRequest.current += 1;
     const invoiceOrganizationId = invoice.organization?.id ? String(invoice.organization.id) : userOrgId || "";
     setFormState(buildInvoiceForm({ organizationId: invoiceOrganizationId, invoice }));
     setEditingInvoiceId(invoice.id);
@@ -574,6 +597,7 @@ const Invoicing = () => {
   };
 
   const closeFormModal = () => {
+    defaultsRequest.current += 1;
     setShowForm(false);
     setEditingInvoiceId(null);
     setFormError("");
@@ -745,6 +769,7 @@ const Invoicing = () => {
       currency: formState.currency,
       issueDate: formState.issueDate,
       dueDate: formState.dueDate || null,
+      clientId: formState.clientId ? Number(formState.clientId) : null,
       clientName,
       clientEmail: formState.clientEmail.trim() || null,
       clientAddress: formState.clientAddress.trim() || null,
@@ -1188,7 +1213,8 @@ const Invoicing = () => {
         invoiceNumber: invoice.invoiceNumber,
         issueDate: invoice.issueDate,
         dueDate: invoice.dueDate,
-        billFrom: "By Nana",
+        sender: invoice.sender ?? await loadInvoiceProfile(invoice.organization?.id),
+        isQuotation: invoice.status === "QUOTATION",
         clientName: invoice.clientName,
         clientEmail: invoice.clientEmail,
         clientAddress: invoice.clientAddress,
@@ -1219,7 +1245,7 @@ const Invoicing = () => {
       <header className="page-header">
         <div>
           
-          <h1>Invoicing</h1>
+          <h1>Invoices</h1>
           
         </div>
         <div className="header-actions">
@@ -1975,7 +2001,10 @@ const Invoicing = () => {
                         fieldClassName="form-field"
                         label="Organization"
                         value={formState.organizationId}
-                        onChange={(event) => updateFormField("organizationId", event.target.value)}
+                        onChange={(event) => {
+                          updateFormField("organizationId", event.target.value);
+                          if (!editingInvoiceId) void applyOrganizationDefaults(event.target.value);
+                        }}
                         required
                       >
                         <option value="">Select organization</option>
@@ -2042,6 +2071,18 @@ const Invoicing = () => {
                       label="Due date"
                       value={formState.dueDate}
                       onChange={(event) => updateFormField("dueDate", event.target.value)}
+                  />
+
+                  <ClientSelect
+                    value={formState.clientId}
+                    organizationId={formState.organizationId}
+                    onSelect={(client) => {
+                      updateFormField("clientId", client ? String(client.id) : "");
+                      if (!client) return;
+                      updateFormField("clientName", client.name);
+                      updateFormField("clientEmail", client.email || "");
+                      updateFormField("clientAddress", client.address || "");
+                    }}
                   />
 
                   <label className="form-field">

@@ -1306,6 +1306,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       let providerMessageId = null;
       try {
         const deliveryResult = await proposalNotifier({
+          organizationId: scoped.proposal.organizationId,
           recipient,
           personalMessage,
           path,
@@ -1503,6 +1504,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
               currency: scoped.version.currency,
               issueDate,
               dueDate,
+              clientId: scoped.proposal.clientId,
               clientName: scoped.version.customerName || scoped.proposal.clientName || scoped.version.title,
               clientEmail: scoped.version.customerEmail,
               clientAddress: scoped.version.customerAddress,
@@ -1649,6 +1651,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
               organizationId: scoped.proposal.organizationId,
               ownerUserId,
               title: String(req.body?.title || scoped.version.projectTitle || scoped.version.title).trim().slice(0, 180),
+              clientId: scoped.proposal.clientId,
               clientName: scoped.version.customerName,
               projectType: "EXTERNAL",
               stage: "SCOPING",
@@ -2007,6 +2010,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       if (acceptanceNotifier) {
         try {
           await acceptanceNotifier({
+            organizationId: version.proposal.organizationId,
             recipient: approverContact,
             approverName,
             proposalId: version.proposalId,

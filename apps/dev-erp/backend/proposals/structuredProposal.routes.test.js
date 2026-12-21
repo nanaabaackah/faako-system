@@ -687,6 +687,7 @@ test("billing invoice generation is idempotent and preserves accepted traceabili
       count: async () => 0,
     },
     $transaction: async (callback) => callback({
+      organisationProfile: { findUnique: async () => null },
       $queryRawUnsafe: async (sql, organizationId) => { numberingLocks.push({ sql, organizationId }); return []; },
       invoice: {
         findMany: async () => [{ invoiceNumber: "INV-202612-002-0004" }],
@@ -744,6 +745,7 @@ test("failed invoice generation preserves acceptance and exposes a recoverable b
     },
     invoice: { findUnique: async () => null, count: async () => 0 },
     $transaction: async (callback) => callback({
+      organisationProfile: { findUnique: async () => null },
       $queryRawUnsafe: async () => [],
       proposalBillingScheduleItem: { findUnique: async () => ({ status: "ACTIVE" }) },
       invoice: { findMany: async () => [], create: async () => { throw new Error("database unavailable"); } },

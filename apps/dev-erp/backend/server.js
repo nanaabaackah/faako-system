@@ -13,11 +13,11 @@ import prismaPkg from "@prisma/client";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Resend } from "resend";
-import { google } from "googleapis";
 import { createRequestLogger } from "./observability/requestLogger.js";
 import { createSecurityHeadersMiddleware } from "./security/securityHeaders.js";
 import { processAutopayExpense, runRecurringAutopaySweep } from "./accounting/recurringAutopay.js";
-import { buildDatedInvoicePayments, invoiceAccountingKey, isInvoiceLedgerProjection } from "./accounting/invoicePaymentReporting.js";
+import { createAccountingRowLoader, serializeAccountingEntry } from "./accounting/accountingRows.js";
+import { createFinancialSummary } from "./accounting/financialSummary.js";
 import { createSecretCrypto } from "./security/secretCrypto.js";
 import {
   createAuthMiddleware,
@@ -83,6 +83,12 @@ import {
   PROJECT_ACTIVITY_ACTIONS,
   recordProjectActivity,
 } from "./projects/projectActivity.js";
+import { formatBookingTime, isValidTimezone, resolveBookingTimezone, BOOKING_RULES, resolveBookingRules } from "./bookings/bookingTime.js";
+import { bookableProviderWhere } from "./bookings/availability.js";
+import { BookingError, bookingInclude, createPublicBooking, createStaffBooking, updateStaffBooking } from "./bookings/bookingWrites.js";
+import { startReminderScheduler } from "./bookings/reminders.js";
+import { registerBookingProviderRoutes } from "./bookings/providers.routes.js";
+import { holidayError, resolvePublicBookingTimes } from "./bookings/publicBookingRules.js";
 import { publicBookingSchema } from "./validation/schemas.js";
 import { isMeetingProvider, validateMeetingLink, meetingLinkState, MEETING_PROVIDERS } from "./bookings/meetingLinks.js";
 import {
@@ -113,6 +119,15 @@ import {
   serializeAuditLog,
   writeAuditLog,
 } from "./audit/audit.service.js";
+import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
+import { registerClientRoutes, resolveClientId } from "./clients/clients.routes.js";
+import { registerEmailDeliveryRoutes, withDeliveryLog } from "./notifications/emailDeliveries.js";
+import { createWorkCounts } from "./dashboard/workCounts.js";
+import { createOrganisationProfile, registerOrganisationProfileRoutes } from "./settings/organisationProfile.js";
+import { createModuleSettings, registerModuleSettingRoutes } from "./modules/moduleSettings.js";
+import { readWebhookSecret, webhookSecretMatches } from "./security/webhookSecret.js";
+import { getBuildInfo } from "./utils/buildInfo.js";
+import { getEntryDeletionBlocker } from "./accounting/entryDeletion.js";
 import { createSystemHealthAiHandler } from "./monitoring/healthAi.controller.js";
 import { registerSystemHealthAiRoutes } from "./monitoring/healthAi.routes.js";
 import { createMonitoringController } from "./monitoring/monitoring.controller.js";
@@ -192,7 +207,7 @@ import {
   buildProposalAcceptanceEmailContent,
   buildProposalDeliveryEmailContent,
 } from "./proposals/proposalEmailTemplate.js";
-import { sumAmountsAsDisplayGhs } from "./utils/displayCurrency.js";
+import { getDisplayCadToGhsRate } from "./utils/displayCurrency.js";
 import { refreshDisplayCurrencyRate } from "./utils/currencyRateService.js";
 import { createRequire } from "module";
 import emailKit from "@faako/email-kit";
@@ -862,8 +877,14 @@ const getRequestBaseUrl = (req) => {
 
 const isGoogleConfigured = () => hasGoogleOAuthCredentials && Boolean(oauthTokenCrypto);
 
-const createGoogleClient = () =>
-  new google.auth.OAuth2(googleClientId, googleClientSecret, googleRedirectUri);
+// The Google SDK is large and the calendar import is retired by default, so it
+// is loaded only when a request needs it.
+const loadGoogle = async () => (await import("googleapis")).google;
+
+const createGoogleClient = async () => {
+  const google = await loadGoogle();
+  return new google.auth.OAuth2(googleClientId, googleClientSecret, googleRedirectUri);
+};
 
 const signGoogleState = (payload) =>
   jwt.sign(
@@ -894,96 +915,6 @@ const normalizeBookingStatusForEvent = (status) => {
   if (status === "CANCELED") return "cancelled";
   if (status === "TENTATIVE") return "tentative";
   return "confirmed";
-};
-
-const getEasterDate = (year) => {
-  const a = year % 19;
-  const b = Math.floor(year / 100);
-  const c = year % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
-  return new Date(year, month - 1, day);
-};
-
-const getNthWeekday = (year, monthIndex, weekday, occurrence) => {
-  const date = new Date(year, monthIndex, 1);
-  const offset = (weekday - date.getDay() + 7) % 7;
-  date.setDate(1 + offset + 7 * (occurrence - 1));
-  return date;
-};
-
-const getLastWeekdayBefore = (year, monthIndex, dayOfMonth, weekday) => {
-  const date = new Date(year, monthIndex, dayOfMonth);
-  const offset = (date.getDay() - weekday + 7) % 7;
-  date.setDate(dayOfMonth - offset);
-  return date;
-};
-
-const toLocalDateKey = (date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-    date.getDate()
-  ).padStart(2, "0")}`;
-
-const formatHolidayLabel = (holiday) => `${holiday.region}: ${holiday.label}`;
-
-const buildCalendarHolidayList = (year) => {
-  const easter = getEasterDate(year);
-  const goodFriday = new Date(easter);
-  goodFriday.setDate(easter.getDate() - 2);
-  const easterMonday = new Date(easter);
-  easterMonday.setDate(easter.getDate() + 1);
-
-  return [
-    { date: new Date(year, 0, 1), label: "New Year's Day", region: "CA" },
-    { date: goodFriday, label: "Good Friday", region: "CA" },
-    { date: getLastWeekdayBefore(year, 4, 25, 1), label: "Victoria Day", region: "CA" },
-    { date: new Date(year, 6, 1), label: "Canada Day", region: "CA" },
-    { date: getNthWeekday(year, 8, 1, 1), label: "Labour Day", region: "CA" },
-    { date: getNthWeekday(year, 9, 1, 2), label: "Thanksgiving", region: "CA" },
-    { date: new Date(year, 11, 25), label: "Christmas Day", region: "CA" },
-    { date: new Date(year, 11, 26), label: "Boxing Day", region: "CA" },
-    { date: new Date(year, 0, 1), label: "New Year's Day", region: "GH" },
-    { date: new Date(year, 2, 6), label: "Independence Day", region: "GH" },
-    { date: goodFriday, label: "Good Friday", region: "GH" },
-    { date: easterMonday, label: "Easter Monday", region: "GH" },
-    { date: new Date(year, 4, 1), label: "May Day", region: "GH" },
-    { date: new Date(year, 8, 21), label: "Founders' Day", region: "GH" },
-    { date: getNthWeekday(year, 11, 5, 1), label: "Farmers' Day", region: "GH" },
-    { date: new Date(year, 11, 25), label: "Christmas Day", region: "GH" },
-    { date: new Date(year, 11, 26), label: "Boxing Day", region: "GH" },
-  ];
-};
-
-const buildHolidayLabelMap = (year) => {
-  const map = new Map();
-  buildCalendarHolidayList(year).forEach((holiday) => {
-    const key = toLocalDateKey(holiday.date);
-    const labels = map.get(key) || [];
-    labels.push(formatHolidayLabel(holiday));
-    map.set(key, labels);
-  });
-  return map;
-};
-
-const getHolidayLabelsForDate = (date) => {
-  if (!date) return [];
-  const key = toLocalDateKey(date);
-  const map = buildHolidayLabelMap(date.getFullYear());
-  return map.get(key) || [];
-};
-
-const isBlockedHolidayDate = (date) => {
-  if (!date) return false;
-  return getHolidayLabelsForDate(date).length > 0;
 };
 
 const buildEventDate = (dateTimeValue, dateValue) => {
@@ -1052,7 +983,7 @@ const getPrivateBookingId = (event) => {
 
 const getCalendarClient = async (integration) => {
   const secureIntegration = await maybeEncryptCalendarIntegrationSecrets(integration);
-  const auth = createGoogleClient();
+  const auth = await createGoogleClient();
   auth.setCredentials({
     access_token: decryptIntegrationSecret(secureIntegration.accessToken),
     refresh_token: decryptIntegrationSecret(secureIntegration.refreshToken) ?? undefined,
@@ -1079,6 +1010,7 @@ const getCalendarClient = async (integration) => {
     });
   });
 
+  const google = await loadGoogle();
   return { calendar: google.calendar({ version: "v3", auth }), auth };
 };
 
@@ -1989,6 +1921,8 @@ const RENT_EMAIL_SENDER_NAME =
   String(process.env.RENT_EMAIL_SENDER_NAME || "Regimanuel rent tracker").trim() ||
   "Regimanuel rent tracker";
 const RENT_REPLY_TO_EMAIL = String(process.env.RENT_REPLY_TO_EMAIL || "").trim();
+const appointmentFromEmail =
+  process.env.APPOINTMENT_FROM_EMAIL || process.env.ALERT_FROM_EMAIL || DEFAULT_ADMIN_EMAIL;
 const accountingReminderFromEmail =
   String(ACCOUNTING_REMINDER_FROM_EMAIL_RAW || DEFAULT_ADMIN_EMAIL).trim() || DEFAULT_ADMIN_EMAIL;
 const accountInviteFromEmail =
@@ -2329,7 +2263,7 @@ const buildEmailFromHeader = ({ fromEmail, fromName }) => {
   return displayName ? `${displayName} <${email}>` : email;
 };
 
-const sendEmail = async ({ fromEmail, fromName, recipients, subject, text, html, replyTo, idempotencyKey }) => {
+const deliverEmail = async ({ fromEmail, fromName, recipients, subject, text, html, replyTo, idempotencyKey }) => {
   if (!resend) {
     const error = new Error("RESEND_API_KEY is not configured");
     error.code = "EMAIL_PROVIDER_NOT_CONFIGURED";
@@ -2393,6 +2327,7 @@ const sendEmail = async ({ fromEmail, fromName, recipients, subject, text, html,
     wasRerouted: delivery.wasRerouted,
   };
 };
+const sendEmail = withDeliveryLog({ prisma, send: deliverEmail, logger: { warn: (...entry) => serverLogger.warn(...entry) } });
 
 const sendTrelloBoardEmail = async ({ subject, text }) => {
   if (!resend) throw new Error("RESEND_API_KEY is not configured");
@@ -2530,6 +2465,8 @@ const sendAccountInvitationEmail = async ({ req, user }) => {
     : html;
 
   await sendEmail({
+    kind: "ACCOUNT_INVITATION",
+    organizationId: user.organizationId,
     fromEmail: accountInviteFromEmail,
     fromName,
     recipients: [deliveryTarget.deliveryRecipient],
@@ -2706,86 +2643,6 @@ const ensureRentTenantProfileForAccessUser = async ({ tx, organizationId, fullNa
   };
 };
 
-const syncRentTenantAccessUsersForOrganization = async (organizationId) => {
-  if (!organizationId) {
-    return { createdCount: 0 };
-  }
-
-  const supportedRoles = await ensureSupportedRolesForOrganization(prisma, organizationId);
-  const tenantRole = supportedRoles.find((role) => role.name === "Tenant") || null;
-  if (!tenantRole) {
-    return { createdCount: 0 };
-  }
-
-  const rentTenants = await prisma.rentTenant.findMany({
-    where: { organizationId },
-    select: {
-      tenantName: true,
-      tenantEmail: true,
-    },
-  });
-
-  const tenantEmailMap = new Map();
-  rentTenants.forEach((tenant) => {
-    const normalizedEmail = normalizeEmailAddress(tenant.tenantEmail);
-    if (!normalizedEmail || tenantEmailMap.has(normalizedEmail)) return;
-    tenantEmailMap.set(normalizedEmail, tenant.tenantName);
-  });
-
-  if (!tenantEmailMap.size) {
-    return { createdCount: 0 };
-  }
-
-  const existingUsers = await prisma.user.findMany({
-    where: {
-      email: { in: Array.from(tenantEmailMap.keys()) },
-    },
-    select: {
-      email: true,
-    },
-  });
-
-  const knownEmails = new Set(
-    existingUsers
-      .map((user) => normalizeEmailAddress(user.email))
-      .filter(Boolean)
-  );
-
-  let createdCount = 0;
-
-  for (const [tenantEmail, tenantName] of tenantEmailMap.entries()) {
-    if (knownEmails.has(tenantEmail)) continue;
-
-    const nameParts = buildTenantAccessNameParts(tenantName);
-    const hashedPassword = await bcrypt.hash(generateRandomStrongPassword(), 10);
-
-    try {
-      await prisma.user.create({
-        data: {
-          organizationId,
-          roleId: tenantRole.id,
-          firstName: nameParts.firstName,
-          lastName: nameParts.lastName,
-          fullName: nameParts.fullName,
-          email: tenantEmail,
-          password: hashedPassword,
-          status: "PENDING",
-        },
-      });
-      knownEmails.add(tenantEmail);
-      createdCount += 1;
-    } catch (error) {
-      if (error?.code === "P2002") {
-        knownEmails.add(tenantEmail);
-        continue;
-      }
-      throw error;
-    }
-  }
-
-  return { createdCount };
-};
-
 const sendForgotPasswordEmail = async ({ req, user }) => {
   if (!EMAIL_PATTERN.test(accountInviteFromEmail)) {
     const error = new Error("ACCOUNT_INVITE_FROM_EMAIL is invalid.");
@@ -2827,6 +2684,8 @@ const sendForgotPasswordEmail = async ({ req, user }) => {
     : html;
 
   await sendEmail({
+    kind: "PASSWORD_RESET",
+    organizationId: user.organizationId,
     fromEmail: accountInviteFromEmail,
     fromName,
     recipients: [deliveryTarget.deliveryRecipient],
@@ -2844,6 +2703,7 @@ const sendForgotPasswordEmail = async ({ req, user }) => {
 
 const sendAlertEmail = async ({ subject, text, html, recipients }) => {
   const result = await sendEmail({
+    kind: "SERVICE_ALERT",
     fromEmail: alertPreferences.fromEmail,
     fromName: DEFAULT_EMAIL_SENDER_NAME,
     recipients,
@@ -2975,7 +2835,7 @@ const buildWeeklyReportSnapshot = async () => {
     appointmentsNext7Days,
     pendingPayables,
     overduePayables,
-    paidRevenueGhs,
+    financials,
   ] = await Promise.all([
     prisma.booking.count({
       where: {
@@ -3001,7 +2861,7 @@ const buildWeeklyReportSnapshot = async () => {
         archivedAt: null,
       },
     }),
-    sumPaidRevenueGhs({ start: weekRange.start, end: weekRange.end }),
+    readFinancialSummary(ALL_ORGANIZATIONS, { start: weekRange.start, end: weekRange.end }),
   ]);
 
   return {
@@ -3022,7 +2882,7 @@ const buildWeeklyReportSnapshot = async () => {
     accounting: {
       pendingPayables,
       overduePayables,
-      paidRevenueGhsLast7Days: Math.round((paidRevenueGhs || 0) * 100) / 100,
+      paidRevenueGhsLast7Days: financials.ghs.paidRevenue,
     },
     siteHealth: {
       totalSites,
@@ -3213,6 +3073,7 @@ const runWeeklyReportEmail = async ({ ignoreEnabled = false } = {}) => {
       reportContentOptions
     );
     await sendEmail({
+      kind: "WEEKLY_REPORT",
       fromEmail: weeklyReportFromEmail,
       fromName: DEFAULT_EMAIL_SENDER_NAME,
       recipients: weeklyReportRecipients,
@@ -3915,8 +3776,9 @@ const getResolvedReportEnabled = async (key) => {
   }
 };
 
-const buildReportOverviewList = async () => {
-  const definitions = getReportDefinitions();
+const buildReportOverviewList = async (organizationId) => {
+  const rentEnabled = await moduleSettings.isModuleEnabled(organizationId, "rent");
+  const definitions = getReportDefinitions().filter(({ key }) => rentEnabled || key !== REPORT_KEYS.RENT_MONTHLY_SUMMARY);
   const storedConfigs = await getStoredReportConfigMap();
   return definitions.map((definition) => {
     const storedConfig = storedConfigs.get(definition.key);
@@ -4119,39 +3981,17 @@ const getAppActivityWebhookDiagnostics = ({
     "x-app-activity-webhook-secret",
     "x-faako-webhook-secret",
     "x-webhook-secret",
-    "?secret=<secret>",
   ],
   currentWindowEvents,
   latestEventAt: latestEvent?.createdAt ? latestEvent.createdAt.toISOString() : null,
 });
 
-const extractRailwayWebhookSecret = (req) => {
-  const authorization = String(req.headers?.authorization || "").trim();
-  const bearerMatch = authorization.match(/^Bearer\s+(.+)$/i);
-  if (bearerMatch?.[1]) return bearerMatch[1].trim();
+// Railway cannot send custom headers, so its secret may also be in the address.
+const extractRailwayWebhookSecret = (req) =>
+  readWebhookSecret(req, ["x-faako-webhook-secret", "x-railway-webhook-secret", "x-webhook-secret"], { allowQuery: true });
 
-  return String(
-    req.query?.secret
-      || req.headers["x-faako-webhook-secret"]
-      || req.headers["x-railway-webhook-secret"]
-      || req.headers["x-webhook-secret"]
-      || ""
-  ).trim();
-};
-
-const extractAppActivityWebhookSecret = (req) => {
-  const authorization = String(req.headers?.authorization || "").trim();
-  const bearerMatch = authorization.match(/^Bearer\s+(.+)$/i);
-  if (bearerMatch?.[1]) return bearerMatch[1].trim();
-
-  return String(
-    req.query?.secret
-      || req.headers["x-app-activity-webhook-secret"]
-      || req.headers["x-faako-webhook-secret"]
-      || req.headers["x-webhook-secret"]
-      || ""
-  ).trim();
-};
+const extractAppActivityWebhookSecret = (req) =>
+  readWebhookSecret(req, ["x-app-activity-webhook-secret", "x-faako-webhook-secret", "x-webhook-secret"]);
 
 const APP_ACTIVITY_SENSITIVE_KEY_PATTERN =
   /(secret|password|token|api[_-]?key|webhook|cookie|authorization|credential|session)/i;
@@ -4496,6 +4336,8 @@ const sendRentPaymentRecordedNotification = async ({ tenant, payment }) => {
 
   try {
     const result = await sendEmail({
+      kind: "RENT_RECEIPT",
+      organizationId: tenant.organizationId,
       fromEmail: rentMonthlyFromEmail,
       fromName: RENT_EMAIL_SENDER_NAME,
       replyTo: resolveRentReplyToEmail(tenant),
@@ -4685,6 +4527,8 @@ const runAccountingScheduledPaymentReminders = async ({ ignoreEnabled = false } 
 
     try {
       await sendEmail({
+        kind: "EXPENSE_REMINDER",
+        organizationId: organizationId,
         fromEmail: accountingReminderFromEmail,
         fromName: organizationName || DEFAULT_EMAIL_SENDER_NAME,
         recipients,
@@ -4759,6 +4603,7 @@ const runRentMonthlyTenantUpdates = async ({ ignoreEnabled = false } = {}) => {
   const tenants = await prisma.rentTenant.findMany({
     where: {
       status: "ACTIVE",
+      organizationId: { notIn: await moduleSettings.organizationsWithout("rent") },
     },
     include: {
       organization: {
@@ -4805,6 +4650,8 @@ const runRentMonthlyTenantUpdates = async ({ ignoreEnabled = false } = {}) => {
 
     try {
       await sendEmail({
+        kind: "RENT_SUMMARY",
+        organizationId: tenant.organizationId,
         fromEmail: rentMonthlyFromEmail,
         fromName: RENT_EMAIL_SENDER_NAME,
         replyTo: resolveRentReplyToEmail(tenant),
@@ -5075,7 +4922,9 @@ const resolveAuthenticatedPayload = createResolveAuthenticatedPayload({
   verifyTokenPayload,
   loadSessionUser,
 });
+const moduleSettings = createModuleSettings({ prisma });
 const capabilityAccessMiddleware = createCapabilityAccessMiddleware({
+  getDisabledModules: moduleSettings.getDisabledModules,
   resolveAuthenticatedPayload,
   extractAllowedModules,
   routeCapabilities: AUTHENTICATED_MODULE_CAPABILITY_ROUTES,
@@ -5094,6 +4943,7 @@ const monitoringRegistry = buildMonitoringRegistry(process.env);
 const monitoringLogger = createMonitoringLogger(apiLogger);
 const monitoringRepository = createMonitoringRepository({ prisma });
 const incidentResponseOptions = buildIncidentResponseOptions(process.env);
+const auditAdminChange = createAdminAudit({ writeAuditLog, prisma, environment: APP_ENV });
 const monitoringAuditWriter = (event) => writeAuditLog(prisma, event, { environment: APP_ENV });
 const monitoringChannelCrypto = createSecretCrypto(process.env.MONITORING_CHANNEL_ENCRYPTION_KEY, { keyName: "MONITORING_CHANNEL_ENCRYPTION_KEY" });
 const maintenanceService = createMaintenanceService({ prisma, isGlobalAdmin, auditWriter: monitoringAuditWriter });
@@ -5123,7 +4973,7 @@ const monitoringManualCheckRateLimit = createManualCheckRateLimit();
 const monitoringMutationRateLimit = createMonitoringMutationRateLimit();
 const requireGlobalAdmin = (req, res, next) => {
   if (!isGlobalAdmin(req.user)) {
-    return res.status(403).json({ error: "Global admin access required" });
+    return res.status(403).json({ error: "Only the platform administrator can do this." });
   }
   return next();
 };
@@ -5300,8 +5150,10 @@ const loginHandler = createLoginHandler({
   setAuthCookies,
   issueRefreshToken,
   setRefreshCookie,
+  getDisabledModules: moduleSettings.getDisabledModules,
 });
 const getSessionHandler = createGetSessionHandler({
+  getDisabledModules: moduleSettings.getDisabledModules,
   prisma,
   createCsrfToken,
   setCsrfCookie,
@@ -5369,6 +5221,58 @@ registerUserRoutes(app, {
   setAuthCookies,
   serializeUserRole,
   extractAllowedModules,
+});
+
+registerClientRoutes(app, { authMiddleware, requireAdmin, prisma, auditAdminChange });
+
+const organisationProfile = createOrganisationProfile({ prisma, auditAdminChange });
+registerOrganisationProfileRoutes(app, {
+  authMiddleware,
+  requireAdmin,
+  organisationProfile,
+  resolveOrganizationWriteScope,
+  getIntegrations: async (organizationId) => [
+    { key: "paystack", label: "Paystack", purpose: "Online payments", connected: Boolean(getPaystackConfig()) },
+    { key: "resend", label: "Resend", purpose: "Sending email", connected: Boolean(resend) },
+    { key: "sms", label: "Text messages", purpose: "Service alerts", connected: SMS_NOTIFICATIONS_AVAILABLE },
+    { key: "trello", label: "Trello", purpose: "Project boards", connected: Boolean(await prisma.trelloConnection.findUnique({ where: { organizationId }, select: { id: true } })) },
+    { key: "faako", label: "Faako", purpose: "Enquiries", connected: Boolean(faakoPool) },
+  ],
+});
+
+registerEmailDeliveryRoutes(app, { prisma, authMiddleware, requireAdmin, isGlobalAdmin });
+
+registerModuleSettingRoutes(app, {
+  authMiddleware,
+  requireAdmin,
+  moduleSettings,
+  auditAdminChange,
+  getRentObligations: async (organizationId) => {
+    const tenants = await prisma.rentTenant.findMany({
+      where: { organizationId },
+      include: { payments: { orderBy: { paidAt: "desc" } } },
+      orderBy: { tenantName: "asc" },
+    });
+    const { generatedAt, totals, tenants: summaries } = buildRentDashboardPayload(tenants, {
+      monthRange: getMonthRangeUtc(),
+      generatedAt: new Date().toISOString(),
+    });
+    return {
+      generatedAt,
+      activeTenants: totals.activeTenants,
+      tenants: summaries.map((tenant) => ({
+        tenantName: tenant.tenantName,
+        tenantEmail: tenant.tenantEmail,
+        status: tenant.status,
+        currency: tenant.currency,
+        monthlyRent: tenant.monthlyRent,
+        openingBalance: tenant.openingBalance,
+        outstandingTotal: tenant.outstandingTotal,
+        leaseStartDate: tenant.leaseStartDate,
+        leaseEndDate: tenant.leaseEndDate,
+      })),
+    };
+  },
 });
 
 registerFaakoOnboardingRoutes(app, {
@@ -5512,14 +5416,27 @@ app.patch("/api/access/roles/:id", authMiddleware, requireAdmin, async (req, res
     },
   });
 
+  await auditAdminChange(req, {
+    action: "ROLE_ACCESS_UPDATED",
+    targetType: "role",
+    targetId: role.id,
+    category: "access",
+    summary: `Updated access for the ${role.name} role.`,
+    metadata: {
+      changes: describeChanges(
+        { description: role.description, modules: currentModules, capabilities: currentIncidentCapabilities },
+        { description: updated.description, modules: nextModules, capabilities: nextIncidentCapabilities },
+        ["description", "modules", "capabilities"]
+      ),
+    },
+  });
+
   return res.json({
     role: serializeAccessRole(updated),
   });
 });
 
 app.get("/api/access/users", authMiddleware, requireAdmin, async (req, res) => {
-  await syncRentTenantAccessUsersForOrganization(req.user.organizationId);
-
   const users = await prisma.user.findMany({
     where: { organizationId: req.user.organizationId },
     include: { role: true },
@@ -5591,6 +5508,7 @@ app.post("/api/access/users", authMiddleware, requireAdmin, async (req, res) => 
   let createdUserId = null;
   let createdTenantProfileId = null;
 
+  const rentEnabled = await moduleSettings.isModuleEnabled(req.user.organizationId, "rent");
   const creationResult = await prisma.$transaction(async (tx) => {
     const createdUser = await tx.user.create({
       data: {
@@ -5612,7 +5530,7 @@ app.post("/api/access/users", authMiddleware, requireAdmin, async (req, res) => 
     });
 
     const tenantProfileResult =
-      role.name === "Tenant"
+      role.name === "Tenant" && rentEnabled
         ? await ensureRentTenantProfileForAccessUser({
             tx,
             organizationId: req.user.organizationId,
@@ -5640,6 +5558,15 @@ app.post("/api/access/users", authMiddleware, requireAdmin, async (req, res) => 
     const invitationResult = await sendAccountInvitationEmail({
       req,
       user: creationResult.user,
+    });
+
+    await auditAdminChange(req, {
+      action: "USER_INVITED",
+      targetType: "user",
+      targetId: creationResult.user.id,
+      category: "access",
+      summary: `Invited ${creationResult.user.fullName || "a user"}.`,
+      metadata: { role: creationResult.user.role?.name ?? null, status: creationResult.user.status },
     });
 
     return res.status(201).json({
@@ -5824,6 +5751,23 @@ app.patch("/api/access/users/:id", authMiddleware, requireAdmin, async (req, res
     include: { role: true },
   });
 
+  await auditAdminChange(req, {
+    action: "USER_ACCESS_UPDATED",
+    targetType: "user",
+    targetId: user.id,
+    category: "access",
+    summary: `Updated ${updatedUser.fullName || "a user"}.`,
+    metadata: {
+      changes: describeChanges(
+        { role: user.role?.name, status: user.status, fullName: user.fullName },
+        { role: updatedUser.role?.name, status: updatedUser.status, fullName: updatedUser.fullName },
+        ["role", "status", "fullName"]
+      ),
+      emailChanged: user.email !== updatedUser.email,
+      passwordChanged: updateData.password !== undefined,
+    },
+  });
+
   return res.json({
     user: serializeAccessUser(updatedUser),
   });
@@ -5862,6 +5806,14 @@ app.post("/api/access/users/:id/resend-invitation", authMiddleware, requireAdmin
     const invitationResult = await sendAccountInvitationEmail({
       req,
       user,
+    });
+
+    await auditAdminChange(req, {
+      action: "USER_INVITATION_RESENT",
+      targetType: "user",
+      targetId: user.id,
+      category: "access",
+      summary: `Resent the invitation to ${user.fullName || "a user"}.`,
     });
 
     return res.json({
@@ -5944,6 +5896,16 @@ app.delete("/api/access/users/:id", authMiddleware, requireAdmin, async (req, re
     };
   }, PRISMA_INTERACTIVE_TRANSACTION_OPTIONS);
 
+  await auditAdminChange(req, {
+    action: "USER_DELETED",
+    targetType: "user",
+    targetId: user.id,
+    category: "access",
+    severity: "warning",
+    summary: `Deleted ${user.fullName || "a user"}.`,
+    metadata: { role: user.role?.name ?? null, status: user.status, ...deletionResult },
+  });
+
   return res.json({
     ok: true,
     deletedUserId: user.id,
@@ -5952,17 +5914,17 @@ app.delete("/api/access/users/:id", authMiddleware, requireAdmin, async (req, re
   });
 });
 
-app.get("/api/alerts/preferences", authMiddleware, requireAdmin, async (req, res) => {
+app.get("/api/alerts/preferences", authMiddleware, requireGlobalAdmin, async (req, res) => {
   await loadPersistedAlertPreferences();
   res.json({
     ...serializeAlertPreferences(alertPreferences, alertState.lastEmailSentAt, alertState.lastSmsSentAt),
-    retention: isGlobalAdmin(req.user) ? {
+    retention: {
       retentionDays: monitoringRegistry.options.retentionDays,
       hourlyRetentionDays: 90,
       dailyRetentionDays: 365,
       previewScheduled: monitoringRegistry.options.enabled && String(process.env.MONITORING_RETENTION_PREVIEW_ENABLED || "").toLowerCase() === "true",
       deletionEnabled: false,
-    } : null,
+    },
   });
 });
 
@@ -5973,8 +5935,21 @@ app.post("/api/alerts/retention/preview", authMiddleware, requireGlobalAdmin,
     res.json(preview);
   });
 
-app.post("/api/alerts/preferences", authMiddleware, requireAdmin, async (req, res) => {
+app.post("/api/alerts/preferences", authMiddleware, requireGlobalAdmin, async (req, res) => {
+  await loadPersistedAlertPreferences();
+  const before = { ...alertPreferences };
   await savePersistedAlertPreferences(req.body);
+  await auditAdminChange(req, {
+    action: "ALERT_PREFERENCES_UPDATED",
+    targetType: "alert_preferences",
+    targetId: ALERT_PREFERENCES_KEY,
+    summary: "Updated platform alert settings.",
+    metadata: {
+      changes: describeChanges(before, alertPreferences, ["emailEnabled", "smsEnabled", "notifyOffline", "notifyDegraded"]),
+      emailRecipientsChanged: String(before.emailRecipients) !== String(alertPreferences.emailRecipients),
+      smsRecipientsChanged: String(before.smsRecipients) !== String(alertPreferences.smsRecipients),
+    },
+  });
   res.json(
     serializeAlertPreferences(
       alertPreferences,
@@ -5984,7 +5959,7 @@ app.post("/api/alerts/preferences", authMiddleware, requireAdmin, async (req, re
   );
 });
 
-app.post("/api/alerts/test-email", authMiddleware, requireAdmin, async (req, res) => {
+app.post("/api/alerts/test-email", authMiddleware, requireGlobalAdmin, async (req, res) => {
   try {
     await loadPersistedAlertPreferences();
     const requestedRecipients = String(req.body?.emailRecipients ?? "").trim();
@@ -6006,7 +5981,7 @@ app.post("/api/alerts/test-email", authMiddleware, requireAdmin, async (req, res
   }
 });
 
-app.post("/api/alerts/test-sms", authMiddleware, requireAdmin, async (req, res) => {
+app.post("/api/alerts/test-sms", authMiddleware, requireGlobalAdmin, async (req, res) => {
   try {
     await loadPersistedAlertPreferences();
     if (!SMS_NOTIFICATIONS_AVAILABLE) {
@@ -6034,8 +6009,8 @@ app.post("/api/alerts/test-sms", authMiddleware, requireAdmin, async (req, res) 
   }
 });
 
-app.get("/api/reports", authMiddleware, requireAdmin, async (_req, res) => {
-  const reports = await buildReportOverviewList();
+app.get("/api/reports", authMiddleware, requireGlobalAdmin, async (req, res) => {
+  const reports = await buildReportOverviewList(req.user.organizationId);
   res.json({ reports });
 });
 
@@ -6061,7 +6036,7 @@ const sendAuditReportSummary = async (req, res) => {
 // Audit Logs ownership split.
 app.get("/api/reports/summary", authMiddleware, requireAdmin, sendAuditReportSummary);
 
-app.patch("/api/reports/:key", authMiddleware, requireAdmin, async (req, res) => {
+app.patch("/api/reports/:key", authMiddleware, requireGlobalAdmin, async (req, res) => {
   const key = String(req.params.key || "").trim();
   const definition = getReportDefinitionByKey(key);
   if (!definition) {
@@ -6132,7 +6107,7 @@ app.patch("/api/reports/:key", authMiddleware, requireAdmin, async (req, res) =>
     { environment: APP_ENV }
   );
 
-  const reports = await buildReportOverviewList();
+  const reports = await buildReportOverviewList(req.user.organizationId);
   const report = reports.find((item) => item.key === key) || null;
   return res.json({
     ok: true,
@@ -6140,7 +6115,7 @@ app.patch("/api/reports/:key", authMiddleware, requireAdmin, async (req, res) =>
   });
 });
 
-app.post("/api/reports/:key/send", authMiddleware, requireAdmin, async (req, res) => {
+app.post("/api/reports/:key/send", authMiddleware, requireGlobalAdmin, async (req, res) => {
   const key = String(req.params.key || "").trim();
   const definition = getReportDefinitionByKey(key);
   if (!definition) {
@@ -6168,7 +6143,7 @@ app.post("/api/reports/:key/send", authMiddleware, requireAdmin, async (req, res
     },
     { environment: APP_ENV }
   );
-  const reports = await buildReportOverviewList();
+  const reports = await buildReportOverviewList(req.user.organizationId);
   const report = reports.find((item) => item.key === key) || null;
   return res.json({
     ok: true,
@@ -6280,7 +6255,7 @@ app.post("/api/webhooks/railway", async (req, res) => {
 
   const suppliedSecret = extractRailwayWebhookSecret(req);
 
-  if (!suppliedSecret || suppliedSecret !== RAILWAY_WEBHOOK_SECRET) {
+  if (!webhookSecretMatches(suppliedSecret, RAILWAY_WEBHOOK_SECRET)) {
     return res.status(401).json({ error: "Invalid webhook secret." });
   }
 
@@ -6303,7 +6278,7 @@ app.post("/api/webhooks/app-activity", async (req, res) => {
 
   const suppliedSecret = extractAppActivityWebhookSecret(req);
 
-  if (!suppliedSecret || suppliedSecret !== APP_ACTIVITY_WEBHOOK_SECRET) {
+  if (!webhookSecretMatches(suppliedSecret, APP_ACTIVITY_WEBHOOK_SECRET)) {
     return res.status(401).json({ error: "Invalid webhook secret." });
   }
 
@@ -6332,6 +6307,14 @@ const buildDashboardHealthSnapshot = async ({ refreshHealth = false } = {}) => {
       console.warn("Reebs KPI query failed", error);
       reebsStatus = "error";
     }
+  }
+
+  let portfolioStatus = "ok";
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch (error) {
+    console.warn("Primary database health query failed", error?.code || "DATABASE_ERROR");
+    portfolioStatus = "error";
   }
 
   let faakoStatus = faakoPool ? "ok" : "not_configured";
@@ -6401,13 +6384,13 @@ const buildDashboardHealthSnapshot = async ({ refreshHealth = false } = {}) => {
 
   const systemEntries = [
     ...apiSurfaceEntries,
-    { id: "portfolio", label: "Primary DB", status: "ok", note: "Core organization data" },
+    { id: "portfolio", label: "Primary DB", status: portfolioStatus, note: "Core organization data" },
     { id: "reebs", label: "Reebs DB", status: reebsStatus, note: "Operational data" },
     { id: "faako", label: "Faako DB", status: faakoStatus, note: "ERP members" },
     { id: "stroane", label: "Stroane DB", status: stroaneStatus, note: "Client commerce data" },
   ];
 
-  return { reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses, pageSurfaceOverview, systemEntries };
+  return { portfolioStatus, reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses, pageSurfaceOverview, systemEntries };
 };
 
 // Share a bounded health snapshot between dashboard reads, alerts and the bell.
@@ -6454,6 +6437,7 @@ const readNotificationSummary = createNotificationSummary({
   isGlobalAdmin,
   readHealthSnapshot: readDashboardHealthSnapshot,
   countRentOutstanding: countRentOutstandingForNotifications,
+  getDisabledModules: moduleSettings.getDisabledModules,
 });
 
 // Per-module access is enforced within the summary service; rent-only users
@@ -6489,6 +6473,15 @@ const startLegacyStatusAlertScheduler = () => {
   return timer;
 };
 
+const readWorkCounts = createWorkCounts({ prisma });
+app.get("/api/dashboard/work-counts", authMiddleware, async (req, res) => {
+  const isAdmin = req.user?.roleName === "Admin";
+  const scope = await resolveOrganizationReadScope({ user: req.user, organizationParam: isAdmin ? "all" : undefined, requestedByAdmin: isAdmin, ownAccessError: "You can only access records for your own organization." });
+  if (scope.error) return res.status(scope.status).json({ error: scope.error });
+  res.set("Cache-Control", "private, no-store");
+  return res.json({ counts: await readWorkCounts(req.user, scope.organizationFilter) });
+});
+
 app.get("/api/dashboard", authMiddleware, async (req, res) => {
   const dashboardRange = req.query.range && AUDIT_RANGE_LABELS[req.query.range]
     ? req.query.range
@@ -6498,7 +6491,7 @@ app.get("/api/dashboard", authMiddleware, async (req, res) => {
     isGlobalAdmin,
   });
 
-  const { reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses } = await readDashboardHealthSnapshot({ refreshHealth: String(req.query.refreshHealth || "").toLowerCase() === "true" });
+  const { portfolioStatus, reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses } = await readDashboardHealthSnapshot({ refreshHealth: String(req.query.refreshHealth || "").toLowerCase() === "true" });
 
   const countManagedOrganizationsForSlug = (slug) => {
     const normalizedSlug = normalizeOrganizationSlug(slug);
@@ -6533,7 +6526,7 @@ app.get("/api/dashboard", authMiddleware, async (req, res) => {
       api: getSurfaceStatus("dev-erp-api"),
       faakoApi: faakoApiStatus,
       stroaneApi: stroaneApiStatus,
-      portfolioDb: "ok",
+      portfolioDb: portfolioStatus,
       reebsDb: reebsStatus,
       faakoDb: faakoStatus,
       stroaneDb: stroaneStatus,
@@ -7220,143 +7213,18 @@ app.post("/api/rent/monthly-updates/send", authMiddleware, requireAdmin, async (
   res.json(result);
 });
 
-const ACTIVE_INVOICE_RECEIVABLE_STATUSES = new Set(["SENT", "ACCEPTED", "OVERDUE", "PAID"]);
-
-const resolveAccountingAmount = (value) =>
-  typeof value?.toNumber === "function" ? value.toNumber() : Number(value ?? 0);
-
-const toIsoOrNull = (value) => {
-  if (!value) return null;
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-};
-
-const isWithinAccountingOpenWindow = (date, { start }) => {
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
-  return date >= start;
-};
-
-const buildInvoiceAccountingEntries = (invoices = [], { start, end }) => {
-  const now = new Date();
-  return invoices.flatMap((invoice) => {
-    const total = roundCurrencyAmount(resolveAccountingAmount(invoice.total));
-    const paidAmount = roundCurrencyAmount(resolveAccountingAmount(invoice.paidAmount));
-    const creditedAmount = roundCurrencyAmount(resolveAccountingAmount(invoice.creditedAmount ?? 0));
-    const paymentSummary = buildInvoicePaymentSummary({ total, paidAmount, creditedAmount });
-    const dueDate = invoice.dueDate || invoice.issueDate || invoice.createdAt;
-    const detailParts = [
-      invoice.clientName ? `Client: ${invoice.clientName}` : null,
-      `Invoice status: ${invoice.status}`,
-      `Payment status: ${paymentSummary.paymentStatus}`,
-    ].filter(Boolean);
-    const baseEntry = {
-      organization: invoice.organization
-        ? {
-            id: invoice.organization.id,
-            name: invoice.organization.name,
-            slug: invoice.organization.slug,
-          }
-        : null,
-      type: "REVENUE",
-      currency: invoice.currency,
-      recurringInterval: null,
-      invoiceNumber: invoice.invoiceNumber,
-      archivedAt: null,
-      createdAt: toIsoOrNull(invoice.createdAt),
-      updatedAt: toIsoOrNull(invoice.updatedAt),
-    };
-
-    const rows = [];
-    for (const payment of buildDatedInvoicePayments(invoice, { start, end })) {
-      rows.push({
-        ...baseEntry,
-        id: payment.id,
-        source: "INVOICE_PAYMENT",
-        sourceRef: payment.sourceRef,
-        status: "PAID",
-        amount: payment.amount,
-        serviceName: payment.label,
-        detail: payment.detail || detailParts.join(" • "),
-        paidAt: toIsoOrNull(payment.date),
-        dueAt: null,
-        isOpeningBalance: payment.isOpeningBalance || false,
-      });
-    }
-
-    if (
-      !invoice.archivedAt && ACTIVE_INVOICE_RECEIVABLE_STATUSES.has(invoice.status) &&
-      paymentSummary.balanceDue > 0 &&
-      isWithinAccountingOpenWindow(dueDate, { start })
-    ) {
-      const isOverdue = invoice.status === "OVERDUE" || (dueDate && dueDate < now);
-      rows.push({
-        ...baseEntry,
-        id: `invoice-receivable-${invoice.id}`,
-        source: "INVOICE_RECEIVABLE",
-        sourceRef: `invoice:${invoice.id}:receivable`,
-        status: isOverdue ? "OVERDUE" : "PENDING",
-        amount: paymentSummary.balanceDue,
-        serviceName: `Invoice ${invoice.invoiceNumber} receivable`,
-        detail: detailParts.join(" • "),
-        paidAt: null,
-        dueAt: toIsoOrNull(dueDate),
-      });
-    }
-
-    return rows;
-  });
-};
-
 app.get("/api/public/trust-stats", async (req, res) => {
   const now = Date.now();
   if (trustStatsCache.data && now - trustStatsCache.checkedAt < TRUST_STATS_CACHE_TTL_MS) {
     return res.json(trustStatsCache.data);
   }
 
-  const range = buildRollingRange(30);
-
   try {
-    const managedOrgs = await resolveManagedOrganizationCount();
-    const [manualRevenueResult, faakoResult] = await Promise.allSettled([
-      sumPaidRevenueGhs(range),
-      fetchFaakoSubscriptionEntries({ start: range.start, end: range.end }),
-    ]);
-
-    const warnings = [];
-    const manualRevenue =
-      manualRevenueResult.status === "fulfilled" ? manualRevenueResult.value : 0;
-    if (manualRevenueResult.status === "rejected") {
-      warnings.push("manual-revenue-unavailable");
-      console.warn("Trust stats manual revenue query failed", manualRevenueResult.reason);
-    }
-
-    await refreshDisplayCurrencyRate();
-    const faakoRevenue = sumAmountsAsDisplayGhs(
-      faakoResult.status === "fulfilled" ? faakoResult.value?.entries ?? [] : [],
-      (entry) => entry?.amount,
-      (entry) => entry?.currency
-    );
-    if (faakoResult.status === "rejected") {
-      warnings.push("subscription-revenue-unavailable");
-      console.warn("Trust stats subscription revenue query failed", faakoResult.reason);
-    }
-
-    const monthlyTransactions = Math.round((manualRevenue + faakoRevenue) * 100) / 100;
-
+    // Public and unauthenticated: never add revenue or other business figures.
     const payload = {
       ok: true,
       generatedAt: new Date().toISOString(),
-      range: {
-        start: range.start.toISOString(),
-        end: range.end.toISOString(),
-        days: range.days,
-      },
-      monthlyTransactions: {
-        amount: monthlyTransactions,
-        currency: "GHS",
-      },
-      organizations: managedOrgs,
-      warnings,
+      organizations: await resolveManagedOrganizationCount(),
     };
 
     trustStatsCache = { checkedAt: now, data: payload };
@@ -7369,6 +7237,23 @@ app.get("/api/public/trust-stats", async (req, res) => {
     return res.status(500).json({ error: "Unable to load trust stats" });
   }
 });
+
+const loadAccountingRows = createAccountingRowLoader({
+  prisma,
+  fetchSubscriptionEntries: (range) => fetchFaakoSubscriptionEntries(range),
+  subscriptionOrgSlug: FAAKO_ORG_SLUG,
+});
+const readFinancialSummary = createFinancialSummary({
+  loadAccountingRows,
+  refreshRate: refreshDisplayCurrencyRate,
+  getRate: getDisplayCadToGhsRate,
+});
+const accountingRowScope = (user, { organizationFilter, includeAllOrganizations, selectedOrganization }) => ({
+  organizationFilter,
+  includeAllOrganizations,
+  organizationId: selectedOrganization?.id ?? user.organizationId,
+});
+const ALL_ORGANIZATIONS = { organizationFilter: {}, includeAllOrganizations: true };
 
 app.get("/api/accounting/entries", authMiddleware, async (req, res) => {
   const { start, end } = buildAccountingRange(req.query?.range);
@@ -7384,104 +7269,33 @@ app.get("/api/accounting/entries", authMiddleware, async (req, res) => {
   if (organizationScope.error) {
     return res.status(organizationScope.status).json({ error: organizationScope.error });
   }
-  const { organizationFilter, includeAllOrganizations, selectedOrganization } = organizationScope;
-
-  const [rawEntries, invoices, faakoResult] = await Promise.all([
-    prisma.accountingEntry.findMany({
-      where: {
-        ...organizationFilter,
-        ...(includeArchived ? {} : { archivedAt: null }),
-      },
-      include: { organization: { select: { id: true, name: true, slug: true } } },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.invoice.findMany({
-      where: {
-        ...organizationFilter,
-        OR: [{ archivedAt: null }, { paymentLedgerActivatedAt: { not: null } }],
-      },
-      include: {
-        organization: { select: { id: true, name: true, slug: true } },
-        paymentLedgerEntries: {
-          where: { status: "POSTED", effectiveAt: { gte: start, lte: end } },
-          select: { id: true, signedAmount: true, effectiveAt: true, entryType: true, status: true },
-        },
-      },
-      orderBy: [{ paidAt: "desc" }, { dueDate: "asc" }, { issueDate: "desc" }],
-    }),
-    fetchFaakoSubscriptionEntries({ start, end }),
-  ]);
-
-  const invoiceNumbers = new Set(invoices.map(invoiceAccountingKey));
-
-  const manualEntries = rawEntries
-    .filter((entry) => {
-      if (
-        entry.type === "REVENUE" &&
-        entry.invoiceNumber &&
-        invoiceNumbers.has(invoiceAccountingKey(entry))
-      ) {
-        return false;
-      }
-      const entryDate = resolveAccountingEntryDate(entry);
-      if (!entryDate || Number.isNaN(entryDate.getTime())) return false;
-      if (entry.status === "PAID") {
-        return entryDate >= start && entryDate <= end;
-      }
-      return entryDate >= start;
-    })
-    .map(serializeAccountingEntry);
-
-  const invoiceEntries = buildInvoiceAccountingEntries(invoices, { start, end });
-  let faakoEntries = faakoResult.entries;
-  let faakoOrganization = null;
-  if (faakoEntries.length) {
-    faakoOrganization = await prisma.organization.findUnique({
-      where: { slug: FAAKO_ORG_SLUG },
-      select: { id: true, name: true, slug: true },
-    });
-  }
-
-  if (!includeAllOrganizations) {
-    const allowedOrgId = selectedOrganization?.id ?? req.user.organizationId;
-    if (!faakoOrganization || faakoOrganization.id !== allowedOrgId) {
-      faakoEntries = [];
-    }
-  }
-
-  faakoEntries = faakoEntries.map((entry) => ({
-    ...entry,
-    organization: faakoOrganization
-      ? { id: faakoOrganization.id, name: faakoOrganization.name, slug: faakoOrganization.slug }
-      : null,
-  }));
-
-  const resolveSortDate = (entry) => {
-    if (entry.status === "PAID") {
-      return entry.paidAt || entry.createdAt;
-    }
-    return entry.dueAt || entry.createdAt;
-  };
-
-  const entries = [...manualEntries, ...invoiceEntries, ...faakoEntries].sort((a, b) => {
-    const aDate = new Date(resolveSortDate(a));
-    const bDate = new Date(resolveSortDate(b));
-    return bDate - aDate;
+  const { entries, faakoStatus, sourceCounts } = await loadAccountingRows({
+    ...accountingRowScope(req.user, organizationScope), start, end, includeArchived,
   });
-
   res.json({
     entries,
-    faakoStatus: faakoResult.status,
-    sourceCounts: {
-      manual: manualEntries.length,
-      invoice: invoiceEntries.length,
-      faako: faakoEntries.length,
-    },
+    faakoStatus,
+    sourceCounts,
     window: {
       start: start.toISOString(),
       end: end.toISOString(),
     },
   });
+});
+
+// The same rows as /api/accounting/entries, totalled for the Dashboard.
+app.get("/api/accounting/summary", authMiddleware, async (req, res) => {
+  const organizationScope = await resolveOrganizationReadScope({
+    user: req.user,
+    organizationParam: req.query?.organizationId,
+    requestedByAdmin: req.user?.roleName === "Admin",
+    ownAccessError: "You can only access accounting entries for your own organization.",
+  });
+  if (organizationScope.error) {
+    return res.status(organizationScope.status).json({ error: organizationScope.error });
+  }
+  res.set("Cache-Control", "private, no-store");
+  res.json(await readFinancialSummary(accountingRowScope(req.user, organizationScope), buildAccountingRange(req.query?.range)));
 });
 
 app.post("/api/accounting/entries", authMiddleware, requireAdmin, async (req, res) => {
@@ -7575,8 +7389,26 @@ app.post("/api/accounting/entries", authMiddleware, requireAdmin, async (req, re
       console.error("Autopay expense initial catch-up failed; scheduler will retry", error);
     }
   }
+  await auditAccountingEntry(req, "ACCOUNTING_ENTRY_CREATED", `Added ${entry.serviceName}.`, entry, {
+    type: entry.type, status: entry.status, currency: entry.currency, amount: String(entry.amount),
+  });
   res.status(201).json(serializeAccountingEntry(entry));
 });
+
+const ACCOUNTING_AUDIT_FIELDS = [
+  "type", "status", "currency", "amount", "serviceName", "detail", "paidAt", "dueAt",
+  "recurringInterval", "autopayEnabled", "organizationId", "archivedAt",
+];
+const auditAccountingEntry = (req, action, summary, entry, metadata) =>
+  auditAdminChange(req, {
+    action,
+    targetType: "accounting_entry",
+    targetId: entry.id,
+    organizationId: entry.organizationId,
+    category: "financial",
+    summary,
+    metadata,
+  });
 
 const parseAccountingEntryId = (value) => {
   const parsed = Number(value);
@@ -7747,6 +7579,9 @@ app.patch("/api/accounting/entries/:id", authMiddleware, requireAdmin, async (re
       console.error("Autopay expense update catch-up failed; scheduler will retry", error);
     }
   }
+  await auditAccountingEntry(req, "ACCOUNTING_ENTRY_UPDATED", `Edited ${updatedEntry.serviceName}.`, updatedEntry, {
+    changes: describeChanges(entry, updatedEntry, ACCOUNTING_AUDIT_FIELDS),
+  });
   res.json(serializeAccountingEntry(updatedEntry));
 });
 
@@ -7773,6 +7608,9 @@ app.post("/api/accounting/entries/:id/mark-paid", authMiddleware, requireAdmin, 
 
     return nextEntry;
   });
+  await auditAccountingEntry(req, "ACCOUNTING_ENTRY_MARKED_PAID", `Marked ${updatedEntry.serviceName} as paid.`, updatedEntry, {
+    changes: describeChanges(entry, updatedEntry, ACCOUNTING_AUDIT_FIELDS),
+  });
   res.json(serializeAccountingEntry(updatedEntry));
 });
 
@@ -7789,6 +7627,9 @@ app.post("/api/accounting/entries/:id/archive", authMiddleware, requireAdmin, as
     data: { archivedAt: new Date() },
     include: { organization: { select: { id: true, name: true, slug: true } } },
   });
+  await auditAccountingEntry(req, "ACCOUNTING_ENTRY_ARCHIVED", `Archived ${updatedEntry.serviceName}.`, updatedEntry, {
+    status: entry.status, currency: entry.currency, amount: String(entry.amount),
+  });
   res.json(serializeAccountingEntry(updatedEntry));
 });
 
@@ -7797,11 +7638,20 @@ app.delete("/api/accounting/entries/:id", authMiddleware, requireAdmin, async (r
   if (error) {
     return res.status(404).json({ error });
   }
-  if (entry.source !== "MANUAL") {
-    return res.status(400).json({ error: "Only manual entries can be deleted." });
-  }
+  const blocker = getEntryDeletionBlocker(entry);
+  if (blocker) return res.status(blocker.status).json({ error: blocker.error });
 
-  await prisma.accountingEntry.delete({ where: { id: entry.id } });
+  // The same rules again in the query, in case the entry was paid meanwhile.
+  const deleted = await prisma.accountingEntry.deleteMany({
+    where: { id: entry.id, source: "MANUAL", status: { not: "PAID" }, paidAt: null, invoiceNumber: null },
+  });
+  if (!deleted.count) {
+    return res.status(409).json({ error: "This entry has just changed. Refresh and try again." });
+  }
+  await auditAccountingEntry(req, "ACCOUNTING_ENTRY_DELETED", `Deleted ${entry.serviceName}.`, entry, {
+    type: entry.type, status: entry.status, currency: entry.currency, amount: String(entry.amount),
+    dueAt: entry.dueAt?.toISOString?.() ?? null,
+  });
   res.json({ deleted: true, entryId: entry.id });
 });
 
@@ -8180,12 +8030,14 @@ app.post("/api/projects", authMiddleware, async (req, res) => {
     return res.status(400).json({ error: owner.error });
   }
 
+  const clientId = await resolveClientId(prisma, { organizationId: organizationScope.organizationId, value: req.body?.clientId });
   const project = await prisma.project.create({
     data: {
       organizationId: organizationScope.organizationId,
       ownerUserId: owner.ownerUserId,
       title,
       clientName: normalizeProjectText(req.body?.clientName, { maxLength: 180 }),
+      clientId,
       projectType,
       stage,
       priority,
@@ -8262,6 +8114,13 @@ app.patch("/api/projects/:id", authMiddleware, async (req, res) => {
     updateData.title = title;
   }
 
+  if (req.body?.clientId !== undefined || updateData.organizationId !== undefined) {
+    // A client belongs to one organisation, so moving a project drops the link.
+    const organizationId = updateData.organizationId ?? project.organizationId;
+    updateData.clientId = organizationId === project.organizationId && req.body?.clientId === undefined
+      ? undefined
+      : await resolveClientId(prisma, { organizationId, value: req.body?.clientId ?? null });
+  }
   if (req.body?.clientName !== undefined) {
     updateData.clientName = normalizeProjectText(req.body.clientName, { maxLength: 180 });
   }
@@ -8450,7 +8309,7 @@ registerStructuredProposalRoutes(app, {
     fetchImpl: fetch,
   },
   auditWriter: (event) => writeAuditLog(prisma, event, { environment: APP_ENV }),
-  proposalNotifier: async ({ recipient, personalMessage, path: proposalPath, linkExpiresAt, version }) => {
+  proposalNotifier: async ({ organizationId, recipient, personalMessage, path: proposalPath, linkExpiresAt, version }) => {
     const proposalBaseUrl = resolveRequestBaseUrl();
     if (!proposalBaseUrl) {
       const error = new Error("APP_BASE_URL must be configured before sending proposal links.");
@@ -8486,6 +8345,8 @@ registerStructuredProposalRoutes(app, {
       personalMessage,
     });
     const result = await sendEmail({
+      kind: "PROPOSAL",
+      organizationId: organizationId,
       fromEmail: process.env.PROPOSAL_EMAIL_FROM || process.env.ALERT_FROM_EMAIL || DEFAULT_ADMIN_EMAIL,
       fromName: "Proposals By Nana",
       recipients: [recipient],
@@ -8494,6 +8355,7 @@ registerStructuredProposalRoutes(app, {
     return { providerMessageId: String(result?.data?.id || result?.id || "").slice(0, 240) || null };
   },
   acceptanceNotifier: async ({
+    organizationId,
     recipient,
     approverName,
     proposalId,
@@ -8504,6 +8366,8 @@ registerStructuredProposalRoutes(app, {
     oneTimeTotal,
     billingSchedule,
   }) => sendEmail({
+    kind: "PROPOSAL_ACCEPTED",
+    organizationId: organizationId,
     fromEmail: process.env.PROPOSAL_EMAIL_FROM || process.env.ALERT_FROM_EMAIL || DEFAULT_ADMIN_EMAIL,
     fromName: "Proposals By Nana",
     recipients: [recipient],
@@ -8529,7 +8393,7 @@ registerInvoicePaymentRoutes(app, {
 const deliverPaystackReceipt = createPaystackReceiptDelivery({
   prisma,
   enabled: () => !isProduction && process.env.DEV_ERP_PAYSTACK_RECEIPT_EMAIL_ENABLED === "true",
-  sendEmail: (message) => sendEmail({ ...message, fromEmail: invoiceFromEmail }),
+  sendEmail: (message) => sendEmail({ ...message, kind: "PAYMENT_RECEIPT", fromEmail: invoiceFromEmail }),
 });
 const getPaystackConfig = () => resolvePaystackTestConfig(process.env, isProduction);
 registerPaystackRoutes(app, { prisma, authMiddleware, requireAdmin, isGlobalAdmin, resolveOrganizationWriteScope, isProduction, deliverReceipt: deliverPaystackReceipt });
@@ -9831,6 +9695,7 @@ app.post("/api/proposals/:id/create-invoice", authMiddleware, requireAdmin, asyn
         issueDate,
         dueDate,
         paidAt: null,
+        clientId: scoped.proposal.clientId,
         clientName: scoped.proposal.clientName || scoped.proposal.title,
         clientEmail,
         clientAddress:
@@ -10105,6 +9970,7 @@ app.post("/api/invoices", authMiddleware, requireAdmin, async (req, res) => {
     }
   }
 
+  const clientId = await resolveClientId(prisma, { organizationId, value: req.body?.clientId });
   const invoice = await withInvoiceNumber(prisma, { organizationId, requested: requestedInvoiceNumber }, (tx, invoiceNumber) => tx.invoice.create({
     data: {
       organizationId,
@@ -10114,6 +9980,7 @@ app.post("/api/invoices", authMiddleware, requireAdmin, async (req, res) => {
       issueDate,
       dueDate,
       paidAt,
+      clientId,
       clientName,
       clientEmail,
       clientAddress,
@@ -10273,6 +10140,13 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
       }
       updateData.paidAt = paidAt;
     }
+  }
+
+  if (req.body?.clientId !== undefined || updateData.organizationId !== undefined) {
+    const organizationId = updateData.organizationId ?? invoice.organizationId;
+    updateData.clientId = organizationId === invoice.organizationId && req.body?.clientId === undefined
+      ? undefined
+      : await resolveClientId(prisma, { organizationId, value: req.body?.clientId ?? null });
   }
 
   if (req.body?.clientName !== undefined) {
@@ -10847,7 +10721,8 @@ const deliverInvoiceEmail = async (invoice, viewInvoiceUrl) => {
     throw Object.assign(new Error("Invoice has an invalid client email address."), { status: 400 });
   }
 
-  const invoiceSenderName = invoice.organization?.name || INVOICE_EMAIL_SENDER_NAME;
+  const sender = await organisationProfile.senderFor(invoice);
+  const invoiceSenderName = sender.businessName || invoice.organization?.name || INVOICE_EMAIL_SENDER_NAME;
   await refreshDisplayCurrencyRate();
   const { subject, text, html } = buildInvoiceEmailContent(invoice, {
     senderName: invoiceSenderName,
@@ -10855,7 +10730,8 @@ const deliverInvoiceEmail = async (invoice, viewInvoiceUrl) => {
     deliveryLead: INVOICE_EMAIL_DELIVERY_LEAD,
     introMessage: INVOICE_EMAIL_INTRO_MESSAGE,
     supportMessage: INVOICE_EMAIL_SUPPORT_MESSAGE,
-    closingName: invoice.organization?.name || INVOICE_EMAIL_CLOSING_NAME,
+    closingName: sender.businessName || invoice.organization?.name || INVOICE_EMAIL_CLOSING_NAME,
+    paymentInstructions: sender.paymentInstructions,
     viewInvoiceUrl,
   });
   const deliveryTarget = resolveInvoiceDeliveryTarget(recipient);
@@ -10885,6 +10761,8 @@ const deliverInvoiceEmail = async (invoice, viewInvoiceUrl) => {
 
   try {
     await sendEmail({
+      kind: "INVOICE",
+      organizationId: invoice.organizationId,
       fromEmail: invoiceFromEmail,
       fromName: invoiceSenderName,
       recipients: [deliveryTarget.deliveryRecipient],
@@ -11002,7 +10880,8 @@ app.post("/api/invoices/:id/send-quotation", authMiddleware, requireAdmin, async
   const viewTokenExpiresAt = new Date(Date.now() + QUOTATION_VIEW_TOKEN_TTL_MS);
   const viewInvoiceUrl = buildInvoiceViewUrl(viewToken);
 
-  const invoiceSenderName = invoice.organization?.name || INVOICE_EMAIL_SENDER_NAME;
+  const sender = await organisationProfile.senderFor(invoice);
+  const invoiceSenderName = sender.businessName || invoice.organization?.name || INVOICE_EMAIL_SENDER_NAME;
   await refreshDisplayCurrencyRate();
   const { subject, text, html } = buildInvoiceEmailContent(invoice, {
     senderName: invoiceSenderName,
@@ -11010,7 +10889,8 @@ app.post("/api/invoices/:id/send-quotation", authMiddleware, requireAdmin, async
     deliveryLead: "Please review the quotation below and use the link to accept or decline.",
     introMessage: "We have prepared a quotation for you. Please review the details and let us know your decision.",
     supportMessage: INVOICE_EMAIL_SUPPORT_MESSAGE,
-    closingName: invoice.organization?.name || INVOICE_EMAIL_CLOSING_NAME,
+    closingName: sender.businessName || invoice.organization?.name || INVOICE_EMAIL_CLOSING_NAME,
+    paymentInstructions: sender.paymentInstructions,
     viewInvoiceUrl,
     isQuotation: true,
   });
@@ -11030,6 +10910,8 @@ app.post("/api/invoices/:id/send-quotation", authMiddleware, requireAdmin, async
 
   try {
     await sendEmail({
+      kind: "QUOTATION",
+      organizationId: invoice.organizationId,
       fromEmail: invoiceFromEmail,
       fromName: invoiceSenderName,
       recipients: [deliveryTarget.deliveryRecipient],
@@ -11136,7 +11018,8 @@ app.get("/api/invoices/view/:token", async (req, res) => {
   }
 
   const onlinePayment = await describeOnlinePayment({ prisma, invoice, enabled: Boolean(getPaystackConfig()) });
-  res.json({ invoice: { ...serializePublicInvoice(invoice), onlinePayment } });
+  const sender = await organisationProfile.senderFor(invoice);
+  res.json({ invoice: { ...serializePublicInvoice({ ...invoice, sender }), onlinePayment } });
 });
 
 app.post("/api/invoices/view/:token/pay", publicInvoicePaymentRateLimit, createPublicInvoicePaymentHandler({
@@ -11829,41 +11712,6 @@ const resolveDecimalAmount = (value) => {
   return Number(value ?? 0);
 };
 
-const sumPaidRevenueGhs = async ({ start, end }) => {
-  await refreshDisplayCurrencyRate();
-  const [entries, ledgerInvoices] = await Promise.all([
-    prisma.accountingEntry.findMany({
-      select: { amount: true, currency: true, source: true, sourceRef: true, organizationId: true, invoiceNumber: true },
-      where: {
-        type: "REVENUE", status: "PAID", archivedAt: null,
-        OR: [
-          { paidAt: { gte: start, lte: end } },
-          { paidAt: null, createdAt: { gte: start, lte: end } },
-        ],
-      },
-    }),
-    prisma.invoice.findMany({
-      where: { paymentLedgerActivatedAt: { not: null } },
-      select: {
-        id: true, organizationId: true, invoiceNumber: true, currency: true,
-        paymentLedgerActivatedAt: true, legacyPaidAmount: true,
-        paymentLedgerEntries: {
-          where: { status: "POSTED", effectiveAt: { gte: start, lte: end } },
-          select: { id: true, signedAmount: true, effectiveAt: true, entryType: true, status: true },
-        },
-      },
-    }),
-  ]);
-  const ledgerKeys = new Set(ledgerInvoices.map(invoiceAccountingKey));
-  const dated = ledgerInvoices.flatMap(invoice => buildDatedInvoicePayments(invoice, { start, end }).map(payment => ({ amount: payment.amount, currency: invoice.currency })));
-  const sum = sumAmountsAsDisplayGhs(
-    [...entries.filter(entry => !isInvoiceLedgerProjection(entry, ledgerKeys)), ...dated],
-    (entry) => resolveDecimalAmount(entry.amount),
-    (entry) => entry.currency
-  );
-  return Number.isFinite(sum) ? sum : 0;
-};
-
 const syncDefaultOrganizationHierarchy = async () => {
   const faakoSlug = normalizeOrganizationSlug(FAAKO_ORG_SLUG);
   if (!faakoSlug) {
@@ -12390,38 +12238,6 @@ const serializeRentPayment = (payment) => ({
   updatedAt: payment.updatedAt ? payment.updatedAt.toISOString() : null,
 });
 
-const resolveAccountingEntryDate = (entry) => {
-  const isPaid = entry.status === "PAID";
-  const candidate = isPaid ? entry.paidAt || entry.createdAt : entry.dueAt || entry.createdAt;
-  return candidate instanceof Date ? candidate : new Date(candidate);
-};
-
-const serializeAccountingEntry = (entry) => ({
-  id: entry.id,
-  source: entry.source,
-  sourceRef: entry.sourceRef,
-  type: entry.type,
-  status: entry.status,
-  currency: entry.currency,
-  amount: typeof entry.amount?.toNumber === "function" ? entry.amount.toNumber() : Number(entry.amount),
-  serviceName: entry.serviceName,
-  detail: entry.detail,
-  recurringInterval: entry.recurringInterval ?? null,
-  autopayEnabled: entry.autopayEnabled ?? false,
-  recurrenceParentId: entry.recurrenceParentId ?? null,
-  recurrenceAnchorAt: entry.recurrenceAnchorAt?.toISOString() ?? null,
-  recurrencePeriodAt: entry.recurrencePeriodAt?.toISOString() ?? null,
-  invoiceNumber: entry.invoiceNumber ?? null,
-  archivedAt: entry.archivedAt ? entry.archivedAt.toISOString() : null,
-  organization: entry.organization
-    ? { id: entry.organization.id, name: entry.organization.name, slug: entry.organization.slug }
-    : null,
-  paidAt: entry.paidAt ? entry.paidAt.toISOString() : null,
-  dueAt: entry.dueAt ? entry.dueAt.toISOString() : null,
-  createdAt: entry.createdAt ? entry.createdAt.toISOString() : null,
-  updatedAt: entry.updatedAt ? entry.updatedAt.toISOString() : null,
-});
-
 const serializeInvoiceLineItem = (lineItem) => ({
   id: lineItem.id,
   invoiceId: lineItem.invoiceId,
@@ -12459,6 +12275,9 @@ const serializeInvoice = (invoice) => ({
   issueDate: invoice.issueDate ? invoice.issueDate.toISOString() : null,
   dueDate: invoice.dueDate ? invoice.dueDate.toISOString() : null,
   paidAt: invoice.paidAt ? invoice.paidAt.toISOString() : null,
+  // Null means today's business details still apply.
+  sender: invoice.senderSnapshot ?? null,
+  clientId: invoice.clientId ?? null,
   clientName: invoice.clientName,
   clientEmail: invoice.clientEmail ?? null,
   clientAddress: invoice.clientAddress ?? null,
@@ -12503,29 +12322,20 @@ const serializeInvoice = (invoice) => ({
   lineItems: Array.isArray(invoice.lineItems) ? invoice.lineItems.map(serializeInvoiceLineItem) : [],
 });
 
-// Serialize conflicting booking writes per organization to avoid two requests
-// creating overlapping appointments between an availability check and an insert.
-const createNativeBooking = async ({ organizationId, startAt, endAt, data }) =>
-  prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(90143, ${organizationId}::integer)::text AS acquired`;
-    if (data.status !== "CANCELED") {
-      const overlap = await tx.booking.findFirst({
-        where: {
-          organizationId,
-          status: { not: "CANCELED" },
-          startAt: { lt: endAt },
-          endAt: { gt: startAt },
-        },
-        select: { id: true },
-      });
-      if (overlap) {
-        const conflict = new Error("That appointment time is no longer available.");
-        conflict.code = "BOOKING_CONFLICT";
-        throw conflict;
-      }
-    }
-    return tx.booking.create({ data });
-  });
+const getBookingTimezone = async (organizationId) => {
+  const settings = await prisma.bookingSettings.findUnique({ where: { organizationId }, select: { timezone: true } });
+  return resolveBookingTimezone(settings?.timezone);
+};
+
+const parseBookingProviderId = (value) => {
+  if (value === undefined || value === null || value === "") return null;
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 && id <= 2_147_483_647 ? id : undefined;
+};
+const sendBookingError = (res, error) => {
+  if (error instanceof BookingError) return res.status(error.status).json({ error: error.message });
+  throw error;
+};
 
 const serializeBooking = (booking) => ({
   id: booking.id,
@@ -12543,6 +12353,7 @@ const serializeBooking = (booking) => ({
   source: booking.source,
   attendeeEmail: booking.attendeeEmail,
   attendeeName: booking.attendeeName,
+  provider: booking.provider ? { id: booking.provider.id, name: booking.provider.user.fullName } : null,
 });
 
 const fetchFaakoSubscriptionEntries = async ({ start, end }) => {
@@ -12654,6 +12465,8 @@ app.get("/api/monitoring/published-apps", authMiddleware, async (_req, res) => {
   res.json({ apps });
 });
 
+registerBookingProviderRoutes(app, { prisma, authMiddleware, requireAdmin });
+
 app.get("/api/bookings", authMiddleware, async (req, res) => {
   const { from, to } = req.query;
   const where = { organizationId: req.user.organizationId };
@@ -12669,6 +12482,7 @@ app.get("/api/bookings", authMiddleware, async (req, res) => {
 
   const bookings = await prisma.booking.findMany({
     where,
+    include: bookingInclude,
     orderBy: { startAt: "asc" },
   });
   res.json(bookings.map(serializeBooking));
@@ -12697,6 +12511,7 @@ app.get("/api/public/booking-settings/:orgSlug", async (req, res) => {
     organizationSlug: organization.slug,
     bookingLink: sanitizeExternalUrl(settings?.bookingLink) ?? "",
     defaultLocation: settings?.defaultLocation ?? "",
+    timezone: resolveBookingTimezone(settings?.timezone),
   });
 });
 
@@ -12768,6 +12583,7 @@ app.post("/api/public/bookings/:orgSlug", validate(publicBookingSchema), async (
     durationMinutes,
     company,
     meetingPlatform,
+    providerId,
   } = req.body ?? {};
 
   if (typeof company === "string" && company.trim()) {
@@ -12785,67 +12601,49 @@ app.post("/api/public/bookings/:orgSlug", validate(publicBookingSchema), async (
   const normalizedDescription =
     typeof description === "string" && description.trim() ? description.trim() : null;
 
-  const startDate = parseDateValue(startAt);
-  if (!startDate) {
-    return res.status(400).json({ error: "Valid start time is required." });
-  }
-  const startDay = startDate.getDay();
-  if (startDay === 0 || startDay === 6) {
-    return res.status(400).json({ error: "Weekend bookings are not available." });
-  }
-  const holidayLabels = getHolidayLabelsForDate(startDate);
-  if (holidayLabels.length) {
-    return res.status(400).json({
-      error: `Bookings are unavailable on holidays: ${holidayLabels.join(" • ")}.`,
-    });
-  }
-
-  let endDate = parseDateValue(endAt);
-  if (!endDate) {
-    const minutes = Number(durationMinutes ?? 60);
-    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 240) {
-      return res.status(400).json({ error: "Valid duration is required." });
-    }
-    endDate = new Date(startDate.getTime() + minutes * 60 * 1000);
-  }
-
-  if (endDate <= startDate) {
-    return res.status(400).json({ error: "End time must be after start time." });
-  }
-
-  const minimumStart = new Date(Date.now() + 5 * 60 * 1000);
-  if (startDate < minimumStart) {
-    return res.status(400).json({ error: "Start time must be in the future." });
-  }
-
   const settings = await prisma.bookingSettings.findUnique({
     where: { organizationId: organization.id },
   });
+  const timezone = resolveBookingTimezone(settings?.timezone);
+  const rules = resolveBookingRules(settings);
+  const hasProviders = Boolean(await prisma.bookingProvider.findFirst({
+    where: bookableProviderWhere(organization.id), select: { id: true },
+  }));
+  const times = resolvePublicBookingTimes({
+    startAt: parseDateValue(startAt),
+    endAt: parseDateValue(endAt),
+    durationMinutes,
+    timezone,
+    allowWeekends: hasProviders,
+    minimumNoticeMinutes: rules.minimumNoticeMinutes,
+  });
+  if (times.error) return res.status(400).json({ error: times.error });
+  const { startAt: startDate, endAt: endDate } = times;
   const location = settings?.defaultLocation ?? null;
 
   let booking;
   try {
-    booking = await createNativeBooking({
+    booking = await createPublicBooking({
+      prisma,
       organizationId: organization.id,
-      startAt: startDate,
-      endAt: endDate,
+      timezone,
+      bufferMinutes: rules.bufferMinutes,
+      providerId: providerId ?? null,
       data: {
-      organizationId: organization.id,
-      title: normalizedTitle,
-      description: normalizedDescription,
-      startAt: startDate,
-      endAt: endDate,
-      location,
-      status: "CONFIRMED",
-      source: "MANUAL",
-      attendeeEmail: normalizedEmail,
-      attendeeName: normalizedName || null,
-      meetingPlatform: isMeetingProvider(meetingPlatform) ? meetingPlatform : null,
+        title: normalizedTitle,
+        description: normalizedDescription,
+        startAt: startDate,
+        endAt: endDate,
+        location,
+        status: "CONFIRMED",
+        source: "MANUAL",
+        attendeeEmail: normalizedEmail,
+        attendeeName: normalizedName || null,
+        meetingPlatform: isMeetingProvider(meetingPlatform) ? meetingPlatform : null,
       },
     });
   } catch (error) {
-    if (error?.code === "BOOKING_CONFLICT") return res.status(409).json({ error: error.message });
-    throw error;
+    return sendBookingError(res, error);
   }
 
   // The native booking record is authoritative. Calendar integration is no longer
@@ -12865,6 +12663,8 @@ app.post("/api/bookings", authMiddleware, requireAdmin, async (req, res) => {
     attendeeName,
     meetingPlatform,
   } = req.body ?? {};
+  const providerId = parseBookingProviderId(req.body?.providerId);
+  if (providerId === undefined) return res.status(400).json({ error: "Choose an available provider." });
 
   const normalizedTitle = typeof title === "string" ? title.trim() : "";
   if (!normalizedTitle) {
@@ -12878,36 +12678,41 @@ app.post("/api/bookings", authMiddleware, requireAdmin, async (req, res) => {
   }
 
   const normalizedStatus = normalizeBookingStatus(status) ?? "CONFIRMED";
-  if (normalizedStatus !== "CANCELED" && isBlockedHolidayDate(startDate)) {
-    return res.status(400).json({
-      error: `Bookings are unavailable on holidays: ${getHolidayLabelsForDate(startDate).join(" • ")}.`,
-    });
+  if (normalizedStatus !== "CANCELED") {
+    const blocked = holidayError(startDate, await getBookingTimezone(req.user.organizationId));
+    if (blocked) return res.status(400).json({ error: blocked });
   }
 
   let booking;
   try {
-    booking = await createNativeBooking({
+    booking = await createStaffBooking({
+      prisma,
       organizationId: req.user.organizationId,
-      startAt: startDate,
-      endAt: endDate,
       data: {
-      organizationId: req.user.organizationId,
-      title: normalizedTitle,
-      description: typeof description === "string" ? description.trim() || null : null,
-      startAt: startDate,
-      endAt: endDate,
-      location: typeof location === "string" ? location.trim() || null : null,
-      status: normalizedStatus,
-      source: "MANUAL",
-      attendeeEmail: typeof attendeeEmail === "string" ? attendeeEmail.trim() || null : null,
-      attendeeName: typeof attendeeName === "string" ? attendeeName.trim() || null : null,
-      meetingPlatform: isMeetingProvider(meetingPlatform) ? meetingPlatform : null,
+        title: normalizedTitle,
+        description: typeof description === "string" ? description.trim() || null : null,
+        startAt: startDate,
+        endAt: endDate,
+        location: typeof location === "string" ? location.trim() || null : null,
+        status: normalizedStatus,
+        source: "MANUAL",
+        attendeeEmail: typeof attendeeEmail === "string" ? attendeeEmail.trim() || null : null,
+        attendeeName: typeof attendeeName === "string" ? attendeeName.trim() || null : null,
+        meetingPlatform: isMeetingProvider(meetingPlatform) ? meetingPlatform : null,
+        providerId,
       },
     });
   } catch (error) {
-    if (error?.code === "BOOKING_CONFLICT") return res.status(409).json({ error: error.message });
-    throw error;
+    return sendBookingError(res, error);
   }
+
+  await auditAdminChange(req, {
+    action: "BOOKING_CREATED",
+    targetType: "booking",
+    targetId: booking.id,
+    summary: "Created an appointment.",
+    metadata: { startAt: booking.startAt?.toISOString?.() ?? null, status: booking.status, providerId: booking.providerId },
+  });
 
   // App-owned appointments no longer depend on Google Calendar insertion.
   res.status(201).json(serializeBooking(booking));
@@ -13010,10 +12815,9 @@ app.patch("/api/bookings/:id", authMiddleware, requireAdmin, async (req, res) =>
     return res.status(400).json({ error: "Valid start and end times are required" });
   }
   const nextStatus = updates.status ?? booking.status;
-  if (nextStatus !== "CANCELED" && isBlockedHolidayDate(startDate)) {
-    return res.status(400).json({
-      error: `Bookings are unavailable on holidays: ${getHolidayLabelsForDate(startDate).join(" • ")}.`,
-    });
+  if (nextStatus !== "CANCELED") {
+    const blocked = holidayError(startDate, await getBookingTimezone(req.user.organizationId));
+    if (blocked) return res.status(400).json({ error: blocked });
   }
 
   if (startAt !== undefined) {
@@ -13023,44 +12827,26 @@ app.patch("/api/bookings/:id", authMiddleware, requireAdmin, async (req, res) =>
     updates.endAt = endDate;
   }
 
+  if (req.body?.providerId !== undefined) {
+    updates.providerId = parseBookingProviderId(req.body.providerId);
+    if (updates.providerId === undefined) return res.status(400).json({ error: "Choose an available provider." });
+  }
+
   let updated;
   try {
-    // All native booking writes share the same organization-scoped transaction lock.
-    // Recheck the authoritative row and overlapping interval inside the lock.
-    updated = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(90143, ${req.user.organizationId}::integer)::text AS acquired`;
-      const current = await tx.booking.findFirst({
-        where: { id: booking.id, organizationId: req.user.organizationId },
-      });
-      if (!current || current.source !== "MANUAL") {
-        const changed = new Error("Appointment is no longer editable.");
-        changed.code = "BOOKING_CHANGED";
-        throw changed;
-      }
-      if (nextStatus !== "CANCELED") {
-        const overlap = await tx.booking.findFirst({
-          where: {
-            organizationId: req.user.organizationId,
-            id: { not: booking.id },
-            status: { not: "CANCELED" },
-            startAt: { lt: endDate },
-            endAt: { gt: startDate },
-          },
-          select: { id: true },
-        });
-        if (overlap) {
-          const conflict = new Error("That appointment time is no longer available.");
-          conflict.code = "BOOKING_CONFLICT";
-          throw conflict;
-        }
-      }
-      return tx.booking.update({ where: { id: booking.id }, data: updates });
-    });
+    updated = await updateStaffBooking({ prisma, organizationId: req.user.organizationId, id: booking.id, updates });
   } catch (error) {
-    if (error?.code === "BOOKING_CONFLICT") return res.status(409).json({ error: error.message });
-    if (error?.code === "BOOKING_CHANGED") return res.status(409).json({ error: error.message });
-    throw error;
+    return sendBookingError(res, error);
   }
+
+  const bookingChanges = describeChanges(booking, updated, ["title", "startAt", "endAt", "status", "providerId", "location", "meetingPlatform"]);
+  await auditAdminChange(req, {
+    action: updated.status === "CANCELED" && booking.status !== "CANCELED" ? "BOOKING_CANCELED" : "BOOKING_UPDATED",
+    targetType: "booking",
+    targetId: booking.id,
+    summary: updated.status === "CANCELED" && booking.status !== "CANCELED" ? "Canceled an appointment." : "Edited an appointment.",
+    metadata: { changes: bookingChanges },
+  });
 
   // Previously synced calendar data stays stored but is not rewritten.
   res.json(serializeBooking(updated));
@@ -13085,14 +12871,13 @@ app.post("/api/bookings/:id/send-link", authMiddleware, requireAdmin, async (req
   }
 
   const providerName = MEETING_PROVIDERS[booking.meetingPlatform];
-  const startLabel = booking.startAt.toISOString();
-  const endLabel = booking.endAt.toISOString();
+  const timezone = await getBookingTimezone(req.user.organizationId);
   const text = [
     `Hello ${booking.attendeeName || "there"},`,
     "",
     `Your appointment: ${booking.title}`,
-    `Start (UTC): ${startLabel}`,
-    `End (UTC): ${endLabel}`,
+    `Starts: ${formatBookingTime(booking.startAt, timezone)}`,
+    `Ends: ${formatBookingTime(booking.endAt, timezone)}`,
     `Meeting platform: ${providerName}`,
     `Join link: ${result.url}`,
     "",
@@ -13102,7 +12887,9 @@ app.post("/api/bookings/:id/send-link", authMiddleware, requireAdmin, async (req
   let delivery;
   try {
     delivery = await sendEmail({
-      fromEmail: process.env.APPOINTMENT_FROM_EMAIL || process.env.ALERT_FROM_EMAIL || DEFAULT_ADMIN_EMAIL,
+      kind: "MEETING_LINK",
+      organizationId: booking.organizationId,
+      fromEmail: appointmentFromEmail,
       fromName: "Faako Appointments",
       recipients: [booking.attendeeEmail],
       subject: `Meeting details: ${booking.title}`,
@@ -13124,6 +12911,7 @@ app.post("/api/bookings/:id/send-link", authMiddleware, requireAdmin, async (req
       meetingLinkSentAt: wasRerouted ? null : new Date(),
       meetingLinkDeliveryStatus: wasRerouted ? "TEST_REROUTED" : "SENT",
     },
+    include: bookingInclude,
   });
   res.json({ ...serializeBooking(saved), deliveryWasRerouted: wasRerouted });
 });
@@ -13171,40 +12959,66 @@ app.get("/api/bookings/settings", authMiddleware, requireAdmin, async (req, res)
     bookingLink: sanitizeExternalUrl(settings?.bookingLink) ?? "",
     calendarEmail: settings?.calendarEmail ?? "",
     defaultLocation: settings?.defaultLocation ?? "",
+    timezone: resolveBookingTimezone(settings?.timezone),
+    remindersEnabled: settings?.remindersEnabled ?? false,
+    ...resolveBookingRules(settings),
+    emailAvailable: Boolean(resend),
     googleConnected: Boolean(integration),
     lastSyncedAt: integration?.lastSyncedAt ?? null,
   });
 });
 
+// Only the fields sent are changed, so one form cannot clear another's settings.
 app.post("/api/bookings/settings", authMiddleware, requireAdmin, async (req, res) => {
-  const { bookingLink, calendarEmail, defaultLocation } = req.body ?? {};
-  const rawBookingLink = typeof bookingLink === "string" ? bookingLink.trim() : "";
-  const normalizedBookingLink = rawBookingLink ? sanitizeExternalUrl(rawBookingLink) : null;
-  const normalizedCalendarEmail =
-    typeof calendarEmail === "string" ? calendarEmail.trim() : "";
-  const normalizedDefaultLocation =
-    typeof defaultLocation === "string" ? defaultLocation.trim() : "";
-  if (rawBookingLink && !normalizedBookingLink) {
-    return res.status(400).json({ error: "bookingLink must be a valid http(s) URL" });
+  const { bookingLink, calendarEmail, defaultLocation, timezone, remindersEnabled } = req.body ?? {};
+  const text = (value) => (typeof value === "string" ? value.trim() : "") || null;
+  const changes = {};
+  if (bookingLink !== undefined) {
+    changes.bookingLink = text(bookingLink) ? sanitizeExternalUrl(text(bookingLink)) : null;
+    if (text(bookingLink) && !changes.bookingLink) {
+      return res.status(400).json({ error: "bookingLink must be a valid http(s) URL" });
+    }
   }
+  if (calendarEmail !== undefined) changes.calendarEmail = text(calendarEmail);
+  if (defaultLocation !== undefined) changes.defaultLocation = text(defaultLocation);
+  if (timezone !== undefined) {
+    if (!isValidTimezone(timezone)) return res.status(400).json({ error: "Choose a valid timezone." });
+    changes.timezone = timezone;
+  }
+  if (remindersEnabled !== undefined) {
+    if (typeof remindersEnabled !== "boolean") return res.status(400).json({ error: "remindersEnabled must be true or false." });
+    changes.remindersEnabled = remindersEnabled;
+  }
+  for (const [field, { options }] of Object.entries(BOOKING_RULES)) {
+    if (req.body?.[field] === undefined) continue;
+    if (!options.includes(req.body[field])) return res.status(400).json({ error: `${field} must be one of ${options.join(", ")}.` });
+    changes[field] = req.body[field];
+  }
+  const previousSettings = await prisma.bookingSettings.findUnique({
+    where: { organizationId: req.user.organizationId },
+  });
   const settings = await prisma.bookingSettings.upsert({
     where: { organizationId: req.user.organizationId },
-    update: {
-      bookingLink: normalizedBookingLink,
-      calendarEmail: normalizedCalendarEmail || null,
-      defaultLocation: normalizedDefaultLocation || null,
-    },
-    create: {
-      organizationId: req.user.organizationId,
-      bookingLink: normalizedBookingLink,
-      calendarEmail: normalizedCalendarEmail || null,
-      defaultLocation: normalizedDefaultLocation || null,
+    update: changes,
+    create: { organizationId: req.user.organizationId, ...changes },
+  });
+  await auditAdminChange(req, {
+    action: "BOOKING_SETTINGS_UPDATED",
+    targetType: "booking_settings",
+    targetId: settings.id,
+    summary: "Updated appointment settings.",
+    metadata: {
+      changes: describeChanges(previousSettings, settings, ["bookingLink", "defaultLocation", "timezone", "remindersEnabled", ...Object.keys(BOOKING_RULES)]),
+      calendarEmailChanged: (previousSettings?.calendarEmail ?? null) !== settings.calendarEmail,
     },
   });
   res.json({
     bookingLink: sanitizeExternalUrl(settings.bookingLink) ?? "",
     calendarEmail: settings.calendarEmail ?? "",
     defaultLocation: settings.defaultLocation ?? "",
+    timezone: resolveBookingTimezone(settings.timezone),
+    remindersEnabled: settings.remindersEnabled,
+    ...resolveBookingRules(settings),
   });
 });
 
@@ -13248,7 +13062,7 @@ app.post("/api/integrations/google/disconnect", authMiddleware, requireAdmin, as
         : decryptIntegrationSecret(integration.accessToken);
       if (revokeToken) {
         try {
-          await createGoogleClient().revokeToken(revokeToken);
+          await (await createGoogleClient()).revokeToken(revokeToken);
         } catch (error) {
           console.warn("Google Calendar disconnect: revoke failed", error);
         }
@@ -13267,6 +13081,15 @@ app.post("/api/integrations/google/disconnect", authMiddleware, requireAdmin, as
     data: { calendarEmail: null },
   });
 
+  await auditAdminChange(req, {
+    action: "GOOGLE_CALENDAR_DISCONNECTED",
+    targetType: "calendar_integration",
+    targetId: integration?.id,
+    severity: "warning",
+    summary: "Disconnected Google Calendar and removed its imported appointments.",
+    metadata: { deletedBookings: deletedBookings.count },
+  });
+
   res.json({
     ok: true,
     disconnected: Boolean(integration),
@@ -13276,7 +13099,7 @@ app.post("/api/integrations/google/disconnect", authMiddleware, requireAdmin, as
   });
 });
 
-app.get("/api/integrations/google/init", authMiddleware, requireAdmin, (req, res) => {
+app.get("/api/integrations/google/init", authMiddleware, requireAdmin, async (req, res) => {
   if (!legacyGoogleCalendarImportEnabled) {
     return res.status(410).json({ error: "Calendar connection is retired for native DEV ERP bookings." });
   }
@@ -13288,7 +13111,7 @@ app.get("/api/integrations/google/init", authMiddleware, requireAdmin, (req, res
     organizationId: req.user.organizationId,
     returnTo,
   });
-  const authUrl = createGoogleClient().generateAuthUrl({
+  const authUrl = (await createGoogleClient()).generateAuthUrl({
     access_type: "offline",
     prompt: "consent",
     scope: GOOGLE_SCOPES,
@@ -13313,10 +13136,11 @@ app.get("/api/integrations/google/callback", async (req, res) => {
   }
 
   try {
-    const auth = createGoogleClient();
+    const auth = await createGoogleClient();
     const { tokens } = await auth.getToken(code);
     auth.setCredentials(tokens);
 
+    const google = await loadGoogle();
     const calendar = google.calendar({ version: "v3", auth });
     const calendarList = await calendar.calendarList.list({ minAccessRole: "owner" });
     const primaryCalendar =
@@ -13439,7 +13263,7 @@ app.post("/api/webhooks/google-calendar", async (req, res) => {
 });
 
 registerApiFallbackRoute(app);
-registerHealthRoute(app, { environment: APP_ENV });
+registerHealthRoute(app, { environment: APP_ENV, build: getBuildInfo() });
 
 const serverLogger = createLogger("dev-erp", {
   component: "server",
@@ -13599,6 +13423,13 @@ const initializeBackgroundServices = async () => {
     scheduleWeeklyReportEmail();
     scheduleRentMonthlyUpdates();
     scheduleAccountingReminderEmails();
+    if (resend) {
+      startReminderScheduler({
+        prisma,
+        logger: serverLogger,
+        sendEmail: (message) => sendEmail({ ...message, kind: "APPOINTMENT_REMINDER", fromEmail: appointmentFromEmail }),
+      });
+    }
     const catchUpAutopay = async () => {
       try {
         const summary = await runRecurringAutopaySweep(prisma, {

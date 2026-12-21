@@ -528,7 +528,7 @@ export const allocateStandaloneReceipt = async ({ prisma, reference, organizatio
       const total = decimalFromCents(amount);
       invoice = await tx.invoice.create({ data: {
         organizationId, invoiceNumber, status: "DRAFT", currency: intent.currency,
-        issueDate, dueDate: issueDate, clientName: request.customerName, clientEmail: request.customerEmail,
+        issueDate, dueDate: issueDate, clientId: request.clientId, clientName: request.customerName, clientEmail: request.customerEmail,
         notes: "Created from verified standalone Paystack payment " + reference + ".",
         subtotal: total, taxRate: 0, taxAmount: 0, discount: 0, total, paidAmount: "0.00",
         generationKey: "paystack-standalone:" + reference,

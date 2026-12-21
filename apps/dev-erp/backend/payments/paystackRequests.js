@@ -1,3 +1,4 @@
+import { receiptResendState } from "./paystackReceipt.js";
 import crypto from "node:crypto";
 import { PaystackGatewayError, parseGhsPesewas } from "./paystackGateway.js";
 import { retryTransaction } from "../invoices/paymentLedger.js";
@@ -25,6 +26,7 @@ export const serializePaystackIntent = (intent) => ({
   standalonePaymentId: intent.standalonePaymentId, amountPesewas: Number(intent.amountPesewas),
   currency: intent.currency, status: intent.status, checkoutUrl: intent.status === "PENDING" ? intent.checkoutUrl : null,
   receiptEmailStatus: intent.receiptEmailStatus || "NOT_SENT",
+  receiptResend: receiptResendState(intent),
   lastProviderStatus: intent.lastProviderStatus || null,
   lastProviderCheckedAt: intent.lastProviderCheckedAt || null,
   reviewReason: intent.status === "NEEDS_REVIEW" ? intent.reviewReason || null : null,

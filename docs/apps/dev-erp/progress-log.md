@@ -1,5 +1,144 @@
 # Dev ERP Progress Log
 
+### 2026-12-21 — Version 1.0.0: settings, finance pages, notifications
+
+Feature/change name: v1.0.0 readiness Phases 9, 10 and 12.
+
+Settings:
+
+- Settings has pages for General, Organisation, Finance, Appointments, Notifications, Integrations, Modules, Users & permissions and All organisations. Every save is audited with the old and new values.
+- Organisation holds the business name, contact details and registration and tax numbers. Finance holds the default currency, tax rate, payment terms, invoice notes, payment instructions and invoice number prefix. An empty field uses the built-in default.
+- When those details change, every issued invoice without a copy first gets the old ones. So the client page, PDF and emails keep what was sent. Drafts use the current details.
+- A new invoice prefix starts its own numbering. Existing numbers never change.
+- Appointments has the usual length, start times, shortest notice and gap. They limit what clients can book; staff can still use any free time.
+- Integrations shows only whether each service is set up. Keys never reach the browser.
+
+Finance and notifications:
+
+- Finance is split into Overview, Invoices, Payments, Expenses, Transactions and Reports. Reports totals each currency for a period and exports the transactions.
+- An unused invoice builder in Finance, which nothing could open, is removed.
+- Notifications has the inbox and a history of sent emails. It records the type, recipients, time and result, never the subject or message. "Sent" means the provider accepted the email.
+- The dashboard shows active projects, open proposals, upcoming appointments, money owed, collected and spent.
+- An organisation Admin who is not a platform admin was refused by default on Finance, Invoices, Projects and dashboard totals. "All organisations" now means the ones they may see: their own.
+- Exported text that starts like a formula is escaped.
+
+Known limits:
+
+- The older 60-second status check still runs when alert emails or texts are on. Remove it only after confirming that production alert channels cover the same services.
+- Not configurable yet: logo, proposal sender and default terms, expense categories, meeting providers and monitoring thresholds.
+
+Data impact: Additive `OrganisationProfile` and `EmailDelivery` tables, `Invoice.senderSnapshot`, and four `BookingSettings` columns whose defaults match the previous behaviour.
+Testing done: Unit tests, browser tests at phone, tablet and desktop widths, all migrations on an empty PostgreSQL database, and the new routes against a running server. Not tested: production data, Railway, Paystack test mode, a database restore, or an iPhone.
+Rollback: Redeploy the previous version. The new tables and columns can stay.
+
+### 2026-12-21 — Clients
+
+Feature/change name: v1.0.0 readiness Phase 8.
+
+- A client has its own record: name, contact details, notes, projects, proposals, invoices, payment links and appointments, with what they owe per currency. Organisations are still the groups that use this system.
+- Existing records start with no client. Clients > Match records groups them by the name on them, and an admin confirms each group. A shared email address is shown as a hint and never links anything.
+- Invoices and projects have an optional client picker. Records made from a proposal or a payment link take its client.
+- An issued invoice keeps its own name, email and address when the client record changes.
+- Each kind of record needs its own module permission to appear on a client. The audit log records which fields changed, not the contact details.
+
+Data impact: Additive `Client` table and an empty `clientId` on five tables. No existing row changes until an admin links it.
+Rollback: Redeploy the previous version. The table and columns can stay.
+
+### 2026-12-21 — Grouped menu and module switch
+
+Feature/change name: v1.0.0 readiness Phase 7.
+
+- The menu has three groups: Business (Clients, Projects, Proposals, Finance, Appointments, Rent), System and Administration. Dashboard stays on top, and Profile sits with the account.
+- Finance holds Accounting and Invoicing. Settings holds Organisations, Users & permissions, and scheduled emails. Appointments no longer sits under Rent.
+- Old addresses, such as `/invoicing?invoiceId=`, open the new page and keep their details. API paths and permission keys are unchanged.
+- There is one search, in the top bar, and one submenu. The list of published apps is on System Health only.
+- An overdue invoice counts once in the Finance badge. It used to appear in two badges.
+- Settings > Modules can turn Rent off or on. While it is off, its API, emails, monthly summary and count stop for everyone in that organisation. Records stay, and the switch is audited. The page exports every tenant's balance.
+- Opening the user list no longer creates accounts for rent tenants.
+
+Data impact: Additive `ModuleSetting` table. Rent stays on until someone turns it off.
+Rollback: Redeploy the previous version. The unused table can stay.
+
+### 2026-12-21 — Safety, audit records and memory
+
+Feature/change name: v1.0.0 readiness Phase 6.
+
+Access:
+
+- Alert settings and report schedules apply to every organisation, so only a global admin (`GLOBAL_ADMIN_EMAILS`) can read or change them. Other Admins see a short explanation.
+- The menu now matches the server: Admin sees everything, and any other role sees only its assigned modules. A role with no known module used to see the whole menu; it now sees only Profile.
+
+Audit records:
+
+- New events cover role access, inviting, editing, re-inviting and deleting users, alert settings, appointment settings, disconnecting Google Calendar, staff appointments, and creating, editing, paying, archiving and deleting accounting entries.
+- They store what changed. They never store passwords, recipient lists or client contact details.
+- Paid and invoiced accounting entries can no longer be deleted. They can be archived.
+
+Security:
+
+- `body-parser` is 2.4.0, for a published advisory that a malformed compressed request can stop a server without signing in. We could not reproduce it on Node 22 with 2.2.2. The override covers every Express 5 app in the workspace.
+- `GET /api/public/trust-stats` returns only the organisation count. The revenue figure is gone.
+- Webhook secrets are compared in constant time. App activity accepts the secret in headers only. Railway cannot send headers, so its webhook may still use `?secret=`.
+- Google Analytics is removed from Dev ERP. The live content policy blocks inline scripts and allows API calls only to `nanaabaackah.com` hosts.
+
+Memory and releases:
+
+- `googleapis` loads only when a Google Calendar route is used.
+- On Railway the server runs inside the launcher process (`railwayRuntime` in `package.json`), so pnpm and a second Node process no longer stay in memory. Client generation and migrations still run first.
+- Railway builds use Node 22. Node 20 is past end of life. `nixpacks.toml` is shared, so this applies to every Railway service that uses it.
+- Ten unused packages are removed.
+- The version is 0.9.0. `/healthz` returns the version and commit, and Settings shows them.
+
+Known limits:
+
+- `zod` before 4.6.6 has an advisory about unlimited lists. Dev ERP's own request schemas contain no lists. Moving to zod 4 affects several apps, so it is separate work.
+- `deepmerge-ts` 7 is used only by the Prisma command line, on our own configuration.
+- The older 60-second status check still runs when alert emails are on. It goes when alert settings are merged, so that no alert is lost.
+
+Data impact: None. No migration.
+
+Rollback notes: Revert the code. To return to the old start command without a code change, set `RAILWAY_START_SCRIPT=server:with-migrate`.
+
+### 2026-12-21 — Appointment providers and reminders, receipt resend, one financial summary
+
+Feature/change name: v1.0.0 readiness Phase 5 (F-16, F-17, F-19, F-20 and owner decision N-5).
+
+Appointments:
+
+- Admins make active ERP users bookable, and set their weekly hours and time off, in Appointments > Settings.
+- Clients choose a provider or "Anyone available", and see only free times. "Anyone available" goes to the least busy free provider.
+- Two appointments conflict if they share a provider, or if either has no provider. The check runs inside the organisation's booking lock. Admins can book outside working hours but not over another appointment.
+- An organisation with no providers keeps one shared calendar.
+- Public bookings last 15 minutes to 4 hours, even when the request sends its own end time.
+- Weekends, holidays, hours and emails follow the organisation's timezone (`Africa/Accra` by default). Victoria Day is no longer a week late in years when 25 May is a Monday.
+- Client reminders go out 24 hours and 1 hour before. They are off until an admin turns them on. A missed send window is skipped. Appointments booked less than 24 hours ahead get only the 1-hour reminder.
+
+Payments:
+
+- An admin can resend a receipt whose delivery failed or stalled for 10 minutes. More than 24 hours after payment, the app warns that the client may receive it twice. Each resend is audited as `PAYSTACK_RECEIPT_RESENT`.
+
+Figures:
+
+- `GET /api/accounting/summary` totals the same rows as Accounting. The Dashboard, weekly report and public trust stats all use it.
+- The Dashboard has a period filter, starting at month to date. It used to show all time. Unpaid amounts always cover every date. CAD is converted at today's rate, labelled as such, and also shown unconverted.
+- Weekly report revenue now includes Faako subscriptions, as Accounting does.
+- The Invoicing badge, Accounting badge and both pages share one overdue rule: an unpaid balance after credit notes, from the day after the due date. Invoices with no due date are overdue only if staff mark them so.
+- "Primary DB" status is now a real query. It was always "ok".
+
+Known limits:
+
+- Clients cannot reschedule or cancel an appointment themselves.
+- The Dashboard calendar shows a time as booked when any provider is booked. Use Appointments to book another provider at that time.
+- Receipt emails remain disabled in production, like the rest of the Paystack integration.
+
+Data impact: Three additive migrations: `20261222090000_booking_settings_timezone`, `20261222100000_booking_providers` and `20261222110000_booking_reminders`. Deploy them before the code. Existing appointments have no provider and keep blocking every provider at their time.
+
+Security impact: The public slot list shows provider names and ids only. Provider changes are Admin only, tenant-scoped and audited.
+
+Testing done: Unit tests for timezones, clock changes, holidays, availability, receipts, totals and overdue rules. PostgreSQL tests for simultaneous bookings, tenant isolation and competing reminder workers. Playwright tests at 390, 820 and 1440px. No real email was sent.
+
+Rollback notes: Turn reminders off or revert the code. The new tables and columns can stay.
+
 ### 2026-12-21 — Confirmation dialogs, bulk results and mobile finance fixes
 
 Feature/change name: v1.0.0 readiness Phase 4 (UX and mobile), including F-14.

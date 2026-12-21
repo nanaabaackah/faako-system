@@ -158,3 +158,37 @@
 
 .bookings-datetime-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: .75rem; }
 @media (max-width: 520px) { .bookings-datetime-row { grid-template-columns: 1fr; } }
+
+.bookings-filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; }
+.bookings-filters > * { flex: 1 1 200px; min-width: 0; }
+@media (min-width: 901px) {
+  .bookings-table .table-row.is-7 {
+    grid-template-columns: minmax(110px, 1.2fr) minmax(110px, 1.3fr) minmax(100px, 1fr) 70px minmax(90px, 1fr) minmax(96px, .8fr) minmax(100px, 1fr);
+    min-width: 0;
+  }
+}
+@media (max-width: 720px) { .bookings-filters { width: 100%; max-width: 100%; box-sizing: border-box; } .bookings-filters > * { flex-basis: 100%; max-width: 100%; box-sizing: border-box; } }
+.booking-settings__content,
+.booking-settings__section { display: grid; gap: 1rem; align-content: start; }
+.booking-settings__section h3,
+.booking-provider h4 { margin: 0; }
+.booking-settings__rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem; }
+.booking-settings__add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: end; }
+.booking-provider { border-top: 1px solid var(--border); padding: 1rem 0; }
+.booking-provider summary { cursor: pointer; }
+.booking-provider summary .muted { margin-left: .5rem; font-size: .85rem; }
+.booking-provider[open] { display: grid; gap: 1rem; }
+.booking-provider[open] > * { margin-top: 1rem; }
+.booking-provider[open] > summary { margin-top: 0; }
+.booking-hours,
+.booking-time-off { display: grid; gap: .75rem; justify-items: start; }
+.booking-hours__day { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .5rem; align-items: center; width: 100%; min-height: 2.75rem; }
+.booking-hours__range { display: grid; grid-column: 2; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .5rem; align-items: center; }
+.booking-check { display: flex; align-items: center; gap: .5rem; cursor: pointer; }
+.booking-time-off__item { display: flex; justify-content: space-between; align-items: center; gap: .75rem; width: 100%; }
+.booking-time-off .bookings-datetime-row { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 520px) {
+  .booking-hours__day { grid-template-columns: 1fr; }
+  .booking-hours__range { grid-column: 1; }
+  .booking-time-off .bookings-datetime-row { grid-template-columns: 1fr; }
+}

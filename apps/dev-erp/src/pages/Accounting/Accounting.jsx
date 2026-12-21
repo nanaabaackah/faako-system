@@ -2,7 +2,7 @@ import { useConfirm } from "../../hooks/useConfirm";
 import { describeBulkFailures, runBulkAction } from "../../utils/bulkAction";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
-import PaystackLinks from "../../components/PaystackLinks";
+import { FINANCE_RANGES, getRangeLabel } from "../Finance/financeRanges";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DocumentDownload, NoteText, ReceiptItem } from "iconsax-react";
@@ -16,26 +16,6 @@ import {
   formatAmountAsGhs,
   formatGhsAmount,
 } from "../../utils/displayCurrency";
-import { buildInvoiceNotes } from "../../utils/invoiceNotes";
-import { calculateInvoiceTotals, downloadInvoicePdf } from "../../utils/invoicePdf";
-
-const RANGE_OPTIONS = [
-  { value: "all", label: "All" },
-  { value: "mtd", label: "MTD" },
-  { value: "weekly", label: "Weekly" },
-  { value: "monthly", label: "Monthly" },
-  { value: "quarterly", label: "Quarterly" },
-  { value: "yearly", label: "Yearly" },
-];
-
-const RANGE_LABELS = {
-  all: "All time",
-  mtd: "Month to date",
-  weekly: "Week to date",
-  monthly: "Last 30 days",
-  quarterly: "Quarter to date",
-  yearly: "Year to date",
-};
 
 const STATUS_TONE = {
   PAID: "success",
@@ -93,36 +73,15 @@ const resolveEntryDate = (entry) => {
   return entry.dueAt || entry.createdAt;
 };
 
-const createLineItemId = () =>
-  `line-${Date.now()}-${Math.random().toString(16).slice(2, 9)}`;
-
-const buildFutureDate = (offsetDays = 0) => {
-  const date = new Date();
-  date.setDate(date.getDate() + offsetDays);
-  return date.toISOString().slice(0, 10);
+const VIEWS = {
+  overview: { title: "Finance" },
+  expenses: { title: "Expenses", type: "EXPENSE" },
+  transactions: { title: "Transactions" },
 };
 
-const buildInvoiceFormFromEntry = (entry = null) => ({
-  clientName: entry?.organization?.name || "",
-  clientEmail: "",
-  clientAddress: "",
-  issueDate: buildTodayDate(),
-  dueDate: entry?.dueAt ? String(entry.dueAt).slice(0, 10) : buildFutureDate(14),
-  currency: entry?.currency || "CAD",
-  taxRate: "0",
-  discount: "0",
-  notes: buildInvoiceNotes(entry?.detail || ""),
-  lineItems: [
-    {
-      id: createLineItemId(),
-      description: entry?.serviceName || "",
-      quantity: "1",
-      rate: entry?.amount ? String(entry.amount) : "",
-    },
-  ],
-});
-
-const Accounting = () => {
+/** The ledger, shown as an overview, as expenses only, or in full. */
+const Accounting = ({ view = "overview" }) => {
+  const { title, type: viewType } = VIEWS[view];
   const confirm = useConfirm();
   const storedUser = useMemo(() => readStoredSessionUser(), []);
   const isAdmin = storedUser?.role?.name === "Admin";
@@ -160,11 +119,7 @@ const Accounting = () => {
   const [actionLink, setActionLink] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState("");
-  const [invoiceComposer, setInvoiceComposer] = useState(null);
-  const [invoiceForm, setInvoiceForm] = useState(() => buildInvoiceFormFromEntry());
-  const [invoiceError, setInvoiceError] = useState("");
   const [isInvoicePreparing, setIsInvoicePreparing] = useState(false);
-  const [isInvoiceDownloading, setIsInvoiceDownloading] = useState(false);
   const [editingRecurrenceChild, setEditingRecurrenceChild] = useState(false);
   const [formState, setFormState] = useState({
     type: "EXPENSE",
@@ -214,14 +169,6 @@ const Accounting = () => {
     resetFormState();
   }, [resetFormState]);
 
-  const closeInvoiceComposer = useCallback(() => {
-    if (isInvoiceDownloading) return;
-    setInvoiceComposer(null);
-    setInvoiceForm(buildInvoiceFormFromEntry());
-    setInvoiceError("");
-    setIsInvoiceDownloading(false);
-  }, [isInvoiceDownloading]);
-
   const loadOrganizations = useCallback(async () => {
     if (!isAdmin) return;
     setOrganizationError("");
@@ -240,17 +187,11 @@ const Accounting = () => {
   }, [loadOrganizations]);
 
   useEffect(() => {
-    if (!showForm && !invoiceComposer) return undefined;
+    if (!showForm) return undefined;
 
     const handleKeyDown = (event) => {
       if (event.key !== "Escape") return;
-      if (invoiceComposer) {
-        closeInvoiceComposer();
-        return;
-      }
-      if (showForm) {
-        closeForm();
-      }
+      closeForm();
     };
 
     document.addEventListener("keydown", handleKeyDown);
@@ -259,7 +200,7 @@ const Accounting = () => {
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "";
     };
-  }, [showForm, invoiceComposer, closeForm, closeInvoiceComposer]);
+  }, [showForm, closeForm]);
 
   useEffect(() => {
     if (!organizations.length) return;
@@ -387,49 +328,6 @@ const Accounting = () => {
     [summary]
   );
 
-  const invoiceTotals = useMemo(
-    () =>
-      calculateInvoiceTotals({
-        lineItems: invoiceForm.lineItems,
-        taxRate: invoiceForm.taxRate,
-        discount: invoiceForm.discount,
-      }),
-    [invoiceForm.lineItems, invoiceForm.taxRate, invoiceForm.discount]
-  );
-
-  const updateInvoiceField = (field, value) => {
-    setInvoiceForm((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const updateInvoiceLineItem = (lineId, field, value) => {
-    setInvoiceForm((prev) => ({
-      ...prev,
-      lineItems: prev.lineItems.map((line) =>
-        line.id === lineId ? { ...line, [field]: value } : line
-      ),
-    }));
-  };
-
-  const addInvoiceLineItem = () => {
-    setInvoiceForm((prev) => ({
-      ...prev,
-      lineItems: [
-        ...prev.lineItems,
-        { id: createLineItemId(), description: "", quantity: "1", rate: "" },
-      ],
-    }));
-  };
-
-  const removeInvoiceLineItem = (lineId) => {
-    setInvoiceForm((prev) => {
-      if (prev.lineItems.length <= 1) return prev;
-      return {
-        ...prev,
-        lineItems: prev.lineItems.filter((line) => line.id !== lineId),
-      };
-    });
-  };
-
   const handleSubmit = async (event) => {
     event.preventDefault();
     setFormError("");
@@ -492,12 +390,12 @@ const Accounting = () => {
   };
 
   const sortedEntries = useMemo(() => {
-    return [...entries].sort((a, b) => {
+    return entries.filter((entry) => !viewType || entry.type === viewType).sort((a, b) => {
       const aDate = new Date(resolveEntryDate(a));
       const bDate = new Date(resolveEntryDate(b));
       return bDate - aDate;
     });
-  }, [entries]);
+  }, [entries, viewType]);
 
   const canBulkManageEntry = (entry) => isAdmin && entry?.source === "MANUAL";
 
@@ -667,7 +565,7 @@ const Accounting = () => {
     if (!selectedEntries.length) return;
     const shouldDelete = await confirm({
       title: `Delete ${selectedEntries.length} accounting entr${selectedEntries.length === 1 ? "y" : "ies"}?`,
-      message: "This permanently removes these manual entries.",
+      message: "This permanently removes unpaid manual entries. Paid and invoiced entries are kept; archive those instead.",
       confirmLabel: "Delete",
     });
     if (!shouldDelete) return;
@@ -696,7 +594,6 @@ const Accounting = () => {
     if (isInvoicePreparing) return;
     try {
       setError("");
-      setInvoiceError("");
       setActionNotice("");
       setActionLink(null);
       setIsInvoicePreparing(true);
@@ -713,52 +610,13 @@ const Accounting = () => {
           ? `Invoice ${invoiceNumber} created in Invoicing.`
           : `Invoice ${invoiceNumber} already exists in Invoicing.`
       );
-      setActionLink({ to: "/invoicing", label: "Open Invoicing" });
+      setActionLink({ to: "/finance/invoices", label: "Open invoices" });
       loadEntries({ silent: true });
     } catch (err) {
       setError(err.message);
     } finally {
       setOpenActionId(null);
       setIsInvoicePreparing(false);
-    }
-  };
-
-  const handleDownloadInvoice = async () => {
-    if (!invoiceComposer || isInvoiceDownloading) return;
-
-    setInvoiceError("");
-    const clientName = invoiceForm.clientName.trim();
-    if (!clientName) {
-      setInvoiceError("Client name is required before exporting the PDF.");
-      return;
-    }
-    if (!invoiceTotals.items.length) {
-      setInvoiceError("Add at least one invoice line item.");
-      return;
-    }
-
-    setIsInvoiceDownloading(true);
-    try {
-      await downloadInvoicePdf({
-        invoiceNumber: invoiceComposer.invoiceNumber,
-        issueDate: invoiceForm.issueDate,
-        dueDate: invoiceForm.dueDate,
-        billFrom: "By Nana",
-        clientName,
-        clientEmail: invoiceForm.clientEmail.trim(),
-        clientAddress: invoiceForm.clientAddress.trim(),
-        currency: invoiceForm.currency,
-        lineItems: invoiceForm.lineItems,
-        taxRate: invoiceForm.taxRate,
-        discount: invoiceForm.discount,
-        notes: invoiceForm.notes,
-      });
-      setActionNotice(`Invoice ${invoiceComposer.invoiceNumber} PDF downloaded.`);
-      setActionLink(null);
-    } catch (downloadError) {
-      setInvoiceError(downloadError.message || "Unable to create PDF.");
-    } finally {
-      setIsInvoiceDownloading(false);
     }
   };
 
@@ -901,9 +759,11 @@ const Accounting = () => {
               <button type="button" onClick={() => handleArchive(entry)} disabled={!canManage}>
                 Archive
               </button>
-              <button type="button" onClick={() => handleDeleteEntry(entry)} disabled={!canManage}>
-                Delete
-              </button>
+              {entry.status !== "PAID" && !entry.paidAt && !entry.invoiceNumber ? (
+                <button type="button" onClick={() => handleDeleteEntry(entry)} disabled={!canManage}>
+                  Delete
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -916,47 +776,31 @@ const Accounting = () => {
   return (
     <section className="page">
       <header className="page-header">
-        <div>
-          
-          <h1>Accounting</h1>
-          
-        </div>
+        <div><h1>{title}</h1></div>
         <div className="header-actions">
-          <div className="segmented" role="tablist" aria-label="Time range">
-            {RANGE_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                className={`segment ${option.value === timeRange ? "is-active" : ""}`}
-                type="button"
-                aria-pressed={option.value === timeRange}
-                onClick={() => setTimeRange(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <SelectField ariaLabel="Period" value={timeRange} onChange={(event) => setTimeRange(event.target.value)}>
+            {FINANCE_RANGES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </SelectField>
           {organizations.length ? (
-            <div style={{ minWidth: "220px" }}>
-              <SelectField
-                ariaLabel="Organization"
-                value={selectedOrganizationId}
-                onChange={(event) => setSelectedOrganizationId(event.target.value)}
-              >
-                {isAdmin ? <option value="all">All organizations</option> : null}
-                {organizations.map((org) => (
-                  <option key={org.id} value={String(org.id)}>
-                    {org.name}
-                  </option>
-                ))}
-              </SelectField>
-            </div>
+            <SelectField
+              ariaLabel="Organization"
+              value={selectedOrganizationId}
+              onChange={(event) => setSelectedOrganizationId(event.target.value)}
+            >
+              {isAdmin ? <option value="all">All organizations</option> : null}
+              {organizations.map((org) => (
+                <option key={org.id} value={String(org.id)}>
+                  {org.name}
+                </option>
+              ))}
+            </SelectField>
           ) : null}
           <ERPSecondaryAction
             className="button button-ghost"
             onClick={() => loadEntries({ silent: true })}
             loading={isRefreshing}
           >
-            Sync ledger
+            Refresh
           </ERPSecondaryAction>
           <button
             className="button button-primary"
@@ -999,17 +843,6 @@ const Accounting = () => {
         <div className="notice" role="status">
           Faako subscription sync status: {faakoStatus.replace(/_/g, " ")}.
         </div>
-      ) : null}
-
-      {isAdmin && (selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId) ? (
-        <PaystackLinks
-          key={selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId}
-          organizationId={selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId}
-          organizationName={organizations.find(org => String(org.id) === (selectedOrganizationId === "all" ? userOrgId : selectedOrganizationId))?.name || ""}
-          onError={(message) => setPaymentFeedback({ tone: "error", message })}
-          onNotice={(message) => setPaymentFeedback({ tone: "success", message })}
-          onSettled={() => loadEntries({ silent: true })}
-        />
       ) : null}
 
       {showForm ? (
@@ -1193,307 +1026,32 @@ const Accounting = () => {
         </div>
       ) : null}
 
-      {invoiceComposer ? (
-        <div className="modal-backdrop" role="presentation">
-          <button
-            className="modal-dismiss"
-            type="button"
-            aria-label="Close invoice builder"
-            onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}
-          />
-          <article
-            className="modal-card"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="invoice-modal-title"
-          >
-            <div className="panel-header">
-              <div>
-                <h3 id="invoice-modal-title">Invoice builder</h3>
-                <p className="muted">
-                  Invoice #{invoiceComposer.invoiceNumber} for {invoiceComposer.entry.serviceName}.
-                </p>
-              </div>
-              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}>
-                Close
-              </button>
+      {view === "overview" ? (
+        <dl id="accounting-summary" className="finance-summary">
+          {[
+            { label: "Paid revenue", amount: summary.paidRevenueGhs, note: `${summary.counts.paidRevenue} paid` },
+            { label: "Paid expenses", amount: summary.paidExpensesGhs, note: `${summary.counts.paidExpenses} paid` },
+            { label: "Net profit", amount: netTotals, note: "After paid expenses" },
+            { label: "Open receivables", amount: summary.pendingReceivablesGhs, note: `${summary.counts.pendingReceivables} open` },
+            { label: "Pending payables", amount: summary.pendingPayablesGhs, note: `${summary.counts.pendingPayables} pending` },
+          ].map(({ label, amount, note }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd><strong>{formatGhsAmount(amount)}</strong><small>{note}</small></dd>
             </div>
-
-            {invoiceError ? (
-              <div className="notice is-error" role="alert">
-                {invoiceError}
-              </div>
-            ) : null}
-
-            <div className="invoice-meta">
-              <div className="invoice-grid">
-                <label className="form-field">
-                  <span>Client name</span>
-                  <input
-                    className="input"
-                    type="text"
-                    value={invoiceForm.clientName}
-                    onChange={(event) => updateInvoiceField("clientName", event.target.value)}
-                    placeholder="Client or company name"
-                  />
-                </label>
-                <label className="form-field">
-                  <span>Client email</span>
-                  <input
-                    className="input"
-                    type="email"
-                    value={invoiceForm.clientEmail}
-                    onChange={(event) => updateInvoiceField("clientEmail", event.target.value)}
-                    placeholder="billing@company.com"
-                  />
-                </label>
-                <DateField
-                    fieldClassName="form-field"
-                    label="Issue date"
-                    value={invoiceForm.issueDate}
-                    onChange={(event) => updateInvoiceField("issueDate", event.target.value)}
-                />
-                <DateField
-                    fieldClassName="form-field"
-                    label="Due date"
-                    value={invoiceForm.dueDate}
-                    onChange={(event) => updateInvoiceField("dueDate", event.target.value)}
-                />
-                <SelectField
-                    fieldClassName="form-field"
-                    label="Currency"
-                    value={invoiceForm.currency}
-                    onChange={(event) => updateInvoiceField("currency", event.target.value)}
-                  >
-                    {CURRENCY_OPTIONS.map((currency) => (
-                      <option key={currency} value={currency}>
-                        {currency}
-                      </option>
-                    ))}
-                </SelectField>
-                <label className="form-field">
-                  <span>Client address</span>
-                  <input
-                    className="input"
-                    type="text"
-                    value={invoiceForm.clientAddress}
-                    onChange={(event) => updateInvoiceField("clientAddress", event.target.value)}
-                    placeholder="Street, city, postal code"
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div className="invoice-line-items">
-              <div className="panel-header">
-                <div>
-                  <h4>Line items</h4>
-                  
-                </div>
-                <button className="button button-ghost" type="button" onClick={addInvoiceLineItem}>
-                  <FiPlus aria-hidden="true" />
-                  <span>Add line</span>
-                </button>
-              </div>
-
-              {invoiceForm.lineItems.map((lineItem) => (
-                <div className="invoice-line-row" key={lineItem.id}>
-                  <label className="form-field">
-                    <span>Description</span>
-                    <input
-                      className="input"
-                      type="text"
-                      value={lineItem.description}
-                      onChange={(event) =>
-                        updateInvoiceLineItem(lineItem.id, "description", event.target.value)
-                      }
-                      placeholder="Consulting sprint"
-                    />
-                  </label>
-                  <label className="form-field">
-                    <span>Qty</span>
-                    <input
-                      className="input"
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={lineItem.quantity}
-                      onChange={(event) =>
-                        updateInvoiceLineItem(lineItem.id, "quantity", event.target.value)
-                      }
-                    />
-                  </label>
-                  <label className="form-field">
-                    <span>Rate</span>
-                    <input
-                      className="input"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={lineItem.rate}
-                      onChange={(event) =>
-                        updateInvoiceLineItem(lineItem.id, "rate", event.target.value)
-                      }
-                    />
-                  </label>
-                  <button
-                    className="icon-button"
-                    type="button"
-                    aria-label="Remove line item"
-                    onClick={() => removeInvoiceLineItem(lineItem.id)}
-                    disabled={invoiceForm.lineItems.length <= 1}
-                  >
-                    <FiTrash2 aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div className="invoice-grid">
-              <label className="form-field">
-                <span>Tax (%)</span>
-                <input
-                  className="input"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={invoiceForm.taxRate}
-                  onChange={(event) => updateInvoiceField("taxRate", event.target.value)}
-                />
-              </label>
-              <label className="form-field">
-                <span>Discount amount</span>
-                <input
-                  className="input"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={invoiceForm.discount}
-                  onChange={(event) => updateInvoiceField("discount", event.target.value)}
-                />
-              </label>
-            </div>
-
-            <label className="form-field">
-              <span>
-                <NoteText className="field-icon" size={14} variant="Linear" />
-                Notes
-              </span>
-              <textarea
-                className="input"
-                value={invoiceForm.notes}
-                onChange={(event) => updateInvoiceField("notes", event.target.value)}
-                placeholder="Optional payment instructions"
-              />
-            </label>
-
-            <div className="invoice-summary">
-              <div className="invoice-summary__row">
-                <span>Subtotal</span>
-                <span>{formatAmountAsGhs(invoiceTotals.subtotal, invoiceForm.currency)}</span>
-              </div>
-              <div className="invoice-summary__row">
-                <span>Tax ({invoiceTotals.taxRate.toFixed(2)}%)</span>
-                <span>{formatAmountAsGhs(invoiceTotals.taxAmount, invoiceForm.currency)}</span>
-              </div>
-              <div className="invoice-summary__row">
-                <span>Discount</span>
-                <span>-{formatAmountAsGhs(invoiceTotals.discount, invoiceForm.currency)}</span>
-              </div>
-              <div className="invoice-summary__row is-total">
-                <span>Total</span>
-                <span>{formatAmountAsGhs(invoiceTotals.total, invoiceForm.currency)}</span>
-              </div>
-            </div>
-
-            <div className="header-actions">
-              <button className="button button-ghost" type="button" onClick={closeInvoiceComposer} disabled={isInvoiceDownloading}>
-                Cancel
-              </button>
-              <ERPPrimaryAction
-                className="button button-primary"
-                onClick={handleDownloadInvoice}
-                loading={isInvoiceDownloading}
-                loadingLabel="Generating PDF"
-                icon={<DocumentDownload size={16} variant="Linear" aria-hidden="true" />}
-              >
-                Download invoice PDF
-              </ERPPrimaryAction>
-            </div>
-          </article>
-        </div>
+          ))}
+        </dl>
       ) : null}
-
-      <div id="accounting-summary" className="panel-grid">
-        <article className="panel">
-          <div className="panel-header">
-            <div>
-              <p className="muted">Paid revenue</p>
-              <div className="health-row">
-                <span className="table-strong">{formatGhsAmount(summary.paidRevenueGhs)}</span>
-              </div>
-            </div>
-            <span className="status-pill is-success">{summary.counts.paidRevenue} paid</span>
-          </div>
-        </article>
-
-        <article className="panel">
-          <div className="panel-header">
-            <div>
-              <p className="muted">Paid expenses</p>
-              <div className="health-row">
-                <span className="table-strong">{formatGhsAmount(summary.paidExpensesGhs)}</span>
-              </div>
-            </div>
-            <span className="status-pill is-info">{summary.counts.paidExpenses} paid</span>
-          </div>
-        </article>
-
-        <article className="panel">
-          <div className="panel-header">
-            <div>
-              <p className="muted">Net profit</p>
-              <div className="health-row">
-                <span className="table-strong">{formatGhsAmount(netTotals)}</span>
-              </div>
-            </div>
-            <span className="status-pill is-success">After paid expenses</span>
-          </div>
-        </article>
-
-        <article className="panel">
-          <div className="panel-header">
-            <div>
-              <p className="muted">Open receivables</p>
-              <div className="health-row">
-                <span className="table-strong">{formatGhsAmount(summary.pendingReceivablesGhs)}</span>
-              </div>
-            </div>
-            <span className="status-pill is-warning">{summary.counts.pendingReceivables} open</span>
-          </div>
-        </article>
-
-        <article className="panel">
-          <div className="panel-header">
-            <div>
-              <p className="muted">Pending payables</p>
-              <div className="health-row">
-                <span className="table-strong">{formatGhsAmount(summary.pendingPayablesGhs)}</span>
-              </div>
-            </div>
-            <span className="status-pill is-warning">{summary.counts.pendingPayables} pending</span>
-          </div>
-        </article>
-      </div>
+      {view !== "overview" ? (
       <article id="accounting-ledger" className="panel">
         <div className="panel-header">
           <div>
-            <h3>Financial activity ledger</h3>
+            <h3>{viewType ? "All expenses" : "All transactions"}</h3>
             <p className="muted">
-              {sortedEntries.length} entries
+              {sortedEntries.length} {sortedEntries.length === 1 ? "entry" : "entries"}
             </p>
           </div>
-          <span className="status-pill is-info">{RANGE_LABELS[timeRange] || "All time"}</span>
+          <span className="status-pill is-info">{getRangeLabel(timeRange)}</span>
         </div>
 
         {isAdmin ? (
@@ -1501,7 +1059,7 @@ const Accounting = () => {
             <span className="muted">
               {selectedEntryCount
                 ? `${selectedEntryCount} selected`
-                : "Select manual accounting entries for bulk actions"}
+                : "Select entries to archive or delete them"}
             </span>
             <div className="table-bulk-toolbar__actions">
               <button
@@ -1534,6 +1092,8 @@ const Accounting = () => {
           <p className="muted">No financial activity in this range.</p>
         ) : null}
       </article>
+      ) : null}
+      {view === "overview" ? (
       <div className="stack">
         {[
           { status: "PENDING", label: "Pending payables" },
@@ -1547,7 +1107,7 @@ const Accounting = () => {
                 <div>
                   <h3>{section.label}</h3>
                   <p className="muted">
-                    {rows.length} entries
+                    {rows.length} {rows.length === 1 ? "entry" : "entries"}
                   </p>
                 </div>
                 <span className={`status-pill is-${STATUS_TONE[section.status] || "info"}`}>
@@ -1567,6 +1127,7 @@ const Accounting = () => {
           );
         })}
       </div>
+      ) : null}
     </section>
   );
 };

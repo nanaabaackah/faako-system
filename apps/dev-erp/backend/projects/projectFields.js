@@ -108,6 +108,7 @@ export const serializeProject = (project) => ({
       }
     : null,
   title: project.title,
+  clientId: project.clientId ?? null,
   clientName: project.clientName ?? null,
   projectType: project.projectType,
   stage: project.stage,

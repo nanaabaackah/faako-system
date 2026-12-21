@@ -198,6 +198,7 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
     ? String(templateOptions.viewInvoiceUrl).trim()
     : null;
   const isQuotation = Boolean(templateOptions?.isQuotation);
+  const paymentInstructions = isQuotation ? "" : String(templateOptions?.paymentInstructions || "").trim();
 
   const rawLineItems = Array.isArray(invoice?.lineItems) ? invoice.lineItems : [];
   const lineItems = rawLineItems.map((lineItem) => {
@@ -274,6 +275,7 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
     ...(creditedAmount > 0 ? [`Credit: -${formatInvoiceCurrency(creditedAmount, currency)}`] : []),
     `Payment received: ${formatInvoiceCurrency(paidAmount, currency)}`,
     `Balance due: ${formatInvoiceCurrency(balanceDue, currency)}`,
+    ...(paymentInstructions ? ["", "How to pay:", paymentInstructions] : []),
     ...(notesText ? ["", notesText] : []),
     "",
     supportMessage,
@@ -429,6 +431,10 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
     `.trim(),
   });
 
+  const paymentHtml = paymentInstructions
+    ? renderNotice({ theme, title: "How to pay", lines: paymentInstructions.split("\n") })
+    : "";
+
   const notesHtml = notes
     ? renderNotice({
         theme,
@@ -455,7 +461,7 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
     title: `${isQuotation ? "Quotation" : "Invoice"} ${invoiceNumber}`,
     subtitle: `Prepared for ${clientName}`,
     introHtml,
-    bodyHtml: [summaryHtml, detailsHtml, lineItemsHtml, totalsHtml, notesHtml].join(""),
+    bodyHtml: [summaryHtml, detailsHtml, lineItemsHtml, totalsHtml, paymentHtml, notesHtml].join(""),
     footerHtml,
   });
 

@@ -56,8 +56,8 @@ test("payment links use top-right expandable toast and retain correct states on 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const writes = await mockFinance(page, { dark: true });
-  await page.goto("/accounting", { waitUntil: "domcontentloaded" });
-  await expect(page).toHaveURL(/\/accounting(?:\?.*)?$/);
+  await page.goto("/finance/payments", { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL(/\/finance\/payments(?:\?.*)?$/);
   const panel = page.getByRole("region", { name: "Payment links" });
   await expect(panel).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -116,9 +116,9 @@ test("disabled Paystack configuration does not expose payment actions on desktop
   await page.setViewportSize({ width: 1280, height: 800 });
   const writes = await mockFinance(page, { enabled: false });
   const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api/accounting/paystack-links");
-  await page.goto("/accounting", { waitUntil: "domcontentloaded" });
+  await page.goto("/finance/payments", { waitUntil: "domcontentloaded" });
   expect((await response).ok()).toBe(true);
-  await expect(page).toHaveURL(/\/accounting(?:\?.*)?$/);
+  await expect(page).toHaveURL(/\/finance\/payments(?:\?.*)?$/);
   await expect(page.getByRole("region", { name: "Payment links" })).toHaveCount(0);
   expect(writes).toHaveLength(0);
 });
@@ -126,7 +126,7 @@ test("disabled Paystack configuration does not expose payment actions on desktop
 test("an unpaid payment link can be cancelled only after confirmation and a provider check", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const writes = await mockFinance(page);
-  await page.goto("/accounting", { waitUntil: "domcontentloaded" });
+  await page.goto("/finance/payments", { waitUntil: "domcontentloaded" });
   const panel = page.getByRole("region", { name: "Payment links" });
   await panel.getByRole("button", { name: "Create link" }).click();
   await panel.getByLabel("Customer name").fill("Test customer");
@@ -182,7 +182,7 @@ test("a verified payment that could not be posted is flagged for review with ret
     }
     return reply({ notifications: [], unreadCount: 0 });
   });
-  await page.goto("/accounting", { waitUntil: "domcontentloaded" });
+  await page.goto("/finance/payments", { waitUntil: "domcontentloaded" });
   const panel = page.getByRole("region", { name: "Payment links" });
   await panel.getByRole("button", { name: "Verify payment" }).click();
   const viewport = page.locator(".ui-toast-viewport--twe");
@@ -196,4 +196,36 @@ test("a verified payment that could not be posted is flagged for review with ret
   await expect(panel.getByRole("button", { name: "Cancel link" })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Attach to invoice" })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("a receipt that may have failed can be resent, with a warning once it could repeat", async ({ page }) => {
+  await page.addInitScript(user => localStorage.setItem("user", JSON.stringify(user)), admin);
+  const sends = [];
+  let link = { reference, type: "STANDALONE", status: "SETTLED", currency: "GHS", amountPesewas: 1250, customerName: "Test customer", description: "Test consultation", receiptEmailStatus: "REVIEW", receiptResend: "MAY_DUPLICATE", createdAt: "2026-12-09T10:00:00Z" };
+  await page.route("**/api/**", async route => {
+    const { pathname } = new URL(route.request().url());
+    if (!pathname.startsWith("/api/")) return route.continue();
+    const reply = body => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+    if (pathname === "/api/auth/session") return reply({ user: admin, csrfToken: "csrf-token" });
+    if (pathname === "/api/organizations") return reply([{ id: 1, name: "Faako", slug: "faako" }]);
+    if (pathname === "/api/accounting/entries") return reply({ entries: [], faakoStatus: "ok" });
+    if (pathname === "/api/accounting/paystack-links") return reply({ enabled: true, links: [link], hasMore: false, nextBefore: null });
+    if (pathname.endsWith("/receipt")) {
+      sends.push(route.request().postDataJSON());
+      link = { ...link, receiptEmailStatus: "SENT", receiptResend: null };
+      return reply({ status: "SENT", resent: true });
+    }
+    return reply({ notifications: [], unreadCount: 0 });
+  });
+  await page.goto("/finance/payments", { waitUntil: "domcontentloaded" });
+  const panel = page.getByRole("region", { name: "Payment links" });
+  await panel.getByText("More actions", { exact: true }).click();
+  await panel.getByRole("button", { name: "Resend receipt" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Send this receipt again?" });
+  await dialog.getByRole("button", { name: "Go back" }).click();
+  expect(sends).toEqual([]);
+  await panel.getByRole("button", { name: "Resend receipt" }).click();
+  await dialog.getByRole("button", { name: "Send again" }).click();
+  await expect(panel.getByText("Receipt sent", { exact: true })).toBeVisible();
+  expect(sends).toEqual([{ resend: true, acceptDuplicate: true }]);
 });

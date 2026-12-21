@@ -5,7 +5,7 @@ import { HiArrowDown } from 'react-icons/hi2';
 import ExploreMore from '../components/ExploreMore';
 
 const stats = [
-  { value: '50%+', label: 'Workflow automation across custom ERP delivery' },
+  { value: '80%', label: 'Workflow automation across custom ERP delivery' },
   { value: '90%', label: 'Team adoption after rollout and onboarding' },
   { value: '200+', label: 'Projects supported across research + operations' },
   { value: '20+', label: 'Team members enabled through docs and office hours' },

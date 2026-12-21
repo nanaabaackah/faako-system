@@ -7,42 +7,26 @@ const normalizeModuleName = (value) =>
 
 const ACTIVE_MODULE_KEYS = new Set(DEV_ERP_MODULE_IDS);
 
+// The first match wins, so sub-pages come before the page they sit under.
 const MODULE_ROUTE_RULES = [
-  { pattern: /^\/dashboard(?:\/|$)/, module: "dashboard" },
-  { pattern: /^\/projects(?:\/|$)/, module: "projects" },
-  { pattern: /^\/proposals(?:\/|$)/, module: "proposals" },
-  { pattern: /^\/faako-onboarding(?:\/|$)/, module: "faako-onboarding" },
-  { pattern: /^\/rent(?:\/|$)/, module: "rent" },
-  { pattern: /^\/accounting(?:\/|$)/, module: "accounting" },
-  { pattern: /^\/invoicing(?:\/|$)/, module: "invoicing" },
-  { pattern: /^\/bookings(?:\/|$)/, module: "bookings" },
-  { pattern: /^\/organizations(?:\/|$)/, module: "organizations" },
-  { pattern: /^\/system-health(?:\/|$)/, module: "system-health" },
-  { pattern: /^\/reports(?:\/|$)/, module: "reports" },
-  { pattern: /^\/audit-logs(?:\/|$)/, module: "audit-logs" },
-  { pattern: /^\/profile(?:\/|$)/, module: "profile" },
-  { pattern: /^\/settings(?:\/|$)/, module: "settings" },
-  { pattern: /^\/user-control(?:\/|$)/, module: "user-control" },
-  { pattern: /^\/users(?:\/|$)/, module: "user-control" },
+  { path: "/dashboard", module: "dashboard" },
+  { path: "/projects", module: "projects" },
+  { path: "/proposals", module: "proposals" },
+  { path: "/clients/enquiries", module: "faako-onboarding" },
+  { path: "/clients", module: "clients" },
+  { path: "/finance/invoices", module: "invoicing" },
+  { path: "/finance", module: "accounting" },
+  { path: "/appointments", module: "bookings" },
+  { path: "/rent", module: "rent" },
+  { path: "/system-health", module: "system-health" },
+  { path: "/notifications", module: ["reports", "system-health"] },
+  { path: "/audit-logs", module: "audit-logs" },
+  { path: "/settings/organisations", module: "organizations" },
+  { path: "/settings/users", module: "user-control" },
+  { path: "/settings/notifications", module: "reports" },
+  { path: "/settings", module: "settings" },
+  { path: "/profile", module: "profile" },
 ];
-
-const MODULE_DEFAULT_PATHS = {
-  dashboard: "/dashboard",
-  projects: "/projects",
-  proposals: "/proposals",
-  "faako-onboarding": "/faako-onboarding",
-  rent: "/rent",
-  accounting: "/accounting",
-  invoicing: "/invoicing",
-  bookings: "/bookings",
-  organizations: "/organizations",
-  "system-health": "/system-health",
-  reports: "/reports",
-  "audit-logs": "/audit-logs",
-  profile: "/profile",
-  settings: "/settings",
-  "user-control": "/user-control",
-};
 
 export const getAllowedModules = (user) => {
   const modulesFromRole = user?.role?.permissions?.modules;
@@ -62,17 +46,29 @@ export const getAllowedModules = (user) => {
   );
 };
 
-export const isModuleRestrictedUser = (user) => getAllowedModules(user).length > 0;
+const isAdminUser = (user) =>
+  normalizeModuleName(user?.role?.name || user?.roleName) === "admin";
 
+// Mirrors the server: Admin is unrestricted, and any other role sees only the
+// modules it has been given, so an empty list means no modules.
+export const isModuleRestrictedUser = (user) => !isAdminUser(user);
+
+/** Whether the organisation has turned this module off. It is then closed to everyone. */
+export const isModuleTurnedOff = (user, moduleKey) =>
+  Array.isArray(user?.disabledModules) && user.disabledModules.includes(normalizeModuleName(moduleKey));
+
+/** A list of modules means access to any one of them. */
 export const hasModuleAccess = (user, moduleKey) => {
+  if (Array.isArray(moduleKey)) return moduleKey.some((key) => hasModuleAccess(user, key));
   const normalizedKey = normalizeModuleName(moduleKey);
   if (!normalizedKey) return true;
-  const allowedModules = getAllowedModules(user);
-  if (!allowedModules.length) return true;
-  return allowedModules.includes(normalizedKey);
+  if (isModuleTurnedOff(user, normalizedKey)) return false;
+  if (!isModuleRestrictedUser(user)) return true;
+  return getAllowedModules(user).includes(normalizedKey);
 };
 
 export const isRentOnlyUser = (user) => {
+  if (!isModuleRestrictedUser(user)) return false;
   const allowedModules = getAllowedModules(user);
   return allowedModules.length === 1 && allowedModules[0] === "rent";
 };
@@ -80,16 +76,15 @@ export const isRentOnlyUser = (user) => {
 export const getModuleKeyForPath = (pathname) => {
   const path = String(pathname || "").trim().toLowerCase();
   if (!path) return "";
-  const routeRule = MODULE_ROUTE_RULES.find((rule) => rule.pattern.test(path));
+  const routeRule = MODULE_ROUTE_RULES.find((rule) => path === rule.path || path.startsWith(`${rule.path}/`));
   return routeRule?.module || "";
 };
 
 export const getDefaultPathForUser = (user) => {
-  if (isRentOnlyUser(user)) return "/dashboard";
+  if (!isModuleRestrictedUser(user) || isRentOnlyUser(user)) return "/dashboard";
   const allowedModules = getAllowedModules(user);
-  if (!allowedModules.length) return "/dashboard";
-  const firstModule = allowedModules.find((module) => MODULE_DEFAULT_PATHS[module]);
-  return MODULE_DEFAULT_PATHS[firstModule] || "/dashboard";
+  const firstModule = allowedModules.find((module) => !isModuleTurnedOff(user, module));
+  return MODULE_ROUTE_RULES.find((rule) => rule.module === firstModule)?.path || "/profile";
 };
 
 export const canAccessPath = (user, pathname) => {
@@ -100,6 +95,10 @@ export const canAccessPath = (user, pathname) => {
   }
   if (!isModuleRestrictedUser(user)) return true;
   const moduleKey = getModuleKeyForPath(path);
-  if (!moduleKey) return true;
-  return hasModuleAccess(user, moduleKey);
+  // Everyone can open their own account page.
+  if (!moduleKey || moduleKey === "profile") return true;
+  // A module that is off still opens, to a page that says so.
+  return isModuleTurnedOff(user, moduleKey)
+    ? getAllowedModules(user).includes(moduleKey)
+    : hasModuleAccess(user, moduleKey);
 };

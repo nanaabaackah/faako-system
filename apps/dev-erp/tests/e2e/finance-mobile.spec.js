@@ -126,7 +126,7 @@ test("a partly failed bulk archive keeps the failed invoice and says why", async
 
 test("a partly failed bulk archive in Accounting reports each failure", async ({ page }) => {
   await mockFinance(page);
-  await page.goto("/accounting", { waitUntil: "domcontentloaded" });
+  await page.goto("/finance/transactions", { waitUntil: "domcontentloaded" });
   const ledger = page.locator("#accounting-ledger");
   await ledger.getByRole("checkbox", { name: "Select accounting entry 1" }).check();
   await ledger.getByRole("checkbox", { name: "Select accounting entry 2" }).check();

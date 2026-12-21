@@ -292,3 +292,20 @@ test("webhook acknowledges a payment held for review but asks Paystack to retry 
   }
   assert.equal(receipts, 0);
 });
+
+test("resending a receipt is tenant-scoped, confirmed when it may repeat, and audited", async () => {
+  const audits = [];
+  const calls = [];
+  const prisma = {
+    devErpPaystackPaymentIntent: { findFirst: async ({ where }) => (where.organizationId === intent.organizationId ? { ...intent, status: "SETTLED", invoiceId: 3 } : null) },
+    auditLog: { create: async ({ data }) => audits.push(data) },
+  };
+  const s = setup({ prisma, deliverReceipt: async (_reference, options) => { calls.push(options); return options.acceptDuplicate ? { status: "SENT", resent: true } : { status: "REVIEW", needsConfirmation: true }; } });
+  const send = async (body, as = user) => { const res = response(); await s.handlers.sendReceipt({ user: as, params: { reference }, body }, res, next); return res; };
+  assert.equal((await send({ resend: true }, { ...user, organizationId: 8 })).statusCode, 404);
+  assert.equal(calls.length, 0);
+  assert.equal((await send({ resend: true })).statusCode, 409);
+  assert.equal(audits.length, 0);
+  assert.equal((await send({ resend: true, acceptDuplicate: true })).statusCode, 200);
+  assert.deepEqual(audits.map(({ action, organizationId }) => [action, organizationId]), [["PAYSTACK_RECEIPT_RESENT", user.organizationId]]);
+});

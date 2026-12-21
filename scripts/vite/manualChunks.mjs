@@ -74,6 +74,21 @@ const GROUPS = [
     ],
   },
   {
+    // Used only by jsPDF. Without a group they fall into "vendor", which every page loads.
+    name: "pdf-support-vendor",
+    patterns: [
+      "/node_modules/canvg/",
+      "/node_modules/core-js/",
+      "/node_modules/fast-png/",
+      "/node_modules/fflate/",
+      "/node_modules/iobuffer/",
+      "/node_modules/pako/",
+      "/node_modules/rgbcolor/",
+      "/node_modules/stackblur-canvas/",
+      "/node_modules/svg-pathdata/",
+    ],
+  },
+  {
     name: "pdf-render-vendor",
     patterns: [
       "/node_modules/dompurify/",
