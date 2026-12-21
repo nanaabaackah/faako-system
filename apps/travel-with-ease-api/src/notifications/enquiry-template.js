@@ -143,7 +143,7 @@ function brandedEmail({
   const button = copy.ctaLabel ? `
 <p style="margin:28px 0 8px"><a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:14px 20px;background:#010c33;color:#ffffff;text-decoration:none;font-weight:bold">${escapeHtml(copy.ctaLabel)}</a></p>` : "";
   const body = [heading, greeting, plainEmailMessage(message), client?.trip, client?.next, copy.ctaLabel && `${copy.ctaLabel}: ${ctaUrl}`, client && "Talk soon,\nNana"].filter(Boolean).join("\n\n");
-  const text = `${body}\n\nTravel With Ease\ninfo@travelwitheasegh.com | +233 20 020 9170\nWhatsApp: https://wa.me/233208387020\nWebsite: https://travelwitheasegh.com\nInstagram: https://www.instagram.com/travelwitheasegh/\nTikTok: https://www.tiktok.com/@travelwitheaseghana\n\n${automatic}`;
+  const text = `${body}\n\nTravel With Ease\ninfo@travelwitheasegh.com | +233 20 838 7020\nWhatsApp: https://wa.me/233208387020\nWebsite: https://travelwitheasegh.com\nInstagram: https://www.instagram.com/travelwitheasegh/\nTikTok: https://www.tiktok.com/@travelwitheaseghana\n\n${automatic}`;
   // Inline styles and presentation tables are intentional for email clients.
   const html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(heading)}</title></head>
 <body style="margin:0;background:#f4ede3;color:#010c33;font-family:Arial,Helvetica,sans-serif">
@@ -153,7 +153,7 @@ function brandedEmail({
 <tr><td style="padding:32px 24px${client ? "" : ";border-top:4px solid #d8b56a"}"><h1 style="margin:0 0 24px;font-size:26px;line-height:1.3">${escapeHtml(heading)}</h1>
 <p style="font-size:16px;line-height:1.65">${escapeHtml(greeting)}</p>${emailMessage(message)}${trip}${next}${button}${signOff}</td></tr>
 <tr><td style="padding:24px;background:#f4ede3;font-size:13px;line-height:1.7">
-<p><a href="mailto:info@travelwitheasegh.com" style="color:#010c33">info@travelwitheasegh.com</a><br><a href="tel:+233200209170" style="color:#010c33">+233 20 020 9170</a> · <a href="https://wa.me/233208387020" style="color:#010c33">WhatsApp</a></p>
+<p><a href="mailto:info@travelwitheasegh.com" style="color:#010c33">info@travelwitheasegh.com</a><br><a href="tel:+233208387020" style="color:#010c33">+233 20 838 7020</a> · <a href="https://wa.me/233208387020" style="color:#010c33">WhatsApp</a></p>
 <p><a href="https://www.instagram.com/travelwitheasegh/" style="display:inline-block;padding:12px 8px 12px 0;color:#010c33"><img src="https://travelwitheasegh.com/brand/social/instagram.png" width="24" height="24" alt="" style="vertical-align:middle;border:0"> Instagram</a> <a href="https://www.tiktok.com/@travelwitheaseghana" style="display:inline-block;padding:12px 8px;color:#010c33"><img src="https://travelwitheasegh.com/brand/social/tiktok.png" width="24" height="24" alt="" style="vertical-align:middle;border:0"> TikTok</a></p>
 <p style="border-top:1px solid #b6b1a9;padding-top:16px">${escapeHtml(automatic)}</p>
 </td></tr></table></td></tr></table></body></html>`;
