@@ -8,7 +8,7 @@ const DAY_MS = 86_400_000;
 const ACTIVE_INCIDENT_STATUSES = ["OPEN", "ACKNOWLEDGED"];
 const FAILURE_STATUSES = new Set(["offline", "error", "degraded"]);
 const isAdmin = (user) => String(user?.roleName || "").trim().toLowerCase() === "admin";
-const canRead = (user, module) => hasModuleAccess(user.modules || [], module, { unrestricted: isAdmin(user) });
+const hasAccess = (user, module) => hasModuleAccess(user.modules || [], module, { unrestricted: isAdmin(user) });
 const number = (value) => typeof value?.toNumber === "function" ? value.toNumber() : Number(value ?? 0);
 
 export const getHealthAttentionCount = (snapshot) => {
@@ -52,11 +52,13 @@ export const getOverdueAccountingCount = async (prisma, organizationFilter, now)
   return manualCount + receivableCount;
 };
 
-export const createNotificationSummary = ({ prisma, resolveOrganizationReadScope, isGlobalAdmin, readHealthSnapshot, countRentOutstanding, now = () => new Date() }) => async (user) => {
+export const createNotificationSummary = ({ prisma, resolveOrganizationReadScope, isGlobalAdmin, readHealthSnapshot, countRentOutstanding, getDisabledModules = async () => [], now = () => new Date() }) => async (user) => {
   const date = now();
   const organizationId = Number(user?.organizationId);
   if (!Number.isInteger(organizationId) || organizationId <= 0) throw Object.assign(new Error("Invalid notification organization scope."), { status: 403 });
   const modules = Array.isArray(user.modules) ? user.modules : [];
+  const disabled = new Set(await getDisabledModules(organizationId));
+  const canRead = (person, module) => !disabled.has(module) && hasAccess(person, module);
   const rentOnly = !isAdmin(user) && modules.length === 1 && modules[0] === "rent";
   const counts = {};
   let incidentUnreadCount = null;
@@ -65,9 +67,9 @@ export const createNotificationSummary = ({ prisma, resolveOrganizationReadScope
   const tasks = [];
   const add = (key, read) => tasks.push(Promise.resolve().then(read).then((value) => { counts[key] = value; }).catch(() => { unavailable.push(key); }));
   if (rentOnly) {
-    add("/dashboard", () => countRentOutstanding(buildRentTenantWhereForUser(user), date));
+    if (canRead(user, "rent")) add("/dashboard", () => countRentOutstanding(buildRentTenantWhereForUser(user), date));
   } else {
-    if (canRead(user, "bookings")) add("/bookings", () => prisma.booking.count({ where: {
+    if (canRead(user, "bookings")) add("/appointments", () => prisma.booking.count({ where: {
       organizationId, status: { not: "CANCELED" }, startAt: { gte: date, lte: new Date(date.getTime() + 7 * DAY_MS) },
     } }));
     if (canRead(user, "invoicing") || canRead(user, "accounting")) {
@@ -75,16 +77,13 @@ export const createNotificationSummary = ({ prisma, resolveOrganizationReadScope
       if (scope.error) throw Object.assign(new Error(scope.error), { status: scope.status });
       // Paystack-verified payments that could not be posted need staff action.
       const paymentReviews = async (type) => prisma.devErpPaystackPaymentIntent.count({ where: { ...scope.organizationFilter, type, status: "NEEDS_REVIEW" } });
-      if (canRead(user, "invoicing")) add("/invoicing", async () => {
-        const [overdue, reviews] = await Promise.all([
-          getOverdueInvoiceCount(prisma, scope.organizationFilter, date),
-          paymentReviews("INVOICE"),
-        ]);
-        return overdue + reviews;
-      });
-      if (canRead(user, "accounting")) add("/accounting", async () => {
-        const [overdue, reviews] = await Promise.all([getOverdueAccountingCount(prisma, scope.organizationFilter, date), paymentReviews("STANDALONE")]);
-        return overdue + reviews;
+      add("/finance", async () => {
+        const accounting = canRead(user, "accounting");
+        // The accounting count already includes overdue invoices.
+        const countOverdue = accounting ? getOverdueAccountingCount : getOverdueInvoiceCount;
+        const types = [accounting && "STANDALONE", canRead(user, "invoicing") && "INVOICE"].filter(Boolean);
+        const [overdue, ...reviews] = await Promise.all([countOverdue(prisma, scope.organizationFilter, date), ...types.map(paymentReviews)]);
+        return reviews.reduce((total, count) => total + count, overdue);
       });
     }
     if (canRead(user, "system-health")) {

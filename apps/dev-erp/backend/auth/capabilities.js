@@ -37,6 +37,7 @@ export const createCapabilityAccessMiddleware =
     routeCapabilities = [],
     publicPathMatchers = [],
     unrestrictedRoleNames = ["Admin"],
+    getDisabledModules = async () => [],
     errorMessage = "You do not have access to this module.",
   }) =>
   async (req, res, next) => {
@@ -60,6 +61,16 @@ export const createCapabilityAccessMiddleware =
         return next();
       }
 
+      const acceptedModules = normalizeCapabilityModules(
+        capability.modules ?? capability.module ?? capability.moduleKey
+      );
+      // A module that is turned off is closed to everyone, Admins included.
+      const disabled = new Set(await getDisabledModules(payload.organizationId));
+      const openModules = acceptedModules.filter((module) => !disabled.has(module));
+      if (acceptedModules.length && !openModules.length) {
+        return res.status(403).json({ error: "This module is turned off.", code: "MODULE_DISABLED" });
+      }
+
       const roleName = normalizeRoleName(payload.roleName ?? payload.role?.name);
       const unrestrictedRoles = new Set(unrestrictedRoleNames.map(normalizeRoleName));
       if (roleName && unrestrictedRoles.has(roleName)) {
@@ -72,11 +83,8 @@ export const createCapabilityAccessMiddleware =
           : payload.modules ?? payload.allowedModules ?? []
       );
 
-      const acceptedModules = normalizeCapabilityModules(
-        capability.modules ?? capability.module ?? capability.moduleKey
-      );
       if (
-        acceptedModules.some((module) =>
+        openModules.some((module) =>
           hasModuleAccess(modules, module)
         )
       ) {

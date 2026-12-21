@@ -36,6 +36,7 @@ model Organization {
   productivityTodos        ProductivityTodo[]
   rentTenants              RentTenant[]
   rentPayments             RentPayment[]
+  moduleSettings           ModuleSetting[]
   projects                 Project[]
   projectTasks             ProjectTask[]
   trelloConnection         TrelloConnection?
@@ -1010,6 +1011,20 @@ model ProposalAccessLink {
   @@index([proposalVersionId, revokedAt])
   @@index([proposalVersionId, sentAt])
   @@index([expiresAt])
+}
+
+// A module with no row is on. Only modules listed in backend/modules/moduleSettings.js can be turned off.
+model ModuleSetting {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  moduleKey      String
+  enabled        Boolean      @default(true)
+  updatedById    Int?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, moduleKey])
 }
 
 model RentTenant {

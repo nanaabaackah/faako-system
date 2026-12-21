@@ -120,6 +120,7 @@ import {
   writeAuditLog,
 } from "./audit/audit.service.js";
 import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
+import { createModuleSettings, registerModuleSettingRoutes } from "./modules/moduleSettings.js";
 import { readWebhookSecret, webhookSecretMatches } from "./security/webhookSecret.js";
 import { getBuildInfo } from "./utils/buildInfo.js";
 import { getEntryDeletionBlocker } from "./accounting/entryDeletion.js";
@@ -2635,86 +2636,6 @@ const ensureRentTenantProfileForAccessUser = async ({ tx, organizationId, fullNa
   };
 };
 
-const syncRentTenantAccessUsersForOrganization = async (organizationId) => {
-  if (!organizationId) {
-    return { createdCount: 0 };
-  }
-
-  const supportedRoles = await ensureSupportedRolesForOrganization(prisma, organizationId);
-  const tenantRole = supportedRoles.find((role) => role.name === "Tenant") || null;
-  if (!tenantRole) {
-    return { createdCount: 0 };
-  }
-
-  const rentTenants = await prisma.rentTenant.findMany({
-    where: { organizationId },
-    select: {
-      tenantName: true,
-      tenantEmail: true,
-    },
-  });
-
-  const tenantEmailMap = new Map();
-  rentTenants.forEach((tenant) => {
-    const normalizedEmail = normalizeEmailAddress(tenant.tenantEmail);
-    if (!normalizedEmail || tenantEmailMap.has(normalizedEmail)) return;
-    tenantEmailMap.set(normalizedEmail, tenant.tenantName);
-  });
-
-  if (!tenantEmailMap.size) {
-    return { createdCount: 0 };
-  }
-
-  const existingUsers = await prisma.user.findMany({
-    where: {
-      email: { in: Array.from(tenantEmailMap.keys()) },
-    },
-    select: {
-      email: true,
-    },
-  });
-
-  const knownEmails = new Set(
-    existingUsers
-      .map((user) => normalizeEmailAddress(user.email))
-      .filter(Boolean)
-  );
-
-  let createdCount = 0;
-
-  for (const [tenantEmail, tenantName] of tenantEmailMap.entries()) {
-    if (knownEmails.has(tenantEmail)) continue;
-
-    const nameParts = buildTenantAccessNameParts(tenantName);
-    const hashedPassword = await bcrypt.hash(generateRandomStrongPassword(), 10);
-
-    try {
-      await prisma.user.create({
-        data: {
-          organizationId,
-          roleId: tenantRole.id,
-          firstName: nameParts.firstName,
-          lastName: nameParts.lastName,
-          fullName: nameParts.fullName,
-          email: tenantEmail,
-          password: hashedPassword,
-          status: "PENDING",
-        },
-      });
-      knownEmails.add(tenantEmail);
-      createdCount += 1;
-    } catch (error) {
-      if (error?.code === "P2002") {
-        knownEmails.add(tenantEmail);
-        continue;
-      }
-      throw error;
-    }
-  }
-
-  return { createdCount };
-};
-
 const sendForgotPasswordEmail = async ({ req, user }) => {
   if (!EMAIL_PATTERN.test(accountInviteFromEmail)) {
     const error = new Error("ACCOUNT_INVITE_FROM_EMAIL is invalid.");
@@ -3844,8 +3765,9 @@ const getResolvedReportEnabled = async (key) => {
   }
 };
 
-const buildReportOverviewList = async () => {
-  const definitions = getReportDefinitions();
+const buildReportOverviewList = async (organizationId) => {
+  const rentEnabled = await moduleSettings.isModuleEnabled(organizationId, "rent");
+  const definitions = getReportDefinitions().filter(({ key }) => rentEnabled || key !== REPORT_KEYS.RENT_MONTHLY_SUMMARY);
   const storedConfigs = await getStoredReportConfigMap();
   return definitions.map((definition) => {
     const storedConfig = storedConfigs.get(definition.key);
@@ -4666,6 +4588,7 @@ const runRentMonthlyTenantUpdates = async ({ ignoreEnabled = false } = {}) => {
   const tenants = await prisma.rentTenant.findMany({
     where: {
       status: "ACTIVE",
+      organizationId: { notIn: await moduleSettings.organizationsWithout("rent") },
     },
     include: {
       organization: {
@@ -4982,7 +4905,9 @@ const resolveAuthenticatedPayload = createResolveAuthenticatedPayload({
   verifyTokenPayload,
   loadSessionUser,
 });
+const moduleSettings = createModuleSettings({ prisma });
 const capabilityAccessMiddleware = createCapabilityAccessMiddleware({
+  getDisabledModules: moduleSettings.getDisabledModules,
   resolveAuthenticatedPayload,
   extractAllowedModules,
   routeCapabilities: AUTHENTICATED_MODULE_CAPABILITY_ROUTES,
@@ -5208,8 +5133,10 @@ const loginHandler = createLoginHandler({
   setAuthCookies,
   issueRefreshToken,
   setRefreshCookie,
+  getDisabledModules: moduleSettings.getDisabledModules,
 });
 const getSessionHandler = createGetSessionHandler({
+  getDisabledModules: moduleSettings.getDisabledModules,
   prisma,
   createCsrfToken,
   setCsrfCookie,
@@ -5277,6 +5204,39 @@ registerUserRoutes(app, {
   setAuthCookies,
   serializeUserRole,
   extractAllowedModules,
+});
+
+registerModuleSettingRoutes(app, {
+  authMiddleware,
+  requireAdmin,
+  moduleSettings,
+  auditAdminChange,
+  getRentObligations: async (organizationId) => {
+    const tenants = await prisma.rentTenant.findMany({
+      where: { organizationId },
+      include: { payments: { orderBy: { paidAt: "desc" } } },
+      orderBy: { tenantName: "asc" },
+    });
+    const { generatedAt, totals, tenants: summaries } = buildRentDashboardPayload(tenants, {
+      monthRange: getMonthRangeUtc(),
+      generatedAt: new Date().toISOString(),
+    });
+    return {
+      generatedAt,
+      activeTenants: totals.activeTenants,
+      tenants: summaries.map((tenant) => ({
+        tenantName: tenant.tenantName,
+        tenantEmail: tenant.tenantEmail,
+        status: tenant.status,
+        currency: tenant.currency,
+        monthlyRent: tenant.monthlyRent,
+        openingBalance: tenant.openingBalance,
+        outstandingTotal: tenant.outstandingTotal,
+        leaseStartDate: tenant.leaseStartDate,
+        leaseEndDate: tenant.leaseEndDate,
+      })),
+    };
+  },
 });
 
 registerFaakoOnboardingRoutes(app, {
@@ -5441,8 +5401,6 @@ app.patch("/api/access/roles/:id", authMiddleware, requireAdmin, async (req, res
 });
 
 app.get("/api/access/users", authMiddleware, requireAdmin, async (req, res) => {
-  await syncRentTenantAccessUsersForOrganization(req.user.organizationId);
-
   const users = await prisma.user.findMany({
     where: { organizationId: req.user.organizationId },
     include: { role: true },
@@ -5514,6 +5472,7 @@ app.post("/api/access/users", authMiddleware, requireAdmin, async (req, res) => 
   let createdUserId = null;
   let createdTenantProfileId = null;
 
+  const rentEnabled = await moduleSettings.isModuleEnabled(req.user.organizationId, "rent");
   const creationResult = await prisma.$transaction(async (tx) => {
     const createdUser = await tx.user.create({
       data: {
@@ -5535,7 +5494,7 @@ app.post("/api/access/users", authMiddleware, requireAdmin, async (req, res) => 
     });
 
     const tenantProfileResult =
-      role.name === "Tenant"
+      role.name === "Tenant" && rentEnabled
         ? await ensureRentTenantProfileForAccessUser({
             tx,
             organizationId: req.user.organizationId,
@@ -6014,8 +5973,8 @@ app.post("/api/alerts/test-sms", authMiddleware, requireGlobalAdmin, async (req,
   }
 });
 
-app.get("/api/reports", authMiddleware, requireGlobalAdmin, async (_req, res) => {
-  const reports = await buildReportOverviewList();
+app.get("/api/reports", authMiddleware, requireGlobalAdmin, async (req, res) => {
+  const reports = await buildReportOverviewList(req.user.organizationId);
   res.json({ reports });
 });
 
@@ -6112,7 +6071,7 @@ app.patch("/api/reports/:key", authMiddleware, requireGlobalAdmin, async (req, r
     { environment: APP_ENV }
   );
 
-  const reports = await buildReportOverviewList();
+  const reports = await buildReportOverviewList(req.user.organizationId);
   const report = reports.find((item) => item.key === key) || null;
   return res.json({
     ok: true,
@@ -6148,7 +6107,7 @@ app.post("/api/reports/:key/send", authMiddleware, requireGlobalAdmin, async (re
     },
     { environment: APP_ENV }
   );
-  const reports = await buildReportOverviewList();
+  const reports = await buildReportOverviewList(req.user.organizationId);
   const report = reports.find((item) => item.key === key) || null;
   return res.json({
     ok: true,
@@ -6442,6 +6401,7 @@ const readNotificationSummary = createNotificationSummary({
   isGlobalAdmin,
   readHealthSnapshot: readDashboardHealthSnapshot,
   countRentOutstanding: countRentOutstandingForNotifications,
+  getDisabledModules: moduleSettings.getDisabledModules,
 });
 
 // Per-module access is enforced within the summary service; rent-only users

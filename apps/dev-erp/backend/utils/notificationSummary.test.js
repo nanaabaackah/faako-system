@@ -11,6 +11,12 @@ test("health attention excludes unconfigured and unknown services", () => {
   }), 3);
 });
 
+test("a module that is turned off is never counted", async () => {
+  const summary = createNotificationSummary({ prisma: {}, now: () => now, getDisabledModules: async () => ["rent"] });
+  const result = await summary({ userId: 3, organizationId: 4, roleName: "Tenant", email: "tenant@example.com", modules: ["rent"] });
+  assert.deepEqual(result.counts, {});
+});
+
 test("rent-only tenant receives only a scoped rent count", async () => {
   const summary = createNotificationSummary({
     prisma: {}, now: () => now,
@@ -36,8 +42,8 @@ test("restricted users only query authorized modules and partial failures remain
     resolveOrganizationReadScope: async () => ({ organizationFilter: { organizationId: 4 } }),
   });
   const result = await summary({ organizationId: 4, roleName: "Member", modules: ["bookings", "invoicing"] });
-  assert.deepEqual(result.counts, { "/bookings": 3 });
-  assert.deepEqual(result.unavailable, ["/invoicing"]);
+  assert.deepEqual(result.counts, { "/appointments": 3 });
+  assert.deepEqual(result.unavailable, ["/finance"]);
 });
 
 test("accounting count excludes duplicate invoice revenue, settled receivables and archived records", async () => {
@@ -72,7 +78,7 @@ test("incident counts require both module access and incident view capability", 
   assert.equal(result.activeIncidentCount, null);
 });
 
-test("Paystack payments awaiting review raise the scoped Invoicing and Accounting badges", async () => {
+test("Paystack payments awaiting review raise the scoped Finance badge, counting an overdue invoice once", async () => {
   const reviewQueries = [];
   const summary = createNotificationSummary({
     prisma: {
@@ -87,7 +93,7 @@ test("Paystack payments awaiting review raise the scoped Invoicing and Accountin
     resolveOrganizationReadScope: async () => ({ organizationFilter: { organizationId: 4 } }),
   });
   const result = await summary({ organizationId: 4, roleName: "Member", modules: ["invoicing", "accounting"] });
-  assert.deepEqual(result.counts, { "/invoicing": 3, "/accounting": 4 });
+  assert.deepEqual(result.counts, { "/finance": 6 });
   assert.deepEqual(reviewQueries.sort((a, b) => a.type.localeCompare(b.type)), [
     { organizationId: 4, type: "INVOICE", status: "NEEDS_REVIEW" },
     { organizationId: 4, type: "STANDALONE", status: "NEEDS_REVIEW" },
