@@ -23,9 +23,10 @@ jobs:
   repository-hygiene:
     name: Repository hygiene
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - run: node scripts/check-repository-hygiene.mjs
@@ -39,6 +40,7 @@ jobs:
   detect-changes:
     name: Detect affected surfaces
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       javascript: ${{ steps.impact.outputs.javascript }}
       python: ${{ steps.impact.outputs.python }}
@@ -51,10 +53,10 @@ jobs:
       ttngh_api: ${{ steps.impact.outputs.ttngh_api }}
       affected_apps: ${{ steps.impact.outputs.affected_apps }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Verify affected-app classifier
@@ -71,16 +73,17 @@ jobs:
   javascript-quality:
     name: Affected JavaScript quality gates
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: detect-changes
     if: needs.detect-changes.outputs.javascript == 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -113,12 +116,13 @@ jobs:
   python-tests:
     name: Shared Analytics quality gates
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: detect-changes
     if: needs.detect-changes.outputs.python == 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
           cache: pip
@@ -142,14 +146,15 @@ jobs:
   public-browser-smoke:
     name: Public-site browser smoke
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: detect-changes
     if: needs.detect-changes.outputs.faako_public == 'true' || needs.detect-changes.outputs.reebs_public == 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -182,12 +187,13 @@ jobs:
   reebs-water-browser:
     name: REEBS Water isolated browser regressions
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: detect-changes
     if: needs.detect-changes.outputs.reebs_water == 'true'
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -201,7 +207,7 @@ jobs:
           NODE_ENV: test
           APP_ENV: development
           REEBS_SKIP_ENV_FILES: 'true'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: reebs-water-browser-results
@@ -211,6 +217,7 @@ jobs:
   dev-erp-browser:
     name: Dev ERP browser regressions
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     needs: detect-changes
     if: needs.detect-changes.outputs.dev_erp == 'true'
     services:
@@ -241,11 +248,11 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -274,7 +281,7 @@ jobs:
           APP_ENV: test
         run: pnpm --filter @faako/dev-erp exec node --test backend/invoices/paymentLedger.postgres.test.js backend/monitoring/monitoring.statistics.postgres.test.js
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: dev-erp-browser-results
@@ -297,6 +304,7 @@ jobs:
   required-checks:
     name: Required monorepo checks
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: always()
     needs:
       - repository-hygiene

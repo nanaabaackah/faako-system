@@ -4,6 +4,9 @@
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
+    "eslint.config.mjs",
+    "tsconfig.package.json",
+    ".npmrc",
     "scripts/vite/**"
   ],
   "tasks": {
