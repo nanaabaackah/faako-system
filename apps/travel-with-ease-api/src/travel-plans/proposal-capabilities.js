@@ -76,7 +76,17 @@ export function createProposalCapabilities(config, clock = Date.now) {
     const actual = Buffer.from(match[3]), expected = Buffer.from(signature(share,purpose,expires));
     return actual.length === expected.length && timingSafeEqual(actual,expected);
   }
+  // The share itself must still be current; the token only has to be one this
+  // service signed for the same share, recipient and an earlier revision.
+  function verifyEarlierLink(share, token, earlier) {
+    const match = typeof token === "string" && tokenPattern.exec(token);
+    if (!match || !current(share) || match[1] !== share.id) return false;
+    return earlier.some(item => uuid.test(item.revision_id || "") && uuid.test(item.participant_id || "") &&
+      equal(match[3],signature({...share,revision_id:item.revision_id,participant_id:item.participant_id},"link",Number(match[2]))));
+  }
   return Object.freeze({
+    isLegacyLink: token => typeof token === "string" && token.startsWith("v1."),
+    verifyEarlierLink,
     shareId(token) {
       const match = typeof token === "string" && (tokenPattern.exec(token) || linkV2Pattern.exec(token) || proofV2Pattern.exec(token));
       return match && uuid.test(match[1]) ? match[1] : null;

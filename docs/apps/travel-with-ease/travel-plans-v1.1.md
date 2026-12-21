@@ -751,13 +751,22 @@ approved amendment is published (AMD-01).
   suppressed. Share id and generation are unchanged, so the link a client
   already holds resolves to the newly published content. A pack share keeps
   `first_sent_at` and is readable immediately; a materially changed proposal
-  returns to `approved` and, as before, opens again once the update email is
-  sent. Material proposal changes still require every participant to accept
+  returns to `approved` and stays open through the refreshed share while its
+  update email is queued (corrected 21 December 2026). Material proposal changes still require every participant to accept
   again through the same link.
 - Regenerate and revoke are unchanged: regenerate creates the next generation
   and revokes the previous share, so earlier links stop working.
-- Legacy `v1`/`p1` links still verify until their share is first amended or
-  expires. The amendment's update email carries the stable v2/p2 link.
+- Legacy `v1`/`p1` links keep working after an amendment (corrected 21 December
+  2026). When the current revision does not match, the API accepts a legacy link
+  only if it was signed for the same share, generation and recipient against an
+  earlier revision of the plan. The share must still be unrevoked and unexpired.
+  This applies to links only, never to verified-recipient proofs.
+- A valid link with an outdated browser session returns 401 and asks for a new
+  code; it is no longer reported as an unavailable link.
+- Refused links log `proposal.link_refused` or `travel_pack.link_refused` with a
+  request ID and a fixed `reason` (`malformed`, `not_found`, `revoked`,
+  `expired`, `revision`, `plan_status`, `not_sent`, `payment`, `signature`,
+  `terms`). Links, names and emails are never logged; clients see one message.
 - Migration `042_stable_proposal_links.sql` adds `proposal_shares.refreshed_at`
   and measures the seven-day proposal window from it when set. It is additive
   and compatible with the previous release; deploy it before this code
@@ -784,6 +793,10 @@ details, flight tickets).
   media ids for the permissioned staff media route; clients still receive only
   opaque references. Standard booking documents are listed as they appear to a
   granted traveller; sensitive documents are never shown.
+- The hosted CMS only forwards routes listed in `src/portal/proxy.js`. The
+  preview route was missing there until 21 December 2026, so hosted previews
+  returned 404 while the local workspace worked. A test now compares every
+  travel plan route with that list.
 - `@faako/ui/travel-document` holds the one document renderer
   (`TravelDocumentView`, flight ticket, tear ticket, formatting) and
   `@faako/ui/travel-document.css`. The private client page and the CMS preview

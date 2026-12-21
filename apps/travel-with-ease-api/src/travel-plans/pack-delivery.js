@@ -1,3 +1,4 @@
+import { travelPackSubject } from "../notifications/enquiry-template.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { transaction } from "../db/database.js";
@@ -48,7 +49,7 @@ export function validatePackDelivery(plan,summary,approvedBody,now=Date.now()) {
 export class TravelPackDelivery {
   constructor(pool,organisationId,environment,{enabled=false}={}) { Object.assign(this,{pool,organisationId,environment,enabled}); }
   async lockPlan(client,reference,write=false) {
-    const {rows}=await client.query("SELECT id,stage,status,version,approved_revision_id,proposal_snapshot_revision_id,applied_proposal_id,applied_proposal_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL "+(write?"FOR UPDATE":"FOR SHARE"),[this.organisationId,reference]);
+    const {rows}=await client.query("SELECT id,stage,status,version,approved_revision_id,destination,proposal_snapshot_revision_id,applied_proposal_id,applied_proposal_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL "+(write?"FOR UPDATE":"FOR SHARE"),[this.organisationId,reference]);
     if (!rows[0]) throw new TravelPlanError(404,"not_found","Travel plan not found.");
     if (rows[0].stage!=="pack") throw conflict("Delivery is only available for travel packs.");
     return rows[0];
@@ -86,13 +87,13 @@ export class TravelPackDelivery {
       return {deliveryEnabled:this.enabled,fullyPaid:summary.fullyPaid,status:plan.status,version:plan.version,group:Boolean(plan.proposal_snapshot_revision_id),recipients:await this.roster(client,plan),shares,documents:[...new Map(documents.map(item=>[item.documentId,item])).values()]};
     });
   }
-  async createMessages(client,plan,item,prior=null) {
+  async createMessages(client,plan,item,prior=null,updated=false) {
         const customer=randomUUID(),staff=randomUUID();
-        const prefix=this.environment==="production"?"":"[STAGING] ";
+        const staging=this.environment!=="production";
         for (const [messageId,address,name,key,subject] of [
-          [customer,item.email,item.name,"travel-pack-client","Your travel pack"],
-          [staff,"notifications@travelwitheasegh.com",null,"travel-pack-staff","Travel pack delivery notice"],
-        ]) await client.query("INSERT INTO twe.communication_messages(id,organisation_id,environment,business_record_type,business_record_id,recipient_email,recipient_name,template_key,subject,resend_of_message_id) VALUES($1,$2,$3,'travel_plan',$4,$5,$6,$7,$8,$9)",[messageId,this.organisationId,this.environment,plan.id,this.environment==="production"?address:"testing@travelwitheasegh.com",this.environment==="production"?name:null,key,prefix+"Travel With Ease — "+subject,key==="travel-pack-client"?prior?.client_message_id||null:prior?.staff_message_id||null]);
+          [customer,item.email,item.name,"travel-pack-client",travelPackSubject({name:item.name,destination:plan.destination,updated,staging})],
+          [staff,"notifications@travelwitheasegh.com",null,"travel-pack-staff",(staging?"[STAGING] ":"")+"Travel With Ease — Travel pack delivery notice"],
+        ]) await client.query("INSERT INTO twe.communication_messages(id,organisation_id,environment,business_record_type,business_record_id,recipient_email,recipient_name,template_key,subject,resend_of_message_id) VALUES($1,$2,$3,'travel_plan',$4,$5,$6,$7,$8,$9)",[messageId,this.organisationId,this.environment,plan.id,this.environment==="production"?address:"testing@travelwitheasegh.com",this.environment==="production"?name:null,key,subject,key==="travel-pack-client"?prior?.client_message_id||null:prior?.staff_message_id||null]);
 
     return {customer,staff};
   }
@@ -105,7 +106,7 @@ export class TravelPackDelivery {
   // Amendments update the existing share in place so the traveller's saved
   // link keeps working. first_sent_at is kept: the link was already delivered.
   async refreshShare(client,plan,item,tripEndDate,expiresAt,prior) {
-    const {customer,staff}=await this.createMessages(client,plan,item,prior);
+    const {customer,staff}=await this.createMessages(client,plan,item,prior,true);
     await client.query(`UPDATE twe.travel_pack_shares SET revision_id=$3,recipient_name=$4,trip_end_date=$5,expires_at=$6,client_message_id=$7,staff_message_id=$8,
       delivery_status='pending',attempts=0,available_at=now(),first_attempt_at=NULL,lease_token=NULL,lease_until=NULL,last_error_code=NULL
       WHERE organisation_id=$1 AND id=$2 AND revoked_at IS NULL`,[this.organisationId,prior.id,plan.approved_revision_id,item.name,tripEndDate,expiresAt,customer,staff]);
@@ -122,10 +123,11 @@ export class TravelPackDelivery {
       const latest=(await client.query("SELECT id FROM twe.travel_pack_shares WHERE organisation_id=$1 AND plan_id=$2 AND environment=$3 AND recipient_email=$4 ORDER BY generation DESC LIMIT 1",[this.organisationId,plan.id,this.environment,share.recipient_email])).rows[0];
       if(latest?.id!==share.id)throw conflict("Use the latest link.");
       assertPackLinkAction(share,value.action);
+      let revision=null;
       if(value.action!=="revoke"){
         const {summary}=await new TravelPlanPayments(this.pool,this.organisationId).state(client,plan.id);
         if(!summary.fullyPaid)throw conflict("Confirm the outstanding balance.");
-        const revision=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
+        revision=(await client.query("SELECT body,created_at FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
         if(!revision)throw conflict("Approved travel pack not found.");
         validatePackDelivery(plan,summary,revision.body);
       }
@@ -136,7 +138,7 @@ export class TravelPackDelivery {
       const item={name:share.recipient_name,email:share.recipient_email};
       if(value.action==="regenerate")await this.createShare(client,plan,item,share.trip_end_date,share.expires_at,actor,share);
       if(value.action==="resend"){
-        const {customer,staff}=await this.createMessages(client,plan,item,share);
+        const {customer,staff}=await this.createMessages(client,plan,item,share,new Date(revision.created_at)>new Date(share.created_at));
         await client.query("UPDATE twe.travel_pack_shares SET client_message_id=$3,staff_message_id=$4,delivery_status='pending',attempts=0,available_at=now(),first_attempt_at=NULL,lease_token=NULL,lease_until=NULL,last_error_code=NULL WHERE organisation_id=$1 AND id=$2",[this.organisationId,share.id,customer,staff]);
       }
       await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:"travel_plan.pack_link_"+value.action,recordId:share.id,requestId});

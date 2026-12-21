@@ -25,20 +25,15 @@ export const emailTemplateOptions = Object.freeze([
   ...typeOptions,
   { slug: "staff-invitation", label: "Staff invitation", automated: false },
 ]);
-const contextualCopy = (label, message) => Object.freeze({
-  ...defaultEnquiryCopy,
-  subject: "Travel With Ease — " + label + " enquiry received",
-  heading: "We’ve received your " + label.toLowerCase() + " enquiry",
-  message,
-});
+const contextualCopy = message => Object.freeze({ ...defaultEnquiryCopy, message });
 export const defaultTemplateCopies = Object.freeze({
   [generalTemplateSlug]: defaultEnquiryCopy,
   "staff-invitation": defaultInvitationCopy,
-  ...Object.fromEntries(serviceOptions.map(option => [option.slug, contextualCopy(option.label, "Thank you for your interest in " + option.label + ". We’ve received your enquiry and will be in touch about the next steps.")])),
-  [packageTemplateSlug]: contextualCopy("Package", "Thank you for your interest in {{package}}. We’ve received your enquiry and will be in touch about your trip."),
-  "enquiry-gift": contextualCopy("Travel gift", "Thank you for considering Travel With Ease for your gift. We’ll be in touch about the next steps."),
-  "enquiry-group": contextualCopy("Group travel", "Thank you for your group travel enquiry. We’ll be in touch about planning for your group."),
-  "enquiry-celebration": contextualCopy("Celebration", "Thank you for considering Travel With Ease for your celebration. We’ll be in touch about your plans."),
+  ...Object.fromEntries(serviceOptions.map(option => [option.slug, contextualCopy("Thank you for asking about our " + option.label + ". We’d love to help with your {{trip}}.")])),
+  [packageTemplateSlug]: contextualCopy("Thank you for asking about {{package}}. We’d love to help you plan it."),
+  "enquiry-gift": contextualCopy("What a lovely idea to give someone a trip. We’d love to help you plan it."),
+  "enquiry-group": contextualCopy("Thank you for getting in touch about your group’s {{trip}}. We’d love to help you all plan it."),
+  "enquiry-celebration": contextualCopy("Thank you for thinking of us for your celebration. We’d love to help make your {{trip}} special."),
 });
 export function isTemplateSlug(slug) {
   return typeof slug === "string" && (Object.hasOwn(defaultTemplateCopies, slug) || packageTemplatePattern.test(slug));
@@ -68,6 +63,6 @@ export function defaultCopyForTemplate(slug) {
 }
 export function renderEmailTemplate(slug, copy, packageLabel) {
   if (slug === "staff-invitation") return invitationTemplate({ copy });
-  if (isTemplateSlug(slug)) return enquiryTemplate({ name: "Sample traveller", copy, continuation: true, context: { serviceTitle: serviceOptions.find(option => option.slug === slug)?.label || "Full Trip Planning", packageTitle: packageLabel || "Sample package" } });
+  if (isTemplateSlug(slug)) return enquiryTemplate({ name: "Sample traveller", copy, continuation: true, context: { serviceTitle: serviceOptions.find(option => option.slug === slug)?.label || "Full Trip Planning", packageTitle: packageTemplatePattern.test(slug) || slug === packageTemplateSlug ? packageLabel || "Sample package" : "", details: { destination: "Lisbon", travelTimeframe: "2027-02-12 to 2027-02-19", travellers: 4 } } });
   throw new Error("Unknown email template.");
 }
