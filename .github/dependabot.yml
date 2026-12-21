@@ -1,0 +1,11 @@
+# Workflow actions are pinned to exact commits. This proposes reviewed updates to those pins.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]
