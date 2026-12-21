@@ -292,7 +292,7 @@ export default function PaystackLinks({
               </ERPSecondaryAction>
               <a className="button button-ghost" href={link.checkoutUrl} target="_blank" rel="noopener noreferrer">Open link</a>
             </> : null}
-            {!invoiceId && link.linkedInvoice && !link.linkedInvoice.archivedAt ? <Link className="button button-ghost" to={"/invoicing?invoiceId=" + link.linkedInvoice.id}>View invoice</Link> : null}
+            {!invoiceId && link.linkedInvoice && !link.linkedInvoice.archivedAt ? <Link className="button button-ghost" to={"/finance/invoices?invoiceId=" + link.linkedInvoice.id}>View invoice</Link> : null}
             {!invoiceId && link.linkedInvoice?.archivedAt ? <small>{link.linkedInvoice.invoiceNumber} · Archived</small> : null}
             {!invoiceId && !link.linkedInvoice && link.status === "SETTLED" && !providerReview(link) ? <ERPPrimaryAction className="button button-primary" icon={<FiFileText />} disabled={Boolean(busy)} loading={busy === "invoice:" + link.reference} loadingLabel="Creating" onClick={() => prepareInvoice(link)}>Generate invoice</ERPPrimaryAction> : null}
             {["PENDING", "SETTLED", "NEEDS_REVIEW"].includes(link.status) ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === link.reference} loadingLabel="Verifying" onClick={() => reconcile(link)}>{link.status === "NEEDS_REVIEW" ? "Retry posting" : "Verify payment"}</ERPSecondaryAction> : null}

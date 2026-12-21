@@ -713,7 +713,7 @@ const Accounting = () => {
           ? `Invoice ${invoiceNumber} created in Invoicing.`
           : `Invoice ${invoiceNumber} already exists in Invoicing.`
       );
-      setActionLink({ to: "/invoicing", label: "Open Invoicing" });
+      setActionLink({ to: "/finance/invoices", label: "Open invoices" });
       loadEntries({ silent: true });
     } catch (err) {
       setError(err.message);
@@ -920,7 +920,7 @@ const Accounting = () => {
       <header className="page-header">
         <div>
           
-          <h1>Accounting</h1>
+          <h1>Finance</h1>
           
         </div>
         <div className="header-actions">

@@ -1235,16 +1235,16 @@ const Dashboard = () => {
           <h1>Operations overview</h1>
           
         </div>
-        <Link className="button button-primary" to="/reports">View reports <FiArrowRight aria-hidden="true" /></Link>
+        <Link className="button button-primary" to="/finance">View finance <FiArrowRight aria-hidden="true" /></Link>
       </div>
       <div className="dashboard-overview-metrics">
         {canUseAccounting && accountingSummary ? (
           <>
-            <Link to="/accounting" className="dashboard-overview-metric">
+            <Link to="/finance" className="dashboard-overview-metric">
               <span>Revenue collected</span><strong>{formatGhsAmount(accountingSummary.ghs.paidRevenue)}</strong>
               <small>{accountingRangeLabel} · {accountingSummary.counts.paidRevenue} paid entries</small>
             </Link>
-            <Link to="/accounting" className="dashboard-overview-metric">
+            <Link to="/finance" className="dashboard-overview-metric">
               <span>Open receivables</span><strong>{formatGhsAmount(accountingSummary.ghs.openReceivables)}</strong>
               <small>{accountingSummary.counts.openReceivables} awaiting payment</small>
             </Link>
@@ -1458,7 +1458,7 @@ const Dashboard = () => {
         </div>
 
         </>}
-        <ModulePanelLink to="/bookings" label="Open bookings module" />
+        <ModulePanelLink to="/appointments" label="Open appointments" />
         </section>
       ) : null}
 
@@ -1696,7 +1696,7 @@ const Dashboard = () => {
           <p className="notice is-warning">Faako subscription revenue could not be loaded, so it is missing from these totals.</p>
         ) : null}
 
-          <ModulePanelLink to="/accounting" label="Open accounting module" />
+          <ModulePanelLink to="/finance" label="Open finance" />
         </section>
       ) : null}
 

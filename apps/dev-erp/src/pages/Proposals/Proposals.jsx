@@ -1579,7 +1579,7 @@ function Proposals() {
                   onShareProposal={shareProposal}
                   onCopyShareLink={copyShareLink}
                   onCreateInvoice={createInvoiceFromProposal}
-                  onOpenInvoices={() => navigate("/invoicing")}
+                  onOpenInvoices={() => navigate("/finance/invoices")}
                   onPrint={printProposal}
                   onStartNewDraft={startNewDraft}
                 />

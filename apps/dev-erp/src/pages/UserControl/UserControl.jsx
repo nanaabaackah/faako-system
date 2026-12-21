@@ -436,7 +436,7 @@ const UserControl = () => {
         <header className="page-header">
           <div>
             <p className="eyebrow">Access</p>
-            <h1>User Control</h1>
+            <h1>Users &amp; permissions</h1>
             <p className="muted">Admin access is required.</p>
           </div>
         </header>
@@ -454,7 +454,7 @@ const UserControl = () => {
       <header className="page-header">
         <div>
           
-          <h1>User Control</h1>
+          <h1>Users &amp; permissions</h1>
           
         </div>
         <div className="header-actions">

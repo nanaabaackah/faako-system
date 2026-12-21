@@ -1,5 +1,20 @@
 # Dev ERP Progress Log
 
+### 2026-12-21 — Grouped menu and module switch
+
+Feature/change name: v1.0.0 readiness Phase 7.
+
+- The menu has three groups: Business (Clients, Projects, Proposals, Finance, Appointments, Rent), System and Administration. Dashboard stays on top, and Profile sits with the account.
+- Finance holds Accounting and Invoicing. Settings holds Organisations, Users & permissions, and scheduled emails. Appointments no longer sits under Rent.
+- Old addresses, such as `/invoicing?invoiceId=`, open the new page and keep their details. API paths and permission keys are unchanged.
+- There is one search, in the top bar, and one submenu. The list of published apps is on System Health only.
+- An overdue invoice counts once in the Finance badge. It used to appear in two badges.
+- Settings > Modules can turn Rent off or on. While it is off, its API, emails, monthly summary and count stop for everyone in that organisation. Records stay, and the switch is audited. The page exports every tenant's balance.
+- Opening the user list no longer creates accounts for rent tenants.
+
+Data impact: Additive `ModuleSetting` table. Rent stays on until someone turns it off.
+Rollback: Redeploy the previous version. The unused table can stay.
+
 ### 2026-12-21 — Safety, audit records and memory
 
 Feature/change name: v1.0.0 readiness Phase 6.

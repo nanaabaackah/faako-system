@@ -35,7 +35,7 @@ test("a role with no known module sees only its own account", async ({ page }) =
   await mockApi(page, person({ name: "Landlord", permissions: { modules: [] } }));
   await page.goto("/accounting", { waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL(/\/profile$/);
-  await expect(page.locator('a[href="/accounting"], a[href="/invoicing"], a[href="/user-control"]')).toHaveCount(0);
+  await expect(page.locator('a[href^="/finance"], a[href^="/settings"]')).toHaveCount(0);
 });
 
 test("a paid ledger entry can be archived but not deleted", async ({ page }) => {

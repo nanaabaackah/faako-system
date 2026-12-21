@@ -261,7 +261,7 @@ const Reports = () => {
       <header className="page-header">
         <div>
           
-          <h1>Reports</h1>
+          <h1>Notifications</h1>
           
         </div>
         <div className="header-actions">

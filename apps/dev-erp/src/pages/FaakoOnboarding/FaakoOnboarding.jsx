@@ -745,7 +745,7 @@ export default function FaakoOnboarding() {
     <section className="page faako-onboarding-page">
       <header className="page-header">
         <div>
-          <h1>Form Submissions</h1>
+          <h1>Enquiries</h1>
           
         </div>
         <div className="header-actions">

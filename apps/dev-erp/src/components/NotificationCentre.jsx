@@ -181,7 +181,7 @@ export default function NotificationCentre({ items, counts, unreadCount, canRead
             const Icon = item.Icon || FiAlertCircle;
             return <button className="erp-notification-centre__row" key={item.to} type="button" onClick={() => onNavigate(item.to)}>
               <span className="erp-notification-centre__glyph" data-tone="warning"><Icon size={19} aria-hidden="true" /></span>
-              <span className="erp-notification-centre__copy"><strong>{item.label}</strong><small>{formatNotificationCount(counts[item.to])} requiring attention</small></span><FiChevronRight aria-hidden="true" />
+              <span className="erp-notification-centre__copy"><strong>{item.label}</strong><small>{formatNotificationCount(counts[item.path])} requiring attention</small></span><FiChevronRight aria-hidden="true" />
             </button>;
           }) : <p className="erp-notification-centre__empty">No outstanding actions.</p>}
         </div>

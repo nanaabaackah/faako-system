@@ -1220,7 +1220,7 @@ const Invoicing = () => {
       <header className="page-header">
         <div>
           
-          <h1>Invoicing</h1>
+          <h1>Invoices</h1>
           
         </div>
         <div className="header-actions">
