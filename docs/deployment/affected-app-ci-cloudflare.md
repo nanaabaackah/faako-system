@@ -9,10 +9,15 @@ The `monorepo-ci.yml` detector now compares the PR base/head or push before/head
 - JavaScript quality gates use Turbo's `--affected` task selection.
 - DEV ERP, REEBS Water, Faako Website and REEBS Website browser suites run only when their application is affected. REEBS Portal changes additionally run the Water **integration** suite (but do not imply a Water deployment).
 - The TWE foundation workflow is gated by the dependency graph for any of TWE web/portal/API; cross-app TWE acceptance remains intentionally grouped because it exercises integration of those surfaces.
+- The TTNGH website/Studio and TTNGH API suites (`ttngh-site.yml`, `ttngh-api.yml`) are reusable workflows called by `monorepo-ci.yml` when TTNGH or a shared package it uses changes. Their results count toward `Required monorepo checks`.
 - The shared Python analytics job runs for its service or common CI/workspace config changes.
 - Repository hygiene and the stable required-check aggregator continue to run on every PR, including documentation-only edits. Skipped application jobs are accepted by the required gate.
-- Root lockfiles, workspace config, `turbo.json`, shared build scripts, and workflow changes deliberately trigger broader checks. Treating those as app-specific could miss a regression.
-- Changed/deleted files are considered. Missing refs cause detection to fail closed rather than silently claim that nothing was affected.
+- The secret scan runs on every PR and push, including documentation-only edits.
+- Root lockfiles, workspace config, `turbo.json`, `eslint.config.mjs`, `tsconfig.package.json`, `.npmrc`, shared build scripts, and workflow changes deliberately trigger broader checks. Treating those as app-specific could miss a regression.
+- Changed, deleted and moved files are considered; a move counts for both the old and new location. The first push of a branch has no baseline, so it checks everything. Missing refs cause detection to fail closed rather than silently claim that nothing was affected.
+
+- A newer push cancels an older run on pull requests only. Every `develop`, `main` and release push finishes, because each run compares only its own commits.
+- Actions are pinned to exact commits; Dependabot proposes monthly updates to those pins.
 
 Inspect the decision for a local PR:
 
