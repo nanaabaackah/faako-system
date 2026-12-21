@@ -39,10 +39,8 @@ import { websiteSectionOrder } from "../lib/websiteSections.js";
 import { sectionsForPage } from "../lib/pagePresentation.js";
 import PageSectionEditors from "./PageSectionEditors.jsx";
 
-import countryOptions from "../../../travel-with-ease-web/src/lib/footprint-countries.json";
-const countries = [...countryOptions].sort((a, b) =>
-  a.name.localeCompare(b.name),
-);
+import { countries } from "@faako/validation";
+import CountryField from "./CountryField.jsx";
 
 function SavedContentPreview({ preview }) {
   return <section aria-label="Saved content preview">
@@ -1052,28 +1050,19 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
               {(body.footprint || []).map((row, index) => (
                 <BuilderDisclosure key={index} title={countries.find(country => country.code === row.countryCode)?.name || "New country"} detail={row.total != null ? row.total + " verified trips" : ""} initiallyOpen={!row.countryCode}>
                 <fieldset><legend className="twe-visually-hidden">Country {index + 1}</legend>
-                  <SelectField
-                    label="Country"
+                  <CountryField
                     required
                     value={row.countryCode}
-                    onChange={(event) =>
+                    exclude={body.footprint.map((item) => item.countryCode)}
+                    onChange={(countryCode) =>
                       change(
                         "footprint",
                         body.footprint.map((item, i) =>
-                          i === index
-                            ? { ...item, countryCode: event.target.value }
-                            : item,
+                          i === index ? { ...item, countryCode } : item,
                         ),
                       )
                     }
-                  >
-                    <option value="">Choose country</option>
-                    {countries.map((country) => (
-                      <option key={country.code} value={country.code}>
-                        {country.name}
-                      </option>
-                    ))}
-                  </SelectField>
+                  />
                   <TextField
                     label="Combined verified total"
                     type="number"

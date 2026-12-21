@@ -15,6 +15,7 @@ interface Props {
   }[];
 }
 const { compact = false, heading = "Our travel footprint", description, records = publishedPage("travel-footprint")?.footprint || [] } = Astro.props;
+const allCountries = [...world.countries, ...smallCountries.countries];
 const rows: {
   countryCode: string;
   name: string;
@@ -22,12 +23,12 @@ const rows: {
   status: string;
 }[] = footprintRows(
   records,
-  world.countries,
+  allCountries,
 );
 const byCode = new Map(rows.map((row) => [row.countryCode, row]));
 const experience: { countryCode: string; name: string; label: string; band: number }[] = experienceRows(
   publishedPage("travel-footprint")?.experienceCountries || [],
-  [...world.countries, ...smallCountries.countries],
+  allCountries,
 );
 const experiences = new Map(experience.map(row => [row.countryCode, row]));
 const showingExperience = experience.length > 0;
@@ -83,12 +84,14 @@ const id = compact ? "footer-footprint" : "travel-footprint";
     {
       smallCountries.countries.map(country => {
         const visited = experiences.get(country.code);
-        if (!visited) return null;
-        const label = `${country.name}: ${visited.label}`;
+        const row = byCode.get(country.code);
+        // Antarctica is outside the map and appears in the list only.
+        if ((!visited && !row) || country.longitude === undefined || country.latitude === undefined) return null;
+        const label = visited ? `${country.name}: ${visited.label}` : `${country.name}: ${row?.total} combined trips`;
         return <circle
           cx={(country.longitude + 180) * 2}
           cy={(90 - country.latitude) * 2}
-          r="2.5" fill={fills[visited.band]} stroke="#010c33" stroke-width=".6"
+          r="2.5" fill={fills[visited ? visited.band : footprintBand(row?.total || 0)]} stroke="#010c33" stroke-width=".6"
           tabindex="0" role="button" aria-label={label}
           data-country-detail={label} data-country-code={country.code}>
           <title>{label}</title>

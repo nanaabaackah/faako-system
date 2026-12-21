@@ -180,3 +180,8 @@ html[data-admin-theme="dark"] .travel-plan-builder__header p { color: #d8ba81; }
 .travel-plan-builder .ui-combobox-field__popover { position: absolute; inset: calc(100% + 4px) 0 auto; max-height: min(320px, 40vh); border-radius: 8px; }
 .travel-plan-builder .ui-combobox-field__option { min-height: 44px; }
 .travel-plan-builder .ui-combobox-field__option strong { white-space: normal; overflow-wrap: anywhere; }
+
+.travel-plan-destinations { margin-top: var(--sys-space-4); }
+.travel-plan-destination { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--sys-space-3); }
+.travel-plan-destination__actions { display: flex; flex-wrap: wrap; gap: var(--sys-space-2); }
+@media (max-width: 760px) { .travel-plan-destination { grid-template-columns: minmax(0, 1fr); } }

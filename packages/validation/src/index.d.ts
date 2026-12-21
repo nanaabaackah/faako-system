@@ -1,5 +1,10 @@
 import type { z } from "zod";
 
+export declare const countries: readonly { readonly code: string; readonly name: string }[];
+export declare const countryCodes: readonly string[];
+export declare function countryName(code: string): string | undefined;
+export declare function destinationLabel(destination: { place?: string; countryCode: string }): string;
+
 type PlaceTime = { dateTime: string; timeZone?: string };
 export declare function isTimeZone(value: unknown): value is string;
 export declare function timeZoneOffset(instant: number, timeZone: string): number;

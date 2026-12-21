@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Checkbox } from "../components/ChoiceFields";
 import { IconsaxIcon } from "../components/IconsaxIcon";
 import { TWETravelDocument, TWETravelDocumentSection } from "../components/TWETravelDocument";
-import { travelAccessUntil, travelDate, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format";
+import { travelAccessUntil, travelDate, travelDestinations, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format";
 import { flightsByDeparture } from "./flights";
 import { FlightTicketRow } from "./FlightTickets";
 import type { TravelChecklistGroup, TravelDocumentData, TravelDocumentFile, TravelEntry, TravelFact, TravelFlight, TravelPhoto, TravelSection, TravelSpendingItem, TravelStay } from "./types";
@@ -178,7 +178,7 @@ const focusTarget = (id: string) => {
   target?.scrollIntoView({ block: "start" });
 };
 const quickItems = (s: TravelSection) => s.type === "flights" || s.type === "accommodation" || s.type === "transportation" ? s.content.items.length > 0 : s.type === "safety" && s.content.emergency.length > 0;
-const hasGlance = (doc: TravelDocumentData) => Boolean(doc.packDetails?.purpose || doc.packDetails?.practicalInfo || doc.packDetails?.facts?.length || doc.packDetails?.plannerNote || doc.trip.travellerCount);
+const hasGlance = (doc: TravelDocumentData) => Boolean(doc.trip.destinations?.length || doc.packDetails?.purpose || doc.packDetails?.practicalInfo || doc.packDetails?.facts?.length || doc.packDetails?.plannerNote || doc.trip.travellerCount);
 function PackContents({ pack, hasDocuments }: { pack: TravelDocumentData; hasDocuments: boolean }) {
   const details = pack.packDetails, sections = pack.sections;
   const entries: { id: string; title: string; summary?: string }[] = [
@@ -239,12 +239,12 @@ export function TravelDocumentView({ kind, document: doc, renderPhotos, prepared
     {actions && <div className="twe-document-actions">{actions}</div>}
     {isPack
       ? <PackCover pack={doc} preparedFor={preparedFor} renderPhotos={renderPhotos}/>
-      : <section className="private-proposal__cover" data-layout={doc.cover.layout || "editorial"}><p className="private-proposal__eyebrow">Your group proposal</p><h1>{doc.cover.headline}</h1>{doc.cover.subheading && <p>{doc.cover.subheading}</p>}<p>{doc.trip.destination} · {travelDate(doc.trip.startDate)} — {travelDate(doc.trip.endDate)}</p></section>}
+      : <section className="private-proposal__cover" data-layout={doc.cover.layout || "editorial"}><p className="private-proposal__eyebrow">Your group proposal</p><h1>{doc.cover.headline}</h1>{doc.cover.subheading && <p>{doc.cover.subheading}</p>}<p>{doc.trip.destination} · {travelDate(doc.trip.startDate)} — {travelDate(doc.trip.endDate)}</p>{doc.trip.destinations?.length ? <p>{doc.trip.destinations.join(" · ")}</p> : null}</section>}
     {isPack && <>
       <PackContents pack={doc} hasDocuments={documents.length > 0}/>
       {details?.welcome && <TWETravelDocumentSection id="pack-welcome" tabIndex={-1} className="private-proposal__section" title={<>Welcome{preparedFor ? ", " + preparedFor : ""}</>}><p className="private-pack__personal-note">{details.welcome}</p><Signature details={details}/></TWETravelDocumentSection>}
       {hasGlance(doc) && <TWETravelDocumentSection id="pack-essentials" tabIndex={-1} className="private-proposal__section" title="Your trip at a glance">
-        <Facts className="private-pack__fact-grid" items={[["Destination", doc.trip.destination], ["Dates", travelDate(doc.trip.startDate) + " – " + travelDate(doc.trip.endDate)],
+        <Facts className="private-pack__fact-grid" items={[travelDestinations(doc.trip), ["Dates", travelDate(doc.trip.startDate) + " – " + travelDate(doc.trip.endDate)],
           ["Nights", String(travelNights(doc.trip.startDate, doc.trip.endDate))], ["Travellers", doc.trip.travellerCount ? String(doc.trip.travellerCount) : ""], ["Trip purpose", details?.purpose]]}/>
         {details?.facts?.length ? <FactGrid items={details.facts}/> : null}
         {details?.practicalInfo && <p className="private-pack__multiline">{details.practicalInfo}</p>}

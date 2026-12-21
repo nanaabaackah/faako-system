@@ -45,3 +45,9 @@ export function travelDuration(departure: string, arrival: string): string {
   const hours = Math.floor(minutes / 60), rest = minutes % 60;
   return [hours ? hours + "h" : "", rest ? rest + "m" : ""].filter(Boolean).join(" ");
 }
+
+// The planned stops, or the trip's destination when none are listed.
+export function travelDestinations(trip: { destination: string; destinations?: string[] }): [string, string] {
+  if (!trip.destinations?.length) return ["Destination", trip.destination];
+  return [trip.destinations.length > 1 ? "Destinations" : "Destination", trip.destinations.join(" · ")];
+}

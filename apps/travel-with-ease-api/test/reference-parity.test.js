@@ -126,3 +126,17 @@ test("airport time zones are optional, checked against the entered time and kept
   const moved = travelPlanBodySchema.parse({ ...base, sections: sections({ arrival: place(null, "2027-01-01T23:00:00Z", "Kumasi", "KMS") }) });
   assert.equal(mergeProposalIntoPack(moved, zoned).sections[0].content.items[0].arrival.timeZone, undefined, "a different airport needs its own zone");
 });
+
+test("destinations are ordered, validated, shown to clients and kept in the pack", () => {
+  const destinations = [{ place: "Cape Town", countryCode: "ZA" }, { countryCode: "KE" }];
+  const body = travelPlanBodySchema.parse({ ...base, trip: { ...base.trip, destinations }, sections: sections() });
+  assert.deepEqual(projectProposal(body).trip.destinations, ["Cape Town, South Africa", "Kenya"]);
+  const legacy = travelPlanBodySchema.parse({ ...base, sections: sections() });
+  assert.equal("destinations" in projectProposal(legacy).trip, false);
+  assert.equal(proposalAmendmentImpact(legacy, body).material, false);
+  assert.deepEqual(mergeProposalIntoPack(legacy, body).trip.destinations, destinations);
+  const changed = { ...body, trip: { ...body.trip, destinations: [{ countryCode: "FR" }] } };
+  assert.deepEqual(mergeProposalIntoPack(changed, body).trip.destinations, [{ countryCode: "FR" }]);
+  for (const bad of [[{ countryCode: "ZZ" }], [{ place: "Paris" }], Array(21).fill({ countryCode: "FR" })])
+    assert.equal(travelPlanBodySchema.safeParse({ ...base, trip: { ...base.trip, destinations: bad }, sections: sections() }).success, false);
+});

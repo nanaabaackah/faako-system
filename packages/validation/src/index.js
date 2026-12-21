@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+export { countries, countryCodes, countryName, destinationLabel } from "./countries.js";
 export { formatOffset, isTimeZone, matchesTimeZone, setPlaceTime, setPlaceTimeZone, timeZoneOffset, wallTime, zonedDateTime } from "./zoned-time.js";
 
 const EMAIL_MAX_LENGTH = 254;

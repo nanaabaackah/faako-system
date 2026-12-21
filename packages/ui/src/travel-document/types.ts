@@ -36,7 +36,7 @@ export type TravelPackDetails = {
   signOff?: string; signature?: string; plannerNote?: string; facts?: TravelFact[]; onArrival?: string[];
 };
 export type TravelDocumentData = {
-  trip: { title: string; destination: string; startDate: string; endDate: string; currency: string; travellerCount?: number };
+  trip: { title: string; destination: string; startDate: string; endDate: string; currency: string; travellerCount?: number; destinations?: string[] };
   cover: { layout?: string; headline: string; subheading?: string; photo?: TravelPhoto };
   sections: TravelSection[];
   closing: { heading: string; message: string; photo?: TravelPhoto } | null;
