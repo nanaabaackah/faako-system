@@ -1,5 +1,45 @@
 # Dev ERP Progress Log
 
+### 2026-12-21 — Safety, audit records and memory
+
+Feature/change name: v1.0.0 readiness Phase 6.
+
+Access:
+
+- Alert settings and report schedules apply to every organisation, so only a global admin (`GLOBAL_ADMIN_EMAILS`) can read or change them. Other Admins see a short explanation.
+- The menu now matches the server: Admin sees everything, and any other role sees only its assigned modules. A role with no known module used to see the whole menu; it now sees only Profile.
+
+Audit records:
+
+- New events cover role access, inviting, editing, re-inviting and deleting users, alert settings, appointment settings, disconnecting Google Calendar, staff appointments, and creating, editing, paying, archiving and deleting accounting entries.
+- They store what changed. They never store passwords, recipient lists or client contact details.
+- Paid and invoiced accounting entries can no longer be deleted. They can be archived.
+
+Security:
+
+- `body-parser` is 2.4.0, for a published advisory that a malformed compressed request can stop a server without signing in. We could not reproduce it on Node 22 with 2.2.2. The override covers every Express 5 app in the workspace.
+- `GET /api/public/trust-stats` returns only the organisation count. The revenue figure is gone.
+- Webhook secrets are compared in constant time. App activity accepts the secret in headers only. Railway cannot send headers, so its webhook may still use `?secret=`.
+- Google Analytics is removed from Dev ERP. The live content policy blocks inline scripts and allows API calls only to `nanaabaackah.com` hosts.
+
+Memory and releases:
+
+- `googleapis` loads only when a Google Calendar route is used.
+- On Railway the server runs inside the launcher process (`railwayRuntime` in `package.json`), so pnpm and a second Node process no longer stay in memory. Client generation and migrations still run first.
+- Railway builds use Node 22. Node 20 is past end of life. `nixpacks.toml` is shared, so this applies to every Railway service that uses it.
+- Ten unused packages are removed.
+- The version is 0.9.0. `/healthz` returns the version and commit, and Settings shows them.
+
+Known limits:
+
+- `zod` before 4.6.6 has an advisory about unlimited lists. Dev ERP's own request schemas contain no lists. Moving to zod 4 affects several apps, so it is separate work.
+- `deepmerge-ts` 7 is used only by the Prisma command line, on our own configuration.
+- The older 60-second status check still runs when alert emails are on. It goes when alert settings are merged, so that no alert is lost.
+
+Data impact: None. No migration.
+
+Rollback notes: Revert the code. To return to the old start command without a code change, set `RAILWAY_START_SCRIPT=server:with-migrate`.
+
 ### 2026-12-21 — Appointment providers and reminders, receipt resend, one financial summary
 
 Feature/change name: v1.0.0 readiness Phase 5 (F-16, F-17, F-19, F-20 and owner decision N-5).

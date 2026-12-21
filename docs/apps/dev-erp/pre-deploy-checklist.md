@@ -67,7 +67,12 @@
 - Confirm Dev ERP API monitoring uses the deployed Railway/custom API host (`DEV_ERP_API_BASE_URL` or default `https://api.dev.nanaabaackah.com`) and that `/healthz` plus `/api/public/trust-stats` return non-HTML API responses.
 - If Faako API monitoring should be active, set `FAAKO_API_BASE_URL` or `FAAKO_API_URL` to an API deployment that returns JSON from `/health`; do not use the Faako marketing website host for this API surface.
 - Confirm `RAILWAY_WEBHOOK_SECRET` is set on the Railway API service and the Railway project webhook posts to `/api/webhooks/railway` using the matching bearer token, accepted secret header, or `?secret=<secret>`.
-- Confirm Railway backend start command and repo-root `nixpacks.toml` behavior when deploying backend.
+- Confirm Railway backend start command and repo-root `nixpacks.toml` behavior when deploying backend. A start command typed into Railway overrides the lower-memory start in `railwayRuntime`.
+- After deploying, open `/healthz` and confirm `version` and `commit` match the release.
+- Confirm `GLOBAL_ADMIN_EMAILS` includes whoever manages alerts and report schedules.
+- Confirm `VITE_API_BASE` is a `nanaabaackah.com` address. The content policy in `public/_headers` blocks any other API host.
+- Remove `VITE_GA_MEASUREMENT_ID` and `VITE_GA_ID` from the Dev ERP Cloudflare Pages project. They are no longer read.
+- `nixpacks.toml` moved to Node 22. Check each Railway service's first deployment after this change.
 
 ## Rollback plan
 
