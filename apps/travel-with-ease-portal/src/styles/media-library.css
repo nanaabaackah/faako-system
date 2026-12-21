@@ -117,3 +117,4 @@
   body .ui-erp-modal.twe-media-picker-modal { width:100%; max-width:100%; }
   .twe-media-picker-modal .ui-erp-dialog__footer > .twe-action-button { flex:1 1 0; min-width:0; white-space:normal; }
 }
+.twe-media-picker-count { margin-inline-end:auto; color:var(--sys-text-muted, inherit); font-size:14px; }
