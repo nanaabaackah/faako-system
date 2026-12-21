@@ -103,7 +103,7 @@ export function analyzeCommitRange(baseSha, headSha) {
     throw new Error("Both --base and --head must be full 40-character commit SHAs.");
   }
   const raw = execFileSync(
-    "git", ["diff", "--name-only", "-z", baseSha, headSha, "--"], {
+    "git", ["diff", "--name-only", "--no-renames", "-z", baseSha, headSha, "--"], {
       cwd: ROOT, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
     },
   );

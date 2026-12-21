@@ -38,6 +38,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          # Commits and trees are enough to compare changes; skip old file contents.
+          filter: blob:none
           persist-credentials: false
 
       - name: Use Node.js
