@@ -153,7 +153,7 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
       </div>
       {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>}
       <PreviewModal open={preview} title={detailed ? "Detailed questionnaire preview" : "Initial enquiry form preview"} description="Preview of the current draft. No client submission will be created." onClose={() => setPreview(false)}>
-        {detailed ? <DetailedFormPreview key={record.revision} definition={definition}/> : <IntakeFormPreview key={record.revision} definition={definition}/>}
+        {detailed ? <DetailedFormPreview key={record.revision} api={api} definition={definition}/> : <IntakeFormPreview key={record.revision} definition={definition}/>}
       </PreviewModal>
       {detailed ? <DetailedQuestionFields definition={definition} edit={edit} blocked={blocked}/> : <>
       <TextField label="Form heading" value={definition.title} maxLength={160} disabled={blocked} required onChange={event => edit(body => ({ ...body, title: event.target.value }))}/>

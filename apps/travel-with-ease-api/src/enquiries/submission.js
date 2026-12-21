@@ -58,11 +58,36 @@ export function replaySubmission(prior, fingerprint) {
   return { inquiryId: prior.id, status: "received", replayed: true };
 }
 
+const savedContext = (details) => ({
+  ...(details.selectedServiceId && details.selectedServiceTitle ? { serviceId: details.selectedServiceId, serviceTitle: details.selectedServiceTitle } : {}),
+  ...(details.selectedPackageId && details.selectedPackageTitle ? { packageId: details.selectedPackageId, packageTitle: details.selectedPackageTitle } : {}),
+});
+
+/**
+ * The private form may change or clear the service. Package enquiries, and
+ * everything else fixed by the first enquiry, must come back unchanged.
+ * Request validation has already matched the service to its approved title.
+ */
+export function assertContinuationContext(priorDetails, data) {
+  const expected = savedContext(priorDetails);
+  const context = data.context || {};
+  const entryType = priorDetails.entryType || "general";
+  const serviceMayChange = entryType !== "package" && !expected.packageId;
+  const changed = Object.keys({ ...expected, ...context }).filter((key) => expected[key] !== context[key]);
+  const contextAllowed = changed.every((key) => serviceMayChange && ["serviceId", "serviceTitle"].includes(key));
+  const entryAllowed = data.entryType === entryType
+    || (serviceMayChange && entryType === "service" && data.entryType === "general" && !context.serviceId);
+  if (!contextAllowed || !entryAllowed) {
+    throw Object.assign(new Error("Questionnaire context mismatch."), { code: "enquiry_continuation_unavailable" });
+  }
+}
+
 export function continuationRecord(priorDetails, data, clock = () => new Date().toISOString()) {
   const completedAt = clock();
   const record = submissionRecord(data, () => completedAt);
   const intakeSubmissionId = priorDetails.submissionId;
   const intakeFingerprint = priorDetails.submissionFingerprint;
+  const serviceChanged = priorDetails.selectedServiceId && priorDetails.selectedServiceId !== record.details.selectedServiceId;
   return {
     kind: data.entryType === "package" ? "package" : "personalised",
     contact: record.contact,
@@ -70,6 +95,7 @@ export function continuationRecord(priorDetails, data, clock = () => new Date().
     details: {
       ...priorDetails,
       ...record.details,
+      ...(serviceChanged ? { initialServiceId: priorDetails.selectedServiceId, initialServiceTitle: priorDetails.selectedServiceTitle || null } : {}),
       source: "website_progressive_enquiry",
       intakeSourcePath: priorDetails.sourcePath || "/",
       continuationSourcePath: data.sourcePath,

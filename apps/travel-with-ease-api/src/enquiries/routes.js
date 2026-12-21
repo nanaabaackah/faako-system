@@ -68,6 +68,7 @@ function detailedRecord(row) {
     category: details.entryType || (row.kind === "package" ? "package" : "general"),
     service: details.selectedServiceTitle || null,
     serviceId: details.selectedServiceId || null,
+    initialService: details.initialServiceTitle || null,
     package: details.selectedPackageTitle || null,
     packageId: details.selectedPackageId || null,
     ...(row.version !== undefined ? { version: Number(row.version) } : {}),

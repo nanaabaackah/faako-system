@@ -350,6 +350,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                     <div><dt>Enquiry category</dt><dd>{selected.category}</dd></div>
                     <div><dt>Source page</dt><dd>{selected.details?.sourcePath || selected.details?.source || "Legacy enquiry"}</dd></div>
                     {selected.service && <div><dt>Service</dt><dd>{selected.service}</dd></div>}
+                    {selected.initialService && <div><dt>First asked about</dt><dd>{selected.initialService}</dd></div>}
                     {selected.package && <div><dt>Package</dt><dd>{selected.package}</dd></div>}
                     {selected.details?.questionnaireVersion && <div><dt>Questionnaire version</dt><dd>{selected.details.questionnaireVersion}</dd></div>}
                     {selected.details?.questionnaireCompletedAt && <div><dt>Detailed questionnaire</dt><dd>Completed · <time dateTime={selected.details.questionnaireCompletedAt}>{staffDateTime(selected.details.questionnaireCompletedAt)}</time></dd></div>}

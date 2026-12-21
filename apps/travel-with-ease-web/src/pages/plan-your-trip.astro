@@ -2,6 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import EnquiryWizard from "../components/EnquiryWizard.jsx";
 import PublicFooter from "../components/PublicFooter.astro";
+import { publishedServiceChoices } from "../lib/enquiry-catalogue.js";
 import "../styles/components/enquiry-wizard-page.css";
 ---
 
@@ -18,7 +19,7 @@ import "../styles/components/enquiry-wizard-page.css";
       <p>These details help us prepare a more useful response.</p>
     </div>
     <div class="enquiry-wizard-page__card">
-      <EnquiryWizard client:load />
+      <EnquiryWizard client:load serviceChoices={publishedServiceChoices()} />
     </div>
   </section>
   <Fragment slot="closing"><PublicFooter /></Fragment>
