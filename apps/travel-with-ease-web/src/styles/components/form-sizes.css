@@ -9,8 +9,9 @@
   --twe-textarea-maximum: 320px;
 }
 
-/* A field beside a taller one keeps its own height. */
-body .ui-field { align-content: start; }
+/* A field beside a taller one keeps its own height, and a long option is
+   shortened instead of widening the field. */
+body .ui-field { align-content: start; grid-template-columns: minmax(0, 1fr); }
 
 /* Text areas start at a height that suits their limit, grow with the content,
    then scroll. Without field-sizing support they keep the starting height and
