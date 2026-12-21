@@ -1,23 +1,13 @@
 name: TTNGH API
 
+# Called by monorepo-ci.yml when TTNGH API or one of its shared packages changes,
+# so its result is part of the required "Required monorepo checks" status.
 on:
-  pull_request:
-    branches: [develop, main]
-    paths:
-      - "services/ttngh-api/**"
-      - ".github/workflows/ttngh-api.yml"
-  push:
-    branches: [develop, main]
-    paths:
-      - "services/ttngh-api/**"
-      - ".github/workflows/ttngh-api.yml"
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ttngh-api-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   test:

@@ -38,6 +38,8 @@ jobs:
       dev_erp: ${{ steps.impact.outputs.dev_erp }}
       reebs_water: ${{ steps.impact.outputs.reebs_water }}
       twe: ${{ steps.impact.outputs.twe }}
+      ttngh: ${{ steps.impact.outputs.ttngh }}
+      ttngh_api: ${{ steps.impact.outputs.ttngh_api }}
       affected_apps: ${{ steps.impact.outputs.affected_apps }}
     steps:
       - uses: actions/checkout@v4
@@ -276,6 +278,18 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  ttngh-site:
+    name: TTNGH website and Studio
+    needs: detect-changes
+    if: needs.detect-changes.outputs.ttngh == 'true'
+    uses: ./.github/workflows/ttngh-site.yml
+
+  ttngh-api:
+    name: TTNGH API
+    needs: detect-changes
+    if: needs.detect-changes.outputs.ttngh_api == 'true'
+    uses: ./.github/workflows/ttngh-api.yml
+
   required-checks:
     name: Required monorepo checks
     runs-on: ubuntu-latest
@@ -288,6 +302,8 @@ jobs:
       - public-browser-smoke
       - reebs-water-browser
       - dev-erp-browser
+      - ttngh-site
+      - ttngh-api
     steps:
       - name: Require every applicable quality gate
         env:
@@ -298,6 +314,8 @@ jobs:
           PUBLIC_BROWSER_SMOKE: ${{ needs.public-browser-smoke.result }}
           REEBS_WATER_BROWSER: ${{ needs.reebs-water-browser.result }}
           DEV_ERP_BROWSER: ${{ needs.dev-erp-browser.result }}
+          TTNGH_SITE: ${{ needs.ttngh-site.result }}
+          TTNGH_API: ${{ needs.ttngh-api.result }}
         run: |
           for result in \
             "$REPOSITORY_HYGIENE" \
@@ -306,7 +324,9 @@ jobs:
             "$PYTHON_TESTS" \
             "$PUBLIC_BROWSER_SMOKE" \
             "$REEBS_WATER_BROWSER" \
-            "$DEV_ERP_BROWSER"
+            "$DEV_ERP_BROWSER" \
+            "$TTNGH_SITE" \
+            "$TTNGH_API"
           do
             case "$result" in
               success|skipped) ;;

@@ -1,39 +1,13 @@
 name: TTNGH website and Studio
 
+# Called by monorepo-ci.yml when the TTNGH site, Studio or a shared dependency changes,
+# so its result is part of the required "Required monorepo checks" status.
 on:
-  pull_request:
-    branches: [develop, main]
-    paths:
-      - "apps/ttngh/**"
-      - "packages/api-client/**"
-      - "packages/discovery/**"
-      - "packages/theme/**"
-      - "packages/ui/**"
-      - "packages/utils/**"
-      - "pnpm-lock.yaml"
-      - "package.json"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/ttngh-site.yml"
-  push:
-    branches: [develop, main]
-    paths:
-      - "apps/ttngh/**"
-      - "packages/api-client/**"
-      - "packages/discovery/**"
-      - "packages/theme/**"
-      - "packages/ui/**"
-      - "packages/utils/**"
-      - "pnpm-lock.yaml"
-      - "package.json"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/ttngh-site.yml"
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ttngh-site-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   test-and-build:
