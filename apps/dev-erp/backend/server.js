@@ -121,6 +121,7 @@ import {
 } from "./audit/audit.service.js";
 import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
 import { readWebhookSecret, webhookSecretMatches } from "./security/webhookSecret.js";
+import { getBuildInfo } from "./utils/buildInfo.js";
 import { getEntryDeletionBlocker } from "./accounting/entryDeletion.js";
 import { createSystemHealthAiHandler } from "./monitoring/healthAi.controller.js";
 import { registerSystemHealthAiRoutes } from "./monitoring/healthAi.routes.js";
@@ -13207,7 +13208,7 @@ app.post("/api/webhooks/google-calendar", async (req, res) => {
 });
 
 registerApiFallbackRoute(app);
-registerHealthRoute(app, { environment: APP_ENV });
+registerHealthRoute(app, { environment: APP_ENV, build: getBuildInfo() });
 
 const serverLogger = createLogger("dev-erp", {
   component: "server",
