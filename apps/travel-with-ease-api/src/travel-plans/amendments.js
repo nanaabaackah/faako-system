@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { setPlaceTimeZone, wallTime } from "@faako/validation";
 
 // Draft amendments never change the published status or the approved revision.
 export function amendmentEligible(plan) {
@@ -27,8 +28,9 @@ const omitInternal = (value) => {
   if (Array.isArray(value)) return value.map(omitInternal);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value)
-    .filter(([key]) => !["media","mediaId","heroMediaId","clientNotes","notes","bookingReference","showBookingReference","summary"].includes(key))
-    .map(([key,item]) => [key,omitInternal(item)]));
+    .filter(([key]) => !["media","mediaId","heroMediaId","clientNotes","notes","bookingReference","showBookingReference","summary","timeZone"].includes(key))
+    // Confirming an airport's time zone does not change the agreed clock time.
+    .map(([key,item]) => [key,key==="dateTime"?wallTime(item):omitInternal(item)]));
 };
 
 export function proposalAmendmentImpact(previous,next) {
@@ -55,6 +57,11 @@ const keep=(item,old,fields)=>{
   for(const field of fields){if(old[field]===undefined)delete next[field];else next[field]=old[field];}
   return next;
 };
+// A zone confirmed in the pack survives a proposal update for the same airport.
+const keepZones=(item,old)=>Object.assign({...item},...["departure","arrival"].map(side=>{
+  const next=item[side],prior=old[side];
+  return !next.timeZone&&prior.timeZone&&next.location===prior.location&&next.code===prior.code?{[side]:setPlaceTimeZone(next,prior.timeZone)}:{};
+}));
 function preservePackDetails(proposal,pack) {
   const current=new Map(pack.sections.map(section=>[section.id,section]));
   const sections=proposal.sections.map(section=>{
@@ -69,7 +76,8 @@ function preservePackDetails(proposal,pack) {
     })};
     const fields=packOnlyItemFields[section.type];
     if(fields)merged.content={...section.content,items:section.content.items.map(item=>{
-      const old=existing.content.items.find(entry=>entry.id===item.id);return old?keep(item,old,fields):item;
+      const old=existing.content.items.find(entry=>entry.id===item.id);if(!old)return item;
+      return keep(section.type==="flights"?keepZones(item,old):item,old,fields);
     })};
     return merged;
   });

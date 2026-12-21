@@ -87,7 +87,7 @@ export function ComboboxField<T = unknown>({
             if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true); setActiveIndex((current) => Math.min(current + 1, Math.max(selectable.length - 1, 0))); }
             if (event.key === "ArrowUp") { event.preventDefault(); setActiveIndex((current) => Math.max(current - 1, 0)); }
             if (event.key === "Enter" && open && selectable.length) { event.preventDefault(); commit(activeIndex); }
-            if (event.key === "Escape") setOpen(false);
+            if (event.key === "Escape" || event.key === "Tab") setOpen(false);
           }}
         />
         {loading ? <span className="ui-combobox-field__loading" aria-label="Loading">•••</span> : <span aria-hidden="true">▾</span>}
@@ -96,7 +96,7 @@ export function ComboboxField<T = unknown>({
         <div className="ui-combobox-field__popover" id={listId} role="listbox">
           {options.map((option) => {
             const index = selectable.findIndex((entry) => entry.type === "option" && entry.option.value === option.value);
-            return <button key={option.value} id={index >= 0 ? `${id}-option-${index}` : undefined} type="button" role="option" aria-selected={index === activeIndex} disabled={option.disabled} className={`ui-combobox-field__option${index === activeIndex ? " is-active" : ""}`} onMouseEnter={() => index >= 0 && setActiveIndex(index)} onClick={() => onSelect(option)}><strong>{option.label}</strong>{option.description ? <span>{option.description}</span> : null}</button>;
+            return <button key={option.value} id={index >= 0 ? `${id}-option-${index}` : undefined} type="button" role="option" aria-selected={index === activeIndex} disabled={option.disabled} className={`ui-combobox-field__option${index === activeIndex ? " is-active" : ""}`} onMouseEnter={() => index >= 0 && setActiveIndex(index)} onClick={() => { onSelect(option); setOpen(false); }}><strong>{option.label}</strong>{option.description ? <span>{option.description}</span> : null}</button>;
           })}
           {!loading && !options.length ? <p className="ui-combobox-field__empty">{emptyMessage}</p> : null}
           {onCreate && typed && selectable.some((entry) => entry.type === "create") ? <button id={`${id}-option-${selectable.length - 1}`} type="button" role="option" aria-selected={activeIndex === selectable.length - 1} className={`ui-combobox-field__option is-create${activeIndex === selectable.length - 1 ? " is-active" : ""}`} onMouseEnter={() => setActiveIndex(selectable.length - 1)} onClick={() => { onCreate(typed); setOpen(false); }}>+ {createLabel(typed)}</button> : null}

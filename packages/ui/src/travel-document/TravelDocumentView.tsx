@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Checkbox } from "../components/ChoiceFields";
 import { IconsaxIcon } from "../components/IconsaxIcon";
 import { TWETravelDocument, TWETravelDocumentSection } from "../components/TWETravelDocument";
-import { travelAccessUntil, travelDate, travelDateTime, travelDuration, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format";
+import { travelAccessUntil, travelDate, travelDuration, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format";
 import { TearTicket } from "./TearTicket";
 import type { TravelChecklistGroup, TravelDocumentData, TravelDocumentFile, TravelEntry, TravelFact, TravelFlight, TravelPhoto, TravelSection, TravelSpendingItem, TravelStay } from "./types";
 
@@ -142,7 +142,7 @@ function SectionBody({ section, isPack, renderPhotos }: { section: TravelSection
     </article>)}</div>;
     case "flights": return isPack
       ? <div className="private-pack__flight-grid">{section.content.items.map((flight, i) => <div key={i} className="private-pack__flight-entry"><TravelFlightTicket flight={flight}/><FlightDetails flight={flight}/><PackNote value={flight.clientNotes}/></div>)}</div>
-      : <div className="private-proposal__items">{section.content.items.map((item, i) => <article key={i}><h3>{item.carrier} {item.flightNumber}</h3><p>{item.departure.location} — {item.arrival.location}{item.stops ? " · " + item.stops : ""}</p><p>Departure: {travelDateTime(item.departure.dateTime)}<br/>Arrival: {travelDateTime(item.arrival.dateTime)}</p>{item.cabin && <p>{item.cabin}</p>}</article>)}</div>;
+      : <div className="private-proposal__items">{section.content.items.map((item, i) => <article key={i}><h3>{item.carrier} {item.flightNumber}</h3><p>{item.departure.location} — {item.arrival.location}{item.stops ? " · " + item.stops : ""}</p><p>Departure: {travelLocalDateTime(item.departure.dateTime)}<br/>Arrival: {travelLocalDateTime(item.arrival.dateTime)}</p>{item.cabin && <p>{item.cabin}</p>}</article>)}</div>;
     case "accommodation": return <div className="private-proposal__items">{section.content.items.map((item, i) => <StayCard key={i} item={item} isPack={isPack} renderPhotos={renderPhotos}/>)}</div>;
     case "budget": {
       const c = section.content;

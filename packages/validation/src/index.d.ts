@@ -1,5 +1,15 @@
 import type { z } from "zod";
 
+type PlaceTime = { dateTime: string; timeZone?: string };
+export declare function isTimeZone(value: unknown): value is string;
+export declare function timeZoneOffset(instant: number, timeZone: string): number;
+export declare function formatOffset(minutes: number): string;
+export declare function wallTime(dateTime: string | undefined): string;
+export declare function zonedDateTime(wall: string, timeZone: string): string | null;
+export declare function matchesTimeZone(dateTime: string, timeZone: string): boolean;
+export declare function setPlaceTime<T extends PlaceTime>(place: T, wall: string): T;
+export declare function setPlaceTimeZone<T extends PlaceTime>(place: T, timeZone: string | undefined): T;
+
 export declare function approvedEditorCopy(
   source: Record<string, unknown>,
 ): Record<string, unknown>;
