@@ -49,7 +49,7 @@ export const buildHolidayList = (year) => {
   return [
     { date: new Date(year, 0, 1), label: "New Year's Day", region: "CA" },
     { date: goodFriday, label: "Good Friday", region: "CA" },
-    { date: getLastWeekdayBefore(year, 4, 25, 1), label: "Victoria Day", region: "CA" },
+    { date: getLastWeekdayBefore(year, 4, 24, 1), label: "Victoria Day", region: "CA" },
     { date: new Date(year, 6, 1), label: "Canada Day", region: "CA" },
     { date: getNthWeekday(year, 8, 1, 1), label: "Labour Day", region: "CA" },
     { date: getNthWeekday(year, 9, 1, 2), label: "Thanksgiving", region: "CA" },

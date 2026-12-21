@@ -178,6 +178,8 @@ model BookingSettings {
   bookingLink     String?
   calendarEmail   String?
   defaultLocation String?
+  timezone        String       @default("Africa/Accra")
+  remindersEnabled Boolean     @default(false)
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 }

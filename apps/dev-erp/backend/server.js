@@ -83,6 +83,8 @@ import {
   PROJECT_ACTIVITY_ACTIONS,
   recordProjectActivity,
 } from "./projects/projectActivity.js";
+import { formatBookingTime, isValidTimezone, resolveBookingTimezone } from "./bookings/bookingTime.js";
+import { holidayError, resolvePublicBookingTimes } from "./bookings/publicBookingRules.js";
 import { publicBookingSchema } from "./validation/schemas.js";
 import { isMeetingProvider, validateMeetingLink, meetingLinkState, MEETING_PROVIDERS } from "./bookings/meetingLinks.js";
 import {
@@ -894,96 +896,6 @@ const normalizeBookingStatusForEvent = (status) => {
   if (status === "CANCELED") return "cancelled";
   if (status === "TENTATIVE") return "tentative";
   return "confirmed";
-};
-
-const getEasterDate = (year) => {
-  const a = year % 19;
-  const b = Math.floor(year / 100);
-  const c = year % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
-  return new Date(year, month - 1, day);
-};
-
-const getNthWeekday = (year, monthIndex, weekday, occurrence) => {
-  const date = new Date(year, monthIndex, 1);
-  const offset = (weekday - date.getDay() + 7) % 7;
-  date.setDate(1 + offset + 7 * (occurrence - 1));
-  return date;
-};
-
-const getLastWeekdayBefore = (year, monthIndex, dayOfMonth, weekday) => {
-  const date = new Date(year, monthIndex, dayOfMonth);
-  const offset = (date.getDay() - weekday + 7) % 7;
-  date.setDate(dayOfMonth - offset);
-  return date;
-};
-
-const toLocalDateKey = (date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-    date.getDate()
-  ).padStart(2, "0")}`;
-
-const formatHolidayLabel = (holiday) => `${holiday.region}: ${holiday.label}`;
-
-const buildCalendarHolidayList = (year) => {
-  const easter = getEasterDate(year);
-  const goodFriday = new Date(easter);
-  goodFriday.setDate(easter.getDate() - 2);
-  const easterMonday = new Date(easter);
-  easterMonday.setDate(easter.getDate() + 1);
-
-  return [
-    { date: new Date(year, 0, 1), label: "New Year's Day", region: "CA" },
-    { date: goodFriday, label: "Good Friday", region: "CA" },
-    { date: getLastWeekdayBefore(year, 4, 25, 1), label: "Victoria Day", region: "CA" },
-    { date: new Date(year, 6, 1), label: "Canada Day", region: "CA" },
-    { date: getNthWeekday(year, 8, 1, 1), label: "Labour Day", region: "CA" },
-    { date: getNthWeekday(year, 9, 1, 2), label: "Thanksgiving", region: "CA" },
-    { date: new Date(year, 11, 25), label: "Christmas Day", region: "CA" },
-    { date: new Date(year, 11, 26), label: "Boxing Day", region: "CA" },
-    { date: new Date(year, 0, 1), label: "New Year's Day", region: "GH" },
-    { date: new Date(year, 2, 6), label: "Independence Day", region: "GH" },
-    { date: goodFriday, label: "Good Friday", region: "GH" },
-    { date: easterMonday, label: "Easter Monday", region: "GH" },
-    { date: new Date(year, 4, 1), label: "May Day", region: "GH" },
-    { date: new Date(year, 8, 21), label: "Founders' Day", region: "GH" },
-    { date: getNthWeekday(year, 11, 5, 1), label: "Farmers' Day", region: "GH" },
-    { date: new Date(year, 11, 25), label: "Christmas Day", region: "GH" },
-    { date: new Date(year, 11, 26), label: "Boxing Day", region: "GH" },
-  ];
-};
-
-const buildHolidayLabelMap = (year) => {
-  const map = new Map();
-  buildCalendarHolidayList(year).forEach((holiday) => {
-    const key = toLocalDateKey(holiday.date);
-    const labels = map.get(key) || [];
-    labels.push(formatHolidayLabel(holiday));
-    map.set(key, labels);
-  });
-  return map;
-};
-
-const getHolidayLabelsForDate = (date) => {
-  if (!date) return [];
-  const key = toLocalDateKey(date);
-  const map = buildHolidayLabelMap(date.getFullYear());
-  return map.get(key) || [];
-};
-
-const isBlockedHolidayDate = (date) => {
-  if (!date) return false;
-  return getHolidayLabelsForDate(date).length > 0;
 };
 
 const buildEventDate = (dateTimeValue, dateValue) => {
@@ -12503,6 +12415,11 @@ const serializeInvoice = (invoice) => ({
   lineItems: Array.isArray(invoice.lineItems) ? invoice.lineItems.map(serializeInvoiceLineItem) : [],
 });
 
+const getBookingTimezone = async (organizationId) => {
+  const settings = await prisma.bookingSettings.findUnique({ where: { organizationId }, select: { timezone: true } });
+  return resolveBookingTimezone(settings?.timezone);
+};
+
 // Serialize conflicting booking writes per organization to avoid two requests
 // creating overlapping appointments between an availability check and an insert.
 const createNativeBooking = async ({ organizationId, startAt, endAt, data }) =>
@@ -12697,6 +12614,7 @@ app.get("/api/public/booking-settings/:orgSlug", async (req, res) => {
     organizationSlug: organization.slug,
     bookingLink: sanitizeExternalUrl(settings?.bookingLink) ?? "",
     defaultLocation: settings?.defaultLocation ?? "",
+    timezone: resolveBookingTimezone(settings?.timezone),
   });
 });
 
@@ -12785,42 +12703,17 @@ app.post("/api/public/bookings/:orgSlug", validate(publicBookingSchema), async (
   const normalizedDescription =
     typeof description === "string" && description.trim() ? description.trim() : null;
 
-  const startDate = parseDateValue(startAt);
-  if (!startDate) {
-    return res.status(400).json({ error: "Valid start time is required." });
-  }
-  const startDay = startDate.getDay();
-  if (startDay === 0 || startDay === 6) {
-    return res.status(400).json({ error: "Weekend bookings are not available." });
-  }
-  const holidayLabels = getHolidayLabelsForDate(startDate);
-  if (holidayLabels.length) {
-    return res.status(400).json({
-      error: `Bookings are unavailable on holidays: ${holidayLabels.join(" • ")}.`,
-    });
-  }
-
-  let endDate = parseDateValue(endAt);
-  if (!endDate) {
-    const minutes = Number(durationMinutes ?? 60);
-    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 240) {
-      return res.status(400).json({ error: "Valid duration is required." });
-    }
-    endDate = new Date(startDate.getTime() + minutes * 60 * 1000);
-  }
-
-  if (endDate <= startDate) {
-    return res.status(400).json({ error: "End time must be after start time." });
-  }
-
-  const minimumStart = new Date(Date.now() + 5 * 60 * 1000);
-  if (startDate < minimumStart) {
-    return res.status(400).json({ error: "Start time must be in the future." });
-  }
-
   const settings = await prisma.bookingSettings.findUnique({
     where: { organizationId: organization.id },
   });
+  const times = resolvePublicBookingTimes({
+    startAt: parseDateValue(startAt),
+    endAt: parseDateValue(endAt),
+    durationMinutes,
+    timezone: resolveBookingTimezone(settings?.timezone),
+  });
+  if (times.error) return res.status(400).json({ error: times.error });
+  const { startAt: startDate, endAt: endDate } = times;
   const location = settings?.defaultLocation ?? null;
 
   let booking;
@@ -12878,10 +12771,9 @@ app.post("/api/bookings", authMiddleware, requireAdmin, async (req, res) => {
   }
 
   const normalizedStatus = normalizeBookingStatus(status) ?? "CONFIRMED";
-  if (normalizedStatus !== "CANCELED" && isBlockedHolidayDate(startDate)) {
-    return res.status(400).json({
-      error: `Bookings are unavailable on holidays: ${getHolidayLabelsForDate(startDate).join(" • ")}.`,
-    });
+  if (normalizedStatus !== "CANCELED") {
+    const blocked = holidayError(startDate, await getBookingTimezone(req.user.organizationId));
+    if (blocked) return res.status(400).json({ error: blocked });
   }
 
   let booking;
@@ -13010,10 +12902,9 @@ app.patch("/api/bookings/:id", authMiddleware, requireAdmin, async (req, res) =>
     return res.status(400).json({ error: "Valid start and end times are required" });
   }
   const nextStatus = updates.status ?? booking.status;
-  if (nextStatus !== "CANCELED" && isBlockedHolidayDate(startDate)) {
-    return res.status(400).json({
-      error: `Bookings are unavailable on holidays: ${getHolidayLabelsForDate(startDate).join(" • ")}.`,
-    });
+  if (nextStatus !== "CANCELED") {
+    const blocked = holidayError(startDate, await getBookingTimezone(req.user.organizationId));
+    if (blocked) return res.status(400).json({ error: blocked });
   }
 
   if (startAt !== undefined) {
@@ -13085,14 +12976,13 @@ app.post("/api/bookings/:id/send-link", authMiddleware, requireAdmin, async (req
   }
 
   const providerName = MEETING_PROVIDERS[booking.meetingPlatform];
-  const startLabel = booking.startAt.toISOString();
-  const endLabel = booking.endAt.toISOString();
+  const timezone = await getBookingTimezone(req.user.organizationId);
   const text = [
     `Hello ${booking.attendeeName || "there"},`,
     "",
     `Your appointment: ${booking.title}`,
-    `Start (UTC): ${startLabel}`,
-    `End (UTC): ${endLabel}`,
+    `Starts: ${formatBookingTime(booking.startAt, timezone)}`,
+    `Ends: ${formatBookingTime(booking.endAt, timezone)}`,
     `Meeting platform: ${providerName}`,
     `Join link: ${result.url}`,
     "",
@@ -13171,40 +13061,45 @@ app.get("/api/bookings/settings", authMiddleware, requireAdmin, async (req, res)
     bookingLink: sanitizeExternalUrl(settings?.bookingLink) ?? "",
     calendarEmail: settings?.calendarEmail ?? "",
     defaultLocation: settings?.defaultLocation ?? "",
+    timezone: resolveBookingTimezone(settings?.timezone),
+    remindersEnabled: settings?.remindersEnabled ?? false,
     googleConnected: Boolean(integration),
     lastSyncedAt: integration?.lastSyncedAt ?? null,
   });
 });
 
+// Only the fields sent are changed, so one form cannot clear another's settings.
 app.post("/api/bookings/settings", authMiddleware, requireAdmin, async (req, res) => {
-  const { bookingLink, calendarEmail, defaultLocation } = req.body ?? {};
-  const rawBookingLink = typeof bookingLink === "string" ? bookingLink.trim() : "";
-  const normalizedBookingLink = rawBookingLink ? sanitizeExternalUrl(rawBookingLink) : null;
-  const normalizedCalendarEmail =
-    typeof calendarEmail === "string" ? calendarEmail.trim() : "";
-  const normalizedDefaultLocation =
-    typeof defaultLocation === "string" ? defaultLocation.trim() : "";
-  if (rawBookingLink && !normalizedBookingLink) {
-    return res.status(400).json({ error: "bookingLink must be a valid http(s) URL" });
+  const { bookingLink, calendarEmail, defaultLocation, timezone, remindersEnabled } = req.body ?? {};
+  const text = (value) => (typeof value === "string" ? value.trim() : "") || null;
+  const changes = {};
+  if (bookingLink !== undefined) {
+    changes.bookingLink = text(bookingLink) ? sanitizeExternalUrl(text(bookingLink)) : null;
+    if (text(bookingLink) && !changes.bookingLink) {
+      return res.status(400).json({ error: "bookingLink must be a valid http(s) URL" });
+    }
+  }
+  if (calendarEmail !== undefined) changes.calendarEmail = text(calendarEmail);
+  if (defaultLocation !== undefined) changes.defaultLocation = text(defaultLocation);
+  if (timezone !== undefined) {
+    if (!isValidTimezone(timezone)) return res.status(400).json({ error: "Choose a valid timezone." });
+    changes.timezone = timezone;
+  }
+  if (remindersEnabled !== undefined) {
+    if (typeof remindersEnabled !== "boolean") return res.status(400).json({ error: "remindersEnabled must be true or false." });
+    changes.remindersEnabled = remindersEnabled;
   }
   const settings = await prisma.bookingSettings.upsert({
     where: { organizationId: req.user.organizationId },
-    update: {
-      bookingLink: normalizedBookingLink,
-      calendarEmail: normalizedCalendarEmail || null,
-      defaultLocation: normalizedDefaultLocation || null,
-    },
-    create: {
-      organizationId: req.user.organizationId,
-      bookingLink: normalizedBookingLink,
-      calendarEmail: normalizedCalendarEmail || null,
-      defaultLocation: normalizedDefaultLocation || null,
-    },
+    update: changes,
+    create: { organizationId: req.user.organizationId, ...changes },
   });
   res.json({
     bookingLink: sanitizeExternalUrl(settings.bookingLink) ?? "",
     calendarEmail: settings.calendarEmail ?? "",
     defaultLocation: settings.defaultLocation ?? "",
+    timezone: resolveBookingTimezone(settings.timezone),
+    remindersEnabled: settings.remindersEnabled,
   });
 });
 
