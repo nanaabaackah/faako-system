@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/no-noninteractive-element-to-interactive-role */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiArrowRight, FiChevronDown } from "react-icons/fi";
 import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPStatusBadge, SelectField } from "@faako/ui";
@@ -22,12 +22,18 @@ import { getAggregateSiteStatus } from "../../utils/siteStatus";
 import { formatStatusLabel, getStatusTone, isHealthyStatus } from "../../utils/status";
 import { buildUserScopedCacheKey, readOfflineCache, writeOfflineCache } from "../../utils/offlineCache";
 import { hasModuleAccess } from "../../utils/moduleAccess";
-import { convertAmountToDisplayGhs, formatGhsAmount } from "../../utils/displayCurrency";
+import { formatGhsAmount } from "../../utils/displayCurrency";
 import "./Dashboard.css";
 import "../SystemHealth/SystemHealth.css";
 
-const ACCOUNTING_RANGE = { value: "all", label: "All time" };
-const OPEN_RECEIVABLE_STATUSES = new Set(["PENDING", "SCHEDULED", "OVERDUE"]);
+// Same period names as Accounting, so the two pages can be compared.
+const ACCOUNTING_RANGES = [
+  { value: "mtd", label: "Month to date" },
+  { value: "monthly", label: "Last 30 days" },
+  { value: "quarterly", label: "Quarter to date" },
+  { value: "yearly", label: "Year to date" },
+  { value: "all", label: "All time" },
+];
 const DASHBOARD_ACTIVITY_REFRESH_INTERVAL_MS = 15000;
 const RANGE_OPTIONS = [
   { value: "24h", label: "24H", description: "Last 24 hours", hours: 24 },
@@ -64,45 +70,6 @@ const DEFAULT_SLOT_FORM = {
   status: "TENTATIVE",
   description: "",
   providerId: "",
-};
-
-const buildAccountingSummary = (entries = []) => {
-  const base = {
-    paidRevenueGhs: 0,
-    paidExpensesGhs: 0,
-    pendingPayablesGhs: 0,
-    pendingReceivablesGhs: 0,
-    counts: {
-      paidRevenue: 0,
-      paidExpenses: 0,
-      pendingPayables: 0,
-      pendingReceivables: 0,
-    },
-  };
-
-  entries.forEach((entry) => {
-    const amount = Number(entry.amount || 0);
-    if (!Number.isFinite(amount)) return;
-    const displayAmount = convertAmountToDisplayGhs(amount, entry.currency);
-    if (entry.type === "REVENUE" && entry.status === "PAID") {
-      base.paidRevenueGhs += displayAmount;
-      base.counts.paidRevenue += 1;
-    }
-    if (entry.type === "EXPENSE" && entry.status === "PAID") {
-      base.paidExpensesGhs += displayAmount;
-      base.counts.paidExpenses += 1;
-    }
-    if (entry.type === "EXPENSE" && entry.status === "PENDING") {
-      base.pendingPayablesGhs += displayAmount;
-      base.counts.pendingPayables += 1;
-    }
-    if (entry.type === "REVENUE" && OPEN_RECEIVABLE_STATUSES.has(entry.status)) {
-      base.pendingReceivablesGhs += displayAmount;
-      base.counts.pendingReceivables += 1;
-    }
-  });
-
-  return base;
 };
 
 const buildTodayDate = () => toDateKey(new Date());
@@ -432,6 +399,7 @@ const Dashboard = () => {
   const [availabilityLoading, setAvailabilityLoading] = useState(canUseBookings);
   const [availabilityError, setAvailabilityError] = useState("");
   const [accountingSummary, setAccountingSummary] = useState(null);
+  const [accountingRange, setAccountingRange] = useState("mtd");
   const [accountingLoading, setAccountingLoading] = useState(canUseAccounting);
   const [accountingError, setAccountingError] = useState("");
   const [slotModal, setSlotModal] = useState(null);
@@ -462,8 +430,8 @@ const Dashboard = () => {
     [briefDateKey]
   );
   const accountingCacheKey = useMemo(
-    () => buildUserScopedCacheKey("dashboard:accounting-summary"),
-    []
+    () => buildUserScopedCacheKey(`dashboard:accounting-summary:${accountingRange}`),
+    [accountingRange]
   );
   const verseCacheKey = useMemo(() => buildUserScopedCacheKey("dashboard:verse"), []);
   const weatherCacheKey = useMemo(() => buildUserScopedCacheKey("dashboard:weather"), []);
@@ -674,8 +642,11 @@ const Dashboard = () => {
     setSelectedAvailabilityDayKey((firstOpenDay || days[0]).key);
   }, [days, availabilityMatrix, selectedAvailabilityDayKey]);
 
+  // A slower reply for an earlier period must not replace the one now selected.
+  const accountingRequest = useRef(0);
   const loadAccountingSummary = useCallback(
     async ({ silent = false } = {}) => {
+      const request = ++accountingRequest.current;
       if (!canUseAccounting) {
         setAccountingSummary(null);
         setAccountingError("");
@@ -689,30 +660,31 @@ const Dashboard = () => {
       setAccountingError("");
 
       try {
-        const query = new URLSearchParams({ range: ACCOUNTING_RANGE.value });
+        const query = new URLSearchParams({ range: accountingRange });
         if (isAdmin) {
           query.set("organizationId", "all");
         }
-        const payload = await apiGet(`/api/accounting/entries?${query.toString()}`, {
+        const payload = await apiGet(`/api/accounting/summary?${query.toString()}`, {
           fallbackMessage: "Unable to load accounting summary",
         });
-        const entries = payload.entries || [];
-        setAccountingSummary(buildAccountingSummary(entries));
-        writeOfflineCache(accountingCacheKey, entries);
+        if (request !== accountingRequest.current) return;
+        setAccountingSummary(payload);
+        writeOfflineCache(accountingCacheKey, payload);
       } catch (err) {
+        if (request !== accountingRequest.current) return;
         const cached = readOfflineCache(accountingCacheKey);
-        if (Array.isArray(cached?.payload)) {
-          setAccountingSummary(buildAccountingSummary(cached.payload));
+        if (cached?.payload?.ghs) {
+          setAccountingSummary(cached.payload);
           setAccountingError("Offline mode: showing cached accounting summary.");
         } else {
           setAccountingError(err.message);
           setAccountingSummary(null);
         }
       } finally {
-        setAccountingLoading(false);
+        if (request === accountingRequest.current) setAccountingLoading(false);
       }
     },
-    [accountingCacheKey, canUseAccounting, isAdmin]
+    [accountingCacheKey, accountingRange, canUseAccounting, isAdmin]
   );
 
   useEffect(() => {
@@ -1148,9 +1120,10 @@ const Dashboard = () => {
     ...card,
     tone: getStatusTone(card.status),
   }));
+  const accountingRangeLabel = ACCOUNTING_RANGES.find(({ value }) => value === accountingRange)?.label;
   const accountingNetTotals = useMemo(() => {
     if (!accountingSummary) return null;
-    return accountingSummary.paidRevenueGhs - accountingSummary.paidExpensesGhs;
+    return accountingSummary.ghs.paidRevenue - accountingSummary.ghs.paidExpenses;
   }, [accountingSummary]);
   const verseTextLabel =
     verseOfDay.status === "ready" && verseOfDay.text
@@ -1268,12 +1241,12 @@ const Dashboard = () => {
         {canUseAccounting && accountingSummary ? (
           <>
             <Link to="/accounting" className="dashboard-overview-metric">
-              <span>Revenue collected</span><strong>{formatGhsAmount(accountingSummary.paidRevenueGhs)}</strong>
-              <small>{accountingSummary.counts.paidRevenue} paid entries</small>
+              <span>Revenue collected</span><strong>{formatGhsAmount(accountingSummary.ghs.paidRevenue)}</strong>
+              <small>{accountingRangeLabel} · {accountingSummary.counts.paidRevenue} paid entries</small>
             </Link>
             <Link to="/accounting" className="dashboard-overview-metric">
-              <span>Open receivables</span><strong>{formatGhsAmount(accountingSummary.pendingReceivablesGhs)}</strong>
-              <small>{accountingSummary.counts.pendingReceivables} awaiting payment</small>
+              <span>Open receivables</span><strong>{formatGhsAmount(accountingSummary.ghs.openReceivables)}</strong>
+              <small>{accountingSummary.counts.openReceivables} awaiting payment</small>
             </Link>
           </>
         ) : null}
@@ -1661,8 +1634,13 @@ const Dashboard = () => {
           <div className="panel-header">
             <div>
               <h3>Accounting snapshot</h3>
-              <p className="muted">{ACCOUNTING_RANGE.label} financials</p>
+              {accountingSummary?.conversion?.applied ? (
+                <p>CAD converted to GHS at today&apos;s rate ({Number(accountingSummary.conversion.rate).toFixed(2)})</p>
+              ) : null}
             </div>
+            <SelectField ariaLabel="Accounting period" value={accountingRange} onChange={(event) => setAccountingRange(event.target.value)}>
+              {ACCOUNTING_RANGES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </SelectField>
           </div>
 
         {accountingError ? (
@@ -1679,12 +1657,12 @@ const Dashboard = () => {
           <div className="kpi-grid dashboard-accounting-kpis">
             <KPICard
               label="Paid revenue"
-              value={formatGhsAmount(accountingSummary.paidRevenueGhs)}
+              value={formatGhsAmount(accountingSummary.ghs.paidRevenue)}
               delta={`${accountingSummary.counts.paidRevenue} paid`}
             />
             <KPICard
               label="Paid expenses"
-              value={formatGhsAmount(accountingSummary.paidExpensesGhs)}
+              value={formatGhsAmount(accountingSummary.ghs.paidExpenses)}
               delta={`${accountingSummary.counts.paidExpenses} paid`}
             />
             <KPICard
@@ -1694,15 +1672,28 @@ const Dashboard = () => {
             />
             <KPICard
               label="Open receivables"
-              value={formatGhsAmount(accountingSummary.pendingReceivablesGhs)}
-              delta={`${accountingSummary.counts.pendingReceivables} open`}
+              value={formatGhsAmount(accountingSummary.ghs.openReceivables)}
+              delta={`${accountingSummary.counts.openReceivables} unpaid, any date`}
             />
             <KPICard
               label="Pending payables"
-              value={formatGhsAmount(accountingSummary.pendingPayablesGhs)}
-              delta={`${accountingSummary.counts.pendingPayables} pending`}
+              value={formatGhsAmount(accountingSummary.ghs.pendingPayables)}
+              delta={`${accountingSummary.counts.pendingPayables} unpaid, any date`}
             />
           </div>
+        ) : null}
+        {!accountingLoading && accountingSummary?.currencies?.length > 1 ? (
+          <dl className="dashboard-currency-totals">
+            {accountingSummary.currencies.map((row) => (
+              <div key={row.currency}>
+                <dt>Before conversion, {row.currency}</dt>
+                <dd>{row.currency} {row.paidRevenue.toLocaleString("en-GH", { minimumFractionDigits: 2 })} received, {row.currency} {row.openReceivables.toLocaleString("en-GH", { minimumFractionDigits: 2 })} owed</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {!accountingLoading && accountingSummary?.faakoStatus === "error" ? (
+          <p className="notice is-warning">Faako subscription revenue could not be loaded, so it is missing from these totals.</p>
         ) : null}
 
           <ModulePanelLink to="/accounting" label="Open accounting module" />

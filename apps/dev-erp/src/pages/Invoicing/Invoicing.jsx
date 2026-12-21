@@ -1,3 +1,4 @@
+import { isInvoiceOverdue } from "../../../shared/invoiceOverdue.js";
 import { useConfirm } from "../../hooks/useConfirm";
 import { describeBulkFailures, runBulkAction } from "../../utils/bulkAction";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
@@ -529,7 +530,7 @@ const Invoicing = () => {
       const displayPaidAmount = convertAmountToDisplayGhs(payment.paidAmount, invoice.currency);
       const displayBalanceDue = convertAmountToDisplayGhs(payment.balanceDue, invoice.currency);
 
-      if (invoice.status === "OVERDUE") {
+      if (isInvoiceOverdue({ status: invoice.status, dueDate: invoice.dueDate, balanceDue: payment.balanceDue })) {
         base.overdueCount += 1;
       }
       if (invoice.status === "PAID") {

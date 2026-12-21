@@ -17,7 +17,8 @@ import { google } from "googleapis";
 import { createRequestLogger } from "./observability/requestLogger.js";
 import { createSecurityHeadersMiddleware } from "./security/securityHeaders.js";
 import { processAutopayExpense, runRecurringAutopaySweep } from "./accounting/recurringAutopay.js";
-import { buildDatedInvoicePayments, invoiceAccountingKey, isInvoiceLedgerProjection } from "./accounting/invoicePaymentReporting.js";
+import { createAccountingRowLoader, serializeAccountingEntry } from "./accounting/accountingRows.js";
+import { createFinancialSummary } from "./accounting/financialSummary.js";
 import { createSecretCrypto } from "./security/secretCrypto.js";
 import {
   createAuthMiddleware,
@@ -198,7 +199,7 @@ import {
   buildProposalAcceptanceEmailContent,
   buildProposalDeliveryEmailContent,
 } from "./proposals/proposalEmailTemplate.js";
-import { sumAmountsAsDisplayGhs } from "./utils/displayCurrency.js";
+import { getDisplayCadToGhsRate } from "./utils/displayCurrency.js";
 import { refreshDisplayCurrencyRate } from "./utils/currencyRateService.js";
 import { createRequire } from "module";
 import emailKit from "@faako/email-kit";
@@ -2893,7 +2894,7 @@ const buildWeeklyReportSnapshot = async () => {
     appointmentsNext7Days,
     pendingPayables,
     overduePayables,
-    paidRevenueGhs,
+    financials,
   ] = await Promise.all([
     prisma.booking.count({
       where: {
@@ -2919,7 +2920,7 @@ const buildWeeklyReportSnapshot = async () => {
         archivedAt: null,
       },
     }),
-    sumPaidRevenueGhs({ start: weekRange.start, end: weekRange.end }),
+    readFinancialSummary(ALL_ORGANIZATIONS, { start: weekRange.start, end: weekRange.end }),
   ]);
 
   return {
@@ -2940,7 +2941,7 @@ const buildWeeklyReportSnapshot = async () => {
     accounting: {
       pendingPayables,
       overduePayables,
-      paidRevenueGhsLast7Days: Math.round((paidRevenueGhs || 0) * 100) / 100,
+      paidRevenueGhsLast7Days: financials.ghs.paidRevenue,
     },
     siteHealth: {
       totalSites,
@@ -6252,6 +6253,14 @@ const buildDashboardHealthSnapshot = async ({ refreshHealth = false } = {}) => {
     }
   }
 
+  let portfolioStatus = "ok";
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch (error) {
+    console.warn("Primary database health query failed", error?.code || "DATABASE_ERROR");
+    portfolioStatus = "error";
+  }
+
   let faakoStatus = faakoPool ? "ok" : "not_configured";
   if (faakoPool) {
     try {
@@ -6319,13 +6328,13 @@ const buildDashboardHealthSnapshot = async ({ refreshHealth = false } = {}) => {
 
   const systemEntries = [
     ...apiSurfaceEntries,
-    { id: "portfolio", label: "Primary DB", status: "ok", note: "Core organization data" },
+    { id: "portfolio", label: "Primary DB", status: portfolioStatus, note: "Core organization data" },
     { id: "reebs", label: "Reebs DB", status: reebsStatus, note: "Operational data" },
     { id: "faako", label: "Faako DB", status: faakoStatus, note: "ERP members" },
     { id: "stroane", label: "Stroane DB", status: stroaneStatus, note: "Client commerce data" },
   ];
 
-  return { reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses, pageSurfaceOverview, systemEntries };
+  return { portfolioStatus, reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses, pageSurfaceOverview, systemEntries };
 };
 
 // Share a bounded health snapshot between dashboard reads, alerts and the bell.
@@ -6416,7 +6425,7 @@ app.get("/api/dashboard", authMiddleware, async (req, res) => {
     isGlobalAdmin,
   });
 
-  const { reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses } = await readDashboardHealthSnapshot({ refreshHealth: String(req.query.refreshHealth || "").toLowerCase() === "true" });
+  const { portfolioStatus, reebsStatus, faakoStatus, stroaneStatus, siteStatusCheckedAt, getSurfaceStatus, faakoApiStatus, stroaneApiStatus, apiSurfaceEntries, pageSurfaceStatuses } = await readDashboardHealthSnapshot({ refreshHealth: String(req.query.refreshHealth || "").toLowerCase() === "true" });
 
   const countManagedOrganizationsForSlug = (slug) => {
     const normalizedSlug = normalizeOrganizationSlug(slug);
@@ -6451,7 +6460,7 @@ app.get("/api/dashboard", authMiddleware, async (req, res) => {
       api: getSurfaceStatus("dev-erp-api"),
       faakoApi: faakoApiStatus,
       stroaneApi: stroaneApiStatus,
-      portfolioDb: "ok",
+      portfolioDb: portfolioStatus,
       reebsDb: reebsStatus,
       faakoDb: faakoStatus,
       stroaneDb: stroaneStatus,
@@ -7138,93 +7147,6 @@ app.post("/api/rent/monthly-updates/send", authMiddleware, requireAdmin, async (
   res.json(result);
 });
 
-const ACTIVE_INVOICE_RECEIVABLE_STATUSES = new Set(["SENT", "ACCEPTED", "OVERDUE", "PAID"]);
-
-const resolveAccountingAmount = (value) =>
-  typeof value?.toNumber === "function" ? value.toNumber() : Number(value ?? 0);
-
-const toIsoOrNull = (value) => {
-  if (!value) return null;
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-};
-
-const isWithinAccountingOpenWindow = (date, { start }) => {
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
-  return date >= start;
-};
-
-const buildInvoiceAccountingEntries = (invoices = [], { start, end }) => {
-  const now = new Date();
-  return invoices.flatMap((invoice) => {
-    const total = roundCurrencyAmount(resolveAccountingAmount(invoice.total));
-    const paidAmount = roundCurrencyAmount(resolveAccountingAmount(invoice.paidAmount));
-    const creditedAmount = roundCurrencyAmount(resolveAccountingAmount(invoice.creditedAmount ?? 0));
-    const paymentSummary = buildInvoicePaymentSummary({ total, paidAmount, creditedAmount });
-    const dueDate = invoice.dueDate || invoice.issueDate || invoice.createdAt;
-    const detailParts = [
-      invoice.clientName ? `Client: ${invoice.clientName}` : null,
-      `Invoice status: ${invoice.status}`,
-      `Payment status: ${paymentSummary.paymentStatus}`,
-    ].filter(Boolean);
-    const baseEntry = {
-      organization: invoice.organization
-        ? {
-            id: invoice.organization.id,
-            name: invoice.organization.name,
-            slug: invoice.organization.slug,
-          }
-        : null,
-      type: "REVENUE",
-      currency: invoice.currency,
-      recurringInterval: null,
-      invoiceNumber: invoice.invoiceNumber,
-      archivedAt: null,
-      createdAt: toIsoOrNull(invoice.createdAt),
-      updatedAt: toIsoOrNull(invoice.updatedAt),
-    };
-
-    const rows = [];
-    for (const payment of buildDatedInvoicePayments(invoice, { start, end })) {
-      rows.push({
-        ...baseEntry,
-        id: payment.id,
-        source: "INVOICE_PAYMENT",
-        sourceRef: payment.sourceRef,
-        status: "PAID",
-        amount: payment.amount,
-        serviceName: payment.label,
-        detail: payment.detail || detailParts.join(" • "),
-        paidAt: toIsoOrNull(payment.date),
-        dueAt: null,
-        isOpeningBalance: payment.isOpeningBalance || false,
-      });
-    }
-
-    if (
-      !invoice.archivedAt && ACTIVE_INVOICE_RECEIVABLE_STATUSES.has(invoice.status) &&
-      paymentSummary.balanceDue > 0 &&
-      isWithinAccountingOpenWindow(dueDate, { start })
-    ) {
-      const isOverdue = invoice.status === "OVERDUE" || (dueDate && dueDate < now);
-      rows.push({
-        ...baseEntry,
-        id: `invoice-receivable-${invoice.id}`,
-        source: "INVOICE_RECEIVABLE",
-        sourceRef: `invoice:${invoice.id}:receivable`,
-        status: isOverdue ? "OVERDUE" : "PENDING",
-        amount: paymentSummary.balanceDue,
-        serviceName: `Invoice ${invoice.invoiceNumber} receivable`,
-        detail: detailParts.join(" • "),
-        paidAt: null,
-        dueAt: toIsoOrNull(dueDate),
-      });
-    }
-
-    return rows;
-  });
-};
-
 app.get("/api/public/trust-stats", async (req, res) => {
   const now = Date.now();
   if (trustStatsCache.data && now - trustStatsCache.checkedAt < TRUST_STATS_CACHE_TTL_MS) {
@@ -7235,31 +7157,16 @@ app.get("/api/public/trust-stats", async (req, res) => {
 
   try {
     const managedOrgs = await resolveManagedOrganizationCount();
-    const [manualRevenueResult, faakoResult] = await Promise.allSettled([
-      sumPaidRevenueGhs(range),
-      fetchFaakoSubscriptionEntries({ start: range.start, end: range.end }),
-    ]);
-
     const warnings = [];
-    const manualRevenue =
-      manualRevenueResult.status === "fulfilled" ? manualRevenueResult.value : 0;
-    if (manualRevenueResult.status === "rejected") {
+    let monthlyTransactions = 0;
+    try {
+      const summary = await readFinancialSummary(ALL_ORGANIZATIONS, range);
+      monthlyTransactions = summary.ghs.paidRevenue;
+      if (summary.faakoStatus === "error") warnings.push("subscription-revenue-unavailable");
+    } catch (error) {
       warnings.push("manual-revenue-unavailable");
-      console.warn("Trust stats manual revenue query failed", manualRevenueResult.reason);
+      console.warn("Trust stats revenue query failed", error);
     }
-
-    await refreshDisplayCurrencyRate();
-    const faakoRevenue = sumAmountsAsDisplayGhs(
-      faakoResult.status === "fulfilled" ? faakoResult.value?.entries ?? [] : [],
-      (entry) => entry?.amount,
-      (entry) => entry?.currency
-    );
-    if (faakoResult.status === "rejected") {
-      warnings.push("subscription-revenue-unavailable");
-      console.warn("Trust stats subscription revenue query failed", faakoResult.reason);
-    }
-
-    const monthlyTransactions = Math.round((manualRevenue + faakoRevenue) * 100) / 100;
 
     const payload = {
       ok: true,
@@ -7288,6 +7195,23 @@ app.get("/api/public/trust-stats", async (req, res) => {
   }
 });
 
+const loadAccountingRows = createAccountingRowLoader({
+  prisma,
+  fetchSubscriptionEntries: (range) => fetchFaakoSubscriptionEntries(range),
+  subscriptionOrgSlug: FAAKO_ORG_SLUG,
+});
+const readFinancialSummary = createFinancialSummary({
+  loadAccountingRows,
+  refreshRate: refreshDisplayCurrencyRate,
+  getRate: getDisplayCadToGhsRate,
+});
+const accountingRowScope = (user, { organizationFilter, includeAllOrganizations, selectedOrganization }) => ({
+  organizationFilter,
+  includeAllOrganizations,
+  organizationId: selectedOrganization?.id ?? user.organizationId,
+});
+const ALL_ORGANIZATIONS = { organizationFilter: {}, includeAllOrganizations: true };
+
 app.get("/api/accounting/entries", authMiddleware, async (req, res) => {
   const { start, end } = buildAccountingRange(req.query?.range);
   const isAdmin = req.user?.roleName === "Admin";
@@ -7302,104 +7226,33 @@ app.get("/api/accounting/entries", authMiddleware, async (req, res) => {
   if (organizationScope.error) {
     return res.status(organizationScope.status).json({ error: organizationScope.error });
   }
-  const { organizationFilter, includeAllOrganizations, selectedOrganization } = organizationScope;
-
-  const [rawEntries, invoices, faakoResult] = await Promise.all([
-    prisma.accountingEntry.findMany({
-      where: {
-        ...organizationFilter,
-        ...(includeArchived ? {} : { archivedAt: null }),
-      },
-      include: { organization: { select: { id: true, name: true, slug: true } } },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.invoice.findMany({
-      where: {
-        ...organizationFilter,
-        OR: [{ archivedAt: null }, { paymentLedgerActivatedAt: { not: null } }],
-      },
-      include: {
-        organization: { select: { id: true, name: true, slug: true } },
-        paymentLedgerEntries: {
-          where: { status: "POSTED", effectiveAt: { gte: start, lte: end } },
-          select: { id: true, signedAmount: true, effectiveAt: true, entryType: true, status: true },
-        },
-      },
-      orderBy: [{ paidAt: "desc" }, { dueDate: "asc" }, { issueDate: "desc" }],
-    }),
-    fetchFaakoSubscriptionEntries({ start, end }),
-  ]);
-
-  const invoiceNumbers = new Set(invoices.map(invoiceAccountingKey));
-
-  const manualEntries = rawEntries
-    .filter((entry) => {
-      if (
-        entry.type === "REVENUE" &&
-        entry.invoiceNumber &&
-        invoiceNumbers.has(invoiceAccountingKey(entry))
-      ) {
-        return false;
-      }
-      const entryDate = resolveAccountingEntryDate(entry);
-      if (!entryDate || Number.isNaN(entryDate.getTime())) return false;
-      if (entry.status === "PAID") {
-        return entryDate >= start && entryDate <= end;
-      }
-      return entryDate >= start;
-    })
-    .map(serializeAccountingEntry);
-
-  const invoiceEntries = buildInvoiceAccountingEntries(invoices, { start, end });
-  let faakoEntries = faakoResult.entries;
-  let faakoOrganization = null;
-  if (faakoEntries.length) {
-    faakoOrganization = await prisma.organization.findUnique({
-      where: { slug: FAAKO_ORG_SLUG },
-      select: { id: true, name: true, slug: true },
-    });
-  }
-
-  if (!includeAllOrganizations) {
-    const allowedOrgId = selectedOrganization?.id ?? req.user.organizationId;
-    if (!faakoOrganization || faakoOrganization.id !== allowedOrgId) {
-      faakoEntries = [];
-    }
-  }
-
-  faakoEntries = faakoEntries.map((entry) => ({
-    ...entry,
-    organization: faakoOrganization
-      ? { id: faakoOrganization.id, name: faakoOrganization.name, slug: faakoOrganization.slug }
-      : null,
-  }));
-
-  const resolveSortDate = (entry) => {
-    if (entry.status === "PAID") {
-      return entry.paidAt || entry.createdAt;
-    }
-    return entry.dueAt || entry.createdAt;
-  };
-
-  const entries = [...manualEntries, ...invoiceEntries, ...faakoEntries].sort((a, b) => {
-    const aDate = new Date(resolveSortDate(a));
-    const bDate = new Date(resolveSortDate(b));
-    return bDate - aDate;
+  const { entries, faakoStatus, sourceCounts } = await loadAccountingRows({
+    ...accountingRowScope(req.user, organizationScope), start, end, includeArchived,
   });
-
   res.json({
     entries,
-    faakoStatus: faakoResult.status,
-    sourceCounts: {
-      manual: manualEntries.length,
-      invoice: invoiceEntries.length,
-      faako: faakoEntries.length,
-    },
+    faakoStatus,
+    sourceCounts,
     window: {
       start: start.toISOString(),
       end: end.toISOString(),
     },
   });
+});
+
+// The same rows as /api/accounting/entries, totalled for the Dashboard.
+app.get("/api/accounting/summary", authMiddleware, async (req, res) => {
+  const organizationScope = await resolveOrganizationReadScope({
+    user: req.user,
+    organizationParam: req.query?.organizationId,
+    requestedByAdmin: req.user?.roleName === "Admin",
+    ownAccessError: "You can only access accounting entries for your own organization.",
+  });
+  if (organizationScope.error) {
+    return res.status(organizationScope.status).json({ error: organizationScope.error });
+  }
+  res.set("Cache-Control", "private, no-store");
+  res.json(await readFinancialSummary(accountingRowScope(req.user, organizationScope), buildAccountingRange(req.query?.range)));
 });
 
 app.post("/api/accounting/entries", authMiddleware, requireAdmin, async (req, res) => {
@@ -11747,41 +11600,6 @@ const resolveDecimalAmount = (value) => {
   return Number(value ?? 0);
 };
 
-const sumPaidRevenueGhs = async ({ start, end }) => {
-  await refreshDisplayCurrencyRate();
-  const [entries, ledgerInvoices] = await Promise.all([
-    prisma.accountingEntry.findMany({
-      select: { amount: true, currency: true, source: true, sourceRef: true, organizationId: true, invoiceNumber: true },
-      where: {
-        type: "REVENUE", status: "PAID", archivedAt: null,
-        OR: [
-          { paidAt: { gte: start, lte: end } },
-          { paidAt: null, createdAt: { gte: start, lte: end } },
-        ],
-      },
-    }),
-    prisma.invoice.findMany({
-      where: { paymentLedgerActivatedAt: { not: null } },
-      select: {
-        id: true, organizationId: true, invoiceNumber: true, currency: true,
-        paymentLedgerActivatedAt: true, legacyPaidAmount: true,
-        paymentLedgerEntries: {
-          where: { status: "POSTED", effectiveAt: { gte: start, lte: end } },
-          select: { id: true, signedAmount: true, effectiveAt: true, entryType: true, status: true },
-        },
-      },
-    }),
-  ]);
-  const ledgerKeys = new Set(ledgerInvoices.map(invoiceAccountingKey));
-  const dated = ledgerInvoices.flatMap(invoice => buildDatedInvoicePayments(invoice, { start, end }).map(payment => ({ amount: payment.amount, currency: invoice.currency })));
-  const sum = sumAmountsAsDisplayGhs(
-    [...entries.filter(entry => !isInvoiceLedgerProjection(entry, ledgerKeys)), ...dated],
-    (entry) => resolveDecimalAmount(entry.amount),
-    (entry) => entry.currency
-  );
-  return Number.isFinite(sum) ? sum : 0;
-};
-
 const syncDefaultOrganizationHierarchy = async () => {
   const faakoSlug = normalizeOrganizationSlug(FAAKO_ORG_SLUG);
   if (!faakoSlug) {
@@ -12306,38 +12124,6 @@ const serializeRentPayment = (payment) => ({
   notes: payment.notes ?? null,
   createdAt: payment.createdAt ? payment.createdAt.toISOString() : null,
   updatedAt: payment.updatedAt ? payment.updatedAt.toISOString() : null,
-});
-
-const resolveAccountingEntryDate = (entry) => {
-  const isPaid = entry.status === "PAID";
-  const candidate = isPaid ? entry.paidAt || entry.createdAt : entry.dueAt || entry.createdAt;
-  return candidate instanceof Date ? candidate : new Date(candidate);
-};
-
-const serializeAccountingEntry = (entry) => ({
-  id: entry.id,
-  source: entry.source,
-  sourceRef: entry.sourceRef,
-  type: entry.type,
-  status: entry.status,
-  currency: entry.currency,
-  amount: typeof entry.amount?.toNumber === "function" ? entry.amount.toNumber() : Number(entry.amount),
-  serviceName: entry.serviceName,
-  detail: entry.detail,
-  recurringInterval: entry.recurringInterval ?? null,
-  autopayEnabled: entry.autopayEnabled ?? false,
-  recurrenceParentId: entry.recurrenceParentId ?? null,
-  recurrenceAnchorAt: entry.recurrenceAnchorAt?.toISOString() ?? null,
-  recurrencePeriodAt: entry.recurrencePeriodAt?.toISOString() ?? null,
-  invoiceNumber: entry.invoiceNumber ?? null,
-  archivedAt: entry.archivedAt ? entry.archivedAt.toISOString() : null,
-  organization: entry.organization
-    ? { id: entry.organization.id, name: entry.organization.name, slug: entry.organization.slug }
-    : null,
-  paidAt: entry.paidAt ? entry.paidAt.toISOString() : null,
-  dueAt: entry.dueAt ? entry.dueAt.toISOString() : null,
-  createdAt: entry.createdAt ? entry.createdAt.toISOString() : null,
-  updatedAt: entry.updatedAt ? entry.updatedAt.toISOString() : null,
 });
 
 const serializeInvoiceLineItem = (lineItem) => ({

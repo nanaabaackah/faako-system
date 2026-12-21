@@ -76,7 +76,7 @@ test("Paystack payments awaiting review raise the scoped Invoicing and Accountin
   const reviewQueries = [];
   const summary = createNotificationSummary({
     prisma: {
-      invoice: { count: async () => 1, findMany: async () => [] },
+      invoice: { findMany: async () => [{ status: "SENT", total: 100, creditedAmount: 0, paidAmount: 0, dueDate: new Date("2026-12-01") }] },
       accountingEntry: { findMany: async () => [] },
       devErpPaystackPaymentIntent: { count: async ({ where }) => {
         reviewQueries.push(where);
@@ -87,7 +87,7 @@ test("Paystack payments awaiting review raise the scoped Invoicing and Accountin
     resolveOrganizationReadScope: async () => ({ organizationFilter: { organizationId: 4 } }),
   });
   const result = await summary({ organizationId: 4, roleName: "Member", modules: ["invoicing", "accounting"] });
-  assert.deepEqual(result.counts, { "/invoicing": 3, "/accounting": 3 });
+  assert.deepEqual(result.counts, { "/invoicing": 3, "/accounting": 4 });
   assert.deepEqual(reviewQueries.sort((a, b) => a.type.localeCompare(b.type)), [
     { organizationId: 4, type: "INVOICE", status: "NEEDS_REVIEW" },
     { organizationId: 4, type: "STANDALONE", status: "NEEDS_REVIEW" },
