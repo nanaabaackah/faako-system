@@ -86,7 +86,7 @@ test("Travel Plan preview renders the client projection through the shared clien
   assert.match(builder, /const TravelPlanPreview = lazy\(\(\) => import\("\.\/TravelPlanPreview\.jsx"\)\)/);
   // The preview dialog is the only place the client document renders.
   assert.equal(builder.match(/<TravelPlanPreview /g).length, 1);
-  assert.match(builder, /previewOpen&&<Suspense fallback=\{null\}><TravelPlanPreview /);
+  assert.match(builder, /previewOpen&&<LoadBoundary [^>]+><Suspense fallback=\{null\}><TravelPlanPreview /);
   assert.match(builder, /Their existing link opens this version/);
   assert.doesNotMatch(builder, /revision-bound link/);
   assert.match(styles, /html\[data-admin-theme="dark"\]/);
