@@ -1,5 +1,24 @@
 # Dev ERP Progress Log
 
+### 2026-12-21 — Invoice links last until 30 days after the due date, and can be resent
+
+Feature/change name: Longer client invoice links and a "Resend link" action (owner decision, 21 Dec 2026).
+
+What changed:
+
+- Invoice links work through the 30th day after the due date. An invoice that is already overdue, or has no due date, gets 30 days from sending. Links were valid for 72 hours.
+- `POST /api/invoices/:id/resend-link` (Admin only, tenant-scoped) emails a new link for `SENT`, `ACCEPTED` and `OVERDUE` invoices. The previous link stops working. If the email fails, the previous link is restored. A double click sends one email.
+- Invoice emails show a credit line when the invoice has credit notes.
+- Quotation links still last 72 hours.
+
+Data impact: None. Links already sent keep their old expiry until resent. Changing a due date does not change an existing link; resend it.
+
+Security impact: Anyone holding an invoice link can view that invoice for longer. Resending revokes the previous link. `INVOICE_LINK_RESENT` is audited without the token or email address.
+
+Testing done: Unit tests for expiry, link rotation, double clicks, email failure, tenant scope and statuses. Playwright tests for the resend action.
+
+Rollback notes: Revert the change. Longer links already issued keep their expiry.
+
 ### 2026-12-21 — Clients can pay from their invoice link (F-09)
 
 Feature/change name: "Pay now" on the client invoice page.
@@ -14,8 +33,7 @@ What changed:
 
 Known limits:
 
-- Invoice links still expire after 72 hours, and only drafts can be sent. A client who opens the link later cannot pay from it.
-- Links sent before this release have no recorded issuer, so they do not offer online payment.
+- Links sent before this release have no recorded issuer, so they do not offer online payment until staff resend the link.
 - After paying, Paystack shows the existing plain confirmation page, not the invoice.
 
 Data impact: Additive migration `20261221090000_invoice_link_issuer`. Deploy it before the code.

@@ -140,7 +140,7 @@ const InvoiceView = () => {
           <div className="invoice-view-state">
             <h2>Link expired</h2>
             <p className="muted">
-              This invoice link was valid for 72 hours and has now expired. Please contact us
+              This invoice link has expired. Please contact us
               to receive a new link.
             </p>
           </div>

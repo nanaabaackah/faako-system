@@ -271,6 +271,7 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
     `Tax (${taxRate.toFixed(2)}%): ${formatInvoiceCurrency(taxAmount, currency)}`,
     `Discount: -${formatInvoiceCurrency(discount, currency)}`,
     `Total: ${formatInvoiceCurrency(total, currency)}`,
+    ...(creditedAmount > 0 ? [`Credit: -${formatInvoiceCurrency(creditedAmount, currency)}`] : []),
     `Payment received: ${formatInvoiceCurrency(paidAmount, currency)}`,
     `Balance due: ${formatInvoiceCurrency(balanceDue, currency)}`,
     ...(notesText ? ["", notesText] : []),
@@ -405,6 +406,12 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
               formatInvoiceCurrency(total, currency)
             )}</td>
           </tr>
+          ${creditedAmount > 0 ? `<tr>
+            <td style="padding:7px 0;color:${theme.muted};font:400 14px/1.55 Arial,sans-serif;word-break:break-word;overflow-wrap:anywhere;">Credit</td>
+            <td style="padding:7px 0;text-align:right;color:${theme.text};font:600 14px/1.55 Arial,sans-serif;word-break:break-word;overflow-wrap:anywhere;">-${escapeHtml(
+              formatInvoiceCurrency(creditedAmount, currency)
+            )}</td>
+          </tr>` : ""}
           <tr>
             <td style="padding:7px 0;color:${theme.muted};font:400 14px/1.55 Arial,sans-serif;word-break:break-word;overflow-wrap:anywhere;">Payment received</td>
             <td style="padding:7px 0;text-align:right;color:${theme.text};font:600 14px/1.55 Arial,sans-serif;word-break:break-word;overflow-wrap:anywhere;">${escapeHtml(
