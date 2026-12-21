@@ -35,7 +35,7 @@ export function TravelFlightTicket({ flight }: { flight: TravelFlight }) {
   return <article className="private-pack__flight-ticket" ref={article} tabIndex={-1}>
     <TearTicket orientation="vertical" width={344} height={448} stubSize={92} radius={16} holes={12} holeSize={6}
       notch={5} rotate={0} tilt={false} recenter={false} torn={passed || detached} onTear={detach}
-      background="#010c33" color="#ffffff" stubBackground="#010c33"
+      background="#010c33" color="#ffffff" stubBackground="#010c33" borderColor="#d8b56a"
       ariaLabel="Detach decorative ticket stub" className="private-pack__tear-ticket"
       stub={<div className="private-pack__flight-stub"><span>Travel with Ease</span><strong>{flight.flightNumber || flight.carrier}</strong></div>}>
       <div className="private-pack__flight-main">

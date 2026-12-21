@@ -881,9 +881,10 @@ screenshots of every new block at 375 and 1200 px, and a print-emulated A4 PDF
 Opening block: proposal and pack covers sit directly on the page in every
 layout, with no panel, fill or outline. Classic places the photo beside the
 text, Editorial uses a wide photo and Immersive a taller one with the largest
-heading. Decorative gold, green and red borders were removed from the shared
-document and from the portal's activation, account and profile styles. Borders
-are neutral; colour is kept for focus, selection and errors.
+heading. Cards have no one-sided coloured borders in the shared document, the
+portal, the website enquiry panel or client emails. Full gold outlines that are
+part of the approved design stay, including flight tickets. Staff emails keep
+their markup because pinned outbox messages are matched against it exactly.
 
 Generated PDF: "Save as PDF" builds an A4 file in the traveller's browser with
 jsPDF (`packages/ui/src/travel-document/pdf.ts`). It is not a print of the page.
