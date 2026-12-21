@@ -1631,7 +1631,8 @@ body.nav-open .mobile-tabbar {
   align-items: center;
   justify-content: center;
   padding: 2rem;
-  z-index: 50;
+  /* Above the top bar, workspace tabs and mobile tab bar; below search and select menus. */
+  z-index: 140;
 }
 
 .modal-dismiss {
@@ -3317,6 +3318,11 @@ textarea.input {
   .page-header .muted,
   .panel-header .muted {
     display: none;
+  }
+
+  /* This text is the figure's only label, so it stays on small screens. */
+  .panel-header .muted:has(+ .health-row) {
+    display: block;
   }
 
   .panel {
