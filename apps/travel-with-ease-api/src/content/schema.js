@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { countryCodes } from "@faako/validation";
 import { packageOccasions, serviceSlug } from "./catalogue-constants.js";
 import { editorialFields } from "./editorial-fields.js";
 import { withUpdatedPackageFlow } from "./process-flow.js";
@@ -122,11 +123,7 @@ const tipSchema = z
       .default(""),
   })
   .strict();
-// Countries represented by the reviewed Natural Earth public map. Zanzibar is TZ.
-export const footprintCountryCodes =
-  "FJ TZ EH CA US KZ UZ PG ID AR CL CD SO KE SD TD HT DO RU BS FK NO GL TF TL ZA LS MX UY BR BO PE CO PA CR NI HN SV GT BZ VE GY SR FR EC PR JM CU ZW BW NA SN ML MR BJ NE NG CM TG GH CI GN GW LR SL BF CF CG GA GQ ZM MW MZ SZ AO BI IL LB MG PS GM TN DZ JO AE QA KW IQ OM VU KH TH LA MM VN KP KR MN IN BD BT NP PK AF TJ KG TM IR SY AM SE BY UA PL AT HU MD RO LT LV EE DE BG GR TR AL HR CH LU BE NL PT ES IE NC SB NZ AU LK CN TW IT DK GB IS AZ GE PH MY BN SI FI SK CZ ER JP PY YE SA CY MA EG LY ET DJ UG RW BA MK RS ME XK TT SS".split(
-    " ",
-  );
+// Zanzibar is counted under Tanzania (TZ).
 const articleSchema = z
   .object({
     slug: text(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -288,15 +285,13 @@ export const contentBodySchema = z
       .array(
         z
           .object({
-            countryCode: z
-              .string()
-              .refine((value) => footprintCountryCodes.includes(value)),
+            countryCode: z.enum(countryCodes),
             total: z.number().int().min(0).max(1_000_000),
             status: z.literal("verified"),
           })
           .strict(),
       )
-      .max(180)
+      .max(countryCodes.length)
       .default([])
       .refine(
         (items) =>
@@ -304,14 +299,14 @@ export const contentBodySchema = z
         "Choose each country once.",
       ),
     experienceCountries: z.array(z.object({
-      countryCode: z.enum([...footprintCountryCodes, "MC", "MT", "SC", "MU"]),
+      countryCode: z.enum(countryCodes),
       source: z.enum(["founder", "business"]),
       visitCount: z.number().int().min(1).max(1_000_000).nullable().default(null),
       countQualifier: z.enum(["exact", "approximate", "at_least", "unspecified"]).default("unspecified"),
     }).strict().refine(row => row.visitCount === null
       ? row.countQualifier === "unspecified" : row.countQualifier !== "unspecified",
     "Specify whether the supplied visit count is exact, approximate or a lower bound."))
-      .max(180).default([])
+      .max(countryCodes.length).default([])
       .refine(rows => new Set(rows.map(row => row.countryCode)).size === rows.length,
         "Travel experience countries must be unique."),
   })

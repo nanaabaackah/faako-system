@@ -13,6 +13,7 @@ import {
   AppUpdateNotice,
   AppBottomBar,
 } from "@faako/ui";
+import LoadBoundary from "./components/LoadBoundary.jsx";
 import "@faako/ui/twe-feedback.css";
 import appSystem from "../appSystem.js";
 import { createSessionLoader, checkCurrentSession } from "./lib/session.js";
@@ -474,7 +475,7 @@ function StaffWorkspace() {
               )}
             </section>
           )}
-        <Suspense fallback={<AnimatedLoadingState compact title="Loading workspace" message="Preparing this section…" />}>
+        <LoadBoundary resetKey={`${section}-${navigationRevision}`}><Suspense fallback={<AnimatedLoadingState compact title="Loading workspace" message="Preparing this section…" />}>
         <div data-tour={section} inert={session && sessionStatus !== "active" ? true : undefined} hidden={sessionStatus === "changed"}>
           {!state.loading &&
             session &&
@@ -560,7 +561,7 @@ function StaffWorkspace() {
             <AppBottomBar businessName="Travel With Ease" variant="footer" />
           </footer>
         )}
-        </Suspense>
+        </Suspense></LoadBoundary>
         {!state.loading && !session && !dirty && state.error && (
           <Button icon="refresh" variant="ghost" type="button" onClick={load}>
             Retry connection

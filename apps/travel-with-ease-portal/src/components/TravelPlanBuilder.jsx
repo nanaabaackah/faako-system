@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AnimatedLoadingState, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
+import DestinationsField from "./DestinationsField.jsx";
 import ActivityList from "./ActivityList.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import TravelCurrencyField from "./TravelCurrencyField.jsx";
@@ -9,9 +10,11 @@ import CommunicationHistory from "./CommunicationHistory.jsx";
 import BookingAttachments from "./BookingAttachments.jsx";
 import TravelPlanSectionEditor, { FactList, StringList } from "./TravelPlanSectionEditor.jsx";
 import TravelPlanPhotoPicker from "./TravelPlanPhotoPicker.jsx";
+import LoadBoundary from "./LoadBoundary.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptionsFor, getTravelPlanLayouts, formatTravelPlanLabel as label, travelPlanStatus } from "../lib/travelPlanDraft.js";
+import { ghanaToday, staffDate, staffDateTime } from "../lib/staffDates.js";
 
 // Loaded on demand: the shared client document and its ticket animation are
 // only needed when staff open a preview.
@@ -26,8 +29,8 @@ function renewIds(value) {
 
 
 const paymentPageSize = 25;
-const paymentToday = () => new Date().toISOString().slice(0, 10);
-const updatedDate = value => value ? new Intl.DateTimeFormat("en-GB",{dateStyle:"medium"}).format(new Date(value)) : null;
+const paymentToday = () => ghanaToday();
+const updatedDate = value => value ? staffDate(value) : null;
 const paymentDigits = currency => new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
 function paymentAmount(value, currency) {
   if (value == null || !currency) return "—";
@@ -161,7 +164,7 @@ function ClientFeedback({ items }) {
       <div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div>
       {item.comment ? <p className="travel-plan-feedback__comment">{item.comment}</p> : item.decision !== "accepted" && <p className="travel-plan-section-note">No details were given.</p>}
       {item.option_name && <small>Preferred option: {item.option_name}</small>}
-      <small>{item.email} · <time dateTime={item.decided_at}>{new Date(item.decided_at).toLocaleString("en-GH", { timeZone: "Africa/Accra", dateStyle: "medium", timeStyle: "short" })}</time> · Version {item.version}{item.current ? "" : " (earlier)"}</small>
+      <small>{item.email} · <time dateTime={item.decided_at}>{staffDateTime(item.decided_at)}</time> · Version {item.version}{item.current ? "" : " (earlier)"}</small>
     </article>)}</div>
   </section>;
 }
@@ -440,7 +443,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
         <TextField label="Prepared for" maxLength={160} value={body.trip.travellerLabel || ""} onChange={event => editTrip("travellerLabel", event.target.value)}/>
         <TextField label="Number of travellers" type="number" min="1" max="500" value={body.trip.travellerCount ?? ""} onChange={event => editTrip("travellerCount", event.target.value === "" ? undefined : Math.min(500, Math.max(1, Math.round(Number(event.target.value)))))}/>
         <TravelCurrencyField value={body.trip.currency} disabled={body.sections.some(section=>section.type==="budget"&&section.content.options.some(option=>option.lines.some(line=>line.amountMinor>0)))} onChange={event => editTrip("currency", event.target.value)}/>
-      </div></fieldset>
+      </div><DestinationsField values={body.trip.destinations} onChange={destinations => editTrip("destinations", destinations)}/></fieldset>
       <fieldset className="travel-plan-editor-panel"><legend>Cover</legend><div className="travel-plan-editor-grid">
         <SelectField label="Cover layout" value={body.cover.layout} onChange={event => editCover("layout", event.target.value)}><option value="editorial">Editorial</option><option value="classic">Classic</option><option value="immersive">Immersive</option></SelectField>
         <TextField label="Headline" required maxLength={160} value={body.cover.headline} onChange={event => editCover("headline", event.target.value)}/>
@@ -470,7 +473,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
 <HistoryDisclosure title="Version history" count={history.length}><ActivityList title="Travel plan revisions" items={history.map(item => ({ ...item, reference: `${reference}-${item.version}`, action: `${label(item.stage)} revision ${item.version}`, actorName: item.actorName }))}/></HistoryDisclosure>
     <PreviewModal open={previewOpen} title={`${record.stage === "pack" ? "Travel Pack" : "Proposal"} preview`} description="Preview of the current working version. Client access is unchanged." onClose={() => setPreviewOpen(false)} className="twe-travel-plan-preview-modal">
       <div className="travel-plan-preview-toolbar" role="group" aria-label="Preview size"><Button type="button" icon={null} variant={previewViewport === "desktop" ? "primary" : "secondary"} aria-pressed={previewViewport === "desktop"} onClick={() => setPreviewViewport("desktop")}>Desktop</Button><Button type="button" icon={null} variant={previewViewport === "mobile" ? "primary" : "secondary"} aria-pressed={previewViewport === "mobile"} onClick={() => setPreviewViewport("mobile")}>Mobile</Button></div>
-      <div className="travel-plan-preview-frame" data-viewport={previewViewport}>{previewOpen&&<Suspense fallback={null}><TravelPlanPreview api={api} session={session} reference={reference} body={body} isPack={record.stage === "pack"}/></Suspense>}</div>
+      <div className="travel-plan-preview-frame" data-viewport={previewViewport}>{previewOpen&&<LoadBoundary title="Preview didn’t load" message="Save your changes, then reload the page to try again."><Suspense fallback={null}><TravelPlanPreview api={api} session={session} reference={reference} body={body} isPack={record.stage === "pack"}/></Suspense></LoadBoundary>}</div>
     </PreviewModal>
     <ERPConfirmDialog open={confirmReturn} title="Return to draft?" message={updating?"The update will need approval again. The current client version remains unchanged.":"The plan will need approval again before it can be sent."} confirmLabel="Return to draft" onCancel={() => setConfirmReturn(false)} onConfirm={() => { setConfirmReturn(false); void transition(updating?"update/return":"return-draft"); }}/>
     <ERPConfirmDialog open={confirmDiscardUpdate} title="Discard this update?" message="The previously approved version will remain current." confirmLabel="Discard update" confirmTone="danger" onCancel={()=>setConfirmDiscardUpdate(false)} onConfirm={()=>{setConfirmDiscardUpdate(false);void transition("update/discard");}}/>

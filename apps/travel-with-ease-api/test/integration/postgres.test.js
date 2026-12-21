@@ -390,6 +390,42 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     await pool.query("DELETE FROM twe.enquiries WHERE id=$1", [created.inquiryId]);
   });
 
+  await context.test("a private form can change the service once, keeps the first choice and never changes a package", async () => {
+    const repository = new PostgresLeadRepository(pool, options);
+    const contact = { name: "Synthetic Traveller", email: "synthetic@example.invalid", phone: "+233200000000" };
+    const intake = (extra) => ({
+      submissionId: randomUUID(), enquiryType: "trip", service: "not_sure", destination: "Nairobi",
+      travelTimeframe: "Next year", travellers: 2, budget: "", ...contact, consent: true, website: "",
+      entryType: "general", sourcePath: "/", context: {}, ...extra,
+    });
+    const premium = { serviceId: "premium", serviceTitle: "Premium Concierge" };
+    const answers = progressiveAnswers(contact);
+    delete answers["1428564940"];
+    const completion = smartEnquirySchema.parse({
+      submissionId: randomUUID(), turnstileToken: "", questionnaireId: QUESTIONNAIRE_ID,
+      questionnaireVersion: QUESTIONNAIRE_VERSION, entryType: "service",
+      sourcePath: "/plan-your-trip", context: premium, answers, contact, consent: true, website: "",
+    });
+    const service = await repository.createNativeEnquiry(intake({
+      service: "full_planning", entryType: "service",
+      context: { serviceId: "full_planning", serviceTitle: "Full Trip Planning" },
+    }));
+    const packaged = await repository.createNativeEnquiry(intake({
+      entryType: "package", context: { packageId: "zanzibar-escape", packageTitle: "Zanzibar Escape" },
+    }));
+    assert.equal((await repository.completeEnquiryContinuation(service.inquiryId, completion)).status, "completed");
+    assert.equal((await repository.completeEnquiryContinuation(service.inquiryId, completion)).replayed, true);
+    const { rows } = await pool.query(
+      "SELECT id, details->>'initialServiceId' AS initial FROM twe.enquiries WHERE organisation_id=$1 AND details->>'selectedServiceId'=$2",
+      [organisationId, "premium"]);
+    assert.deepEqual(rows, [{ id: service.inquiryId, initial: "full_planning" }]);
+    await assert.rejects(repository.completeEnquiryContinuation(packaged.inquiryId, { ...completion, submissionId: randomUUID() }),
+      { code: "enquiry_continuation_unavailable" });
+    const ids = [service.inquiryId, packaged.inquiryId];
+    await pool.query("DELETE FROM twe.notification_outbox WHERE enquiry_id=ANY($1)", [ids]);
+    await pool.query("DELETE FROM twe.enquiries WHERE id=ANY($1)", [ids]);
+  });
+
   await context.test("Travel Plans preserve tenant scope, immutable revisions, optimistic writes and proposal conversion", async () => {
     const actor = { id: preservedUser, role: "editor", organisationId };
     const repository = new TravelPlanRepository(pool, organisationId);

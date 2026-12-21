@@ -1,3 +1,4 @@
+import { destinationLabel } from "@faako/validation";
 import { RecipientVerification } from "./recipient-verification.js";
 export { codeMac, matchesCode } from "./recipient-verification.js";
 import { transaction } from "../db/database.js";
@@ -41,7 +42,7 @@ export function projectProposal(raw,{pack=false}={}) {
     }
     return {...pick(section,["id","type","title","layout"]),content};
   }).filter(Boolean);
-  return {trip:pick(body.trip,["title","destination","startDate","endDate","currency"]),cover:pick(body.cover,["layout","headline","subheading"]),sections,closing:body.closing.visible?pick(body.closing,["heading","message"]):null};
+  return {trip:{...pick(body.trip,["title","destination","startDate","endDate","currency"]),...(body.trip.destinations?.length?{destinations:body.trip.destinations.map(destinationLabel)}:{})},cover:pick(body.cover,["layout","headline","subheading"]),sections,closing:body.closing.visible?pick(body.closing,["heading","message"]):null};
 }
 export class ProposalClient extends RecipientVerification {
   constructor(pool,organisationId,environment,capabilities,key,sender) {

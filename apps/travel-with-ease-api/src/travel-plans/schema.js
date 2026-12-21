@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isTimeZone, matchesTimeZone } from "@faako/validation";
+import { countryCodes, isTimeZone, matchesTimeZone } from "@faako/validation";
 
 const boundedText = (maximum) => z.string().trim().min(1).max(maximum);
 const optionalText = (maximum) => z.string().trim().max(maximum).optional();
@@ -144,7 +144,8 @@ const closingSchema = z.object({
 
 export const travelPlanBodySchema = z.object({
   schemaVersion: z.literal(1),
-  trip: z.object({ title: boundedText(160), destination: boundedText(160), startDate: isoDate, endDate: isoDate, currency, travellerLabel: optionalText(160), travellerCount: z.number().int().min(1).max(500).optional() }).strict(),
+  trip: z.object({ title: boundedText(160), destination: boundedText(160), startDate: isoDate, endDate: isoDate, currency, travellerLabel: optionalText(160), travellerCount: z.number().int().min(1).max(500).optional(),
+    destinations: z.array(z.object({ countryCode: z.enum(countryCodes), place: optionalText(120) }).strict()).max(20).optional() }).strict(),
   cover: coverSchema,
   packDetails: z.object({
     welcome: optionalText(4_000), purpose: optionalText(200), practicalInfo: optionalText(4_000), insurance: optionalText(4_000),

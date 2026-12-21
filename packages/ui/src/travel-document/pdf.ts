@@ -3,7 +3,7 @@
 // anything the traveller cannot already see. Loaded only when requested.
 import { jsPDF } from "jspdf";
 import { flightDirectionLabels, flightDuration, flightsByDeparture } from "./flights.ts";
-import { travelDate, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format.ts";
+import { travelDate, travelDestinations, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format.ts";
 import type { TravelChecklistGroup, TravelDocumentData, TravelDocumentFile, TravelEntry, TravelFlight, TravelPhoto, TravelSection, TravelStay } from "./types";
 
 export type PdfFontName = "poiret" | "quicksand" | "quicksandBold" | "inter" | "interBold" | "outfit" | "outfitBold" | "cormorant" | "lato" | "latoBold" | "note" | "signature" | "fallback";
@@ -303,7 +303,7 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
       text(name.toUpperCase(), { ...S.label, color: gold }, { x, width: cell });
       if (value.code) text(value.code, { font: fonts.bold, size: 24, leading: 30, color: white }, { x, width: cell });
       text(value.location, { ...S.h3, color: white }, { x, width: cell });
-      text(travelLocalDateTime(value.dateTime), { ...S.small, color: pale }, { x, width: cell });
+      text(travelLocalDateTime(value.dateTime, value.timeZone), { ...S.small, color: pale }, { x, width: cell });
       if (value.terminal) text("Terminal " + value.terminal, { ...S.small, color: pale }, { x, width: cell });
     };
     const draw = () => {
@@ -427,7 +427,7 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
 
   // Contents pages are reserved now and filled in once page numbers are known.
   const quick = pack.sections.some(s => ((s.type === "flights" || s.type === "accommodation" || s.type === "transportation") && s.content.items.length > 0) || (s.type === "safety" && s.content.emergency.length > 0)) || Boolean(details?.onArrival?.length);
-  const glance = Boolean(details?.purpose || details?.practicalInfo || details?.facts?.length || details?.plannerNote || trip.travellerCount);
+  const glance = Boolean(trip.destinations?.length || details?.purpose || details?.practicalInfo || details?.facts?.length || details?.plannerNote || trip.travellerCount);
   const days = pack.sections.flatMap(s => s.type === "itinerary" ? s.content.days : []);
   const total = [details?.welcome, glance, quick, days.length, details?.insurance, documents.length, pack.closing].filter(Boolean).length + pack.sections.length;
   const perPage = 18, contentsPage = sheet.page + 1;
@@ -436,7 +436,7 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
 
   if (details?.welcome) section("Welcome" + (preparedFor ? ", " + preparedFor : ""), () => { text(details.welcome, S.note); signature(); });
   if (glance) section("Your trip at a glance", () => {
-    facts([["Destination", trip.destination], ["Dates", travelDate(trip.startDate) + " – " + travelDate(trip.endDate)], ["Nights", String(nights)], ["Travellers", trip.travellerCount ? String(trip.travellerCount) : ""], ["Trip purpose", details?.purpose], ...(details?.facts || []).map(fact => [fact.label, fact.value] as Row)]);
+    facts([travelDestinations(trip), ["Dates", travelDate(trip.startDate) + " – " + travelDate(trip.endDate)], ["Nights", String(nights)], ["Travellers", trip.travellerCount ? String(trip.travellerCount) : ""], ["Trip purpose", details?.purpose], ...(details?.facts || []).map(fact => [fact.label, fact.value] as Row)]);
     text(details?.practicalInfo, S.body);
     if (details?.plannerNote) { sheet.gap(8); tinted((x, width) => { text("A note from your planner", S.h3, { x, width }); text(details.plannerNote, S.body, { x, width }); }); }
   });
@@ -448,7 +448,7 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
     const group = (title: string, items: (() => void)[]) => { if (!items.length) return; sheet.room(60); text(title, S.h3); sheet.gap(2); for (const draw of items) { sheet.keep(draw); sheet.gap(6); } sheet.gap(8); };
     group("Your flights", flights.map(flight => () => {
       text((flight.departure.code || flight.departure.location) + " – " + (flight.arrival.code || flight.arrival.location), S.h4);
-      text([flight.carrier, flight.flightNumber].filter(Boolean).join(" ") + " · " + travelLocalDateTime(flight.departure.dateTime), S.body);
+      text([flight.carrier, flight.flightNumber].filter(Boolean).join(" ") + " · " + travelLocalDateTime(flight.departure.dateTime, flight.departure.timeZone), S.body);
       if (flight.bookingReference) text("Booking reference " + flight.bookingReference, S.body);
     }));
     const first = stays[0];

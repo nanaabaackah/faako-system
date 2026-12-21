@@ -3,7 +3,7 @@ import { transaction, verifyDatabaseIdentity } from "./database.js";
 import { DETAILED_FORM_ID } from "../enquiries/questionnaires/configuration.js";
 import { QUESTIONNAIRE_VERSION } from "../enquiries/questionnaires/index.js";
 import { INTAKE_FORM_ID, INTAKE_BASELINE_VERSION } from "../enquiries/intake-definition.js";
-import { continuationRecord, replayContinuation, submissionRecord, replaySubmission } from "../enquiries/submission.js";
+import { assertContinuationContext, continuationRecord, replayContinuation, submissionRecord, replaySubmission } from "../enquiries/submission.js";
 
 export class PostgresLeadRepository {
   constructor(pool, { organisationId, environment }) {
@@ -95,14 +95,7 @@ export class PostgresLeadRepository {
       if (data.questionnaireVersion !== (prior.details.pinnedQuestionnaireVersion || QUESTIONNAIRE_VERSION)) {
         throw Object.assign(new Error("Questionnaire version mismatch."), { code: "enquiry_continuation_unavailable" });
       }
-      const expectedContext = {
-        ...(prior.details.selectedServiceId && prior.details.selectedServiceTitle ? { serviceId: prior.details.selectedServiceId, serviceTitle: prior.details.selectedServiceTitle } : {}),
-        ...(prior.details.selectedPackageId && prior.details.selectedPackageTitle ? { packageId: prior.details.selectedPackageId, packageTitle: prior.details.selectedPackageTitle } : {}),
-      };
-      if (!prior.details.questionnaireCompletedAt && ((prior.details.entryType || "general") !== data.entryType ||
-        Object.keys({ ...expectedContext, ...data.context }).some(key => expectedContext[key] !== data.context[key]))) {
-        throw Object.assign(new Error("Questionnaire context mismatch."), { code: "enquiry_continuation_unavailable" });
-      }
+      if (!prior.details.questionnaireCompletedAt) assertContinuationContext(prior.details, data);
       const next = continuationRecord(prior.details, data);
       if (prior.details.questionnaireCompletedAt) return replayContinuation(prior, data.submissionId, next.fingerprint);
       await client.query(

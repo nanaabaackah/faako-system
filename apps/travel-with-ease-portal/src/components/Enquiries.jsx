@@ -15,6 +15,7 @@ import {
   ERPConfirmDialog,
 } from "@faako/ui";
 import { enquiryAnswerSections, formatEnquiryAnswer, initialEnquiryFields, legacyEnquiryFields, versionedIntakeFields } from "../lib/enquiryView.js";
+import { staffDate, staffDateTime } from "../lib/staffDates.js";
 
 const statuses = ["new", "contacted", "closed"];
 const displayLabel = (value = "") => {
@@ -349,9 +350,10 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                     <div><dt>Enquiry category</dt><dd>{selected.category}</dd></div>
                     <div><dt>Source page</dt><dd>{selected.details?.sourcePath || selected.details?.source || "Legacy enquiry"}</dd></div>
                     {selected.service && <div><dt>Service</dt><dd>{selected.service}</dd></div>}
+                    {selected.initialService && <div><dt>First asked about</dt><dd>{selected.initialService}</dd></div>}
                     {selected.package && <div><dt>Package</dt><dd>{selected.package}</dd></div>}
                     {selected.details?.questionnaireVersion && <div><dt>Questionnaire version</dt><dd>{selected.details.questionnaireVersion}</dd></div>}
-                    {selected.details?.questionnaireCompletedAt && <div><dt>Detailed questionnaire</dt><dd>Completed · <time dateTime={selected.details.questionnaireCompletedAt}>{new Date(selected.details.questionnaireCompletedAt).toLocaleString("en-GH", { timeZone: "Africa/Accra" })}</time></dd></div>}
+                    {selected.details?.questionnaireCompletedAt && <div><dt>Detailed questionnaire</dt><dd>Completed · <time dateTime={selected.details.questionnaireCompletedAt}>{staffDateTime(selected.details.questionnaireCompletedAt)}</time></dd></div>}
                     {!selected.details?.questionSnapshots && !selected.details?.intakeSnapshot && legacyEnquiryFields(selected.details).map(([key, value]) => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd className="preserve-lines">{formatEnquiryAnswer(value)}</dd></div>)}
                   </dl>
                 </section>
@@ -368,13 +370,10 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                     </div>
                     {selected.created_at && (
                       <div>
-                        <dt>Received · Accra time</dt>
+                        <dt>Received</dt>
                         <dd>
                           <time dateTime={selected.created_at}>
-                            {new Date(selected.created_at).toLocaleString(
-                              "en-GH",
-                              { timeZone: "Africa/Accra" },
-                            )}
+                            {staffDateTime(selected.created_at)}
                           </time>
                         </dd>
                       </div>
@@ -415,7 +414,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                 {history.error && <InlineNotice tone="danger" title="History unavailable" message={history.error}/>}
                 {!history.loading && !history.error && history.items.length === 0 && <p className="workspace-caption">No staff corrections have been recorded.</p>}
                 {!history.loading && history.items.length > 0 && <ol className="enquiry-revision-list">{history.items.map(item => <li key={item.version}>
-                  <div><strong>{item.changeKind === "original" ? "Original response" : `Correction · version ${item.version}`}</strong><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString("en-GH", { timeZone: "Africa/Accra" })}</time></div>
+                  <div><strong>{item.changeKind === "original" ? "Original response" : `Correction · version ${item.version}`}</strong><time dateTime={item.created_at}>{staffDateTime(item.created_at)}</time></div>
                   {item.reason && <p>{item.reason}</p>}
                 </li>)}</ol>}
               </section>
@@ -491,9 +490,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                       {displayLabel(item.status)}
                     </StatusPill>
                     <time dateTime={item.created_at}>
-                      {new Date(item.created_at).toLocaleDateString("en-GH", {
-                        timeZone: "Africa/Accra", day:"numeric", month:"short", year:"numeric",
-                      })}
+                      {staffDate(item.created_at)}
                     </time>
                     </span>
                   </button>

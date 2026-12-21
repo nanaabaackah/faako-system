@@ -1,3 +1,5 @@
+import { formatDate, formatDateRange } from "@faako/validation";
+
 const day = 24 * 60 * 60 * 1000;
 const isoDate = value => value.toISOString().slice(0, 10);
 
@@ -83,43 +85,8 @@ export function createTravelPlanDraft({ start = new Date(), durationDays = 6 } =
   };
 }
 
-function travelPlanDate(value) {
-  if (value instanceof Date) return Number.isFinite(value.valueOf()) ? value : null;
-  if (typeof value !== "string") return null;
-  const normalized = value.trim();
-  if (!normalized) return null;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(normalized)
-    ? new Date(`${normalized}T00:00:00Z`)
-    : new Date(normalized);
-  return Number.isFinite(date.valueOf()) ? date : null;
-}
-
-export function formatTravelPlanDate(value) {
-  const date = travelPlanDate(value);
-  if (!date) return "Dates to be confirmed";
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date);
-}
-
-export function formatTravelPlanDateRange(startValue, endValue) {
-  const start = travelPlanDate(startValue);
-  const end = travelPlanDate(endValue);
-  if (!start || !end || end.valueOf() < start.valueOf()) return "Dates to be confirmed";
-  const day = value => new Intl.DateTimeFormat("en-GB", { day: "numeric", timeZone: "UTC" }).format(value);
-  const monthYear = value => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(value);
-  if (start.getUTCFullYear() === end.getUTCFullYear() && start.getUTCMonth() === end.getUTCMonth()) {
-    return start.getUTCDate() === end.getUTCDate()
-      ? `${day(start)} ${monthYear(start)}`
-      : `${day(start)}–${day(end)} ${monthYear(end)}`;
-  }
-  const startLabel = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "long",
-    ...(start.getUTCFullYear() === end.getUTCFullYear() ? {} : { year: "numeric" }),
-    timeZone: "UTC",
-  }).format(start);
-  const endLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(end);
-  return `${startLabel}–${endLabel}`;
-}
+export const formatTravelPlanDate = value => formatDate(value) || "Dates to be confirmed";
+export const formatTravelPlanDateRange = (start, end) => formatDateRange(start, end) || "Dates to be confirmed";
 
 export function formatTravelPlanMoney(amountMinor, currency = "GHS") {
   if (!/^[A-Z]{3}$/.test(currency) || !Number.isSafeInteger(amountMinor) || amountMinor < 0) return "Check pricing";

@@ -7,10 +7,11 @@ const display = zone => (zone || "").replaceAll("_", " ");
 const plain = value => value.normalize("NFD").replace(/\p{M}/gu, "").replace(/[_/,]+/g, " ").trim().toLowerCase();
 
 // Searchable IANA time zone. The offset shown is the one on the entered date.
-export default function TimeZoneField({ label, value, at, onChange }) {
+export default function TimeZoneField({ label, value, at, hint, onChange }) {
   const [query, setQuery] = useState(display(value));
   const settle = useRef(undefined);
-  useEffect(() => setQuery(display(value)), [value]);
+  // A new zone also cancels a pending restore of the previous one.
+  useEffect(() => { clearTimeout(settle.current); setQuery(display(value)); }, [value]);
   useEffect(() => () => clearTimeout(settle.current), []);
   const options = useMemo(() => {
     const words = query === display(value) ? [] : plain(query).split(/\s+/).filter(Boolean);
@@ -33,7 +34,7 @@ export default function TimeZoneField({ label, value, at, onChange }) {
     if (!event.currentTarget.contains(event.relatedTarget)) settle.current = setTimeout(() => setQuery(display(value)), 200);
   };
   return <div className="twe-time-zone-field" onBlur={leave} onFocus={() => clearTimeout(settle.current)}>
-    <ComboboxField label={label} value={query} options={options} placeholder="Search city or region" emptyMessage="No matching time zones."
+    <ComboboxField label={label} hint={hint} value={query} options={options} placeholder="Search city or region" emptyMessage="No matching time zones."
       onInputChange={type} onSelect={option => { clearTimeout(settle.current); setQuery(option.label); onChange(option.value); }}/>
   </div>;
 }

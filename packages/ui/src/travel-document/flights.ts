@@ -22,9 +22,10 @@ export function flightsByDeparture(flights: TravelFlight[]): TravelFlight[] {
     .sort((a, b) => (a.at === b.at ? a.index - b.index : a.at < b.at ? -1 : 1)).map(entry => entry.flight);
 }
 
-// Two clocks can only be compared when both zones are known or neither is.
+// A bare "Z" without a zone is a placeholder, so the two clocks cannot be compared.
+const offsetKnown = ({ dateTime, timeZone }: TravelFlight["departure"]) => Boolean(timeZone) || /[+-]\d{2}:\d{2}$/.test(dateTime);
 export function flightDuration(flight: TravelFlight): string {
-  if (Boolean(flight.departure.timeZone) !== Boolean(flight.arrival.timeZone)) return "";
+  if (!offsetKnown(flight.departure) || !offsetKnown(flight.arrival)) return "";
   return travelDuration(flight.departure.dateTime, flight.arrival.dateTime);
 }
 

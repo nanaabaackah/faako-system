@@ -102,6 +102,8 @@
 .private-pack .private-pack__flight-route>div{display:grid;gap:2px;border:0;border-top:1px solid #ffffff40;padding:10px 0 0}
 .private-pack__flight-route dt{font-size:11px;color:var(--brand-gold);font-family:var(--font-impact);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
 .private-pack__flight-route dd{font-size:19px;line-height:1.25;color:#fff}
+/* Full airport names share the fixed ticket height. The PDF prints them whole. */
+.private-pack__flight-route dd[data-long]{font-size:15px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .private-pack__flight-route small{font-size:13px;color:#e0e4ed;font-variant-numeric:tabular-nums}
 .private-pack__flight-cabin{font-size:13px;color:#fff;margin-top:auto!important}
 .private-pack__flight-stub{height:100%;display:flex;justify-content:center;align-items:center;flex-direction:column;gap:4px;padding:12px 20px;color:var(--brand-gold);font-family:var(--font-body);text-align:center}
