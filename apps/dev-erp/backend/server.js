@@ -13,7 +13,6 @@ import prismaPkg from "@prisma/client";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Resend } from "resend";
-import { google } from "googleapis";
 import { createRequestLogger } from "./observability/requestLogger.js";
 import { createSecurityHeadersMiddleware } from "./security/securityHeaders.js";
 import { processAutopayExpense, runRecurringAutopaySweep } from "./accounting/recurringAutopay.js";
@@ -872,8 +871,14 @@ const getRequestBaseUrl = (req) => {
 
 const isGoogleConfigured = () => hasGoogleOAuthCredentials && Boolean(oauthTokenCrypto);
 
-const createGoogleClient = () =>
-  new google.auth.OAuth2(googleClientId, googleClientSecret, googleRedirectUri);
+// The Google SDK is large and the calendar import is retired by default, so it
+// is loaded only when a request needs it.
+const loadGoogle = async () => (await import("googleapis")).google;
+
+const createGoogleClient = async () => {
+  const google = await loadGoogle();
+  return new google.auth.OAuth2(googleClientId, googleClientSecret, googleRedirectUri);
+};
 
 const signGoogleState = (payload) =>
   jwt.sign(
@@ -972,7 +977,7 @@ const getPrivateBookingId = (event) => {
 
 const getCalendarClient = async (integration) => {
   const secureIntegration = await maybeEncryptCalendarIntegrationSecrets(integration);
-  const auth = createGoogleClient();
+  const auth = await createGoogleClient();
   auth.setCredentials({
     access_token: decryptIntegrationSecret(secureIntegration.accessToken),
     refresh_token: decryptIntegrationSecret(secureIntegration.refreshToken) ?? undefined,
@@ -999,6 +1004,7 @@ const getCalendarClient = async (integration) => {
     });
   });
 
+  const google = await loadGoogle();
   return { calendar: google.calendar({ version: "v3", auth }), auth };
 };
 
@@ -13000,7 +13006,7 @@ app.post("/api/integrations/google/disconnect", authMiddleware, requireAdmin, as
         : decryptIntegrationSecret(integration.accessToken);
       if (revokeToken) {
         try {
-          await createGoogleClient().revokeToken(revokeToken);
+          await (await createGoogleClient()).revokeToken(revokeToken);
         } catch (error) {
           console.warn("Google Calendar disconnect: revoke failed", error);
         }
@@ -13037,7 +13043,7 @@ app.post("/api/integrations/google/disconnect", authMiddleware, requireAdmin, as
   });
 });
 
-app.get("/api/integrations/google/init", authMiddleware, requireAdmin, (req, res) => {
+app.get("/api/integrations/google/init", authMiddleware, requireAdmin, async (req, res) => {
   if (!legacyGoogleCalendarImportEnabled) {
     return res.status(410).json({ error: "Calendar connection is retired for native DEV ERP bookings." });
   }
@@ -13049,7 +13055,7 @@ app.get("/api/integrations/google/init", authMiddleware, requireAdmin, (req, res
     organizationId: req.user.organizationId,
     returnTo,
   });
-  const authUrl = createGoogleClient().generateAuthUrl({
+  const authUrl = (await createGoogleClient()).generateAuthUrl({
     access_type: "offline",
     prompt: "consent",
     scope: GOOGLE_SCOPES,
@@ -13074,10 +13080,11 @@ app.get("/api/integrations/google/callback", async (req, res) => {
   }
 
   try {
-    const auth = createGoogleClient();
+    const auth = await createGoogleClient();
     const { tokens } = await auth.getToken(code);
     auth.setCredentials(tokens);
 
+    const google = await loadGoogle();
     const calendar = google.calendar({ version: "v3", auth });
     const calendarList = await calendar.calendarList.list({ minAccessRole: "owner" });
     const primaryCalendar =
