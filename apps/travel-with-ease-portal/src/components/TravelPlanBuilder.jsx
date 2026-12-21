@@ -13,6 +13,7 @@ import TravelPlanPhotoPicker from "./TravelPlanPhotoPicker.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptionsFor, getTravelPlanLayouts, formatTravelPlanLabel as label, travelPlanStatus } from "../lib/travelPlanDraft.js";
+import { ghanaToday, staffDate, staffDateTime } from "../lib/staffDates.js";
 
 // Loaded on demand: the shared client document and its ticket animation are
 // only needed when staff open a preview.
@@ -27,8 +28,8 @@ function renewIds(value) {
 
 
 const paymentPageSize = 25;
-const paymentToday = () => new Date().toISOString().slice(0, 10);
-const updatedDate = value => value ? new Intl.DateTimeFormat("en-GB",{dateStyle:"medium"}).format(new Date(value)) : null;
+const paymentToday = () => ghanaToday();
+const updatedDate = value => value ? staffDate(value) : null;
 const paymentDigits = currency => new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
 function paymentAmount(value, currency) {
   if (value == null || !currency) return "—";
@@ -163,7 +164,7 @@ function ClientFeedback({ items }) {
       <div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div>
       {item.comment ? <p className="travel-plan-feedback__comment">{item.comment}</p> : item.decision !== "accepted" && <p className="travel-plan-section-note">No details were given.</p>}
       {item.option_name && <small>Preferred option: {item.option_name}</small>}
-      <small>{item.email} · <time dateTime={item.decided_at}>{new Date(item.decided_at).toLocaleString("en-GH", { timeZone: "Africa/Accra", dateStyle: "medium", timeStyle: "short" })}</time> · Version {item.version}{item.current ? "" : " (earlier)"}</small>
+      <small>{item.email} · <time dateTime={item.decided_at}>{staffDateTime(item.decided_at)}</time> · Version {item.version}{item.current ? "" : " (earlier)"}</small>
     </article>)}</div>
   </section>;
 }

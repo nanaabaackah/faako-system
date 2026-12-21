@@ -117,7 +117,7 @@ function SectionBody({ section, isPack, renderPhotos }: { section: TravelSection
     </article>)}</div>;
     case "flights": return isPack
       ? <FlightTicketRow flights={section.content.items} renderDetails={flight => <><FlightDetails flight={flight}/><PackNote value={flight.clientNotes}/></>}/>
-      : <div className="private-proposal__items">{section.content.items.map((item, i) => <article key={i}><h3>{item.carrier} {item.flightNumber}</h3><p>{item.departure.location} — {item.arrival.location}{item.stops ? " · " + item.stops : ""}</p><p>Departure: {travelLocalDateTime(item.departure.dateTime)}<br/>Arrival: {travelLocalDateTime(item.arrival.dateTime)}</p>{item.cabin && <p>{item.cabin}</p>}</article>)}</div>;
+      : <div className="private-proposal__items">{section.content.items.map((item, i) => <article key={i}><h3>{item.carrier} {item.flightNumber}</h3><p>{item.departure.location} — {item.arrival.location}{item.stops ? " · " + item.stops : ""}</p><p>Departure: {travelLocalDateTime(item.departure.dateTime, item.departure.timeZone)}<br/>Arrival: {travelLocalDateTime(item.arrival.dateTime, item.arrival.timeZone)}</p>{item.cabin && <p>{item.cabin}</p>}</article>)}</div>;
     case "accommodation": return <div className="private-proposal__items">{section.content.items.map((item, i) => <StayCard key={i} item={item} isPack={isPack} renderPhotos={renderPhotos}/>)}</div>;
     case "budget": {
       const c = section.content;
@@ -208,7 +208,7 @@ function PackAtAGlance({ sections, onArrival }: { sections: TravelSection[]; onA
   return <>
     {(flights.length > 0 || hotels.length > 0 || transfers.length > 0 || contacts.length > 0 || Boolean(onArrival?.length)) && <section id="pack-quick" tabIndex={-1} className="private-proposal__section private-pack__quick" aria-label="Quick-access details">
       <h2>Quick-access details</h2>
-      {flights.length > 0 && <div className="private-pack__quick-flights"><h3>Your flights</h3>{flights.map((flight, index) => <div key={index}><strong>{airport(flight.departure)} → {airport(flight.arrival)}</strong><p>{flight.carrier} {flight.flightNumber} · {travelLocalDateTime(flight.departure.dateTime)}</p>{flight.bookingReference && <p>Booking reference <strong>{flight.bookingReference}</strong></p>}</div>)}</div>}
+      {flights.length > 0 && <div className="private-pack__quick-flights"><h3>Your flights</h3>{flights.map((flight, index) => <div key={index}><strong>{airport(flight.departure)} → {airport(flight.arrival)}</strong><p>{flight.carrier} {flight.flightNumber} · {travelLocalDateTime(flight.departure.dateTime, flight.departure.timeZone)}</p>{flight.bookingReference && <p>Booking reference <strong>{flight.bookingReference}</strong></p>}</div>)}</div>}
       {firstNight && (firstNight.arrivalTransfer || firstNight.checkInTime) && <div className="private-pack__first-night"><h3>Your first night · show your driver</h3>
         <strong>{firstNight.name}</strong><p>{firstNight.location}</p>
         <Facts items={[["Check-in", firstNight.checkInTime && travelDate(firstNight.checkIn) + " from " + firstNight.checkInTime], ["Confirmation", firstNight.bookingReference], ["Phone", firstNight.phone]]}/>

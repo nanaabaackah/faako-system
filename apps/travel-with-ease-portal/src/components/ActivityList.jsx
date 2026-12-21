@@ -1,11 +1,11 @@
 import NavigationIcon from "./NavigationIcon.jsx";
 import "../styles/activity.css";
+import { staffDateTime } from "../lib/staffDates.js";
 
 const label = (value) =>
   String(value || "Activity")
     .replaceAll("_", " ")
     .replaceAll(".", " · ");
-const date = (value) => (value ? new Date(value).toLocaleString() : "—");
 
 export default function ActivityList({
   items,
@@ -39,7 +39,7 @@ export default function ActivityList({
           <details className="twe-admin-disclosure twe-activity-record" role="listitem" key={row.reference || row.id}>
             <summary>
               <span className="twe-activity-action"><NavigationIcon name="content"/><strong>{label(row.action)}</strong></span>
-              <time dateTime={row.created_at}>{date(row.created_at)}</time>
+              <time dateTime={row.created_at}>{staffDateTime(row.created_at)}</time>
               <NavigationIcon name="arrow"/>
             </summary>
             <div className="twe-admin-disclosure-body">{details(row)}</div>

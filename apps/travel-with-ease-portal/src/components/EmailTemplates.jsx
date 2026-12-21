@@ -19,6 +19,7 @@ import instagram from "../../../travel-with-ease-web/public/brand/social/instagr
 import tiktok from "../../../travel-with-ease-web/public/brand/social/tiktok.png";
 import "../styles/email-templates.css";
 import { emailTemplateOptions } from "../../../travel-with-ease-api/src/notifications/template-catalogue.js";
+import { staffDateTime } from "../lib/staffDates.js";
 
 export default function EmailTemplates({ api, session, initialWorkspace, initialEmailStatus, onDirtyChange, onRefreshBlockedChange }) {
   const { pushToast } = useToast();
@@ -325,7 +326,7 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
         <Button type="button" icon="refresh" loading={historyLoading} loadingLabel="Loading history…" disabled={busy || saving || historyLoading} onClick={loadHistory}>Load history</Button>
         {historyError && <InlineNotice tone="danger" title="History unavailable" message={historyError}/>}
         {history.map(item => <div key={item.version} className="editor-actions">
-          <span>Revision {item.version} · {item.kind} · {new Date(item.created_at).toLocaleString()}</span>
+          <span>Revision {item.version} · {item.kind} · {staffDateTime(item.created_at)}</span>
           <Button type="button" disabled={busy || saving || dirty || historyLoading} onClick={() => setConfirmation({ kind: "restore", revision: item.version })}>Restore draft</Button>
         </div>)}
       </HistoryDisclosure>}

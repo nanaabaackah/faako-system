@@ -13,12 +13,15 @@ export function travelDateTime(value: string): string {
   return new Intl.DateTimeFormat("en-GH", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(value)) + " UTC";
 }
 
-// Flight times keep the offset they were entered with instead of converting.
-export function travelLocalDateTime(value: string): string {
+// Flight times are the airport's clock. The offset appears only once the zone is
+// known: older records end in "Z" as a placeholder, not as UTC.
+export function travelLocalDateTime(value: string, timeZone?: string): string {
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
   if (!match) return value;
   const date = new Intl.DateTimeFormat("en-GH", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(match[1] + "T00:00:00Z"));
-  return date + " · " + match[2] + " " + (match[3] === "Z" ? "UTC" : "UTC" + match[3]);
+  const time = date + " · " + match[2];
+  if (match[3] === "Z" && !timeZone) return time;
+  return time + " " + (match[3] === "Z" ? "UTC" : "UTC" + match[3]);
 }
 
 export function travelUpdatedDate(value: string): string {

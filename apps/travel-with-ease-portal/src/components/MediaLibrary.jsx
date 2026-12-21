@@ -13,6 +13,7 @@ import {
   useToast,
 } from "@faako/ui";
 import PreviewModal from "./PreviewModal.jsx";
+import { staffDateTime } from "../lib/staffDates.js";
 
 const driveDiagnosticLabels = Object.freeze({
   oauth_refresh_expired_or_revoked: "OAuth refresh access expired or was revoked",
@@ -469,7 +470,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         </div>}
         {sync && <div className="twe-drive-sync-status" role="status">
           <span>{sync.enabled ? "Automatic sync enabled" : "Manual import"}</span>
-          {sync.enabled && <span>{sync.running ? "Syncing" : sync.lastError ? "Sync needs attention" : sync.lastScanAt ? "Last scan " + new Date(sync.lastScanAt).toLocaleString("en-GH", { timeZone: "Africa/Accra" }) : "Waiting for first scan"}</span>}
+          {sync.enabled && <span>{sync.running ? "Syncing" : sync.lastError ? "Sync needs attention" : sync.lastScanAt ? "Last scan " + staffDateTime(sync.lastScanAt) : "Waiting for first scan"}</span>}
           {sync.enabled && sync.notEligible > 0 && <span>{sync.notEligible} image{sync.notEligible === 1 ? "" : "s"} need review</span>}
           {sync.enabled && <Button type="button" variant="ghost" icon="refresh" disabled={Boolean(driveStage)} onClick={() => load().catch(() => setState({ loading: false, error: "Library could not refresh.", message: "" }))}>Refresh library</Button>}
         </div>}

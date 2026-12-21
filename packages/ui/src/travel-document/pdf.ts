@@ -303,7 +303,7 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
       text(name.toUpperCase(), { ...S.label, color: gold }, { x, width: cell });
       if (value.code) text(value.code, { font: fonts.bold, size: 24, leading: 30, color: white }, { x, width: cell });
       text(value.location, { ...S.h3, color: white }, { x, width: cell });
-      text(travelLocalDateTime(value.dateTime), { ...S.small, color: pale }, { x, width: cell });
+      text(travelLocalDateTime(value.dateTime, value.timeZone), { ...S.small, color: pale }, { x, width: cell });
       if (value.terminal) text("Terminal " + value.terminal, { ...S.small, color: pale }, { x, width: cell });
     };
     const draw = () => {
@@ -448,7 +448,7 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
     const group = (title: string, items: (() => void)[]) => { if (!items.length) return; sheet.room(60); text(title, S.h3); sheet.gap(2); for (const draw of items) { sheet.keep(draw); sheet.gap(6); } sheet.gap(8); };
     group("Your flights", flights.map(flight => () => {
       text((flight.departure.code || flight.departure.location) + " – " + (flight.arrival.code || flight.arrival.location), S.h4);
-      text([flight.carrier, flight.flightNumber].filter(Boolean).join(" ") + " · " + travelLocalDateTime(flight.departure.dateTime), S.body);
+      text([flight.carrier, flight.flightNumber].filter(Boolean).join(" ") + " · " + travelLocalDateTime(flight.departure.dateTime, flight.departure.timeZone), S.body);
       if (flight.bookingReference) text("Booking reference " + flight.bookingReference, S.body);
     }));
     const first = stays[0];
