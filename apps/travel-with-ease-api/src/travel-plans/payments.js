@@ -14,7 +14,7 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
 export const feeTermsSchema = z.object({
   operationId, expectedVersion: z.number().int().min(0).max(2147483646),
   currency: z.string().regex(/^[A-Z]{3}$/), feeMinor: amount, depositMinor: amount,
-  reason: z.string().trim().min(1).max(500),
+  reason: z.string().trim().min(1).max(500).nullable().default(null),
 }).strict().refine(value => value.depositMinor <= value.feeMinor, "Deposit cannot exceed the planning fee.");
 export const paymentEntrySchema = z.object({
   operationId, expectedVersion: z.number().int().min(1).max(2147483646),
