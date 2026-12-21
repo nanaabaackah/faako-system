@@ -71,3 +71,25 @@ test("incident counts require both module access and incident view capability", 
   assert.equal(result.incidentUnreadCount, null);
   assert.equal(result.activeIncidentCount, null);
 });
+
+test("Paystack payments awaiting review raise the scoped Invoicing and Accounting badges", async () => {
+  const reviewQueries = [];
+  const summary = createNotificationSummary({
+    prisma: {
+      invoice: { count: async () => 1, findMany: async () => [] },
+      accountingEntry: { findMany: async () => [] },
+      devErpPaystackPaymentIntent: { count: async ({ where }) => {
+        reviewQueries.push(where);
+        return where.type === "INVOICE" ? 2 : 3;
+      } },
+    },
+    now: () => now,
+    resolveOrganizationReadScope: async () => ({ organizationFilter: { organizationId: 4 } }),
+  });
+  const result = await summary({ organizationId: 4, roleName: "Member", modules: ["invoicing", "accounting"] });
+  assert.deepEqual(result.counts, { "/invoicing": 3, "/accounting": 3 });
+  assert.deepEqual(reviewQueries.sort((a, b) => a.type.localeCompare(b.type)), [
+    { organizationId: 4, type: "INVOICE", status: "NEEDS_REVIEW" },
+    { organizationId: 4, type: "STANDALONE", status: "NEEDS_REVIEW" },
+  ]);
+});
