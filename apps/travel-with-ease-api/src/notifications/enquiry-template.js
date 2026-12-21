@@ -139,10 +139,10 @@ function brandedEmail({
   const paragraph = 'style="font-size:16px;line-height:1.65"';
   const trip = client?.trip ? `<p style="margin:20px 0;padding:14px 16px;border-left:3px solid #d8b56a;background:#f4ede3;font-size:16px;line-height:1.5;font-weight:bold">${escapeHtml(client.trip).replace(/ (travellers?)$/, "&nbsp;$1")}</p>` : "";
   const next = client?.next ? `<p ${paragraph}>${escapeHtml(client.next)}</p>` : "";
-  const signOff = client ? `<p style="margin:28px 0 0;font-size:16px;line-height:1.65">Talk soon,<br>The Travel With Ease team</p>` : "";
+  const signOff = client ? `<p style="margin:28px 0 0;font-size:16px;line-height:1.65">Talk soon,<br>Nana</p>` : "";
   const button = copy.ctaLabel ? `
 <p style="margin:28px 0 8px"><a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:14px 20px;background:#010c33;color:#ffffff;text-decoration:none;font-weight:bold">${escapeHtml(copy.ctaLabel)}</a></p>` : "";
-  const body = [heading, greeting, plainEmailMessage(message), client?.trip, client?.next, copy.ctaLabel && `${copy.ctaLabel}: ${ctaUrl}`, client && "Talk soon,\nThe Travel With Ease team"].filter(Boolean).join("\n\n");
+  const body = [heading, greeting, plainEmailMessage(message), client?.trip, client?.next, copy.ctaLabel && `${copy.ctaLabel}: ${ctaUrl}`, client && "Talk soon,\nNana"].filter(Boolean).join("\n\n");
   const text = `${body}\n\nTravel With Ease\ninfo@travelwitheasegh.com | +233 20 020 9170\nWhatsApp: https://wa.me/233208387020\nWebsite: https://travelwitheasegh.com\nInstagram: https://www.instagram.com/travelwitheasegh/\nTikTok: https://www.tiktok.com/@travelwitheaseghana\n\n${automatic}`;
   // Inline styles and presentation tables are intentional for email clients.
   const html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(heading)}</title></head>

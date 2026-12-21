@@ -25,6 +25,9 @@ export const travelPlanSectionOptionsFor = stage => travelPlanSectionOptions.fil
 
 export const formatTravelPlanLabel = value => String(value || "").replaceAll("_", " ").replace(/^./, character => character.toUpperCase());
 
+// Same rule as the API: any open change request outranks the group status.
+export const travelPlanStatus = plan => plan.changes_requested && ["sent", "viewed", "declined"].includes(plan.status) ? "changes_requested" : plan.status;
+
 export function getTravelPlanLayouts(type) {
   const preferred = travelPlanSectionOptions.find(([value]) => value === type)?.[2];
   return [...new Set(["editorial", "classic", "immersive", preferred].filter(Boolean))];

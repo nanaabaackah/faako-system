@@ -21,3 +21,9 @@ test("dashboard email history links preserve status filters and existing permiss
   assert.match(actions,/destination: "packs"/);
   assert.match(actions,/destination: "content"/);
 });
+test("message history is collapsible on a record and stays open on the central page",()=>{
+  const history=source("components/CommunicationHistory.jsx");
+  assert.match(history,/<HistoryDisclosure title="Message history" count=\{count\}>/);
+  assert.doesNotMatch(history,/initiallyOpen/);
+  assert.match(history,/if\(central\)return <section/);
+});

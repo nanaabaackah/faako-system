@@ -34,9 +34,10 @@ test("every client email is personal, brief and equivalent in HTML and text", ()
   ];
   for (const { subject, html, text } of emails) {
     assert.match(subject, /^Your Lisbon (?:proposal|travel pack|trip), Ama$/);
-    for (const output of [html, text]) for (const value of ["Hello Ama,", "Lisbon · 12–19 Feb 2027", "Talk soon,", "The Travel With Ease team", url]) assert.ok(output.includes(value), value);
+    for (const output of [html, text]) for (const value of ["Hello Ama,", "Lisbon · 12–19 Feb 2027", "Talk soon,", "Nana", url]) assert.ok(output.includes(value), value);
     assert.doesNotMatch(html + text, /undefined|null|\{\{|sent automatically/);
     assert.ok(text.split("Talk soon,")[0].replace(url, "").split(/\s+/).length < 75, "stays short");
+    assert.doesNotMatch(html + text, /Travel With Ease team/);
   }
 });
 test("updated documents say so, in the subject history records as well", () => {

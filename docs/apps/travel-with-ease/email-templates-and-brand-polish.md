@@ -97,7 +97,7 @@ details and stay short.
 
 - Enquiry, questionnaire, proposal, travel pack and verification emails open
   with "Hello [first name],", show one trip line (destination, dates and, for
-  enquiries, travellers) and close "Talk soon, The Travel With Ease team".
+  enquiries, travellers) and close "Talk soon, Nana".
   Missing details are left out. The reference and booking disclaimer are small
   print. Updated proposals and packs say they were updated.
 - Wording helpers are in `src/notifications/trip-details.js`. They drop titles,

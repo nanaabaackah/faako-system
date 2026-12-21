@@ -3,15 +3,15 @@ import { AnimatedLoadingState, DateField, ERPModal, InlineNotice, SelectField, T
 import Button from "./ActionButton.jsx";
 import TravelPlanBuilder from "./TravelPlanBuilder.jsx";
 import TravelCurrencyField from "./TravelCurrencyField.jsx";
-import { createTravelPlanDraft, formatTravelPlanDate, formatTravelPlanDateRange, formatTravelPlanLabel as label } from "../lib/travelPlanDraft.js";
+import { createTravelPlanDraft, formatTravelPlanDate, formatTravelPlanDateRange, formatTravelPlanLabel as label, travelPlanStatus } from "../lib/travelPlanDraft.js";
 import "../styles/travel-plans.css";
 
 const pageSize = 25;
 const viewStage = { proposals: "proposal", packs: "pack" };
-const planStatuses = ["draft", "ready_for_review", "approved", "sent", "viewed", "accepted", "declined", "expired", "delivered", "archived"];
+const planStatuses = ["draft", "ready_for_review", "approved", "sent", "viewed", "changes_requested", "accepted", "declined", "expired", "delivered", "archived"];
 const titleFor = view => view === "packs" ? "Travel Packs" : "Proposals";
 
-export default function TravelPlans({ api, session, initialView = "proposals", initialStatus = "", onDirtyChange, onRefreshBlockedChange }) {
+export default function TravelPlans({ api, session, initialView = "proposals", initialStatus = "", initialReference = "", onDirtyChange, onRefreshBlockedChange }) {
   const { pushToast } = useToast();
   const [view, setView] = useState(Object.hasOwn(viewStage, initialView) ? initialView : "proposals");
   const [status, setStatus] = useState(planStatuses.includes(initialStatus) ? initialStatus : "");
@@ -21,7 +21,7 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState(initialReference || null);
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const createLock = useRef(false);
@@ -84,10 +84,10 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
       {session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" variant="primary" onClick={openCreate}>Create {creationLabel}</Button>}
     </header>
     <nav className="travel-plans-tabs" aria-label="Travel Plans workspace"><Button type="button" icon={null} variant={view === "proposals" ? "primary" : "ghost"} aria-current={view === "proposals" ? "page" : undefined} onClick={() => { setView("proposals"); setStatus(""); setOffset(0); }}>Proposals</Button><Button type="button" icon={null} variant={view === "packs" ? "primary" : "ghost"} aria-current={view === "packs" ? "page" : undefined} onClick={() => { setView("packs"); setStatus(""); setOffset(0); }}>Travel Packs</Button></nav>
-    <SelectField label="Status" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); }}><option value="">All statuses</option>{planStatuses.filter(value => value !== "archived" && (view === "packs" ? !["accepted","declined","expired","sent","viewed"].includes(value) : value !== "delivered")).map(value => <option key={value} value={value}>{label(value)}</option>)}</SelectField>
+    <SelectField label="Status" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); }}><option value="">All statuses</option>{planStatuses.filter(value => value !== "archived" && (view === "packs" ? !["accepted","declined","expired","sent","viewed","changes_requested"].includes(value) : value !== "delivered")).map(value => <option key={value} value={value}>{label(value)}</option>)}</SelectField>
     {error && <InlineNotice tone="danger" title="Travel Plans request unsuccessful" message={error}/>} 
     {loading ? <AnimatedLoadingState compact title={`Loading ${titleFor(view).toLowerCase()}`}/> : items.length ? <div className="travel-plan-list" role="list">{items.map(item => <article role="listitem" key={item.id}>
-      <button type="button" onClick={() => setSelected(item.reference)} aria-label={`Open ${item.title}`}><div><small>{item.reference}</small><h3>{item.title}</h3><p>{item.destination}</p></div><div className="travel-plan-list__meta"><span data-status={item.status}>{label(item.status)}</span><p>{formatTravelPlanDateRange(item.start_date, item.end_date)}</p><small>Version {item.version}</small></div></button>
+      <button type="button" onClick={() => setSelected(item.reference)} aria-label={`Open ${item.title}`}><div><small>{item.reference}</small><h3>{item.title}</h3><p>{item.destination}</p></div><div className="travel-plan-list__meta"><span data-status={travelPlanStatus(item)}>{label(travelPlanStatus(item))}</span><p>{formatTravelPlanDateRange(item.start_date, item.end_date)}</p><small>Version {item.version}</small></div></button>
     </article>)}</div> : <div className="travel-plan-empty"><h3>{status ? "No matching travel plans" : `No ${titleFor(view).toLowerCase()} yet`}</h3>{session.user.permissions.includes("plans.write") && <Button type="button" icon="plus" onClick={openCreate}>Create {creationLabel}</Button>}</div>}
     {(offset > 0 || hasMore) && <div className="editor-actions" aria-label="Travel Plans pagination">
       <Button type="button" icon="back" disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Previous</Button>

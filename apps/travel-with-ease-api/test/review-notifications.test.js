@@ -53,3 +53,14 @@ test("worker rechecks recipient identity, blocks changed targets and uses a stab
   assert.equal(sent.length,1);
   assert.deepEqual(failed,[id,id]);
 });
+
+test("client responses tell staff what happened without repeating client details",()=>{
+  for(const [decision,subject,words] of [["accepted","Proposal accepted","A client accepted proposal"],["declined","Proposal declined","A client declined proposal"],["changes_requested","Changes requested","A client asked for changes to proposal"]]){
+    const payload=reviewNotificationPayload(config("production"),{...job("production"),event_type:"client_"+decision},"owner@example.invalid");
+    assert.equal(payload.subject,"Travel With Ease — "+subject);
+    assert.ok(payload.text.includes(words+" TP-100000000000. Open it to read their response."));
+    assert.ok(payload.text.includes("/?section=plans&plan=TP-100000000000"));
+    assert.deepEqual(payload.to,["owner@example.invalid"]);
+    assert.deepEqual(reviewNotificationPayload(config("staging"),{...job("staging"),event_type:"client_"+decision},"owner@example.invalid").to,["testing@travelwitheasegh.com"]);
+  }
+});

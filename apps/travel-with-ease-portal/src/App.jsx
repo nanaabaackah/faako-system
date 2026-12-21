@@ -238,6 +238,8 @@ function StaffWorkspace() {
       setNavigationRevision(value => value + 1);
     }
     if (["plans","packs"].includes(parameters.get("section")) && session.user.permissions?.includes("plans.read")) {
+      const planReference = parameters.get("plan");
+      if (/^TP-[A-F0-9]{12}$/.test(planReference || "")) setDestination({ planReference });
       setSection(parameters.get("section"));
       setNavigationRevision(value => value + 1);
     }
@@ -528,7 +530,7 @@ function StaffWorkspace() {
               <Enquiries key={`enquiries-${navigationRevision}`} api={api} session={session} initialStatus={destination.status} initialEnquiryId={destination.enquiryId} onRefreshBlockedChange={setEditorBusy} />
             )}
           {!state.loading && session?.user.permissions?.includes("plans.read") && ["plans", "packs"].includes(section) && (
-            <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} initialStatus={destination.status} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
+            <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} initialStatus={destination.status} initialReference={destination.planReference} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
           )}
           {!state.loading && session?.user.permissions?.includes("templates.draft") && section === "templates" && (
             <EmailTemplates key={`templates-${navigationRevision}`} api={api} session={session} initialWorkspace={destination.view} initialEmailStatus={destination.status} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy} />
