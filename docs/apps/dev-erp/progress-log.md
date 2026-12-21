@@ -1,5 +1,18 @@
 # Dev ERP Progress Log
 
+### 2026-12-21 — Clients
+
+Feature/change name: v1.0.0 readiness Phase 8.
+
+- A client has its own record: name, contact details, notes, projects, proposals, invoices, payment links and appointments, with what they owe per currency. Organisations are still the groups that use this system.
+- Existing records start with no client. Clients > Match records groups them by the name on them, and an admin confirms each group. A shared email address is shown as a hint and never links anything.
+- Invoices and projects have an optional client picker. Records made from a proposal or a payment link take its client.
+- An issued invoice keeps its own name, email and address when the client record changes.
+- Each kind of record needs its own module permission to appear on a client. The audit log records which fields changed, not the contact details.
+
+Data impact: Additive `Client` table and an empty `clientId` on five tables. No existing row changes until an admin links it.
+Rollback: Redeploy the previous version. The table and columns can stay.
+
 ### 2026-12-21 — Grouped menu and module switch
 
 Feature/change name: v1.0.0 readiness Phase 7.

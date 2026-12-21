@@ -49,7 +49,7 @@ export const DEV_ERP_ADMIN_MODULES = [
     group: ERP_MODULE_GROUPS.SALES,
     status: ERP_MODULE_STATUSES.STABLE,
     core: false,
-    requiredPermission: "faako-onboarding",
+    requiredPermission: ["clients", "faako-onboarding"],
   },
   {
     key: "projects",

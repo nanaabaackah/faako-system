@@ -120,6 +120,7 @@ import {
   writeAuditLog,
 } from "./audit/audit.service.js";
 import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
+import { registerClientRoutes, resolveClientId } from "./clients/clients.routes.js";
 import { createModuleSettings, registerModuleSettingRoutes } from "./modules/moduleSettings.js";
 import { readWebhookSecret, webhookSecretMatches } from "./security/webhookSecret.js";
 import { getBuildInfo } from "./utils/buildInfo.js";
@@ -5206,6 +5207,8 @@ registerUserRoutes(app, {
   extractAllowedModules,
 });
 
+registerClientRoutes(app, { authMiddleware, requireAdmin, prisma, auditAdminChange });
+
 registerModuleSettingRoutes(app, {
   authMiddleware,
   requireAdmin,
@@ -7985,12 +7988,14 @@ app.post("/api/projects", authMiddleware, async (req, res) => {
     return res.status(400).json({ error: owner.error });
   }
 
+  const clientId = await resolveClientId(prisma, { organizationId: organizationScope.organizationId, value: req.body?.clientId });
   const project = await prisma.project.create({
     data: {
       organizationId: organizationScope.organizationId,
       ownerUserId: owner.ownerUserId,
       title,
       clientName: normalizeProjectText(req.body?.clientName, { maxLength: 180 }),
+      clientId,
       projectType,
       stage,
       priority,
@@ -8067,6 +8072,13 @@ app.patch("/api/projects/:id", authMiddleware, async (req, res) => {
     updateData.title = title;
   }
 
+  if (req.body?.clientId !== undefined || updateData.organizationId !== undefined) {
+    // A client belongs to one organisation, so moving a project drops the link.
+    const organizationId = updateData.organizationId ?? project.organizationId;
+    updateData.clientId = organizationId === project.organizationId && req.body?.clientId === undefined
+      ? undefined
+      : await resolveClientId(prisma, { organizationId, value: req.body?.clientId ?? null });
+  }
   if (req.body?.clientName !== undefined) {
     updateData.clientName = normalizeProjectText(req.body.clientName, { maxLength: 180 });
   }
@@ -9636,6 +9648,7 @@ app.post("/api/proposals/:id/create-invoice", authMiddleware, requireAdmin, asyn
         issueDate,
         dueDate,
         paidAt: null,
+        clientId: scoped.proposal.clientId,
         clientName: scoped.proposal.clientName || scoped.proposal.title,
         clientEmail,
         clientAddress:
@@ -9910,6 +9923,7 @@ app.post("/api/invoices", authMiddleware, requireAdmin, async (req, res) => {
     }
   }
 
+  const clientId = await resolveClientId(prisma, { organizationId, value: req.body?.clientId });
   const invoice = await withInvoiceNumber(prisma, { organizationId, requested: requestedInvoiceNumber }, (tx, invoiceNumber) => tx.invoice.create({
     data: {
       organizationId,
@@ -9919,6 +9933,7 @@ app.post("/api/invoices", authMiddleware, requireAdmin, async (req, res) => {
       issueDate,
       dueDate,
       paidAt,
+      clientId,
       clientName,
       clientEmail,
       clientAddress,
@@ -10078,6 +10093,13 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
       }
       updateData.paidAt = paidAt;
     }
+  }
+
+  if (req.body?.clientId !== undefined || updateData.organizationId !== undefined) {
+    const organizationId = updateData.organizationId ?? invoice.organizationId;
+    updateData.clientId = organizationId === invoice.organizationId && req.body?.clientId === undefined
+      ? undefined
+      : await resolveClientId(prisma, { organizationId, value: req.body?.clientId ?? null });
   }
 
   if (req.body?.clientName !== undefined) {
@@ -12197,6 +12219,7 @@ const serializeInvoice = (invoice) => ({
   issueDate: invoice.issueDate ? invoice.issueDate.toISOString() : null,
   dueDate: invoice.dueDate ? invoice.dueDate.toISOString() : null,
   paidAt: invoice.paidAt ? invoice.paidAt.toISOString() : null,
+  clientId: invoice.clientId ?? null,
   clientName: invoice.clientName,
   clientEmail: invoice.clientEmail ?? null,
   clientAddress: invoice.clientAddress ?? null,

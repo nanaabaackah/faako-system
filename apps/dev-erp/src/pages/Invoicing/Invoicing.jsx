@@ -3,6 +3,7 @@ import { useConfirm } from "../../hooks/useConfirm";
 import { describeBulkFailures, runBulkAction } from "../../utils/bulkAction";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
+import ClientSelect from "../../components/ClientSelect";
 import PaystackLinks from "../../components/PaystackLinks";
 import InvoiceCreditNotes from "../../components/InvoiceCreditNotes";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -244,6 +245,7 @@ const buildInvoiceForm = ({ organizationId = "", invoice = null } = {}) => ({
   currency: invoice?.currency || "CAD",
   issueDate: invoice?.issueDate ? toDateInput(invoice.issueDate) : buildTodayDate(),
   dueDate: invoice?.dueDate ? toDateInput(invoice.dueDate) : buildFutureDate(14),
+  clientId: invoice?.clientId ? String(invoice.clientId) : "",
   clientName: invoice?.clientName || "",
   clientEmail: invoice?.clientEmail || "",
   clientAddress: invoice?.clientAddress || "",
@@ -746,6 +748,7 @@ const Invoicing = () => {
       currency: formState.currency,
       issueDate: formState.issueDate,
       dueDate: formState.dueDate || null,
+      clientId: formState.clientId ? Number(formState.clientId) : null,
       clientName,
       clientEmail: formState.clientEmail.trim() || null,
       clientAddress: formState.clientAddress.trim() || null,
@@ -2043,6 +2046,18 @@ const Invoicing = () => {
                       label="Due date"
                       value={formState.dueDate}
                       onChange={(event) => updateFormField("dueDate", event.target.value)}
+                  />
+
+                  <ClientSelect
+                    value={formState.clientId}
+                    organizationId={formState.organizationId}
+                    onSelect={(client) => {
+                      updateFormField("clientId", client ? String(client.id) : "");
+                      if (!client) return;
+                      updateFormField("clientName", client.name);
+                      updateFormField("clientEmail", client.email || "");
+                      updateFormField("clientAddress", client.address || "");
+                    }}
                   />
 
                   <label className="form-field">

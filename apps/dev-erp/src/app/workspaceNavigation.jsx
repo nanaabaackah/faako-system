@@ -11,6 +11,7 @@ import {
   FiGrid,
   FiInbox,
   FiLayers,
+  FiLink,
   FiList,
   FiServer,
   FiSliders,
@@ -48,7 +49,9 @@ const SECTIONS = {
 };
 
 const PAGE_ICONS = {
+  "/clients": FiUsers,
   "/clients/enquiries": FiInbox,
+  "/clients/match": FiLink,
   "/finance": FiGrid,
   "/finance/invoices": FiFileText,
   "/settings": FiSliders,

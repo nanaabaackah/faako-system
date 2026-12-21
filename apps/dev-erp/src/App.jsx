@@ -75,6 +75,9 @@ const InteractiveProposalClient = lazy(() => import("./pages/Proposals/Interacti
 const FaakoOnboarding = lazy(() => import("./pages/FaakoOnboarding/FaakoOnboarding"));
 const Settings = lazy(() => import("./pages/Settings/Settings"));
 const AuditLogs = lazy(() => import("./pages/AuditLogs/AuditLogs"));
+const Clients = lazy(() => import("./pages/Clients/Clients"));
+const ClientDetail = lazy(() => import("./pages/Clients/ClientDetail"));
+const ClientMatches = lazy(() => import("./pages/Clients/ClientMatches"));
 const ModuleSettings = lazy(() => import("./pages/Settings/ModuleSettings"));
 const Rent = lazy(() => import("./pages/Rent/Rent"));
 const UserControl = lazy(() => import("./pages/UserControl/UserControl"));
@@ -903,7 +906,30 @@ function App() {
             </ShellPage>
           }
         />
-        <Route path="/clients" element={<Navigate to="/clients/enquiries" replace />} />
+        <Route
+          path="/clients"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <Clients />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/clients/match"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <ClientMatches />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/clients/:clientId"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <ClientDetail />
+            </ShellPage>
+          }
+        />
         {DEV_ERP_LEGACY_ROUTES.map(({ from, to }) => (
           <Route key={from} path={from} element={<LegacyRedirect to={to} />} />
         ))}

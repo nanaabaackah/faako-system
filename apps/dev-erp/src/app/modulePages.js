@@ -1,6 +1,10 @@
 /** Sub-pages with their own address, shown in the module's submenu. */
 const MODULE_PAGES = {
-  clients: [{ label: "Enquiries", to: "/clients/enquiries" }],
+  clients: [
+    { label: "All clients", to: "/clients" },
+    { label: "Enquiries", to: "/clients/enquiries" },
+    { label: "Match records", to: "/clients/match" },
+  ],
   finance: [
     { label: "Overview", to: "/finance" },
     { label: "Invoices", to: "/finance/invoices" },

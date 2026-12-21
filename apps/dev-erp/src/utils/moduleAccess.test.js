@@ -73,6 +73,7 @@ test("route mapping covers nested pages, each with its own permission", () => {
   assert.equal(getModuleKeyForPath("/projects/board"), "projects");
   assert.equal(getModuleKeyForPath("/proposals/123/preview"), "proposals");
   assert.equal(getModuleKeyForPath("/clients/enquiries"), "faako-onboarding");
+  assert.equal(getModuleKeyForPath("/clients/12"), "clients");
   assert.equal(getModuleKeyForPath("/finance/invoices"), "invoicing");
   assert.equal(getModuleKeyForPath("/finance"), "accounting");
   assert.equal(getModuleKeyForPath("/settings/users"), "user-control");

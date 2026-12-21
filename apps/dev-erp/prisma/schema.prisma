@@ -37,6 +37,7 @@ model Organization {
   rentTenants              RentTenant[]
   rentPayments             RentPayment[]
   moduleSettings           ModuleSetting[]
+  clients                  Client[]
   projects                 Project[]
   projectTasks             ProjectTask[]
   trelloConnection         TrelloConnection?
@@ -171,11 +172,14 @@ model Booking {
   reminders        BookingReminder[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
+  clientId                 Int?
+  client                   Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, externalId, source])
   @@index([organizationId, calendarProvider, calendarEventId])
   @@index([organizationId, startAt])
   @@index([providerId, startAt])
+  @@index([clientId])
 }
 
 model BookingReminder {
@@ -419,6 +423,8 @@ model Invoice {
   paymentIdempotencyClaims PaymentIdempotencyClaim[]
   devErpPaystackIntents DevErpPaystackPaymentIntent[]
 
+  clientId                 Int?
+  client                   Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, invoiceNumber])
   @@index([organizationId, status])
@@ -428,6 +434,7 @@ model Invoice {
   @@index([proposalVersionId, status])
   @@index([billingScheduleItemId, issueDate])
   @@index([viewToken])
+  @@index([clientId])
 }
 
 model InvoicePayment {
@@ -591,11 +598,14 @@ model Project {
   updatedAt                 DateTime         @updatedAt
   tasks                     ProjectTask[]
   proposals                 Proposal[]
+  clientId                 Int?
+  client                   Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, stage])
   @@index([organizationId, projectType])
   @@index([organizationId, dueDate])
   @@index([ownerUserId])
+  @@index([clientId])
 }
 
 model ProjectTask {
@@ -701,12 +711,15 @@ model Proposal {
   updatedAt           DateTime                  @updatedAt
   versions            ProposalVersion[]
   revisionRequests    ProposalRevisionRequest[]
+  clientId                 Int?
+  client                   Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, status])
   @@index([organizationId, proposalType])
   @@index([organizationId, updatedAt])
   @@index([organizationId, projectId])
   @@index([shareToken])
+  @@index([clientId])
 }
 
 model CommercialCatalogueItem {
@@ -1011,6 +1024,31 @@ model ProposalAccessLink {
   @@index([proposalVersionId, revokedAt])
   @@index([proposalVersionId, sentAt])
   @@index([expiresAt])
+}
+
+// The people and businesses we work for. Organisations are the groups that use this system.
+model Client {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  contactName    String?
+  email          String?
+  phone          String?
+  address        String?
+  notes          String?
+  archivedAt     DateTime?
+  createdById    Int?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  projects        Project[]
+  proposals       Proposal[]
+  invoices        Invoice[]
+  bookings        Booking[]
+  paymentRequests DevErpStandalonePaymentRequest[]
+
+  @@index([organizationId, archivedAt, name])
 }
 
 // A module with no row is on. Only modules listed in backend/modules/moduleSettings.js can be turned off.
@@ -1757,8 +1795,11 @@ model DevErpStandalonePaymentRequest {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   paymentIntents    DevErpPaystackPaymentIntent[]
+  clientId                 Int?
+  client                   Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, status, createdAt])
+  @@index([clientId])
 }
 
 model DevErpPaystackPaymentIntent {
