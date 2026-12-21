@@ -15,6 +15,7 @@ import {
   ERPConfirmDialog,
 } from "@faako/ui";
 import { enquiryAnswerSections, formatEnquiryAnswer, initialEnquiryFields, legacyEnquiryFields, versionedIntakeFields } from "../lib/enquiryView.js";
+import { staffDate, staffDateTime } from "../lib/staffDates.js";
 
 const statuses = ["new", "contacted", "closed"];
 const displayLabel = (value = "") => {
@@ -25,7 +26,7 @@ const serviceOptions = [
   ["readiness", "Travel Readiness Session"], ["full_planning", "Full Trip Planning"],
   ["premium", "Premium Concierge"], ["group", "Group Trip Planning"],
 ];
-export default function Enquiries({ api, session, initialStatus = "", initialEnquiryId = null, onRefreshBlockedChange }) {
+export default function Enquiries({ api, session, initialStatus = "", initialEnquiryId = null, onCreateProposal, onRefreshBlockedChange }) {
   const { pushToast } = useToast();
   const [status, setStatus] = useState(statuses.includes(initialStatus) ? initialStatus : "");
   const [category, setCategory] = useState("");
@@ -55,6 +56,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
   const [corrections, setCorrections] = useState({ items: [], loading: false, error: "" });
   const canApproveCorrection = session.user.permissions.includes("enquiries.correction.approve");
   const canSubmitCorrection = session.user.permissions.includes("enquiries.correction.submit");
+  const canCreateProposal = Boolean(onCreateProposal) && ["plans.read", "plans.write"].every(permission => session.user.permissions.includes(permission));
   const pendingCorrection = corrections.items.find(item => item.status === "pending");
   const [manual, setManual] = useState(() => ({ idempotencyKey: crypto.randomUUID(), name: "", email: "", phone: "", channel: "whatsapp", summary: "" }));
   useEffect(() => {
@@ -267,7 +269,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
             </option>
           ))}
         </SelectField>
-        <TextField label="Search" value={search} onChange={(event) => { setSearch(event.target.value); setOffset(0); }} placeholder="Traveller or reference" />
+        <TextField label="Search" value={search} onChange={(event) => { setSearch(event.target.value); setOffset(0); }} placeholder="Traveller, email, destination or reference" />
         <Button className="enquiry-more-filters" type="button" icon={advancedFilters ? "up" : "down"} aria-expanded={advancedFilters}
           onClick={() => setAdvancedFilters(value => !value)}>More filters{[category,service,packageFilter].filter(Boolean).length ? " (" + [category,service,packageFilter].filter(Boolean).length + ")" : ""}</Button>
         {advancedFilters && <>
@@ -337,10 +339,12 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                   {displayLabel(selected.status)}
                 </StatusPill>{selected.archived && <StatusPill tone="neutral">Archived</StatusPill>}</div>
               </header>
-              {session.user.permissions?.includes("enquiries.write") && <div className="editor-actions enquiry-record-actions">
+              {(canCreateProposal || session.user.permissions?.includes("enquiries.write")) && <div className="editor-actions enquiry-record-actions">
+                {canCreateProposal && <Button type="button" variant="primary" icon="plus" disabled={busy || Boolean(saving) || selected.archived} onClick={() => onCreateProposal(selected.id)}>Create proposal</Button>}
+                {session.user.permissions?.includes("enquiries.write") && <>
                 <Button type="button" icon="save" disabled={busy || saving || selected.archived || corrections.loading || Boolean(corrections.error) || Boolean(pendingCorrection) || (!canSubmitCorrection && !canApproveCorrection)} onClick={openEdit}>Edit enquiry</Button>
                 <Button type="button" variant={selected.archived ? "primary" : "danger"} icon={selected.archived ? "refresh" : "close"} disabled={busy || saving}
-                  onClick={() => setConfirmation({ archived: !selected.archived })}>{selected.archived ? "Restore enquiry" : "Archive enquiry"}</Button>
+                  onClick={() => setConfirmation({ archived: !selected.archived })}>{selected.archived ? "Restore enquiry" : "Archive enquiry"}</Button></>}
               </div>}
               <div className="detail-columns">
                 <section className="workspace-panel" aria-label="Trip request">
@@ -349,9 +353,10 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                     <div><dt>Enquiry category</dt><dd>{selected.category}</dd></div>
                     <div><dt>Source page</dt><dd>{selected.details?.sourcePath || selected.details?.source || "Legacy enquiry"}</dd></div>
                     {selected.service && <div><dt>Service</dt><dd>{selected.service}</dd></div>}
+                    {selected.initialService && <div><dt>First asked about</dt><dd>{selected.initialService}</dd></div>}
                     {selected.package && <div><dt>Package</dt><dd>{selected.package}</dd></div>}
                     {selected.details?.questionnaireVersion && <div><dt>Questionnaire version</dt><dd>{selected.details.questionnaireVersion}</dd></div>}
-                    {selected.details?.questionnaireCompletedAt && <div><dt>Detailed questionnaire</dt><dd>Completed · <time dateTime={selected.details.questionnaireCompletedAt}>{new Date(selected.details.questionnaireCompletedAt).toLocaleString("en-GH", { timeZone: "Africa/Accra" })}</time></dd></div>}
+                    {selected.details?.questionnaireCompletedAt && <div><dt>Detailed questionnaire</dt><dd>Completed · <time dateTime={selected.details.questionnaireCompletedAt}>{staffDateTime(selected.details.questionnaireCompletedAt)}</time></dd></div>}
                     {!selected.details?.questionSnapshots && !selected.details?.intakeSnapshot && legacyEnquiryFields(selected.details).map(([key, value]) => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd className="preserve-lines">{formatEnquiryAnswer(value)}</dd></div>)}
                   </dl>
                 </section>
@@ -368,13 +373,10 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                     </div>
                     {selected.created_at && (
                       <div>
-                        <dt>Received · Accra time</dt>
+                        <dt>Received</dt>
                         <dd>
                           <time dateTime={selected.created_at}>
-                            {new Date(selected.created_at).toLocaleString(
-                              "en-GH",
-                              { timeZone: "Africa/Accra" },
-                            )}
+                            {staffDateTime(selected.created_at)}
                           </time>
                         </dd>
                       </div>
@@ -415,7 +417,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                 {history.error && <InlineNotice tone="danger" title="History unavailable" message={history.error}/>}
                 {!history.loading && !history.error && history.items.length === 0 && <p className="workspace-caption">No staff corrections have been recorded.</p>}
                 {!history.loading && history.items.length > 0 && <ol className="enquiry-revision-list">{history.items.map(item => <li key={item.version}>
-                  <div><strong>{item.changeKind === "original" ? "Original response" : `Correction · version ${item.version}`}</strong><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString("en-GH", { timeZone: "Africa/Accra" })}</time></div>
+                  <div><strong>{item.changeKind === "original" ? "Original response" : `Correction · version ${item.version}`}</strong><time dateTime={item.created_at}>{staffDateTime(item.created_at)}</time></div>
                   {item.reason && <p>{item.reason}</p>}
                 </li>)}</ol>}
               </section>
@@ -491,9 +493,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                       {displayLabel(item.status)}
                     </StatusPill>
                     <time dateTime={item.created_at}>
-                      {new Date(item.created_at).toLocaleDateString("en-GH", {
-                        timeZone: "Africa/Accra", day:"numeric", month:"short", year:"numeric",
-                      })}
+                      {staffDate(item.created_at)}
                     </time>
                     </span>
                   </button>

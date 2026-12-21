@@ -6,6 +6,8 @@ import {
   questionnaireRoute, questionnaireSteps, questions, selectedServiceFromAnswers, isTravelDateRangeQuestion, isValidTravelDateRange, FLEXIBLE_TRAVEL_DATES,
 } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
 import { detailedDefinitionSchema, detailedApplicableIds } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
+import { HELP_CHOICE, answersWithService, choicesForEntry, entryWithService } from "../lib/service-choice.js";
+import ServiceChoices from "./ServiceChoices.jsx";
 import TurnstileChallenge from "./TurnstileChallenge.jsx";
 import "../styles/components/enquiry-form.css";
 import "@faako/ui/twe-feedback.css";
@@ -91,13 +93,14 @@ export default function EnquiryWizard(props) {
   return <ToastProvider presentation="twe"><EnquiryWizardContent {...props}/></ToastProvider>;
 }
 
-function EnquiryWizardContent() {
+function EnquiryWizardContent({ serviceChoices }) {
   const { pushToast, dismissToast } = useToast();
   const api = useMemo(() => createBrowserApiClient({
     baseUrl: import.meta.env.DEV ? "" : import.meta.env.PUBLIC_API_BASE_URL || "", credentials: "omit",
   }), []);
   const [access, setAccess] = useState({ state: "loading", token: "", expiresAt: "" });
-  const [entry, setEntry] = useState({ entryType: "general", context: {} });
+  const [savedEntry, setSavedEntry] = useState({ entryType: "general", context: {} });
+  const [service, setService] = useState("");
   const [answers, setAnswers] = useState({});
   const [configured, setConfigured] = useState(null);
   const [stepIndex, setStepIndex] = useState(0);
@@ -126,7 +129,8 @@ function EnquiryWizardContent() {
         if (!Number.isInteger(version) || version < 2) throw new Error("Invalid questionnaire version.");
         setConfigured({ version, definition: detailedDefinitionSchema.parse(definition) });
       }
-      setEntry({ entryType: data.entryType, context: data.context || {} });
+      setSavedEntry({ entryType: data.entryType, context: data.context || {} });
+      setService(data.context?.serviceId || "");
       setAnswers({
         [contactIds.name]: data.contact?.name || "",
         [contactIds.phone]: data.contact?.phone || "",
@@ -137,13 +141,17 @@ function EnquiryWizardContent() {
     return () => { active = false; };
   }, [api]);
 
+  const choices = useMemo(() => choicesForEntry(savedEntry, serviceChoices), [savedEntry, serviceChoices]);
+  const entry = useMemo(() => choices.length ? entryWithService(savedEntry, service) : savedEntry, [choices, savedEntry, service]);
   const questionMap = useMemo(() => configured ? Object.fromEntries(configured.definition.questions.map(item => [item.id, { ...(questions[item.id]?.type === item.type ? questions[item.id] : {}), ...item }])) : questions, [configured]);
   const applicable = useMemo(() => configured ? detailedApplicableIds(configured.definition, entry.context, answers) : applicableQuestionIds(entry.context, answers), [entry, answers, configured]);
   const route = questionnaireRoute(entry.context, answers);
-  const steps = useMemo(() => (configured?.definition.steps || questionnaireSteps)
+  const steps = useMemo(() => [...(choices.length ? [{ id: "service-choice", title: "Choose your service", questionIds: [], chooseService: true }] : []),
+    ...(configured?.definition.steps || questionnaireSteps)
     .filter((step) => step.routes.includes("all") || step.routes.includes(route))
-    .map((step) => ({ ...step, questionIds: step.questionIds.filter((id) => applicable.includes(id)) }))
-    .filter((step) => step.questionIds.length), [applicable, route, configured]);
+    .map((step) => ({ ...step, questionIds: step.questionIds.filter((id) => applicable.includes(id)
+      && !(choices.length && service === HELP_CHOICE && id === branching.serviceRouterQuestionId)) }))
+    .filter((step) => step.questionIds.length)], [applicable, route, configured, choices, service]);
   const safeIndex = Math.min(stepIndex, Math.max(steps.length - 1, 0));
   const currentStep = steps[safeIndex];
 
@@ -156,8 +164,20 @@ function EnquiryWizardContent() {
     setErrors((current) => ({ ...current, [id]: "" }));
   }
 
+  function chooseService(choice) {
+    setService(choice);
+    setAnswers((current) => answersWithService(current, choice));
+    setErrors({});
+    setStatus({ state: "idle", message: "" });
+  }
+
   function move(next) {
     if (next > safeIndex) {
+      if (currentStep.chooseService && !service) {
+        setErrors({ service: "Choose a service, or ask us to help you choose." });
+        document.getElementById("question-service")?.focus();
+        return;
+      }
       const found = Object.fromEntries(currentStep.questionIds.map((id) => [id, questionError(questionMap[id], answers[id], answers)]).filter(([, message]) => message));
       if (Object.keys(found).length) {
         setErrors(found);
@@ -172,6 +192,8 @@ function EnquiryWizardContent() {
 
   async function submit(event) {
     event.preventDefault();
+    // Pressing Enter in an earlier step continues instead of sending.
+    if (safeIndex < steps.length - 1) return move(safeIndex + 1);
     const allErrors = Object.fromEntries(applicable.map((id) => [id, questionError(questionMap[id], answers[id], answers)]).filter(([, message]) => message));
     if (Object.keys(allErrors).length || !consent) {
       setErrors(allErrors);
@@ -229,13 +251,15 @@ function EnquiryWizardContent() {
   if (!currentStep) return <AnimatedLoadingState compact title="Preparing the questionnaire" message="Loading the form controls." />;
 
   const disabled = status.state === "sending";
-  const contextLabel = entry.context.packageTitle || entry.context.serviceTitle;
+  const contextLabel = !currentStep.chooseService && (entry.context.packageTitle
+    || choices.find((item) => item.id === service)?.title || entry.context.serviceTitle);
   return <form className="public-enquiry-form smart-enquiry-form" onSubmit={submit} aria-busy={disabled}>
-    {route === "group" && <p className="enquiry-context">Complete this form as the group lead. Answer for yourself and the trip; travellers can provide their own details later.</p>}
+    {route === "group" && !currentStep.chooseService && <p className="enquiry-context">Complete this form as the group lead. Answer for yourself and the trip; travellers can provide their own details later.</p>}
     {contextLabel && <p className="enquiry-context">Adding details for <strong>{contextLabel}</strong></p>}
     <div className="enquiry-progress" aria-label={`Step ${safeIndex + 1} of ${steps.length}`}><span>Step {safeIndex + 1} of {steps.length}</span><progress value={safeIndex + 1} max={steps.length} /></div>
     <fieldset disabled={disabled} className="enquiry-step">
       <legend id="enquiry-step-heading" tabIndex="-1">{currentStep.title}</legend>
+      {currentStep.chooseService && <ServiceChoices choices={choices} value={service} onChange={chooseService} error={errors.service} />}
       {currentStep.questionIds.map((id) => <Question key={id} question={questionMap[id]} value={answers[id]} onChange={(value) => updateAnswer(id, value)} error={errors[id]} />)}
       {safeIndex === steps.length - 1 && <>
         <div className="enquiry-honeypot" aria-hidden="true"><label>Leave this blank<input name="website" value={website} onChange={(event) => setWebsite(event.target.value)} tabIndex={-1} autoComplete="off" /></label></div>

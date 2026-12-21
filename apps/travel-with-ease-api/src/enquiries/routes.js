@@ -36,6 +36,9 @@ const manualEnquiry = z.object({
   message: "Provide an email address or phone number.",
 });
 
+// The detailed questionnaire's destination outranks the first enquiry's.
+const destination = "COALESCE(details->'answers'->>'541981576', details->'answers'->>'300000010', details->>'destination')";
+
 function listRecord(row) {
   return {
     id: row.id, kind: row.kind, status: row.status,
@@ -68,6 +71,7 @@ function detailedRecord(row) {
     category: details.entryType || (row.kind === "package" ? "package" : "general"),
     service: details.selectedServiceTitle || null,
     serviceId: details.selectedServiceId || null,
+    initialService: details.initialServiceTitle || null,
     package: details.selectedPackageTitle || null,
     packageId: details.selectedPackageId || null,
     ...(row.version !== undefined ? { version: Number(row.version) } : {}),
@@ -165,7 +169,7 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
       if (category) { values.push(category); conditions.push(`details->>'entryType' = $${values.length}`); }
       if (service) { values.push(service); conditions.push(`details->>'selectedServiceId' = $${values.length}`); }
       if (packageFilter) { values.push(`%${packageFilter}%`); conditions.push(`(details->>'selectedPackageId' ILIKE $${values.length} OR details->>'selectedPackageTitle' ILIKE $${values.length})`); }
-      if (search) { values.push(`%${search}%`); conditions.push(`(contact->>'name' ILIKE $${values.length} OR id::text ILIKE $${values.length})`); }
+      if (search) { values.push(`%${search}%`); conditions.push(`(contact->>'name' ILIKE $${values.length} OR contact->>'email' ILIKE $${values.length} OR ${destination} ILIKE $${values.length} OR id::text ILIKE $${values.length})`); }
       values.push(offset);
       const result = await pool.query(
         `SELECT id, kind, status, created_at, archived_at,

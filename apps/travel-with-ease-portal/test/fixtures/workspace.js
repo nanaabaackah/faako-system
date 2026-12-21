@@ -31,6 +31,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       },
       details: {
         destination: "Example destination",
+        travelTimeframe: "2027-02-12 to 2027-02-19",
+        travellers: 4,
         notes: "Synthetic enquiry for interface testing only.",
       },
       created_at: timestamp,
@@ -69,7 +71,11 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   // Reference-pack sample data (fictional), so browser checks exercise every block.
   const demoId=n=>"d2000000-0000-4000-8000-"+String(n).padStart(12,"0");
   const demoContent={
-    flights:{items:[{id:demoId(1),carrier:"Demo Air",flightNumber:"DA 101",direction:"outbound",departure:{location:"Accra",code:"ACC",terminal:"3",dateTime:"2027-04-12T08:00:00Z"},arrival:{location:"Istanbul",code:"IST",dateTime:"2027-04-12T17:30:00+03:00"},cabin:"Economy",stops:"Non-stop",seat:"Window",holdBaggage:"1 × 23 kg",cabinBaggage:"1 × 8 kg",checkIn:"Opens 3 hours before departure",policies:["Carry your printed hotel booking"],bookingReference:"DEMO01",showBookingReference:true}]},
+    flights:{items:[{id:demoId(1),carrier:"Demo Air",flightNumber:"DA 101",direction:"outbound",departure:{location:"Accra",code:"ACC",terminal:"3",dateTime:"2027-04-12T08:00:00Z",timeZone:"Africa/Accra"},arrival:{location:"Istanbul",code:"IST",dateTime:"2027-04-12T17:30:00+03:00",timeZone:"Europe/Istanbul"},cabin:"Economy",stops:"Non-stop",seat:"Window",holdBaggage:"1 × 23 kg",cabinBaggage:"1 × 8 kg",checkIn:"Opens 3 hours before departure",policies:["Carry your printed hotel booking"],bookingReference:"DEMO01",showBookingReference:true},
+      // Out of order on purpose: overnight return, then the connection before it.
+      {id:demoId(12),carrier:"Demo Air",flightNumber:"DA 104",direction:"return",departure:{location:"Dubai",code:"DXB",terminal:"1",dateTime:"2027-04-18T22:45:00+04:00",timeZone:"Asia/Dubai"},arrival:{location:"Accra",code:"ACC",terminal:"3",dateTime:"2027-04-19T03:20:00Z",timeZone:"Africa/Accra"},cabin:"Economy",stops:"Non-stop",holdBaggage:"1 × 23 kg"},
+      {id:demoId(13),carrier:"Demo Air",flightNumber:"DA 103",direction:"connection",departure:{location:"Istanbul Sabiha Gökçen International",code:"SAW",dateTime:"2027-04-18T14:00:00+03:00",timeZone:"Europe/Istanbul"},arrival:{location:"Dubai",code:"DXB",terminal:"1",dateTime:"2027-04-18T19:25:00+04:00",timeZone:"Asia/Dubai"},cabin:"Economy"},
+      {id:demoId(14),carrier:"Demo Regional",flightNumber:"DR 7",direction:"internal",departure:{location:"Istanbul",code:"IST",dateTime:"2027-04-14T09:00:00Z"},arrival:{location:"Izmir",code:"ADB",dateTime:"2027-04-14T10:10:00Z"}}]},
     accommodation:{items:[{id:demoId(2),name:"Demo Hotel Sultanahmet",location:"Sultanahmet, Istanbul",checkIn:"2027-04-12",checkOut:"2027-04-18",checkInTime:"14:00",checkOutTime:"11:00",room:"Two twin rooms",inclusions:["Breakfast","Airport transfer"],phone:"+90 000 000 0000",email:"stay@example.com",directionsUrl:"https://maps.example.com/demo-hotel",arrivalTransfer:"Your driver waits in arrivals holding a Travel With Ease sign.",bookingReference:"HOTEL-DEMO",showBookingReference:true,media:[]}]},
     dining:{items:[{id:demoId(3),heading:"Demo lokanta",text:"Home-style lunch near the bazaar.",cuisine:"Turkish",priceLevel:2,media:[]}]},
     safety:{emergency:[{id:demoId(4),label:"Emergency",value:"112"}],guidance:["Keep valuables close in crowded areas"],dos:["Cover shoulders in mosques"],donts:["Accept unofficial taxis"]},
@@ -164,7 +170,9 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
             (!url.searchParams.get("status") ||
               item.status === url.searchParams.get("status")) &&
             (!url.searchParams.get("kind") ||
-              item.kind === url.searchParams.get("kind")),
+              item.kind === url.searchParams.get("kind")) &&
+            [item.contact.name, item.contact.email, item.details.destination, item.id].join(" ").toLowerCase()
+              .includes((url.searchParams.get("search") || "").trim().toLowerCase()),
         ).map((item) => ({
           id: item.id,
           kind: item.kind,

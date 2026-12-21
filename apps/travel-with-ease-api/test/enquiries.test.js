@@ -134,6 +134,9 @@ test("enquiry inbox uses scoped queries, CSRF, version matching and an atomic au
     assert.match(filteredQuery.sql, /details->>'selectedServiceId'/);
     assert.match(filteredQuery.sql, /details->>'selectedPackageTitle'/);
     assert.match(filteredQuery.sql, /contact->>'name'/);
+    // Destination and email can be searched, but the list never returns them.
+    assert.match(filteredQuery.sql, /contact->>'email' ILIKE[^]*details->>'destination'\) ILIKE/);
+    assert.doesNotMatch(filteredQuery.sql.split("FROM twe.enquiries")[0], /email|destination/);
     assert.deepEqual(filteredQuery.values.slice(1, 5), ["package", "full_planning", "%Zanzibar%", "%Synthetic%"]);
     const detailed = await request(`/api/agent/inquiries/${enquiry}`);
     assert.equal(detailed.status, 200);

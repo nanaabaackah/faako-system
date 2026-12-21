@@ -3,6 +3,7 @@ import NavigationIcon from "./NavigationIcon.jsx";
 import "../styles/dashboard-navigation.css";
 import { useEffect, useState } from "react";
 import { KpiCard, InlineNotice, AnimatedLoadingState, StatusPill } from "@faako/ui";
+import { staffDateTime } from "../lib/staffDates.js";
 
 function useDashboardResource(api, path, enabled, revision) {
   const [result, setResult] = useState({ data: null, state: "loading" });
@@ -167,7 +168,7 @@ export default function Dashboard({
               {jobs.slice(0, 4).map((job, index) => <li key={job.reference || index}>
                 <NavigationIcon name="content"/>
                 <span>{index === 0 ? "Latest publication" : "Previous publication"}
-                  {job.created_at && <small><time dateTime={job.created_at}>{new Date(job.created_at).toLocaleString("en-GH", { timeZone: "Africa/Accra" })}</time></small>}
+                  {job.created_at && <small><time dateTime={job.created_at}>{staffDateTime(job.created_at)}</time></small>}
                 </span>
                 <StatusPill tone={["succeeded","success","completed","published"].includes(job.status) ? "success" : ["failed","error"].includes(job.status) ? "danger" : "neutral"}>{job.status}</StatusPill>
               </li>)}

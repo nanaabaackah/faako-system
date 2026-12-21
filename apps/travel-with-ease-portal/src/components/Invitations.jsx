@@ -3,6 +3,7 @@ import { TextField, InlineNotice, SelectField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import ActivityList from "./ActivityList.jsx";
+import { staffDateTime } from "../lib/staffDates.js";
 
 const deliveryLabels = {
   pending: "Email queued", processing: "Email processing",
@@ -125,7 +126,7 @@ export default function Invitations({ api, session, installer = false }) {
             {issued.delivery === "queued"
               ? "Waiting to send. Check invitation history for delivery status."
               : "Share this code privately."}
-            {" "}Expires {new Date(issued.expiresAt).toLocaleString()}.
+            {" "}Expires {staffDateTime(issued.expiresAt)}.
           </p>
           {issued.code && (
             <>
@@ -150,7 +151,7 @@ export default function Invitations({ api, session, installer = false }) {
             action: `${item.invited_email || item.role} · ${item.accepted_at ? "Activated" : item.revoked_at ? "Revoked" : new Date(item.expires_at) <= new Date() ? "Expired" : "Pending"} · ${item.delivery_status ? (deliveryLabels[item.delivery_status] || "Email status unavailable") : "Manual code"}`,
           }))}
           renderAction={item => <>
-            <p>Expires: {new Date(item.expires_at).toLocaleString()}</p>
+            <p>Expires: {staffDateTime(item.expires_at)}</p>
             {!item.accepted_at && !item.revoked_at && (item.role === "editor" || canInviteOwner) &&
               <Button type="button" disabled={busy} onClick={() => mutate(`${path}/${item.id}/revoke`, {})}>
                 Revoke invitation

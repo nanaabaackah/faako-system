@@ -42,6 +42,9 @@ import { ProposalClient } from "../../src/travel-plans/proposal-client.js";
 import { TravelPackClient } from "../../src/travel-plans/pack-client.js";
 import { TravelPlanPayments } from "../../src/travel-plans/payments.js";
 import approved from "../../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
+import express from "express";
+import { once } from "node:events";
+import { enquiriesRoutes } from "../../src/enquiries/routes.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -388,6 +391,59 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     }), (error) => error.code === "enquiry_continuation_conflict");
     await pool.query("DELETE FROM twe.notification_outbox WHERE enquiry_id=$1", [created.inquiryId]);
     await pool.query("DELETE FROM twe.enquiries WHERE id=$1", [created.inquiryId]);
+  });
+
+  await context.test("a private form can change the service once, keeps the first choice and never changes a package", async () => {
+    const repository = new PostgresLeadRepository(pool, options);
+    const contact = { name: "Synthetic Traveller", email: "synthetic@example.invalid", phone: "+233200000000" };
+    const intake = (extra) => ({
+      submissionId: randomUUID(), enquiryType: "trip", service: "not_sure", destination: "Nairobi",
+      travelTimeframe: "Next year", travellers: 2, budget: "", ...contact, consent: true, website: "",
+      entryType: "general", sourcePath: "/", context: {}, ...extra,
+    });
+    const premium = { serviceId: "premium", serviceTitle: "Premium Concierge" };
+    const answers = progressiveAnswers(contact);
+    delete answers["1428564940"];
+    const completion = smartEnquirySchema.parse({
+      submissionId: randomUUID(), turnstileToken: "", questionnaireId: QUESTIONNAIRE_ID,
+      questionnaireVersion: QUESTIONNAIRE_VERSION, entryType: "service",
+      sourcePath: "/plan-your-trip", context: premium, answers, contact, consent: true, website: "",
+    });
+    const service = await repository.createNativeEnquiry(intake({
+      service: "full_planning", entryType: "service",
+      context: { serviceId: "full_planning", serviceTitle: "Full Trip Planning" },
+    }));
+    const packaged = await repository.createNativeEnquiry(intake({
+      entryType: "package", context: { packageId: "zanzibar-escape", packageTitle: "Zanzibar Escape" },
+    }));
+    assert.equal((await repository.completeEnquiryContinuation(service.inquiryId, completion)).status, "completed");
+    assert.equal((await repository.completeEnquiryContinuation(service.inquiryId, completion)).replayed, true);
+    const { rows } = await pool.query(
+      "SELECT id, details->>'initialServiceId' AS initial FROM twe.enquiries WHERE organisation_id=$1 AND details->>'selectedServiceId'=$2",
+      [organisationId, "premium"]);
+    assert.deepEqual(rows, [{ id: service.inquiryId, initial: "full_planning" }]);
+    await assert.rejects(repository.completeEnquiryContinuation(packaged.inquiryId, { ...completion, submissionId: randomUUID() }),
+      { code: "enquiry_continuation_unavailable" });
+    // Staff find an enquiry by its questionnaire destination, first destination or email.
+    const pass = (_req, _res, next) => next();
+    const app = express();
+    app.use(enquiriesRoutes({ pool, organisationId, auth: { requirePermission: () => pass, requireMutation: pass } }));
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const search = async (text) => {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}/?search=${encodeURIComponent(text)}`);
+        assert.equal(response.status, 200);
+        return (await response.json()).data.items.map((item) => item.id);
+      };
+      assert.ok((await search(answers["541981576"])).includes(service.inquiryId));
+      assert.ok((await search("nairobi")).includes(packaged.inquiryId));
+      assert.ok((await search("SYNTHETIC@example")).includes(packaged.inquiryId));
+      assert.deepEqual(await search("no such traveller"), []);
+    } finally { server.close(); }
+    const ids = [service.inquiryId, packaged.inquiryId];
+    await pool.query("DELETE FROM twe.notification_outbox WHERE enquiry_id=ANY($1)", [ids]);
+    await pool.query("DELETE FROM twe.enquiries WHERE id=ANY($1)", [ids]);
   });
 
   await context.test("Travel Plans preserve tenant scope, immutable revisions, optimistic writes and proposal conversion", async () => {

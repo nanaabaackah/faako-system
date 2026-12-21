@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { countries } from "@faako/validation";
 import {
   contentBodySchema,
   contentForPage,
-  footprintCountryCodes,
   pageSchema,
   pageNames,
   contentMediaIds,
@@ -168,18 +168,14 @@ test("journal and map content validates public URLs, dates, unique records and p
     contentForPage("travel-footprint", { ...base, footprint: [row, row] }),
   );
   assert.throws(() => contentForPage("about", { ...base, footprint: [row] }));
-  const countries = JSON.parse(
-    readFileSync(
-      new URL(
-        "../../travel-with-ease-web/src/lib/footprint-countries.json",
-        import.meta.url,
-      ),
-    ),
-  );
+  const map = (file) => JSON.parse(readFileSync(new URL(`../../travel-with-ease-web/src/lib/${file}.json`, import.meta.url))).countries;
+  const shown = [...map("world-boundaries").filter((country) => country.code), ...map("footprint-small-countries")];
+  // Every country staff can choose has the same name and a place on the website.
   assert.deepEqual(
-    [...footprintCountryCodes].sort(),
-    countries.map((country) => country.code).sort(),
+    shown.map(({ code, name }) => `${code} ${name}`).sort(),
+    countries.map(({ code, name }) => `${code} ${name}`).sort(),
   );
+  for (const country of countries) contentForPage("travel-footprint", { ...base, footprint: [{ ...row, countryCode: country.code }] });
 });
 
 test("Journal lead selection and brand settings are constrained and tracked as media references", () => {

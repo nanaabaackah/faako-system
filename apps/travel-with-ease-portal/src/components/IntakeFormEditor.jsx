@@ -9,6 +9,7 @@ import DetailedFormPreview from "./DetailedFormPreview.jsx";
 import DetailedQuestionFields from "./DetailedQuestionFields.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
+import { staffDateTime } from "../lib/staffDates.js";
 
 
 const contexts = ["general", "service", "package"];
@@ -152,7 +153,7 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
       </div>
       {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>}
       <PreviewModal open={preview} title={detailed ? "Detailed questionnaire preview" : "Initial enquiry form preview"} description="Preview of the current draft. No client submission will be created." onClose={() => setPreview(false)}>
-        {detailed ? <DetailedFormPreview key={record.revision} definition={definition}/> : <IntakeFormPreview key={record.revision} definition={definition}/>}
+        {detailed ? <DetailedFormPreview key={record.revision} api={api} definition={definition}/> : <IntakeFormPreview key={record.revision} definition={definition}/>}
       </PreviewModal>
       {detailed ? <DetailedQuestionFields definition={definition} edit={edit} blocked={blocked}/> : <>
       <TextField label="Form heading" value={definition.title} maxLength={160} disabled={blocked} required onChange={event => edit(body => ({ ...body, title: event.target.value }))}/>
@@ -189,7 +190,7 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
       <HistoryDisclosure title="Activated versions" count={history.length}>
         <Button type="button" icon="refresh" disabled={blocked || saving} onClick={loadHistory}>Load history</Button>
         {history.map(item => <div key={item.version} className="editor-actions">
-          <span>Version {item.version}{item.activated_at ? " · " + new Date(item.activated_at).toLocaleString() : ""}</span>
+          <span>Version {item.version}{item.activated_at ? " · " + staffDateTime(item.activated_at) : ""}</span>
           <Button type="button" disabled={blocked || saving || saveState.dirty} onClick={() => setConfirmation({ action: "restore", version: item.version })}>Restore draft</Button>
         </div>)}
       </HistoryDisclosure>
