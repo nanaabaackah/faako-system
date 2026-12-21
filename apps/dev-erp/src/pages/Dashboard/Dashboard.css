@@ -135,6 +135,8 @@
   border-color: color-mix(in oklab, var(--accent), var(--border) 18%);
 }
 
+/* Controls sit above the link that covers the whole panel. */
+.dashboard-module-panel__control,
 .dashboard-module-panel--interactive .form-field,
 .dashboard-module-panel--interactive .productivity-quick-actions,
 .dashboard-module-panel--interactive .dashboard-productivity__save,

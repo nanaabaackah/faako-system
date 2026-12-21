@@ -222,7 +222,7 @@ test("a receipt that may have failed can be resent, with a warning once it could
   await panel.getByText("More actions", { exact: true }).click();
   await panel.getByRole("button", { name: "Resend receipt" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Send this receipt again?" });
-  await dialog.getByRole("button", { name: "Cancel" }).last().click();
+  await dialog.getByRole("button", { name: "Go back" }).click();
   expect(sends).toEqual([]);
   await panel.getByRole("button", { name: "Resend receipt" }).click();
   await dialog.getByRole("button", { name: "Send again" }).click();

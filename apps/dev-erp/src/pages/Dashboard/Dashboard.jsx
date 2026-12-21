@@ -1638,7 +1638,7 @@ const Dashboard = () => {
                 <p>CAD converted to GHS at today&apos;s rate ({Number(accountingSummary.conversion.rate).toFixed(2)})</p>
               ) : null}
             </div>
-            <SelectField ariaLabel="Accounting period" value={accountingRange} onChange={(event) => setAccountingRange(event.target.value)}>
+            <SelectField fieldClassName="dashboard-module-panel__control" ariaLabel="Accounting period" value={accountingRange} onChange={(event) => setAccountingRange(event.target.value)}>
               {ACCOUNTING_RANGES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </SelectField>
           </div>
