@@ -62,6 +62,8 @@ try {
         offenders: [...document.querySelectorAll("body *")].filter(node => {
           if (!(node instanceof HTMLElement) || !node.getClientRects().length) return false;
           if (node.closest(".visual-preview__canvas")) return false;
+          // Tickets wait off screen inside their own scrolling row; the row itself must fit.
+          if (node.parentElement?.closest(".private-pack__flight-track")) return false;
           const rect = node.getBoundingClientRect();
           return rect.right > innerWidth + 1 || rect.left < -1;
         }).slice(0, 10).map(node => ({ tag: node.tagName, className: node.className, text: node.textContent?.trim().slice(0, 80) })),
@@ -158,6 +160,15 @@ try {
     // The projection request is debounced.
     await packPreview.locator(".twe-staff-document-preview").getByText("Welcome to your private Travel Pack.",{exact:true}).waitFor();
     await assertNoHorizontalOverflow("travel pack preview dialog");
+    const tickets = await packPreview.locator(".private-pack__flight-track").evaluate(node => ({
+      scrolls: node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX === "auto",
+      tops: new Set([...node.children].map(child => Math.round(child.getBoundingClientRect().top))).size,
+      sizes: new Set([...node.querySelectorAll(".tear-ticket")].map(ticket => Math.round(ticket.getBoundingClientRect().height))).size,
+      flights: [...node.querySelectorAll("h3")].map(heading => heading.textContent),
+    }));
+    assert.deepEqual(tickets, { scrolls: true, tops: 1, sizes: 1, flights: ["Demo Air · DA 101", "Demo Regional · DR 7", "Demo Air · DA 103", "Demo Air · DA 104"] }, "flights share one scrolling row in departure order");
+    await packPreview.getByRole("button", { name: "Next flight", exact: true }).waitFor();
+    assert.equal(await packPreview.getByText("Restore stub").count(), 0);
     await page.screenshot({path:path.join(output,`travel-pack-preview-${width}.png`),fullPage:true});
     await page.keyboard.press("Escape");
     await packPreview.waitFor({ state: "detached" });
