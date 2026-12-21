@@ -121,6 +121,7 @@ import {
   writeAuditLog,
 } from "./audit/audit.service.js";
 import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
+import { readWebhookSecret, webhookSecretMatches } from "./security/webhookSecret.js";
 import { getEntryDeletionBlocker } from "./accounting/entryDeletion.js";
 import { createSystemHealthAiHandler } from "./monitoring/healthAi.controller.js";
 import { registerSystemHealthAiRoutes } from "./monitoring/healthAi.routes.js";
@@ -4040,39 +4041,17 @@ const getAppActivityWebhookDiagnostics = ({
     "x-app-activity-webhook-secret",
     "x-faako-webhook-secret",
     "x-webhook-secret",
-    "?secret=<secret>",
   ],
   currentWindowEvents,
   latestEventAt: latestEvent?.createdAt ? latestEvent.createdAt.toISOString() : null,
 });
 
-const extractRailwayWebhookSecret = (req) => {
-  const authorization = String(req.headers?.authorization || "").trim();
-  const bearerMatch = authorization.match(/^Bearer\s+(.+)$/i);
-  if (bearerMatch?.[1]) return bearerMatch[1].trim();
+// Railway cannot send custom headers, so its secret may also be in the address.
+const extractRailwayWebhookSecret = (req) =>
+  readWebhookSecret(req, ["x-faako-webhook-secret", "x-railway-webhook-secret", "x-webhook-secret"], { allowQuery: true });
 
-  return String(
-    req.query?.secret
-      || req.headers["x-faako-webhook-secret"]
-      || req.headers["x-railway-webhook-secret"]
-      || req.headers["x-webhook-secret"]
-      || ""
-  ).trim();
-};
-
-const extractAppActivityWebhookSecret = (req) => {
-  const authorization = String(req.headers?.authorization || "").trim();
-  const bearerMatch = authorization.match(/^Bearer\s+(.+)$/i);
-  if (bearerMatch?.[1]) return bearerMatch[1].trim();
-
-  return String(
-    req.query?.secret
-      || req.headers["x-app-activity-webhook-secret"]
-      || req.headers["x-faako-webhook-secret"]
-      || req.headers["x-webhook-secret"]
-      || ""
-  ).trim();
-};
+const extractAppActivityWebhookSecret = (req) =>
+  readWebhookSecret(req, ["x-app-activity-webhook-secret", "x-faako-webhook-secret", "x-webhook-secret"]);
 
 const APP_ACTIVITY_SENSITIVE_KEY_PATTERN =
   /(secret|password|token|api[_-]?key|webhook|cookie|authorization|credential|session)/i;
@@ -6272,7 +6251,7 @@ app.post("/api/webhooks/railway", async (req, res) => {
 
   const suppliedSecret = extractRailwayWebhookSecret(req);
 
-  if (!suppliedSecret || suppliedSecret !== RAILWAY_WEBHOOK_SECRET) {
+  if (!webhookSecretMatches(suppliedSecret, RAILWAY_WEBHOOK_SECRET)) {
     return res.status(401).json({ error: "Invalid webhook secret." });
   }
 
@@ -6295,7 +6274,7 @@ app.post("/api/webhooks/app-activity", async (req, res) => {
 
   const suppliedSecret = extractAppActivityWebhookSecret(req);
 
-  if (!suppliedSecret || suppliedSecret !== APP_ACTIVITY_WEBHOOK_SECRET) {
+  if (!webhookSecretMatches(suppliedSecret, APP_ACTIVITY_WEBHOOK_SECRET)) {
     return res.status(401).json({ error: "Invalid webhook secret." });
   }
 
@@ -7226,35 +7205,12 @@ app.get("/api/public/trust-stats", async (req, res) => {
     return res.json(trustStatsCache.data);
   }
 
-  const range = buildRollingRange(30);
-
   try {
-    const managedOrgs = await resolveManagedOrganizationCount();
-    const warnings = [];
-    let monthlyTransactions = 0;
-    try {
-      const summary = await readFinancialSummary(ALL_ORGANIZATIONS, range);
-      monthlyTransactions = summary.ghs.paidRevenue;
-      if (summary.faakoStatus === "error") warnings.push("subscription-revenue-unavailable");
-    } catch (error) {
-      warnings.push("manual-revenue-unavailable");
-      console.warn("Trust stats revenue query failed", error);
-    }
-
+    // Public and unauthenticated: never add revenue or other business figures.
     const payload = {
       ok: true,
       generatedAt: new Date().toISOString(),
-      range: {
-        start: range.start.toISOString(),
-        end: range.end.toISOString(),
-        days: range.days,
-      },
-      monthlyTransactions: {
-        amount: monthlyTransactions,
-        currency: "GHS",
-      },
-      organizations: managedOrgs,
-      warnings,
+      organizations: await resolveManagedOrganizationCount(),
     };
 
     trustStatsCache = { checkedAt: now, data: payload };
