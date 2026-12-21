@@ -31,6 +31,7 @@ import { createPublicInvoiceResponseHandler } from "./invoices/publicInvoiceResp
 import { deleteDraftInvoice } from "./invoices/invoiceDeletion.js";
 import { InvoiceNumberConflictError, withInvoiceNumber } from "./invoices/invoiceNumbering.js";
 import { buildInvoiceUpdateAuditEvent } from "./invoices/invoiceAudit.js";
+import { serializePublicInvoice } from "./invoices/publicInvoice.js";
 import { CreditNoteError, issueCreditNote, parseCreditNoteRequest, serializeCreditNote } from "./invoices/creditNotes.js";
 import {
   PAYMENT_LINK_PENDING,
@@ -10824,38 +10825,6 @@ const resolveInvoiceWithToken = async (token) => {
   });
   return invoice || null;
 };
-
-const serializePublicInvoice = (invoice) => ({
-  id: invoice.id,
-  invoiceNumber: invoice.invoiceNumber,
-  status: invoice.status,
-  currency: invoice.currency,
-  issueDate: invoice.issueDate,
-  dueDate: invoice.dueDate,
-  clientName: invoice.clientName,
-  clientAddress: invoice.clientAddress ?? null,
-  notes: invoice.notes ?? null,
-  subtotal: Number(invoice.subtotal),
-  taxRate: Number(invoice.taxRate),
-  taxAmount: Number(invoice.taxAmount),
-  discount: Number(invoice.discount),
-  total: Number(invoice.total),
-  ...buildInvoicePaymentSummary({
-    total: Number(invoice.total),
-    paidAmount: Number(invoice.paidAmount ?? 0),
-  }),
-  organizationName: invoice.organization?.name ?? null,
-  respondedAt: invoice.respondedAt ?? null,
-  viewTokenExpiresAt: invoice.viewTokenExpiresAt ?? null,
-  lineItems: (invoice.lineItems ?? []).map((li) => ({
-    id: li.id,
-    description: li.description,
-    quantity: Number(li.quantity),
-    unitPrice: Number(li.unitPrice),
-    amount: Number(li.amount),
-    sortOrder: li.sortOrder,
-  })),
-});
 
 app.post("/api/invoices/:id/send", authMiddleware, requireAdmin, async (req, res) => {
   const requesterIsGlobalAdmin = isGlobalAdmin(req.user);

@@ -45,6 +45,7 @@ const addBillingInterval = (date, frequency) => {
 const serializeBillingInvoice = (invoice) => {
   const payment = buildInvoicePaymentSummary({
     total: numberValue(invoice.total),
+    creditedAmount: numberValue(invoice.creditedAmount ?? 0),
     paidAmount: numberValue(invoice.paidAmount),
   });
   return {
@@ -54,6 +55,7 @@ const serializeBillingInvoice = (invoice) => {
     paymentStatus: payment.paymentStatus,
     currency: invoice.currency,
     total: numberValue(invoice.total),
+    creditedAmount: payment.creditedAmount,
     paidAmount: payment.paidAmount,
     balanceDue: payment.balanceDue,
     issueDate: dateKey(invoice.issueDate),
@@ -445,6 +447,7 @@ const versionInclude = {
       status: true,
       currency: true,
       total: true,
+      creditedAmount: true,
       paidAmount: true,
       proposalVersionId: true,
       billingScheduleItemId: true,
