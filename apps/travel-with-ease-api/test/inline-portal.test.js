@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
 import { createInlinePortal } from "../src/portal/inline.js";
+import { travelPlanRoutes } from "../src/travel-plans/routes.js";
 import { portalSearchRoutes } from "../src/portal/search.js";
 
 test("embedded CMS is host-scoped, Access-protected, and uses same-process API routing", async () => {
@@ -178,4 +179,34 @@ test("retired portal /demo stays unavailable with verified Access and an obsolet
   };
   try { await requests(false); await requests(true); assert.deepEqual(serverErrors, []); }
   finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("a staff preview passes the hosted portal guard and returns the client projection", async () => {
+  const pass = (_req, _res, next) => next();
+  const { guard } = createInlinePortal({ settings: { portalOrigin: "https://cms.example.test", secure: true }, distDirectory: tmpdir(),
+    verifier: { async verify(assertion) { if (assertion !== "synthetic-valid") throw new Error("denied"); } } });
+  const app = express();
+  app.use((req, _res, next) => { req.requestId = "synthetic-request"; next(); });
+  app.use(guard);
+  app.use(express.json());
+  app.use("/api/agent/travel-plans", travelPlanRoutes({ auth: { requireMutation: pass, requirePermission: () => pass },
+    repository: { pool: {}, organisationId: "tenant-a", get: async () => ({ stage: "proposal" }) } }));
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const body = JSON.stringify({ body: { schemaVersion: 1, trip: { title: "Trip", destination: "Accra", startDate: "2027-01-01", endDate: "2027-01-10", currency: "GHS" }, cover: { layout: "classic", headline: "Trip" }, sections: [], closing: { heading: "Enjoy", message: "Safe travels" } } });
+  const preview = headers => new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port: server.address().port, method: "POST", path: "/api/agent/travel-plans/TP-ABCDEF123456/client-preview",
+      headers: { host: "cms.example.test", "content-type": "application/json", "content-length": Buffer.byteLength(body), ...headers } }, res => {
+      const chunks = []; res.on("data", chunk => chunks.push(chunk));
+      res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString("utf8") }));
+    });
+    req.on("error", reject); req.end(body);
+  });
+  try {
+    const allowed = await preview({ origin: "https://cms.example.test", "cf-access-jwt-assertion": "synthetic-valid" });
+    assert.equal(allowed.status, 200, allowed.body);
+    assert.equal(JSON.parse(allowed.body).data.document.trip.destination, "Accra");
+    assert.equal((await preview({ origin: "https://cms.example.test" })).status, 401);
+    assert.equal((await preview({ origin: "https://other.example.test", "cf-access-jwt-assertion": "synthetic-valid" })).status, 403);
+  } finally { server.close(); }
 });
