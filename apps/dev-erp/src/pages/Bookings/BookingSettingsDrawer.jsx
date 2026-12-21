@@ -115,6 +115,12 @@ const BookingSettingsDrawer = ({ settings, onClose, onSettingsChange, onProvider
           onChange={(event) => saveSettings({ timezone: event.target.value }, "Timezone saved.")}>
           {timezones.map((timezone) => <option key={timezone} value={timezone}>{timezoneLabel(timezone)}</option>)}
         </SelectField>
+        <label className="booking-check">
+          <input type="checkbox" checked={Boolean(settings.remindersEnabled)} disabled={busy || (settings.emailAvailable === false && !settings.remindersEnabled)}
+            onChange={(event) => { const remindersEnabled = event.target.checked; void saveSettings({ remindersEnabled }, remindersEnabled ? "Client reminders are on." : "Client reminders are off."); }} />
+          <span>Email clients 24 hours and 1 hour before</span>
+        </label>
+        {settings.emailAvailable === false ? <p className="muted">Email is not set up, so reminders cannot be sent.</p> : null}
         <section className="booking-settings__section" aria-labelledby="booking-providers-heading">
           <h3 id="booking-providers-heading">Providers</h3>
           {!data ? (loadError ? null : <AnimatedLoadingState compact title="Loading providers" />) : (

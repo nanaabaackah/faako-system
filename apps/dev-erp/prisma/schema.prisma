@@ -167,6 +167,7 @@ model Booking {
   attendeeName     String?
   providerId       Int?
   provider         BookingProvider?  @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  reminders        BookingReminder[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
@@ -174,6 +175,21 @@ model Booking {
   @@index([organizationId, calendarProvider, calendarEventId])
   @@index([organizationId, startAt])
   @@index([providerId, startAt])
+}
+
+model BookingReminder {
+  id        Int       @id @default(autoincrement())
+  bookingId Int
+  booking   Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  kind      String
+  startAt   DateTime
+  status    String    @default("SENDING")
+  attempts  Int       @default(1)
+  claimedAt DateTime
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([bookingId, kind, startAt])
 }
 
 model BookingProvider {

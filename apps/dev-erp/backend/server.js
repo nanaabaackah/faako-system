@@ -86,6 +86,7 @@ import {
 import { formatBookingTime, isValidTimezone, resolveBookingTimezone } from "./bookings/bookingTime.js";
 import { bookableProviderWhere } from "./bookings/availability.js";
 import { BookingError, bookingInclude, createPublicBooking, createStaffBooking, updateStaffBooking } from "./bookings/bookingWrites.js";
+import { startReminderScheduler } from "./bookings/reminders.js";
 import { registerBookingProviderRoutes } from "./bookings/providers.routes.js";
 import { holidayError, resolvePublicBookingTimes } from "./bookings/publicBookingRules.js";
 import { publicBookingSchema } from "./validation/schemas.js";
@@ -1904,6 +1905,8 @@ const RENT_EMAIL_SENDER_NAME =
   String(process.env.RENT_EMAIL_SENDER_NAME || "Regimanuel rent tracker").trim() ||
   "Regimanuel rent tracker";
 const RENT_REPLY_TO_EMAIL = String(process.env.RENT_REPLY_TO_EMAIL || "").trim();
+const appointmentFromEmail =
+  process.env.APPOINTMENT_FROM_EMAIL || process.env.ALERT_FROM_EMAIL || DEFAULT_ADMIN_EMAIL;
 const accountingReminderFromEmail =
   String(ACCOUNTING_REMINDER_FROM_EMAIL_RAW || DEFAULT_ADMIN_EMAIL).trim() || DEFAULT_ADMIN_EMAIL;
 const accountInviteFromEmail =
@@ -12963,7 +12966,7 @@ app.post("/api/bookings/:id/send-link", authMiddleware, requireAdmin, async (req
   let delivery;
   try {
     delivery = await sendEmail({
-      fromEmail: process.env.APPOINTMENT_FROM_EMAIL || process.env.ALERT_FROM_EMAIL || DEFAULT_ADMIN_EMAIL,
+      fromEmail: appointmentFromEmail,
       fromName: "Faako Appointments",
       recipients: [booking.attendeeEmail],
       subject: `Meeting details: ${booking.title}`,
@@ -13035,6 +13038,7 @@ app.get("/api/bookings/settings", authMiddleware, requireAdmin, async (req, res)
     defaultLocation: settings?.defaultLocation ?? "",
     timezone: resolveBookingTimezone(settings?.timezone),
     remindersEnabled: settings?.remindersEnabled ?? false,
+    emailAvailable: Boolean(resend),
     googleConnected: Boolean(integration),
     lastSyncedAt: integration?.lastSyncedAt ?? null,
   });
@@ -13466,6 +13470,13 @@ const initializeBackgroundServices = async () => {
     scheduleWeeklyReportEmail();
     scheduleRentMonthlyUpdates();
     scheduleAccountingReminderEmails();
+    if (resend) {
+      startReminderScheduler({
+        prisma,
+        logger: serverLogger,
+        sendEmail: (message) => sendEmail({ ...message, fromEmail: appointmentFromEmail }),
+      });
+    }
     const catchUpAutopay = async () => {
       try {
         const summary = await runRecurringAutopaySweep(prisma, {

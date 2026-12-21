@@ -4,6 +4,7 @@ import prismaPkg from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 import { createPublicBooking, createStaffBooking, updateStaffBooking } from "./bookingWrites.js";
+import { sendDueReminders } from "./reminders.js";
 import { createBookingProviderHandlers } from "./providers.routes.js";
 
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
@@ -104,5 +105,58 @@ test("booking rules hold on disposable PostgreSQL", { skip: !databaseUrl, timeou
     assert.deepEqual((await slots()).body.providers.map(({ id }) => id), [first.id]);
     assert.equal((await slots({ providerId: String(second.id) })).statusCode, 400);
     for (const query of [{ from: "2020-01-01" }, { from: "2027-02-31" }, { from: ["2027-01-11"] }, { duration: "5000" }]) assert.equal((await slots(query)).statusCode, 400);
+  });
+
+  await t.test("reminders are opt-in, sent once by competing workers, and follow a reschedule", async () => {
+    const c = await organization("gamma");
+    const start = at("2027-02-02T12:00:00Z");
+    const make = (values = {}) => prisma.booking.create({ data: {
+      organizationId: c.org.id, title: "Consultation", startAt: start, endAt: new Date(start.getTime() + 3_600_000), status: "CONFIRMED", source: "MANUAL",
+      attendeeEmail: "client@example.invalid", attendeeName: "Client", createdAt: at("2027-01-20T12:00:00Z"), ...values,
+    } });
+    const booking = await make();
+    await make({ status: "TENTATIVE" });
+    await make({ source: "GOOGLE_CALENDAR", externalId: "x" });
+    await make({ attendeeEmail: null });
+    const sent = [];
+    let failing = false;
+    const sendEmail = async (message) => { if (failing) throw new Error("Provider unavailable"); sent.push(message); };
+    const run = (now) => sendDueReminders({ prisma, sendEmail, now: at(now) });
+
+    await run("2027-02-01T13:00:00Z");
+    assert.equal(sent.length, 0, "off by default");
+    await prisma.bookingSettings.create({ data: { organizationId: c.org.id, remindersEnabled: true } });
+    await run("2027-02-01T11:00:00Z");
+    assert.equal(sent.length, 0, "too early");
+    await Promise.all([1, 2, 3].map(() => run("2027-02-01T13:00:00Z")));
+    await run("2027-02-01T13:05:00Z");
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].recipients, ["client@example.invalid"]);
+    assert.match(sent[0].text, /2 February 2027.*12:00 \(Africa\/Accra\)/);
+    await run("2027-02-01T18:00:00Z");
+    assert.equal(sent.length, 1, "between windows");
+
+    failing = true;
+    assert.equal((await run("2027-02-02T11:05:00Z")).failed, 1);
+    failing = false;
+    await Promise.all([1, 2].map(() => run("2027-02-02T11:10:00Z")));
+    assert.equal(sent.length, 2, "a failed reminder is retried once");
+    assert.notEqual(sent[0].idempotencyKey, sent[1].idempotencyKey);
+
+    const moved = at("2027-02-05T12:00:00Z");
+    await prisma.booking.update({ where: { id: booking.id }, data: { startAt: moved, endAt: new Date(moved.getTime() + 3_600_000) } });
+    await run("2027-02-04T12:30:00Z");
+    assert.equal(sent.length, 3, "a new time gets a new reminder");
+    await prisma.booking.update({ where: { id: booking.id }, data: { status: "CANCELED" } });
+    await run("2027-02-05T11:30:00Z");
+    assert.equal(sent.length, 3, "cancelled");
+
+    await make({ startAt: at("2027-02-10T12:00:00Z"), endAt: at("2027-02-10T13:00:00Z"), createdAt: at("2027-02-09T13:00:00Z") });
+    await run("2027-02-09T13:05:00Z");
+    assert.equal(sent.length, 3, "just booked, so no day-before reminder");
+    await run("2027-02-10T11:55:00Z");
+    assert.equal(sent.length, 3, "a missed window is skipped");
+    await run("2027-02-10T11:15:00Z");
+    assert.equal(sent.length, 4, "the hour-before reminder is still sent");
   });
 });
