@@ -53,12 +53,22 @@ export function createPackCapabilities(config, clock = Date.now) {
     if (!expires) throw new Error("Travel pack link is unavailable.");
     return purpose === "link" ? ["p2",share.id,signatureV2(share,purpose,null)].join(".") : ["p2",share.id,expires,signatureV2(share,purpose,expires)].join(".");
   }
+  // The share itself must still be current; the token only has to be one this
+  // service signed for the same share, recipient and an earlier revision.
+  function verifyEarlierLink(share,token,earlier) {
+    const match = typeof token === "string" && pattern.exec(token);
+    if (!match || !current(share) || match[1] !== share.id) return false;
+    return earlier.some(item => uuid.test(item.revision_id || "") && typeof item.trip_end_date === "string" &&
+      equal(match[3],signature({...share,revision_id:item.revision_id,trip_end_date:item.trip_end_date},"link",Number(match[2]))));
+  }
   const check = (share,token,purpose) => typeof token === "string" && (token.startsWith("p1.") ? verify(share,token,purpose) : verifyV2(share,token,purpose));
   return Object.freeze({
     shareId(token) {
       const match = typeof token === "string" && (pattern.exec(token) || linkV2Pattern.exec(token) || proofV2Pattern.exec(token));
       return match && uuid.test(match[1]) ? match[1] : null;
     },
+    isLegacyLink: token => typeof token === "string" && token.startsWith("p1."),
+    verifyEarlierLink,
     issueLink: share => issueV2(share,"link"),
     verifyLink: (share,token) => check(share,token,"link"),
     issueVerifiedRecipient: share => issueV2(share,"verified-recipient"),

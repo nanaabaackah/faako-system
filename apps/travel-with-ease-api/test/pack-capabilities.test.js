@@ -36,4 +36,10 @@ test("legacy p1 links still verify until the share is amended",()=>{
   assert.equal(c.verifyLink(share,legacy("link")),true);
   assert.equal(c.verifyRecipient(share,legacy("verified-recipient")),true);
   assert.equal(c.verifyLink({...share,revision_id:id(5)},legacy("link")),false);
+  const updated={...share,revision_id:id(5),trip_end_date:"2027-01-25",expires_at:new Date("2027-02-02T00:00:00.000Z")};
+  const earlier=[{revision_id:id(5),trip_end_date:"2027-01-25"},{revision_id:share.revision_id,trip_end_date:share.trip_end_date}];
+  assert.equal(c.verifyEarlierLink(updated,legacy("link"),earlier),true);
+  assert.equal(c.verifyEarlierLink(updated,legacy("link"),earlier.slice(0,1)),false);
+  assert.equal(c.verifyEarlierLink(updated,legacy("verified-recipient"),earlier),false);
+  for(const patch of [{generation:2},{recipient_email:"other@example.com"},{revoked_at:new Date(now)}])assert.equal(c.verifyEarlierLink({...updated,...patch},legacy("link"),earlier),false);
 });
