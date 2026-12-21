@@ -7,6 +7,7 @@ import { getHolidayLabelsForDate, listUpcomingHolidays } from "../../utils/holid
 import { getSafeExternalUrl } from "../../utils/safeUrl";
 import { useTransientToast } from "../../hooks/useTransientToast";
 import "./Bookings.css";
+import BookingSettingsDrawer from "./BookingSettingsDrawer";
 import NewAppointmentDrawer from "./NewAppointmentDrawer";
 
 const PROVIDERS = [
@@ -57,7 +58,11 @@ const Bookings = () => {
   });
   const [selectedDay, setSelectedDay] = useState(null);
   const [selectedBookingId, setSelectedBookingId] = useState(null);
-  const [draft, setDraft] = useState({ meetingPlatform: "GOOGLE_MEET", meetingLink: "" });
+  const [draft, setDraft] = useState({ meetingPlatform: "GOOGLE_MEET", meetingLink: "", providerId: "" });
+  const [settings, setSettings] = useState({ timezone: "Africa/Accra" });
+  const [providers, setProviders] = useState([]);
+  const [providerFilter, setProviderFilter] = useState("");
+  const [showSettings, setShowSettings] = useState(false);
   const [busy, setBusy] = useState(null);
   const [search, setSearch] = useState("");
   const [copyLabel, setCopyLabel] = useState("Copy booking link");
@@ -69,12 +74,15 @@ const Bookings = () => {
   const load = async () => {
     setIsLoading(true);
     try {
-      const [items, settings] = await Promise.all([
+      const [items, savedSettings, options] = await Promise.all([
         apiGet("/api/bookings", { fallbackMessage: "Unable to load appointments." }),
         apiGet("/api/bookings/settings", { fallbackMessage: "Unable to load booking settings." }),
+        apiGet("/api/bookings/provider-options", { fallbackMessage: "Unable to load providers." }),
       ]);
       setBookings(Array.isArray(items) ? items : []);
-      setOrganizationSlug(settings?.organizationSlug || "");
+      setOrganizationSlug(savedSettings?.organizationSlug || "");
+      setSettings((current) => ({ ...current, ...savedSettings }));
+      setProviders(options?.providers || []);
     } catch (error) {
       setStatus({ tone: "error", message: error.message });
     } finally {
@@ -83,6 +91,10 @@ const Bookings = () => {
   };
 
   useEffect(() => { void load(); }, []);
+  const refreshProviders = async () => {
+    const options = await apiGet("/api/bookings/provider-options", { fallbackMessage: "Unable to load providers." });
+    setProviders(options?.providers || []);
+  };
 
   const bookingUrl = organizationSlug
     ? `${window.location.origin}/book/${encodeURIComponent(organizationSlug)}`
@@ -93,7 +105,8 @@ const Bookings = () => {
   ).sort((a, b) => new Date(a.startAt) - new Date(b.startAt)), [bookings]);
   const filtered = upcoming.filter((item) => {
     if (selectedDay && !sameDay(new Date(item.startAt), selectedDay)) return false;
-    const haystack = [item.title, item.attendeeEmail, item.attendeeName, item.meetingPlatform].join(" ").toLowerCase();
+    if (providerFilter && String(item.provider?.id || "none") !== providerFilter) return false;
+    const haystack = [item.title, item.provider?.name, item.attendeeEmail, item.attendeeName, item.meetingPlatform].join(" ").toLowerCase();
     return haystack.includes(search.trim().toLowerCase());
   });
 
@@ -102,6 +115,7 @@ const Bookings = () => {
     setDraft({
       meetingPlatform: booking.meetingPlatform || "GOOGLE_MEET",
       meetingLink: booking.meetingLink || "",
+      providerId: String(booking.provider?.id || ""),
     });
     setStatus({ tone: "", message: "" });
   };
@@ -113,11 +127,15 @@ const Bookings = () => {
     setBusy("save");
     setStatus({ tone: "", message: "" });
     try {
-      const updated = await apiPatch(`/api/bookings/${selectedBooking.id}`, draft, {
+      const updated = await apiPatch(`/api/bookings/${selectedBooking.id}`, {
+        meetingPlatform: draft.meetingPlatform,
+        meetingLink: draft.meetingLink,
+        ...(draft.providerId !== String(selectedBooking.provider?.id || "") ? { providerId: draft.providerId ? Number(draft.providerId) : null } : {}),
+      }, {
         fallbackMessage: "Could not save meeting details.",
       });
       updateBookingInState(updated);
-      setStatus({ tone: "success", message: "Meeting details saved. You can now send the link." });
+      setStatus({ tone: "success", message: updated.meetingLink ? "Appointment saved. You can now send the link." : "Appointment saved." });
     } catch (error) {
       setStatus({ tone: "error", message: error.message });
     } finally { setBusy(null); }
@@ -141,6 +159,7 @@ const Bookings = () => {
   const hasUnsavedMeetingChanges = Boolean(selectedBooking) && (
     draft.meetingPlatform !== (selectedBooking.meetingPlatform || "GOOGLE_MEET")
     || draft.meetingLink.trim() !== (selectedBooking.meetingLink || "").trim()
+    || draft.providerId !== String(selectedBooking.provider?.id || "")
   );
   const copyBookingLink = async () => {
     if (!bookingUrl) return;
@@ -168,6 +187,7 @@ const Bookings = () => {
         </div>
         <div className="header-actions">
           <button type="button" className="button button-primary" onClick={() => setCreating(true)}>+ New appointment</button>
+          <button type="button" className="button button-ghost" onClick={() => setShowSettings(true)}>Settings</button>
           {bookingUrl ? (
             <>
               <a className="button button-primary" href={bookingUrl} target="_blank" rel="noopener noreferrer">Open booking page</a>
@@ -231,14 +251,23 @@ const Bookings = () => {
             <h3>{selectedDay ? "Selected day" : "Upcoming appointments"}</h3>
             
           </div>
-          <input className="input bookings-search" type="search" value={search}
-            aria-label="Search appointments" placeholder="Search appointments"
-            onChange={(event) => setSearch(event.target.value)} />
+          <div className="bookings-filters">
+            {providers.length ? (
+              <SelectField ariaLabel="Filter by provider" value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
+                <option value="">All providers</option>
+                {providers.map((provider) => <option key={provider.id} value={String(provider.id)}>{provider.name}</option>)}
+                <option value="none">No provider</option>
+              </SelectField>
+            ) : null}
+            <input className="input bookings-search" type="search" value={search}
+              aria-label="Search appointments" placeholder="Search appointments"
+              onChange={(event) => setSearch(event.target.value)} />
+          </div>
         </div>
         {isLoading ? <AnimatedLoadingState compact title="Loading appointments" /> : filtered.length ? (
           <div className="data-table bookings-table">
             <div className="table-row table-head is-7">
-              <span>Client</span><span>Service</span><span>When</span><span>Duration</span><span>Meeting</span><span>Status</span><span>Source</span>
+              <span>Client</span><span>Service</span><span>When</span><span>Duration</span><span>Meeting</span><span>Status</span><span>Provider</span>
             </div>
             {filtered.map((booking) => {
               const statusConfig = STATUS_MAP[booking.status] || STATUS_MAP.TENTATIVE;
@@ -254,7 +283,7 @@ const Bookings = () => {
                   <span>{durationOf(booking)}</span>
                   <span>{safeLink ? <a href={safeLink} target="_blank" rel="noopener noreferrer">Join</a> : linkStateLabel(booking)}</span>
                   <span className={`status-pill is-${statusConfig.tone}`}>{statusConfig.label}</span>
-                  <span>{booking.source === "GOOGLE_CALENDAR" ? "Historical sync" : "Faako"}</span>
+                  <span>{booking.provider?.name || (booking.source === "GOOGLE_CALENDAR" ? "Historical sync" : "Not assigned")}</span>
                 </div>
               );
             })}
@@ -275,7 +304,10 @@ const Bookings = () => {
         </div>
       </article>
 
-      {creating && <NewAppointmentDrawer onClose={() => setCreating(false)} onCreated={(booking) => {
+      {showSettings && <BookingSettingsDrawer settings={settings} onClose={() => setShowSettings(false)}
+        onSettingsChange={(saved) => setSettings((current) => ({ ...current, ...saved }))} onProvidersChange={refreshProviders} />}
+
+      {creating && <NewAppointmentDrawer providers={providers} onClose={() => setCreating(false)} onCreated={(booking) => {
         setBookings((all) => [...all, booking]);
         setCreating(false);
         setSelectedDay(null);
@@ -303,6 +335,14 @@ const Bookings = () => {
                   <SelectField fieldClassName="form-field" label="Meeting platform" disabled={Boolean(busy)} value={draft.meetingPlatform} onChange={(event) => setDraft((previous) => ({ ...previous, meetingPlatform: event.target.value, meetingLink: "" }))}>
                     {PROVIDERS.map((provider) => <option value={provider.value} key={provider.value}>{provider.label}</option>)}
                   </SelectField>
+                  {providers.length || selectedBooking.provider ? (
+                    <SelectField fieldClassName="form-field" label="Provider" disabled={Boolean(busy)} value={draft.providerId} onChange={(event) => setDraft((previous) => ({ ...previous, providerId: event.target.value }))}>
+                      <option value="">Not assigned (blocks every provider)</option>
+                      {selectedBooking.provider && !providers.some(({ id }) => id === selectedBooking.provider.id)
+                        ? <option value={String(selectedBooking.provider.id)}>{selectedBooking.provider.name} (not taking bookings)</option> : null}
+                      {providers.map((provider) => <option key={provider.id} value={String(provider.id)}>{provider.name}</option>)}
+                    </SelectField>
+                  ) : null}
                   <label className="form-field"><span>Meeting link (HTTPS)</span>
                     <input className="input" type="url" maxLength={2000} disabled={Boolean(busy)}
                       placeholder="Paste the provider's call link"
@@ -312,7 +352,7 @@ const Bookings = () => {
                   
                   {hasUnsavedMeetingChanges ? <p className="notice is-warning">Save your edits before sending the joining link.</p> : null}
                   <div className="booking-actions">
-                    <ERPPrimaryAction className="button button-primary" onClick={saveLink} disabled={Boolean(busy)} loading={busy === "save"} loadingLabel="Saving">Save meeting details</ERPPrimaryAction>
+                    <ERPPrimaryAction className="button button-primary" onClick={saveLink} disabled={Boolean(busy)} loading={busy === "save"} loadingLabel="Saving">Save changes</ERPPrimaryAction>
                     <ERPSecondaryAction className="button button-ghost" onClick={sendLink} loading={busy === "send"} loadingLabel="Sending"
                       disabled={Boolean(busy) || hasUnsavedMeetingChanges || !selectedBooking.meetingLink || !selectedBooking.attendeeEmail || selectedBooking.status === "CANCELED"}>
                       {selectedBooking.meetingLinkDeliveryStatus === "SENT" ? "Resend email" : "Send meeting link"}

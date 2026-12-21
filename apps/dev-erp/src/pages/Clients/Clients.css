@@ -1,0 +1,30 @@
+.clients-page ul { list-style: none; margin: 0; padding: 0; }
+.clients-toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+.clients-toolbar .input { flex: 1; min-width: 0; }
+.clients-inline-link { text-decoration: underline; }
+.clients-list li + li,
+.clients-records li + li { border-top: 1px solid var(--border); }
+.clients-list a { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 4px; }
+.clients-list a:hover strong,
+.clients-records a:hover strong { color: var(--accent); }
+.clients-list__name,
+.clients-records a { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.clients-list__owed { flex: 0 0 auto; max-width: 45%; text-align: right; font-variant-numeric: tabular-nums; }
+.clients-details { display: grid; gap: 12px; margin: 0; }
+.clients-details > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+.clients-details dt { color: var(--muted); }
+.clients-details dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.clients-records li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 12px 4px; }
+.clients-records li > :last-child { grid-column: 3; }
+.clients-records__amount { display: grid; gap: 4px; text-align: right; font-variant-numeric: tabular-nums; }
+.clients-match-records { display: grid; gap: 8px; }
+.clients-match-records li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; }
+.clients-match-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; margin-top: 16px; }
+.clients-match-actions .form-field { flex: 1 1 220px; max-width: 360px; }
+.clients-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 640px) {
+  .clients-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .clients-balances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .clients-records li { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+  .clients-records li > :last-child { grid-column: 2; }
+}

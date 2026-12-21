@@ -59,7 +59,7 @@ test("DEV ERP uses the shared top-right expandable toast for transient module fe
     "pages/Projects/Projects.jsx",
     "pages/Rent/Rent.jsx",
     "pages/Reports/Reports.jsx",
-    "pages/Settings/Settings.jsx",
+    "pages/Settings/AlertSettings.jsx",
     "pages/UserControl/UserControl.jsx",
   ];
   for (const filename of adopters) {

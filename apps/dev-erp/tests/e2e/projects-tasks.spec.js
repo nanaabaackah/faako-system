@@ -261,8 +261,8 @@ test("project detail creates, assigns, edits, completes, and archives tasks", as
   await expect(page.getByLabel("Status for Design QA review")).toContainText("Done");
   expect(writes.some((write) => write.operation === "status" && write.body.status === "DONE")).toBe(true);
 
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Archive Design QA review" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Archive task" }).click();
   await expect(page.getByRole("heading", { name: "Design QA review" })).toHaveCount(0);
   expect(writes.some((write) => write.operation === "archive" && write.body.archived === true)).toBe(true);
 });

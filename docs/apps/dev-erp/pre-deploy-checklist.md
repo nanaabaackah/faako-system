@@ -47,6 +47,12 @@
 
 ## Inventory/bookings/orders if relevant
 
+- Deploy the additive `20261222090000`, `20261222100000` and `20261222110000` booking migrations before the code that uses them.
+- Before an organisation turns on client reminders, set `APPOINTMENT_FROM_EMAIL` to a sender verified in Resend, and check the organisation's timezone in Appointments > Settings.
+- Deploy the additive `20261223110000_organisation_profile` and `20261223120000_email_deliveries` migrations before the code that uses them.
+- Deploy the additive `20261223100000_clients` migration before the code that uses it.
+- Deploy the additive `20261223090000_module_settings` migration before the code that uses it.
+- Before turning Rent off in Settings > Modules, open Rent on every device that records payments offline so they sync, then use Export balances. Rent stays on until someone turns it off.
 - Verify appointments, bookings, rent records, operational records, and any inventory/order-like flows.
 
 ## Environment variables
@@ -65,7 +71,12 @@
 - Confirm Dev ERP API monitoring uses the deployed Railway/custom API host (`DEV_ERP_API_BASE_URL` or default `https://api.dev.nanaabaackah.com`) and that `/healthz` plus `/api/public/trust-stats` return non-HTML API responses.
 - If Faako API monitoring should be active, set `FAAKO_API_BASE_URL` or `FAAKO_API_URL` to an API deployment that returns JSON from `/health`; do not use the Faako marketing website host for this API surface.
 - Confirm `RAILWAY_WEBHOOK_SECRET` is set on the Railway API service and the Railway project webhook posts to `/api/webhooks/railway` using the matching bearer token, accepted secret header, or `?secret=<secret>`.
-- Confirm Railway backend start command and repo-root `nixpacks.toml` behavior when deploying backend.
+- Confirm Railway backend start command and repo-root `nixpacks.toml` behavior when deploying backend. A start command typed into Railway overrides the lower-memory start in `railwayRuntime`.
+- After deploying, open `/healthz` and confirm `version` and `commit` match the release.
+- Confirm `GLOBAL_ADMIN_EMAILS` includes whoever manages alerts and report schedules.
+- Confirm `VITE_API_BASE` is a `nanaabaackah.com` address. The content policy in `public/_headers` blocks any other API host.
+- Remove `VITE_GA_MEASUREMENT_ID` and `VITE_GA_ID` from the Dev ERP Cloudflare Pages project. They are no longer read.
+- `nixpacks.toml` moved to Node 22. Check each Railway service's first deployment after this change.
 
 ## Rollback plan
 

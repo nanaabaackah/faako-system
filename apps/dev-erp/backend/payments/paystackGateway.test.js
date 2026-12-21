@@ -86,6 +86,27 @@ test("refund fetch checks exact ID and test domain without initiating money move
   await assert.rejects(gateway.fetchRefund(8), /identity mismatch/i);
 });
 
+test("provider failures distinguish definitive refusals from uncertain outcomes", async () => {
+  const reference = "DEV-" + "c".repeat(64);
+  const failure = async (status, payload) => {
+    const gateway = createPaystackGateway({ secretKey: "sk_test_example", fetchImpl: async () => ({ ok: status < 400, status, json: async () => payload }) });
+    return gateway.verify(reference).then(() => assert.fail("expected rejection"), error => error);
+  };
+  const notFound = await failure(400, { status: false, message: "Transaction reference not found" });
+  assert.equal(notFound.notFound, true);
+  assert.equal(notFound.rejected, true);
+  assert.equal(notFound.status, 502);
+  const coded = await failure(404, { status: false, message: "Not available", code: "transaction_not_found" });
+  assert.equal(coded.notFound, true);
+  const duplicate = await failure(400, { status: false, message: "Duplicate Transaction Reference" });
+  assert.equal(duplicate.rejected, false);
+  assert.equal(duplicate.notFound, false);
+  for (const uncertain of [await failure(500, { status: false, message: "reference not found" }), await failure(502, null), await failure(400, null)]) {
+    assert.equal(uncertain.rejected, undefined);
+    assert.equal(uncertain.notFound, undefined);
+  }
+});
+
 test("live verification and refund lookup reject test or missing domains", async () => {
   const reference = "DEV-" + "a".repeat(64);
   for (const domain of ["test", undefined, "live"]) {

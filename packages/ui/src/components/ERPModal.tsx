@@ -47,6 +47,7 @@ type ERPDialogBaseProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   ariaLabel?: string;
   ariaLabelledBy?: string;
   ariaDescribedBy?: string;
+  returnFocusRef?: { current: HTMLElement | null };
 };
 
 function useDialogEscape(
@@ -75,6 +76,7 @@ function useDialogEscape(
 function useDialogFocus(
   open: boolean,
   dialogRef: { current: HTMLElement | null },
+  returnFocusRef?: { current: HTMLElement | null },
 ) {
   useEffect(() => {
     if (!open || typeof document === "undefined") return undefined;
@@ -84,6 +86,7 @@ function useDialogFocus(
 
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const explicitReturnTarget = returnFocusRef?.current;
     const previousBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
@@ -134,9 +137,10 @@ function useDialogFocus(
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener("keydown", containFocus);
       document.body.style.overflow = previousBodyOverflow;
-      if (previouslyFocused?.isConnected) previouslyFocused.focus({ preventScroll: true });
+      const returnTarget = explicitReturnTarget?.isConnected ? explicitReturnTarget : previouslyFocused;
+      if (returnTarget?.isConnected) returnTarget.focus({ preventScroll: true });
     };
-  }, [dialogRef, open]);
+  }, [dialogRef, open, returnFocusRef]);
 }
 
 // Reuse the Faako dialog lifecycle without replacing approved legacy markup.
@@ -186,6 +190,7 @@ export function ERPModal({
   ariaLabel,
   ariaLabelledBy,
   ariaDescribedBy,
+  returnFocusRef,
   size = "md",
   ...props
 }: ERPDialogBaseProps & {
@@ -196,7 +201,7 @@ export function ERPModal({
   const descriptionId = `${baseId}-description`;
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogEscape(open, closeOnEscape && !closeDisabled, onClose, dialogRef);
-  useDialogFocus(open, dialogRef);
+  useDialogFocus(open, dialogRef, returnFocusRef);
 
   if (!open) return null;
 
@@ -257,6 +262,7 @@ export function ERPDrawer({
   ariaLabel,
   ariaLabelledBy,
   ariaDescribedBy,
+  returnFocusRef,
   side = "right",
   ...props
 }: ERPDialogBaseProps & {
@@ -267,7 +273,7 @@ export function ERPDrawer({
   const descriptionId = `${baseId}-description`;
   const drawerRef = useRef<HTMLElement>(null);
   useDialogEscape(open, closeOnEscape && !closeDisabled, onClose, drawerRef);
-  useDialogFocus(open, drawerRef);
+  useDialogFocus(open, drawerRef, returnFocusRef);
 
   if (!open) return null;
 

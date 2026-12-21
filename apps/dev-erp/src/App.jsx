@@ -1,10 +1,9 @@
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BrowserRouter as Router,
   Routes,
   Route,
   Navigate,
-  NavLink,
   Link,
   useNavigate,
   useLocation,
@@ -18,17 +17,18 @@ import ThemeToggle from "./components/ThemeToggle";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SideNav from "./components/SideNav";
 import NotificationCentre from "./components/NotificationCentre";
+import { NotificationContext } from "./components/notificationContext";
 import useScrollAnimations from "./hooks/useScrollAnimations";
 import { apiGet, apiPost } from "./api/client";
 import {
   AppBottomBar,
   AppUpdateNotice,
   AnimatedLoadingState,
+  ERPNotice,
   ErpMobileBottomNavFrame,
   ErpPageContent,
   ErpShellTopbar,
   ErpStatusBadge,
-  GoogleAnalyticsRouteTracker,
   useSidebarCollapsedState,
 } from "@faako/ui";
 import {
@@ -39,7 +39,8 @@ import {
   refreshAuthSession,
   useAuthSnapshot,
 } from "./auth/authStore";
-import { canAccessPath, getDefaultPathForUser, isRentOnlyUser } from "./utils/moduleAccess";
+import { canAccessPath, getDefaultPathForUser, getModuleKeyForPath, isModuleTurnedOff, isRentOnlyUser } from "./utils/moduleAccess";
+import { DEV_ERP_LEGACY_ROUTES } from "./config/adminModules";
 import {
   addSessionInvalidListener,
 } from "./utils/authSession";
@@ -50,6 +51,7 @@ import {
   getWorkspaceSectionLink,
   isWorkspaceSectionActive,
 } from "./app/workspaceNavigation";
+import { getModulePages } from "./app/modulePages";
 import {
   formatNotificationCount,
   getTitleForPath,
@@ -74,10 +76,20 @@ const InteractiveProposalClient = lazy(() => import("./pages/Proposals/Interacti
 const FaakoOnboarding = lazy(() => import("./pages/FaakoOnboarding/FaakoOnboarding"));
 const Settings = lazy(() => import("./pages/Settings/Settings"));
 const AuditLogs = lazy(() => import("./pages/AuditLogs/AuditLogs"));
+const Clients = lazy(() => import("./pages/Clients/Clients"));
+const ClientDetail = lazy(() => import("./pages/Clients/ClientDetail"));
+const ClientMatches = lazy(() => import("./pages/Clients/ClientMatches"));
+const ProfileSettings = lazy(() => import("./pages/Settings/ProfileSettings"));
+const AppointmentSettings = lazy(() => import("./pages/Settings/AppointmentSettings"));
+const IntegrationSettings = lazy(() => import("./pages/Settings/IntegrationSettings"));
+const ModuleSettings = lazy(() => import("./pages/Settings/ModuleSettings"));
 const Rent = lazy(() => import("./pages/Rent/Rent"));
 const UserControl = lazy(() => import("./pages/UserControl/UserControl"));
 const SetupAccount = lazy(() => import("./pages/SetupAccount/SetupAccount"));
 const Accounting = lazy(() => import("./pages/Accounting/Accounting"));
+const FinancePayments = lazy(() => import("./pages/Finance/FinancePayments"));
+const FinanceReports = lazy(() => import("./pages/Finance/FinanceReports"));
+const Notifications = lazy(() => import("./pages/Notifications/Notifications"));
 const Invoicing = lazy(() => import("./pages/Invoicing/Invoicing"));
 const InvoiceView = lazy(() => import("./pages/InvoiceView/InvoiceView"));
 const ErrorPage = lazy(() => import("./pages/ErrorPage/ErrorPage"));
@@ -85,9 +97,8 @@ const ErrorPage = lazy(() => import("./pages/ErrorPage/ErrorPage"));
 const NAV_SWIPE_CLOSE_THRESHOLD = 72;
 const NAV_SWIPE_VERTICAL_TOLERANCE = 72;
 const NAV_SWIPE_MIN_HORIZONTAL_DELTA = 12;
-const GOOGLE_ANALYTICS_MEASUREMENT_ID = import.meta.env.VITE_GA_MEASUREMENT_ID || import.meta.env.VITE_GA_ID;
-const GOOGLE_ANALYTICS_ENABLED =
-  import.meta.env.PROD || import.meta.env.VITE_ENABLE_GA_IN_DEV === "true";
+
+const SEARCH_SHORTCUT = /Mac|iPhone|iPad/i.test(typeof navigator === "undefined" ? "" : navigator.platform) ? "⌘ K" : "Ctrl K";
 
 const RouteFallback = ({ embedded = false }) => (
   <AnimatedLoadingState
@@ -122,7 +133,7 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const isRentScopedUser = isRentOnlyUser(currentUser);
-  const visibleNavItems = getVisibleNavItems(currentUser);
+  const visibleNavItems = useMemo(() => getVisibleNavItems(currentUser), [currentUser]);
   const visibleMobileTabItems = getVisibleMobileTabItems(currentUser);
   const [isNavOpen, setIsNavOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useSidebarCollapsedState({
@@ -151,6 +162,11 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
 
   useEffect(() => {
     const onKeyDown = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandQuery("");
+        setIsCommandOpen(true);
+      }
       if (event.key === "Escape") {
         setIsCommandOpen(false);
         setShowNotifications(false);
@@ -163,6 +179,7 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
   const isOffline = !isOnline;
   const shellRef = useRef(null);
   const topbarRef = useRef(null);
+  const tabsRef = useRef(null);
   const navSwipeRef = useRef({
     active: false,
     horizontal: false,
@@ -345,8 +362,15 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
     isNavOpen && navSwipeOffset !== 0 ? { transform: `translateX(${navSwipeOffset}px)` } : undefined;
   const topbarLabel = getTopbarLabel(location.pathname);
   const workspaceModule = getWorkspaceModule(visibleNavItems, location.pathname);
-  const workspaceSections = getWorkspaceSections(workspaceModule, location.pathname, visibleNavItems);
-  const hasContextualSubmenu = workspaceSections.length > 1;
+  const allSections = getWorkspaceSections(workspaceModule, location.pathname, currentUser);
+  const workspaceSections = allSections.length > 1 ? allSections : [];
+  const hasContextualSubmenu = workspaceSections.length > 0;
+  // On a phone the tabs scroll sideways, so bring the current one into view.
+  useEffect(() => {
+    const tabs = tabsRef.current;
+    const active = tabs?.querySelector("[aria-current]");
+    if (active) tabs.scrollLeft = active.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - active.offsetWidth) / 2;
+  }, [location.pathname, location.hash, workspaceModule?.key]);
   // Scroll to actual module sections; these tabs do not invent new routes.
   useEffect(() => {
     if (!location.hash) return undefined;
@@ -357,12 +381,19 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
     return () => window.cancelAnimationFrame(frame);
   }, [location.pathname, location.hash]);
 
-  const commandItems = visibleNavItems.filter((item) =>
-    !commandQuery.trim() ||
-    [item.label, item.module].some((value) => String(value || "").toLowerCase().includes(commandQuery.trim().toLowerCase()))
-  );
-  const notificationItems = visibleNavItems.filter((item) => Number(navNotifications[item.to] || 0) > 0);
-  const notificationCount = notificationItems.reduce((total, item) => total + Number(navNotifications[item.to] || 0), 0);
+  // The one search: every menu item, plus the pages inside it.
+  const commandItems = visibleNavItems.flatMap((item) => [
+    item,
+    ...getModulePages(item.key)
+      .filter((page) => page.to !== item.to && canAccessPath(currentUser, page.to))
+      .map((page) => ({ ...page, Icon: item.Icon, label: `${item.label}: ${page.label}` })),
+  ]).filter((item) => item.label.toLowerCase().includes(commandQuery.trim().toLowerCase()));
+  const notificationInbox = useMemo(() => ({
+    items: visibleNavItems.filter((item) => Number(navNotifications[item.path] || 0) > 0), counts: navNotifications,
+    unreadCount: incidentUnreadCount, canReadIncidents: canReadIncidentNotifications, offline: isOffline, onUnreadCount: updateIncidentUnreadCount,
+  }), [visibleNavItems, navNotifications, incidentUnreadCount, canReadIncidentNotifications, isOffline, updateIncidentUnreadCount]);
+  const notificationItems = notificationInbox.items;
+  const notificationCount = notificationItems.reduce((total, item) => total + Number(navNotifications[item.path] || 0), 0);
 
   return (
     <div
@@ -383,17 +414,15 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
         style={sidebarStyle}
         isOpen={isNavOpen}
         isCollapsed={isSidebarCollapsed}
-        hasContextualSubmenu={hasContextualSubmenu}
+        activeModule={workspaceModule}
+        sections={workspaceSections}
         visibleNavItems={visibleNavItems}
         navNotifications={navNotifications}
         formatNotificationCount={formatNotificationCount}
         currentUser={currentUser}
-        onOpen={() => setIsNavOpen(true)}
         onClose={() => setIsNavOpen(false)}
         onToggleCollapsed={() => setIsSidebarCollapsed((currentValue) => !currentValue)}
-        onExpand={() => setIsSidebarCollapsed(false)}
         onSignOut={handleSignOut}
-        onOpenCommand={() => { setCommandQuery(""); setIsCommandOpen(true); }}
         onTouchStart={handleSidebarTouchStart}
         onTouchMove={handleSidebarTouchMove}
         onTouchEnd={handleSidebarTouchEnd}
@@ -427,10 +456,10 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
             <div className="erp-workspace-actions">
               <button className="erp-workspace-search" type="button"
                 onClick={() => { setCommandQuery(""); setIsCommandOpen(true); }}
-                aria-label="Search workspace and open commands">
+                aria-label="Search pages">
                 <FiSearch aria-hidden="true" />
-                <span>Search modules and actions</span>
-                <kbd>⌘ K</kbd>
+                <span>Search pages</span>
+                <kbd>{SEARCH_SHORTCUT}</kbd>
               </button>
               <div className="erp-workspace-alerts">
                 <button ref={notificationTriggerRef} className="erp-workspace-alerts__trigger" type="button"
@@ -441,16 +470,15 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
                   <FiBell aria-hidden="true" />
                   {(canReadIncidentNotifications ? incidentUnreadCount : notificationCount) > 0 ? <span className="erp-workspace-alerts__count">{formatNotificationCount(canReadIncidentNotifications ? incidentUnreadCount : notificationCount)}</span> : notificationCount > 0 ? <span className="erp-workspace-alerts__attention-dot" aria-hidden="true" /> : null}
                 </button>
-                {showNotifications ? <NotificationCentre items={notificationItems} counts={navNotifications}
-                  unreadCount={incidentUnreadCount} canReadIncidents={canReadIncidentNotifications} offline={isOffline}
-                  onUnreadCount={updateIncidentUnreadCount} onClose={closeNotifications} onNavigate={navigateNotification} triggerRef={notificationTriggerRef} /> : null}
+                {showNotifications ? <NotificationCentre inbox={notificationInbox} showPageLink={canAccessPath(currentUser, "/notifications")}
+                  onClose={closeNotifications} onNavigate={navigateNotification} triggerRef={notificationTriggerRef} /> : null}
               </div>
               <ThemeToggle theme={theme} onToggle={onToggleTheme} />
             </div>
           )}
         />
         {hasContextualSubmenu ? (
-          <nav className="erp-workspace-tabs" aria-label={`${workspaceModule?.label || "Module"} page tabs`}>
+          <nav ref={tabsRef} className="erp-workspace-tabs" aria-label={`${workspaceModule?.label || "Module"} page tabs`}>
             {workspaceSections.map((section, index) => {
               const active = isWorkspaceSectionActive(section, location.pathname, location.hash, index);
               const Icon = section.Icon;
@@ -470,7 +498,7 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
           </div>
         ) : null}
         <ErpPageContent className="erp-content">
-          <div className="erp-page-body">{children}</div>
+          <div className="erp-page-body"><NotificationContext.Provider value={notificationInbox}>{children}</NotificationContext.Provider></div>
           <div className="ui-bottom-bar-shell erp-content-bottom-bar">
             <AppBottomBar />
           </div>
@@ -483,7 +511,7 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
             <div className="erp-command-dialog__search">
               <FiSearch aria-hidden="true" />
               <input type="search" ref={commandInputRef} value={commandQuery}
-                placeholder="Search modules or navigate…" aria-label="Search Faako workspace"
+                placeholder="Search pages…" aria-label="Search pages"
                 onChange={(event) => setCommandQuery(event.target.value)} />
               <button type="button" aria-label="Close search" onClick={() => setIsCommandOpen(false)}><FiX aria-hidden="true" /></button>
             </div>
@@ -499,26 +527,24 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
                   <span>{item.label}</span>
                   <FiArrowUpRight className="erp-command-dialog__arrow" aria-hidden="true" />
                 </button>
-              )) : <p>No matching modules.</p>}
+              )) : <p>No matching pages.</p>}
             </div>
           </section>
         </div>
       )}
       <ErpMobileBottomNavFrame className="mobile-tabbar">
         {visibleMobileTabItems.map((item) => {
-          const count = Number(navNotifications[item.to] || 0);
+          const count = Number(navNotifications[item.path] || 0);
           const hasNotification = count > 0;
           const moduleBadges = Array.isArray(item.badges) ? item.badges : [];
           return (
-            <NavLink
-              key={item.to}
+            <Link
+              key={item.key}
               to={item.to}
-              end={item.to === "/dashboard"}
-              className={({ isActive }) =>
-                [isActive ? "active" : "", item.enabled === false ? "is-disabled" : ""]
-                  .filter(Boolean)
-                  .join(" ")
-              }
+              className={[workspaceModule?.key === item.key ? "active" : "", item.enabled === false ? "is-disabled" : ""]
+                .filter(Boolean)
+                .join(" ")}
+              aria-current={workspaceModule?.key === item.key ? "page" : undefined}
               data-module-key={item.key}
               data-module-group={item.group}
               data-module-status={item.status}
@@ -548,7 +574,7 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
                   </span>
                 ) : null}
               </span>
-            </NavLink>
+            </Link>
           );
         })}
       </ErpMobileBottomNavFrame>
@@ -588,23 +614,39 @@ const ModuleScopeRoute = ({ currentUser, children }) => {
   return children;
 };
 
-const ShellPage = ({ authReady, currentUser, children, theme, onToggleTheme }) => (
+/** Sends an old address to its new page, keeping any query (such as an invoice) and hash. */
+const LegacyRedirect = ({ to }) => {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: to, search, hash }} replace />;
+};
+
+const ModuleUnavailable = () => (
+  <section className="page">
+    <ERPNotice tone="info" title="This page is unavailable" message="This part of the system is turned off at the moment. Nothing has been deleted." />
+  </section>
+);
+
+const ShellPage = ({ authReady, currentUser, children, theme, onToggleTheme }) => {
+  const { pathname } = useLocation();
+  const isOff = isModuleTurnedOff(currentUser, getModuleKeyForPath(pathname));
+  return (
   <PrivateRoute authReady={authReady} currentUser={currentUser}>
     <ModuleScopeRoute currentUser={currentUser}>
       <RouteBoundary>
         <AppShell theme={theme} onToggleTheme={onToggleTheme} currentUser={currentUser}>
           <Suspense fallback={<RouteFallback embedded />}>
-            {children}
+            {isOff ? <ModuleUnavailable /> : children}
           </Suspense>
         </AppShell>
       </RouteBoundary>
     </ModuleScopeRoute>
   </PrivateRoute>
-);
+  );
+};
 
 const DashboardLanding = ({ currentUser }) => {
   if (isRentOnlyUser(currentUser)) {
-    return <Rent />;
+    return isModuleTurnedOff(currentUser, "rent") ? <ModuleUnavailable /> : <Rent />;
   }
   return <Dashboard />;
 };
@@ -665,10 +707,6 @@ function App() {
 
   return (
     <Router>
-      <GoogleAnalyticsRouteTracker
-        measurementId={GOOGLE_ANALYTICS_MEASUREMENT_ID}
-        enabled={GOOGLE_ANALYTICS_ENABLED}
-      />
       <AppUpdateNotice
         appName="Dev ERP"
         mode="prompt"
@@ -767,7 +805,7 @@ function App() {
           }
         />
         <Route
-          path="/bookings"
+          path="/appointments"
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <Bookings />
@@ -775,7 +813,7 @@ function App() {
           }
         />
         <Route
-          path="/organizations"
+          path="/settings/organisations"
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <Organizations />
@@ -791,14 +829,13 @@ function App() {
           }
         />
         <Route
-          path="/user-control"
+          path="/settings/users"
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <UserControl />
             </ShellPage>
           }
         />
-        <Route path="/users" element={<Navigate to="/user-control" replace />} />
         <Route
           path="/system-health"
           element={
@@ -808,7 +845,15 @@ function App() {
           }
         />
         <Route
-          path="/reports"
+          path="/notifications"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <Notifications />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/settings/notifications"
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <Reports />
@@ -856,7 +901,7 @@ function App() {
           }
         />
         <Route
-          path="/faako-onboarding"
+          path="/clients/enquiries"
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <FaakoOnboarding />
@@ -864,7 +909,7 @@ function App() {
           }
         />
         <Route
-          path="/accounting"
+          path="/finance"
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <Accounting />
@@ -872,19 +917,118 @@ function App() {
           }
         />
         <Route
-          path="/invoicing"
+          path="/finance/payments"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <FinancePayments />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/finance/expenses"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <Accounting key="expenses" view="expenses" />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/finance/transactions"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <Accounting key="transactions" view="transactions" />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/finance/reports"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <FinanceReports />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/finance/invoices"
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <Invoicing />
             </ShellPage>
           }
         />
+        <Route
+          path="/clients"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <Clients />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/clients/match"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <ClientMatches />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/clients/:clientId"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <ClientDetail />
+            </ShellPage>
+          }
+        />
+        {DEV_ERP_LEGACY_ROUTES.map(({ from, to }) => (
+          <Route key={from} path={from} element={<LegacyRedirect to={to} />} />
+        ))}
         <Route path="/productivity" element={<Navigate to="/dashboard" replace />} />
         <Route
           path="/settings"
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <Settings />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/settings/organisation"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <ProfileSettings page="organisation" />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/settings/finance"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <ProfileSettings page="finance" />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/settings/appointments"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <AppointmentSettings />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/settings/integrations"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <IntegrationSettings />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/settings/modules"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <ModuleSettings />
             </ShellPage>
           }
         />

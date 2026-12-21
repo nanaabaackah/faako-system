@@ -26,7 +26,7 @@ const request = ({ body = {}, params = {}, userId = 1, organizationId = 2, key =
 const buildPrisma = () => {
   const state = {
     invoice: { id: 10, organizationId: 2, invoiceNumber: "INV-010", status: "SENT", currency: "GHS", clientName: "Acme", total: "100.00", paidAmount: "0.00", legacyPaidAmount: null, paymentLedgerActivatedAt: null, lineItems: [] },
-    payments: [], ledger: [], claims: [], audit: [], accounting: null,
+    payments: [], ledger: [], claims: [], audit: [], accounting: null, intents: [],
   };
   let nextPaymentId = 1;
   let nextLedgerId = 1;
@@ -81,11 +81,16 @@ const buildPrisma = () => {
       }) || null,
     },
     accountingEntry: {
+      aggregate: async () => ({ _sum: { amount: null } }),
       findFirst: async () => state.accounting,
       create: async ({ data }) => { state.accounting = { id: 1, ...data }; return state.accounting; },
       update: async ({ data }) => { state.accounting = { ...state.accounting, ...data }; return state.accounting; },
     },
     auditLog: { create: async ({ data }) => { state.audit.push(data); return data; } },
+    devErpPaystackPaymentIntent: {
+      findFirst: async ({ where }) => state.intents.find((intent) => intent.invoiceId === where.invoiceId && intent.organizationId === where.organizationId &&
+        (where.status?.in ? where.status.in.includes(intent.status) : intent.status === where.status)) || null,
+    },
   };
   const prisma = {
     ...tx,
@@ -285,5 +290,50 @@ test("managed Paystack payments cannot be manually verified or reversed", async 
     assert.equal(res.statusCode, 409);
     assert.equal(res.body.code, "PROVIDER_VERIFICATION_REQUIRED");
   }
+  assert.equal(state.ledger.length, 0);
+});
+
+
+for (const [status, code, message] of [
+  ["PENDING", "PAYMENT_LINK_PENDING", /verify or cancel the outstanding paystack payment link/i],
+  ["NEEDS_REVIEW", "PAYMENT_REVIEW_PENDING", /resolve the paystack payment awaiting review/i],
+]) {
+  test(`manual payments are refused while a Paystack link is ${status.toLowerCase()}`, async () => {
+    const { prisma, state } = buildPrisma();
+    state.intents.push({ id: 1, invoiceId: 10, organizationId: 2, status });
+    const res = createResponse();
+    await handlersFor(prisma).record(request({ params: { id: "10" }, body: { amount: "25.00", currency: "GHS", method: "BANK_TRANSFER", externalReference: "BANK-9", paidAt: "2026-10-18" } }), res);
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.code, code);
+    assert.match(res.body.error, message);
+    assert.equal(state.payments.length, 0);
+    assert.equal(state.ledger.length, 0);
+    assert.equal(state.claims.length, 0);
+    assert.equal(state.invoice.paidAmount, "0.00");
+  });
+}
+
+test("retired or settled Paystack links do not block manual payments, and other invoices are unaffected", async () => {
+  const { prisma, state } = buildPrisma();
+  state.intents.push(
+    ...["SETTLED", "REFUNDED", "CANCELLED", "EXPIRED", "FAILED"].map((status, index) => ({ id: index + 1, invoiceId: 10, organizationId: 2, status })),
+    { id: 9, invoiceId: 11, organizationId: 2, status: "PENDING" },
+    { id: 10, invoiceId: 10, organizationId: 3, status: "PENDING" },
+  );
+  const res = createResponse();
+  await handlersFor(prisma).record(request({ params: { id: "10" }, body: { amount: "25.00", currency: "GHS", method: "BANK_TRANSFER", externalReference: "BANK-8", paidAt: "2026-10-18" } }), res);
+  assert.equal(res.statusCode, 201);
+  assert.equal(state.invoice.paidAmount, "25.00");
+});
+
+test("verifying a pending manual payment is refused while a Paystack link is outstanding", async () => {
+  const { prisma, state } = buildPrisma();
+  state.payments.push({ id: 7, invoiceId: 10, organizationId: 2, verificationStatus: "PENDING_VERIFICATION", amount: "25.00", currency: "GHS", method: "CASH", externalReference: null, transactionId: "payment-7", recordedByUserId: 1 });
+  state.intents.push({ id: 1, invoiceId: 10, organizationId: 2, status: "PENDING" });
+  const res = createResponse();
+  await handlersFor(prisma).verify(request({ params: { id: "10", paymentId: "7" } }), res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.code, "PAYMENT_LINK_PENDING");
+  assert.equal(state.payments[0].verificationStatus, "PENDING_VERIFICATION");
   assert.equal(state.ledger.length, 0);
 });

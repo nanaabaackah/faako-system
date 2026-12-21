@@ -1,5 +1,13 @@
 import crypto from "node:crypto";
-import { validateVerifiedPaystackPayment, validateVerifiedPaystackRefund } from "../payments/paystackSettlement.js";
+import { RETIRED_PAYSTACK_STATUSES, validateVerifiedPaystackPayment, validateVerifiedPaystackRefund } from "../payments/paystackSettlement.js";
+import { PaystackGatewayError } from "../payments/paystackGateway.js";
+import { PendingPaymentLinkError, assertNoPendingPaystackLink } from "../payments/pendingLinkGuard.js";
+import { allocateInvoiceNumber } from "./invoiceNumbering.js";
+
+// NEEDS_REVIEW: Paystack verified the payment but it could not be posted. It is
+// retried on the next verification once the cause has been resolved.
+const REVIEWABLE_INTENT_STATUSES = ["PENDING", ...RETIRED_PAYSTACK_STATUSES];
+const collectibleIntentStatus = (status) => status === "NEEDS_REVIEW" || REVIEWABLE_INTENT_STATUSES.includes(status);
 
 const METHODS = new Set(["MOBILE_MONEY", "BANK_TRANSFER", "CASH", "CARD_GATEWAY", "OTHER"]);
 const ADJUSTMENT_TYPES = new Set(["CORRECTION", "RECONCILIATION_ADJUSTMENT"]);
@@ -36,6 +44,9 @@ const decimalFromCents = (cents) => {
   return `${negative ? "-" : ""}${absolute / 100n}.${String(absolute % 100n).padStart(2, "0")}`;
 };
 
+// Credit notes reduce what can be collected; payments may never exceed it.
+const netTotalCents = (invoice) => centsFrom(invoice.total.toString(), "invoice total")
+  - centsFrom((invoice.creditedAmount ?? "0.00").toString(), "credited amount");
 const numberFrom = (value) => Number(typeof value?.toString === "function" ? value.toString() : value || 0);
 const dateOnly = (value, field = "paymentDate") => {
   const date = value ? new Date(value) : new Date();
@@ -169,6 +180,15 @@ const sumLedgerCents = async (tx, invoiceId) => {
 };
 
 const syncAccountingProjection = async (tx, invoice, paidCents, effectiveAt) => {
+  // A standalone receipt already represents cash received. Its invoice
+  // allocation is a ledger attribution, not additional accounting revenue.
+  const standalone = await tx.accountingEntry.aggregate({
+    where: { organizationId: invoice.organizationId, invoiceNumber: invoice.invoiceNumber, source: "PAYSTACK_STANDALONE", type: "REVENUE", status: "PAID", archivedAt: null },
+    _sum: { amount: true },
+  });
+  const recognizedCents = centsFrom(standalone._sum.amount?.toString() || "0.00");
+  if (recognizedCents < 0n || recognizedCents > paidCents) throw new PaymentError(409, "Linked standalone receipts require reconciliation.");
+  paidCents -= recognizedCents;
   const paidAmount = decimalFromCents(paidCents);
   const existing = await tx.accountingEntry.findFirst({
     where: { organizationId: invoice.organizationId, sourceRef: `invoice:${invoice.id}:payment-ledger`, type: "REVENUE", source: "INVOICE_PAYMENT", archivedAt: null },
@@ -198,7 +218,7 @@ const updateInvoiceProjection = async (tx, invoice, effectiveAt) => {
   const openingCents = centsFrom((invoice.legacyPaidAmount ?? invoice.paidAmount ?? 0).toString(), "legacy paid amount");
   const ledgerCents = await sumLedgerCents(tx, invoice.id);
   const paidCents = openingCents + ledgerCents;
-  const totalCents = centsFrom(invoice.total.toString(), "invoice total");
+  const totalCents = netTotalCents(invoice);
   if (paidCents < 0n) throw new PaymentError(409, "This transaction would make the settled amount negative.", "NEGATIVE_SETTLEMENT");
   if (paidCents > totalCents) throw new PaymentError(409, "This transaction would overpay the invoice.", "OVERPAYMENT");
   const settled = paidCents === totalCents;
@@ -223,7 +243,7 @@ const postConfirmedPayment = async (tx, { invoice, payment, userId, verifiedByUs
   if (["VOID", "DECLINED", "QUOTATION"].includes(invoice.status)) throw new PaymentError(400, "Payments can only be posted for active invoices.");
   const currentOpening = centsFrom((invoice.legacyPaidAmount ?? invoice.paidAmount ?? 0).toString());
   const currentLedger = await sumLedgerCents(tx, invoice.id);
-  if (currentOpening + currentLedger + centsFrom(payment.amount.toString()) > centsFrom(invoice.total.toString())) throw new PaymentError(409, "Posting this payment would overpay the invoice.", "OVERPAYMENT");
+  if (currentOpening + currentLedger + centsFrom(payment.amount.toString()) > netTotalCents(invoice)) throw new PaymentError(409, "Posting this payment would overpay the invoice.", "OVERPAYMENT");
   const ledgerEntry = await tx.invoicePaymentLedgerEntry.create({ data: {
     organizationId: invoice.organizationId, invoiceId: invoice.id, paymentId: payment.id, entryType: "PAYMENT", signedAmount: payment.amount, currency: payment.currency,
     method: payment.method, externalReference: payment.externalReference, effectiveAt: payment.paymentDate, actorUserId: userId, ...(metadata ? { metadata } : {}),
@@ -306,6 +326,37 @@ const recordPaystackObservation = async (tx, intent, providerStatus) => {
   });
 };
 
+// Paystack has confirmed the money, but the ledger refused it (overpayment,
+// inactive or archived invoice, cancelled request). Record one durable review
+// item outside the rolled-back posting transaction, so the payment is never
+// silently lost and webhook retries stop. Replays do not duplicate it.
+const recordUnpostablePayment = async ({ prisma, snapshot, transaction, error }) => {
+  const refusal = (error instanceof PaymentError || error instanceof PaystackGatewayError) && error.status === 409 && error.code !== "CONCURRENT_CHANGE";
+  if (!refusal || transaction?.status !== "success" || transaction.reference !== snapshot.reference) throw error;
+  const now = new Date();
+  const reason = String(error.message || "Payment could not be posted.").slice(0, 500);
+  return prisma.$transaction(async tx => {
+    const flagged = await tx.devErpPaystackPaymentIntent.updateMany({
+      where: { id: snapshot.id, status: { in: REVIEWABLE_INTENT_STATUSES } },
+      data: { status: "NEEDS_REVIEW", reviewReason: reason, reviewRequiredAt: now, providerVerifiedAt: now, lastProviderStatus: "success", lastProviderCheckedAt: now },
+    });
+    const current = await tx.devErpPaystackPaymentIntent.findUnique({ where: { id: snapshot.id } });
+    if (current?.status !== "NEEDS_REVIEW") throw error;
+    if (flagged.count === 1) {
+      await tx.auditLog.create({ data: {
+        userId: current.createdByUserId, organizationId: current.organizationId, action: "PAYSTACK_PAYMENT_NEEDS_REVIEW",
+        targetType: current.type === "INVOICE" ? "invoice" : "standalone-payment",
+        targetId: String(current.type === "INVOICE" ? current.invoiceId : current.standalonePaymentId),
+        source: "api", category: "financial", severity: "warning", status: "review",
+        summary: "Paystack verified a payment that could not be posted. Review required.",
+        actorType: "system", actorLabel: "Paystack verification",
+        metadata: { reference: current.reference, reason, amountPesewas: Number(current.amountPesewas), currency: current.currency, previousStatus: snapshot.status },
+      } });
+    }
+    return { settled: false, needsReview: true, reason: current.reviewReason, idempotentReplay: flagged.count === 0 };
+  });
+};
+
 // Provider settlement is internal only: callers supply a trusted, server-created gateway.
 // Never use webhook or browser-supplied amounts as financial evidence.
 export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
@@ -317,7 +368,7 @@ export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
     await lockInvoice(tx, snapshot.invoiceId);
     const intent = await tx.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
     if (!intent || intent.invoiceId !== snapshot.invoiceId || intent.organizationId !== snapshot.organizationId) {
-      throw new PaymentError(409, "Payment request changed during verification.");
+      throw new PaymentError(409, "Payment request changed during verification.", "CONCURRENT_CHANGE");
     }
     const decision = validateVerifiedPaystackPayment({ intent, transaction });
     if (!decision.settled) {
@@ -336,7 +387,7 @@ export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
       if (!posted) throw new PaymentError(409, "Payment ledger requires reconciliation.");
       return { settled: true, paymentId: existing.id, idempotentReplay: true };
     }
-    if (intent.status !== "PENDING" || existing) throw new PaymentError(409, "Payment requires reconciliation.");
+    if (!collectibleIntentStatus(intent.status) || existing) throw new PaymentError(409, "Payment requires reconciliation.");
     const invoice = await tx.invoice.findFirst({ where: { id: intent.invoiceId, organizationId: intent.organizationId, archivedAt: null } });
     if (!invoice || invoice.currency !== decision.currency || !["SENT", "ACCEPTED", "OVERDUE", "PAID"].includes(invoice.status)) {
       throw new PaymentError(409, "Invoice requires reconciliation.");
@@ -363,7 +414,7 @@ export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
       "INVOICE_PAYMENT_PROVIDER_SETTLED", `Verified Paystack payment for invoice ${invoice.invoiceNumber}.`,
       { paymentId: payment.id, ledgerEntryId: ledgerEntry.id, provider: "PAYSTACK", reference });
     return { settled: true, paymentId: payment.id, idempotentReplay: false };
-  });
+  }).catch(error => recordUnpostablePayment({ prisma, snapshot, transaction, error }));
 };
 
 // Each independently verified standalone intent posts one protected receipt.
@@ -376,7 +427,7 @@ export const settlePaystackStandalone = async ({ prisma, gateway, reference }) =
     await tx.$queryRawUnsafe('SELECT "id" FROM "DevErpStandalonePaymentRequest" WHERE "id" = $1 FOR UPDATE', snapshot.standalonePaymentId);
     const intent = await tx.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
     if (!intent || intent.standalonePaymentId !== snapshot.standalonePaymentId || intent.organizationId !== snapshot.organizationId) {
-      throw new PaymentError(409, "Payment request changed during verification.");
+      throw new PaymentError(409, "Payment request changed during verification.", "CONCURRENT_CHANGE");
     }
     const decision = validateVerifiedPaystackPayment({ intent, transaction });
     if (!decision.settled) {
@@ -394,7 +445,7 @@ export const settlePaystackStandalone = async ({ prisma, gateway, reference }) =
       }
       return { settled: true, accountingEntryId: existing.id, idempotentReplay: true };
     }
-    if (intent.status !== "PENDING" || existing || request.cancelledAt || !["OPEN", "PARTIAL", "PAID"].includes(request.status)) {
+    if (!collectibleIntentStatus(intent.status) || existing || request.cancelledAt || !["OPEN", "PARTIAL", "PAID"].includes(request.status)) {
       throw new PaymentError(409, "Payment request requires reconciliation.");
     }
     const received = request.receivedPesewas + amount;
@@ -419,6 +470,85 @@ export const settlePaystackStandalone = async ({ prisma, gateway, reference }) =
       metadata: { reference, accountingEntryId: entry.id, amountPesewas: decision.amountPesewas, currency: decision.currency },
     } });
     return { settled: true, accountingEntryId: entry.id, idempotentReplay: false };
+  }).catch(error => recordUnpostablePayment({ prisma, snapshot, transaction, error }));
+};
+
+// Allocate an already independently verified standalone receipt to exactly one
+// invoice. Do not initialize a charge, alter its intent, or record new revenue.
+export const allocateStandaloneReceipt = async ({ prisma, reference, organizationId, userId, invoiceId = null }) => {
+  if (!isManagedPaystackReference(reference)) throw new PaymentError(400, "Invalid payment reference.");
+  const snapshot = await prisma.devErpPaystackPaymentIntent.findFirst({ where: { reference, organizationId, type: "STANDALONE", provider: "PAYSTACK" } });
+  if (!snapshot?.standalonePaymentId) throw new PaymentError(404, "Payment request not found.");
+  return retryTransaction(prisma, async tx => {
+    await tx.$queryRawUnsafe('SELECT "id" FROM "DevErpStandalonePaymentRequest" WHERE "id" = $1 FOR UPDATE', snapshot.standalonePaymentId);
+    const intent = await tx.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
+    if (!intent || intent.organizationId !== organizationId || intent.standalonePaymentId !== snapshot.standalonePaymentId || intent.type !== "STANDALONE" ||
+      intent.status !== "SETTLED" || !intent.providerVerifiedAt || intent.lastProviderStatus !== "success") {
+      throw new PaymentError(409, "Only confirmed, unreversed standalone payments can be allocated.");
+    }
+    const request = await tx.devErpStandalonePaymentRequest.findFirst({ where: { id: intent.standalonePaymentId, organizationId } });
+    const receipts = await tx.accountingEntry.findMany({ where: { organizationId, source: "PAYSTACK_STANDALONE", sourceRef: "paystack:" + reference } });
+    const receipt = receipts[0];
+    const amount = intent.amountPesewas;
+    if (!request || request.currency !== intent.currency || request.receivedPesewas < amount || receipts.length !== 1 ||
+      receipt.archivedAt || receipt.type !== "REVENUE" || receipt.status !== "PAID" || receipt.currency !== intent.currency ||
+      centsFrom(receipt.amount.toString()) !== amount || !receipt.paidAt) {
+      throw new PaymentError(409, "The original receipt requires reconciliation.");
+    }
+    const externalReferenceKey = buildExternalReferenceKey({ method: "CARD_GATEWAY", provider: "Paystack", externalReference: reference });
+    const existing = await tx.invoicePayment.findUnique({ where: { organizationId_externalReferenceKey: { organizationId, externalReferenceKey } } });
+    const serialize = (invoice, created, replay) => ({ invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber, created, idempotentReplay: replay });
+    if (existing) {
+      const existingInvoice = await tx.invoice.findFirst({ where: { id: existing.invoiceId, organizationId } });
+      const posted = await tx.invoicePaymentLedgerEntry.findFirst({ where: { paymentId: existing.id, entryType: "PAYMENT", status: "POSTED" } });
+      if (!existingInvoice || !posted || existing.verificationStatus !== "VERIFIED" || existing.currency !== intent.currency ||
+        centsFrom(existing.amount.toString()) !== amount || receipt.invoiceNumber !== existingInvoice.invoiceNumber ||
+        (invoiceId && existingInvoice.id !== invoiceId)) throw new PaymentError(409, "This payment is already allocated or requires reconciliation.");
+      return serialize(existingInvoice, false, true);
+    }
+    if (receipt.invoiceNumber) throw new PaymentError(409, "The receipt is already linked to an invoice.");
+    let invoice;
+    if (invoiceId) {
+      await lockInvoice(tx, invoiceId);
+      invoice = await tx.invoice.findFirst({ where: { id: invoiceId, organizationId, archivedAt: null } });
+      if (!invoice) throw new PaymentError(404, "Invoice not found.");
+      if (invoice.currency !== intent.currency || !["SENT", "ACCEPTED", "OVERDUE"].includes(invoice.status) ||
+        !invoice.clientEmail || invoice.clientEmail.trim().toLowerCase() !== request.customerEmail.trim().toLowerCase() ||
+        netTotalCents(invoice) - centsFrom(invoice.paidAmount.toString()) < amount) {
+        throw new PaymentError(409, "Choose an active invoice for the same customer and currency with sufficient outstanding balance.");
+      }
+      if (!invoice.paymentLedgerActivatedAt && centsFrom(invoice.paidAmount.toString()) > 0n) {
+        throw new PaymentError(409, "Reconcile historical paid amounts before attaching another receipt.");
+      }
+      await assertNoOutstandingPaystack(tx, invoice, "attach another payment");
+    } else {
+      // The shared allocator locks the organization row before numbering.
+      const issueDate = dateOnly(new Date());
+      const invoiceNumber = await allocateInvoiceNumber(tx, organizationId, issueDate);
+      const total = decimalFromCents(amount);
+      invoice = await tx.invoice.create({ data: {
+        organizationId, invoiceNumber, status: "DRAFT", currency: intent.currency,
+        issueDate, dueDate: issueDate, clientId: request.clientId, clientName: request.customerName, clientEmail: request.customerEmail,
+        notes: "Created from verified standalone Paystack payment " + reference + ".",
+        subtotal: total, taxRate: 0, taxAmount: 0, discount: 0, total, paidAmount: "0.00",
+        generationKey: "paystack-standalone:" + reference,
+        lineItems: { create: [{ description: request.description, quantity: 1, unitPrice: total, amount: total, sortOrder: 0 }] },
+      } });
+    }
+    await tx.accountingEntry.update({ where: { id: receipt.id }, data: { invoiceNumber: invoice.invoiceNumber } });
+    const payment = await tx.invoicePayment.create({ data: {
+      organizationId, invoiceId: invoice.id, customerName: request.customerName,
+      amount: decimalFromCents(amount), currency: intent.currency, method: "CARD_GATEWAY", provider: "Paystack",
+      externalReference: reference, externalReferenceKey, paymentDate: dateOnly(receipt.paidAt),
+      recordedByUserId: userId, note: "Allocation of previously verified standalone receipt; no new cash received.",
+    } });
+    const { ledgerEntry, projection } = await postConfirmedPayment(tx, {
+      invoice, payment, userId, verifiedByUserId: null,
+      metadata: { provider: "PAYSTACK", reference, standaloneAccountingEntryId: receipt.id, allocation: true },
+    });
+    await audit(tx, { user: { userId } }, invoice, "STANDALONE_PAYMENT_INVOICE_ALLOCATED",
+      "Allocated an existing Paystack receipt to an invoice.", { paymentId: payment.id, ledgerEntryId: ledgerEntry.id, accountingEntryId: receipt.id, reference });
+    return serialize(projection.invoice, !invoiceId, false);
   });
 };
 
@@ -427,13 +557,13 @@ export const settlePaystackStandalone = async ({ prisma, gateway, reference }) =
 export const reconcilePaystackRefund = async ({ prisma, gateway, reference, refundId, userId }) => {
   const snapshot = await prisma.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
   if (!snapshot || !["INVOICE", "STANDALONE"].includes(snapshot.type)) throw new PaymentError(404, "Payment request not found.");
-  if (!["SETTLED", "REFUNDED"].includes(snapshot.status)) throw new PaymentError(409, "Only confirmed payments can be reconciled.");
+  if (!["SETTLED", "REFUNDED", "NEEDS_REVIEW"].includes(snapshot.status)) throw new PaymentError(409, "Only confirmed payments can be reconciled.");
   const [transaction, refund] = await Promise.all([gateway.verify(reference), gateway.fetchRefund(refundId)]);
   return retryTransaction(prisma, async tx => {
     if (snapshot.type === "INVOICE") await lockInvoice(tx, snapshot.invoiceId);
     else await tx.$queryRawUnsafe('SELECT "id" FROM "DevErpStandalonePaymentRequest" WHERE "id" = $1 FOR UPDATE', snapshot.standalonePaymentId);
     const intent = await tx.devErpPaystackPaymentIntent.findUnique({ where: { reference } });
-    if (!intent || intent.organizationId !== snapshot.organizationId || intent.invoiceId !== snapshot.invoiceId || intent.standalonePaymentId !== snapshot.standalonePaymentId || intent.type !== snapshot.type) throw new PaymentError(409, "Payment request changed during verification.");
+    if (!intent || intent.organizationId !== snapshot.organizationId || intent.invoiceId !== snapshot.invoiceId || intent.standalonePaymentId !== snapshot.standalonePaymentId || intent.type !== snapshot.type) throw new PaymentError(409, "Payment request changed during verification.", "CONCURRENT_CHANGE");
     const decision = validateVerifiedPaystackRefund({ intent, transaction, refund, refundId });
     if (!decision.processed) return decision;
     const fingerprint = "refund:" + refundId;
@@ -441,6 +571,24 @@ export const reconcilePaystackRefund = async ({ prisma, gateway, reference, refu
     if (prior) {
       if (prior.paymentIntentId !== intent.id || prior.processingStatus !== "PROCESSED" || intent.status !== "REFUNDED") throw new PaymentError(409, "Refund requires reconciliation.");
       return { processed: true, idempotentReplay: true };
+    }
+    if (intent.status === "NEEDS_REVIEW") {
+      // The payment was never posted, so a verified full refund closes the
+      // review without any ledger or accounting entry.
+      const externalReferenceKey = buildExternalReferenceKey({ method: "CARD_GATEWAY", provider: "Paystack", externalReference: reference });
+      const posted = await tx.invoicePayment.findUnique({ where: { organizationId_externalReferenceKey: { organizationId: intent.organizationId, externalReferenceKey } } });
+      const receipt = await tx.accountingEntry.findFirst({ where: { organizationId: intent.organizationId, source: "PAYSTACK_STANDALONE", sourceRef: "paystack:" + reference } });
+      if (posted || receipt) throw new PaymentError(409, "Refund requires reconciliation.");
+      await tx.devErpPaystackProviderEvent.create({ data: { paymentIntentId: intent.id, eventFingerprint: fingerprint, eventType: "refund.processed", processingStatus: "PROCESSED", processedAt: new Date() } });
+      await tx.devErpPaystackPaymentIntent.update({ where: { id: intent.id }, data: { status: "REFUNDED", lastProviderStatus: "reversed", lastProviderCheckedAt: new Date() } });
+      await tx.auditLog.create({ data: {
+        userId, organizationId: intent.organizationId, action: "PAYSTACK_PAYMENT_REVIEW_REFUNDED",
+        targetType: intent.type === "INVOICE" ? "invoice" : "standalone-payment",
+        targetId: String(intent.type === "INVOICE" ? intent.invoiceId : intent.standalonePaymentId),
+        source: "api", category: "financial", severity: "info", status: "ok",
+        summary: "Verified Paystack refund of a payment that was never posted.", metadata: { reference, refundId },
+      } });
+      return { processed: true, idempotentReplay: false };
     }
     if (intent.status !== "SETTLED") throw new PaymentError(409, "Refund requires reconciliation.");
     const amount = BigInt(decision.amountPesewas);
@@ -466,12 +614,39 @@ export const reconcilePaystackRefund = async ({ prisma, gateway, reference, refu
       const request = await tx.devErpStandalonePaymentRequest.findFirst({ where: { id: intent.standalonePaymentId, organizationId: intent.organizationId } });
       const original = await tx.accountingEntry.findFirst({ where: { organizationId: intent.organizationId, source: "PAYSTACK_STANDALONE", sourceRef: "paystack:" + reference } });
       if (!request || request.currency !== intent.currency || request.receivedPesewas < amount || !original || original.status !== "PAID" || original.type !== "REVENUE" || original.currency !== intent.currency || original.archivedAt || centsFrom(original.amount.toString()) !== amount) throw new PaymentError(409, "Original accounting receipt requires reconciliation.");
+      const existingAllocation = await tx.invoicePayment.findUnique({ where: { organizationId_externalReferenceKey: {
+        organizationId: intent.organizationId, externalReferenceKey: buildExternalReferenceKey({ method: "CARD_GATEWAY", provider: "Paystack", externalReference: reference }),
+      } } });
+      let allocatedInvoice = null;
+      let allocatedPosting = null;
+      if (existingAllocation || original.invoiceNumber) {
+        if (!existingAllocation || !original.invoiceNumber) throw new PaymentError(409, "The allocated receipt requires reconciliation.");
+        await lockInvoice(tx, existingAllocation.invoiceId);
+        allocatedInvoice = await tx.invoice.findFirst({ where: { id: existingAllocation.invoiceId, organizationId: intent.organizationId } });
+        allocatedPosting = await tx.invoicePaymentLedgerEntry.findFirst({ where: { paymentId: existingAllocation.id, entryType: "PAYMENT", status: "POSTED" } });
+        if (!allocatedInvoice || allocatedInvoice.invoiceNumber !== original.invoiceNumber || existingAllocation.verificationStatus !== "VERIFIED" ||
+          !allocatedPosting || allocatedPosting.invoiceId !== allocatedInvoice.id || centsFrom(allocatedPosting.signedAmount.toString()) !== amount) {
+          throw new PaymentError(409, "The allocated receipt requires reconciliation.");
+        }
+      }
       const remaining = request.receivedPesewas - amount;
       await tx.accountingEntry.create({ data: {
         organizationId: intent.organizationId, type: "REVENUE", status: "PAID", source: "PAYSTACK_STANDALONE",
         sourceRef: "paystack:refund:" + refundId, currency: intent.currency, amount: decimalFromCents(-amount),
         serviceName: request.description + " refund", detail: "Verified Paystack refund.", paidAt: decision.processedAt,
+        ...(allocatedInvoice ? { invoiceNumber: allocatedInvoice.invoiceNumber } : {}),
       } });
+      if (allocatedInvoice) {
+        await tx.invoicePaymentLedgerEntry.create({ data: {
+          organizationId: intent.organizationId, invoiceId: allocatedInvoice.id, paymentId: existingAllocation.id,
+          entryType: "REFUND", signedAmount: decimalFromCents(-amount), currency: intent.currency,
+          method: existingAllocation.method, externalReference: String(refundId), effectiveAt, actorUserId: userId,
+          reversesEntryId: allocatedPosting.id, reason: "Verified refund of allocated standalone payment",
+          metadata: { provider: "PAYSTACK", refundId, reference, allocation: true },
+        } });
+        await tx.invoicePayment.update({ where: { id: existingAllocation.id }, data: { verificationStatus: "REVERSED", reversedAt: new Date() } });
+        await updateInvoiceProjection(tx, allocatedInvoice, effectiveAt);
+      }
       await tx.devErpStandalonePaymentRequest.update({ where: { id: request.id }, data: {
         receivedPesewas: remaining, status: remaining === 0n ? "OPEN" : "PARTIAL",
       } });
@@ -487,6 +662,17 @@ export const reconcilePaystackRefund = async ({ prisma, gateway, reference, refu
   });
 };
 
+// Posting another payment while a Paystack link can still be paid, or while a
+// verified Paystack payment awaits review, risks collecting the same money twice.
+const assertNoOutstandingPaystack = async (tx, invoice, action) => {
+  try {
+    await assertNoPendingPaystackLink(tx, { invoiceId: invoice.id, organizationId: invoice.organizationId, action, includeReview: true });
+  } catch (error) {
+    if (error instanceof PendingPaymentLinkError) throw new PaymentError(409, error.message, error.code);
+    throw error;
+  }
+};
+
 export const createInvoicePaymentHandlers = ({ prisma, isGlobalAdmin, serializeInvoice }) => {
   const reconciliationReport = async (req, res) => {
     const organizationId = isGlobalAdmin(req.user) && Number.isInteger(Number(req.query?.organizationId))
@@ -499,7 +685,7 @@ export const createInvoicePaymentHandlers = ({ prisma, isGlobalAdmin, serializeI
     });
     const accountingEntries = await prisma.accountingEntry.findMany({
       where: { organizationId, invoiceNumber: { in: invoices.map((invoice) => invoice.invoiceNumber) }, type: "REVENUE", archivedAt: null },
-      select: { id: true, invoiceNumber: true, amount: true, sourceRef: true },
+      select: { id: true, invoiceNumber: true, amount: true, source: true, sourceRef: true },
     });
     const byInvoice = new Map();
     for (const entry of accountingEntries) byInvoice.set(entry.invoiceNumber, [...(byInvoice.get(entry.invoiceNumber) || []), entry]);
@@ -510,7 +696,8 @@ export const createInvoicePaymentHandlers = ({ prisma, isGlobalAdmin, serializeI
       const issues = [];
       if (!invoice.paymentLedgerActivatedAt && paidAmount > 0) issues.push("LEGACY_PAYMENT_REQUIRES_REVIEW");
       if (!entries.length && paidAmount > 0) issues.push("MISSING_ACCOUNTING_PROJECTION");
-      if (entries.length > 1) issues.push("POTENTIAL_DUPLICATE_ACCOUNTING_ENTRIES");
+      const standalone = entries.filter(entry => entry.source === "PAYSTACK_STANDALONE");
+      if (entries.length - standalone.length > 1 || new Set(standalone.map(entry => entry.sourceRef)).size !== standalone.length) issues.push("POTENTIAL_DUPLICATE_ACCOUNTING_ENTRIES");
       if (entries.length && Math.abs(accountingAmount - paidAmount) > 0.005) issues.push("ACCOUNTING_TOTAL_MISMATCH");
       return {
         invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber, currency: invoice.currency,
@@ -572,6 +759,7 @@ export const createInvoicePaymentHandlers = ({ prisma, isGlobalAdmin, serializeI
           if (!corrected) throw new PaymentError(400, "A correction must reference a reversed payment on this invoice.");
         }
         const claim = await createClaim(tx, { organizationId, invoiceId, operation: "RECORD", key, fingerprint });
+        await assertNoOutstandingPaystack(tx, invoice, "record another payment");
         const payment = await tx.invoicePayment.create({ data: {
           organizationId, invoiceId, customerName: invoice.clientName, amount: payload.amount, currency: invoice.currency,
           method, provider, externalReference, externalReferenceKey: buildExternalReferenceKey({ method, provider, externalReference }),
@@ -619,6 +807,7 @@ export const createInvoicePaymentHandlers = ({ prisma, isGlobalAdmin, serializeI
         let projection = { invoice, accountingEntry: null };
         if (operation === "VERIFY") {
           if (payment.verificationStatus !== "PENDING_VERIFICATION") throw new PaymentError(409, "Only pending payments can be verified.", "INVALID_PAYMENT_STATE");
+          await assertNoOutstandingPaystack(tx, invoice, "verify another payment");
           ({ ledgerEntry, projection } = await postConfirmedPayment(tx, { invoice, payment, userId: req.user.userId }));
         } else if (operation === "REJECT") {
           if (payment.verificationStatus !== "PENDING_VERIFICATION") throw new PaymentError(409, "Only pending payments can be rejected.", "INVALID_PAYMENT_STATE");
@@ -694,3 +883,4 @@ export const registerInvoicePaymentRoutes = (app, dependencies) => {
   app.post("/api/invoices/:id/payment-adjustments", authMiddleware, requireAdmin, handlers.adjust);
   return handlers;
 };
+

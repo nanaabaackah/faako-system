@@ -246,7 +246,7 @@ test.beforeEach(async ({ page }) => {
 test("Faako onboarding list opens detail and saves management updates", async ({ page }) => {
   await page.goto("/faako-onboarding");
 
-  await expect(page.getByRole("heading", { name: "Form Submissions" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Enquiries" })).toBeVisible();
   const submissionRow = page.locator("tbody tr", { hasText: "Aba Creative Studio" });
   await expect(submissionRow).toBeVisible();
   await expect(page.getByText("Client setup form").first()).toBeVisible();
@@ -288,18 +288,20 @@ test("Faako onboarding list opens detail and saves management updates", async ({
   await expect(dialog.getByText("Status changed")).toBeVisible();
   await expect(managementPanel.getByLabel("Internal notes")).toHaveValue("Follow up after proposal review.");
 
-  page.once("dialog", (confirmDialog) => confirmDialog.accept());
   await managementPanel.getByRole("button", { name: "Archive submission" }).click();
+  await page.getByRole("alertdialog", { name: "Archive Aba Creative Studio?" }).getByRole("button", { name: "Archive submission" }).click();
   await expect(page.locator(".ui-toast__capsule strong", { hasText: "Faako onboarding submission archived." })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(submissionRow).toHaveCount(0);
 });
 
 
-test("standalone modules use the full workspace without a contextual submenu", async ({ page }) => {
+test("the old onboarding address opens Enquiries inside the Clients submenu", async ({ page }) => {
   await page.goto("/faako-onboarding", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Form Submissions" })).toBeVisible();
-  await expect(page.locator(".erp-sidebar__context-nav")).toHaveCount(0);
-  await expect(page.locator(".erp-shell")).not.toHaveClass(/has-contextual-submenu/);
+  await expect(page).toHaveURL(/\/clients\/enquiries$/);
+  await expect(page.getByRole("heading", { name: "Enquiries" })).toBeVisible();
+  const sections = page.getByRole("navigation", { name: "Clients sections" });
+  await expect(sections.getByRole("link")).toHaveText(["All clients", "Enquiries", "Match records"]);
+  await expect(sections.getByRole("link", { name: "Enquiries" })).toHaveAttribute("aria-current", "location");
   await expect(page.getByRole("navigation", { name: "Main module navigation" })).toBeVisible();
 });

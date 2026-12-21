@@ -14,12 +14,16 @@ export const parseInvoicePaidAmount = (value, fallback = 0) => {
   return { paidAmount };
 };
 
-export const buildInvoicePaymentSummary = ({ total = 0, paidAmount = 0 } = {}) => {
-  const normalizedTotal = roundCurrencyAmount(total);
+// creditedAmount is the sum of credit notes; the client owes total - credited - paid.
+export const buildInvoicePaymentSummary = ({ total = 0, paidAmount = 0, creditedAmount = 0 } = {}) => {
+  const normalizedCredit = roundCurrencyAmount(creditedAmount);
+  const normalizedTotal = roundCurrencyAmount(Number(total) - normalizedCredit);
   const normalizedPaidAmount = roundCurrencyAmount(paidAmount);
 
   return {
     paidAmount: normalizedPaidAmount,
+    creditedAmount: normalizedCredit,
+    netTotal: normalizedTotal,
     balanceDue: calculateBalanceDueMajor({
       total: normalizedTotal,
       paid: normalizedPaidAmount,

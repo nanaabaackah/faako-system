@@ -28,6 +28,7 @@ export const AUTHENTICATED_MODULE_CAPABILITY_ROUTES = [
   { pattern: /^\/api\/monitoring(?:\/|$)/, modules: ["system-health"] },
   { pattern: /^\/api\/projects(?:\/|$)/, modules: ["projects"] },
   { pattern: /^\/api\/proposals(?:\/|$)/, modules: ["proposals"] },
+  { pattern: /^\/api\/clients(?:\/|$)/, modules: ["clients"] },
   { pattern: /^\/api\/faako-onboarding(?:\/|$)/, modules: ["faako-onboarding"] },
   { pattern: /^\/api\/rent(?:\/|$)/, modules: ["rent"] },
   { pattern: /^\/api\/accounting(?:\/|$)/, modules: ["accounting"] },
@@ -41,6 +42,8 @@ export const AUTHENTICATED_MODULE_CAPABILITY_ROUTES = [
   { pattern: /^\/api\/reports(?:\/|$)/, modules: ["reports"] },
   { pattern: /^\/api\/audit-logs(?:\/|$)/, modules: ["audit-logs"] },
   { pattern: /^\/api\/alerts(?:\/|$)/, modules: ["settings"] },
+  { pattern: /^\/api\/invoice-defaults(?:\/|$)/, modules: ["invoicing", "accounting"] },
+  { pattern: /^\/api\/settings(?:\/|$)/, modules: ["settings"] },
   { pattern: /^\/api\/roles(?:\/|$)/, modules: ["user-control"] },
   { pattern: /^\/api\/access(?:\/|$)/, modules: ["user-control"] },
 ];

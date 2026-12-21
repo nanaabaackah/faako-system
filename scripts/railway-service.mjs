@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { findWorkspaceRoot, getWorkspaceGraph } from "./workspace-graph.mjs";
 
 const phase = String(process.argv[2] || "").trim();
@@ -60,7 +61,7 @@ const startScript =
     "start",
   ]);
 
-const runWorkspaceScript = (scriptName) => {
+const runScript = (scriptName) => {
   const result = spawnSync(
     "pnpm",
     ["--filter", project.name, "run", scriptName],
@@ -76,8 +77,10 @@ const runWorkspaceScript = (scriptName) => {
     process.exit(1);
   }
 
-  process.exit(result.status ?? 1);
+  return result.status ?? 1;
 };
+
+const runWorkspaceScript = (scriptName) => process.exit(runScript(scriptName));
 
 if (phase === "build") {
   if (!buildScript) {
@@ -89,11 +92,27 @@ if (phase === "build") {
   runWorkspaceScript(buildScript);
 }
 
-if (!startScript) {
-  console.error(`No Railway start script found for ${project.name}.`);
-  console.error("Add one of: railway:start, server:with-migrate, server:prod, start:api, server, start.");
-  process.exit(1);
-}
+// An app can name its server file in `railwayRuntime`. The preparation scripts
+// run and exit, then the server loads in this process, so no package manager or
+// launcher stays in memory beside it. RAILWAY_START_SCRIPT still wins.
+const runtime = process.env.RAILWAY_START_SCRIPT ? null : manifest.railwayRuntime;
+if (runtime) {
+  const projectDir = path.join(rootDir, project.dir);
+  for (const scriptName of runtime.prepare || []) {
+    console.log(`Railway prepare: ${project.name} -> ${scriptName}`);
+    const status = runScript(scriptName);
+    if (status !== 0) process.exit(status);
+  }
+  console.log(`Railway start: ${project.name} -> ${runtime.entry}`);
+  process.chdir(projectDir);
+  await import(pathToFileURL(path.join(projectDir, runtime.entry)).href);
+} else {
+  if (!startScript) {
+    console.error(`No Railway start script found for ${project.name}.`);
+    console.error("Add one of: railway:start, server:with-migrate, server:prod, start:api, server, start.");
+    process.exit(1);
+  }
 
-console.log(`Railway start: ${project.name} -> ${startScript}`);
-runWorkspaceScript(startScript);
+  console.log(`Railway start: ${project.name} -> ${startScript}`);
+  runWorkspaceScript(startScript);
+}
