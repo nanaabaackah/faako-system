@@ -77,7 +77,7 @@
 .private-pack__cover[data-layout="immersive"] .private-pack__cover-inner h1{max-width:11ch;font-size:clamp(3.25rem,9vw,7rem);line-height:.92;text-wrap:balance}
 .private-pack__cover-inner{padding-block:32px;display:grid;gap:24px}
 .private-pack__prepared{display:grid;gap:4px}.private-pack__prepared span{font-size:.8125rem}.private-pack__prepared strong{font-size:1.25rem}
-.private-pack__trip-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;border-block:1px solid var(--document-rule)}
+.private-pack__trip-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));margin:0;border-block:1px solid var(--document-rule)}
 .private-pack__trip-facts>div{padding:16px 12px;display:grid;gap:8px;align-content:start}.private-pack__trip-facts dt{font-size:.75rem;font-family:var(--font-impact);text-transform:uppercase;letter-spacing:.06em}.private-pack__trip-facts dd{margin:0;font-weight:600}
 .private-pack__contents{display:grid;gap:16px}.private-pack__contents-list{background:var(--brand-navy);border-radius:8px;padding:8px 16px}.private-pack__contents-list button{border:0;background:transparent;color:white;display:grid;grid-template-columns:2.25rem 1fr auto;align-items:center;gap:12px;width:100%;text-align:left;padding:16px 4px;cursor:pointer;font-size:1rem}.private-pack__contents-list button+button{border-top:1px solid #ffffff38}.private-pack__contents-list button:focus-visible{outline:2px solid var(--brand-gold);outline-offset:2px}.private-pack__contents-number,.private-pack__contents-list button>span:last-child{color:var(--brand-gold);font-family:var(--font-impact);font-weight:700}
 .private-pack__quick-flights{display:grid;gap:12px;background:var(--brand-navy);color:#fff;padding:20px;border-radius:8px}.private-pack__quick-flights h3{color:var(--brand-gold)}.private-pack__quick-stays{display:grid;gap:12px;border:1px solid var(--document-rule);border-radius:8px;padding:20px}.private-pack__quick-flights>div+div,.private-pack__quick-stays>div+div{border-top:1px solid currentColor;padding-top:12px}
@@ -86,8 +86,15 @@
 @media(max-width:600px){.private-pack__trip-facts{grid-template-columns:1fr}.private-pack__day-list>div{grid-template-columns:90px 1fr;gap:8px}}
 @media(max-width:700px){.private-pack__cover[data-layout="classic"][data-photo]{grid-template-columns:1fr;gap:0;min-height:0}.private-pack__cover[data-layout="classic"]>.private-pack__photos{grid-column:1;grid-row:1;height:280px}.private-pack__cover[data-layout="classic"]>.private-pack__cover-inner{grid-column:1;grid-row:2}.private-proposal__section[data-layout="immersive"]{padding-inline:20px}}
 
-.private-pack__flight-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;justify-items:center}
-.private-pack__flight-ticket{width:min(100%,344px);min-width:0;display:grid;gap:8px;align-content:start}
+.private-pack__flights{min-width:0;display:grid;gap:8px}
+.private-pack__flight-track{display:flex;align-items:flex-start;gap:24px;min-width:0;margin:0;padding:4px 0 16px;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}
+.private-pack__flight-track:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+.private-pack__flight-nav{display:flex;justify-content:flex-end;gap:8px}
+.private-pack__flight-nav button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer}
+.private-pack__flight-nav button:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.private-pack__flight-nav button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.private-pack__flight-nav button[aria-disabled]{opacity:.35;cursor:default}
+.private-pack__flight-ticket{width:100%;min-width:0;outline:none}
 .private-pack__flight-main{height:100%;display:flex;flex-direction:column;gap:12px;padding:20px 20px 16px;font-family:var(--font-body);overflow:hidden;overflow-wrap:anywhere}
 .private-pack__flight-brand{display:flex;justify-content:space-between;gap:8px;font-family:var(--font-impact);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--brand-gold)}
 .private-pack__flight-main h3{font-family:var(--font-display)!important;font-size:24px!important;color:#fff;line-height:1.15;overflow-wrap:anywhere}
@@ -99,7 +106,6 @@
 .private-pack__flight-cabin{font-size:13px;color:#fff;margin-top:auto!important}
 .private-pack__flight-stub{height:100%;display:flex;justify-content:center;align-items:center;flex-direction:column;gap:4px;padding:12px 20px;color:var(--brand-gold);font-family:var(--font-body);text-align:center}
 .private-pack__flight-stub strong{font-family:var(--font-impact);font-size:18px;color:#fff}
-.private-pack__restore-ticket{border:0;background:transparent;text-decoration:underline;color:var(--brand-navy);cursor:pointer;min-height:44px;justify-self:center}
 
 .private-pack__document-list{display:grid;gap:12px}.private-pack__document-list article{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #dde1e8;padding:12px 0;min-width:0}.private-pack__document-list article>div{min-width:0;display:grid;gap:4px}.private-pack__document-list small{color:#586172}.private-pack__document-list button{flex-shrink:0;min-height:44px}@media(max-width:400px){.private-pack__document-list article{align-items:flex-start;flex-wrap:wrap}}
 
@@ -165,7 +171,6 @@
 .private-pack__multiline{white-space:pre-wrap;line-height:1.65}
 .private-pack__time{color:#76551c;font-size:.875rem;font-weight:700}
 .private-pack__activity-facts{font-size:.875rem}
-.private-pack__flight-entry{width:min(100%,344px);display:grid;gap:16px;align-content:start;justify-items:stretch;min-width:0}
 .private-pack__checklist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:24px}
 .private-pack__checklist>section{display:grid;gap:8px;align-content:start}
 .private-pack__checklist>section h3{padding-bottom:8px;border-bottom:1px solid var(--document-rule)}
@@ -207,6 +212,7 @@
 .tear-ticket__edge path{fill:none;stroke:var(--tt-edge);stroke-width:var(--tt-edge-w)}
 .tear-ticket__paper{position:absolute;inset:0;background:var(--tt-bg);pointer-events:auto}
 .tear-ticket__paper--stub{background:var(--tt-stub-bg);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.tear-ticket[data-orientation="vertical"] .tear-ticket__paper--stub{touch-action:pan-x}
 .tear-ticket[data-grabbing] .tear-ticket__paper--stub{cursor:grabbing}
 .tear-ticket[data-disabled] .tear-ticket__paper--stub{cursor:default}
 .tear-ticket__art{position:absolute;top:8px;left:8px;width:calc(var(--tt-body-w) - 16px);height:calc(var(--tt-body-h)*.78 - 16px);border-radius:var(--tt-art-radius);overflow:hidden}
@@ -239,7 +245,9 @@
 .twe-travel-document .private-pack__fact-grid>div{border:0;border-radius:8px;padding:12px 16px;background:color-mix(in srgb,currentColor 5%,transparent)}
 .private-proposal__section[data-layout="immersive"] :is(.private-pack__facts,.private-pack__fact-grid) dt{color:var(--brand-gold)}
 .private-pack__airport-code{font-family:var(--font-impact);font-weight:700;font-size:1.5em;letter-spacing:.04em;color:#fff}
-.private-pack__flight-entry{display:grid;gap:12px;width:min(100%,344px)}
+/* A sliver of the next ticket shows that the row continues. */
+.private-pack__flight-entry{flex:0 0 clamp(288px,calc(100% - 32px),344px);display:grid;gap:12px;align-content:start;min-width:0;scroll-snap-align:start}
+.private-pack__flight-entry:only-child{flex-basis:clamp(288px,100%,344px)}
 .private-pack__policies h4,.private-pack__inclusions h4{font-family:var(--font-display);font-size:1rem;margin:8px 0 4px}
 .twe-travel-document .private-pack__facts a{color:var(--brand-navy);text-decoration-color:var(--brand-gold);text-underline-offset:3px}
 .private-pack__first-night{display:grid;gap:8px;border-radius:8px;padding:16px;background:color-mix(in srgb,currentColor 5%,transparent)}
@@ -265,7 +273,7 @@
 @page{size:A4;margin:14mm 12mm}
 @media print{
   html,body{background:#fff!important}
-  .private-proposal__header,.private-proposal__footer,.twe-document-actions,.private-pack__back-contents,.private-pack__restore-ticket,.private-proposal__hint,.private-proposal__response,.ui-toast-viewport{display:none!important}
+  .private-proposal__header,.private-proposal__footer,.twe-document-actions,.private-pack__back-contents,.private-pack__flight-nav,.private-proposal__hint,.private-proposal__response,.ui-toast-viewport{display:none!important}
   .private-pack,.twe-travel-document{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .private-proposal__main{padding:0!important;max-width:none!important}
   .private-pack__cover{min-height:0!important;break-after:page}
@@ -274,6 +282,7 @@
   .twe-travel-document__section,.private-proposal__section,.private-pack__closing{break-before:page;break-inside:auto}
   :is(.private-pack__fact-grid>div,.private-pack__flight-entry,.private-proposal__items>article,.private-proposal__timeline>article,.private-pack__first-night,.private-pack__dos>article,.private-pack__spending tr,figure){break-inside:avoid}
   h2,h3{break-after:avoid}
+  .private-pack__flight-track{flex-wrap:wrap;overflow:visible}
   .private-pack__flight-ticket .private-pack__tear-ticket{transform:none!important}
   .private-pack__photo-placeholder:not([role="status"]){display:none}
   a[href^="https://"]::after{content:" (" attr(href) ")";font-size:.75em;overflow-wrap:anywhere}

@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { Checkbox } from "../components/ChoiceFields";
 import { IconsaxIcon } from "../components/IconsaxIcon";
 import { TWETravelDocument, TWETravelDocumentSection } from "../components/TWETravelDocument";
-import { travelAccessUntil, travelDate, travelDuration, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format";
-import { TearTicket } from "./TearTicket";
+import { travelAccessUntil, travelDate, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format";
+import { flightsByDeparture } from "./flights";
+import { FlightTicketRow } from "./FlightTickets";
 import type { TravelChecklistGroup, TravelDocumentData, TravelDocumentFile, TravelEntry, TravelFact, TravelFlight, TravelPhoto, TravelSection, TravelSpendingItem, TravelStay } from "./types";
 
 // One renderer for the private client document and the staff CMS preview, so
@@ -43,7 +44,6 @@ function Facts({ items, className = "private-pack__facts" }: { items: [string, R
 function FactGrid({ items }: { items: TravelFact[] }) {
   return <dl className="private-pack__fact-grid">{items.map((item, i) => <div key={i}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>;
 }
-const directionLabels: Record<string, string> = { outbound: "Outbound flight", return: "Return flight", connection: "Connecting flight", internal: "Internal flight" };
 const priceLevel = (level?: number) => level ? <span className="private-pack__price-level" aria-label={"Price level " + level + " of 4"}>{"₵".repeat(level)}<span aria-hidden="true">{"₵".repeat(4 - level)}</span></span> : null;
 const airport = (place: { location: string; code?: string }) => place.code ? place.code : place.location;
 function TextItems({ items, isPack, renderPhotos }: { items: TravelEntry[]; isPack: boolean; renderPhotos: RenderPhotos }) {
@@ -69,31 +69,6 @@ function PackChecklist({ groups }: { groups: TravelChecklistGroup[] }) {
     const key = i + ":" + j;
     return <Checkbox key={key} label={item.label + (item.required ? " (required)" : "")} checked={Boolean(checked[key])} onChange={event => setChecked(current => ({ ...current, [key]: event.target.checked }))}/>;
   })}</section>)}</div>;
-}
-export function TravelFlightTicket({ flight }: { flight: TravelFlight }) {
-  // A display of approved itinerary data, not a boarding pass. The stub is
-  // decorative and never carries unique or sensitive booking data.
-  const [torn, setTorn] = useState(false);
-  const restore = useRef<HTMLButtonElement>(null);
-  const detach = () => { setTorn(true); requestAnimationFrame(() => restore.current?.focus()); };
-  return <article className="private-pack__flight-ticket">
-    <TearTicket orientation="vertical" width={344} height={448} stubSize={92} radius={16} holes={12} holeSize={6}
-      notch={5} rotate={0} tilt={false} recenter={false} torn={torn} onTear={detach}
-      background="#010c33" color="#ffffff" stubBackground="#010c33"
-      ariaLabel="Detach decorative ticket stub" className="private-pack__tear-ticket"
-      stub={<div className="private-pack__flight-stub"><span>Travel with Ease</span><strong>{flight.flightNumber || flight.carrier}</strong></div>}>
-      <div className="private-pack__flight-main">
-        <div className="private-pack__flight-brand"><span>{flight.direction ? directionLabels[flight.direction] : "Flight details"}</span><span>Travel with Ease</span></div>
-        <h3>{flight.carrier}{flight.flightNumber ? " · " + flight.flightNumber : ""}</h3>
-        <dl className="private-pack__flight-route">
-          <div><dt>Departure</dt><dd>{flight.departure.code ? <><span className="private-pack__airport-code">{flight.departure.code}</span> {flight.departure.location}</> : flight.departure.location}</dd><small>{travelLocalDateTime(flight.departure.dateTime)}{flight.departure.terminal ? " · Terminal " + flight.departure.terminal : ""}</small></div>
-          <div><dt>Arrival</dt><dd>{flight.arrival.code ? <><span className="private-pack__airport-code">{flight.arrival.code}</span> {flight.arrival.location}</> : flight.arrival.location}</dd><small>{travelLocalDateTime(flight.arrival.dateTime)}{flight.arrival.terminal ? " · Terminal " + flight.arrival.terminal : ""}</small></div>
-        </dl>
-        {(flight.cabin || travelDuration(flight.departure.dateTime, flight.arrival.dateTime)) && <p className="private-pack__flight-cabin">{[flight.cabin && "Class · " + flight.cabin, travelDuration(flight.departure.dateTime, flight.arrival.dateTime)].filter(Boolean).join(" · ")}</p>}
-      </div>
-    </TearTicket>
-    {torn && <button type="button" ref={restore} className="private-pack__restore-ticket" onClick={() => setTorn(false)}>Restore stub</button>}
-  </article>;
 }
 function FlightDetails({ flight }: { flight: TravelFlight }) {
   return <>
@@ -141,7 +116,7 @@ function SectionBody({ section, isPack, renderPhotos }: { section: TravelSection
       {isPack && <PackNote value={day.clientNotes}/>}
     </article>)}</div>;
     case "flights": return isPack
-      ? <div className="private-pack__flight-grid">{section.content.items.map((flight, i) => <div key={i} className="private-pack__flight-entry"><TravelFlightTicket flight={flight}/><FlightDetails flight={flight}/><PackNote value={flight.clientNotes}/></div>)}</div>
+      ? <FlightTicketRow flights={section.content.items} renderDetails={flight => <><FlightDetails flight={flight}/><PackNote value={flight.clientNotes}/></>}/>
       : <div className="private-proposal__items">{section.content.items.map((item, i) => <article key={i}><h3>{item.carrier} {item.flightNumber}</h3><p>{item.departure.location} — {item.arrival.location}{item.stops ? " · " + item.stops : ""}</p><p>Departure: {travelLocalDateTime(item.departure.dateTime)}<br/>Arrival: {travelLocalDateTime(item.arrival.dateTime)}</p>{item.cabin && <p>{item.cabin}</p>}</article>)}</div>;
     case "accommodation": return <div className="private-proposal__items">{section.content.items.map((item, i) => <StayCard key={i} item={item} isPack={isPack} renderPhotos={renderPhotos}/>)}</div>;
     case "budget": {
@@ -224,7 +199,7 @@ function PackContents({ pack, hasDocuments }: { pack: TravelDocumentData; hasDoc
   </nav>;
 }
 function PackAtAGlance({ sections, onArrival }: { sections: TravelSection[]; onArrival?: string[] }) {
-  const flights = sections.flatMap(s => s.type === "flights" ? s.content.items : []);
+  const flights = flightsByDeparture(sections.flatMap(s => s.type === "flights" ? s.content.items : []));
   const hotels = sections.flatMap(s => s.type === "accommodation" ? s.content.items : []);
   const days = sections.flatMap(s => s.type === "itinerary" ? s.content.days : []);
   const transfers = sections.flatMap(s => s.type === "transportation" ? s.content.items : []);
