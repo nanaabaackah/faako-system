@@ -223,7 +223,7 @@ test("acknowledgements include only available submitted trip details and a short
     },
   });
   for (const output of [template.html, template.text]) {
-    for (const value of ["Hello Ama,", "about your Lisbon trip", "Lisbon · 12–19 Feb 2027 · 4 travellers", "Talk soon,", "Ref 57F9BE65"]) assert.ok(output.includes(value), value);
+    for (const value of ["Hello Ama,", "about your Lisbon trip", "Lisbon · 12–19 Feb 2027 · 4 travellers", "Talk soon,", "Ref 57F9BE65"]) assert.ok(output.replaceAll("&nbsp;", " ").includes(value), value);
     assert.doesNotMatch(output, /Mensah|sent automatically|undefined|\{\{/);
     assert.match(output, /isn’t a booking or payment confirmation/i);
   }
