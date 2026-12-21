@@ -1,5 +1,33 @@
 # Dev ERP Progress Log
 
+### 2026-12-21 — Clients can pay from their invoice link (F-09)
+
+Feature/change name: "Pay now" on the client invoice page.
+
+What changed:
+
+- `POST /api/invoices/view/:token/pay` returns a Paystack checkout for the invoice behind the link. The token is the only input. The server sets the invoice, amount (`total - creditedAmount - paidAmount`), currency and customer email.
+- An open link is verified with Paystack and reused, including a partial link that staff created. If it was already paid, the payment is posted and the page shows it as paid. An unpaid link older than 24 hours is expired and replaced.
+- Payment is refused while a Paystack payment is in review or reversed.
+- The page shows the button only for GHS invoices in `SENT`, `ACCEPTED` or `OVERDUE` with a client email and at least GHS 1 owed, when Paystack is enabled.
+- `Invoice.viewTokenIssuedByUserId` records who sent the link. The payment is recorded under that staff member, and the audit event `PAYSTACK_LINK_CREATED_BY_CLIENT` has actor type `client`.
+
+Known limits:
+
+- Invoice links still expire after 72 hours, and only drafts can be sent. A client who opens the link later cannot pay from it.
+- Links sent before this release have no recorded issuer, so they do not offer online payment.
+- After paying, Paystack shows the existing plain confirmation page, not the invoice.
+
+Data impact: Additive migration `20261221090000_invoice_link_issuer`. Deploy it before the code.
+
+Security impact: Adds an unauthenticated write path, bound to an unexpired link token and limited to 20 requests per 15 minutes. Provider errors are never shown to the client.
+
+Testing done: Unit tests for each payment state. Postgres harness: three simultaneous requests create one checkout, and a confirmed payment posts once. Playwright tests for the client page. Not yet tested against Paystack test mode.
+
+Rollback notes: Revert the code, then optionally drop the column.
+
+Next step: Paystack test-mode acceptance on a preview environment.
+
 ### 2026-12-20 — Draft-only invoice deletion, one invoice-number allocator, invoice edit audit (F-04, F-05)
 
 Feature/change name: Financial documents can no longer be hard-deleted, invoice numbers can no longer collide, and staff invoice changes are audited.

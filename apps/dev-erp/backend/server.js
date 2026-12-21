@@ -32,6 +32,7 @@ import { deleteDraftInvoice } from "./invoices/invoiceDeletion.js";
 import { InvoiceNumberConflictError, withInvoiceNumber } from "./invoices/invoiceNumbering.js";
 import { buildInvoiceUpdateAuditEvent } from "./invoices/invoiceAudit.js";
 import { serializePublicInvoice } from "./invoices/publicInvoice.js";
+import { createPublicInvoicePaymentHandler, describeOnlinePayment } from "./invoices/publicInvoicePayment.js";
 import { CreditNoteError, issueCreditNote, parseCreditNoteRequest, serializeCreditNote } from "./invoices/creditNotes.js";
 import {
   PAYMENT_LINK_PENDING,
@@ -156,7 +157,7 @@ import {
   parseInvoicePaidAmount,
 } from "./invoices/paymentSummary.js";
 import { registerInvoicePaymentRoutes } from "./invoices/paymentLedger.js";
-import { registerPaystackRoutes } from "./payments/paystack.routes.js";
+import { registerPaystackRoutes, resolvePaystackTestConfig } from "./payments/paystack.routes.js";
 import { createPaystackReceiptDelivery } from "./payments/paystackReceipt.js";
 import {
   calculateCommercialTotals,
@@ -5036,6 +5037,13 @@ const publicProposalRateLimit = createRateLimitMiddleware({
   windowMs: PUBLIC_PROPOSAL_RATE_LIMIT_WINDOW_MS,
   maxRequests: PUBLIC_PROPOSAL_RATE_LIMIT_MAX,
 });
+// Each request may call Paystack, so this is tighter than page views.
+const publicInvoicePaymentRateLimit = createRateLimitMiddleware({
+  scope: "public-invoice-payments",
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 20,
+  errorMessage: "Too many payment attempts. Please try again in a few minutes.",
+});
 const aiRateLimit = createRateLimitMiddleware({
   scope: "ai-productivity-coach",
   windowMs: AI_RATE_LIMIT_WINDOW_MS,
@@ -8522,6 +8530,7 @@ const deliverPaystackReceipt = createPaystackReceiptDelivery({
   enabled: () => !isProduction && process.env.DEV_ERP_PAYSTACK_RECEIPT_EMAIL_ENABLED === "true",
   sendEmail: (message) => sendEmail({ ...message, fromEmail: invoiceFromEmail }),
 });
+const getPaystackConfig = () => resolvePaystackTestConfig(process.env, isProduction);
 registerPaystackRoutes(app, { prisma, authMiddleware, requireAdmin, isGlobalAdmin, resolveOrganizationWriteScope, isProduction, deliverReceipt: deliverPaystackReceipt });
 
 const PROPOSAL_STATUSES = new Set([
@@ -10921,7 +10930,7 @@ app.post("/api/invoices/:id/send", authMiddleware, requireAdmin, async (req, res
 
   const updatedInvoice = await prisma.invoice.update({
     where: { id: invoice.id },
-    data: { status: "SENT", viewToken, viewTokenExpiresAt },
+    data: { status: "SENT", viewToken, viewTokenExpiresAt, viewTokenIssuedByUserId: req.user.userId },
     include: {
       organization: { select: { id: true, name: true, slug: true } },
       lineItems: { orderBy: { sortOrder: "asc" } },
@@ -11015,7 +11024,7 @@ app.post("/api/invoices/:id/send-quotation", authMiddleware, requireAdmin, async
 
   const updatedInvoice = await prisma.invoice.update({
     where: { id: invoice.id },
-    data: { status: "QUOTATION", viewToken, viewTokenExpiresAt },
+    data: { status: "QUOTATION", viewToken, viewTokenExpiresAt, viewTokenIssuedByUserId: req.user.userId },
     include: {
       organization: { select: { id: true, name: true, slug: true } },
       lineItems: { orderBy: { sortOrder: "asc" } },
@@ -11103,8 +11112,18 @@ app.get("/api/invoices/view/:token", async (req, res) => {
     return res.status(410).json({ error: "This invoice link has expired.", expired: true });
   }
 
-  res.json({ invoice: serializePublicInvoice(invoice) });
+  const onlinePayment = await describeOnlinePayment({ prisma, invoice, enabled: Boolean(getPaystackConfig()) });
+  res.json({ invoice: { ...serializePublicInvoice(invoice), onlinePayment } });
 });
+
+app.post("/api/invoices/view/:token/pay", publicInvoicePaymentRateLimit, createPublicInvoicePaymentHandler({
+  prisma,
+  resolveInvoiceWithToken,
+  getConfig: getPaystackConfig,
+  writeAuditLog,
+  environment: APP_ENV,
+  deliverReceipt: deliverPaystackReceipt,
+}));
 
 const respondToPublicInvoice = createPublicInvoiceResponseHandler({
   prisma,

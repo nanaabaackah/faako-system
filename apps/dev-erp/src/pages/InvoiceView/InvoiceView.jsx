@@ -87,6 +87,37 @@ const InvoiceView = () => {
     }
   };
 
+  const handlePay = async () => {
+    if (isActing || !token) return;
+    setIsActing(true);
+    setErrorMsg("");
+    try {
+      const result = await publicFetch(`/api/invoices/view/${token}/pay`, { method: "POST" });
+      if (result.paid) {
+        const payload = await publicFetch(`/api/invoices/view/${token}`);
+        setInvoice(payload.invoice);
+        setActionMsg("Your payment has been received. Thank you!");
+        setStatus("responded");
+        setIsActing(false);
+        return;
+      }
+      // Leave the button busy: the browser is going to Paystack.
+      window.location.assign(result.checkoutUrl);
+    } catch (err) {
+      if (err.expired) setStatus("expired");
+      else setErrorMsg(err.message || "Unable to open the payment page. Please try again.");
+      setIsActing(false);
+    }
+  };
+
+  // Coming back from Paystack can restore this page with the button still busy.
+  useEffect(() => {
+    const onPageShow = (event) => { if (event.persisted) setIsActing(false); };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  const onlinePayment = invoice?.onlinePayment;
   const canRespond = invoice?.status === "QUOTATION";
   const orgName = invoice?.organizationName || "By Nana";
   const paidAmount = Number(invoice?.paidAmount || 0);
@@ -137,7 +168,7 @@ const InvoiceView = () => {
                 <div className="notice is-success">{actionMsg}</div>
               ) : null}
 
-              {errorMsg ? <div className="notice is-error">{errorMsg}</div> : null}
+              {errorMsg ? <div className="notice is-error" role="alert">{errorMsg}</div> : null}
 
               <div className="invoice-view-meta">
                 <div className="invoice-view-meta__col">
@@ -206,6 +237,19 @@ const InvoiceView = () => {
                   <strong>{formatAmount(balanceDue, invoice.currency)}</strong>
                 </div>
               </div>
+
+              {onlinePayment?.state === "available" ? (
+                <div className="invoice-view-pay">
+                  <button className="button button-primary" type="button" onClick={handlePay} disabled={isActing}>
+                    {isActing ? "Opening payment page…" : `Pay ${formatAmount(onlinePayment.amount, "GHS")} now`}
+                  </button>
+                  <p className="muted">You&apos;ll pay on Paystack&apos;s secure page.</p>
+                </div>
+              ) : onlinePayment?.state === "confirming" ? (
+                <div className="notice" role="status">
+                  A payment on this invoice is being confirmed. Please contact us before paying again.
+                </div>
+              ) : null}
 
               {invoice.notes ? (
                 <div className="invoice-view-notes">
