@@ -67,22 +67,6 @@ export const buildHolidayList = (year) => {
   ];
 };
 
-export const buildHolidayMapForDays = (days) => {
-  const years = Array.from(new Set(days.map((day) => day.date.getFullYear())));
-  const holidayMap = new Map();
-
-  years.forEach((year) => {
-    buildHolidayList(year).forEach((holiday) => {
-      const key = toDateKey(holiday.date);
-      const list = holidayMap.get(key) || [];
-      list.push(formatHolidayLabel(holiday));
-      holidayMap.set(key, list);
-    });
-  });
-
-  return holidayMap;
-};
-
 export const getHolidayLabelsForDate = (date) => {
   if (!date || Number.isNaN(date.getTime())) return [];
   const key = toDateKey(date);

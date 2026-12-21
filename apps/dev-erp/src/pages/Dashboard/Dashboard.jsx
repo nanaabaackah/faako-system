@@ -63,6 +63,7 @@ const DEFAULT_SLOT_FORM = {
   location: "",
   status: "TENTATIVE",
   description: "",
+  providerId: "",
 };
 
 const buildAccountingSummary = (entries = []) => {
@@ -435,6 +436,7 @@ const Dashboard = () => {
   const [accountingError, setAccountingError] = useState("");
   const [slotModal, setSlotModal] = useState(null);
   const [slotForm, setSlotForm] = useState(DEFAULT_SLOT_FORM);
+  const [bookingProviders, setBookingProviders] = useState([]);
   const [slotStatus, setSlotStatus] = useState({ tone: "", message: "" });
   const [isSlotSaving, setIsSlotSaving] = useState(false);
   const [expandedSites, setExpandedSites] = useState({});
@@ -549,6 +551,7 @@ const Dashboard = () => {
       location: existing?.location ?? "",
       status: existing?.status ?? "CONFIRMED",
       description: existing?.description ?? "",
+      providerId: String(existing ? existing.provider?.id ?? "" : bookingProviders[0]?.id ?? ""),
     });
     setSlotStatus({ tone: "", message: "" });
   };
@@ -582,6 +585,7 @@ const Dashboard = () => {
       description: slotForm.description.trim() || null,
       startAt: slotModal.startAt.toISOString(),
       endAt: slotModal.endAt.toISOString(),
+      providerId: slotForm.providerId ? Number(slotForm.providerId) : null,
     };
 
     setIsSlotSaving(true);
@@ -648,6 +652,16 @@ const Dashboard = () => {
   useEffect(() => {
     loadAvailability();
   }, [loadAvailability]);
+
+  // Optional: without it, appointments are saved with no provider, as before.
+  useEffect(() => {
+    if (!canUseBookings) return undefined;
+    let active = true;
+    apiGet("/api/bookings/provider-options")
+      .then((payload) => { if (active) setBookingProviders(payload?.providers || []); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [canUseBookings]);
 
   useEffect(() => {
     if (!days.length) return;
@@ -1564,6 +1578,25 @@ const Dashboard = () => {
                   disabled={isExternalBooking || isSlotBlocked || isSlotSaving}
                 />
               </label>
+              {bookingProviders.length || slotModal.booking?.provider ? (
+                <SelectField
+                  fieldClassName="form-field"
+                  label="Provider"
+                  value={slotForm.providerId}
+                  onChange={(event) =>
+                    setSlotForm((prev) => ({ ...prev, providerId: event.target.value }))
+                  }
+                  disabled={isExternalBooking || isSlotBlocked || isSlotSaving}
+                >
+                  {slotModal.booking?.provider && !bookingProviders.some(({ id }) => id === slotModal.booking.provider.id) ? (
+                    <option value={String(slotModal.booking.provider.id)}>{slotModal.booking.provider.name}</option>
+                  ) : null}
+                  {bookingProviders.map((provider) => (
+                    <option key={provider.id} value={String(provider.id)}>{provider.name}</option>
+                  ))}
+                  <option value="">Not assigned (blocks every provider)</option>
+                </SelectField>
+              ) : null}
               <label className="form-field">
                 <span>Location</span>
                 <input

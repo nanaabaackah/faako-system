@@ -21,6 +21,7 @@ model Organization {
   users                    User[]
   bookings                 Booking[]
   bookingSettings          BookingSettings?
+  bookingProviders         BookingProvider[]
   calendarIntegrations     CalendarIntegration[]
   accountingEntries        AccountingEntry[]
   invoices                 Invoice[]
@@ -95,6 +96,7 @@ model User {
   paymentLedgerEntries    InvoicePaymentLedgerEntry[] @relation("PaymentLedgerActor")
   issuedCreditNotes       InvoiceCreditNote[]         @relation("CreditNoteIssuer")
   issuedInvoiceLinks      Invoice[]                   @relation("InvoiceLinkIssuer")
+  bookingProviders        BookingProvider[]
   createdDevErpPaystackIntents DevErpPaystackPaymentIntent[] @relation("DevErpPaystackIntentCreatedBy")
   createdDevErpStandaloneRequests DevErpStandalonePaymentRequest[] @relation("DevErpStandaloneCreatedBy")
 
@@ -163,12 +165,53 @@ model Booking {
   status           BookingStatus     @default(CONFIRMED)
   attendeeEmail    String?
   attendeeName     String?
+  providerId       Int?
+  provider         BookingProvider?  @relation(fields: [providerId], references: [id], onDelete: SetNull)
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
   @@unique([organizationId, externalId, source])
   @@index([organizationId, calendarProvider, calendarEventId])
   @@index([organizationId, startAt])
+  @@index([providerId, startAt])
+}
+
+model BookingProvider {
+  id             Int                      @id @default(autoincrement())
+  organizationId Int
+  organization   Organization             @relation(fields: [organizationId], references: [id])
+  userId         Int
+  user           User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isActive       Boolean                  @default(true)
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  hours          BookingProviderHours[]
+  timeOff        BookingProviderTimeOff[]
+  bookings       Booking[]
+
+  @@unique([organizationId, userId])
+}
+
+model BookingProviderHours {
+  id          Int             @id @default(autoincrement())
+  providerId  Int
+  provider    BookingProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+
+  @@index([providerId, weekday])
+}
+
+model BookingProviderTimeOff {
+  id         Int             @id @default(autoincrement())
+  providerId Int
+  provider   BookingProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  startAt    DateTime
+  endAt      DateTime
+  createdAt  DateTime        @default(now())
+
+  @@index([providerId, endAt])
 }
 
 model BookingSettings {

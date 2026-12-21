@@ -84,6 +84,9 @@ import {
   recordProjectActivity,
 } from "./projects/projectActivity.js";
 import { formatBookingTime, isValidTimezone, resolveBookingTimezone } from "./bookings/bookingTime.js";
+import { bookableProviderWhere } from "./bookings/availability.js";
+import { BookingError, bookingInclude, createPublicBooking, createStaffBooking, updateStaffBooking } from "./bookings/bookingWrites.js";
+import { registerBookingProviderRoutes } from "./bookings/providers.routes.js";
 import { holidayError, resolvePublicBookingTimes } from "./bookings/publicBookingRules.js";
 import { publicBookingSchema } from "./validation/schemas.js";
 import { isMeetingProvider, validateMeetingLink, meetingLinkState, MEETING_PROVIDERS } from "./bookings/meetingLinks.js";
@@ -12420,29 +12423,15 @@ const getBookingTimezone = async (organizationId) => {
   return resolveBookingTimezone(settings?.timezone);
 };
 
-// Serialize conflicting booking writes per organization to avoid two requests
-// creating overlapping appointments between an availability check and an insert.
-const createNativeBooking = async ({ organizationId, startAt, endAt, data }) =>
-  prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(90143, ${organizationId}::integer)::text AS acquired`;
-    if (data.status !== "CANCELED") {
-      const overlap = await tx.booking.findFirst({
-        where: {
-          organizationId,
-          status: { not: "CANCELED" },
-          startAt: { lt: endAt },
-          endAt: { gt: startAt },
-        },
-        select: { id: true },
-      });
-      if (overlap) {
-        const conflict = new Error("That appointment time is no longer available.");
-        conflict.code = "BOOKING_CONFLICT";
-        throw conflict;
-      }
-    }
-    return tx.booking.create({ data });
-  });
+const parseBookingProviderId = (value) => {
+  if (value === undefined || value === null || value === "") return null;
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 && id <= 2_147_483_647 ? id : undefined;
+};
+const sendBookingError = (res, error) => {
+  if (error instanceof BookingError) return res.status(error.status).json({ error: error.message });
+  throw error;
+};
 
 const serializeBooking = (booking) => ({
   id: booking.id,
@@ -12460,6 +12449,7 @@ const serializeBooking = (booking) => ({
   source: booking.source,
   attendeeEmail: booking.attendeeEmail,
   attendeeName: booking.attendeeName,
+  provider: booking.provider ? { id: booking.provider.id, name: booking.provider.user.fullName } : null,
 });
 
 const fetchFaakoSubscriptionEntries = async ({ start, end }) => {
@@ -12571,6 +12561,8 @@ app.get("/api/monitoring/published-apps", authMiddleware, async (_req, res) => {
   res.json({ apps });
 });
 
+registerBookingProviderRoutes(app, { prisma, authMiddleware, requireAdmin });
+
 app.get("/api/bookings", authMiddleware, async (req, res) => {
   const { from, to } = req.query;
   const where = { organizationId: req.user.organizationId };
@@ -12586,6 +12578,7 @@ app.get("/api/bookings", authMiddleware, async (req, res) => {
 
   const bookings = await prisma.booking.findMany({
     where,
+    include: bookingInclude,
     orderBy: { startAt: "asc" },
   });
   res.json(bookings.map(serializeBooking));
@@ -12686,6 +12679,7 @@ app.post("/api/public/bookings/:orgSlug", validate(publicBookingSchema), async (
     durationMinutes,
     company,
     meetingPlatform,
+    providerId,
   } = req.body ?? {};
 
   if (typeof company === "string" && company.trim()) {
@@ -12706,11 +12700,16 @@ app.post("/api/public/bookings/:orgSlug", validate(publicBookingSchema), async (
   const settings = await prisma.bookingSettings.findUnique({
     where: { organizationId: organization.id },
   });
+  const timezone = resolveBookingTimezone(settings?.timezone);
+  const hasProviders = Boolean(await prisma.bookingProvider.findFirst({
+    where: bookableProviderWhere(organization.id), select: { id: true },
+  }));
   const times = resolvePublicBookingTimes({
     startAt: parseDateValue(startAt),
     endAt: parseDateValue(endAt),
     durationMinutes,
-    timezone: resolveBookingTimezone(settings?.timezone),
+    timezone,
+    allowWeekends: hasProviders,
   });
   if (times.error) return res.status(400).json({ error: times.error });
   const { startAt: startDate, endAt: endDate } = times;
@@ -12718,27 +12717,26 @@ app.post("/api/public/bookings/:orgSlug", validate(publicBookingSchema), async (
 
   let booking;
   try {
-    booking = await createNativeBooking({
+    booking = await createPublicBooking({
+      prisma,
       organizationId: organization.id,
-      startAt: startDate,
-      endAt: endDate,
+      timezone,
+      providerId: providerId ?? null,
       data: {
-      organizationId: organization.id,
-      title: normalizedTitle,
-      description: normalizedDescription,
-      startAt: startDate,
-      endAt: endDate,
-      location,
-      status: "CONFIRMED",
-      source: "MANUAL",
-      attendeeEmail: normalizedEmail,
-      attendeeName: normalizedName || null,
-      meetingPlatform: isMeetingProvider(meetingPlatform) ? meetingPlatform : null,
+        title: normalizedTitle,
+        description: normalizedDescription,
+        startAt: startDate,
+        endAt: endDate,
+        location,
+        status: "CONFIRMED",
+        source: "MANUAL",
+        attendeeEmail: normalizedEmail,
+        attendeeName: normalizedName || null,
+        meetingPlatform: isMeetingProvider(meetingPlatform) ? meetingPlatform : null,
       },
     });
   } catch (error) {
-    if (error?.code === "BOOKING_CONFLICT") return res.status(409).json({ error: error.message });
-    throw error;
+    return sendBookingError(res, error);
   }
 
   // The native booking record is authoritative. Calendar integration is no longer
@@ -12758,6 +12756,8 @@ app.post("/api/bookings", authMiddleware, requireAdmin, async (req, res) => {
     attendeeName,
     meetingPlatform,
   } = req.body ?? {};
+  const providerId = parseBookingProviderId(req.body?.providerId);
+  if (providerId === undefined) return res.status(400).json({ error: "Choose an available provider." });
 
   const normalizedTitle = typeof title === "string" ? title.trim() : "";
   if (!normalizedTitle) {
@@ -12778,27 +12778,25 @@ app.post("/api/bookings", authMiddleware, requireAdmin, async (req, res) => {
 
   let booking;
   try {
-    booking = await createNativeBooking({
+    booking = await createStaffBooking({
+      prisma,
       organizationId: req.user.organizationId,
-      startAt: startDate,
-      endAt: endDate,
       data: {
-      organizationId: req.user.organizationId,
-      title: normalizedTitle,
-      description: typeof description === "string" ? description.trim() || null : null,
-      startAt: startDate,
-      endAt: endDate,
-      location: typeof location === "string" ? location.trim() || null : null,
-      status: normalizedStatus,
-      source: "MANUAL",
-      attendeeEmail: typeof attendeeEmail === "string" ? attendeeEmail.trim() || null : null,
-      attendeeName: typeof attendeeName === "string" ? attendeeName.trim() || null : null,
-      meetingPlatform: isMeetingProvider(meetingPlatform) ? meetingPlatform : null,
+        title: normalizedTitle,
+        description: typeof description === "string" ? description.trim() || null : null,
+        startAt: startDate,
+        endAt: endDate,
+        location: typeof location === "string" ? location.trim() || null : null,
+        status: normalizedStatus,
+        source: "MANUAL",
+        attendeeEmail: typeof attendeeEmail === "string" ? attendeeEmail.trim() || null : null,
+        attendeeName: typeof attendeeName === "string" ? attendeeName.trim() || null : null,
+        meetingPlatform: isMeetingProvider(meetingPlatform) ? meetingPlatform : null,
+        providerId,
       },
     });
   } catch (error) {
-    if (error?.code === "BOOKING_CONFLICT") return res.status(409).json({ error: error.message });
-    throw error;
+    return sendBookingError(res, error);
   }
 
   // App-owned appointments no longer depend on Google Calendar insertion.
@@ -12914,43 +12912,16 @@ app.patch("/api/bookings/:id", authMiddleware, requireAdmin, async (req, res) =>
     updates.endAt = endDate;
   }
 
+  if (req.body?.providerId !== undefined) {
+    updates.providerId = parseBookingProviderId(req.body.providerId);
+    if (updates.providerId === undefined) return res.status(400).json({ error: "Choose an available provider." });
+  }
+
   let updated;
   try {
-    // All native booking writes share the same organization-scoped transaction lock.
-    // Recheck the authoritative row and overlapping interval inside the lock.
-    updated = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(90143, ${req.user.organizationId}::integer)::text AS acquired`;
-      const current = await tx.booking.findFirst({
-        where: { id: booking.id, organizationId: req.user.organizationId },
-      });
-      if (!current || current.source !== "MANUAL") {
-        const changed = new Error("Appointment is no longer editable.");
-        changed.code = "BOOKING_CHANGED";
-        throw changed;
-      }
-      if (nextStatus !== "CANCELED") {
-        const overlap = await tx.booking.findFirst({
-          where: {
-            organizationId: req.user.organizationId,
-            id: { not: booking.id },
-            status: { not: "CANCELED" },
-            startAt: { lt: endDate },
-            endAt: { gt: startDate },
-          },
-          select: { id: true },
-        });
-        if (overlap) {
-          const conflict = new Error("That appointment time is no longer available.");
-          conflict.code = "BOOKING_CONFLICT";
-          throw conflict;
-        }
-      }
-      return tx.booking.update({ where: { id: booking.id }, data: updates });
-    });
+    updated = await updateStaffBooking({ prisma, organizationId: req.user.organizationId, id: booking.id, updates });
   } catch (error) {
-    if (error?.code === "BOOKING_CONFLICT") return res.status(409).json({ error: error.message });
-    if (error?.code === "BOOKING_CHANGED") return res.status(409).json({ error: error.message });
-    throw error;
+    return sendBookingError(res, error);
   }
 
   // Previously synced calendar data stays stored but is not rewritten.
@@ -13014,6 +12985,7 @@ app.post("/api/bookings/:id/send-link", authMiddleware, requireAdmin, async (req
       meetingLinkSentAt: wasRerouted ? null : new Date(),
       meetingLinkDeliveryStatus: wasRerouted ? "TEST_REROUTED" : "SENT",
     },
+    include: bookingInclude,
   });
   res.json({ ...serializeBooking(saved), deliveryWasRerouted: wasRerouted });
 });

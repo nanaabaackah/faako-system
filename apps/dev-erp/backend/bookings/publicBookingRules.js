@@ -7,11 +7,12 @@ export const holidayError = (startAt, timezone) => {
 };
 
 // Decide a public request's times. endAt is optional but gets the same limits
-// as a duration, so one request cannot hold the calendar for days.
-export const resolvePublicBookingTimes = ({ startAt, endAt, durationMinutes, timezone, now = new Date() }) => {
+// as a duration, so one request cannot hold the calendar for days. Once an
+// organisation has providers, their hours decide whether weekends are open.
+export const resolvePublicBookingTimes = ({ startAt, endAt, durationMinutes, timezone, allowWeekends = false, now = new Date() }) => {
   if (!startAt) return { error: "Valid start time is required." };
   const { weekday } = toLocalParts(startAt, timezone);
-  if (weekday === 0 || weekday === 6) return { error: "Weekend bookings are not available." };
+  if (!allowWeekends && (weekday === 0 || weekday === 6)) return { error: "Weekend bookings are not available." };
   const holiday = holidayError(startAt, timezone);
   if (holiday) return { error: holiday };
   const end = endAt || new Date(startAt.getTime() + Number(durationMinutes ?? 60) * 60_000);

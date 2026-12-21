@@ -1,706 +1,233 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { AnimatedLoadingState, DateField, SelectField, TimeField } from "@faako/ui";
+import { AnimatedLoadingState, SelectField } from "@faako/ui";
 import { buildApiUrl } from "../../api-url";
-import { formatDateTime } from "../../utils/formatters";
-import {
-  buildHolidayMapForDays,
-  getHolidayLabelsForDate,
-  toDateKey,
-} from "../../utils/holidays";
 import { getSafeExternalUrl } from "../../utils/safeUrl";
+import { addDays, formatDay, formatInTimezone, minutesToTime, timezoneLabel } from "../Bookings/bookingSchedule";
 import "./PublicBooking.css";
 
 const DEFAULT_ORG_SLUG = import.meta.env.VITE_DEFAULT_ORG_SLUG || "bynana-portfolio";
 const DURATIONS = [30, 60, 90];
-const SLOT_DURATION_MIN = 60;
-const TIME_SLOTS = [
-  { label: "9:00 AM", hour: 9, minute: 0 },
-  { label: "11:00 AM", hour: 11, minute: 0 },
-  { label: "1:00 PM", hour: 13, minute: 0 },
-  { label: "3:00 PM", hour: 15, minute: 0 },
-  { label: "5:00 PM", hour: 17, minute: 0 },
-];
+const PLATFORMS = { GOOGLE_MEET: "Google Meet", ZOOM: "Zoom", WHATSAPP: "WhatsApp call", FACETIME: "FaceTime" };
+const EMPTY_FORM = { name: "", email: "", service: "", meetingPlatform: "GOOGLE_MEET", notes: "", company: "" };
 
-const toDateInputValue = (date) => {
-  if (!date) return "";
-  return toDateKey(date);
-};
-
-const toTimeInputValue = (date) => {
-  if (!date) return "";
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${hours}:${minutes}`;
-};
-
-const buildWeekDays = () => {
-  const start = new Date();
-  const dayFormatter = new Intl.DateTimeFormat("en-US", { weekday: "short" });
-  const dateFormatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(start.getDate() + index);
-    date.setHours(0, 0, 0, 0);
-
-    return {
-      key: toDateKey(date),
-      label: dayFormatter.format(date),
-      dateLabel: dateFormatter.format(date),
-      date,
-    };
-  });
-};
-
-const buildSlotRange = (dayDate, slot) => {
-  const start = new Date(dayDate);
-  start.setHours(slot.hour, slot.minute, 0, 0);
-  const end = new Date(start);
-  end.setMinutes(end.getMinutes() + SLOT_DURATION_MIN);
-  return { start, end };
-};
-
-const hasOverlap = (startA, endA, startB, endB) => startA < endB && endA > startB;
-
-const buildAvailabilityMatrix = (days, bookings, holidayMap) => {
-  const now = new Date();
-  const activeBookings = bookings.filter((booking) => booking.status !== "CANCELED");
-  const bookingRanges = activeBookings.map((booking) => ({
-    start: new Date(booking.startAt),
-    end: new Date(booking.endAt),
-  }));
-
-  return days.map((day) => {
-    const isHoliday = (holidayMap.get(day.key) || []).length > 0;
-    const isWeekend = day.date.getDay() === 0 || day.date.getDay() === 6;
-    return TIME_SLOTS.map((slot) => {
-      const { start, end } = buildSlotRange(day.date, slot);
-      if (isHoliday || isWeekend || end <= now) {
-        return "blocked";
-      }
-      const booked = bookingRanges.some((range) => hasOverlap(start, end, range.start, range.end));
-      return booked ? "booked" : "available";
-    });
-  });
-};
-
-const buildStartDate = (dateValue, timeValue) => {
-  if (!dateValue || !timeValue) return null;
-  const combined = `${dateValue}T${timeValue}`;
-  const parsed = new Date(combined);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed;
+const readJson = async (path, options, fallback) => {
+  const response = await fetch(buildApiUrl(path), options);
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(payload?.error || fallback);
+  return payload;
 };
 
 const PublicBooking = () => {
   const { orgSlug: orgParam } = useParams();
-  const orgSlug = (orgParam || DEFAULT_ORG_SLUG).trim();
-  const [settings, setSettings] = useState({
-    organizationName: "",
-    bookingLink: "",
-    defaultLocation: "",
-  });
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    service: "",
-    date: "",
-    time: "",
-    duration: "60",
-    meetingPlatform: "GOOGLE_MEET",
-    notes: "",
-    company: "",
-  });
+  const orgSlug = encodeURIComponent((orgParam || DEFAULT_ORG_SLUG).trim());
+  const [organizationName, setOrganizationName] = useState("");
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [duration, setDuration] = useState("60");
+  const [providerId, setProviderId] = useState("");
+  const [from, setFrom] = useState("");
+  const [schedule, setSchedule] = useState(null);
+  const [selectedDay, setSelectedDay] = useState("");
+  const [selectedSlot, setSelectedSlot] = useState(null);
+  const [isLoadingTimes, setIsLoadingTimes] = useState(true);
+  const [timesError, setTimesError] = useState("");
   const [status, setStatus] = useState({ tone: "", message: "" });
-  const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
-  const [availabilityBookings, setAvailabilityBookings] = useState([]);
-  const [availabilityLoading, setAvailabilityLoading] = useState(true);
-  const [availabilityError, setAvailabilityError] = useState("");
-  const [selectedDayKey, setSelectedDayKey] = useState("");
-
-  const days = useMemo(() => buildWeekDays(), []);
-  const holidayMap = useMemo(() => buildHolidayMapForDays(days), [days]);
-  const availabilityMatrix = useMemo(
-    () => buildAvailabilityMatrix(days, availabilityBookings, holidayMap),
-    [days, availabilityBookings, holidayMap]
-  );
-  const availabilityRange = useMemo(() => {
-    if (!days.length) return null;
-    const start = new Date(days[0].date);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(days[days.length - 1].date);
-    end.setHours(23, 59, 59, 999);
-    return { from: start.toISOString(), to: end.toISOString() };
-  }, [days]);
-
-  const selectedDayIndex = useMemo(() => {
-    const index = days.findIndex((day) => day.key === selectedDayKey);
-    return index >= 0 ? index : 0;
-  }, [days, selectedDayKey]);
-  const selectedDay = days[selectedDayIndex] || null;
-  const selectedDayHolidayLabels = useMemo(
-    () => (selectedDay ? holidayMap.get(selectedDay.key) || [] : []),
-    [holidayMap, selectedDay]
-  );
-  const visibleHolidayRows = useMemo(
-    () =>
-      days
-        .map((day) => ({
-          key: day.key,
-          dateLabel: day.dateLabel,
-          labels: holidayMap.get(day.key) || [],
-        }))
-        .filter((day) => day.labels.length > 0),
-    [days, holidayMap]
-  );
+  const latestRequest = useRef(0);
 
   useEffect(() => {
-    let isMounted = true;
-    const loadSettings = async () => {
-      setIsLoading(true);
-      setStatus({ tone: "", message: "" });
-      try {
-        const response = await fetch(buildApiUrl(`/api/public/booking-settings/${orgSlug}`));
-        const payload = await response.json();
-        if (!response.ok) {
-          throw new Error(payload?.error || "Unable to load appointment details.");
-        }
-        if (isMounted) {
-          setSettings({
-            organizationName: payload.organizationName ?? "",
-            bookingLink: payload.bookingLink ?? "",
-            defaultLocation: payload.defaultLocation ?? "",
-          });
-        }
-      } catch (error) {
-        if (isMounted) {
-          setStatus({ tone: "error", message: error.message });
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    };
-    loadSettings();
-    return () => {
-      isMounted = false;
-    };
+    let active = true;
+    readJson(`/api/public/booking-settings/${orgSlug}`, undefined, "Unable to load appointment details.")
+      .then((payload) => { if (active) setOrganizationName(payload.organizationName ?? ""); })
+      .catch((error) => { if (active) setStatus({ tone: "error", message: error.message }); });
+    return () => { active = false; };
   }, [orgSlug]);
 
-  useEffect(() => {
-    let isMounted = true;
-    const loadAvailability = async () => {
-      if (!availabilityRange) return;
-      setAvailabilityLoading(true);
-      setAvailabilityError("");
-      try {
-        const query = new URLSearchParams({
-          from: availabilityRange.from,
-          to: availabilityRange.to,
-        });
-        const response = await fetch(
-          buildApiUrl(`/api/public/bookings/${orgSlug}?${query.toString()}`)
-        );
-        const payload = await response.json();
-        if (!response.ok) {
-          throw new Error(payload?.error || "Unable to load availability.");
-        }
-        if (isMounted) {
-          setAvailabilityBookings(Array.isArray(payload) ? payload : []);
-        }
-      } catch (error) {
-        if (isMounted) {
-          setAvailabilityError(error.message);
-        }
-      } finally {
-        if (isMounted) {
-          setAvailabilityLoading(false);
-        }
-      }
-    };
-    loadAvailability();
-    return () => {
-      isMounted = false;
-    };
-  }, [orgSlug, availabilityRange]);
-
-  useEffect(() => {
-    if (!days.length) return;
-    const validSelected = days.some((day) => day.key === selectedDayKey);
-    if (validSelected) return;
-
-    const firstAvailableDay = days.find((day, dayIndex) =>
-      (availabilityMatrix[dayIndex] || []).some((slotStatus) => slotStatus === "available")
-    );
-    setSelectedDayKey((firstAvailableDay || days[0]).key);
-  }, [days, availabilityMatrix, selectedDayKey]);
-
-  useEffect(() => {
-    if (!form.date) return;
-    if (days.some((day) => day.key === form.date)) {
-      setSelectedDayKey(form.date);
+  const loadTimes = useCallback(async () => {
+    const request = ++latestRequest.current;
+    setIsLoadingTimes(true);
+    setTimesError("");
+    setSelectedSlot(null);
+    try {
+      const query = new URLSearchParams({ duration });
+      if (from) query.set("from", from);
+      if (providerId) query.set("providerId", providerId);
+      const payload = await readJson(`/api/public/booking-slots/${orgSlug}?${query}`, undefined, "Unable to load available times.");
+      // A slower, older reply must not replace the choice made since.
+      if (request !== latestRequest.current) return;
+      setSchedule(payload);
+      setSelectedDay((current) => (payload.days.some((day) => day.date === current && day.slots.length)
+        ? current
+        : (payload.days.find((day) => day.slots.length) || payload.days[0]).date));
+    } catch (error) {
+      if (request === latestRequest.current) setTimesError(error.message);
+    } finally {
+      if (request === latestRequest.current) setIsLoadingTimes(false);
     }
-  }, [form.date, days]);
+  }, [duration, from, orgSlug, providerId]);
+  useEffect(() => { void loadTimes(); }, [loadTimes]);
 
-  const safeMeetingLink = getSafeExternalUrl(confirmation?.meetingLink);
-  const isReadyToSubmit = useMemo(() => {
-    return (
-      form.name.trim() &&
-      form.email.trim() &&
-      form.date.trim() &&
-      form.time.trim() &&
-      !isSubmitting
-    );
-  }, [form, isSubmitting]);
-
-  const handleChange = (key) => (event) => {
-    const value = event.target.value;
-    setForm((prev) => ({ ...prev, [key]: value }));
-  };
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const day = schedule?.days.find(({ date }) => date === selectedDay);
+  const providers = schedule?.providers || [];
+  const isReady = Boolean(form.name.trim() && form.email.trim() && selectedSlot && !isSubmitting);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!isReadyToSubmit) {
-      setStatus({ tone: "error", message: "Please complete the required fields." });
-      return;
-    }
-
-    const startDate = buildStartDate(form.date, form.time);
-    if (!startDate) {
-      setStatus({ tone: "error", message: "Please choose a valid date and time." });
-      return;
-    }
-    const dayIndex = startDate.getDay();
-    if (dayIndex === 0 || dayIndex === 6) {
-      setStatus({ tone: "error", message: "Weekend slots are not available." });
-      return;
-    }
-    const holidayLabels = getHolidayLabelsForDate(startDate);
-    if (holidayLabels.length) {
-      setStatus({
-        tone: "error",
-        message: `Holiday block: ${holidayLabels.join(" • ")}.`,
-      });
-      return;
-    }
-
-    const durationMinutes = Number(form.duration || 60);
-    const endDate = new Date(startDate.getTime() + durationMinutes * 60 * 1000);
-
+    if (!isReady) return;
     setIsSubmitting(true);
     setStatus({ tone: "", message: "" });
     try {
-      const response = await fetch(buildApiUrl(`/api/public/bookings/${orgSlug}`), {
+      const booking = await readJson(`/api/public/bookings/${orgSlug}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           attendeeName: form.name,
-          attendeeEmail: form.email,
+          attendeeEmail: form.email.trim(),
           title: form.service,
           description: form.notes,
-          startAt: startDate.toISOString(),
-          endAt: endDate.toISOString(),
-          durationMinutes,
+          startAt: selectedSlot.startAt,
+          endAt: selectedSlot.endAt,
+          durationMinutes: Number(duration),
           meetingPlatform: form.meetingPlatform,
           company: form.company,
+          ...(providerId ? { providerId: Number(providerId) } : {}),
         }),
-      });
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new Error(payload?.error || "Unable to book appointment.");
-      }
-      setConfirmation(payload);
-      setStatus({
-        tone: "success",
-        message: "Appointment confirmed. A joining link will be shared when it is ready.",
-      });
-      if (availabilityRange) {
-        try {
-          const query = new URLSearchParams({
-            from: availabilityRange.from,
-            to: availabilityRange.to,
-          });
-          const availabilityResponse = await fetch(
-            buildApiUrl(`/api/public/bookings/${orgSlug}?${query.toString()}`)
-          );
-          const availabilityPayload = await availabilityResponse.json();
-          if (availabilityResponse.ok) {
-            setAvailabilityBookings(Array.isArray(availabilityPayload) ? availabilityPayload : []);
-          }
-        } catch {
-          // ignore availability refresh failures
-        }
-      }
-      setForm({
-        name: "",
-        email: "",
-        service: "",
-        date: "",
-        time: "",
-        duration: "60",
-        meetingPlatform: "GOOGLE_MEET",
-        notes: "",
-        company: "",
-      });
+      }, "Unable to book appointment.");
+      setConfirmation({ ...booking, timezone: schedule.timezone });
+      setForm(EMPTY_FORM);
+      window.scrollTo({ top: 0 });
     } catch (error) {
       setStatus({ tone: "error", message: error.message });
     } finally {
       setIsSubmitting(false);
+      // Whether it was booked or taken by someone else, the free times changed.
+      void loadTimes();
     }
   };
 
-  const handleSlotSelect = (day, slot) => {
-    const { start } = buildSlotRange(day.date, slot);
-    setSelectedDayKey(day.key);
-    setForm((prev) => ({
-      ...prev,
-      date: toDateInputValue(start),
-      time: toTimeInputValue(start),
-      duration: String(SLOT_DURATION_MIN),
-    }));
-  };
-
-  const isSelectedSlot = (day, slot) => {
-    if (!form.date || !form.time) return false;
-    const { start } = buildSlotRange(day.date, slot);
-    return form.date === toDateInputValue(start) && form.time === toTimeInputValue(start);
-  };
+  const safeMeetingLink = getSafeExternalUrl(confirmation?.meetingLink);
 
   return (
     <section className="page public-booking">
       <header className="public-booking__hero">
         <p className="eyebrow">Appointments</p>
-        <h1>{settings.organizationName || "Faako DEV ERP"}</h1>
+        <h1>{organizationName || "Faako DEV ERP"}</h1>
         <h2>Book an Appointment</h2>
-        
       </header>
 
-      {status.message ? (
-        <div className={`notice ${status.tone ? `is-${status.tone}` : ""}`.trim()}>
-          {status.message}
-        </div>
-      ) : null}
-
       {confirmation ? (
-        <div className="panel public-booking__confirmation">
+        <div className="panel public-booking__confirmation" role="status">
           <h3>Appointment confirmed</h3>
-          <p className="muted">
-            {confirmation.title || "Appointment"} · {formatDateTime(confirmation.startAt)}
+          <p>
+            {confirmation.title || "Appointment"}
+            {confirmation.startAt ? ` · ${formatInTimezone(confirmation.startAt, confirmation.timezone)} (${timezoneLabel(confirmation.timezone)})` : ""}
           </p>
-          <p className="muted">Preferred platform: {{ GOOGLE_MEET: "Google Meet", ZOOM: "Zoom", WHATSAPP: "WhatsApp call", FACETIME: "FaceTime" }[confirmation.meetingPlatform] || "To be confirmed"}</p>
+          {confirmation.provider ? <p className="muted">With {confirmation.provider.name}</p> : null}
+          <p className="muted">Preferred platform: {PLATFORMS[confirmation.meetingPlatform] || "Not specified"}</p>
           <p className="muted">{safeMeetingLink ? "Meeting link ready." : "Joining details will be shared once available."}</p>
-          {safeMeetingLink ? (
-            <a className="button button-primary" href={safeMeetingLink} target="_blank" rel="noreferrer">
-              Join meeting
-            </a>
-          ) : null}
+          <div className="public-booking__confirmation-actions">
+            {safeMeetingLink ? <a className="button button-primary" href={safeMeetingLink} target="_blank" rel="noreferrer">Join meeting</a> : null}
+            <button className="button button-ghost" type="button" onClick={() => setConfirmation(null)}>Book another</button>
+          </div>
         </div>
-      ) : null}
+      ) : (
+        <form className="panel public-booking__form" onSubmit={handleSubmit}>
+          <div className="public-booking__grid">
+            {providers.length ? (
+              <SelectField fieldClassName="form-field" label="Who would you like to meet?" value={providerId} onChange={(event) => setProviderId(event.target.value)}>
+                <option value="">Anyone available</option>
+                {providers.map((provider) => <option key={provider.id} value={String(provider.id)}>{provider.name}</option>)}
+              </SelectField>
+            ) : null}
+            <SelectField fieldClassName="form-field" label="Duration" value={duration} onChange={(event) => setDuration(event.target.value)}>
+              {DURATIONS.map((minutes) => <option key={minutes} value={String(minutes)}>{minutes} minutes</option>)}
+            </SelectField>
+          </div>
 
-      <div className="panel">
-        {isLoading ? (
-          <AnimatedLoadingState compact title="Loading availability" />
-        ) : (
-          <form className="public-booking__form" onSubmit={handleSubmit}>
-            <section className="public-booking__availability">
-              <div className="panel-header">
-                <div>
-                  <h3>Choose a time</h3>
-                  
-                </div>
-                <div className="public-booking__legend">
-                  <span className="public-booking__legend-item is-available">Available</span>
-                  <span className="public-booking__legend-item is-booked">Booked</span>
-                  <span className="public-booking__legend-item is-holiday">Holiday</span>
-                  <span className="public-booking__legend-item is-blocked">Unavailable</span>
-                </div>
+          <section className="public-booking__availability" aria-labelledby="choose-time-heading">
+            <div className="public-booking__availability-header">
+              <div>
+                <h3 id="choose-time-heading">Choose a time</h3>
+                {schedule ? <p className="muted">Times are in {timezoneLabel(schedule.timezone)}</p> : null}
               </div>
-              {availabilityError ? (
-                <div className="notice is-error">{availabilityError}</div>
-              ) : availabilityLoading ? (
-                <AnimatedLoadingState compact title="Loading availability" />
-              ) : (
-                <>
-                  {visibleHolidayRows.length ? (
-                    <div className="public-holiday-list" role="status" aria-live="polite">
-                      <span className="kpi-label">Holiday blocks this week</span>
-                      <div className="public-holiday-list__items">
-                        {visibleHolidayRows.map((holiday) => (
-                          <div className="public-holiday-list__row" key={holiday.key}>
-                            <span className="table-strong">{holiday.dateLabel}</span>
-                            <span className="muted">{holiday.labels.join(" • ")}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-
-                  <div className="public-availability-scroll public-availability-desktop">
-                    <div className="public-availability-grid" role="grid">
-                      <div className="public-availability-cell public-availability-corner" />
-                      {days.map((day) => {
-                        const holidayLabels = holidayMap.get(day.key) || [];
-                        return (
-                          <div
-                            className={`public-availability-cell public-availability-day${
-                              holidayLabels.length ? " is-holiday" : ""
-                            }`}
-                            role="columnheader"
-                            key={day.key}
-                          >
-                            <span className="public-availability-day__label">{day.label}</span>
-                            <span className="public-availability-day__date">{day.dateLabel}</span>
-                            {holidayLabels.length ? (
-                              <div className="public-availability-day__holidays">
-                                {holidayLabels.map((label) => (
-                                  <span className="public-availability-holiday" key={`${day.key}-${label}`}>
-                                    {label}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : null}
-                          </div>
-                        );
-                      })}
-                      {TIME_SLOTS.map((slot, slotIndex) => (
-                        <React.Fragment key={slot.label}>
-                          <div className="public-availability-cell public-availability-time" role="rowheader">
-                            {slot.label}
-                          </div>
-                          {days.map((day, dayIndex) => {
-                            const status = availabilityMatrix[dayIndex]?.[slotIndex] || "available";
-                            const isSelected = isSelectedSlot(day, slot);
-                            const holidayLabels = holidayMap.get(day.key) || [];
-                            if (status === "available") {
-                              return (
-                                <button
-                                  type="button"
-                                  key={`${day.key}-${slot.label}`}
-                                  className={`public-availability-cell public-availability-slot is-${status}${
-                                    isSelected ? " is-selected" : ""
-                                  }`}
-                                  onClick={() => handleSlotSelect(day, slot)}
-                                >
-                                  Open
-                                </button>
-                              );
-                            }
-                            return (
-                              <div
-                                key={`${day.key}-${slot.label}`}
-                                className={`public-availability-cell public-availability-slot is-${status}`}
-                              >
-                                {status === "booked"
-                                  ? "Booked"
-                                  : holidayLabels.length
-                                    ? "Holiday"
-                                    : "Unavailable"}
-                              </div>
-                            );
-                          })}
-                        </React.Fragment>
-                      ))}
-                    </div>
+              {schedule ? (
+                <div className="public-booking__week">
+                  <button className="button button-ghost" type="button" disabled={isLoadingTimes || schedule.from <= schedule.today}
+                    onClick={() => setFrom(addDays(schedule.from, -7) < schedule.today ? schedule.today : addDays(schedule.from, -7))}>Earlier</button>
+                  <button className="button button-ghost" type="button" disabled={isLoadingTimes || addDays(schedule.from, 7) > addDays(schedule.today, 180)}
+                    onClick={() => setFrom(addDays(schedule.from, 7))}>Later</button>
+                </div>
+              ) : null}
+            </div>
+            {timesError ? (
+              <div className="notice is-error" role="alert">
+                {timesError} <button className="button button-ghost" type="button" onClick={loadTimes}>Try again</button>
+              </div>
+            ) : !schedule ? (
+              <AnimatedLoadingState compact title="Loading available times" />
+            ) : (
+              <div className="public-booking__times" aria-busy={isLoadingTimes}>
+                <div className="public-booking__days" role="group" aria-label="Choose a day">
+                  {schedule.days.map(({ date, slots, holidays }) => (
+                    <button key={date} type="button" className={`public-day-chip${date === selectedDay ? " is-active" : ""}`}
+                      aria-pressed={date === selectedDay} onClick={() => { setSelectedDay(date); setSelectedSlot(null); }}>
+                      <span className="public-day-chip__label">{formatDay(date, { weekday: "short" })}</span>
+                      <strong>{formatDay(date, { day: "numeric", month: "short" })}</strong>
+                      <span className="public-day-chip__label">{holidays.length ? "Holiday" : slots.length ? `${slots.length} free` : "None free"}</span>
+                    </button>
+                  ))}
+                </div>
+                {day?.slots.length ? (
+                  <div className="public-booking__slots" role="group" aria-label={`Times on ${formatDay(day.date)}`}>
+                    {day.slots.map((slot) => (
+                      <button key={slot.startAt} type="button" disabled={isLoadingTimes}
+                        className={`public-slot${selectedSlot?.startAt === slot.startAt ? " is-selected" : ""}`}
+                        aria-pressed={selectedSlot?.startAt === slot.startAt} onClick={() => setSelectedSlot(slot)}>
+                        {minutesToTime(slot.minute)}
+                      </button>
+                    ))}
                   </div>
+                ) : (
+                  <p className="muted">{day?.holidays.length ? `Closed: ${day.holidays.join(" • ")}.` : "No free times on this day."}</p>
+                )}
+              </div>
+            )}
+          </section>
 
-                  <div className="public-availability-mobile" aria-label="Mobile schedule picker">
-                    <div
-                      className="public-availability-mobile__days"
-                      role="tablist"
-                      aria-label="Choose day"
-                    >
-                      {days.map((day, dayIndex) => {
-                        const isActive = selectedDay?.key === day.key;
-                        const hasOpenSlot = (availabilityMatrix[dayIndex] || []).some(
-                          (slotStatus) => slotStatus === "available"
-                        );
-                        const holidayLabels = holidayMap.get(day.key) || [];
-                        return (
-                          <button
-                            key={day.key}
-                            type="button"
-                            role="tab"
-                            aria-selected={isActive}
-                            className={`public-day-chip ${isActive ? "is-active" : ""}${
-                              holidayLabels.length ? " is-holiday" : ""
-                            }`}
-                            onClick={() => setSelectedDayKey(day.key)}
-                          >
-                            <span className="public-day-chip__label">{day.label}</span>
-                            <span className="public-day-chip__number">{day.date.getDate()}</span>
-                            {holidayLabels.length ? (
-                              <span className="public-day-chip__holiday-dot" />
-                            ) : hasOpenSlot ? (
-                              <span className="public-day-chip__dot" />
-                            ) : null}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {selectedDayHolidayLabels.length ? (
-                      <div className="notice">
-                        Holiday block: {selectedDayHolidayLabels.join(" • ")}.
-                      </div>
-                    ) : null}
-
-                    <div className="public-availability-mobile__agenda" role="list">
-                      {selectedDay
-                        ? TIME_SLOTS.map((slot, slotIndex) => {
-                            const status = availabilityMatrix[selectedDayIndex]?.[slotIndex] || "blocked";
-                            const isSelected = isSelectedSlot(selectedDay, slot);
-                            const holidayLabels = holidayMap.get(selectedDay.key) || [];
-                            const statusLabel =
-                              status === "available"
-                                ? isSelected
-                                  ? "Selected"
-                                  : "Open"
-                                : status === "booked"
-                                  ? "Booked"
-                                  : holidayLabels.length
-                                    ? "Holiday"
-                                  : "Unavailable";
-
-                            if (status === "available") {
-                              return (
-                                <button
-                                  key={`${selectedDay.key}-${slot.label}`}
-                                  type="button"
-                                  className={`public-agenda-slot is-${status}${
-                                    isSelected ? " is-selected" : ""
-                                  }`}
-                                  onClick={() => handleSlotSelect(selectedDay, slot)}
-                                >
-                                  <span>{slot.label}</span>
-                                  <span>{statusLabel}</span>
-                                </button>
-                              );
-                            }
-
-                            return (
-                              <div
-                                key={`${selectedDay.key}-${slot.label}`}
-                                className={`public-agenda-slot is-${status}`}
-                                role="listitem"
-                              >
-                                <span>{slot.label}</span>
-                                <span>{statusLabel}</span>
-                              </div>
-                            );
-                          })
-                        : null}
-                    </div>
-                  </div>
-                </>
-              )}
-            </section>
-            <div className="public-booking__grid">
-              <label className="form-field">
-                <span>Name</span>
-                <input
-                  className="input"
-                  type="text"
-                  value={form.name}
-                  onChange={handleChange("name")}
-                  placeholder="Your name"
-                  required
-                />
-              </label>
-              <label className="form-field">
-                <span>Email</span>
-                <input
-                  className="input"
-                  type="email"
-                  value={form.email}
-                  onChange={handleChange("email")}
-                  placeholder="you@email.com"
-                  required
-                />
-              </label>
-            </div>
-
-            <label className="form-field">
-              <span>Service (optional)</span>
-              <input
-                className="input"
-                type="text"
-                value={form.service}
-                onChange={handleChange("service")}
-                placeholder="Consultation"
-              />
+          <div className="public-booking__grid">
+            <label className="form-field"><span>Name</span>
+              <input className="input" type="text" maxLength={200} autoComplete="name" value={form.name} onChange={update("name")} placeholder="Your name" required />
             </label>
-
-            <div className="public-booking__grid">
-              <DateField
-                  fieldClassName="form-field"
-                  label="Date"
-                  value={form.date}
-                  onChange={handleChange("date")}
-                  required
-              />
-              <TimeField
-                  fieldClassName="form-field"
-                  label="Time"
-                  value={form.time}
-                  onChange={handleChange("time")}
-                  required
-              />
-            </div>
-
-            <SelectField
-                fieldClassName="form-field"
-                label="Duration"
-                value={form.duration}
-                onChange={handleChange("duration")}
-              >
-                {DURATIONS.map((minutes) => (
-                  <option key={minutes} value={String(minutes)}>
-                    {minutes} minutes
-                  </option>
-                ))}
+            <label className="form-field"><span>Email</span>
+              <input className="input" type="email" maxLength={254} autoComplete="email" value={form.email} onChange={update("email")} placeholder="you@email.com" required />
+            </label>
+            <label className="form-field"><span>Service (optional)</span>
+              <input className="input" type="text" maxLength={300} value={form.service} onChange={update("service")} placeholder="Consultation" />
+            </label>
+            <SelectField fieldClassName="form-field" label="Preferred meeting platform" value={form.meetingPlatform} onChange={update("meetingPlatform")} required>
+              {Object.entries(PLATFORMS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </SelectField>
+          </div>
+          <label className="form-field"><span>Notes (optional)</span>
+            <textarea className="input" maxLength={2000} value={form.notes} onChange={update("notes")} placeholder="Share any details or questions." />
+          </label>
+          <label className="public-booking__honeypot" aria-hidden="true"><span>Company</span>
+            <input type="text" tabIndex={-1} autoComplete="off" value={form.company} onChange={update("company")} />
+          </label>
 
-            <SelectField
-              fieldClassName="form-field"
-              label="Preferred meeting platform"
-              value={form.meetingPlatform}
-              onChange={handleChange("meetingPlatform")}
-              required
-            >
-              <option value="GOOGLE_MEET">Google Meet</option>
-              <option value="ZOOM">Zoom</option>
-              <option value="WHATSAPP">WhatsApp call</option>
-              <option value="FACETIME">FaceTime</option>
-            </SelectField>
-            <label className="form-field">
-              <span>Notes (optional)</span>
-              <textarea
-                className="input"
-                value={form.notes}
-                onChange={handleChange("notes")}
-                placeholder="Share any details or questions."
-              />
-            </label>
-
-            <label className="public-booking__honeypot">
-              <span>Company</span>
-              <input type="text" value={form.company} onChange={handleChange("company")} />
-            </label>
-
-            <div className="public-booking__actions">
-              <button className="button button-primary" type="submit" disabled={!isReadyToSubmit}>
-                {isSubmitting ? "Submitting..." : "Confirm appointment"}
-              </button>
-              <span className="muted">Timezone: {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
-            </div>
-            
-          </form>
-        )}
-      </div>
+          {status.message ? <div className={`notice is-${status.tone}`} role="alert">{status.message}</div> : null}
+          <div className="public-booking__actions">
+            <span className="muted" aria-live="polite">
+              {selectedSlot ? `${formatInTimezone(selectedSlot.startAt, schedule.timezone)}, ${duration} minutes` : "Choose a time"}
+            </span>
+            <button className="button button-primary" type="submit" disabled={!isReady}>
+              {isSubmitting ? "Booking" : "Confirm appointment"}
+            </button>
+          </div>
+        </form>
+      )}
     </section>
   );
 };
