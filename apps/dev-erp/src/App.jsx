@@ -78,6 +78,9 @@ const AuditLogs = lazy(() => import("./pages/AuditLogs/AuditLogs"));
 const Clients = lazy(() => import("./pages/Clients/Clients"));
 const ClientDetail = lazy(() => import("./pages/Clients/ClientDetail"));
 const ClientMatches = lazy(() => import("./pages/Clients/ClientMatches"));
+const ProfileSettings = lazy(() => import("./pages/Settings/ProfileSettings"));
+const AppointmentSettings = lazy(() => import("./pages/Settings/AppointmentSettings"));
+const IntegrationSettings = lazy(() => import("./pages/Settings/IntegrationSettings"));
 const ModuleSettings = lazy(() => import("./pages/Settings/ModuleSettings"));
 const Rent = lazy(() => import("./pages/Rent/Rent"));
 const UserControl = lazy(() => import("./pages/UserControl/UserControl"));
@@ -939,6 +942,38 @@ function App() {
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <Settings />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/settings/organisation"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <ProfileSettings page="organisation" />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/settings/finance"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <ProfileSettings page="finance" />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/settings/appointments"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <AppointmentSettings />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/settings/integrations"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <IntegrationSettings />
             </ShellPage>
           }
         />

@@ -7,9 +7,9 @@
 const SEQUENCE = /^\d+$/;
 const MAX_ATTEMPTS = 5;
 
-export const invoiceNumberPrefix = (organizationId, date = new Date()) => {
+export const invoiceNumberPrefix = (organizationId, date = new Date(), prefix = "INV") => {
   const stamp = `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
-  return `INV-${stamp}-${String(organizationId).padStart(3, "0")}`;
+  return `${prefix || "INV"}-${stamp}-${String(organizationId).padStart(3, "0")}`;
 };
 
 export const lockOrganizationForNumbering = (tx, organizationId) =>
@@ -18,7 +18,9 @@ export const lockOrganizationForNumbering = (tx, organizationId) =>
 /** Call inside a transaction. Locks the organization row, then allocates. */
 export const allocateInvoiceNumber = async (tx, organizationId, date = new Date()) => {
   await lockOrganizationForNumbering(tx, organizationId);
-  const prefix = invoiceNumberPrefix(organizationId, date);
+  // A new prefix starts its own sequence. Existing numbers never change.
+  const settings = await tx.organisationProfile.findUnique({ where: { organizationId }, select: { invoicePrefix: true } });
+  const prefix = invoiceNumberPrefix(organizationId, date, settings?.invoicePrefix);
   const rows = await tx.invoice.findMany({
     where: { organizationId, invoiceNumber: { startsWith: `${prefix}-` } },
     select: { invoiceNumber: true },

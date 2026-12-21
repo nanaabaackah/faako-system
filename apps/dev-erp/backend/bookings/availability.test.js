@@ -51,3 +51,14 @@ test("working hours reject overlaps and out-of-range values", () => {
   assert.deepEqual(parseProviderHours([]), []);
   assert.equal(parseProviderHours([{ weekday: 1, startMinute: 780, endMinute: 900 }, { weekday: 1, startMinute: 540, endMinute: 780 }])[0].startMinute, 540);
 });
+
+test("the notice, start times and gap an organisation chose shape the free times", () => {
+  const base = { durationMinutes: 60, now: at("2027-01-11T09:00:00Z") };
+  assert.equal(slots({ ...base, minimumNoticeMinutes: 240 })[0], "13:00");
+  assert.deepEqual(slots({ ...base, slotStepMinutes: 60 }).slice(0, 2), ["10:00", "11:00"]);
+  const taken = [booking(null, "2027-01-11T12:00:00Z", "2027-01-11T13:00:00Z")];
+  assert.ok(slots({ ...base, bookings: taken }).includes("11:00"));
+  const spaced = slots({ ...base, bookings: taken, bufferMinutes: 30 });
+  assert.ok(spaced.includes("10:30") && spaced.includes("13:30"));
+  assert.ok(!spaced.includes("11:00") && !spaced.includes("13:00"));
+});

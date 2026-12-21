@@ -83,7 +83,7 @@ import {
   PROJECT_ACTIVITY_ACTIONS,
   recordProjectActivity,
 } from "./projects/projectActivity.js";
-import { formatBookingTime, isValidTimezone, resolveBookingTimezone } from "./bookings/bookingTime.js";
+import { formatBookingTime, isValidTimezone, resolveBookingTimezone, BOOKING_RULES, resolveBookingRules } from "./bookings/bookingTime.js";
 import { bookableProviderWhere } from "./bookings/availability.js";
 import { BookingError, bookingInclude, createPublicBooking, createStaffBooking, updateStaffBooking } from "./bookings/bookingWrites.js";
 import { startReminderScheduler } from "./bookings/reminders.js";
@@ -121,6 +121,7 @@ import {
 } from "./audit/audit.service.js";
 import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
 import { registerClientRoutes, resolveClientId } from "./clients/clients.routes.js";
+import { createOrganisationProfile, registerOrganisationProfileRoutes } from "./settings/organisationProfile.js";
 import { createModuleSettings, registerModuleSettingRoutes } from "./modules/moduleSettings.js";
 import { readWebhookSecret, webhookSecretMatches } from "./security/webhookSecret.js";
 import { getBuildInfo } from "./utils/buildInfo.js";
@@ -5208,6 +5209,21 @@ registerUserRoutes(app, {
 });
 
 registerClientRoutes(app, { authMiddleware, requireAdmin, prisma, auditAdminChange });
+
+const organisationProfile = createOrganisationProfile({ prisma, auditAdminChange });
+registerOrganisationProfileRoutes(app, {
+  authMiddleware,
+  requireAdmin,
+  organisationProfile,
+  resolveOrganizationWriteScope,
+  getIntegrations: async (organizationId) => [
+    { key: "paystack", label: "Paystack", purpose: "Online payments", connected: Boolean(getPaystackConfig()) },
+    { key: "resend", label: "Resend", purpose: "Sending email", connected: Boolean(resend) },
+    { key: "sms", label: "Text messages", purpose: "Service alerts", connected: SMS_NOTIFICATIONS_AVAILABLE },
+    { key: "trello", label: "Trello", purpose: "Project boards", connected: Boolean(await prisma.trelloConnection.findUnique({ where: { organizationId }, select: { id: true } })) },
+    { key: "faako", label: "Faako", purpose: "Enquiries", connected: Boolean(faakoPool) },
+  ],
+});
 
 registerModuleSettingRoutes(app, {
   authMiddleware,
@@ -10674,7 +10690,8 @@ const deliverInvoiceEmail = async (invoice, viewInvoiceUrl) => {
     throw Object.assign(new Error("Invoice has an invalid client email address."), { status: 400 });
   }
 
-  const invoiceSenderName = invoice.organization?.name || INVOICE_EMAIL_SENDER_NAME;
+  const sender = await organisationProfile.senderFor(invoice);
+  const invoiceSenderName = sender.businessName || invoice.organization?.name || INVOICE_EMAIL_SENDER_NAME;
   await refreshDisplayCurrencyRate();
   const { subject, text, html } = buildInvoiceEmailContent(invoice, {
     senderName: invoiceSenderName,
@@ -10682,7 +10699,8 @@ const deliverInvoiceEmail = async (invoice, viewInvoiceUrl) => {
     deliveryLead: INVOICE_EMAIL_DELIVERY_LEAD,
     introMessage: INVOICE_EMAIL_INTRO_MESSAGE,
     supportMessage: INVOICE_EMAIL_SUPPORT_MESSAGE,
-    closingName: invoice.organization?.name || INVOICE_EMAIL_CLOSING_NAME,
+    closingName: sender.businessName || invoice.organization?.name || INVOICE_EMAIL_CLOSING_NAME,
+    paymentInstructions: sender.paymentInstructions,
     viewInvoiceUrl,
   });
   const deliveryTarget = resolveInvoiceDeliveryTarget(recipient);
@@ -10829,7 +10847,8 @@ app.post("/api/invoices/:id/send-quotation", authMiddleware, requireAdmin, async
   const viewTokenExpiresAt = new Date(Date.now() + QUOTATION_VIEW_TOKEN_TTL_MS);
   const viewInvoiceUrl = buildInvoiceViewUrl(viewToken);
 
-  const invoiceSenderName = invoice.organization?.name || INVOICE_EMAIL_SENDER_NAME;
+  const sender = await organisationProfile.senderFor(invoice);
+  const invoiceSenderName = sender.businessName || invoice.organization?.name || INVOICE_EMAIL_SENDER_NAME;
   await refreshDisplayCurrencyRate();
   const { subject, text, html } = buildInvoiceEmailContent(invoice, {
     senderName: invoiceSenderName,
@@ -10837,7 +10856,8 @@ app.post("/api/invoices/:id/send-quotation", authMiddleware, requireAdmin, async
     deliveryLead: "Please review the quotation below and use the link to accept or decline.",
     introMessage: "We have prepared a quotation for you. Please review the details and let us know your decision.",
     supportMessage: INVOICE_EMAIL_SUPPORT_MESSAGE,
-    closingName: invoice.organization?.name || INVOICE_EMAIL_CLOSING_NAME,
+    closingName: sender.businessName || invoice.organization?.name || INVOICE_EMAIL_CLOSING_NAME,
+    paymentInstructions: sender.paymentInstructions,
     viewInvoiceUrl,
     isQuotation: true,
   });
@@ -10963,7 +10983,8 @@ app.get("/api/invoices/view/:token", async (req, res) => {
   }
 
   const onlinePayment = await describeOnlinePayment({ prisma, invoice, enabled: Boolean(getPaystackConfig()) });
-  res.json({ invoice: { ...serializePublicInvoice(invoice), onlinePayment } });
+  const sender = await organisationProfile.senderFor(invoice);
+  res.json({ invoice: { ...serializePublicInvoice({ ...invoice, sender }), onlinePayment } });
 });
 
 app.post("/api/invoices/view/:token/pay", publicInvoicePaymentRateLimit, createPublicInvoicePaymentHandler({
@@ -12219,6 +12240,8 @@ const serializeInvoice = (invoice) => ({
   issueDate: invoice.issueDate ? invoice.issueDate.toISOString() : null,
   dueDate: invoice.dueDate ? invoice.dueDate.toISOString() : null,
   paidAt: invoice.paidAt ? invoice.paidAt.toISOString() : null,
+  // Null means today's business details still apply.
+  sender: invoice.senderSnapshot ?? null,
   clientId: invoice.clientId ?? null,
   clientName: invoice.clientName,
   clientEmail: invoice.clientEmail ?? null,
@@ -12547,6 +12570,7 @@ app.post("/api/public/bookings/:orgSlug", validate(publicBookingSchema), async (
     where: { organizationId: organization.id },
   });
   const timezone = resolveBookingTimezone(settings?.timezone);
+  const rules = resolveBookingRules(settings);
   const hasProviders = Boolean(await prisma.bookingProvider.findFirst({
     where: bookableProviderWhere(organization.id), select: { id: true },
   }));
@@ -12556,6 +12580,7 @@ app.post("/api/public/bookings/:orgSlug", validate(publicBookingSchema), async (
     durationMinutes,
     timezone,
     allowWeekends: hasProviders,
+    minimumNoticeMinutes: rules.minimumNoticeMinutes,
   });
   if (times.error) return res.status(400).json({ error: times.error });
   const { startAt: startDate, endAt: endDate } = times;
@@ -12567,6 +12592,7 @@ app.post("/api/public/bookings/:orgSlug", validate(publicBookingSchema), async (
       prisma,
       organizationId: organization.id,
       timezone,
+      bufferMinutes: rules.bufferMinutes,
       providerId: providerId ?? null,
       data: {
         title: normalizedTitle,
@@ -12898,6 +12924,7 @@ app.get("/api/bookings/settings", authMiddleware, requireAdmin, async (req, res)
     defaultLocation: settings?.defaultLocation ?? "",
     timezone: resolveBookingTimezone(settings?.timezone),
     remindersEnabled: settings?.remindersEnabled ?? false,
+    ...resolveBookingRules(settings),
     emailAvailable: Boolean(resend),
     googleConnected: Boolean(integration),
     lastSyncedAt: integration?.lastSyncedAt ?? null,
@@ -12925,6 +12952,11 @@ app.post("/api/bookings/settings", authMiddleware, requireAdmin, async (req, res
     if (typeof remindersEnabled !== "boolean") return res.status(400).json({ error: "remindersEnabled must be true or false." });
     changes.remindersEnabled = remindersEnabled;
   }
+  for (const [field, { options }] of Object.entries(BOOKING_RULES)) {
+    if (req.body?.[field] === undefined) continue;
+    if (!options.includes(req.body[field])) return res.status(400).json({ error: `${field} must be one of ${options.join(", ")}.` });
+    changes[field] = req.body[field];
+  }
   const previousSettings = await prisma.bookingSettings.findUnique({
     where: { organizationId: req.user.organizationId },
   });
@@ -12939,7 +12971,7 @@ app.post("/api/bookings/settings", authMiddleware, requireAdmin, async (req, res
     targetId: settings.id,
     summary: "Updated appointment settings.",
     metadata: {
-      changes: describeChanges(previousSettings, settings, ["bookingLink", "defaultLocation", "timezone", "remindersEnabled"]),
+      changes: describeChanges(previousSettings, settings, ["bookingLink", "defaultLocation", "timezone", "remindersEnabled", ...Object.keys(BOOKING_RULES)]),
       calendarEmailChanged: (previousSettings?.calendarEmail ?? null) !== settings.calendarEmail,
     },
   });
@@ -12949,6 +12981,7 @@ app.post("/api/bookings/settings", authMiddleware, requireAdmin, async (req, res
     defaultLocation: settings.defaultLocation ?? "",
     timezone: resolveBookingTimezone(settings.timezone),
     remindersEnabled: settings.remindersEnabled,
+    ...resolveBookingRules(settings),
   });
 });
 

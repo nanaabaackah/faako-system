@@ -6,7 +6,7 @@ import { useTransientToast } from "../../hooks/useTransientToast";
 import ClientSelect from "../../components/ClientSelect";
 import PaystackLinks from "../../components/PaystackLinks";
 import InvoiceCreditNotes from "../../components/InvoiceCreditNotes";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   FINANCE_STATUS_LABELS,
@@ -34,6 +34,7 @@ import {
   formatGhsAmount,
 } from "../../utils/displayCurrency";
 import { buildInvoiceNotes } from "../../utils/invoiceNotes";
+import { applyInvoiceDefaults, buildInvoiceDefaults, loadInvoiceProfile } from "../../utils/invoiceDefaults";
 import { calculateInvoiceTotals, downloadInvoicePdf } from "../../utils/invoicePdf";
 
 const INVOICE_STATUS_OPTIONS = [
@@ -337,6 +338,8 @@ const Invoicing = () => {
   const [formState, setFormState] = useState(() =>
     buildInvoiceForm({ organizationId: userOrgId || "" })
   );
+  const defaultsRequest = useRef(0);
+  const appliedDefaults = useRef(buildInvoiceDefaults(null));
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [isPdfDownloading, setIsPdfDownloading] = useState(false);
@@ -557,7 +560,22 @@ const Invoicing = () => {
     invoices.length > 0 &&
     invoices.every((invoice) => selectedInvoiceIds.has(String(invoice.id)));
 
+  // The form opens with the built-in values, then takes the organisation's own.
+  const applyOrganizationDefaults = async (organizationId) => {
+    const request = ++defaultsRequest.current;
+    try {
+      const next = buildInvoiceDefaults(await loadInvoiceProfile(organizationId));
+      if (request !== defaultsRequest.current) return;
+      const previous = appliedDefaults.current;
+      appliedDefaults.current = next;
+      setFormState((form) => applyInvoiceDefaults(form, previous, next));
+    } catch (loadError) {
+      if (request === defaultsRequest.current) setFormError(loadError.message);
+    }
+  };
+
   const openCreateModal = () => {
+    appliedDefaults.current = buildInvoiceDefaults(null);
     const defaultOrgId =
       selectedOrganizationId && selectedOrganizationId !== "all"
         ? selectedOrganizationId
@@ -566,9 +584,11 @@ const Invoicing = () => {
     setEditingInvoiceId(null);
     setFormError("");
     setShowForm(true);
+    void applyOrganizationDefaults(defaultOrgId);
   };
 
   const openEditModal = (invoice) => {
+    defaultsRequest.current += 1;
     const invoiceOrganizationId = invoice.organization?.id ? String(invoice.organization.id) : userOrgId || "";
     setFormState(buildInvoiceForm({ organizationId: invoiceOrganizationId, invoice }));
     setEditingInvoiceId(invoice.id);
@@ -577,6 +597,7 @@ const Invoicing = () => {
   };
 
   const closeFormModal = () => {
+    defaultsRequest.current += 1;
     setShowForm(false);
     setEditingInvoiceId(null);
     setFormError("");
@@ -1192,7 +1213,8 @@ const Invoicing = () => {
         invoiceNumber: invoice.invoiceNumber,
         issueDate: invoice.issueDate,
         dueDate: invoice.dueDate,
-        billFrom: "By Nana",
+        sender: invoice.sender ?? await loadInvoiceProfile(invoice.organization?.id),
+        isQuotation: invoice.status === "QUOTATION",
         clientName: invoice.clientName,
         clientEmail: invoice.clientEmail,
         clientAddress: invoice.clientAddress,
@@ -1979,7 +2001,10 @@ const Invoicing = () => {
                         fieldClassName="form-field"
                         label="Organization"
                         value={formState.organizationId}
-                        onChange={(event) => updateFormField("organizationId", event.target.value)}
+                        onChange={(event) => {
+                          updateFormField("organizationId", event.target.value);
+                          if (!editingInvoiceId) void applyOrganizationDefaults(event.target.value);
+                        }}
                         required
                       >
                         <option value="">Select organization</option>

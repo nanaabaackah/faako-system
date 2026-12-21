@@ -743,7 +743,6 @@ const Accounting = () => {
         invoiceNumber: invoiceComposer.invoiceNumber,
         issueDate: invoiceForm.issueDate,
         dueDate: invoiceForm.dueDate,
-        billFrom: "By Nana",
         clientName,
         clientEmail: invoiceForm.clientEmail.trim(),
         clientAddress: invoiceForm.clientAddress.trim(),

@@ -38,6 +38,7 @@ model Organization {
   rentPayments             RentPayment[]
   moduleSettings           ModuleSetting[]
   clients                  Client[]
+  profile                  OrganisationProfile?
   projects                 Project[]
   projectTasks             ProjectTask[]
   trelloConnection         TrelloConnection?
@@ -244,6 +245,10 @@ model BookingSettings {
   defaultLocation String?
   timezone        String       @default("Africa/Accra")
   remindersEnabled Boolean     @default(false)
+  defaultDurationMinutes Int   @default(60)
+  slotStepMinutes        Int   @default(30)
+  minimumNoticeMinutes   Int   @default(5)
+  bufferMinutes          Int   @default(0)
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 }
@@ -407,6 +412,8 @@ model Invoice {
   billingScheduleItemId    Int?
   billingScheduleItem      ProposalBillingScheduleItem? @relation(fields: [billingScheduleItemId], references: [id], onDelete: SetNull)
   generationKey            String?                      @unique
+  // The sender details at the time. Empty until those details first change.
+  senderSnapshot           Json?
   viewToken                String?                      @unique
   viewTokenExpiresAt       DateTime?
   viewTokenIssuedByUserId  Int?
@@ -1049,6 +1056,28 @@ model Client {
   paymentRequests DevErpStandalonePaymentRequest[]
 
   @@index([organizationId, archivedAt, name])
+}
+
+// Business details and defaults an admin can edit. Empty means the built-in default.
+model OrganisationProfile {
+  id                  Int           @id @default(autoincrement())
+  organizationId      Int           @unique
+  organization        Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  businessName        String?
+  email               String?
+  phone               String?
+  address             String?
+  registrationNumber  String?
+  taxNumber           String?
+  paymentInstructions String?
+  defaultCurrency     CurrencyCode?
+  defaultTaxRate      Decimal?      @db.Decimal(5, 2)
+  paymentTermsDays    Int?
+  invoicePrefix       String?
+  invoiceNotes        String?
+  updatedById         Int?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
 }
 
 // A module with no row is on. Only modules listed in backend/modules/moduleSettings.js can be turned off.

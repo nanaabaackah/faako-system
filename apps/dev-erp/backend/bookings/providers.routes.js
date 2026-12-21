@@ -1,4 +1,4 @@
-import { addDays, localTimeToDate, resolveBookingTimezone, toLocalParts } from "./bookingTime.js";
+import { addDays, localTimeToDate, resolveBookingRules, resolveBookingTimezone, toLocalParts } from "./bookingTime.js";
 import { DEFAULT_HOURS, bookableProviderWhere, buildPublicSlots, providerInclude } from "./availability.js";
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -138,11 +138,13 @@ export const createBookingProviderHandlers = ({ prisma, now = () => new Date() }
   const publicSlots = async (req, res) => {
     const organization = await prisma.organization.findUnique({ where: { slug: String(req.params.orgSlug || "").trim() }, select: { id: true } });
     if (!organization) return res.status(404).json({ error: "Organization not found." });
-    const timezone = await timezoneFor(organization.id);
+    const settings = await prisma.bookingSettings.findUnique({ where: { organizationId: organization.id } });
+    const timezone = resolveBookingTimezone(settings?.timezone);
+    const { defaultDurationMinutes, ...rules } = resolveBookingRules(settings);
     const current = now();
     const today = toLocalParts(current, timezone).dateKey;
     const from = req.query.from === undefined ? today : req.query.from;
-    const durationMinutes = Number(req.query.duration ?? 60);
+    const durationMinutes = Number(req.query.duration ?? defaultDurationMinutes);
     if (!isDateKey(from) || from < today || from > addDays(today, 180)) return res.status(400).json({ error: "Choose a date in the next six months." });
     if (![30, 60, 90].includes(durationMinutes)) return res.status(400).json({ error: "Choose a valid duration." });
     const everyone = await prisma.bookingProvider.findMany({ where: bookableProviderWhere(organization.id), include: providerInclude, orderBy: { id: "asc" } });
@@ -158,9 +160,9 @@ export const createBookingProviderHandlers = ({ prisma, now = () => new Date() }
     });
     res.set?.("Cache-Control", "no-store");
     return res.json({
-      timezone, from, today,
+      timezone, from, today, durationMinutes,
       providers: everyone.map(publicProvider),
-      days: buildPublicSlots({ providers, bookings, from, days, durationMinutes, timezone, now: current }),
+      days: buildPublicSlots({ providers, bookings, from, days, durationMinutes, timezone, now: current, ...rules }),
     });
   };
   return { listOptions, listForAdmin, create, update, addTimeOff, removeTimeOff, publicSlots };

@@ -3,7 +3,6 @@
 import { addDays, localTimeToDate, toLocalParts, weekdayOf } from "./bookingTime.js";
 import { getHolidayLabels } from "./holidays.js";
 
-export const SLOT_STEP_MINUTES = 30;
 export const DEFAULT_HOURS = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, startMinute: 9 * 60, endMinute: 18 * 60 }));
 export const providerInclude = {
   user: { select: { fullName: true } },
@@ -30,6 +29,8 @@ export const isProviderWorking = (provider, startAt, endAt, timezone) =>
 export const conflicts = (booking, providerId, startAt, endAt) =>
   booking.status !== "CANCELED" && overlaps(booking, startAt, endAt)
   && (providerId === null || booking.providerId === null || booking.providerId === providerId);
+// The gap a client booking must leave on each side. Staff can still book back to back.
+export const withBuffer = (startAt, endAt, bufferMinutes = 0) => [new Date(startAt.getTime() - bufferMinutes * 60_000), new Date(endAt.getTime() + bufferMinutes * 60_000)];
 export const conflictWhere = ({ organizationId, providerId, startAt, endAt, excludeId }) => ({
   organizationId,
   status: { not: "CANCELED" },
@@ -39,10 +40,10 @@ export const conflictWhere = ({ organizationId, providerId, startAt, endAt, excl
   ...(providerId === null ? {} : { OR: [{ providerId }, { providerId: null }] }),
 });
 
-export const buildPublicSlots = ({ providers, bookings, from, days, durationMinutes, timezone, now }) => {
+export const buildPublicSlots = ({ providers, bookings, from, days, durationMinutes, timezone, now, slotStepMinutes = 30, minimumNoticeMinutes = 5, bufferMinutes = 0 }) => {
   // No providers yet: one shared calendar with standard weekday hours.
   const people = providers.length ? providers : [{ id: null, hours: DEFAULT_HOURS, timeOff: [] }];
-  const earliest = now.getTime() + 5 * 60_000;
+  const earliest = now.getTime() + minimumNoticeMinutes * 60_000;
   return Array.from({ length: days }, (_, index) => {
     const date = addDays(from, index);
     const holidays = getHolidayLabels(date);
@@ -51,15 +52,16 @@ export const buildPublicSlots = ({ providers, bookings, from, days, durationMinu
       const weekday = weekdayOf(date);
       const starts = new Set(people.flatMap(({ hours }) => hours.filter((item) => item.weekday === weekday).flatMap((item) => {
         const values = [];
-        for (let minute = item.startMinute; minute + durationMinutes <= item.endMinute; minute += SLOT_STEP_MINUTES) values.push(minute);
+        for (let minute = item.startMinute; minute + durationMinutes <= item.endMinute; minute += slotStepMinutes) values.push(minute);
         return values;
       })));
       for (const minute of [...starts].sort((a, b) => a - b)) {
         const startAt = localTimeToDate(date, minute, timezone);
         if (!startAt || startAt.getTime() < earliest) continue;
         const endAt = new Date(startAt.getTime() + durationMinutes * 60_000);
+        const held = withBuffer(startAt, endAt, bufferMinutes);
         const free = people.some((person) =>
-          isProviderWorking(person, startAt, endAt, timezone) && !bookings.some((booking) => conflicts(booking, person.id, startAt, endAt)));
+          isProviderWorking(person, startAt, endAt, timezone) && !bookings.some((booking) => conflicts(booking, person.id, ...held)));
         if (free) slots.push({ startAt: startAt.toISOString(), endAt: endAt.toISOString(), minute });
       }
     }

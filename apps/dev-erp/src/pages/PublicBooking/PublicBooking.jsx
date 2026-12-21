@@ -23,7 +23,8 @@ const PublicBooking = () => {
   const orgSlug = encodeURIComponent((orgParam || DEFAULT_ORG_SLUG).trim());
   const [organizationName, setOrganizationName] = useState("");
   const [form, setForm] = useState(EMPTY_FORM);
-  const [duration, setDuration] = useState("60");
+  // Empty until the client chooses, so the organisation's usual length applies.
+  const [chosenDuration, setChosenDuration] = useState("");
   const [providerId, setProviderId] = useState("");
   const [from, setFrom] = useState("");
   const [schedule, setSchedule] = useState(null);
@@ -35,6 +36,7 @@ const PublicBooking = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   const latestRequest = useRef(0);
+  const duration = chosenDuration || String(schedule?.durationMinutes ?? 60);
 
   useEffect(() => {
     let active = true;
@@ -50,7 +52,8 @@ const PublicBooking = () => {
     setTimesError("");
     setSelectedSlot(null);
     try {
-      const query = new URLSearchParams({ duration });
+      const query = new URLSearchParams();
+      if (chosenDuration) query.set("duration", chosenDuration);
       if (from) query.set("from", from);
       if (providerId) query.set("providerId", providerId);
       const payload = await readJson(`/api/public/booking-slots/${orgSlug}?${query}`, undefined, "Unable to load available times.");
@@ -65,7 +68,7 @@ const PublicBooking = () => {
     } finally {
       if (request === latestRequest.current) setIsLoadingTimes(false);
     }
-  }, [duration, from, orgSlug, providerId]);
+  }, [chosenDuration, from, orgSlug, providerId]);
   useEffect(() => { void loadTimes(); }, [loadTimes]);
 
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
@@ -141,7 +144,7 @@ const PublicBooking = () => {
                 {providers.map((provider) => <option key={provider.id} value={String(provider.id)}>{provider.name}</option>)}
               </SelectField>
             ) : null}
-            <SelectField fieldClassName="form-field" label="Duration" value={duration} onChange={(event) => setDuration(event.target.value)}>
+            <SelectField fieldClassName="form-field" label="Duration" value={duration} onChange={(event) => setChosenDuration(event.target.value)}>
               {DURATIONS.map((minutes) => <option key={minutes} value={String(minutes)}>{minutes} minutes</option>)}
             </SelectField>
           </div>

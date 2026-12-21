@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { AnimatedLoadingState } from "@faako/ui";
 import { buildApiUrl } from "../../api-url";
 import { DISPLAY_CURRENCY_CODE, formatAmountAsGhs } from "../../utils/displayCurrency";
+import { senderLines } from "../../utils/invoiceDefaults";
 import "./InvoiceView.css";
 
 const formatDate = (value) => {
@@ -119,7 +120,8 @@ const InvoiceView = () => {
 
   const onlinePayment = invoice?.onlinePayment;
   const canRespond = invoice?.status === "QUOTATION";
-  const orgName = invoice?.organizationName || "By Nana";
+  const orgName = invoice?.sender?.businessName || invoice?.organizationName || "By Nana";
+  const fromLines = senderLines(invoice?.sender);
   const paidAmount = Number(invoice?.paidAmount || 0);
   const creditedAmount = Number(invoice?.creditedAmount || 0);
   const balanceDue =
@@ -171,6 +173,13 @@ const InvoiceView = () => {
               {errorMsg ? <div className="notice is-error" role="alert">{errorMsg}</div> : null}
 
               <div className="invoice-view-meta">
+                {fromLines.length ? (
+                  <div className="invoice-view-meta__col">
+                    <p className="eyebrow">From</p>
+                    <p className="table-strong">{orgName}</p>
+                    {fromLines.map((line) => <p className="muted invoice-view-text" key={line}>{line}</p>)}
+                  </div>
+                ) : null}
                 <div className="invoice-view-meta__col">
                   <p className="eyebrow">Bill to</p>
                   <p className="table-strong">{invoice.clientName}</p>
@@ -248,6 +257,13 @@ const InvoiceView = () => {
               ) : onlinePayment?.state === "confirming" ? (
                 <div className="notice" role="status">
                   A payment on this invoice is being confirmed. Please contact us before paying again.
+                </div>
+              ) : null}
+
+              {invoice.sender?.paymentInstructions && balanceDue > 0 && !["QUOTATION", "DECLINED", "VOID"].includes(invoice.status) ? (
+                <div className="invoice-view-notes">
+                  <p className="eyebrow">How to pay</p>
+                  <p className="invoice-view-text">{invoice.sender.paymentInstructions}</p>
                 </div>
               ) : null}
 

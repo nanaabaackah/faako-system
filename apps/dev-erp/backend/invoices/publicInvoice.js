@@ -23,6 +23,7 @@ export const serializePublicInvoice = (invoice) => ({
     paidAmount: Number(invoice.paidAmount ?? 0),
   }),
   organizationName: invoice.organization?.name ?? null,
+  sender: invoice.sender ?? null,
   respondedAt: invoice.respondedAt ?? null,
   viewTokenExpiresAt: invoice.viewTokenExpiresAt ?? null,
   lineItems: (invoice.lineItems ?? []).map((li) => ({

@@ -172,6 +172,7 @@
 .booking-settings__section { display: grid; gap: 1rem; align-content: start; }
 .booking-settings__section h3,
 .booking-provider h4 { margin: 0; }
+.booking-settings__rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem; }
 .booking-settings__add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: end; }
 .booking-provider { border-top: 1px solid var(--border); padding: 1rem 0; }
 .booking-provider summary { cursor: pointer; }

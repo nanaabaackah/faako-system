@@ -22,9 +22,10 @@ async function mockApi(page, user) {
 
 test("an organisation admin sees who controls platform alerts, and no alert form", async ({ page }, testInfo) => {
   await mockApi(page, admin);
-  await page.goto("/settings", { waitUntil: "domcontentloaded" });
+  await page.goto("/settings/notifications", { waitUntil: "domcontentloaded" });
   await expect(page.getByText("only the platform administrator can change them")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save preferences" })).toHaveCount(0);
+  await page.goto("/settings", { waitUntil: "domcontentloaded" });
   await expect(page.getByText(/^Dev ERP \d+\.\d+\.\d+/)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("settings-organisation-admin.png") });
   await page.goto("/reports", { waitUntil: "domcontentloaded" });

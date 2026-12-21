@@ -3,10 +3,11 @@ import test from "node:test";
 import { InvoiceNumberConflictError, allocateInvoiceNumber, invoiceNumberPrefix, isInvoiceNumberConflict, withInvoiceNumber } from "./invoiceNumbering.js";
 
 const date = new Date("2026-12-31T23:30:00Z");
-const fakeTx = (numbers) => {
+const fakeTx = (numbers, invoicePrefix = null) => {
   const calls = [];
   return {
     calls,
+    organisationProfile: { findUnique: async () => ({ invoicePrefix }) },
     $queryRawUnsafe: async (sql, ...args) => { calls.push({ sql, args }); return []; },
     invoice: { findMany: async ({ where }) => {
       calls.push({ where });
@@ -27,6 +28,7 @@ test("allocation locks the organization and continues after the highest sequence
   assert.deepEqual(tx.calls[0].args, [7]);
   assert.deepEqual(tx.calls[1].where, { organizationId: 7, invoiceNumber: { startsWith: "INV-202612-007-" } });
   assert.equal(await allocateInvoiceNumber(fakeTx([]), 7, date), "INV-202612-007-0001");
+  assert.equal(await allocateInvoiceNumber(fakeTx(["INV-202612-007-0009", "BN-202612-007-0002"], "BN"), 7, date), "BN-202612-007-0003");
   assert.equal(await allocateInvoiceNumber(fakeTx(["INV-202612-007-9999"]), 7, date), "INV-202612-007-10000");
 });
 

@@ -2728,6 +2728,17 @@ body.nav-open .mobile-tabbar {
   border: 0;
 }
 
+.settings-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.settings-form > .is-wide {
+  grid-column: 1 / -1;
+}
+
 .retention-summary {
   display: grid;
   gap: 0;

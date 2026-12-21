@@ -1,4 +1,4 @@
-import { bookableProviderWhere, conflictWhere, conflicts, isProviderWorking, providerInclude } from "./availability.js";
+import { bookableProviderWhere, conflictWhere, conflicts, isProviderWorking, providerInclude, withBuffer } from "./availability.js";
 
 export class BookingError extends Error {
   constructor(status, message, code) {
@@ -36,14 +36,15 @@ export const createStaffBooking = ({ prisma, organizationId, data }) =>
   });
 
 /** Client booking. Must fit a provider's hours; "any" goes to the least busy one. */
-export const createPublicBooking = ({ prisma, organizationId, data, timezone, providerId = null }) =>
+export const createPublicBooking = ({ prisma, organizationId, data, timezone, providerId = null, bufferMinutes = 0 }) =>
   withBookingLock(prisma, organizationId, async (tx) => {
     const { startAt, endAt } = data;
+    const [heldFrom, heldTo] = withBuffer(startAt, endAt, bufferMinutes);
     const providers = await tx.bookingProvider.findMany({ where: bookableProviderWhere(organizationId), include: providerInclude, orderBy: { id: "asc" } });
     let assigned = null;
     if (!providers.length) {
       if (providerId !== null) throw new BookingError(400, "Choose an available provider.", "BOOKING_PROVIDER_INVALID");
-      await assertFree(tx, { organizationId, providerId: null, startAt, endAt });
+      await assertFree(tx, { organizationId, providerId: null, startAt: heldFrom, endAt: heldTo });
     } else {
       const candidates = providerId === null ? providers : providers.filter(({ id }) => id === providerId);
       if (!candidates.length) throw new BookingError(400, "Choose an available provider.", "BOOKING_PROVIDER_INVALID");
@@ -54,7 +55,7 @@ export const createPublicBooking = ({ prisma, organizationId, data, timezone, pr
       });
       const load = (id) => nearby.filter((booking) => booking.providerId === id).length;
       const free = candidates
-        .filter((provider) => isProviderWorking(provider, startAt, endAt, timezone) && !nearby.some((booking) => conflicts(booking, provider.id, startAt, endAt)))
+        .filter((provider) => isProviderWorking(provider, startAt, endAt, timezone) && !nearby.some((booking) => conflicts(booking, provider.id, heldFrom, heldTo)))
         .sort((a, b) => load(a.id) - load(b.id) || a.id - b.id);
       if (!free.length) throw taken();
       assigned = free[0].id;

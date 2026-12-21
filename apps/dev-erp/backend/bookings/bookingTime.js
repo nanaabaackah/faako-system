@@ -4,6 +4,16 @@ export const MIN_PUBLIC_BOOKING_MINUTES = 15;
 export const MAX_PUBLIC_BOOKING_MINUTES = 240;
 const MINUTE_MS = 60_000;
 
+// Choices an admin can make for public bookings.
+export const BOOKING_RULES = {
+  defaultDurationMinutes: { fallback: 60, options: [30, 60, 90] },
+  slotStepMinutes: { fallback: 30, options: [15, 30, 60] },
+  minimumNoticeMinutes: { fallback: 5, options: [5, 60, 120, 240, 720, 1440, 2880] },
+  bufferMinutes: { fallback: 0, options: [0, 10, 15, 30, 60] },
+};
+export const resolveBookingRules = (settings) => Object.fromEntries(
+  Object.entries(BOOKING_RULES).map(([key, { fallback, options }]) => [key, options.includes(settings?.[key]) ? settings[key] : fallback]));
+
 const formatters = new Map();
 const partsFormatter = (timezone) => {
   if (!formatters.has(timezone)) {
