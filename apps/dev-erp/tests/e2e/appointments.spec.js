@@ -168,3 +168,24 @@ for (const [width, height] of SIZES) {
     expect(writes[1]).toEqual(["POST", "/api/bookings/providers", { userId: 2 }]);
   });
 }
+
+test("a new confirmation stays up when the previous one is closing", async ({ page }) => {
+  await page.clock.install();
+  await mockStaff(page);
+  await page.goto("/bookings", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Appointment settings" });
+  await drawer.getByText("Ama Mensah").click();
+  const save = drawer.getByRole("button", { name: "Save hours" });
+  await save.click();
+  const toast = page.locator(".ui-toast");
+  await expect(toast).toHaveAttribute("data-closing", "false");
+
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+  await page.clock.runFor(4200);
+  await expect(toast).toHaveAttribute("data-closing", "true");
+  await save.click();
+  await expect(toast).toHaveAttribute("data-closing", "false");
+  await page.clock.runFor(1000);
+  await expect(toast).toBeVisible();
+});

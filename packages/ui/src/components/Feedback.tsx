@@ -693,6 +693,8 @@ function TweToast({ toast, onDismiss, defaultDurationMs }: { toast: ToastRecord;
   }, [onDismiss, toast.id]);
   useEffect(() => {
     remaining.current = toast.durationMs ?? defaultDurationMs;
+    // A replacement with the same id must not inherit the previous exit animation.
+    setClosing(false);
     const frame = window.requestAnimationFrame(() => setExpanded(Boolean(toast.message)));
     return () => window.cancelAnimationFrame(frame);
   }, [toast, defaultDurationMs]);
