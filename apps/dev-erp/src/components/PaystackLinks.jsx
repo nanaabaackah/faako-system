@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FiCopy, FiFileText, FiLink, FiRefreshCw } from "react-icons/fi";
+import { FiCopy, FiFileText, FiLink, FiRefreshCw, FiXCircle } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { ERPPrimaryAction, ERPSecondaryAction, SelectField, useToast } from "@faako/ui";
 import { apiGet, apiPost } from "../api/client";
 
-const statusLabels = { PENDING: "Awaiting payment", SETTLED: "Paid", REFUNDED: "Refunded", CANCELLED: "Cancelled", EXPIRED: "Expired" };
+const statusLabels = { PENDING: "Awaiting payment", SETTLED: "Paid", REFUNDED: "Refunded", CANCELLED: "Cancelled", EXPIRED: "Expired", FAILED: "Link not created" };
 const providerReview = link => link.status !== "REFUNDED" && ["reversed", "reversal_pending"].includes(link.lastProviderStatus);
 const paymentStatusLabel = link => {
   if (providerReview(link)) return "Reversal needs review";
@@ -94,7 +94,8 @@ export default function PaystackLinks({
       setForm(emptyForm(balance));
       setExpanded(false);
       setLinks(previous => [created, ...previous.filter(item => item.reference !== created.reference)]);
-      if (created.status === "PENDING" && !created.checkoutUrl) callbacks.current.onError?.("Payment request saved. Verify its status before creating another link.");
+      if (created.status === "FAILED") callbacks.current.onError?.("Paystack could not create this link. Check the amount and customer email, then try again.");
+      else if (created.status === "PENDING" && !created.checkoutUrl) callbacks.current.onError?.("Payment request saved. Verify its status before creating another link.");
       else callbacks.current.onNotice?.(created.status === "PENDING" ? "Payment link ready." : "Payment request recovered.");
       await load().catch(error => callbacks.current.onError?.(error.message || "Unable to refresh payment links."));
     } catch (error) {
@@ -118,12 +119,30 @@ export default function PaystackLinks({
       if (result.settled) await callbacks.current.onSettled?.();
       if (mounted.current) {
         if (result.settled) callbacks.current.onNotice?.("Payment confirmed.");
+        else if (result.expired) pushToast({ id: "payment-status", tone: "info", title: "Link expired", message: "Paystack confirmed this link was not paid. You can create a new one." });
         else if (["reversed", "reversal_pending"].includes(result.providerStatus)) callbacks.current.onError?.("A provider reversal requires review.");
         else if (["failed", "abandoned"].includes(result.providerStatus)) pushToast({ id: "payment-status", tone: "warning", title: "Payment incomplete", message: "Review the existing link before creating another." });
         else pushToast({ id: "payment-status", tone: "info", title: "Payment not yet confirmed" });
       }
     } catch (error) { if (mounted.current) callbacks.current.onError?.(error.message || "Unable to verify payment."); }
     finally { if (mounted.current) setBusy(""); }
+  };
+
+  const cancelLink = async link => {
+    if (busy) return;
+    if (!window.confirm(`Cancel the ${money(link.amountPesewas)} payment link? Paystack is checked first, and a paid link is never cancelled.`)) return;
+    setBusy("cancel:" + link.reference);
+    try {
+      await apiPost("/api/invoice-payments/paystack/" + encodeURIComponent(link.reference) + "/cancel", {});
+      if (!mounted.current) return;
+      await load();
+      if (mounted.current) callbacks.current.onNotice?.("Payment link cancelled.");
+    } catch (error) {
+      if (mounted.current) {
+        callbacks.current.onError?.(error.message || "Unable to cancel payment link.");
+        await load().catch(() => {});
+      }
+    } finally { if (mounted.current) setBusy(""); }
   };
 
   const reconcileRefund = async (event, link) => {
@@ -265,6 +284,7 @@ export default function PaystackLinks({
             <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} icon={<FiCopy />} onClick={() => copy(link, true)} aria-label="Copy payment reference">
               Copy reference
             </ERPSecondaryAction>
+            {link.status === "PENDING" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} icon={<FiXCircle />} loading={busy === "cancel:" + link.reference} loadingLabel="Cancelling" onClick={() => cancelLink(link)}>Cancel link</ERPSecondaryAction> : null}
             {!invoiceId && !link.linkedInvoice && link.status === "SETTLED" && !providerReview(link) ? <>
               <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "eligible:" + link.reference} loadingLabel="Loading" onClick={() => chooseInvoice(link)}>Attach to invoice</ERPSecondaryAction>
               {attachLink === link.reference && busy !== "eligible:" + link.reference ? <div className="stack">

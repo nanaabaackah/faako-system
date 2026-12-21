@@ -19,11 +19,16 @@ test("valid standalone payment has no invoice posting target", () => {
 test("pending provider status cannot settle", () => {
   assert.equal(validateVerifiedPaystackPayment({ intent, transaction: { ...transaction, status: "pending" } }).settled, false);
 });
-test("reject mismatched reference, amount, currency and cancelled intents", () => {
+test("reject mismatched reference, amount and currency", () => {
   for (const changed of [{ reference: "OTHER-12345678" }, { amountPesewas: 100 }, { currency: "USD" }]) {
     assert.throws(() => validateVerifiedPaystackPayment({ intent, transaction: { ...transaction, ...changed } }));
   }
-  assert.throws(() => validateVerifiedPaystackPayment({ intent: { ...intent, status: "CANCELLED" }, transaction }));
+});
+test("a verified late payment on a retired link is still recognised, never discarded", () => {
+  for (const status of ["CANCELLED", "EXPIRED", "FAILED"]) {
+    assert.equal(validateVerifiedPaystackPayment({ intent: { ...intent, status }, transaction }).settled, true);
+    assert.throws(() => validateVerifiedPaystackPayment({ intent: { ...intent, status }, transaction: { ...transaction, amountPesewas: 100 } }));
+  }
 });
 
 test("Prisma BigInt intent amounts are compared exactly without accepting string or unsafe values", () => {

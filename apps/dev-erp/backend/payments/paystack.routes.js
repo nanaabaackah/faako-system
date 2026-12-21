@@ -1,5 +1,6 @@
 import { createPaystackGateway, verifyPaystackWebhook } from "./paystackGateway.js";
 import { createPaystackPaymentLink, serializePaystackIntent } from "./paystackRequests.js";
+import { isPaystackLinkStale, retirePaystackLink } from "./paystackLifecycle.js";
 import { settlePaystackInvoice, settlePaystackStandalone, reconcilePaystackRefund, allocateStandaloneReceipt } from "../invoices/paymentLedger.js";
 
 const validReference = (value) => typeof value === "string" && /^DEV-[a-f0-9]{64}$/.test(value);
@@ -36,6 +37,7 @@ export const createPaystackHandlers = ({
   gatewayFactory = createPaystackGateway, settleInvoice = settlePaystackInvoice,
   settleStandalone = settlePaystackStandalone, createLink = createPaystackPaymentLink,
   deliverReceipt = async () => null, reconcileRefund = reconcilePaystackRefund, allocateReceipt = allocateStandaloneReceipt,
+  retireLink = retirePaystackLink, now = () => new Date(),
 }) => {
   const unavailable = (res) => res.status(503).json({ error: "Paystack payments are not available." });
   const noCache = (res) => res.set("Cache-Control", "no-store");
@@ -137,9 +139,39 @@ export const createPaystackHandlers = ({
     if (!intent) return res.status(404).json({ error: "Payment request not found." });
     const config = getConfig();
     if (!config) return unavailable(res);
-    const result = await settle(intent, config);
+    let result;
+    try {
+      result = await settle(intent, config);
+    } catch (error) {
+      // Paystack has no transaction for this reference: the link never opened.
+      if (!error?.notFound || !isPaystackLinkStale(intent, now())) throw error;
+      result = { settled: false, providerStatus: "not_found" };
+    }
     if (result.settled) await deliverReceipt(intent.reference).catch(() => null);
+    // A stale link that Paystack confirms is unpaid stops blocking the invoice.
+    else if (["abandoned", "failed", "not_found"].includes(result.providerStatus) && isPaystackLinkStale(intent, now())) {
+      const expired = await retireLink({
+        prisma, gateway: gatewayFactory({ secretKey: config.secretKey }), reference: intent.reference,
+        organizationId: intent.organizationId, userId: null, status: "EXPIRED", providerStatus: result.providerStatus, now: now(),
+      }).catch(error => (error?.status === 409 ? null : Promise.reject(error)));
+      if (expired) return res.json({ ...result, expired: true, link: expired });
+    }
     return res.json(result);
+  });
+  const cancel = safe(async (req, res) => {
+    if (!allowed(req.user)) return res.status(403).json({ error: "Organization access is required." });
+    if (!validReference(req.params.reference)) return res.status(404).json({ error: "Payment request not found." });
+    const intent = await lookup(req.params.reference, scope(req.user));
+    if (!intent) return res.status(404).json({ error: "Payment request not found." });
+    const config = getConfig();
+    if (!config) return unavailable(res);
+    // Paystack is checked before cancelling, so a paid link is never cancelled.
+    const link = await retireLink({
+      prisma, gateway: gatewayFactory({ secretKey: config.secretKey }), reference: intent.reference,
+      organizationId: intent.organizationId, userId: req.user.userId, status: "CANCELLED",
+      actorLabel: typeof req.user.fullName === "string" ? req.user.fullName.slice(0, 160) : null, now: now(),
+    });
+    return res.json(link);
   });
   const refund = safe(async (req, res) => {
     if (!allowed(req.user)) return res.status(403).json({ error: "Organization access is required." });
@@ -219,7 +251,7 @@ export const createPaystackHandlers = ({
     noCache(res);
     return res.type("text/plain").send("Payment submitted. Confirmation is pending independent verification. You may close this page.");
   };
-  return { createInvoice: create("INVOICE"), createStandalone: create("STANDALONE"), listInvoice: list("INVOICE"), listStandalone: list("STANDALONE"), read, reconcile, refund, sendReceipt, allocate, eligibleInvoices, webhook, callback };
+  return { createInvoice: create("INVOICE"), createStandalone: create("STANDALONE"), listInvoice: list("INVOICE"), listStandalone: list("STANDALONE"), read, reconcile, cancel, refund, sendReceipt, allocate, eligibleInvoices, webhook, callback };
 };
 
 export const registerPaystackRoutes = (app, dependencies) => {
@@ -231,6 +263,7 @@ export const registerPaystackRoutes = (app, dependencies) => {
   app.post("/api/accounting/paystack-links", authMiddleware, requireAdmin, handlers.createStandalone);
   app.get("/api/invoice-payments/paystack/:reference", authMiddleware, requireAdmin, handlers.read);
   app.post("/api/invoice-payments/paystack/:reference/reconcile", authMiddleware, requireAdmin, handlers.reconcile);
+  app.post("/api/invoice-payments/paystack/:reference/cancel", authMiddleware, requireAdmin, handlers.cancel);
   app.post("/api/invoice-payments/paystack/:reference/receipt", authMiddleware, requireAdmin, handlers.sendReceipt);
   app.post("/api/invoice-payments/paystack/:reference/refund", authMiddleware, requireAdmin, handlers.refund);
   app.get("/api/invoice-payments/paystack/:reference/eligible-invoices", authMiddleware, requireAdmin, handlers.eligibleInvoices);

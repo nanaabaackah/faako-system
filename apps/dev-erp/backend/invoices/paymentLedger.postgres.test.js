@@ -10,6 +10,7 @@ import { Pool } from "pg";
 
 import { createInvoicePaymentHandlers, settlePaystackInvoice, settlePaystackStandalone, reconcilePaystackRefund, allocateStandaloneReceipt } from "./paymentLedger.js";
 import { createPaystackPaymentLink } from "../payments/paystackRequests.js";
+import { retirePaystackLink } from "../payments/paystackLifecycle.js";
 
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
@@ -259,6 +260,31 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   assert.deepEqual(await createPaystackPaymentLink({ ...uncertain, gateway: checkoutGateway }), uncertainResult);
   assert.equal(initializations, 2);
   assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: linkInvoice.id } })).paidAmount), 0);
+
+  // An unpaid link can be cancelled after a Paystack check, a refused start
+  // fails without blocking, and a late payment on a retired link is recorded.
+  const lifecycleArgs = { prisma, reference: link.reference, organizationId: organization.id, userId: users[0].id, status: "CANCELLED" };
+  await assert.rejects(retirePaystackLink({ ...lifecycleArgs, gateway: { verify: async () => ({ status: "success" }) } }), /has been paid/i);
+  await assert.rejects(retirePaystackLink({ ...lifecycleArgs, organizationId: otherOrganization.id, gateway: { verify: async () => ({ status: "abandoned" }) } }), /not found/i);
+  const cancelled = await retirePaystackLink({ ...lifecycleArgs, gateway: { verify: async () => ({ status: "abandoned" }) } });
+  assert.equal(cancelled.status, "CANCELLED");
+  assert.equal(cancelled.checkoutUrl, null);
+  assert.equal(await prisma.auditLog.count({ where: { organizationId: organization.id, action: "PAYSTACK_LINK_CANCELLED", metadata: { path: ["reference"], equals: link.reference } } }), 1);
+  await assert.rejects(retirePaystackLink({ ...lifecycleArgs, gateway: { verify: async () => ({ status: "abandoned" }) } }), /awaiting payment/i);
+  const refused = await createPaystackPaymentLink({ ...invoiceParams, idempotencyKey: "refused-invoice-" + suffix, gateway: { initialize: async () => { throw Object.assign(new Error("Paystack request failed"), { rejected: true }); } } });
+  assert.equal(refused.status, "FAILED");
+  const replacement = await createPaystackPaymentLink({ ...invoiceParams, idempotencyKey: "replacement-invoice-" + suffix });
+  assert.equal(replacement.status, "PENDING");
+  assert.equal(replacement.checkoutUrl, "https://checkout.paystack.com/example");
+  const lateGateway = (ref) => ({ verify: async () => ({ reference: ref, status: "success", amountPesewas: 1000, currency: "GHS", paidAt: "2026-12-20T10:00:00Z" }) });
+  assert.equal((await settlePaystackInvoice({ prisma, gateway: lateGateway(link.reference), reference: link.reference })).settled, true);
+  assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference: link.reference } })).status, "SETTLED");
+  assert.equal((await settlePaystackInvoice({ prisma, gateway: lateGateway(replacement.reference), reference: replacement.reference })).settled, true);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: linkInvoice.id } })).paidAmount), 20);
+  // The ledger still refuses a late payment that would overpay; the link stays retired for reconciliation.
+  await assert.rejects(settlePaystackInvoice({ prisma, gateway: lateGateway(refused.reference), reference: refused.reference }), /overpay/i);
+  assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference: refused.reference } })).status, "FAILED");
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: linkInvoice.id } })).paidAmount), 20);
 
   const verifiedRefundGateway = (ref, amount, transactionId, refundId, status = "processed") => ({
     verify: async () => ({ reference: ref, transactionId, amountPesewas: amount, currency: "GHS", status: "reversed" }),

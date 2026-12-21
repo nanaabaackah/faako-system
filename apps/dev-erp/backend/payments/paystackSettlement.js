@@ -1,5 +1,9 @@
 import { PaystackGatewayError } from "./paystackGateway.js";
 
+// Statuses from which a link no longer blocks new collection. Settlement still
+// records a payment Paystack later verifies on such a link.
+export const RETIRED_PAYSTACK_STATUSES = Object.freeze(["CANCELLED", "EXPIRED", "FAILED"]);
+
 const isIntegerAmount = (value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 const normalizeIntentAmount = (value) => typeof value === "bigint" && value > 0n && value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : value;
 
@@ -10,7 +14,9 @@ const normalizeIntentAmount = (value) => typeof value === "bigint" && value > 0n
 export const validateVerifiedPaystackPayment = ({ intent, transaction }) => {
   if (!intent || !transaction) throw new PaystackGatewayError("Missing payment verification context", 400);
   if (intent.provider !== "PAYSTACK") throw new PaystackGatewayError("Unexpected payment provider", 409);
-  if (intent.status === "CANCELLED" || intent.status === "EXPIRED") throw new PaystackGatewayError("Payment request is no longer collectible", 409);
+  // A cancelled, expired or failed link may still be paid at Paystack. Money
+  // that Paystack verifies as collected is recorded, never discarded; the
+  // ledger still refuses any posting that would overpay.
   if (typeof intent.reference !== "string" || intent.reference !== transaction.reference) throw new PaystackGatewayError("Payment reference mismatch", 409);
   if (transaction.status !== "success") return { settled: false, providerStatus: transaction.status || "unknown" };
   if (intent.currency !== "GHS" || transaction.currency !== "GHS") throw new PaystackGatewayError("Payment currency mismatch", 409);

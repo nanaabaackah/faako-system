@@ -214,3 +214,65 @@ test("eligible standalone invoices use exact minor-unit balances and organizatio
   assert.equal(invoiceQuery.where.currency, "GHS");
   assert.deepEqual(res.body.invoices, [{ id: 1, invoiceNumber: "INV-1", balance: 10.2, balancePesewas: 1020 }]);
 });
+
+test("cancel is organization-scoped and delegates the Paystack check to the lifecycle", async () => {
+  const calls = [];
+  const s = setup({ retireLink: async (args) => { calls.push(args); return { reference, status: "CANCELLED" }; } });
+  const foreign = response();
+  await s.handlers.cancel({ user: { ...user, organizationId: 8 }, params: { reference } }, foreign, next);
+  assert.equal(foreign.statusCode, 404);
+  assert.equal(calls.length, 0);
+  const res = response();
+  await s.handlers.cancel({ user: { ...user, fullName: "Staff Member" }, params: { reference } }, res, next);
+  assert.equal(res.body.status, "CANCELLED");
+  assert.equal(calls[0].status, "CANCELLED");
+  assert.equal(calls[0].organizationId, 7);
+  assert.equal(calls[0].userId, 1);
+  assert.equal(calls[0].actorLabel, "Staff Member");
+  const refused = response();
+  const paid = setup({ retireLink: async () => { throw Object.assign(new Error("This link has been paid. Verify the payment instead."), { status: 409 }); } });
+  await paid.handlers.cancel({ user, params: { reference } }, refused, next);
+  assert.equal(refused.statusCode, 409);
+});
+
+test("verifying a stale unpaid link expires it; fresh or paid links are left alone", async () => {
+  const now = new Date("2026-12-20T12:00:00Z");
+  const run = async ({ createdAt, settleInvoice, retireLink }) => {
+    const retired = [];
+    const staleIntent = { ...intent, createdAt };
+    const s = setup({
+      now: () => now, settleInvoice,
+      prisma: { devErpPaystackPaymentIntent: { findFirst: async () => staleIntent } },
+      retireLink: retireLink || (async (args) => { retired.push(args); return { reference, status: "EXPIRED" }; }),
+    });
+    const res = response();
+    await s.handlers.reconcile({ user, params: { reference } }, res, next);
+    return { res, retired };
+  };
+  const old = new Date(now.getTime() - 25 * 60 * 60 * 1000);
+  const recent = new Date(now.getTime() - 60 * 60 * 1000);
+  const abandoned = async () => ({ settled: false, providerStatus: "abandoned" });
+
+  const expired = await run({ createdAt: old, settleInvoice: abandoned });
+  assert.equal(expired.res.body.expired, true);
+  assert.equal(expired.retired[0].status, "EXPIRED");
+  assert.equal(expired.retired[0].providerStatus, "abandoned");
+  assert.equal(expired.retired[0].userId, null);
+
+  const kept = await run({ createdAt: recent, settleInvoice: abandoned });
+  assert.equal(kept.res.body.expired, undefined);
+  assert.equal(kept.retired.length, 0);
+
+  const inProgress = await run({ createdAt: old, settleInvoice: async () => ({ settled: false, providerStatus: "ongoing" }) });
+  assert.equal(inProgress.retired.length, 0);
+
+  const paid = await run({ createdAt: old, settleInvoice: async () => ({ settled: true }) });
+  assert.equal(paid.retired.length, 0);
+
+  const notFound = await run({ createdAt: old, settleInvoice: async () => { throw Object.assign(new Error("Paystack request failed"), { status: 502, notFound: true }); } });
+  assert.equal(notFound.retired[0].providerStatus, "not_found");
+
+  const raced = await run({ createdAt: old, settleInvoice: abandoned, retireLink: async () => { throw Object.assign(new Error("changed"), { status: 409 }); } });
+  assert.equal(raced.res.statusCode, 200);
+  assert.equal(raced.res.body.expired, undefined);
+});
