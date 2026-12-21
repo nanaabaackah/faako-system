@@ -42,6 +42,9 @@ import { ProposalClient } from "../../src/travel-plans/proposal-client.js";
 import { TravelPackClient } from "../../src/travel-plans/pack-client.js";
 import { TravelPlanPayments } from "../../src/travel-plans/payments.js";
 import approved from "../../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
+import express from "express";
+import { once } from "node:events";
+import { enquiriesRoutes } from "../../src/enquiries/routes.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -421,6 +424,23 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.deepEqual(rows, [{ id: service.inquiryId, initial: "full_planning" }]);
     await assert.rejects(repository.completeEnquiryContinuation(packaged.inquiryId, { ...completion, submissionId: randomUUID() }),
       { code: "enquiry_continuation_unavailable" });
+    // Staff find an enquiry by its questionnaire destination, first destination or email.
+    const pass = (_req, _res, next) => next();
+    const app = express();
+    app.use(enquiriesRoutes({ pool, organisationId, auth: { requirePermission: () => pass, requireMutation: pass } }));
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const search = async (text) => {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}/?search=${encodeURIComponent(text)}`);
+        assert.equal(response.status, 200);
+        return (await response.json()).data.items.map((item) => item.id);
+      };
+      assert.ok((await search(answers["541981576"])).includes(service.inquiryId));
+      assert.ok((await search("nairobi")).includes(packaged.inquiryId));
+      assert.ok((await search("SYNTHETIC@example")).includes(packaged.inquiryId));
+      assert.deepEqual(await search("no such traveller"), []);
+    } finally { server.close(); }
     const ids = [service.inquiryId, packaged.inquiryId];
     await pool.query("DELETE FROM twe.notification_outbox WHERE enquiry_id=ANY($1)", [ids]);
     await pool.query("DELETE FROM twe.enquiries WHERE id=ANY($1)", [ids]);

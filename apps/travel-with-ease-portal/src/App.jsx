@@ -528,10 +528,10 @@ function StaffWorkspace() {
           {!state.loading &&
             session?.user.permissions?.includes("enquiries.read") &&
             section === "enquiries" && (
-              <Enquiries key={`enquiries-${navigationRevision}`} api={api} session={session} initialStatus={destination.status} initialEnquiryId={destination.enquiryId} onRefreshBlockedChange={setEditorBusy} />
+              <Enquiries key={`enquiries-${navigationRevision}`} api={api} session={session} initialStatus={destination.status} initialEnquiryId={destination.enquiryId} onCreateProposal={id => navigate("plans", { createFromEnquiryId: id })} onRefreshBlockedChange={setEditorBusy} />
             )}
           {!state.loading && session?.user.permissions?.includes("plans.read") && ["plans", "packs"].includes(section) && (
-            <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} initialStatus={destination.status} initialReference={destination.planReference} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
+            <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} initialStatus={destination.status} initialReference={destination.planReference} initialEnquiryId={destination.createFromEnquiryId} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
           )}
           {!state.loading && session?.user.permissions?.includes("templates.draft") && section === "templates" && (
             <EmailTemplates key={`templates-${navigationRevision}`} api={api} session={session} initialWorkspace={destination.view} initialEmailStatus={destination.status} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy} />
