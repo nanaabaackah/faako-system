@@ -16,7 +16,7 @@ const formatAmount = (amount, currency) => formatAmountAsGhs(amount, currency);
 
 const STATUS_LABELS = {
   QUOTATION: "Awaiting your response",
-  SENT: "Awaiting your response",
+  SENT: "Awaiting payment",
   ACCEPTED: "Accepted — thank you!",
   DECLINED: "Declined",
   PAID: "Paid",
@@ -87,13 +87,14 @@ const InvoiceView = () => {
     }
   };
 
-  const canRespond = invoice && ["QUOTATION", "SENT"].includes(invoice.status);
+  const canRespond = invoice?.status === "QUOTATION";
   const orgName = invoice?.organizationName || "By Nana";
   const paidAmount = Number(invoice?.paidAmount || 0);
+  const creditedAmount = Number(invoice?.creditedAmount || 0);
   const balanceDue =
     invoice?.balanceDue !== undefined
       ? Number(invoice.balanceDue)
-      : Math.max(Number(invoice?.total || 0) - paidAmount, 0);
+      : Math.max(Number(invoice?.total || 0) - creditedAmount - paidAmount, 0);
 
   return (
     <div className="invoice-view-page">
@@ -190,6 +191,12 @@ const InvoiceView = () => {
                   <span>Total</span>
                   <strong>{formatAmount(invoice.total, invoice.currency)}</strong>
                 </div>
+                {creditedAmount > 0 ? (
+                  <div className="invoice-view-totals__row">
+                    <span>Credit</span>
+                    <strong>-{formatAmount(creditedAmount, invoice.currency)}</strong>
+                  </div>
+                ) : null}
                 <div className="invoice-view-totals__row">
                   <span>Payment received</span>
                   <strong>{formatAmount(paidAmount, invoice.currency)}</strong>

@@ -30,6 +30,8 @@ function PricingSummary({ commercial, compact = false, revision = null }) {
   const priorPaid = Number(revision?.previousPaid || 0);
   const priorBilled = Number(revision?.previousBilled || 0);
   const showRevision = revision && !revision.identityMismatch && currency === revision.currency;
+  // Unpaid prior billing above the amended total must be credited first.
+  const creditNeeded = Math.max(priorBilled - Math.max(gross, priorPaid), 0);
   const needsReconciliation = revision?.reconciliationRequired || revision?.identityMismatch || revision?.recurringReviewRequired || (priorBilled > gross && priorBilled > priorPaid);
   return (
     <aside className={`structured-pricing ${compact ? "is-compact" : ""}`} aria-label="Quotation summary">
@@ -49,7 +51,13 @@ function PricingSummary({ commercial, compact = false, revision = null }) {
       </>}
       <div><span>Paid directly to third parties</span><strong>{formatProposalMoney(totals.clientDirectTotal, currency)}</strong></div>
       <div className="structured-pricing__total"><span>{showRevision ? "Outstanding balance" : "Total payable to Faako"}</span><strong>{formatProposalMoney(showRevision ? Math.max(gross - priorPaid, 0) : gross, currency)}</strong></div>
-      {needsReconciliation ? <div className="notice is-warning" role="status">Review prior billing before accepting this amendment.</div> : null}
+      {needsReconciliation ? (
+        <div className="notice is-warning" role="status">
+          {creditNeeded > 0 && !revision?.identityMismatch
+            ? `Earlier invoices bill more than this amendment. Issue credit notes totalling ${formatProposalMoney(creditNeeded, currency)} on their unpaid balance in Invoicing before accepting.`
+            : "Review prior billing before accepting this amendment."}
+        </div>
+      ) : null}
       {showRevision && revision.invoices?.length ? <details><summary>Previous invoices</summary>{revision.invoices.map((invoice) => <div key={invoice.id}><span>{invoice.invoiceNumber}</span><strong>{formatProposalMoney(invoice.paidAmount, currency)} paid</strong></div>)}</details> : null}
     </aside>
   );

@@ -19,11 +19,16 @@ test("valid standalone payment has no invoice posting target", () => {
 test("pending provider status cannot settle", () => {
   assert.equal(validateVerifiedPaystackPayment({ intent, transaction: { ...transaction, status: "pending" } }).settled, false);
 });
-test("reject mismatched reference, amount, currency and cancelled intents", () => {
+test("reject mismatched reference, amount and currency", () => {
   for (const changed of [{ reference: "OTHER-12345678" }, { amountPesewas: 100 }, { currency: "USD" }]) {
     assert.throws(() => validateVerifiedPaystackPayment({ intent, transaction: { ...transaction, ...changed } }));
   }
-  assert.throws(() => validateVerifiedPaystackPayment({ intent: { ...intent, status: "CANCELLED" }, transaction }));
+});
+test("a verified late payment on a retired link is still recognised, never discarded", () => {
+  for (const status of ["CANCELLED", "EXPIRED", "FAILED"]) {
+    assert.equal(validateVerifiedPaystackPayment({ intent: { ...intent, status }, transaction }).settled, true);
+    assert.throws(() => validateVerifiedPaystackPayment({ intent: { ...intent, status }, transaction: { ...transaction, amountPesewas: 100 } }));
+  }
 });
 
 test("Prisma BigInt intent amounts are compared exactly without accepting string or unsafe values", () => {
@@ -44,4 +49,15 @@ test("only a matched, processed full refund can adjust the ledger", () => {
   for (const status of ["pending", "processing", "failed"]) assert.equal(validateVerifiedPaystackRefund({ ...context, refund: { ...context.refund, status } }).processed, false);
   for (const change of [{ transactionId: 13 }, { amountPesewas: 1 }, { currency: "USD" }, { id: 8 }, { processedAt: null }]) assert.throws(() => validateVerifiedPaystackRefund({ ...context, refund: { ...context.refund, ...change } }));
   assert.throws(() => validateVerifiedPaystackRefund({ ...context, transaction: { ...context.transaction, status: "success" } }));
+});
+
+test("a refund can close a payment held for review", () => {
+  const context = {
+    intent: { ...intent, status: "NEEDS_REVIEW" },
+    transaction: { ...transaction, transactionId: 12, status: "reversed" },
+    refundId: 7,
+    refund: { id: 7, transactionId: 12, status: "processed", amountPesewas: 15000, currency: "GHS", processedAt: "2026-12-20T12:00:00Z" },
+  };
+  assert.equal(validateVerifiedPaystackRefund(context).processed, true);
+  for (const status of ["PENDING", "CANCELLED", "EXPIRED", "FAILED"]) assert.throws(() => validateVerifiedPaystackRefund({ ...context, intent: { ...intent, status } }));
 });

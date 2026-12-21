@@ -1,5 +1,120 @@
 # Dev ERP Progress Log
 
+### 2026-12-20 — Draft-only invoice deletion, one invoice-number allocator, invoice edit audit (F-04, F-05)
+
+Feature/change name: Financial documents can no longer be hard-deleted, invoice numbers can no longer collide, and staff invoice changes are audited.
+
+What changed:
+
+- **Deletion (F-04).** `DELETE /api/invoices/:id` removes only unused `DRAFT` invoices. It runs under an invoice row lock and is refused with a code when there is a proposal or schedule link, any paid or ledger amount, payments, ledger entries, idempotency claims, Paystack intents, accounting entries or credit notes. Everything else must be archived. A deletion audit event records a snapshot with no client contact details. In Invoicing, the delete action shows only for drafts, and bulk delete skips non-drafts and reports them.
+- **Numbering (F-05).** Every create path uses `allocateInvoiceNumber`: manual invoices, the accounting handoff, the legacy and structured proposal handoffs, and standalone receipt allocation. Each number is `INV-YYYYMM-OOO-NNNN`, taking the highest sequence + 1 under the organization row lock. This replaces `count + 1`, which repeated an existing number after any deletion. A staff-chosen duplicate returns `409 INVOICE_NUMBER_EXISTS`. An allocated number that collides with a manual one is retried.
+- **Audit.** Invoice edits, status changes (including voids), and staff accept and decline write `INVOICE_UPDATED` or `INVOICE_STATUS_CHANGED`. They record before and after values for number, organization, status, currency, dates and amounts, and the line-item count. Client name, email, address and notes are recorded only as changed. Unchanged saves write nothing. Staff accept now uses a conditional update.
+
+Data impact: None. No migration.
+
+Security impact: Narrows destructive operations. Adds financial audit coverage without personal data.
+
+Testing done: Unit tests for deletion blockers, numbering (allocation, conflict detection, retry) and the audit event builder. Postgres harness: 5 concurrent creates get 0001–0005; after deleting 0003, the next number is 0006; a real unique violation is detected; a requested duplicate returns 409; deletion is blocked by history.
+
+Rollback notes: Revert the commits. No data cleanup is needed.
+
+### 2026-12-20 — Invoice credit notes (F-07, owner decision N-4)
+
+Feature/change name: Staff can reduce what a client owes on an issued invoice with an immutable credit note.
+
+What changed:
+
+- New `InvoiceCreditNote` model and `Invoice.creditedAmount`. The client owes `total - creditedAmount - paidAmount`. See `invoice-credit-notes.md`.
+- `POST` and `GET /api/invoices/:id/credit-notes` are Admin only and tenant-scoped. They use idempotency keys, the invoice row lock, and a per-organization `CN-` number sequence.
+- The payment ledger, Paystack links, standalone allocation, the notification badge, invoice email balances and invoice responses all use the credited total.
+- Amendment carry-forward counts earlier invoices net of credit notes. The audit's scenario 3 (paid 1,000 of 1,500, revised to 1,200) is accepted after a 300 credit note. The staff workspace shows the credit needed.
+- After a credit note, an invoice's total, currency, organization and number are locked, and it cannot be deleted.
+- Invoice detail adds a "Credit notes" card and a "Credited" figure.
+
+Data impact: Additive migration `20261220120000_invoice_credit_notes`. Existing invoices get `creditedAmount = 0`, so no balance changes.
+
+Security impact: Admin-only routes. Tenant scope is applied server-side. No client contact data or free-text reason goes into audit metadata.
+
+Testing done: Unit tests for validation, balance limits including payments awaiting verification, link and review blocks, status transitions, tenant scoping, idempotent replay and conflict, numbering, and amendment carry-forward. Postgres harness: concurrent credits cannot exceed the balance, payments cannot exceed the credited total, and the database rejects a non-positive amount.
+
+Rollback notes: Revert the code first. Drop the table and column only if no credit note has been issued.
+
+Next step: Optional "link existing invoice to proposal" for invoices raised outside the proposal schedule. Until then, those still require reconciliation.
+
+### 2026-12-20 — Client invoice links respond to quotations only
+
+Feature/change name: An issued invoice can no longer be declined, or accepted, by the client through its link.
+
+What changed:
+
+- `POST /api/invoices/view/:token/accept` and `/decline` now accept only `QUOTATION` invoices. Previously they also accepted `SENT`, which let a client decline an issued invoice.
+- Answered quotations return "already been responded to". Any other status asks the client to contact the sender.
+- The update is conditional on the status that was read, so a concurrent response or staff change is never overwritten, and a pending payment link still blocks it.
+- Each response writes an `INVOICE_QUOTATION_ACCEPTED_BY_CLIENT` or `INVOICE_QUOTATION_DECLINED_BY_CLIENT` audit event. The link token and IP address are not logged.
+- The client page shows the buttons only for quotations and labels an issued invoice "Awaiting payment".
+- Staff accept and decline actions are unchanged.
+
+Data impact: None. No migration.
+
+Security impact: This narrows an unauthenticated, token-gated write path. Expiry and token checks are unchanged.
+
+Testing done: Unit tests for the handler (allowed and refused statuses, races, expiry, unknown links, audit contents). Playwright tests for the client page with a quotation and with issued invoices.
+
+Rollback notes: Revert the change. No data cleanup is needed.
+
+Next step: F-04 and F-05, protecting financial documents from hard deletion and giving every create path one invoice-number allocator.
+
+### 2026-12-20 — Double-collection guards and Paystack payments awaiting review
+
+Feature/change name: No second payment while a Paystack link can still be paid, and no verified payment left unrecorded.
+
+What changed:
+
+- Manual payment recording and verification, financial invoice edits, archive, delete, and staff and public decline are refused while a Paystack link is pending.
+- A Paystack-verified payment that the ledger refuses is now held as `NEEDS_REVIEW` with its reason. It produces one audit event and a badge count. The webhook stops retrying, and staff can retry posting or reconcile a refund.
+
+Data impact: Additive migration `20261220090000_paystack_payment_review` adds two nullable columns to `DevErpPaystackPaymentIntent`. Existing rows are unchanged.
+
+Security impact: All guards are enforced on the backend and scoped to the invoice's organization. The public decline response reveals no payment details. The review reason contains ledger messages only, with no customer data.
+
+Testing done:
+
+- Unit tests for the guard, the ledger fakes, the webhook acknowledgement and the notification badges.
+- The disposable-PostgreSQL ledger harness covering:
+  - review creation, concurrent replay without a duplicate alert, and blocked manual payments;
+  - refunding a payment in review without ledger changes;
+  - the database-level conditional update guard.
+- A Playwright review-state flow.
+
+Rollback notes: Revert the code first, then drop the two columns if required. Resolve any `NEEDS_REVIEW` links before rollback, because older code treats them as unrecognized.
+
+Next step: F-06, so that the public invoice link can decline quotations only.
+
+### 2026-12-20 — Paystack payment link cancellation, expiry and failed starts
+
+Feature/change name: Unpaid payment links no longer block an invoice permanently.
+
+What changed:
+
+- Staff can cancel a pending link from **More actions**. Paystack is checked first, and a paid or in-progress link is refused.
+- Verifying a link that is at least 24 hours old and that Paystack confirms is unpaid now marks it `EXPIRED`.
+- A link that Paystack explicitly refuses to create is marked `FAILED` instead of staying `PENDING` forever.
+- A payment that Paystack later verifies on a retired link is recorded, not rejected.
+
+Data impact: No migration. New status values `CANCELLED`, `EXPIRED` and `FAILED` are used in the existing `DevErpPaystackPaymentIntent.status` string column. Existing records are unchanged.
+
+Security impact: The new cancel route is authenticated, Admin-only, organization-scoped and covered by the existing `invoicing` capability route. Cancellation and expiry write audit events with no customer details.
+
+Testing done:
+
+- Unit tests for the gateway refusal and not-found classification, lifecycle rules, routes and settlement.
+- A disposable-PostgreSQL ledger scenario covering cancel, refused start, a replacement link, a late payment on a cancelled link, and overpayment refusal on a retired link.
+- A Playwright cancel flow.
+
+Rollback notes: Revert the change. Links already marked `CANCELLED`, `EXPIRED` or `FAILED` stop blocking new links. After a rollback they still won't block, because only `PENDING` blocks, but the old validator would again reject a late payment on them.
+
+Next step: P0-03, an exception queue for payments that are verified but cannot be posted, and a pending-link check for manual payments.
+
 ### 2026-10-17 — Proposal production-readiness re-audit
 
 Feature/change name: Post-implementation validation and release-gate refresh

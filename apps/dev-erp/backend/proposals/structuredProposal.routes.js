@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { buildInvoicePaymentSummary } from "../invoices/paymentSummary.js";
+import { allocateInvoiceNumber } from "../invoices/invoiceNumbering.js";
 import {
   COMMON_CATALOGUE_ITEMS,
   adaptLegacyProposal,
@@ -44,6 +45,7 @@ const addBillingInterval = (date, frequency) => {
 const serializeBillingInvoice = (invoice) => {
   const payment = buildInvoicePaymentSummary({
     total: numberValue(invoice.total),
+    creditedAmount: numberValue(invoice.creditedAmount ?? 0),
     paidAmount: numberValue(invoice.paidAmount),
   });
   return {
@@ -53,6 +55,7 @@ const serializeBillingInvoice = (invoice) => {
     paymentStatus: payment.paymentStatus,
     currency: invoice.currency,
     total: numberValue(invoice.total),
+    creditedAmount: payment.creditedAmount,
     paidAmount: payment.paidAmount,
     balanceDue: payment.balanceDue,
     issueDate: dateKey(invoice.issueDate),
@@ -444,6 +447,7 @@ const versionInclude = {
       status: true,
       currency: true,
       total: true,
+      creditedAmount: true,
       paidAmount: true,
       proposalVersionId: true,
       billingScheduleItemId: true,
@@ -1470,12 +1474,6 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       if (!req.body?.dueDate) dueDate.setUTCDate(dueDate.getUTCDate() + 14);
       if (dueDate < issueDate) return res.status(400).json({ error: "dueDate cannot be earlier than issueDate." });
 
-      const stamp = `${issueDate.getUTCFullYear()}${String(issueDate.getUTCMonth() + 1).padStart(2, "0")}`;
-      const prefix = `INV-${stamp}-${String(scoped.proposal.organizationId).padStart(3, "0")}`;
-      const count = await prisma.invoice.count({
-        where: { organizationId: scoped.proposal.organizationId, invoiceNumber: { startsWith: prefix } },
-      });
-      const invoiceNumber = `${prefix}-${String(count + 1).padStart(4, "0")}`;
       const amount = numberValue(billingItem.amount);
       if (!Number.isFinite(amount) || amount <= 0) {
         return res.status(409).json({ error: "The billing schedule amount is invalid." });
@@ -1496,6 +1494,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
           if (!currentBillingItem || ["CANCELLED", "COMPLETED", "PAUSED"].includes(currentBillingItem.status)) {
             throw Object.assign(new Error("This billing schedule is no longer active."), { status: 409 });
           }
+          const invoiceNumber = await allocateInvoiceNumber(tx, scoped.proposal.organizationId, issueDate);
           const created = await tx.invoice.create({
             data: {
               organizationId: scoped.proposal.organizationId,
