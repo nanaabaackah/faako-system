@@ -89,3 +89,24 @@ local TWE/shared UI source was archived before synchronisation. Private `.env`
 files, unrelated apps, the existing Git branch and unrelated lockfile edits were
 not changed by this transfer. Restart the normal dev command after further
 package/config updates; stale Vite optimiser state can prevent island hydration.
+
+## Personal client emails — 21 December 2026
+
+Owner direction: client emails greet the client by name, mention a few trip
+details and stay short.
+
+- Enquiry, questionnaire, proposal, travel pack and verification emails open
+  with "Hello [first name],", show one trip line (destination, dates and, for
+  enquiries, travellers) and close "Talk soon, Nana".
+  Missing details are left out. The reference and booking disclaimer are small
+  print. Updated proposals and packs say they were updated.
+- Wording helpers are in `src/notifications/trip-details.js`. They drop titles,
+  undecided destinations and link-like text from public form values.
+- Templates accept `{{firstName}}` and `{{trip}}` ("Lisbon trip", "trip to
+  Istanbul, Türkiye", or "trip") as well as `{{customer}}`, `{{service}}` and
+  `{{package}}`.
+- Copy already activated in the CMS keeps its saved subject, heading and
+  message, and gains the greeting, trip line, sign-off and small print. Edit it
+  in Email templates to adopt the new default wording.
+- Staff notices and invitations are unchanged. Staging still sends only to the
+  testing mailbox.

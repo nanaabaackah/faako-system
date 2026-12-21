@@ -3,6 +3,7 @@ import { defaultTemplateCopies, defaultCopyForTemplate, emailTemplateOptions, pa
 import { INTAKE_FORM_ID, defaultIntakeDefinition, intakeDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/intake-definition.js";
 import { DETAILED_FORM_ID, defaultDetailedDefinition, detailedDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import { ROLE_PERMISSIONS } from "../../../travel-with-ease-api/src/auth/permissions.js";
+import { clientPreview } from "../../../travel-with-ease-api/src/travel-plans/client-preview.js";
 import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
@@ -63,7 +64,20 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   demoPackBody.trip={...demoPackBody.trip,title:"Istanbul editorial Travel Pack",destination:"Istanbul, Türkiye",travellerLabel:"Demo Traveller"};
   demoPackBody.cover={...demoPackBody.cover,headline:"Istanbul, thoughtfully planned",subheading:"A private seven-day guide for the journey."};
   demoPackBody.packDetails={welcome:"Welcome to your private Travel Pack.",purpose:"Group journey",practicalInfo:"Keep this guide available throughout the trip.",insurance:"Review your travel insurance before departure."};
-  demoPackBody.sections=demoPackBody.sections.map(section=>section.type==="flights"?{...section,layout:"tickets"}:section.type==="itinerary"?{...section,layout:"timeline"}:section);
+  demoPackBody.trip.travellerCount=4;
+  Object.assign(demoPackBody.packDetails,{signOff:"With love,",signature:"Abena",plannerNote:"Message me on WhatsApp at any time during the trip.",facts:[{id:"d1000000-0000-4000-8000-000000000001",label:"Time zone",value:"GMT+3"},{id:"d1000000-0000-4000-8000-000000000002",label:"Currency",value:"Turkish lira (TRY)"}],onArrival:["Buy an Istanbulkart at the airport","Message the group when you land"]});
+  // Reference-pack sample data (fictional), so browser checks exercise every block.
+  const demoId=n=>"d2000000-0000-4000-8000-"+String(n).padStart(12,"0");
+  const demoContent={
+    flights:{items:[{id:demoId(1),carrier:"Demo Air",flightNumber:"DA 101",direction:"outbound",departure:{location:"Accra",code:"ACC",terminal:"3",dateTime:"2027-04-12T08:00:00Z"},arrival:{location:"Istanbul",code:"IST",dateTime:"2027-04-12T17:30:00+03:00"},cabin:"Economy",stops:"Non-stop",seat:"Window",holdBaggage:"1 × 23 kg",cabinBaggage:"1 × 8 kg",checkIn:"Opens 3 hours before departure",policies:["Carry your printed hotel booking"],bookingReference:"DEMO01",showBookingReference:true}]},
+    accommodation:{items:[{id:demoId(2),name:"Demo Hotel Sultanahmet",location:"Sultanahmet, Istanbul",checkIn:"2027-04-12",checkOut:"2027-04-18",checkInTime:"14:00",checkOutTime:"11:00",room:"Two twin rooms",inclusions:["Breakfast","Airport transfer"],phone:"+90 000 000 0000",email:"stay@example.com",directionsUrl:"https://maps.example.com/demo-hotel",arrivalTransfer:"Your driver waits in arrivals holding a Travel With Ease sign.",bookingReference:"HOTEL-DEMO",showBookingReference:true,media:[]}]},
+    dining:{items:[{id:demoId(3),heading:"Demo lokanta",text:"Home-style lunch near the bazaar.",cuisine:"Turkish",priceLevel:2,media:[]}]},
+    safety:{emergency:[{id:demoId(4),label:"Emergency",value:"112"}],guidance:["Keep valuables close in crowded areas"],dos:["Cover shoulders in mosques"],donts:["Accept unofficial taxis"]},
+    essentials:{items:[{id:demoId(5),label:"Power",value:"Type C/F, 230 V"},{id:demoId(6),label:"Tipping",value:"About 10% in restaurants"}]},
+    spending:{currency:demoPackBody.trip.currency,items:[{id:demoId(7),category:"Meals",estimatedMinor:150000,actualMinor:120000,notes:"Per person"},{id:demoId(8),category:"Transport",estimatedMinor:40000}]},
+  };
+  demoPackBody.sections=demoPackBody.sections.map(section=>({...section,...(section.type==="flights"?{layout:"tickets",summary:"Outbound flight and baggage"}:section.type==="itinerary"?{layout:"timeline"}:{}),...(demoContent[section.type]?{content:demoContent[section.type]}:{})}));
+  demoPackBody.sections=demoPackBody.sections.map(section=>section.type==="itinerary"?{...section,content:{days:section.content.days.map(day=>({...day,city:"Istanbul"}))}}:section);
   const travelPlans = new Map([["TP-A10000000001", {
     id: "a1000000-0000-4000-8000-000000000001", reference: "TP-A10000000001", stage: "proposal", status: "draft", source_kind: "enquiry",
     title: initialTravelBody.trip.title, destination: initialTravelBody.trip.destination, start_date: initialTravelBody.trip.startDate, end_date: initialTravelBody.trip.endDate,
@@ -75,6 +89,11 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
     currency:demoPackBody.trip.currency,version:1,body:demoPackBody,updated_at:timestamp,client_updated_at:timestamp,
     approved_revision_id:"demo-pack-approved-1",proposal_snapshot_revision_id:"demo-proposal-snapshot-1",
     revisions:[{version:1,stage:"pack",actorName:"Demo Owner",created_at:timestamp}],
+  }],["TP-A10000000003",{
+    id:"a1000000-0000-4000-8000-000000000003",reference:"TP-A10000000003",stage:"proposal",status:"viewed",source_kind:"enquiry",
+    title:"Group proposal with requested changes",destination:initialTravelBody.trip.destination,start_date:initialTravelBody.trip.startDate,end_date:initialTravelBody.trip.endDate,
+    currency:initialTravelBody.trip.currency,version:1,body:{...structuredClone(initialTravelBody),trip:{...initialTravelBody.trip,title:"Group proposal with requested changes"}},updated_at:timestamp,client_updated_at:timestamp,
+    approved_revision_id:"demo-proposal-approved-3",changes_requested:true,revisions:[{version:1,stage:"proposal",actorName:"Demo Owner",created_at:timestamp}],
   }]]:[])]);
   let signedIn = true;
   const fail = (status, message) => {
@@ -193,12 +212,26 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         if(!travelPlans.has(paymentMatch[1]))return fail(404,"Demo travel plan not found.");
         return {status:"fully_paid",version:1,currency:"USD",feeMinor:10000,depositMinor:5000,paidMinor:10000,balanceMinor:0,depositConfirmed:true,fullyPaid:true,history:[],hasMore:false};
       }
+      const participantsMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/participants$/);
+      if(participantsMatch){
+        if(!travelPlans.has(participantsMatch[1]))return fail(404,"Demo travel plan not found.");
+        const asked=participantsMatch[1]==="TP-A10000000003";
+        const people=asked?[{id:"demo-participant-a",name:"Demo Traveller A",email:"traveller-a@example.test",decision:"changes_requested",decided_at:timestamp},{id:"demo-participant-b",name:"Demo Traveller B",email:"traveller-b@example.test",decision:"pending",decided_at:null}]:[];
+        return {items:people,total:people.length,accepted:0,pending:asked?1:0,declined:0,changesRequested:asked?1:0,allAccepted:false,deliveryEnabled:false,
+          feedback:asked?[{id:"demo-feedback-a",name:"Demo Traveller A",email:"traveller-a@example.test",decision:"changes_requested",comment:"Could we fly out on the Friday instead?\nWe would also love a hotel with a pool.",decided_at:timestamp,version:1,current:true,option_name:null}]:[]};
+      }
       const packDeliveryMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/pack-delivery$/);
       if(packDeliveryMatch){
         if(!travelPlans.has(packDeliveryMatch[1]))return fail(404,"Demo travel plan not found.");
         return {deliveryEnabled:false,fullyPaid:true,status:"approved",version:1,group:true,recipients:[],shares:[],documents:[]};
       }
-      if(url.pathname==="/api/agent/communications")return {items:[],nextOffset:null};
+      if(url.pathname==="/api/agent/communications"){
+        // A record shows one synthetic message; the central history is empty.
+        const onRecord=url.searchParams.has("reference"),status=url.searchParams.get("status");
+        const counts={queued:0,sent:0,delivered:onRecord?1:0,delayed:0,bounced:0,failed:0,suppressed:0,complained:0};
+        const items=onRecord&&(!status||status==="delivered")?[{id:"00000000-0000-4000-8000-0000000000c1",business_record_type:"travel_plan",recipient_email:"traveller@example.test",subject:"Your Istanbul travel pack, Demo",template_key:"travel-pack",status:"delivered",created_at:"2026-10-27T10:00:00.000Z",status_updated_at:"2026-10-27T10:01:00.000Z",last_error_code:null,events:[{type:"delivered",occurredAt:"2026-10-27T10:01:00.000Z",code:null}]}]:[];
+        return {counts,hasMore:false,items};
+      }
       const travelPlanMatch = url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})(\/revisions)?$/);
       if (travelPlanMatch) {
         const plan = travelPlans.get(travelPlanMatch[1]);
@@ -287,6 +320,14 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         return { signedOut: true };
       }
       if (!signedIn) return fail(401, "Demo signed out.");
+      const previewMatch = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/client-preview$/);
+      if (previewMatch) {
+        // Same server projection the API applies, so the demo preview matches.
+        const plan = travelPlans.get(previewMatch[1]);
+        if (!plan) return fail(404, "Travel plan not found.");
+        try { return copy(clientPreview(plan.stage, json.body)); }
+        catch { return fail(400, "Check the highlighted fields."); }
+      }
       if (path === "/api/agent/travel-plans") {
         const reference = `TP-A1${String(travelPlans.size + 1).padStart(10, "0")}`;
         const plan = {

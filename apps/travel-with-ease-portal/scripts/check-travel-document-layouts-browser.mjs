@@ -64,6 +64,8 @@ async function selectLayout(page, layout) {
 async function assertPreviewFits(page, kind, layout, width) {
   const dialog = page.getByRole("dialog", { name: kind === "pack" ? "Travel Pack preview" : "Proposal preview" });
   await dialog.waitFor();
+  // The preview loads its chunk and the server projection on demand.
+  await dialog.locator(".twe-staff-document-preview .twe-travel-document").waitFor({ timeout: 15000 });
   const result = await dialog.evaluate((node) => {
     const frame = node.querySelector(".travel-plan-preview-frame");
     const document = node.querySelector(".twe-travel-document");

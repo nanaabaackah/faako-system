@@ -36,14 +36,33 @@ export class ProposalParticipants {
     return summarizeParticipants(rows);
   }
   async lockPlan(client, reference, write = false) {
-    const { rows } = await client.query("SELECT id,stage,status,version,approved_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL " + (write ? "FOR UPDATE" : "FOR SHARE"), [this.organisationId, reference]);
+    const { rows } = await client.query("SELECT id,stage,status,version,approved_revision_id,destination FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL " + (write ? "FOR UPDATE" : "FOR SHARE"), [this.organisationId, reference]);
     const plan = rows[0];
     if (!plan) throw new TravelPlanError(404, "not_found", "Travel plan not found.");
     if (plan.stage !== "proposal") throw conflict("Group participants belong to proposals.");
     return plan;
   }
   async get(reference) {
-    return transaction(this.pool, async client => this.state(client, await this.lockPlan(client, reference)));
+    return transaction(this.pool, async client => {
+      const plan = await this.lockPlan(client, reference);
+      return { ...await this.state(client, plan), feedback: await this.feedback(client, plan) };
+    });
+  }
+  // What participants asked for, across every version sent to them, so requests
+  // stay readable while an update is edited and after it is published. Answers
+  // carried onto a newer version are skipped: the original is already listed.
+  async feedback(client, plan) {
+    const { rows } = await client.query(
+      `SELECT d.id,p.name,p.email,d.decision,d.comment,d.created_at AS decided_at,r.version,d.revision_id=$3 AS current,
+         (SELECT o.value->>'name' FROM jsonb_path_query(r.body,'$.sections[*] ? (@.type == "budget").content.options[*]') AS o(value) WHERE o.value->>'id'=d.selected_option_id::text LIMIT 1) AS option_name
+       FROM twe.proposal_participant_decisions d
+       JOIN twe.proposal_participants p ON p.organisation_id=d.organisation_id AND p.plan_id=d.plan_id AND p.revision_id=d.revision_id AND p.id=d.participant_id
+       JOIN twe.travel_plan_revisions r ON r.organisation_id=d.organisation_id AND r.plan_id=d.plan_id AND r.id=d.revision_id
+       WHERE d.organisation_id=$1 AND d.plan_id=$2 AND d.carried_from_decision_id IS NULL
+         AND (d.decision<>'accepted' OR d.comment IS NOT NULL OR d.selected_option_id IS NOT NULL)
+       ORDER BY d.created_at DESC,d.id LIMIT 200`,
+      [this.organisationId, plan.id, plan.approved_revision_id]);
+    return rows.map(row => ({ ...row, current: row.current === true }));
   }
   async lockRoster(reference, input, actor, requestId) {
     if (!hasPermission(actor, "plans.approve", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Only Owner or Superadmin can lock a group roster.");

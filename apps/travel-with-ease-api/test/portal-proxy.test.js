@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { travelPlanRoutes } from "../src/travel-plans/routes.js";
 import http from "node:http";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
@@ -39,11 +40,24 @@ test("portal upstream allows only fixed HTTPS origins outside local tests", () =
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/media/drive/import"), false);
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/media/drive/delete"), false);
   const travelPlan="/api/agent/travel-plans/TP-ABCDEF123456";
-  for(const path of [travelPlan+"/start-update",travelPlan+"/start-proposal-update",travelPlan+"/update/review",travelPlan+"/update/approve",travelPlan+"/update/return",travelPlan+"/update/publish",travelPlan+"/update/discard"]){
+  for(const path of [travelPlan+"/client-preview",travelPlan+"/start-update",travelPlan+"/start-proposal-update",travelPlan+"/update/review",travelPlan+"/update/approve",travelPlan+"/update/return",travelPlan+"/update/publish",travelPlan+"/update/discard"]){
     assert.equal(isAllowedPortalApiRoute("POST",path),true);
     assert.equal(isAllowedPortalApiRoute("GET",path),false);
   }
   assert.equal(isAllowedPortalApiRoute("POST",travelPlan+"/update/delete"),false);
+});
+
+test("every travel plan API route is reachable through the hosted portal", () => {
+  const pass = (_req, _res, next) => next();
+  const router = travelPlanRoutes({ repository: { pool: {}, organisationId: "tenant-a" }, auth: { requireMutation: pass, requirePermission: () => pass } });
+  // Uploads stay closed at the portal until secure booking storage is accepted.
+  const closed = new Set(["POST /:reference/booking-attachments"]);
+  const routes = router.stack.filter(layer => layer.route).flatMap(layer => Object.keys(layer.route.methods).map(method => [method.toUpperCase(), layer.route.path]));
+  assert.ok(routes.length > 20);
+  for (const [method, path] of routes) {
+    const url = "/api/agent/travel-plans" + path.replace(":reference", "TP-ABCDEF123456").replace(":action", "publish");
+    assert.equal(isAllowedPortalApiRoute(method, url), !closed.has(method + " " + path), method + " " + path);
+  }
 });
 
 test("portal verifies Access, restricts proxy routes and preserves only scoped credentials", async () => {

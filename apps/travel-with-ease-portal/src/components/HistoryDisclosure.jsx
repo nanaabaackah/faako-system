@@ -7,7 +7,7 @@ export default function HistoryDisclosure({ title, count, children, initiallyOpe
       <summary className="twe-history-disclosure__summary">
         <span className="twe-history-disclosure__title">{title}</span>
         <span className="twe-history-disclosure__actions">
-          <span className="twe-history-disclosure__count" aria-label={`${count} entries`}>{count}</span>
+          {count != null && <span className="twe-history-disclosure__count" aria-label={`${count} entries`}>{count}</span>}
           <span className="twe-history-disclosure__chevron" aria-hidden="true">
             <IconsaxIcon name="ArrowRight4" />
           </span>

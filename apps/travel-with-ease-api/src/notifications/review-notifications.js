@@ -5,7 +5,10 @@ import { reviewNotificationTemplate } from "./enquiry-template.js";
 
 const testMailbox = "testing@travelwitheasegh.com";
 const email = z.string().email().max(254);
-const headings = Object.freeze({ review_requested: "Review requested", approved: "Review approved", returned: "Returned for correction" });
+const headings = Object.freeze({ review_requested: "Review requested", approved: "Review approved", returned: "Returned for correction",
+  client_accepted: "Proposal accepted", client_declined: "Proposal declined", client_changes_requested: "Changes requested" });
+// Client words and names stay in the workspace; the email only says what happened.
+const clientResponses = Object.freeze({ client_accepted: "A client accepted proposal", client_declined: "A client declined proposal", client_changes_requested: "A client asked for changes to proposal" });
 
 export async function enqueueReviewNotification(client, { organisationId, recordType, recordId, eventType, recipientId = null }) {
   // Queue the intended active staff identities, not arbitrary request addresses.
@@ -14,8 +17,8 @@ export async function enqueueReviewNotification(client, { organisationId, record
      SELECT gen_random_uuid(),u.organisation_id,e.environment,$2,$3,$4,u.id
      FROM twe.staff_users u JOIN twe.environment_identity e ON e.organisation_id=u.organisation_id AND e.singleton=true
      WHERE u.organisation_id=$1 AND u.active
-       AND (($4='review_requested' AND u.role IN ('owner','platform_admin'))
-         OR ($4<>'review_requested' AND u.id=$5 AND u.role='editor'))`,
+       AND (($4 NOT IN ('approved','returned') AND u.role IN ('owner','platform_admin'))
+         OR ($4 IN ('approved','returned') AND u.id=$5 AND u.role='editor'))`,
     [organisationId,recordType,recordId,eventType,recipientId]);
 }
 
@@ -28,10 +31,13 @@ export function reviewNotificationPayload(config, job, verifiedEmail) {
   url.searchParams.set("section",job.record_type === "enquiry" ? "enquiries" : "plans");
   if (job.record_type === "enquiry") url.searchParams.set("enquiryId",job.record_id);
   const reference = job.record_type === "enquiry" ? job.record_id.slice(0,8).toUpperCase() : "TP-" + job.record_id.replaceAll("-","").slice(0,12).toUpperCase();
+  if (job.record_type === "travel_plan") url.searchParams.set("plan",reference);
   const label = job.record_type === "enquiry" ? "Enquiry correction" : "Travel plan";
   return {
     from: config.from, to: [config.environment === "production" ? verifiedEmail : testMailbox],
-    ...reviewNotificationTemplate({ heading: headings[job.event_type], message: label + " " + reference + ". Sign in to the staff workspace to view the latest status.", ctaUrl: url.href, staging: config.environment !== "production" }),
+    ...reviewNotificationTemplate({ heading: headings[job.event_type], message: Object.hasOwn(clientResponses,job.event_type)
+      ? clientResponses[job.event_type] + " " + reference + ". Open it to read their response."
+      : label + " " + reference + ". Sign in to the staff workspace to view the latest status.", ctaUrl: url.href, staging: config.environment !== "production" }),
   };
 }
 
@@ -48,8 +54,8 @@ export class ReviewNotificationOutbox {
          ORDER BY i.accepted_at DESC LIMIT 1
        ) identity ON true
        WHERE u.organisation_id=$1 AND u.id=$3 AND u.active
-         AND (($4='review_requested' AND u.role IN ('owner','platform_admin'))
-           OR ($4<>'review_requested' AND u.role='editor'))`,
+         AND (($4 NOT IN ('approved','returned') AND u.role IN ('owner','platform_admin'))
+           OR ($4 IN ('approved','returned') AND u.role='editor'))`,
       [this.organisationId,this.config.environment,job.recipient_id,job.event_type]);
     return rows[0];
   }

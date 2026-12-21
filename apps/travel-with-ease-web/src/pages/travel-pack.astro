@@ -3,7 +3,7 @@ import { siteBranding } from "../lib/branding.js";
 import { publishedPage } from "../lib/published.js";
 import ProposalClient from "../components/ProposalClient.jsx";
 import "../styles/typography.css";
-import "../styles/components/proposal-client.css";
+import "@faako/ui/travel-document.css";
 const branding = siteBranding(publishedPage("site-appearance"));
 const fontMap = { "poiret-one": "Poiret+One", quicksand: "Quicksand:wght@400;500;600;700", inter: "Inter:wght@400;500;600;700;800", outfit: "Outfit:wght@400;500;600;700" };
 const families = [...new Set(["Inter:wght@400;500;600;700;800",fontMap[branding.fonts.heading as keyof typeof fontMap], fontMap[branding.fonts.body as keyof typeof fontMap]])].filter(Boolean).sort();

@@ -182,7 +182,7 @@ test("acknowledgement creates a private expiring questionnaire fragment without 
   for (const output of [payload.html, payload.text]) {
     assert.match(output, /Complete your trip details/);
     assert.match(output, /plan-your-trip#continue=v1\./);
-    assert.match(output, /Valid for 14 days/);
+    assert.match(output, /This link is open for 14 days/);
     assert.doesNotMatch(output, /must-not-appear|passport/);
   }
 });
@@ -196,7 +196,6 @@ test("template includes public company identity, escaped greeting and plaintext"
       "info@travelwitheasegh.com",
       "233208387020",
       "travelwitheaseghana",
-      "sent automatically",
     ])
       assert.ok(output.includes(value));
     assert.doesNotMatch(output, /nana.oseiwusu@gmail.com|IATA|tracking.pixel/);
@@ -224,9 +223,9 @@ test("acknowledgements include only available submitted trip details and a short
     },
   });
   for (const output of [template.html, template.text]) {
-    for (const value of ["Ama Mensah", "Lisbon", "celebration", "12 Feb 2027–19 Feb 2027", "4", "Full Trip Planning", "57F9BE65"]) assert.match(output, new RegExp(value));
-    assert.doesNotMatch(output, /Package:/);
-    assert.match(output, /not a booking or payment confirmation/i);
+    for (const value of ["Hello Ama,", "about your Lisbon trip", "Lisbon · 12–19 Feb 2027 · 4 travellers", "Talk soon,", "Ref 57F9BE65"]) assert.ok(output.replaceAll("&nbsp;", " ").includes(value), value);
+    assert.doesNotMatch(output, /Mensah|sent automatically|undefined|\{\{/);
+    assert.match(output, /isn’t a booking or payment confirmation/i);
   }
 });
 
@@ -243,10 +242,9 @@ test("questionnaire acknowledgement omits missing fields and does not issue anot
     contact: { name: "Ama Mensah", email: "customer@example.invalid" },
     details: { answers: { "541981576": "Lisbon", "836507955": "2" } },
   }, { context: {} });
-  assert.match(payload.html, /We’ve received your trip details/);
-  assert.match(payload.text, /Destination: Lisbon/);
-  assert.match(payload.text, /Travellers: 2/);
-  assert.doesNotMatch(payload.text, /Trip type:|Proposed travel dates:|Package:|Service:|Complete your trip details/);
+  assert.match(payload.html, /Thank you, we have your trip details/);
+  assert.match(payload.text, /^Lisbon · 2 travellers$/m);
+  assert.doesNotMatch(payload.text, /Complete your trip details|open for 14 days/);
   assert.equal(payload.staff, undefined);
 });
 test("failure preserves durable retry policy without logging provider details", async () => {

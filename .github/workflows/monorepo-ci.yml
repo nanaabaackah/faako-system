@@ -13,23 +13,34 @@ permissions:
   contents: read
 
 concurrency:
-  group: faako-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push replaces an older pull request run. Every develop, main and release
+  # push finishes: each run compares only its own commits, so cancelling one would
+  # leave those commits unchecked.
+  group: faako-ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   repository-hygiene:
     name: Repository hygiene
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - run: node scripts/check-repository-hygiene.mjs
+      - name: Install security scanner dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ripgrep
+      - name: Scan every change for committed secrets
+        run: node scripts/security-scan.mjs
 
   detect-changes:
     name: Detect affected surfaces
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       javascript: ${{ steps.impact.outputs.javascript }}
       python: ${{ steps.impact.outputs.python }}
@@ -38,12 +49,16 @@ jobs:
       dev_erp: ${{ steps.impact.outputs.dev_erp }}
       reebs_water: ${{ steps.impact.outputs.reebs_water }}
       twe: ${{ steps.impact.outputs.twe }}
+      ttngh: ${{ steps.impact.outputs.ttngh }}
+      ttngh_api: ${{ steps.impact.outputs.ttngh_api }}
       affected_apps: ${{ steps.impact.outputs.affected_apps }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+          # Commits and trees are enough to compare changes; skip old file contents.
+          filter: blob:none
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Verify affected-app classifier
@@ -60,27 +75,25 @@ jobs:
   javascript-quality:
     name: Affected JavaScript quality gates
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: detect-changes
     if: needs.detect-changes.outputs.javascript == 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          # Commits and trees are enough to compare changes; skip old file contents.
+          filter: blob:none
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Install security scanner dependency
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes ripgrep
 
       - name: Build affected applications and packages
         run: pnpm exec turbo run build --affected
@@ -99,7 +112,7 @@ jobs:
       - name: Run repository security and registry gates
         run: |
           node --test scripts/hosting-policy.test.mjs
-          pnpm security:all
+          pnpm security:gate
           pnpm monitoring:check
           pnpm project-registry:check
           pnpm hosting:check
@@ -107,12 +120,13 @@ jobs:
   python-tests:
     name: Shared Analytics quality gates
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: detect-changes
     if: needs.detect-changes.outputs.python == 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
           cache: pip
@@ -136,14 +150,15 @@ jobs:
   public-browser-smoke:
     name: Public-site browser smoke
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: detect-changes
     if: needs.detect-changes.outputs.faako_public == 'true' || needs.detect-changes.outputs.reebs_public == 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -176,12 +191,13 @@ jobs:
   reebs-water-browser:
     name: REEBS Water isolated browser regressions
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: detect-changes
     if: needs.detect-changes.outputs.reebs_water == 'true'
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -195,7 +211,7 @@ jobs:
           NODE_ENV: test
           APP_ENV: development
           REEBS_SKIP_ENV_FILES: 'true'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: reebs-water-browser-results
@@ -205,6 +221,7 @@ jobs:
   dev-erp-browser:
     name: Dev ERP browser regressions
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     needs: detect-changes
     if: needs.detect-changes.outputs.dev_erp == 'true'
     services:
@@ -235,11 +252,11 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -268,7 +285,7 @@ jobs:
           APP_ENV: test
         run: pnpm --filter @faako/dev-erp exec node --test backend/invoices/paymentLedger.postgres.test.js backend/monitoring/monitoring.statistics.postgres.test.js
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: dev-erp-browser-results
@@ -276,9 +293,22 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  ttngh-site:
+    name: TTNGH website and Studio
+    needs: detect-changes
+    if: needs.detect-changes.outputs.ttngh == 'true'
+    uses: ./.github/workflows/ttngh-site.yml
+
+  ttngh-api:
+    name: TTNGH API
+    needs: detect-changes
+    if: needs.detect-changes.outputs.ttngh_api == 'true'
+    uses: ./.github/workflows/ttngh-api.yml
+
   required-checks:
     name: Required monorepo checks
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: always()
     needs:
       - repository-hygiene
@@ -288,6 +318,8 @@ jobs:
       - public-browser-smoke
       - reebs-water-browser
       - dev-erp-browser
+      - ttngh-site
+      - ttngh-api
     steps:
       - name: Require every applicable quality gate
         env:
@@ -298,6 +330,8 @@ jobs:
           PUBLIC_BROWSER_SMOKE: ${{ needs.public-browser-smoke.result }}
           REEBS_WATER_BROWSER: ${{ needs.reebs-water-browser.result }}
           DEV_ERP_BROWSER: ${{ needs.dev-erp-browser.result }}
+          TTNGH_SITE: ${{ needs.ttngh-site.result }}
+          TTNGH_API: ${{ needs.ttngh-api.result }}
         run: |
           for result in \
             "$REPOSITORY_HYGIENE" \
@@ -306,7 +340,9 @@ jobs:
             "$PYTHON_TESTS" \
             "$PUBLIC_BROWSER_SMOKE" \
             "$REEBS_WATER_BROWSER" \
-            "$DEV_ERP_BROWSER"
+            "$DEV_ERP_BROWSER" \
+            "$TTNGH_SITE" \
+            "$TTNGH_API"
           do
             case "$result" in
               success|skipped) ;;

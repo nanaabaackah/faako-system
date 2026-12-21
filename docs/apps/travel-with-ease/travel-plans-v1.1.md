@@ -362,8 +362,9 @@ need integration and hosted acceptance; no activation authorised.
 Owner direction: do not require clients to verify repeatedly. Once email is
 verified, remember the browser for the lifetime of that valid private link.
 Remove the former 15-minute recipient-proof expiry. The verified proof is
-bound to the same share, participant, tenant, environment, revision, generation
-and expiry as the link, but has a separate cryptographic purpose. Keep it in a
+bound to the same share, tenant, environment, generation and recipient as the
+link (v2; v1 proofs were also revision-bound), carries the expiry used for its
+cookie, and has a separate cryptographic purpose. Keep it in a
 host-only HttpOnly, Secure (hosted), SameSite=Strict cookie scoped to the
 proposal API. Client calls use credentials: include and first attempt to open
 with the saved cookie; only prompt for the six-digit code when verification
@@ -599,12 +600,12 @@ return it for correction, discard it or publish it. Discard restores the
 approved revision pointer; publication advances it atomically and records the
 client-visible update date.
 
-Publication replaces revision-bound links rather than weakening their scope.
-Old proposal or pack shares are revoked in the same transaction that queues
-replacement communication records. Pack link expiry is recalculated from the
-new trip end date. If delivery configuration is unavailable and recipients need
-notification, publication fails closed and the transaction rolls back. Existing
-client access therefore remains valid until a complete replacement can commit.
+Publication keeps each client's existing link (superseded 19 December 2026:
+see "Stable client links across amendments" below). The share row moves to the
+new revision in the same transaction that queues the update notification. Pack
+link expiry is recalculated from the new trip end date. If delivery
+configuration is unavailable and recipients need notification, publication
+fails closed and the transaction rolls back.
 
 Proposal changes to dates, currency, pricing/budget or agreed flight,
 accommodation, itinerary, transportation or inclusion sections are material.
@@ -683,10 +684,10 @@ confirmed.
 
 The original reference identifies Pecita for welcome letters, personal notes
 and closing messages. The repository does not contain an approved licensed full
-Pecita webfont. The PDF subset must not be extracted or repackaged. Keep the
-current body-font fallback until the owner supplies the licensed WOFF2 asset and
-web embedding rights; self-hosting and final typography visual acceptance remain
-blocked on that asset.
+Pecita webfont. The PDF subset must not be extracted or repackaged.
+Superseded on 20 December 2026: the owner chose Cedarville Cursive (Google
+Fonts, OFL) for personal notes instead of Pecita; see "Reference pack parity"
+below.
 
 Local evidence:
 
@@ -706,3 +707,174 @@ Local evidence:
 This is local evidence only. Migration deployment, hosted notification receipt,
 client-link parity acceptance against staging, licensed Pecita acceptance and
 production promotion remain open. Production was not changed.
+
+## Launch blocker remediation — 19 December 2026
+
+Readiness audit findings P0-01, P0-02 and SEC-04 are remediated on
+`fix/twe-v11-launch-blockers`:
+
+- Group Travel Pack delivery after an applied linked proposal no longer takes a
+  row lock on append-only revision history. The previous lock required UPDATE
+  privilege that the restricted runtime role does not hold and returned HTTP 500
+  for the delivery panel and send action. The integration test now runs this
+  path as the runtime role, and a static guard rejects any row lock on a table
+  the runtime role cannot update.
+- Client proposal and pack routes are limited per private link, so one traveller,
+  shared office/mobile address or proxy hop cannot block other travellers. The
+  address quota remains as a ceiling of ten times the per-link quota. Hosted
+  `TWE_TRUST_PROXY_HOPS` must still be verified against the Railway/Cloudflare
+  edge chain.
+- Verification codes are limited to ten per link in a rolling day instead of
+  ten for the lifetime of the link. Long-lived pack links therefore cannot lock
+  out a traveller who changes devices. No migration is required.
+
+Local evidence: API regression suite and the PostgreSQL integration suite on a
+disposable PostgreSQL 16 cluster passed; CI remains the PostgreSQL 17 gate. No
+hosted environment, migration or client communication was changed.
+
+## Stable client links across amendments — 19 December 2026
+
+Owner direction (audit decision 2): a client's link keeps working after an
+approved amendment is published (AMD-01).
+
+- New links are `v2.<share>.<mac>` (proposal) and `p2.<share>.<mac>` (pack). The
+  MAC binds purpose, environment, organisation, plan, share id, generation and
+  recipient email. Revision, participant and expiry are no longer in the token;
+  every request reads the current approved revision and `expires_at` from the
+  share row, which must be unrevoked, unexpired and in the same environment.
+- Verified-recipient proofs are `v2/p2.<share>.<expiry>.<mac>` with the same
+  binding plus the expiry that sets the HttpOnly cookie lifetime. A browser
+  verified before an amendment stays verified until that expiry.
+- Publishing an amendment updates the active share in place: new revision (and
+  proposal participant), refreshed expiry, new notification pair and reset
+  delivery state. Queued notifications for the replaced revision are
+  suppressed. Share id and generation are unchanged, so the link a client
+  already holds resolves to the newly published content. A pack share keeps
+  `first_sent_at` and is readable immediately; a materially changed proposal
+  returns to `approved` and stays open through the refreshed share while its
+  update email is queued (corrected 21 December 2026). Material proposal changes still require every participant to accept
+  again through the same link.
+- Regenerate and revoke are unchanged: regenerate creates the next generation
+  and revokes the previous share, so earlier links stop working.
+- Legacy `v1`/`p1` links keep working after an amendment (corrected 21 December
+  2026). When the current revision does not match, the API accepts a legacy link
+  only if it was signed for the same share, generation and recipient against an
+  earlier revision of the plan. The share must still be unrevoked and unexpired.
+  This applies to links only, never to verified-recipient proofs.
+- A valid link with an outdated browser session returns 401 and asks for a new
+  code; it is no longer reported as an unavailable link.
+- Refused links log `proposal.link_refused` or `travel_pack.link_refused` with a
+  request ID and a fixed `reason` (`malformed`, `not_found`, `revoked`,
+  `expired`, `revision`, `plan_status`, `not_sent`, `payment`, `signature`,
+  `terms`). Links, names and emails are never logged; clients see one message.
+- Migration `042_stable_proposal_links.sql` adds `proposal_shares.refreshed_at`
+  and measures the seven-day proposal window from it when set. It is additive
+  and compatible with the previous release; deploy it before this code
+  (Railway `preDeployCommand` applies it). Rollback is the previous application
+  release with the column retained; links issued as v2 would then stop
+  verifying and need regeneration, so roll back only before client sends.
+
+Evidence: unit capability tests cover v2 binding, amendment survival and legacy
+v1/p1 verification; the PostgreSQL integration suite asserts that publication
+keeps share ids and generations, revokes nothing, suppresses replaced
+notifications and that links issued before the amendment still verify.
+
+## Staff preview parity — 20 December 2026
+
+Readiness finding UI-01: the CMS preview rendered the raw draft with its own
+markup, so staff could see content a client never would (hidden fields,
+unstyled layouts) and miss content a client would (pack contents, quick-access
+details, flight tickets).
+
+- `POST /api/agent/travel-plans/:reference/client-preview` (`plans.read`, CSRF,
+  travel-plan body limit) validates the unsaved working body and returns the
+  exact client projection (`projectProposal` or `buildPackProjection`). It
+  writes nothing and creates no client capability. Photo references map to
+  media ids for the permissioned staff media route; clients still receive only
+  opaque references. Standard booking documents are listed as they appear to a
+  granted traveller; sensitive documents are never shown.
+- The hosted CMS only forwards routes listed in `src/portal/proxy.js`. The
+  preview route was missing there until 21 December 2026, so hosted previews
+  returned 404 while the local workspace worked. A test now compares every
+  travel plan route with that list.
+- `@faako/ui/travel-document` holds the one document renderer
+  (`TravelDocumentView`, flight ticket, tear ticket, formatting) and
+  `@faako/ui/travel-document.css`. The private client page and the CMS preview
+  both use it; only verification, the response form, document downloads and
+  photo loading differ. The CMS loads it on demand.
+- Since 21 December 2026 the preview opens only from the Preview button. Plans
+  that are not being edited no longer repeat the document below the record.
+  Message history on plans and enquiries is a collapsed section showing the
+  number of messages; the central email history page stays open.
+- Client feedback: `GET /api/agent/travel-plans/:reference/participants` also
+  returns `feedback`: change requests, declines and comments from every version
+  of the proposal, with who sent them and when (latest 200). The proposal shows
+  them while an update is edited and after it is published. Clients must now
+  describe the change when they request one.
+- Client responses: each recorded response queues one email to active owners and
+  superadmins through the existing review queue (migration 043, deploy before
+  the API). It names the proposal and what happened, and links to it; client
+  names and comments stay in the workspace. Staging sends to the test mailbox.
+- A proposal with a change request on its current version is labelled and
+  filtered as "Changes requested" instead of "Viewed" or "Declined". Stored
+  statuses are unchanged.
+- Section layouts offered in the CMS (`tickets`, `checklist`, `split`,
+  `feature_grid`, `comparison`) were previously styled only in the staff
+  preview. The shared stylesheet now styles them, so clients see them too.
+- The publish-update confirmation no longer promises a new link; travellers
+  keep their existing link (see stable client links above).
+
+Evidence: API projection tests, portal fixture tests (the workspace fixture
+uses the same projection), UI formatting tests, and the browser layout check
+across proposal/pack, three cover layouts and widths 320–1440 px.
+
+## Reference pack parity, typography and Save as PDF — 20 December 2026
+
+Readiness findings DOC-PAR, TYPO-01 and BR-02, measured against the owner's
+current reference travel pack. All schema additions are optional, so existing
+revisions validate unchanged and no migration is needed. Rollback note: a
+revision saved with the new fields or sections will not validate on an older
+build, so roll back only before staff use them, or roll forward.
+
+- Trip: traveller count. Pack details: sign-off, signature name, planner's
+  note, structured trip facts (time zone, currency, visa…) and a "when you
+  land" checklist.
+- Flights: outbound/return label, airport codes and terminals, stops, derived
+  duration; pack only: seat, check-in timing, cabin and checked baggage,
+  airline policies.
+- Stays: pack only: check-in/out times, nights, inclusions, phone, email,
+  https directions link, airport transfer. The first stay with transfer or
+  check-in details appears as "Your first night · show your driver" in
+  quick-access details.
+- Itinerary days: city and weekday date; "Pickup" is shown as "Get there".
+  Dining: cuisine and price level. Safety: numbered guidance, do's and don'ts.
+- New sections: "Know before you go" (label/value facts) and "Trip budget"
+  (estimated vs actual per category with totals, pack only; never projected
+  into a proposal and not offered in the proposal editor).
+- Section "contents description" shown under each entry in What's inside.
+- BR-02 booking references: per flight and stay, "Show booking reference to
+  travellers". Proposals never include references. Packs include one only when
+  the flag is set. Existing items default to hidden, so live packs do not
+  change without staff action; items added to a pack default to shown. The
+  flag and contents descriptions are not material proposal changes.
+- A proposal update merged into an existing pack keeps pack-only item details
+  (including flight traveller notes, previously dropped) and keeps pack-only
+  trip budget sections.
+
+Typography: self-hosted OFL 1.1 fonts in `packages/ui/src/travel-document/fonts`
+(Fontsource 5.3.1 Latin WOFF2, licences alongside). Classic uses Cormorant
+Garamond headings and Lato body text; personal notes use Cedarville Cursive;
+the signature and pack closing heading use Meow Script. Editorial and
+Immersive keep the brand fonts. Fonts are same-origin, so the existing
+`font-src 'self'` policies apply; no Google request is made for them.
+
+Save as PDF (owner decision 1): the travel pack has a "Save as PDF" button.
+It loads every photo (normally loaded on scroll) and the fonts, then opens the
+browser print dialog. The print stylesheet uses A4, starts each section on a
+new page, keeps colours, hides controls and prints link destinations.
+
+Evidence: API parity tests (projection, validation, booking-reference flag,
+amendment merge), UI format tests, portal schema test for new sections, the
+browser layout check across proposal/pack, three cover layouts and 320–1440 px,
+screenshots of every new block at 375 and 1200 px, and a print-emulated A4 PDF
+(17 pages for the demo pack) embedding all four font families.

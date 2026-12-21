@@ -23,7 +23,7 @@ Future aggregate CTA/programme/event interactions require a controlled identifie
 ## Provider privacy
 
 - Turnstile loads on explicit security-check interaction; its token is sent only to the Railway verifier and is not logged.
-- Calendar viewing calls the TTNGH API, which retrieves Google’s public ICS server-side. No Google Calendar iframe/resources load in the visitor’s browser; Google still receives infrastructure feed requests. Explicit event-level Google links remain outbound and ICS downloads stay local.
+- The event calendar is built from published Sanity events and makes no network requests. Explicit event-level Google links remain outbound and ICS downloads stay local.
 - Sanity provides public content/assets only; private enquiries are never CMS records.
 - Resend and the recipient inbox process enquiry contents for delivery and response. The organisation must approve retention/access/deletion responsibilities.
 

@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AnimatedLoadingState, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import ActivityList from "./ActivityList.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
-import TravelPlanPreview from "./TravelPlanPreview.jsx";
 import TravelCurrencyField from "./TravelCurrencyField.jsx";
 import PackDeliveryPanel from "./PackDeliveryPanel.jsx";
 import CommunicationHistory from "./CommunicationHistory.jsx";
 import BookingAttachments from "./BookingAttachments.jsx";
-import TravelPlanSectionEditor from "./TravelPlanSectionEditor.jsx";
+import TravelPlanSectionEditor, { FactList, StringList } from "./TravelPlanSectionEditor.jsx";
 import TravelPlanPhotoPicker from "./TravelPlanPhotoPicker.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
-import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptions, getTravelPlanLayouts, formatTravelPlanLabel as label } from "../lib/travelPlanDraft.js";
+import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptionsFor, getTravelPlanLayouts, formatTravelPlanLabel as label, travelPlanStatus } from "../lib/travelPlanDraft.js";
+
+// Loaded on demand: the shared client document and its ticket animation are
+// only needed when staff open a preview.
+const TravelPlanPreview = lazy(() => import("./TravelPlanPreview.jsx"));
 
 
 function renewIds(value) {
@@ -149,7 +152,22 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
 }
 
 
-function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChange, onConvert }) {
+// Client words are shown exactly as written, newest first.
+function ClientFeedback({ items }) {
+  if (!items?.length) return null;
+  const requests = items.filter(item => item.current && item.decision === "changes_requested").length;
+  return <section className="travel-plan-editor-panel" aria-labelledby="proposal-feedback-heading">
+    <div className="travel-plan-editor-panel__title"><div><h3 id="proposal-feedback-heading">Client feedback</h3>{requests > 0 && <p>{requests === 1 ? "1 change request" : `${requests} change requests`}</p>}</div></div>
+    <div className="travel-plan-field-list">{items.map(item => <article className="travel-plan-item" key={item.id}>
+      <div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div>
+      {item.comment ? <p className="travel-plan-feedback__comment">{item.comment}</p> : item.decision !== "accepted" && <p className="travel-plan-section-note">No details were given.</p>}
+      {item.option_name && <small>Preferred option: {item.option_name}</small>}
+      <small>{item.email} · <time dateTime={item.decided_at}>{new Date(item.decided_at).toLocaleString("en-GH", { timeZone: "Africa/Accra", dateStyle: "medium", timeStyle: "short" })}</time> · Version {item.version}{item.current ? "" : " (earlier)"}</small>
+    </article>)}</div>
+  </section>;
+}
+
+function ProposalParticipantsPanel({ api, session, record, showRoster, disabled, onBusyChange, onConvert }) {
   const { pushToast } = useToast();
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -191,7 +209,8 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
     lock.current=true; setBusy(true); setConfirm(false);
     try {
       const result=await api.post(endpoint,{responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken},json:{expectedVersion:record.version,participants:rows.map(({name,email})=>({name:name.trim(),email:email.trim()}))}});
-      setData(result);
+      // Locking a roster returns the roster only; keep earlier feedback visible.
+      setData(current=>({...result,feedback:current?.feedback}));
       pushToast({tone:"success",title:"Group roster locked"});
     } catch(error) {
       pushToast({tone:"error",title:"Group roster not saved",message:error.issues?.[0]?.message || error.message});
@@ -219,7 +238,10 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
     finally{lock.current=false;setBusy(false);}
   };
   const canDeliver=session.user.permissions.includes("plans.deliver");
-  return <section className="travel-plan-editor-panel" aria-labelledby="proposal-participants-heading">
+  const feedback = <ClientFeedback items={data?.feedback}/>;
+  // While a draft or update is open the roster is locked away, but the requests being worked on stay visible.
+  if (!showRoster) return failed ? <InlineNotice tone="danger" title="Client feedback could not be loaded" message="Reopen this proposal to try again."/> : feedback;
+  return <>{feedback}<section className="travel-plan-editor-panel" aria-labelledby="proposal-participants-heading">
     <div className="travel-plan-editor-panel__title"><div><h3 id="proposal-participants-heading">Group participants</h3>{data?.total > 0 && <p>{data.accepted} of {data.total} accepted</p>}</div>{data?.allAccepted && record.status === "accepted" && canManage && <Button type="button" variant="primary" disabled={disabled || busy} onClick={onConvert}>Create travel pack</Button>}</div>
     {failed ? <div className="travel-plan-field-list"><p>Participants could not be loaded.</p><Button type="button" variant="secondary" onClick={()=>setRetry(value=>value+1)}>Retry</Button></div> : loading ? <AnimatedLoadingState compact title="Loading participants" message={null}/> : data?.total > 0 ? <div className="travel-plan-field-list">
       {data.items.map(item=><div className="travel-plan-item" key={item.id}><div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div><small>{item.email}</small>{item.delivery_status && <small>Delivery: {label(item.delivery_status)} · {item.revoked_at?"Revoked":Date.parse(item.expires_at)<=Date.now()?"Expired":"Active"}</small>}
@@ -240,7 +262,7 @@ function ProposalParticipantsPanel({ api, session, record, disabled, onBusyChang
     <ERPConfirmDialog open={Boolean(linkAction)} title={linkAction?.action==="revoke"?"Revoke link?":linkAction?.action==="regenerate"?"Regenerate link?":"Resend link?"} message={linkAction?.action==="revoke"?"This link will no longer work.":linkAction?.action==="regenerate"?"The previous link will stop working.":"The existing link will be sent again."} confirmLabel={linkAction?.action==="revoke"?"Revoke":linkAction?.action==="regenerate"?"Regenerate":"Resend"} onCancel={()=>setLinkAction(null)} onConfirm={()=>void manageLink()}/>
     <ERPConfirmDialog open={confirmSend} title="Send proposal?" message="Each participant will receive their own private link to review this approved proposal." confirmLabel="Send proposal" onCancel={()=>setConfirmSend(false)} onConfirm={()=>void queueDelivery()}/>
     <ERPConfirmDialog open={confirm} title="Lock group roster?" message="Every participant must accept this approved revision. Changing the roster requires a new approved revision." confirmLabel="Lock roster" onCancel={()=>setConfirm(false)} onConfirm={()=>void save()}/>
-  </section>;
+  </section></>;
 }
 
 export default function TravelPlanBuilder({ api, session, reference, onBack, onOpenReference, onDirtyChange, onBusyChange }) {
@@ -311,7 +333,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     ...current,
     trip: { ...current.trip, [key]: value },
     sections: key === "currency"
-      ? current.sections.map(section => section.type === "budget" ? { ...section, content: { ...section.content, currency: value } } : section)
+      ? current.sections.map(section => ["budget", "spending"].includes(section.type) ? { ...section, content: { ...section.content, currency: value } } : section)
       : current.sections,
   }));
   const editCover = (key, value) => edit(current => ({ ...current, cover: { ...current.cover, [key]: value } }));
@@ -330,7 +352,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     return { ...current, sections: [...current.sections.slice(0, index + 1), copy, ...current.sections.slice(index + 1)] };
   });
   const removeSection = section => edit(current => ({ ...current, sections: current.sections.filter(item => item.id !== section.id) }));
-  const addAllSections = () => edit(addMissingTravelPlanSections);
+  const addAllSections = () => edit(current => addMissingTravelPlanSections(current, { stage: record.stage }));
   const addSection = () => edit(current => ({ ...current, sections: [...current.sections, createTravelPlanSection(newSectionType, current.trip.startDate, current.trip.currency)] }));
 
   const save = async event => {
@@ -383,10 +405,11 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
   const canWrite=session.user.permissions.includes("plans.write");
   const canStartUpdate=canWrite&&planningAllowed&&!updating&&Boolean(record.approved_revision_id)&&(record.stage==="proposal"?["approved","sent","viewed","accepted","declined","expired"].includes(record.status):["approved","delivered"].includes(record.status));
   const editable = planningAllowed && workingStatus === "draft" && canWrite;
-  const missingCount = travelPlanSectionOptions.filter(([type]) => !body.sections.some(section => section.type === type)).length;
+  const sectionOptions = travelPlanSectionOptionsFor(record?.stage);
+  const missingCount = sectionOptions.filter(([type]) => !body.sections.some(section => section.type === type)).length;
   return <section className="travel-plan-builder" aria-label={`Edit ${body.trip.title}`}>
     <header className="travel-plan-builder__header">
-      <div><Button type="button" variant="secondary" icon="back" iconPosition="start" disabled={Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"} onClick={requestBack}>Back to {record.stage === "pack" ? "Travel Packs" : "Proposals"}</Button><h2>{body.trip.title}</h2><p className="travel-plan-builder__meta">{record.reference} · {label(record.status)}{updating&&" · Update "+label(record.amendment_status)}{record.client_updated_at&&` · Updated ${updatedDate(record.client_updated_at)}`}</p></div>
+      <div><Button type="button" variant="secondary" icon="back" iconPosition="start" disabled={Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"} onClick={requestBack}>Back to {record.stage === "pack" ? "Travel Packs" : "Proposals"}</Button><h2>{body.trip.title}</h2><p className="travel-plan-builder__meta">{record.reference} · {label(travelPlanStatus(record))}{updating&&" · Update "+label(record.amendment_status)}{record.client_updated_at&&` · Updated ${updatedDate(record.client_updated_at)}`}</p></div>
     </header>
     <div className="travel-plan-builder__command">
       <p role="status" data-save-state={saveState.status}>{saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Save needs attention" : saveState.dirty ? "Unsaved changes" : `Saved · version ${versionRef.current}`}</p>
@@ -404,18 +427,19 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     {error && <InlineNotice tone="danger" title="Travel plan request unsuccessful" message={error}/>} 
     {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>} 
     {updating&&<InlineNotice tone="info" title={workingStatus==="approved"?"Update approved, not published":"Unpublished update"} message="Clients continue to see the previous approved version."/>}
-    {!updating && record.stage === "proposal" && ["approved","sent","viewed","accepted","declined","expired"].includes(record.status) && <ProposalParticipantsPanel api={api} session={session} record={record} disabled={Boolean(busy)} onBusyChange={setParticipantBusy} onConvert={()=>transition("convert")}/>}
+    {record.stage === "proposal" && <ProposalParticipantsPanel api={api} session={session} record={record} showRoster={!updating && ["approved","sent","viewed","accepted","declined","expired"].includes(record.status)} disabled={Boolean(busy)} onBusyChange={setParticipantBusy} onConvert={()=>transition("convert")}/>}
     {record.stage === "pack" && <TravelPlanPaymentPanel api={api} session={session} reference={reference} currency={body.trip.currency} disabled={Boolean(busy)} onBusyChange={setPaymentBusy} onDepositChange={setDepositConfirmed}/>}
     {!updating && record.stage==="pack" && ["approved","delivered"].includes(record.status) && <PackDeliveryPanel api={api} session={session} record={record} disabled={Boolean(busy)||paymentBusy} onBusyChange={setParticipantBusy} onPrimaryActionChange={setDeliveryAction}/>}
     {record.stage === "pack" && !planningAllowed && record.status === "draft" && <p className="travel-plan-section-note">Confirm the required deposit to unlock planning.</p>}
     {["approved","sent","viewed","accepted","declined","expired","delivered"].includes(record.status)&&<CommunicationHistory api={api} reference={reference}/>}
-    {!editable ? <TravelPlanPreview body={body} isPack={record.stage==="pack"}/> : <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy || participantBusy}>
+    {editable && <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy || participantBusy}>
       <fieldset className="travel-plan-editor-panel"><legend>Trip details</legend><div className="travel-plan-editor-grid">
         <TextField label="Plan title" required maxLength={160} value={body.trip.title} onChange={event => editTrip("title", event.target.value)}/>
         <TextField label="Destination" required maxLength={160} value={body.trip.destination} onChange={event => editTrip("destination", event.target.value)}/>
         <DateField label="Start date" clearable={false} required value={body.trip.startDate} onChange={event => editTrip("startDate", event.target.value)}/>
         <DateField label="End date" clearable={false} required value={body.trip.endDate} onChange={event => editTrip("endDate", event.target.value)}/>
         <TextField label="Prepared for" maxLength={160} value={body.trip.travellerLabel || ""} onChange={event => editTrip("travellerLabel", event.target.value)}/>
+        <TextField label="Number of travellers" type="number" min="1" max="500" value={body.trip.travellerCount ?? ""} onChange={event => editTrip("travellerCount", event.target.value === "" ? undefined : Math.min(500, Math.max(1, Math.round(Number(event.target.value)))))}/>
         <TravelCurrencyField value={body.trip.currency} disabled={body.sections.some(section=>section.type==="budget"&&section.content.options.some(option=>option.lines.some(line=>line.amountMinor>0)))} onChange={event => editTrip("currency", event.target.value)}/>
       </div></fieldset>
       <fieldset className="travel-plan-editor-panel"><legend>Cover</legend><div className="travel-plan-editor-grid">
@@ -423,8 +447,8 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
         <TextField label="Headline" required maxLength={160} value={body.cover.headline} onChange={event => editCover("headline", event.target.value)}/>
         <TextareaField label="Subheading" maxLength={500} value={body.cover.subheading || ""} onChange={event => editCover("subheading", event.target.value)}/>
       </div>{record.stage==="pack"&&<TravelPlanPhotoPicker api={api} session={session} single maximum={1} label="Cover image" photos={body.cover.heroMediaId?[{mediaId:body.cover.heroMediaId,alt:body.trip.destination}]:[]} onChange={photos=>editCover("heroMediaId",photos[0]?.mediaId||null)}/>}</fieldset>
-      {record.stage==="pack"&&<fieldset className="travel-plan-editor-panel"><legend>Welcome & trip essentials</legend><div className="travel-plan-editor-grid"><TextareaField label="Welcome letter" rows={5} maxLength={4000} value={body.packDetails?.welcome||""} onChange={event=>editPackDetails("welcome",event.target.value)}/><TextField label="Trip purpose" maxLength={200} value={body.packDetails?.purpose||""} onChange={event=>editPackDetails("purpose",event.target.value)}/><TextareaField label="Practical information" rows={4} maxLength={4000} value={body.packDetails?.practicalInfo||""} onChange={event=>editPackDetails("practicalInfo",event.target.value)}/><TextareaField label="Travel insurance guidance" rows={4} maxLength={4000} value={body.packDetails?.insurance||""} onChange={event=>editPackDetails("insurance",event.target.value)}/></div></fieldset>}
-      <section className="travel-plan-editor-panel" aria-labelledby="plan-sections-heading"><div className="travel-plan-editor-panel__title"><h3 id="plan-sections-heading">Plan sections</h3><div className="travel-plan-add-section"><SelectField label="Section type" value={newSectionType} onChange={event => setNewSectionType(event.target.value)}>{travelPlanSectionOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</SelectField><Button type="button" icon="plus" disabled={body.sections.length >= 80} onClick={addSection}>Add section</Button><Button type="button" icon="plus" variant="secondary" disabled={!missingCount || body.sections.length + missingCount > 80} onClick={addAllSections}>Add all sections</Button></div></div>
+      {record.stage==="pack"&&<fieldset className="travel-plan-editor-panel"><legend>Welcome & trip essentials</legend><div className="travel-plan-editor-grid"><TextareaField label="Welcome letter" rows={5} maxLength={4000} value={body.packDetails?.welcome||""} onChange={event=>editPackDetails("welcome",event.target.value)}/><TextField label="Trip purpose" maxLength={200} value={body.packDetails?.purpose||""} onChange={event=>editPackDetails("purpose",event.target.value)}/><TextareaField label="Practical information" rows={4} maxLength={4000} value={body.packDetails?.practicalInfo||""} onChange={event=>editPackDetails("practicalInfo",event.target.value)}/><TextareaField label="Travel insurance guidance" rows={4} maxLength={4000} value={body.packDetails?.insurance||""} onChange={event=>editPackDetails("insurance",event.target.value)}/><TextField label="Sign-off" placeholder="With love," maxLength={80} value={body.packDetails?.signOff||""} onChange={event=>editPackDetails("signOff",event.target.value)}/><TextField label="Signature name" placeholder="Abena" maxLength={80} value={body.packDetails?.signature||""} onChange={event=>editPackDetails("signature",event.target.value)}/><TextareaField label="Planner's note" rows={3} maxLength={1000} value={body.packDetails?.plannerNote||""} onChange={event=>editPackDetails("plannerNote",event.target.value)}/></div><FactList title="Trip facts" hint="Weather, time zone, language, currency, visa, flight time." values={body.packDetails?.facts||[]} maximum={12} onChange={facts=>editPackDetails("facts",facts)}/><StringList title="When you land" values={body.packDetails?.onArrival||[]} maximum={20} onChange={onArrival=>editPackDetails("onArrival",onArrival)}/></fieldset>}
+      <section className="travel-plan-editor-panel" aria-labelledby="plan-sections-heading"><div className="travel-plan-editor-panel__title"><h3 id="plan-sections-heading">Plan sections</h3><div className="travel-plan-add-section"><SelectField label="Section type" value={newSectionType} onChange={event => setNewSectionType(event.target.value)}>{sectionOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</SelectField><Button type="button" icon="plus" disabled={body.sections.length >= 80} onClick={addSection}>Add section</Button><Button type="button" icon="plus" variant="secondary" disabled={!missingCount || body.sections.length + missingCount > 80} onClick={addAllSections}>Add all sections</Button></div></div>
         <ol className="travel-plan-section-list">{body.sections.map((section, index) => <li key={section.id}>
           <div className="travel-plan-section-list__heading"><div><small>{label(section.type)}</small><TextField label="Section title" hideLabel value={section.title} maxLength={120} onChange={event => editSection(section.id, item => ({ ...item, title: event.target.value }))}/></div><span>{section.visible ? "Visible" : "Hidden"}</span></div>
           {section.type==="documents"&&record.stage==="pack"?<BookingAttachments api={api} session={session} reference={reference} section={section} onChange={next=>editSection(section.id,()=>next)} onBusyChange={setParticipantBusy}/>:<TravelPlanSectionEditor section={section} trip={body.trip} isPack={record.stage==="pack"} api={api} session={session} onChange={next => editSection(section.id, () => next)}/>}
@@ -447,11 +471,11 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
 <HistoryDisclosure title="Version history" count={history.length}><ActivityList title="Travel plan revisions" items={history.map(item => ({ ...item, reference: `${reference}-${item.version}`, action: `${label(item.stage)} revision ${item.version}`, actorName: item.actorName }))}/></HistoryDisclosure>
     <PreviewModal open={previewOpen} title={`${record.stage === "pack" ? "Travel Pack" : "Proposal"} preview`} description="Preview of the current working version. Client access is unchanged." onClose={() => setPreviewOpen(false)} className="twe-travel-plan-preview-modal">
       <div className="travel-plan-preview-toolbar" role="group" aria-label="Preview size"><Button type="button" icon={null} variant={previewViewport === "desktop" ? "primary" : "secondary"} aria-pressed={previewViewport === "desktop"} onClick={() => setPreviewViewport("desktop")}>Desktop</Button><Button type="button" icon={null} variant={previewViewport === "mobile" ? "primary" : "secondary"} aria-pressed={previewViewport === "mobile"} onClick={() => setPreviewViewport("mobile")}>Mobile</Button></div>
-      <div className="travel-plan-preview-frame" data-viewport={previewViewport}><TravelPlanPreview body={body} isPack={record.stage === "pack"}/></div>
+      <div className="travel-plan-preview-frame" data-viewport={previewViewport}>{previewOpen&&<Suspense fallback={null}><TravelPlanPreview api={api} session={session} reference={reference} body={body} isPack={record.stage === "pack"}/></Suspense>}</div>
     </PreviewModal>
     <ERPConfirmDialog open={confirmReturn} title="Return to draft?" message={updating?"The update will need approval again. The current client version remains unchanged.":"The plan will need approval again before it can be sent."} confirmLabel="Return to draft" onCancel={() => setConfirmReturn(false)} onConfirm={() => { setConfirmReturn(false); void transition(updating?"update/return":"return-draft"); }}/>
     <ERPConfirmDialog open={confirmDiscardUpdate} title="Discard this update?" message="The previously approved version will remain current." confirmLabel="Discard update" confirmTone="danger" onCancel={()=>setConfirmDiscardUpdate(false)} onConfirm={()=>{setConfirmDiscardUpdate(false);void transition("update/discard");}}/>
-    <ERPConfirmDialog open={confirmPublishUpdate} title="Publish this update?" message={record.stage==="proposal"?"Participants will receive a revision-bound link. Material changes require a new decision.":"Travellers will receive a new revision-bound link with updated access dates."} confirmLabel="Publish update" onCancel={()=>setConfirmPublishUpdate(false)} onConfirm={()=>{setConfirmPublishUpdate(false);void transition("update/publish");}}/>
+    <ERPConfirmDialog open={confirmPublishUpdate} title="Publish this update?" message={record.stage==="proposal"?"Participants are emailed that the proposal has changed. Their existing link opens this version. Material changes require a new decision.":"Travellers are emailed that their travel pack has changed. Their existing link opens this version, with access dates updated to the new trip end."} confirmLabel="Publish update" onCancel={()=>setConfirmPublishUpdate(false)} onConfirm={()=>{setConfirmPublishUpdate(false);void transition("update/publish");}}/>
     <ERPConfirmDialog open={confirmExit} title="Discard unsaved changes?" message="Your unsaved edits will be lost when you leave this travel plan." confirmLabel="Discard changes" confirmTone="danger" onCancel={() => setConfirmExit(false)} onConfirm={() => { setConfirmExit(false); if (saveState.status !== "saving" && !busy) onBack(); }}/>
   </section>;
 }

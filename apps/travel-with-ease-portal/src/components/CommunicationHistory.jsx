@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 import {AnimatedLoadingState,SelectField,TextField,StatusPill} from "@faako/ui";
 import Button from "./ActionButton.jsx";
+import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import "../styles/communication-history.css";
 
 const label=value=>String(value||"").replaceAll("_"," ").replaceAll("-"," ").replace(/^./,s=>s.toUpperCase());
@@ -22,8 +23,8 @@ export default function CommunicationHistory({api,reference,recordId,central=fal
   api.get("/api/agent/communications?"+params,{responseMode:"data"}).then(result=>{if(active)setData(result);}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};
  },[api,reference,recordId,central,type,status,query,offset,refresh]);
- return <section className="workspace-panel twe-email-history" aria-label="Email history">
-  <header><h3>{central?"Email history":"Communications"}</h3><Button type="button" icon="refresh" variant="ghost" disabled={loading} onClick={()=>setRefresh(v=>v+1)}>Refresh</Button></header>
+ const content=<>
+  <header>{central&&<h3>Email history</h3>}<Button type="button" icon="refresh" variant="ghost" disabled={loading} onClick={()=>setRefresh(v=>v+1)}>Refresh</Button></header>
   {central&&data&&<div className="twe-email-history__counts">{[["Pending",data.counts.queued+data.counts.delayed],["Sent",data.counts.sent],["Delivered",data.counts.delivered],["Failed",data.counts.failed+data.counts.bounced+data.counts.complained+data.counts.suppressed]].map(([name,count])=><div key={name}><small>{name}</small><strong>{count}</strong></div>)}</div>}
   <div className="twe-email-history__filters">
    {central&&<TextField label="Search emails" value={search} maxLength={120} onChange={e=>setSearch(e.target.value)}/>}
@@ -35,5 +36,9 @@ export default function CommunicationHistory({api,reference,recordId,central=fal
    {expanded===item.id&&<div className="twe-email-history__detail">{item.last_error_code&&<p>Reason: {label(item.last_error_code)}</p>}{item.events.length?<ol>{item.events.map((event,index)=><li key={index}><strong>{label(event.type)}</strong> <time dateTime={event.occurredAt}>{format(event.occurredAt)}</time>{event.code&&<small>{label(event.code)}</small>}</li>)}</ol>:<p>No provider events recorded.</p>}{item.business_record_type==="travel_plan"&&<small>Manage link delivery in the travel plan.</small>}</div>}
   </article>)}</div>}
   <div className="twe-email-history__pagination"><Button type="button" variant="secondary" disabled={loading||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-25))}>Previous</Button><Button type="button" variant="secondary" disabled={loading||!data?.hasMore} onClick={()=>setOffset(v=>v+25)}>Next</Button></div>
- </section>;
+ </>;
+ // The central page is the history itself; on a record it stays out of the way until opened.
+ if(central)return <section className="workspace-panel twe-email-history" aria-label="Email history">{content}</section>;
+ const count=data?.counts?Object.values(data.counts).reduce((total,value)=>total+value,0):null;
+ return <HistoryDisclosure title="Message history" count={count}><div className="twe-email-history">{content}</div></HistoryDisclosure>;
 }

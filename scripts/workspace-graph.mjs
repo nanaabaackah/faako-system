@@ -19,6 +19,11 @@ const GLOBAL_APP_FILES = new Set([
   "pnpm-workspace.yaml",
   "turbo.json",
   "workspace-links.json",
+  // Shared lint, TypeScript and package-manager settings apply to every workspace.
+  "eslint.config.mjs",
+  "tsconfig.package.json",
+  ".npmrc",
+  ".pnpmfile.cjs",
 ]);
 
 const normalizeSlashes = (value = "") => value.replace(/\\/g, "/");
@@ -252,7 +257,9 @@ export const getChangedFiles = ({
 
   const diffOutput = execFileSync(
     "git",
-    ["diff", "--name-only", "--diff-filter=ACMRD", baseRef, headRef],
+    // Report both sides of a move. Rename detection lists only the destination,
+    // which would hide the workspace that lost the file. -z keeps names unquoted.
+    ["diff", "--name-only", "--no-renames", "-z", baseRef, headRef],
     {
       cwd: rootDir,
       encoding: "utf8",
@@ -261,8 +268,7 @@ export const getChangedFiles = ({
 
   const changedFiles = uniqueSorted(
     diffOutput
-      .split(/\r?\n/)
-      .map((line) => line.trim())
+      .split("\0")
       .filter(Boolean),
   );
 
@@ -288,6 +294,7 @@ export const getAffectedApps = ({
       ...diffResult,
       changedProjects: [],
       apps: [],
+      services: [],
       isGlobalChange: false,
     };
   }
@@ -297,6 +304,7 @@ export const getAffectedApps = ({
       ...diffResult,
       changedProjects: [],
       apps: [],
+      services: [],
       isGlobalChange: false,
     };
   }
@@ -306,6 +314,7 @@ export const getAffectedApps = ({
       ...diffResult,
       changedProjects: [],
       apps: [...graph.apps].sort((left, right) => left.name.localeCompare(right.name)),
+      services: graph.projects.filter((project) => project.kind === "service"),
       isGlobalChange: true,
     };
   }
@@ -317,15 +326,15 @@ export const getAffectedApps = ({
   );
 
   const affectedProjectNames = uniqueSorted(getTransitiveDependents(graph, changedProjectNames));
-  const apps = affectedProjectNames
-    .map((projectName) => graph.projectsByName.get(projectName))
-    .filter((project) => project?.kind === "app")
-    .sort((left, right) => left.name.localeCompare(right.name));
+  const affectedProjects = affectedProjectNames.map((name) => graph.projectsByName.get(name));
+  const apps = affectedProjects.filter((project) => project?.kind === "app");
+  const services = affectedProjects.filter((project) => project?.kind === "service");
 
   return {
     ...diffResult,
     changedProjects: changedProjectNames,
     apps,
+    services,
     isGlobalChange: false,
   };
 };

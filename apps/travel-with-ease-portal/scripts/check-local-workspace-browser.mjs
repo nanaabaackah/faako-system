@@ -128,16 +128,35 @@ try {
       path: path.join(output, `enquiry-${width}.png`),
       fullPage: true,
     });
+    await navigate("Proposals");
+    const requestedPlan = page.getByRole("button",{name:/Group proposal with requested changes/});
+    await requestedPlan.getByText("Changes requested", { exact: true }).waitFor();
+    await requestedPlan.click();
+    const clientFeedback = page.getByRole("region", { name: "Client feedback", exact: true });
+    await clientFeedback.getByText(/Could we fly out on the Friday instead/).waitFor();
+    await clientFeedback.getByText("Demo Traveller A", { exact: true }).waitFor();
+    await assertNoHorizontalOverflow("client feedback");
+    await page.screenshot({path:path.join(output,`client-feedback-${width}.png`),fullPage:true});
     await navigate("Travel Packs");
     await page.getByRole("button",{name:/Istanbul editorial Travel Pack/}).click();
     await page.getByRole("heading",{name:"Istanbul editorial Travel Pack",exact:true}).waitFor();
     await assertNoHorizontalOverflow("travel pack");
     assert.equal(await page.getByText(/Updated 27 Oct 2026/).count()>0,true);
-    assert.equal(await page.getByText("Welcome to your private Travel Pack.",{exact:true}).count(),1);
+    // The client document appears only in the preview dialog, never below the record.
+    assert.equal(await page.locator(".twe-staff-document-preview").count(),0);
+    const messageHistory = page.locator("details.twe-history-disclosure", { hasText: "Message history" });
+    assert.equal(await messageHistory.evaluate(node => node.open), false, "message history starts collapsed");
+    await messageHistory.locator("summary").click();
+    await messageHistory.getByRole("button", { name: /Your Istanbul travel pack, Demo/ }).waitFor();
+    await assertNoHorizontalOverflow("open message history");
+    await page.screenshot({path:path.join(output,`message-history-${width}.png`),fullPage:true});
+    await messageHistory.locator("summary").click();
     const packPreviewButton = page.getByRole("button", { name: "Preview", exact: true });
     await packPreviewButton.click();
     const packPreview = page.getByRole("dialog", { name: "Travel Pack preview", exact: true });
     await packPreview.waitFor();
+    // The projection request is debounced.
+    await packPreview.locator(".twe-staff-document-preview").getByText("Welcome to your private Travel Pack.",{exact:true}).waitFor();
     await assertNoHorizontalOverflow("travel pack preview dialog");
     await page.screenshot({path:path.join(output,`travel-pack-preview-${width}.png`),fullPage:true});
     await page.keyboard.press("Escape");

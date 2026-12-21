@@ -122,7 +122,6 @@ test("resolved catalogue context is combined with submitted details without trus
     entryType: "package", selectedPackageId: published.id,
     selectedPackageTitle: "Visitor supplied text", destination: "Accra",
   }), pool);
-  assert.match(payload.text, /Destination: Accra/);
-  assert.match(payload.text, /Package: Island Escape/);
+  assert.match(payload.text, /^Island Escape · Accra$/m);
   assert.doesNotMatch(payload.text, /Visitor supplied text/);
 });
