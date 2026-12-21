@@ -10,6 +10,7 @@ import CommunicationHistory from "./CommunicationHistory.jsx";
 import BookingAttachments from "./BookingAttachments.jsx";
 import TravelPlanSectionEditor, { FactList, StringList } from "./TravelPlanSectionEditor.jsx";
 import TravelPlanPhotoPicker from "./TravelPlanPhotoPicker.jsx";
+import LoadBoundary from "./LoadBoundary.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptionsFor, getTravelPlanLayouts, formatTravelPlanLabel as label, travelPlanStatus } from "../lib/travelPlanDraft.js";
@@ -472,7 +473,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
 <HistoryDisclosure title="Version history" count={history.length}><ActivityList title="Travel plan revisions" items={history.map(item => ({ ...item, reference: `${reference}-${item.version}`, action: `${label(item.stage)} revision ${item.version}`, actorName: item.actorName }))}/></HistoryDisclosure>
     <PreviewModal open={previewOpen} title={`${record.stage === "pack" ? "Travel Pack" : "Proposal"} preview`} description="Preview of the current working version. Client access is unchanged." onClose={() => setPreviewOpen(false)} className="twe-travel-plan-preview-modal">
       <div className="travel-plan-preview-toolbar" role="group" aria-label="Preview size"><Button type="button" icon={null} variant={previewViewport === "desktop" ? "primary" : "secondary"} aria-pressed={previewViewport === "desktop"} onClick={() => setPreviewViewport("desktop")}>Desktop</Button><Button type="button" icon={null} variant={previewViewport === "mobile" ? "primary" : "secondary"} aria-pressed={previewViewport === "mobile"} onClick={() => setPreviewViewport("mobile")}>Mobile</Button></div>
-      <div className="travel-plan-preview-frame" data-viewport={previewViewport}>{previewOpen&&<Suspense fallback={null}><TravelPlanPreview api={api} session={session} reference={reference} body={body} isPack={record.stage === "pack"}/></Suspense>}</div>
+      <div className="travel-plan-preview-frame" data-viewport={previewViewport}>{previewOpen&&<LoadBoundary title="Preview didn’t load" message="Save your changes, then reload the page to try again."><Suspense fallback={null}><TravelPlanPreview api={api} session={session} reference={reference} body={body} isPack={record.stage === "pack"}/></Suspense></LoadBoundary>}</div>
     </PreviewModal>
     <ERPConfirmDialog open={confirmReturn} title="Return to draft?" message={updating?"The update will need approval again. The current client version remains unchanged.":"The plan will need approval again before it can be sent."} confirmLabel="Return to draft" onCancel={() => setConfirmReturn(false)} onConfirm={() => { setConfirmReturn(false); void transition(updating?"update/return":"return-draft"); }}/>
     <ERPConfirmDialog open={confirmDiscardUpdate} title="Discard this update?" message="The previously approved version will remain current." confirmLabel="Discard update" confirmTone="danger" onCancel={()=>setConfirmDiscardUpdate(false)} onConfirm={()=>{setConfirmDiscardUpdate(false);void transition("update/discard");}}/>

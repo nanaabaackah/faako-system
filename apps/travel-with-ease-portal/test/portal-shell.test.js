@@ -47,3 +47,11 @@ test("mobile content navigation shares the active desktop editor and retains dir
   assert.match(app, /navigate\("appearance"\)/);
   assert.match(nav, /contentPage === child.page/);
 });
+
+test("a section that fails to load offers a reload instead of blanking the workspace", () => {
+  const read = path => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
+  assert.match(read("App.jsx"), /<LoadBoundary resetKey=\{`\$\{section\}-\$\{navigationRevision\}`\}><Suspense/);
+  const boundary = read("components/LoadBoundary.jsx");
+  assert.match(boundary, /getDerivedStateFromError/);
+  assert.match(boundary, /onClick=\{\(\) => window\.location\.reload\(\)\}/);
+});
