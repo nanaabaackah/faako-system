@@ -815,6 +815,8 @@ details, flight tickets).
   superadmins through the existing review queue (migration 043, deploy before
   the API). It names the proposal and what happened, and links to it; client
   names and comments stay in the workspace. Staging sends to the test mailbox.
+- Payment terms no longer ask for a reason (migration 044). Reversing a
+  payment still does.
 - A proposal with a change request on its current version is labelled and
   filtered as "Changes requested" instead of "Viewed" or "Declined". Stored
   statuses are unchanged.
