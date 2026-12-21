@@ -13,8 +13,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: faako-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push replaces an older pull request run. Every develop, main and release
+  # push finishes: each run compares only its own commits, so cancelling one would
+  # leave those commits unchecked.
+  group: faako-ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   repository-hygiene:
