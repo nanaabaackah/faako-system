@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -17,6 +17,7 @@ import ThemeToggle from "./components/ThemeToggle";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SideNav from "./components/SideNav";
 import NotificationCentre from "./components/NotificationCentre";
+import { NotificationContext } from "./components/notificationContext";
 import useScrollAnimations from "./hooks/useScrollAnimations";
 import { apiGet, apiPost } from "./api/client";
 import {
@@ -86,6 +87,9 @@ const Rent = lazy(() => import("./pages/Rent/Rent"));
 const UserControl = lazy(() => import("./pages/UserControl/UserControl"));
 const SetupAccount = lazy(() => import("./pages/SetupAccount/SetupAccount"));
 const Accounting = lazy(() => import("./pages/Accounting/Accounting"));
+const FinancePayments = lazy(() => import("./pages/Finance/FinancePayments"));
+const FinanceReports = lazy(() => import("./pages/Finance/FinanceReports"));
+const Notifications = lazy(() => import("./pages/Notifications/Notifications"));
 const Invoicing = lazy(() => import("./pages/Invoicing/Invoicing"));
 const InvoiceView = lazy(() => import("./pages/InvoiceView/InvoiceView"));
 const ErrorPage = lazy(() => import("./pages/ErrorPage/ErrorPage"));
@@ -129,7 +133,7 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const isRentScopedUser = isRentOnlyUser(currentUser);
-  const visibleNavItems = getVisibleNavItems(currentUser);
+  const visibleNavItems = useMemo(() => getVisibleNavItems(currentUser), [currentUser]);
   const visibleMobileTabItems = getVisibleMobileTabItems(currentUser);
   const [isNavOpen, setIsNavOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useSidebarCollapsedState({
@@ -384,7 +388,11 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
       .filter((page) => page.to !== item.to && canAccessPath(currentUser, page.to))
       .map((page) => ({ ...page, Icon: item.Icon, label: `${item.label}: ${page.label}` })),
   ]).filter((item) => item.label.toLowerCase().includes(commandQuery.trim().toLowerCase()));
-  const notificationItems = visibleNavItems.filter((item) => Number(navNotifications[item.path] || 0) > 0);
+  const notificationInbox = useMemo(() => ({
+    items: visibleNavItems.filter((item) => Number(navNotifications[item.path] || 0) > 0), counts: navNotifications,
+    unreadCount: incidentUnreadCount, canReadIncidents: canReadIncidentNotifications, offline: isOffline, onUnreadCount: updateIncidentUnreadCount,
+  }), [visibleNavItems, navNotifications, incidentUnreadCount, canReadIncidentNotifications, isOffline, updateIncidentUnreadCount]);
+  const notificationItems = notificationInbox.items;
   const notificationCount = notificationItems.reduce((total, item) => total + Number(navNotifications[item.path] || 0), 0);
 
   return (
@@ -462,9 +470,8 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
                   <FiBell aria-hidden="true" />
                   {(canReadIncidentNotifications ? incidentUnreadCount : notificationCount) > 0 ? <span className="erp-workspace-alerts__count">{formatNotificationCount(canReadIncidentNotifications ? incidentUnreadCount : notificationCount)}</span> : notificationCount > 0 ? <span className="erp-workspace-alerts__attention-dot" aria-hidden="true" /> : null}
                 </button>
-                {showNotifications ? <NotificationCentre items={notificationItems} counts={navNotifications}
-                  unreadCount={incidentUnreadCount} canReadIncidents={canReadIncidentNotifications} offline={isOffline}
-                  onUnreadCount={updateIncidentUnreadCount} onClose={closeNotifications} onNavigate={navigateNotification} triggerRef={notificationTriggerRef} /> : null}
+                {showNotifications ? <NotificationCentre inbox={notificationInbox} showPageLink={canAccessPath(currentUser, "/notifications")}
+                  onClose={closeNotifications} onNavigate={navigateNotification} triggerRef={notificationTriggerRef} /> : null}
               </div>
               <ThemeToggle theme={theme} onToggle={onToggleTheme} />
             </div>
@@ -491,7 +498,7 @@ const AppShell = ({ children, theme, onToggleTheme, currentUser }) => {
           </div>
         ) : null}
         <ErpPageContent className="erp-content">
-          <div className="erp-page-body">{children}</div>
+          <div className="erp-page-body"><NotificationContext.Provider value={notificationInbox}>{children}</NotificationContext.Provider></div>
           <div className="ui-bottom-bar-shell erp-content-bottom-bar">
             <AppBottomBar />
           </div>
@@ -838,6 +845,14 @@ function App() {
           }
         />
         <Route
+          path="/notifications"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <Notifications />
+            </ShellPage>
+          }
+        />
+        <Route
           path="/settings/notifications"
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
@@ -898,6 +913,38 @@ function App() {
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <Accounting />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/finance/payments"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <FinancePayments />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/finance/expenses"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <Accounting key="expenses" view="expenses" />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/finance/transactions"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <Accounting key="transactions" view="transactions" />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/finance/reports"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <FinanceReports />
             </ShellPage>
           }
         />

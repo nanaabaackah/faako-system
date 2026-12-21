@@ -1,4 +1,5 @@
 /* eslint-disable jsx-a11y/no-noninteractive-element-to-interactive-role */
+import { FINANCE_RANGES, getRangeLabel } from "../Finance/financeRanges";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiArrowRight, FiChevronDown } from "react-icons/fi";
@@ -27,13 +28,6 @@ import "./Dashboard.css";
 import "../SystemHealth/SystemHealth.css";
 
 // Same period names as Accounting, so the two pages can be compared.
-const ACCOUNTING_RANGES = [
-  { value: "mtd", label: "Month to date" },
-  { value: "monthly", label: "Last 30 days" },
-  { value: "quarterly", label: "Quarter to date" },
-  { value: "yearly", label: "Year to date" },
-  { value: "all", label: "All time" },
-];
 const DASHBOARD_ACTIVITY_REFRESH_INTERVAL_MS = 15000;
 const RANGE_OPTIONS = [
   { value: "24h", label: "24H", description: "Last 24 hours", hours: 24 },
@@ -398,6 +392,7 @@ const Dashboard = () => {
   const [availabilityBookings, setAvailabilityBookings] = useState([]);
   const [availabilityLoading, setAvailabilityLoading] = useState(canUseBookings);
   const [availabilityError, setAvailabilityError] = useState("");
+  const [workCounts, setWorkCounts] = useState(null);
   const [accountingSummary, setAccountingSummary] = useState(null);
   const [accountingRange, setAccountingRange] = useState("mtd");
   const [accountingLoading, setAccountingLoading] = useState(canUseAccounting);
@@ -690,6 +685,13 @@ const Dashboard = () => {
   useEffect(() => {
     loadAccountingSummary();
   }, [loadAccountingSummary]);
+
+  useEffect(() => {
+    let active = true;
+    // Without these counts the cards are left out; the rest of the page still works.
+    apiGet("/api/dashboard/work-counts").then(({ counts }) => { if (active) setWorkCounts(counts); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let isActive = true;
@@ -1120,7 +1122,16 @@ const Dashboard = () => {
     ...card,
     tone: getStatusTone(card.status),
   }));
-  const accountingRangeLabel = ACCOUNTING_RANGES.find(({ value }) => value === accountingRange)?.label;
+  const accountingRangeLabel = getRangeLabel(accountingRange);
+  const money = canUseAccounting ? accountingSummary : null;
+  const overviewCards = [
+    { label: "Active projects", value: workCounts?.projects, detail: "In progress or in review", to: "/projects" },
+    { label: "Open proposals", value: workCounts?.proposals, detail: "Awaiting a reply", to: "/proposals" },
+    { label: "Upcoming appointments", value: workCounts?.bookings, detail: "From now on", to: "/appointments" },
+    { label: "Owed to you", value: money ? formatGhsAmount(money.ghs.openReceivables) : undefined, detail: `${money?.counts.openReceivables ?? 0} awaiting payment`, to: "/finance" },
+    { label: "Collected", value: money ? formatGhsAmount(money.ghs.paidRevenue) : undefined, detail: accountingRangeLabel, to: "/finance/transactions" },
+    { label: "Spent", value: money ? formatGhsAmount(money.ghs.paidExpenses) : undefined, detail: accountingRangeLabel, to: "/finance/expenses" },
+  ];
   const accountingNetTotals = useMemo(() => {
     if (!accountingSummary) return null;
     return accountingSummary.ghs.paidRevenue - accountingSummary.ghs.paidExpenses;
@@ -1238,28 +1249,11 @@ const Dashboard = () => {
         <Link className="button button-primary" to="/finance">View finance <FiArrowRight aria-hidden="true" /></Link>
       </div>
       <div className="dashboard-overview-metrics">
-        {canUseAccounting && accountingSummary ? (
-          <>
-            <Link to="/finance" className="dashboard-overview-metric">
-              <span>Revenue collected</span><strong>{formatGhsAmount(accountingSummary.ghs.paidRevenue)}</strong>
-              <small>{accountingRangeLabel} · {accountingSummary.counts.paidRevenue} paid entries</small>
-            </Link>
-            <Link to="/finance" className="dashboard-overview-metric">
-              <span>Open receivables</span><strong>{formatGhsAmount(accountingSummary.ghs.openReceivables)}</strong>
-              <small>{accountingSummary.counts.openReceivables} awaiting payment</small>
-            </Link>
-          </>
-        ) : null}
-        {kpiData && (
-          <div className="dashboard-overview-metric">
-            <span>Active organizations</span><strong>{kpiData.totalOrganizations ?? "—"}</strong>
-            <small>In your monitored scope</small>
-          </div>
-        )}
-        <Link to="/system-health" className="dashboard-overview-metric">
-          <span>Monitored sites online</span><strong>{totalSites ? `${siteHealthPercent}%` : "—"}</strong>
-          <small>{onlineSites} of {totalSites} configured sites</small>
-        </Link>
+        {overviewCards.filter(({ value }) => value !== undefined).map(({ label, value, detail, to }) => (
+          <Link key={label} to={to} className="dashboard-overview-metric">
+            <span>{label}</span><strong>{value}</strong><small>{detail}</small>
+          </Link>
+        ))}
       </div>
       <div className="dashboard-hero availability-hero">
         <div className="dashboard-hero__intro">
@@ -1639,7 +1633,7 @@ const Dashboard = () => {
               ) : null}
             </div>
             <SelectField fieldClassName="dashboard-module-panel__control" ariaLabel="Accounting period" value={accountingRange} onChange={(event) => setAccountingRange(event.target.value)}>
-              {ACCOUNTING_RANGES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              {FINANCE_RANGES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </SelectField>
           </div>
 

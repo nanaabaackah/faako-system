@@ -96,6 +96,7 @@ export const sendDueReminders = async ({ prisma, sendEmail, logger, now = new Da
         try {
           await sendEmail({
             ...buildReminderEmail({ booking, brandName, timezone: resolveBookingTimezone(booking.organization.bookingSettings?.timezone) }),
+            organizationId: booking.organizationId,
             fromName: brandName,
             recipients: [booking.attendeeEmail],
             idempotencyKey: `dev-erp-booking-reminder/${bookingId}/${kind}/${startAt.getTime()}`,

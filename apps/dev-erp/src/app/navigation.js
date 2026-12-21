@@ -10,6 +10,7 @@ import {
   Profile2User,
   Setting2,
   Home2,
+  Notification,
 } from "iconsax-react";
 import {
   getModuleBadges,
@@ -30,6 +31,7 @@ const ICONS_BY_MODULE_KEY = {
   clients: Profile2User,
   dashboard: Category,
   finance: WalletMoney,
+  notifications: Notification,
   profile: Profile2User,
   projects: TaskSquare,
   proposals: DocumentText,
@@ -42,7 +44,7 @@ const ICONS_BY_MODULE_KEY = {
 const NAV_GROUPS = [
   { heading: "", keys: ["dashboard"] },
   { heading: "Business", keys: ["clients", "projects", "proposals", "finance", "appointments", "rent"] },
-  { heading: "System", keys: ["system-health"] },
+  { heading: "System", keys: ["system-health", "notifications"] },
   { heading: "Administration", keys: ["settings", "audit-logs"] },
 ];
 

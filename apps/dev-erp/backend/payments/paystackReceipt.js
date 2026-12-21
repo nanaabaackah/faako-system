@@ -64,7 +64,7 @@ export const createPaystackReceiptDelivery = ({ prisma, enabled, sendEmail }) =>
   if (claimed.count !== 1) return { status: "SENDING" };
   const attempted = resendState ? { resent: true } : {};
   try {
-    await sendEmail({ ...message, fromName: brandName, recipients: [intent.customerEmail], idempotencyKey: "dev-erp-paystack-receipt/" + intent.reference });
+    await sendEmail({ ...message, organizationId: intent.organizationId, fromName: brandName, recipients: [intent.customerEmail], idempotencyKey: "dev-erp-paystack-receipt/" + intent.reference });
     await prisma.devErpPaystackPaymentIntent.updateMany({
       where: { id: intent.id, receiptEmailStatus: "SENDING" },
       data: { receiptEmailStatus: "SENT", receiptEmailSentAt: new Date() },

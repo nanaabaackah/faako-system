@@ -39,6 +39,7 @@ model Organization {
   moduleSettings           ModuleSetting[]
   clients                  Client[]
   profile                  OrganisationProfile?
+  emailDeliveries          EmailDelivery[]
   projects                 Project[]
   projectTasks             ProjectTask[]
   trelloConnection         TrelloConnection?
@@ -1078,6 +1079,20 @@ model OrganisationProfile {
   updatedById         Int?
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
+}
+
+// One row per email handed to the provider. Never the subject or the message.
+model EmailDelivery {
+  id             Int           @id @default(autoincrement())
+  organizationId Int?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  kind           String
+  recipients     String[]
+  status         String
+  errorCode      String?
+  createdAt      DateTime      @default(now())
+
+  @@index([organizationId, id])
 }
 
 // A module with no row is on. Only modules listed in backend/modules/moduleSettings.js can be turned off.

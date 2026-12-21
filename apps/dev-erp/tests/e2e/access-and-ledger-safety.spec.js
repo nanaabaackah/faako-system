@@ -42,7 +42,7 @@ test("a role with no known module sees only its own account", async ({ page }) =
 test("a paid ledger entry can be archived but not deleted", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockApi(page, admin);
-  await page.goto("/accounting", { waitUntil: "domcontentloaded" });
+  await page.goto("/finance/transactions", { waitUntil: "domcontentloaded" });
   const openMenu = async (name) => {
     const row = page.locator(".table-row", { hasText: name }).first();
     await row.locator(".row-actions button").first().click();

@@ -1306,6 +1306,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       let providerMessageId = null;
       try {
         const deliveryResult = await proposalNotifier({
+          organizationId: scoped.proposal.organizationId,
           recipient,
           personalMessage,
           path,
@@ -2009,6 +2010,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       if (acceptanceNotifier) {
         try {
           await acceptanceNotifier({
+            organizationId: version.proposal.organizationId,
             recipient: approverContact,
             approverName,
             proposalId: version.proposalId,

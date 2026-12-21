@@ -8,6 +8,10 @@ const MODULE_PAGES = {
   finance: [
     { label: "Overview", to: "/finance" },
     { label: "Invoices", to: "/finance/invoices" },
+    { label: "Payments", to: "/finance/payments" },
+    { label: "Expenses", to: "/finance/expenses" },
+    { label: "Transactions", to: "/finance/transactions" },
+    { label: "Reports", to: "/finance/reports" },
   ],
   settings: [
     { label: "General", to: "/settings" },

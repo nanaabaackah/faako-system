@@ -121,6 +121,8 @@ import {
 } from "./audit/audit.service.js";
 import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
 import { registerClientRoutes, resolveClientId } from "./clients/clients.routes.js";
+import { registerEmailDeliveryRoutes, withDeliveryLog } from "./notifications/emailDeliveries.js";
+import { createWorkCounts } from "./dashboard/workCounts.js";
 import { createOrganisationProfile, registerOrganisationProfileRoutes } from "./settings/organisationProfile.js";
 import { createModuleSettings, registerModuleSettingRoutes } from "./modules/moduleSettings.js";
 import { readWebhookSecret, webhookSecretMatches } from "./security/webhookSecret.js";
@@ -2261,7 +2263,7 @@ const buildEmailFromHeader = ({ fromEmail, fromName }) => {
   return displayName ? `${displayName} <${email}>` : email;
 };
 
-const sendEmail = async ({ fromEmail, fromName, recipients, subject, text, html, replyTo, idempotencyKey }) => {
+const deliverEmail = async ({ fromEmail, fromName, recipients, subject, text, html, replyTo, idempotencyKey }) => {
   if (!resend) {
     const error = new Error("RESEND_API_KEY is not configured");
     error.code = "EMAIL_PROVIDER_NOT_CONFIGURED";
@@ -2325,6 +2327,7 @@ const sendEmail = async ({ fromEmail, fromName, recipients, subject, text, html,
     wasRerouted: delivery.wasRerouted,
   };
 };
+const sendEmail = withDeliveryLog({ prisma, send: deliverEmail, logger: { warn: (...entry) => serverLogger.warn(...entry) } });
 
 const sendTrelloBoardEmail = async ({ subject, text }) => {
   if (!resend) throw new Error("RESEND_API_KEY is not configured");
@@ -2462,6 +2465,8 @@ const sendAccountInvitationEmail = async ({ req, user }) => {
     : html;
 
   await sendEmail({
+    kind: "ACCOUNT_INVITATION",
+    organizationId: user.organizationId,
     fromEmail: accountInviteFromEmail,
     fromName,
     recipients: [deliveryTarget.deliveryRecipient],
@@ -2679,6 +2684,8 @@ const sendForgotPasswordEmail = async ({ req, user }) => {
     : html;
 
   await sendEmail({
+    kind: "PASSWORD_RESET",
+    organizationId: user.organizationId,
     fromEmail: accountInviteFromEmail,
     fromName,
     recipients: [deliveryTarget.deliveryRecipient],
@@ -2696,6 +2703,7 @@ const sendForgotPasswordEmail = async ({ req, user }) => {
 
 const sendAlertEmail = async ({ subject, text, html, recipients }) => {
   const result = await sendEmail({
+    kind: "SERVICE_ALERT",
     fromEmail: alertPreferences.fromEmail,
     fromName: DEFAULT_EMAIL_SENDER_NAME,
     recipients,
@@ -3065,6 +3073,7 @@ const runWeeklyReportEmail = async ({ ignoreEnabled = false } = {}) => {
       reportContentOptions
     );
     await sendEmail({
+      kind: "WEEKLY_REPORT",
       fromEmail: weeklyReportFromEmail,
       fromName: DEFAULT_EMAIL_SENDER_NAME,
       recipients: weeklyReportRecipients,
@@ -4327,6 +4336,8 @@ const sendRentPaymentRecordedNotification = async ({ tenant, payment }) => {
 
   try {
     const result = await sendEmail({
+      kind: "RENT_RECEIPT",
+      organizationId: tenant.organizationId,
       fromEmail: rentMonthlyFromEmail,
       fromName: RENT_EMAIL_SENDER_NAME,
       replyTo: resolveRentReplyToEmail(tenant),
@@ -4516,6 +4527,8 @@ const runAccountingScheduledPaymentReminders = async ({ ignoreEnabled = false } 
 
     try {
       await sendEmail({
+        kind: "EXPENSE_REMINDER",
+        organizationId: organizationId,
         fromEmail: accountingReminderFromEmail,
         fromName: organizationName || DEFAULT_EMAIL_SENDER_NAME,
         recipients,
@@ -4637,6 +4650,8 @@ const runRentMonthlyTenantUpdates = async ({ ignoreEnabled = false } = {}) => {
 
     try {
       await sendEmail({
+        kind: "RENT_SUMMARY",
+        organizationId: tenant.organizationId,
         fromEmail: rentMonthlyFromEmail,
         fromName: RENT_EMAIL_SENDER_NAME,
         replyTo: resolveRentReplyToEmail(tenant),
@@ -5224,6 +5239,8 @@ registerOrganisationProfileRoutes(app, {
     { key: "faako", label: "Faako", purpose: "Enquiries", connected: Boolean(faakoPool) },
   ],
 });
+
+registerEmailDeliveryRoutes(app, { prisma, authMiddleware, requireAdmin, isGlobalAdmin });
 
 registerModuleSettingRoutes(app, {
   authMiddleware,
@@ -6455,6 +6472,15 @@ const startLegacyStatusAlertScheduler = () => {
   void tick();
   return timer;
 };
+
+const readWorkCounts = createWorkCounts({ prisma });
+app.get("/api/dashboard/work-counts", authMiddleware, async (req, res) => {
+  const isAdmin = req.user?.roleName === "Admin";
+  const scope = await resolveOrganizationReadScope({ user: req.user, organizationParam: isAdmin ? "all" : undefined, requestedByAdmin: isAdmin, ownAccessError: "You can only access records for your own organization." });
+  if (scope.error) return res.status(scope.status).json({ error: scope.error });
+  res.set("Cache-Control", "private, no-store");
+  return res.json({ counts: await readWorkCounts(req.user, scope.organizationFilter) });
+});
 
 app.get("/api/dashboard", authMiddleware, async (req, res) => {
   const dashboardRange = req.query.range && AUDIT_RANGE_LABELS[req.query.range]
@@ -8283,7 +8309,7 @@ registerStructuredProposalRoutes(app, {
     fetchImpl: fetch,
   },
   auditWriter: (event) => writeAuditLog(prisma, event, { environment: APP_ENV }),
-  proposalNotifier: async ({ recipient, personalMessage, path: proposalPath, linkExpiresAt, version }) => {
+  proposalNotifier: async ({ organizationId, recipient, personalMessage, path: proposalPath, linkExpiresAt, version }) => {
     const proposalBaseUrl = resolveRequestBaseUrl();
     if (!proposalBaseUrl) {
       const error = new Error("APP_BASE_URL must be configured before sending proposal links.");
@@ -8319,6 +8345,8 @@ registerStructuredProposalRoutes(app, {
       personalMessage,
     });
     const result = await sendEmail({
+      kind: "PROPOSAL",
+      organizationId: organizationId,
       fromEmail: process.env.PROPOSAL_EMAIL_FROM || process.env.ALERT_FROM_EMAIL || DEFAULT_ADMIN_EMAIL,
       fromName: "Proposals By Nana",
       recipients: [recipient],
@@ -8327,6 +8355,7 @@ registerStructuredProposalRoutes(app, {
     return { providerMessageId: String(result?.data?.id || result?.id || "").slice(0, 240) || null };
   },
   acceptanceNotifier: async ({
+    organizationId,
     recipient,
     approverName,
     proposalId,
@@ -8337,6 +8366,8 @@ registerStructuredProposalRoutes(app, {
     oneTimeTotal,
     billingSchedule,
   }) => sendEmail({
+    kind: "PROPOSAL_ACCEPTED",
+    organizationId: organizationId,
     fromEmail: process.env.PROPOSAL_EMAIL_FROM || process.env.ALERT_FROM_EMAIL || DEFAULT_ADMIN_EMAIL,
     fromName: "Proposals By Nana",
     recipients: [recipient],
@@ -8362,7 +8393,7 @@ registerInvoicePaymentRoutes(app, {
 const deliverPaystackReceipt = createPaystackReceiptDelivery({
   prisma,
   enabled: () => !isProduction && process.env.DEV_ERP_PAYSTACK_RECEIPT_EMAIL_ENABLED === "true",
-  sendEmail: (message) => sendEmail({ ...message, fromEmail: invoiceFromEmail }),
+  sendEmail: (message) => sendEmail({ ...message, kind: "PAYMENT_RECEIPT", fromEmail: invoiceFromEmail }),
 });
 const getPaystackConfig = () => resolvePaystackTestConfig(process.env, isProduction);
 registerPaystackRoutes(app, { prisma, authMiddleware, requireAdmin, isGlobalAdmin, resolveOrganizationWriteScope, isProduction, deliverReceipt: deliverPaystackReceipt });
@@ -10730,6 +10761,8 @@ const deliverInvoiceEmail = async (invoice, viewInvoiceUrl) => {
 
   try {
     await sendEmail({
+      kind: "INVOICE",
+      organizationId: invoice.organizationId,
       fromEmail: invoiceFromEmail,
       fromName: invoiceSenderName,
       recipients: [deliveryTarget.deliveryRecipient],
@@ -10877,6 +10910,8 @@ app.post("/api/invoices/:id/send-quotation", authMiddleware, requireAdmin, async
 
   try {
     await sendEmail({
+      kind: "QUOTATION",
+      organizationId: invoice.organizationId,
       fromEmail: invoiceFromEmail,
       fromName: invoiceSenderName,
       recipients: [deliveryTarget.deliveryRecipient],
@@ -12852,6 +12887,8 @@ app.post("/api/bookings/:id/send-link", authMiddleware, requireAdmin, async (req
   let delivery;
   try {
     delivery = await sendEmail({
+      kind: "MEETING_LINK",
+      organizationId: booking.organizationId,
       fromEmail: appointmentFromEmail,
       fromName: "Faako Appointments",
       recipients: [booking.attendeeEmail],
@@ -13390,7 +13427,7 @@ const initializeBackgroundServices = async () => {
       startReminderScheduler({
         prisma,
         logger: serverLogger,
-        sendEmail: (message) => sendEmail({ ...message, fromEmail: appointmentFromEmail }),
+        sendEmail: (message) => sendEmail({ ...message, kind: "APPOINTMENT_REMINDER", fromEmail: appointmentFromEmail }),
       });
     }
     const catchUpAutopay = async () => {

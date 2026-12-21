@@ -19,6 +19,7 @@ const MODULE_ROUTE_RULES = [
   { path: "/appointments", module: "bookings" },
   { path: "/rent", module: "rent" },
   { path: "/system-health", module: "system-health" },
+  { path: "/notifications", module: ["reports", "system-health"] },
   { path: "/audit-logs", module: "audit-logs" },
   { path: "/settings/organisations", module: "organizations" },
   { path: "/settings/users", module: "user-control" },

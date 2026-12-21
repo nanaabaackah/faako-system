@@ -114,6 +114,16 @@ export const DEV_ERP_ADMIN_MODULES = [
     requiredPermission: "system-health",
   },
   {
+    key: "notifications",
+    label: "Notifications",
+    ...DEFAULT_MODULE_STATE,
+    path: "/notifications",
+    group: ERP_MODULE_GROUPS.INSIGHTS,
+    status: ERP_MODULE_STATUSES.STABLE,
+    core: false,
+    requiredPermission: ["reports", "system-health"],
+  },
+  {
     key: "settings",
     label: "Settings",
     ...DEFAULT_MODULE_STATE,

@@ -11,6 +11,6 @@ export const RECORD_TYPES = {
   project: { one: "Project", many: "Projects", to: ({ id }) => `/projects/${id}` },
   proposal: { one: "Proposal", many: "Proposals", to: ({ id }) => `/proposals/${id}/preview` },
   invoice: { one: "Invoice", many: "Invoices", to: ({ id }) => `/finance/invoices?invoiceId=${id}` },
-  payment: { one: "Payment link", many: "Payment links", to: () => "/finance" },
+  payment: { one: "Payment link", many: "Payment links", to: () => "/finance/payments" },
   appointment: { one: "Appointment", many: "Appointments", to: () => "/appointments" },
 };
