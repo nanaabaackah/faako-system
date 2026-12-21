@@ -12,6 +12,9 @@ import { createInvoicePaymentHandlers, settlePaystackInvoice, settlePaystackStan
 import { createPaystackPaymentLink } from "../payments/paystackRequests.js";
 import { retirePaystackLink } from "../payments/paystackLifecycle.js";
 import { pendingLinkWhere } from "../payments/pendingLinkGuard.js";
+import { deleteDraftInvoice } from "./invoiceDeletion.js";
+import { invoiceNumberPrefix, isInvoiceNumberConflict, withInvoiceNumber } from "./invoiceNumbering.js";
+import { creditNotePrefix, issueCreditNote, parseCreditNoteRequest } from "./creditNotes.js";
 
 const execFileAsync = promisify(execFile);
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
@@ -338,6 +341,53 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   await retirePaystackLink({ prisma, reference: guardedLink.reference, organizationId: organization.id, userId: users[0].id, status: "CANCELLED", gateway: { verify: async () => ({ status: "abandoned" }) } });
   assert.equal((await prisma.invoice.updateMany({ where: { id: guardedInvoice.id, status: "SENT", ...pendingLinkWhere }, data: { status: "DECLINED" } })).count, 1);
 
+  // Only an unused draft can be deleted; anything with history is refused under the row lock.
+  const draftInvoice = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `DRAFT-${suffix}`, status: "DRAFT", currency: "GHS", issueDate: new Date(),
+    clientName: "Draft test", subtotal: "10.00", total: "10.00",
+    lineItems: { create: [{ description: "Item", quantity: "1.00", unitPrice: "10.00", amount: "10.00", sortOrder: 0 }] },
+  } });
+  const draftWithHistory = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `DRAFT-HIST-${suffix}`, status: "DRAFT", currency: "GHS", issueDate: new Date(),
+    clientName: "Draft history", subtotal: "10.00", total: "10.00",
+  } });
+  await prisma.devErpPaystackPaymentIntent.create({ data: {
+    organizationId: organization.id, createdByUserId: users[0].id, type: "INVOICE", reference: `DRAFT-HIST-${suffix}`,
+    invoiceId: draftWithHistory.id, customerEmail: "client@example.invalid", amountPesewas: 1000n, currency: "GHS", status: "CANCELLED",
+  } });
+  assert.equal((await deleteDraftInvoice({ prisma, invoiceId: linkInvoice.id, organizationId: organization.id })).body.code, "INVOICE_NOT_DRAFT");
+  assert.equal((await deleteDraftInvoice({ prisma, invoiceId: draftWithHistory.id, organizationId: organization.id })).body.code, "PAYMENT_HISTORY_EXISTS");
+  assert.equal((await deleteDraftInvoice({ prisma, invoiceId: draftInvoice.id, organizationId: otherOrganization.id })).status, 404);
+  const deletedDraft = await deleteDraftInvoice({ prisma, invoiceId: draftInvoice.id, organizationId: organization.id });
+  assert.equal(deletedDraft.status, 200);
+  assert.equal(deletedDraft.snapshot.lineItemCount, 1);
+  assert.equal(await prisma.invoice.count({ where: { id: { in: [draftInvoice.id, linkInvoice.id, draftWithHistory.id] } } }), 2);
+
+  // Shared numbering: concurrent creates get distinct sequences, a deleted
+  // draft leaves a gap that is never reused, and real unique violations on
+  // the number are recognised.
+  const numberingDate = new Date("2031-03-15T00:00:00Z");
+  const prefix = invoiceNumberPrefix(organization.id, numberingDate);
+  const createNumbered = () => withInvoiceNumber(prisma, { organizationId: organization.id, date: numberingDate }, (tx, invoiceNumber) => tx.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber, status: "DRAFT", currency: "GHS", issueDate: numberingDate,
+    clientName: "Numbering", subtotal: "1.00", total: "1.00",
+  } }));
+  const numbered = await Promise.all([1, 2, 3, 4, 5].map(createNumbered));
+  assert.deepEqual(numbered.map(item => item.invoiceNumber).sort(), [1, 2, 3, 4, 5].map(n => `${prefix}-000${n}`));
+  const third = numbered.find(item => item.invoiceNumber === `${prefix}-0003`);
+  assert.equal((await deleteDraftInvoice({ prisma, invoiceId: third.id, organizationId: organization.id })).status, 200);
+  assert.equal((await createNumbered()).invoiceNumber, `${prefix}-0006`);
+  const duplicate = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `${prefix}-0006`, status: "DRAFT", currency: "GHS", issueDate: numberingDate,
+    clientName: "Duplicate", subtotal: "1.00", total: "1.00",
+  } }).then(() => null, error => error);
+  assert.ok(duplicate, "duplicate invoice number must be rejected");
+  assert.equal(isInvoiceNumberConflict(duplicate), true);
+  await assert.rejects(withInvoiceNumber(prisma, { organizationId: organization.id, requested: `${prefix}-0006` }, (tx, invoiceNumber) => tx.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber, status: "DRAFT", currency: "GHS", issueDate: numberingDate,
+    clientName: "Requested", subtotal: "1.00", total: "1.00",
+  } })), error => error.status === 409 && error.code === "INVOICE_NUMBER_EXISTS");
+
   const verifiedRefundGateway = (ref, amount, transactionId, refundId, status = "processed") => ({
     verify: async () => ({ reference: ref, transactionId, amountPesewas: amount, currency: "GHS", status: "reversed" }),
     fetchRefund: async () => ({ id: refundId, transactionId, amountPesewas: amount, currency: "GHS", status, processedAt: "2026-12-09T10:00:00Z" }),
@@ -363,6 +413,42 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: allocatedInvoiceId } })).paidAmount), 0);
   assert.equal(await prisma.invoicePaymentLedgerEntry.count({ where: { invoiceId: allocatedInvoiceId, entryType: "REFUND" } }), 1);
   assert.equal(await prisma.accountingEntry.count({ where: { source: "PAYSTACK_STANDALONE", sourceRef: "paystack:refund:10002" } }), 1);
+
+  // Credit notes: concurrent credits cannot exceed the unpaid balance, and
+  // payments cannot exceed the credited total.
+  const creditedInvoice = await prisma.invoice.create({ data: {
+    organizationId: organization.id, invoiceNumber: `CREDIT-${suffix}`, status: "SENT", currency: "GHS", issueDate: new Date(),
+    clientName: "Sanitized Credit Client", subtotal: "100.00", total: "100.00", paidAmount: "0.00",
+  } });
+  const creditPayment = response();
+  await handlers.record(request({ invoiceId: creditedInvoice.id, userId: users[0].id, organizationId: organization.id, key: `credit-pay-${suffix}`, body: { amount: "40.00", currency: "GHS", method: "CASH", paidAt: "2026-12-20" } }), creditPayment);
+  assert.equal(creditPayment.statusCode, 201);
+  const creditWhere = { id: creditedInvoice.id, organizationId: organization.id, archivedAt: null };
+  const credits = await Promise.all([1, 2].map((n) => issueCreditNote({
+    prisma, invoiceWhere: creditWhere, userId: users[0].id,
+    request: parseCreditNoteRequest({ amount: "40.00", reason: "Amended down" }, `credit-${n}-${suffix}`),
+  })));
+  assert.deepEqual(credits.map((result) => result.status).sort(), [201, 409]);
+  assert.equal(credits.find((result) => result.status === 409).body.code, "CREDIT_EXCEEDS_BALANCE");
+  assert.equal(credits.find((result) => result.status === 201).note.creditNoteNumber, `${creditNotePrefix(organization.id)}-0001`);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: creditedInvoice.id } })).creditedAmount), 40);
+  const crossTenantCredit = await issueCreditNote({
+    prisma, invoiceWhere: { ...creditWhere, organizationId: otherOrganization.id }, userId: users[0].id,
+    request: parseCreditNoteRequest({ amount: "1.00", reason: "Wrong tenant" }, `credit-x-${suffix}`),
+  });
+  assert.equal(crossTenantCredit.status, 404);
+  const overCredited = response();
+  await handlers.record(request({ invoiceId: creditedInvoice.id, userId: users[0].id, organizationId: organization.id, key: `credit-pay2-${suffix}`, body: { amount: "30.00", currency: "GHS", method: "CASH", paidAt: "2026-12-20" } }), overCredited);
+  assert.equal(overCredited.statusCode, 409);
+  const settling = response();
+  await handlers.record(request({ invoiceId: creditedInvoice.id, userId: users[0].id, organizationId: organization.id, key: `credit-pay3-${suffix}`, body: { amount: "20.00", currency: "GHS", method: "CASH", paidAt: "2026-12-20" } }), settling);
+  assert.equal(settling.statusCode, 201);
+  const settledCredit = await prisma.invoice.findUniqueOrThrow({ where: { id: creditedInvoice.id } });
+  assert.equal(settledCredit.status, "PAID");
+  assert.equal(Number(settledCredit.paidAmount), 60);
+  await assert.rejects(pool.query(`INSERT INTO "InvoiceCreditNote" ("organizationId","invoiceId","creditNoteNumber","amount","currency","reason","issuedByUserId","idempotencyKey","requestFingerprint")
+    VALUES ($1,$2,'CN-NEG',-1,'GHS','x',$3,'neg-key-1','x')`, [organization.id, creditedInvoice.id, users[0].id]), /InvoiceCreditNote_amount_positive/);
+  assert.equal((await deleteDraftInvoice({ prisma, invoiceId: creditedInvoice.id, organizationId: organization.id })).status, 409);
 
   const posted = await prisma.invoicePaymentLedgerEntry.findFirstOrThrow({ where: { paymentId, entryType: "PAYMENT" } });
   await assert.rejects(prisma.invoicePaymentLedgerEntry.update({ where: { id: posted.id }, data: { reason: "mutation attempt" } }), /immutable/i);

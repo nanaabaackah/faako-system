@@ -4706,3 +4706,16 @@ textarea.input {
   .payment-links .header-actions { gap: 8px; }
   .payment-links .invoice-payment-history__actions > a { display: inline-flex; align-items: center; }
 }
+
+.credit-notes__entry {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.credit-notes__entry p {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}

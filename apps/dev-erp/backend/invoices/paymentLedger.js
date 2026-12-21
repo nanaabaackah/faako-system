@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { RETIRED_PAYSTACK_STATUSES, validateVerifiedPaystackPayment, validateVerifiedPaystackRefund } from "../payments/paystackSettlement.js";
 import { PaystackGatewayError } from "../payments/paystackGateway.js";
 import { PendingPaymentLinkError, assertNoPendingPaystackLink } from "../payments/pendingLinkGuard.js";
+import { allocateInvoiceNumber } from "./invoiceNumbering.js";
 
 // NEEDS_REVIEW: Paystack verified the payment but it could not be posted. It is
 // retried on the next verification once the cause has been resolved.
@@ -43,6 +44,9 @@ const decimalFromCents = (cents) => {
   return `${negative ? "-" : ""}${absolute / 100n}.${String(absolute % 100n).padStart(2, "0")}`;
 };
 
+// Credit notes reduce what can be collected; payments may never exceed it.
+const netTotalCents = (invoice) => centsFrom(invoice.total.toString(), "invoice total")
+  - centsFrom((invoice.creditedAmount ?? "0.00").toString(), "credited amount");
 const numberFrom = (value) => Number(typeof value?.toString === "function" ? value.toString() : value || 0);
 const dateOnly = (value, field = "paymentDate") => {
   const date = value ? new Date(value) : new Date();
@@ -214,7 +218,7 @@ const updateInvoiceProjection = async (tx, invoice, effectiveAt) => {
   const openingCents = centsFrom((invoice.legacyPaidAmount ?? invoice.paidAmount ?? 0).toString(), "legacy paid amount");
   const ledgerCents = await sumLedgerCents(tx, invoice.id);
   const paidCents = openingCents + ledgerCents;
-  const totalCents = centsFrom(invoice.total.toString(), "invoice total");
+  const totalCents = netTotalCents(invoice);
   if (paidCents < 0n) throw new PaymentError(409, "This transaction would make the settled amount negative.", "NEGATIVE_SETTLEMENT");
   if (paidCents > totalCents) throw new PaymentError(409, "This transaction would overpay the invoice.", "OVERPAYMENT");
   const settled = paidCents === totalCents;
@@ -239,7 +243,7 @@ const postConfirmedPayment = async (tx, { invoice, payment, userId, verifiedByUs
   if (["VOID", "DECLINED", "QUOTATION"].includes(invoice.status)) throw new PaymentError(400, "Payments can only be posted for active invoices.");
   const currentOpening = centsFrom((invoice.legacyPaidAmount ?? invoice.paidAmount ?? 0).toString());
   const currentLedger = await sumLedgerCents(tx, invoice.id);
-  if (currentOpening + currentLedger + centsFrom(payment.amount.toString()) > centsFrom(invoice.total.toString())) throw new PaymentError(409, "Posting this payment would overpay the invoice.", "OVERPAYMENT");
+  if (currentOpening + currentLedger + centsFrom(payment.amount.toString()) > netTotalCents(invoice)) throw new PaymentError(409, "Posting this payment would overpay the invoice.", "OVERPAYMENT");
   const ledgerEntry = await tx.invoicePaymentLedgerEntry.create({ data: {
     organizationId: invoice.organizationId, invoiceId: invoice.id, paymentId: payment.id, entryType: "PAYMENT", signedAmount: payment.amount, currency: payment.currency,
     method: payment.method, externalReference: payment.externalReference, effectiveAt: payment.paymentDate, actorUserId: userId, ...(metadata ? { metadata } : {}),
@@ -510,7 +514,7 @@ export const allocateStandaloneReceipt = async ({ prisma, reference, organizatio
       if (!invoice) throw new PaymentError(404, "Invoice not found.");
       if (invoice.currency !== intent.currency || !["SENT", "ACCEPTED", "OVERDUE"].includes(invoice.status) ||
         !invoice.clientEmail || invoice.clientEmail.trim().toLowerCase() !== request.customerEmail.trim().toLowerCase() ||
-        centsFrom(invoice.total.toString()) - centsFrom(invoice.paidAmount.toString()) < amount) {
+        netTotalCents(invoice) - centsFrom(invoice.paidAmount.toString()) < amount) {
         throw new PaymentError(409, "Choose an active invoice for the same customer and currency with sufficient outstanding balance.");
       }
       if (!invoice.paymentLedgerActivatedAt && centsFrom(invoice.paidAmount.toString()) > 0n) {
@@ -518,14 +522,9 @@ export const allocateStandaloneReceipt = async ({ prisma, reference, organizatio
       }
       await assertNoOutstandingPaystack(tx, invoice, "attach another payment");
     } else {
-      // Use the invoice number allocator under an organization lock.
-      await tx.$queryRawUnsafe('SELECT "id" FROM "Organization" WHERE "id" = $1 FOR UPDATE', organizationId);
+      // The shared allocator locks the organization row before numbering.
       const issueDate = dateOnly(new Date());
-      const stamp = issueDate.toISOString().slice(0, 7).replace("-", "");
-      const prefix = `INV-${stamp}-${String(organizationId).padStart(3, "0")}`;
-      const latest = await tx.invoice.findMany({ where: { organizationId, invoiceNumber: { startsWith: prefix + "-" } }, select: { invoiceNumber: true } });
-      const number = Math.max(0, ...latest.map(row => Number(row.invoiceNumber.slice(prefix.length + 1)) || 0)) + 1;
-      const invoiceNumber = prefix + "-" + String(number).padStart(4, "0");
+      const invoiceNumber = await allocateInvoiceNumber(tx, organizationId, issueDate);
       const total = decimalFromCents(amount);
       invoice = await tx.invoice.create({ data: {
         organizationId, invoiceNumber, status: "DRAFT", currency: intent.currency,

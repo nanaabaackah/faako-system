@@ -28,6 +28,10 @@ import {
 import { createCapabilityAccessMiddleware } from "./auth/capabilities.js";
 import { createNotificationSummary } from "./utils/notificationSummary.js";
 import { createPublicInvoiceResponseHandler } from "./invoices/publicInvoiceResponse.js";
+import { deleteDraftInvoice } from "./invoices/invoiceDeletion.js";
+import { InvoiceNumberConflictError, withInvoiceNumber } from "./invoices/invoiceNumbering.js";
+import { buildInvoiceUpdateAuditEvent } from "./invoices/invoiceAudit.js";
+import { CreditNoteError, issueCreditNote, parseCreditNoteRequest, serializeCreditNote } from "./invoices/creditNotes.js";
 import {
   PAYMENT_LINK_PENDING,
   PendingPaymentLinkError,
@@ -7227,7 +7231,8 @@ const buildInvoiceAccountingEntries = (invoices = [], { start, end }) => {
   return invoices.flatMap((invoice) => {
     const total = roundCurrencyAmount(resolveAccountingAmount(invoice.total));
     const paidAmount = roundCurrencyAmount(resolveAccountingAmount(invoice.paidAmount));
-    const paymentSummary = buildInvoicePaymentSummary({ total, paidAmount });
+    const creditedAmount = roundCurrencyAmount(resolveAccountingAmount(invoice.creditedAmount ?? 0));
+    const paymentSummary = buildInvoicePaymentSummary({ total, paidAmount, creditedAmount });
     const dueDate = invoice.dueDate || invoice.issueDate || invoice.createdAt;
     const detailParts = [
       invoice.clientName ? `Client: ${invoice.clientName}` : null,
@@ -7588,11 +7593,6 @@ const pickAccountingEntry = async (id, { user } = {}) => {
   return { entry };
 };
 
-const buildInvoiceNumber = (entryId) => {
-  const now = new Date();
-  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`;
-  return `INV-${stamp}-${String(entryId).padStart(4, "0")}`;
-};
 
 app.patch("/api/accounting/entries/:id", authMiddleware, requireAdmin, async (req, res) => {
   const { entry, error } = await pickAccountingEntry(req.params.id, { user: req.user });
@@ -7832,18 +7832,6 @@ app.post(
       }
     }
 
-    let invoiceNumber = entry.invoiceNumber || buildInvoiceNumber(entry.id);
-    const existingNumber = await prisma.invoice.findFirst({
-      where: {
-        organizationId: entry.organizationId,
-        invoiceNumber,
-      },
-      select: { id: true },
-    });
-    if (existingNumber) {
-      invoiceNumber = await buildNextInvoiceNumber(entry.organizationId);
-    }
-
     const issueDate = new Date();
     let dueDate = entry.dueAt ? new Date(entry.dueAt) : null;
     if (!dueDate || Number.isNaN(dueDate.getTime()) || dueDate < issueDate) {
@@ -7878,7 +7866,13 @@ app.post(
     const paidAmount = status === "PAID" ? totals.total : 0;
     const paidAt = status === "PAID" ? entry.paidAt || new Date() : null;
 
-    const { invoice, updatedEntry } = await prisma.$transaction(async (tx) => {
+    // Reuse the entry's own invoice number when it is still free; otherwise
+    // use the shared allocator, under the organization lock.
+    const { invoice, updatedEntry } = await withInvoiceNumber(prisma, { organizationId: entry.organizationId }, async (tx, allocatedNumber) => {
+      const entryNumberTaken = entry.invoiceNumber
+        ? await tx.invoice.findFirst({ where: { organizationId: entry.organizationId, invoiceNumber: entry.invoiceNumber }, select: { id: true } })
+        : true;
+      const invoiceNumber = entryNumberTaken ? allocatedNumber : entry.invoiceNumber;
       const createdInvoice = await tx.invoice.create({
         data: {
           organizationId: entry.organizationId,
@@ -9653,20 +9647,6 @@ const calculateInvoiceTotals = (input) => {
   return result;
 };
 
-const buildNextInvoiceNumber = async (organizationId) => {
-  const now = new Date();
-  const stamp = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-  const prefix = `INV-${stamp}-${String(organizationId).padStart(3, "0")}`;
-  const count = await prisma.invoice.count({
-    where: {
-      organizationId,
-      invoiceNumber: {
-        startsWith: prefix,
-      },
-    },
-  });
-  return `${prefix}-${String(count + 1).padStart(4, "0")}`;
-};
 
 const parseProposalPricingAmount = (value) => {
   if (typeof value === "number" && Number.isFinite(value)) {
@@ -9813,24 +9793,6 @@ app.post("/api/proposals/:id/create-invoice", authMiddleware, requireAdmin, asyn
     return res.status(400).json({ error: totals.error });
   }
 
-  let invoiceNumber = null;
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const candidate = await buildNextInvoiceNumber(scoped.proposal.organizationId);
-    const existing = await prisma.invoice.findFirst({
-      where: {
-        organizationId: scoped.proposal.organizationId,
-        invoiceNumber: candidate,
-      },
-      select: { id: true },
-    });
-    if (!existing) {
-      invoiceNumber = candidate;
-      break;
-    }
-  }
-  if (!invoiceNumber) {
-    return res.status(500).json({ error: "Unable to generate invoice number." });
-  }
 
   const clientEmail =
     typeof req.body?.clientEmail === "string" && req.body.clientEmail.trim()
@@ -9848,7 +9810,7 @@ app.post("/api/proposals/:id/create-invoice", authMiddleware, requireAdmin, asyn
       : {};
 
   const nowIso = new Date().toISOString();
-  const { invoice, proposal } = await prisma.$transaction(async (tx) => {
+  const { invoice, proposal } = await withInvoiceNumber(prisma, { organizationId: scoped.proposal.organizationId }, async (tx, invoiceNumber) => {
     const createdInvoice = await tx.invoice.create({
       data: {
         organizationId: scoped.proposal.organizationId,
@@ -10122,41 +10084,17 @@ app.post("/api/invoices", authMiddleware, requireAdmin, async (req, res) => {
   }
 
   const requestedInvoiceNumber = normalizeInvoiceNumber(req.body?.invoiceNumber);
-  let invoiceNumber = requestedInvoiceNumber;
-
-  if (invoiceNumber) {
+  if (requestedInvoiceNumber) {
     const existing = await prisma.invoice.findFirst({
-      where: {
-        organizationId,
-        invoiceNumber,
-      },
+      where: { organizationId, invoiceNumber: requestedInvoiceNumber },
       select: { id: true },
     });
     if (existing) {
       return res.status(409).json({ error: "Invoice number already exists for this organization." });
     }
-  } else {
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const candidate = await buildNextInvoiceNumber(organizationId);
-      const existing = await prisma.invoice.findFirst({
-        where: {
-          organizationId,
-          invoiceNumber: candidate,
-        },
-        select: { id: true },
-      });
-      if (!existing) {
-        invoiceNumber = candidate;
-        break;
-      }
-    }
-
-    if (!invoiceNumber) {
-      return res.status(500).json({ error: "Unable to generate invoice number." });
-    }
   }
 
-  const invoice = await prisma.invoice.create({
+  const invoice = await withInvoiceNumber(prisma, { organizationId, requested: requestedInvoiceNumber }, (tx, invoiceNumber) => tx.invoice.create({
     data: {
       organizationId,
       invoiceNumber,
@@ -10189,10 +10127,24 @@ app.post("/api/invoices", authMiddleware, requireAdmin, async (req, res) => {
       organization: { select: { id: true, name: true, slug: true } },
       lineItems: { orderBy: { sortOrder: "asc" } },
     },
+  })).catch((error) => {
+    if (error instanceof InvoiceNumberConflictError) return error;
+    throw error;
   });
+  if (invoice instanceof InvoiceNumberConflictError) {
+    return res.status(409).json({ error: invoice.message, code: invoice.code });
+  }
 
   res.status(201).json(serializeInvoice(invoice));
 });
+
+const auditInvoiceUpdate = (req, before, after) => {
+  const event = buildInvoiceUpdateAuditEvent({
+    before, after, actor: req.user,
+    requestId: String(req.headers["x-request-id"] || ""), ipAddress: req.ip,
+  });
+  return event ? writeAuditLog(prisma, event, { environment: APP_ENV }) : null;
+};
 
 const sendPendingLinkConflict = (res, action) => res.status(409).json({
   error: new PendingPaymentLinkError(action).message,
@@ -10403,7 +10355,22 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
     return res.status(400).json({ error: "dueDate cannot be earlier than issueDate" });
   }
 
-  const nextTotal = Number(updateData.total ?? invoice.total);
+  const grossTotal = Number(updateData.total ?? invoice.total);
+  const creditedAmount = Number(invoice.creditedAmount ?? 0);
+  // A credit note is issued against the invoice as it stood. Changing what it
+  // credits would leave the credit note and the balance inconsistent.
+  if (creditedAmount > 0 && (
+    Math.round(grossTotal * 100) !== Math.round(Number(invoice.total) * 100)
+    || (updateData.currency ?? invoice.currency) !== invoice.currency
+    || (updateData.organizationId ?? invoice.organizationId) !== invoice.organizationId
+    || (updateData.invoiceNumber ?? invoice.invoiceNumber) !== invoice.invoiceNumber
+  )) {
+    return res.status(409).json({
+      error: "This invoice has credit notes. Its total, currency, organization and number can no longer change.",
+      code: "CREDIT_NOTES_EXIST",
+    });
+  }
+  const nextTotal = Math.round((grossTotal - creditedAmount) * 100) / 100;
   let nextPaidAmount = Number(updateData.paidAmount ?? invoice.paidAmount ?? 0);
   let nextStatus = updateData.status ?? invoice.status;
   if (nextStatus === "PAID" && nextPaidAmount < nextTotal) {
@@ -10454,7 +10421,7 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
   // what it collects or leave its payment with nowhere to post.
   const affectsPendingLink = invoiceEditAffectsPendingLink({
     invoice,
-    next: { total: nextTotal, currency: updateData.currency ?? invoice.currency, organizationId: nextOrganizationId, status: nextStatus },
+    next: { total: grossTotal, currency: updateData.currency ?? invoice.currency, organizationId: nextOrganizationId, status: nextStatus },
   });
   if (affectsPendingLink && await findPendingPaystackLink(prisma, { invoiceId: invoice.id, organizationId: invoice.organizationId })) {
     return sendPendingLinkConflict(res, "change this invoice's total, currency, organization or status");
@@ -10494,8 +10461,52 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
     throw error;
   });
   if (!updatedInvoice) return res.status(409).json({ error: "Invoice changed while editing. Reload before saving." });
+  await auditInvoiceUpdate(req, invoice, updatedInvoice);
 
   res.json(serializeInvoice(updatedInvoice));
+});
+
+const scopedInvoiceWhere = (req, invoiceId) => isGlobalAdmin(req.user)
+  ? { id: invoiceId, archivedAt: null }
+  : { id: invoiceId, organizationId: req.user.organizationId, archivedAt: null };
+
+app.get("/api/invoices/:id/credit-notes", authMiddleware, requireAdmin, async (req, res) => {
+  const invoiceId = parseInvoiceId(req.params.id);
+  if (!invoiceId) return res.status(400).json({ error: "Invoice id must be a valid number." });
+  const invoice = await prisma.invoice.findFirst({ where: scopedInvoiceWhere(req, invoiceId), select: { id: true, organizationId: true } });
+  if (!invoice) return res.status(404).json({ error: "Invoice not found." });
+  const notes = await prisma.invoiceCreditNote.findMany({
+    where: { invoiceId: invoice.id, organizationId: invoice.organizationId },
+    include: { issuedByUser: { select: { id: true, fullName: true } } },
+    orderBy: { issuedAt: "asc" },
+  });
+  res.json({ creditNotes: notes.map(serializeCreditNote) });
+});
+
+app.post("/api/invoices/:id/credit-notes", authMiddleware, requireAdmin, async (req, res) => {
+  const invoiceId = parseInvoiceId(req.params.id);
+  if (!invoiceId) return res.status(400).json({ error: "Invoice id must be a valid number." });
+  let request;
+  try {
+    request = parseCreditNoteRequest(req.body, req.headers["idempotency-key"] ?? req.body?.idempotencyKey);
+  } catch (error) {
+    if (error instanceof CreditNoteError) return res.status(error.status).json({ error: error.message, code: error.code });
+    throw error;
+  }
+  const result = await issueCreditNote({
+    prisma, invoiceWhere: scopedInvoiceWhere(req, invoiceId), request, userId: req.user.userId,
+    auditContext: {
+      actorLabel: req.user.fullName || req.user.email || null,
+      requestId: String(req.headers["x-request-id"] || ""),
+      ipAddress: req.ip ?? null,
+    },
+  });
+  if (result.body) return res.status(result.status).json(result.body);
+  res.status(result.status).json({
+    creditNote: serializeCreditNote(result.note),
+    invoice: serializeInvoice(result.invoice),
+    ...(result.replay ? { idempotentReplay: true } : {}),
+  });
 });
 
 app.post("/api/invoices/:id/archive", authMiddleware, requireAdmin, async (req, res) => {
@@ -10569,37 +10580,20 @@ app.delete("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =
     return res.status(400).json({ error: "Invoice id must be a valid number." });
   }
 
-  const invoice = await prisma.invoice.findFirst({
+  const scoped = await prisma.invoice.findFirst({
     where: requesterIsGlobalAdmin
       ? { id: invoiceId }
       : { id: invoiceId, organizationId: req.user.organizationId },
-    select: {
-      id: true,
-      organizationId: true,
-      invoiceNumber: true,
-    },
+    select: { id: true, organizationId: true },
   });
-
-  if (!invoice) {
+  if (!scoped) {
     return res.status(404).json({ error: "Invoice not found." });
   }
 
-  if (await findPendingPaystackLink(prisma, { invoiceId: invoice.id, organizationId: invoice.organizationId })) {
-    return sendPendingLinkConflict(res, "delete this invoice");
-  }
-  // Paystack link history is financial evidence; it must not be orphaned.
-  const paystackHistory = await prisma.devErpPaystackPaymentIntent.findFirst({
-    where: { invoiceId: invoice.id, organizationId: invoice.organizationId },
-    select: { id: true },
-  });
-  if (paystackHistory) {
-    return res.status(409).json({ error: "This invoice has Paystack payment history and cannot be deleted. Archive it instead.", code: "PAYMENT_HISTORY_EXISTS" });
-  }
-
-  await prisma.$transaction(async (tx) => {
-    await tx.invoiceLineItem.deleteMany({ where: { invoiceId: invoice.id } });
-    await tx.invoice.delete({ where: { id: invoice.id } });
-  });
+  // Only unused drafts can be deleted; checked again under the row lock.
+  const result = await deleteDraftInvoice({ prisma, invoiceId: scoped.id, organizationId: scoped.organizationId });
+  if (result.status !== 200) return res.status(result.status).json(result.body);
+  const { invoice, snapshot } = result;
 
   await writeAuditLog(
     prisma,
@@ -10613,13 +10607,11 @@ app.delete("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =
       category: "financial",
       severity: "warning",
       status: "ok",
-      summary: `Deleted invoice ${invoice.invoiceNumber}.`,
+      summary: `Deleted draft invoice ${invoice.invoiceNumber}.`,
       actorLabel: req.user?.fullName || req.user?.email || null,
       requestId: String(req.headers["x-request-id"] || ""),
       ipAddress: req.ip,
-      metadata: {
-        invoiceNumber: invoice.invoiceNumber,
-      },
+      metadata: snapshot,
     },
     { environment: APP_ENV }
   );
@@ -10673,7 +10665,8 @@ const legacyCumulativeInvoicePaymentHandler = async (req, res) => {
     typeof req.body?.note === "string" && req.body.note.trim()
       ? req.body.note.trim().slice(0, 500)
       : null;
-  const total = roundCurrencyAmount(invoice.total);
+  // Credit notes reduce what can still be collected.
+  const total = roundCurrencyAmount(Number(invoice.total) - Number(invoice.creditedAmount ?? 0));
   const previousPaidAmount = roundCurrencyAmount(invoice.paidAmount ?? 0);
   const currentPaymentSummary = buildInvoicePaymentSummary({
     total,
@@ -11086,10 +11079,15 @@ app.post("/api/invoices/:id/accept", authMiddleware, requireAdmin, async (req, r
   }
 
   const updated = await prisma.invoice.update({
-    where: { id: invoice.id },
+    where: { id: invoice.id, status: invoice.status },
     data: { status: "ACCEPTED", respondedAt: new Date() },
     include: { organization: { select: { id: true, name: true, slug: true } }, lineItems: { orderBy: { sortOrder: "asc" } } },
+  }).catch(error => {
+    if (error?.code === "P2025") return null;
+    throw error;
   });
+  if (!updated) return res.status(409).json({ error: "Invoice changed while accepting. Reload and try again." });
+  await auditInvoiceUpdate(req, invoice, updated);
   res.json(serializeInvoice(updated));
 });
 
@@ -11122,6 +11120,7 @@ app.post("/api/invoices/:id/decline", authMiddleware, requireAdmin, async (req, 
     throw error;
   });
   if (!updated) return res.status(409).json({ error: "Invoice changed while declining. Reload and try again." });
+  await auditInvoiceUpdate(req, invoice, updated);
   res.json(serializeInvoice(updated));
 });
 
@@ -12482,6 +12481,7 @@ const serializeInvoice = (invoice) => ({
       typeof invoice.paidAmount?.toNumber === "function"
         ? invoice.paidAmount.toNumber()
         : Number(invoice.paidAmount ?? 0),
+    creditedAmount: Number(invoice.creditedAmount ?? 0),
   }),
   viewToken: invoice.viewToken ?? null,
   viewTokenExpiresAt: invoice.viewTokenExpiresAt ? invoice.viewTokenExpiresAt.toISOString() : null,
