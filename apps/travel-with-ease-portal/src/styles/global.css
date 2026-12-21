@@ -224,7 +224,6 @@ body {
   align-items: center;
 }
 .portal-brand > span {
-  border: 1px solid #d8b56a;
   color: #d8b56a;
   padding: 8px;
   font-size: 14px;
@@ -1801,7 +1800,7 @@ html[data-admin-theme="dark"] .portal-shell .twe-bottom-nav .twe-bottom-nav__tab
   color: #081020;
 }
 html[data-admin-theme="dark"] .portal-shell .twe-mobile-sidebar {
-  border-bottom: 1px solid rgba(216, 181, 106, .45);
+  border-bottom: 1px solid var(--sys-border);
 }
 html[data-admin-theme="dark"] .portal-shell .tutorial-welcome {
   background: var(--sys-surface-strong);

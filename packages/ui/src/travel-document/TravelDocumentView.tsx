@@ -79,7 +79,7 @@ export function TravelFlightTicket({ flight }: { flight: TravelFlight }) {
   return <article className="private-pack__flight-ticket">
     <TearTicket orientation="vertical" width={344} height={448} stubSize={92} radius={16} holes={12} holeSize={6}
       notch={5} rotate={0} tilt={false} recenter={false} torn={torn} onTear={detach}
-      background="#010c33" color="#ffffff" stubBackground="#010c33" borderColor="#d8b56a"
+      background="#010c33" color="#ffffff" stubBackground="#010c33"
       ariaLabel="Detach decorative ticket stub" className="private-pack__tear-ticket"
       stub={<div className="private-pack__flight-stub"><span>Travel with Ease</span><strong>{flight.flightNumber || flight.carrier}</strong></div>}>
       <div className="private-pack__flight-main">
@@ -182,8 +182,8 @@ function DocumentSection({ section, isPack, renderPhotos }: { section: TravelSec
 function PackCover({ pack, preparedFor, renderPhotos }: { pack: TravelDocumentData; preparedFor?: string | null; renderPhotos: RenderPhotos }) {
   const trip = pack.trip;
   const nights = (Date.parse(trip.endDate + "T00:00:00Z") - Date.parse(trip.startDate + "T00:00:00Z")) / 86400000;
-  return <section className="private-pack__cover" data-layout={pack.cover.layout || "editorial"}>
-    {pack.cover.photo ? renderPhotos([pack.cover.photo], { priority: true }) : <div className="private-pack__cover-band"/>}
+  return <section className="private-pack__cover" data-layout={pack.cover.layout || "editorial"} data-photo={pack.cover.photo ? true : undefined}>
+    {pack.cover.photo && renderPhotos([pack.cover.photo], { priority: true })}
     <div className="private-pack__cover-inner">
       <h1>{pack.cover.headline}</h1>
       {preparedFor && <div className="private-pack__prepared"><span>Prepared for</span><strong>{preparedFor}</strong></div>}
