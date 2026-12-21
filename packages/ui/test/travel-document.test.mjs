@@ -35,3 +35,18 @@ test("travel durations and nights come from the projected values", async () => {
   assert.equal(travelNights("2027-01-01", "2027-01-05"), 4);
   assert.match(travelWeekdayDate("2027-01-01"), /Friday/);
 });
+
+test("dining price levels use the trip's currency sign without converting amounts", async () => {
+  const { travelPriceLevel, travelPriceSymbol } = await import("../src/travel-document/format.ts");
+  assert.equal(travelPriceSymbol("GHS"), "₵");
+  assert.equal(travelPriceLevel(2, "GHS"), "₵₵");
+  assert.equal(travelPriceLevel(3, "USD"), "$$$");
+  assert.equal(travelPriceLevel(1, "EUR"), "€");
+  assert.equal(travelPriceLevel(4, "GBP"), "££££");
+  // No single-character sign: words, never a repeated code such as "KESKES".
+  assert.equal(travelPriceLevel(2, "KES"), "Price 2 of 4");
+  assert.equal(travelPriceLevel(2, "CHF"), "Price 2 of 4");
+  assert.equal(travelPriceSymbol("bad"), null);
+  assert.equal(travelPriceSymbol(undefined), null);
+  for (const file of ["TravelDocumentView.tsx", "pdf.ts"]) assert.doesNotMatch(source(file), /"₵"/, file + " has no fixed cedi sign");
+});
