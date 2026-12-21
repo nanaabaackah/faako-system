@@ -29,6 +29,12 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/check-repository-hygiene.mjs
+      - name: Install security scanner dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ripgrep
+      - name: Scan every change for committed secrets
+        run: node scripts/security-scan.mjs
 
   detect-changes:
     name: Detect affected surfaces
@@ -82,11 +88,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install security scanner dependency
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes ripgrep
-
       - name: Build affected applications and packages
         run: pnpm exec turbo run build --affected
         env:
@@ -104,7 +105,7 @@ jobs:
       - name: Run repository security and registry gates
         run: |
           node --test scripts/hosting-policy.test.mjs
-          pnpm security:all
+          pnpm security:gate
           pnpm monitoring:check
           pnpm project-registry:check
           pnpm hosting:check
