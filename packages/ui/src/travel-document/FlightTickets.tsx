@@ -42,8 +42,8 @@ export function TravelFlightTicket({ flight }: { flight: TravelFlight }) {
         <div className="private-pack__flight-brand"><span>{flight.direction ? flightDirectionLabels[flight.direction] : "Flight details"}</span><span>Travel with Ease</span></div>
         <h3>{flight.carrier}{flight.flightNumber ? " · " + flight.flightNumber : ""}</h3>
         <dl className="private-pack__flight-route">
-          <div><dt>Departure</dt><dd>{flight.departure.code ? <><span className="private-pack__airport-code">{flight.departure.code}</span> {flight.departure.location}</> : flight.departure.location}</dd><small>{travelLocalDateTime(flight.departure.dateTime)}{flight.departure.terminal ? " · Terminal " + flight.departure.terminal : ""}</small></div>
-          <div><dt>Arrival</dt><dd>{flight.arrival.code ? <><span className="private-pack__airport-code">{flight.arrival.code}</span> {flight.arrival.location}</> : flight.arrival.location}</dd><small>{travelLocalDateTime(flight.arrival.dateTime)}{flight.arrival.terminal ? " · Terminal " + flight.arrival.terminal : ""}</small></div>
+          <div><dt>Departure</dt><dd data-long={flight.departure.location.length > 24 || undefined}>{flight.departure.code ? <><span className="private-pack__airport-code">{flight.departure.code}</span> {flight.departure.location}</> : flight.departure.location}</dd><small>{travelLocalDateTime(flight.departure.dateTime)}{flight.departure.terminal ? " · Terminal " + flight.departure.terminal : ""}</small></div>
+          <div><dt>Arrival</dt><dd data-long={flight.arrival.location.length > 24 || undefined}>{flight.arrival.code ? <><span className="private-pack__airport-code">{flight.arrival.code}</span> {flight.arrival.location}</> : flight.arrival.location}</dd><small>{travelLocalDateTime(flight.arrival.dateTime)}{flight.arrival.terminal ? " · Terminal " + flight.arrival.terminal : ""}</small></div>
         </dl>
         {summary && <p className="private-pack__flight-cabin">{summary}</p>}
       </div>

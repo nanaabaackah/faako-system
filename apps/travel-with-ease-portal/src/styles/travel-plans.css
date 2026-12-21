@@ -175,3 +175,8 @@ html[data-admin-theme="dark"] .travel-plan-builder__header p { color: #d8ba81; }
    frame. The private page fills the viewport; inside the frame it must not. */
 .twe-staff-document-preview.private-proposal { min-height: 0; display: block; border-radius: 12px; padding: clamp(16px, 3vw, 32px); }
 .twe-staff-document-preview .private-proposal__response { opacity: .85; }
+
+/* Search results open under the field, clear of a phone's on-screen keyboard. */
+.travel-plan-builder .ui-combobox-field__popover { position: absolute; inset: calc(100% + 4px) 0 auto; max-height: min(320px, 40vh); border-radius: 8px; }
+.travel-plan-builder .ui-combobox-field__option { min-height: 44px; }
+.travel-plan-builder .ui-combobox-field__option strong { white-space: normal; overflow-wrap: anywhere; }
