@@ -118,3 +118,4 @@
   .twe-media-picker-modal .ui-erp-dialog__footer > .twe-action-button { flex:1 1 0; min-width:0; white-space:normal; }
 }
 .twe-media-picker-count { margin-inline-end:auto; color:var(--sys-text-muted, inherit); font-size:14px; }
+@media (max-width:480px) { .twe-media-picker-count { flex:1 0 100%; order:-1; text-align:center; } .twe-media-picker-modal :has(> .twe-media-picker-count) { flex-wrap:wrap; } .twe-media-picker-modal :has(> .twe-media-picker-count) > button { flex:1 1 0; white-space:nowrap; } }
