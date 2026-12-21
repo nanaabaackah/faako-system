@@ -268,7 +268,7 @@
 .private-pack__closing .private-pack__signature strong{color:var(--brand-gold)}
 .twe-travel-document .private-pack__closing>h2{font-family:var(--font-signature);font-weight:400;font-size:clamp(2.5rem,6vw,3.5rem)}
 
-/* Save as PDF (browser print). One section per page where it fits, no
+/* Browser print only; "Save as PDF" generates its own file (pdf.ts). One section per page where it fits, no
    interactive controls, colours kept, every detail expanded. */
 @page{size:A4;margin:14mm 12mm}
 @media print{
