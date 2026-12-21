@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { createErrorResponse,createSuccessResponse } from "@faako/api-contracts";
 import { TravelPlanError } from "./schema.js";
+import { logRefusedLink } from "./proposal-access.js";
 import { clientLimits } from "./public-limits.js";
 import { packTokenPattern } from "./pack-capabilities.js";
 
@@ -30,6 +31,7 @@ export function packPublicRoutes({service,allowedOrigins,limiter,logger}) {
     try {return res.json(createSuccessResponse(await fn(schema.parse(req.body),req,res),{requestId:req.requestId}));}
     catch(error){
       if(error instanceof z.ZodError)return res.status(400).json(createErrorResponse({code:"validation_error",message:"Check the submitted fields."},{requestId:req.requestId}));
+      if(error instanceof TravelPlanError)logRefusedLink(logger,"travel_pack.link_refused",error,req.requestId);
       if(error instanceof TravelPlanError)return res.status(error.status).json(createErrorResponse({code:error.code,message:error.message},{requestId:req.requestId}));
       logger?.error?.({eventName:"travel_pack.public_request_failed",requestId:req.requestId},"Private travel pack request failed");
       return res.status(503).json(createErrorResponse({code:"service_unavailable",message:"Travel pack temporarily unavailable."},{requestId:req.requestId}));

@@ -79,3 +79,24 @@ test("singleton collisions fail and content paths preserve public route families
   assert.throws(()=>validateCmsDocuments([settings,{...settings,_id:"duplicate"}]));
   for (const [type,path] of [["programme","programmes"],["newsArticle","news"],["resource","resources"]]) assert.equal(contentPath({_type:type,slug:{current:"approved-content"}}),`/${path}/approved-content`);
 });
+const personImage = {url:"https://cdn.sanity.io/images/test/production/person.webp",width:800,height:1000,alt:"A team member"};
+const person = (id, extra = {}) => ({_id:id,_type:"teamMember",name:`Person ${id}`,role:"Role",biography:"Approved biography",quote:"Approved quote.",image:personImage,consentStatus:"approved",...extra});
+test("the founder is chosen once in Site settings and other legacy flags are ignored", () => {
+  const docs = validateCmsDocuments([{...settings,founder:"b"}, person("a",{isFounder:true}), person("b")]);
+  assert.deepEqual(docs.filter(doc=>doc.isFounder).map(doc=>doc._id), ["b"]);
+});
+test("a founder reference to an unpublished profile names the fix", () => {
+  assert.throws(()=>validateCmsDocuments([{...settings,founder:"missing"}, person("a")]), /founder selected in Site settings/);
+});
+test("until Site settings names a founder, exactly one legacy founder flag is accepted", () => {
+  assert.equal(validateCmsDocuments([settings, person("a",{isFounder:true}), person("b")]).filter(doc=>doc.isFounder).length, 1);
+  assert.throws(()=>validateCmsDocuments([settings, person("a",{isFounder:true}), person("b",{isFounder:true})]), /Choose the founder in Site settings/);
+  assert.throws(()=>validateCmsDocuments([settings, person("a")]), /Choose the founder in Site settings/);
+});
+test("the founder needs a quote but other team members do not", () => {
+  assert.equal(validateCmsDocuments([{...settings,founder:"a"}, person("a"), person("b",{quote:""})]).length, 3);
+  assert.throws(()=>validateCmsDocuments([{...settings,founder:"a"}, person("a",{quote:""})]), /founder profile needs a quote/);
+});
+test("build errors name the document that needs fixing", () => {
+  assert.throws(()=>validateCmsDocuments([{...settings,founder:"a"}, person("a"), person("b",{consentStatus:"pending"})]), /teamMember "Person b"/);
+});

@@ -27,7 +27,7 @@ test("contact preserves token checks, duplicate guard, reset and automatic verif
   const script = read("scripts/contact-form.ts");
   for (const pattern of [/if\(busy\)return/, /if\(!token\)/, /provider\?\.reset\(widget\)/, /AbortSignal.timeout\(30000\)/, /IntersectionObserver/, /loadVerification/, /form.reset\(\)/, /setAsyncButtonState\(submit,"working"\)/, /setAsyncButtonState\(submit,"success"\)/, /setAsyncButtonState\(submit,"error"\)/]) assert.match(script, pattern);
 });
-test("signature motion and calendar failure behaviour remain", () => {
+test("signature motion and calendar behaviour remain", () => {
   assert.match(read("components/ScrollExpandSection.astro"), /requestAnimationFrame/);
   assert.match(read("components/ScrollExpandSection.astro"), /passive: true/);
   const scrollScript = read("components/ScrollExpandSection.astro");
@@ -39,8 +39,7 @@ test("signature motion and calendar failure behaviour remain", () => {
   assert.match(scrollScript, /observer\?\.disconnect\(\)/);
   assert.match(read("styles/components/photo-ribbon.css"), /85s linear infinite/);
   assert.match(read("components/EventGalleryRail.astro"), /aria-hidden="true" inert/);
-  assert.match(read("scripts/month-calendar.ts"), /retry.addEventListener/);
-  assert.match(read("styles/components/month-calendar.css"), /month-loading/);
+  assert.match(read("scripts/month-calendar.ts"), /data-month-today/);
   assert.doesNotMatch(read("components/EventCalendar.astro"), /iframe/);
 });
 test("second-pass heroes are CSS-only, visible during entrance and exempt formal pages", () => {

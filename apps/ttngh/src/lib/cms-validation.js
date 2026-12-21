@@ -104,7 +104,7 @@ export function contentIssues(doc) {
     if (!Array.isArray(doc.sources) || !doc.sources.length || doc.sources.some(source => !safeLink(source.url) || !meaningful(source.title, 200))) issues.push("Provide named, linked sources.");
     if (doc.urgentSupportRelevant && !meaningful(doc.urgentSupportNotice, 2000)) issues.push("An approved urgent-support notice is required.");
   }
-  if (doc._type === "teamMember") { require("name", 120); require("role", 160); require("biography", 5000); if (doc.isFounder) require("quote",1000); if (doc.consentStatus !== "approved") issues.push("Publication consent is required."); if (doc.publicLinks?.length && !doc.publicLinksApproved) issues.push("Public contact links require approval."); for (const link of doc.publicLinks || []) if (!safeLink(link.href)) issues.push("Invalid public team link."); }
+  if (doc._type === "teamMember") { require("name", 120); require("role", 160); require("biography", 5000); if (doc.consentStatus !== "approved") issues.push("Publication consent is required."); if (doc.publicLinks?.length && !doc.publicLinksApproved) issues.push("Public contact links require approval."); for (const link of doc.publicLinks || []) if (!safeLink(link.href)) issues.push("Invalid public team link."); }
   if (doc._type === "impactStat") { require("value", 60); require("label", 180); require("period", 180); require("source", 2000); require("owner", 160); if (doc.verificationStatus !== "verified") issues.push("Only verified impact can be published."); }
   if (doc._type === "partner") require("name", 120);
   if (doc._type === "galleryAlbum") {
@@ -122,15 +122,15 @@ export function contentIssues(doc) {
 export function validateCmsDocuments(documents) {
   if (!Array.isArray(documents)) throw new Error("Invalid CMS response");
   const publicDocuments = documents.filter(doc => doc && !/^(drafts|versions)\./.test(doc._id || ""));
-  const teamMembers = publicDocuments.filter(doc=>doc._type==="teamMember");
-  if (teamMembers.length && teamMembers.filter(member=>member.isFounder).length !== 1) throw new Error("CMS publication blocked (teamMember): Select exactly one founder profile.");
+  const founderId = resolveFounderId(publicDocuments);
   const used = new Set();
   return publicDocuments.map(doc => {
     const issues = contentIssues(doc);
     const key = ["siteSettings", "homePage"].includes(doc._type) ? doc._type : doc._type === "pageContent" ? `pageContent/${doc.pageKey}` : `${doc._type}/${doc.slug?.current || doc.slug || doc._id}`;
     if (used.has(key)) issues.push("Duplicate slug or singleton.");
     used.add(key);
-    if (issues.length) throw new Error(`CMS publication blocked (${doc._type}): ${issues.join(" ")}`);
+    if (doc._type === "teamMember" && doc._id === founderId && !meaningfulText(doc.quote, 1000)) issues.push("The founder profile needs a quote.");
+    if (issues.length) throw new Error(`CMS publication blocked (${doc._type} "${documentLabel(doc)}"): ${issues.join(" ")}`);
     for (const image of [doc.image, doc.logo, doc.heroImage, doc.scrollImage,...(doc.sections||[]).flatMap(section=>(section.items||[]).map(item=>item.image).filter(Boolean))].filter(Boolean)) {
       const url = new URL(image.url);
       if (url.protocol !== "https:" || url.hostname !== "cdn.sanity.io" || ![image.width, image.height].every(n => Number.isInteger(n) && n > 0)) throw new Error("CMS image must be a valid Sanity asset with dimensions");
@@ -139,6 +139,30 @@ export function validateCmsDocuments(documents) {
       const url=new URL(photo.url);
       if(url.protocol!=="https:"||url.hostname!=="cdn.sanity.io")throw new Error("Gallery photographs must be approved Sanity assets");
     }
-    return doc.slug && typeof doc.slug === "string" ? {...doc, slug: {current: doc.slug}} : doc;
+    const normalised = doc._type === "teamMember" ? {...doc, isFounder: doc._id === founderId} : doc;
+    return normalised.slug && typeof normalised.slug === "string" ? {...normalised, slug: {current: normalised.slug}} : normalised;
   });
+}
+
+const meaningfulText = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
+const documentLabel = doc => String(doc.title || doc.name || doc.heroTitle || doc.pageKey || doc.organisationName || doc._id || "untitled").slice(0, 80);
+
+/**
+ * The founder is chosen once, on Site settings (`siteSettings.founder`), so a
+ * second founder can never be published. Until that reference is set, the
+ * legacy `teamMember.isFounder` flag is still accepted when exactly one
+ * published profile carries it. Returns the founder's document id, or null
+ * when no team profiles are published.
+ */
+export function resolveFounderId(documents) {
+  const teamMembers = documents.filter(doc => doc._type === "teamMember");
+  const settings = documents.find(doc => doc._type === "siteSettings");
+  if (settings?.founder) {
+    if (!teamMembers.some(member => member._id === settings.founder)) throw new Error("CMS publication blocked (siteSettings): The founder selected in Site settings must be a published team profile.");
+    return settings.founder;
+  }
+  if (!teamMembers.length) return null;
+  const flagged = teamMembers.filter(member => member.isFounder);
+  if (flagged.length !== 1) throw new Error("CMS publication blocked (siteSettings): Choose the founder in Site settings.");
+  return flagged[0]._id;
 }

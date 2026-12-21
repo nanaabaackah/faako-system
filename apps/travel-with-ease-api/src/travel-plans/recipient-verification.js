@@ -32,7 +32,7 @@ export class RecipientVerification {
       // permanently lock out a traveller who changes devices.
       if (prior?.cooling_down || (prior?.recent && prior.send_count>=10)) throw limited();
       const recipient=this.environment==="production"?share.recipient_email:testMailbox;
-      const payload=proposalVerificationTemplate({code,staging:this.environment!=="production",pack:this.mode==="pack"});
+      const payload=proposalVerificationTemplate({code,staging:this.environment!=="production",pack:this.mode==="pack",name:share.recipient_name||"",destination:plan.destination});
       await client.query(`INSERT INTO ${this.verificationTable}(organisation_id,share_id,challenge_id,code_mac,expires_at,send_count)
         VALUES($1,$2,$3,$4,now()+interval '10 minutes',1)
         ON CONFLICT(organisation_id,share_id) DO UPDATE SET challenge_id=EXCLUDED.challenge_id,code_mac=EXCLUDED.code_mac,issued_at=now(),expires_at=EXCLUDED.expires_at,send_count=CASE WHEN ${this.verificationTable}.issued_at>now()-interval '24 hours' THEN ${this.verificationTable}.send_count+1 ELSE 1 END,attempts=0`,[this.organisationId,share.id,challengeId,codeMac(this.key,share.id,challengeId,code)]);
