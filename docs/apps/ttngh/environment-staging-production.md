@@ -34,7 +34,7 @@ does **not** disable an otherwise configured CMS. An empty/unavailable/malformed
 CMS must not silently replace approved content. Leave API origin and widget key
 blank until contact delivery is verified; the form then clearly stays disabled.
 
-The live calendar also uses `PUBLIC_TTNGH_API_ORIGIN`. After both calendar API and website changes are released, retire `PUBLIC_TTNGH_GOOGLE_CALENDAR_ID`; this branch does not change hosted variables. See [calendar setup and verification](calendar-data-source.md).
+The event calendar uses published Sanity events only and needs no variables of its own. The Google Calendar connection was removed on 20 December 2026; delete `PUBLIC_TTNGH_GOOGLE_CALENDAR_ID` (website) and `TTNGH_GOOGLE_CALENDAR_ID` (Railway) from hosted settings. See [the retired calendar design](calendar-data-source.md).
 
 ## Sanity Studio — `apps/ttngh/studio/.env.example`
 
@@ -56,15 +56,15 @@ Use environment-specific values, secrets, allowed hosts and build hooks.
 | `PORT` | Railway-provided port; `5180` for local use |
 | `RAILWAY_REPLICA_COUNT` | `1` while request limits are in-memory |
 | `TTNGH_ALLOWED_ORIGINS` | Exact comma-separated website HTTPS origins; no paths, trailing slash or wildcard |
-| `TTNGH_GOOGLE_CALENDAR_ID` | Approved public organisation calendar ID; server-only, no key/OAuth. Blank disables live calendar. |
 | `TTNGH_CONTACT_ENABLED` | `false` until the environment's contact end-to-end checks pass |
 | `TURNSTILE_SECRET_KEY` | **Secret** matching the public widget key |
 | `TURNSTILE_HOSTNAMES` | Allowed website hostnames only, without `https://` |
 | `RESEND_API_KEY` | **Secret** transactional email send key |
 | `TTNGH_MAIL_FROM` | Verified plain sender email address |
 | `TTNGH_ENQUIRY_TO` | Approved receiving inbox; use an isolated test inbox in staging |
-| `TTNGH_ACKNOWLEDGEMENT_APPROVED` | `false` until acknowledgement wording/policy approval |
+| `TTNGH_ACKNOWLEDGEMENT_APPROVED` | Approved 20 December 2026. Acknowledgements send unless this is set to `false`. |
 | `TTNGH_TRUSTED_PROXY_CIDRS` | Verified Railway ingress/proxy ranges, never `*` |
+| `TTNGH_PROXY_DIAGNOSTICS` | Temporary. `true` logs the connecting proxy address (never visitor addresses) on `/health` requests, to choose `TTNGH_TRUSTED_PROXY_CIDRS`. Leave unset otherwise. |
 | `SANITY_PROJECT_ID` | `d5k303l7` |
 | `SANITY_DATASET` | Dataset corresponding to this environment |
 | `SANITY_WEBHOOK_SECRET` | **Secret** matching that dataset's signed webhook |

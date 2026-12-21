@@ -22,6 +22,6 @@ const originalTeam = [
 const cmsTeam = cmsConfigured ? await contentOfType("teamMember") : [];
 const present = member=>({...member,image:`${member.image.url}?w=800&auto=format`,imageWidth:member.image.width,imageHeight:member.image.height,alt:member.image.alt});
 const founderRecord = cmsTeam.find(member=>member.isFounder);
-if (cmsConfigured && !founderRecord) throw new Error("Publish exactly one approved founder profile before deploying TTNGH");
+if (cmsConfigured && !founderRecord) throw new Error("Choose the founder in Site settings before deploying TTNGH");
 export const founder = cmsConfigured ? present(founderRecord) : originalFounder;
 export const team = cmsConfigured ? cmsTeam.filter(member=>!member.isFounder).map(present) : originalTeam;
