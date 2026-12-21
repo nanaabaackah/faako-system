@@ -3,9 +3,10 @@ import {AnimatedLoadingState,SelectField,TextField,StatusPill} from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import "../styles/communication-history.css";
+import { staffDateTime } from "../lib/staffDates.js";
 
 const label=value=>String(value||"").replaceAll("_"," ").replaceAll("-"," ").replace(/^./,s=>s.toUpperCase());
-const format=value=>new Date(value).toLocaleString("en-GH",{timeZone:"Africa/Accra",dateStyle:"medium",timeStyle:"short"});
+const format=value=>staffDateTime(value);
 const statuses=["queued","sent","delivered","delayed","bounced","failed","suppressed","complained"];
 const tone=value=>value==="delivered"?"success":["failed","bounced","complained"].includes(value)?"danger":"neutral";
 export default function CommunicationHistory({api,reference,recordId,central=false,initialStatus=""}){

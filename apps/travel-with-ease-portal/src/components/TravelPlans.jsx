@@ -3,8 +3,9 @@ import { AnimatedLoadingState, DateField, ERPModal, InlineNotice, SelectField, T
 import Button from "./ActionButton.jsx";
 import TravelPlanBuilder from "./TravelPlanBuilder.jsx";
 import TravelCurrencyField from "./TravelCurrencyField.jsx";
-import { createTravelPlanDraft, formatTravelPlanDate, formatTravelPlanDateRange, formatTravelPlanLabel as label, travelPlanStatus } from "../lib/travelPlanDraft.js";
+import { createTravelPlanDraft, formatTravelPlanDateRange, formatTravelPlanLabel as label, travelPlanStatus } from "../lib/travelPlanDraft.js";
 import "../styles/travel-plans.css";
+import { staffDate } from "../lib/staffDates.js";
 
 const pageSize = 25;
 const viewStage = { proposals: "proposal", packs: "pack" };
@@ -96,7 +97,7 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
     <ERPModal open={createOpen} title={`Create ${creationLabel}`} onClose={() => !creating && setCreateOpen(false)} closeDisabled={creating} size="lg" footer={<><Button type="button" variant="ghost" icon={null} disabled={creating} onClick={() => setCreateOpen(false)}>Cancel</Button><Button form="create-travel-plan" type="submit" variant="primary" loading={creating} loadingLabel="Creating…">Create {creationLabel}</Button></>}>
       <form id="create-travel-plan" className="travel-plan-create" onSubmit={create}>
         <SelectField label="Start from" value={sourceKind} onChange={event => { setSourceKind(event.target.value); setSourceId(""); setDraft(current => ({ ...current, trip: { ...current.trip, travellerLabel: "" } })); }}><option value="scratch">Scratch</option>{session.user.permissions.includes("enquiries.read") && <option value="enquiry">Existing enquiry</option>}</SelectField>
-        {sourceKind === "enquiry" && <SelectField label="Enquiry" required value={sourceId} onChange={event => changeSource(event.target.value)}><option value="">Choose an enquiry</option>{enquiries.map(item => <option key={item.id} value={item.id}>{item.contact.name || "Traveller"} · {formatTravelPlanDate(item.created_at?.slice(0, 10))}</option>)}</SelectField>}
+        {sourceKind === "enquiry" && <SelectField label="Enquiry" required value={sourceId} onChange={event => changeSource(event.target.value)}><option value="">Choose an enquiry</option>{enquiries.map(item => <option key={item.id} value={item.id}>{item.contact.name || "Traveller"}{item.created_at ? ` · ${staffDate(item.created_at)}` : ""}</option>)}</SelectField>}
         <div className="travel-plan-create__grid"><TextField label="Plan title" required maxLength={160} value={draft.trip.title} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, title: event.target.value } }))}/><TextField label="Destination" required maxLength={160} value={draft.trip.destination} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, destination: event.target.value } }))}/><DateField label="Start date" clearable={false} required value={draft.trip.startDate} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, startDate: event.target.value }, sections: current.sections.map(section => section.type === "itinerary" ? { ...section, content: { ...section.content, days: section.content.days.map((day, index) => index === 0 ? { ...day, date: event.target.value } : day) } } : section) }))}/><DateField label="End date" clearable={false} required min={draft.trip.startDate} value={draft.trip.endDate} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, endDate: event.target.value } }))}/><TravelCurrencyField value={draft.trip.currency} onChange={event=>setDraft(current=>({...current,trip:{...current.trip,currency:event.target.value}}))}/><TextField label="Prepared for" maxLength={160} value={draft.trip.travellerLabel || ""} onChange={event => setDraft(current => ({ ...current, trip: { ...current.trip, travellerLabel: event.target.value } }))}/></div>
       </form>
     </ERPModal>

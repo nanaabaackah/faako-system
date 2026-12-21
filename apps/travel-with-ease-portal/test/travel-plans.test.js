@@ -161,8 +161,8 @@ test("Travel Plans only advertise supported layouts and tolerate incomplete draf
 
 test("Travel Plan dates accept API timestamps and lists render one concise range fallback", () => {
   assert.equal(formatTravelPlanDate("2027-02-12T00:00:00.000Z"), "12 Feb 2027");
-  assert.equal(formatTravelPlanDateRange("2027-02-12", "2027-02-19T00:00:00.000Z"), "12–19 February 2027");
-  assert.equal(formatTravelPlanDateRange("2027-02-28", "2027-03-03"), "28 February–3 March 2027");
+  assert.equal(formatTravelPlanDateRange("2027-02-12", "2027-02-19T00:00:00.000Z"), "12–19 Feb 2027");
+  assert.equal(formatTravelPlanDateRange("2027-02-28", "2027-03-03"), "28 Feb – 3 Mar 2027");
   assert.equal(formatTravelPlanDateRange("", ""), "Dates to be confirmed");
   assert.equal(formatTravelPlanDateRange("2027-03-03", "2027-02-28"), "Dates to be confirmed");
   const workspace = source("components/TravelPlans.jsx");

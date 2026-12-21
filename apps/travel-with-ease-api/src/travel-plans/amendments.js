@@ -82,7 +82,9 @@ function preservePackDetails(proposal,pack) {
     return merged;
   });
   for(const section of pack.sections)if(packOnlySections.has(section.type)&&!sections.some(item=>item.id===section.id))sections.push(section);
-  return {...proposal,packDetails:pack.packDetails,cover:{...proposal.cover,heroMediaId:pack.cover.heroMediaId},sections,
+  // Destinations listed only in the pack survive; the proposal's own list wins.
+  const trip=proposal.trip.destinations||!pack.trip.destinations?proposal.trip:{...proposal.trip,destinations:pack.trip.destinations};
+  return {...proposal,trip,packDetails:pack.packDetails,cover:{...proposal.cover,heroMediaId:pack.cover.heroMediaId},sections,
     closing:{...proposal.closing,mediaId:pack.closing.mediaId}};
 }
 

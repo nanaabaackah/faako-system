@@ -1,3 +1,5 @@
+import { formatDateRange } from "@faako/validation";
+
 // Short, safe trip wording for client emails. Values come from public forms or
 // staff, so control characters are removed, and text that an email app could
 // turn into a link never reaches a subject or sentence.
@@ -36,15 +38,7 @@ export function subjectFor(value, noun, name, { updated = false, staging = false
   return `${staging ? "[STAGING] " : ""}Your ${updated ? "updated " : ""}${trip}${first && !trip.includes(",") ? `, ${first}` : ""}`;
 }
 
-export function tripDates(start, end) {
-  const dates = [start, end].map(item => new Date(`${item}T00:00:00Z`));
-  if (![start, end].every(item => /^\d{4}-\d{2}-\d{2}$/.test(item || "")) || dates.some(date => !Number.isFinite(date.valueOf()))) return "";
-  const format = (date, options) => new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(date);
-  const full = { day: "numeric", month: "short", year: "numeric" };
-  if (start === end) return format(dates[0], full);
-  if (start.slice(0, 7) === end.slice(0, 7)) return `${dates[0].getUTCDate()}–${format(dates[1], full)}`;
-  return `${format(dates[0], start.slice(0, 4) === end.slice(0, 4) ? { day: "numeric", month: "short" } : full)} – ${format(dates[1], full)}`;
-}
+export const tripDates = (start, end) => formatDateRange(start, end);
 function timeframe(value) {
   const text = clean(value);
   const range = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/.exec(text);

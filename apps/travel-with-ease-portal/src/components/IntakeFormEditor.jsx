@@ -9,6 +9,7 @@ import DetailedFormPreview from "./DetailedFormPreview.jsx";
 import DetailedQuestionFields from "./DetailedQuestionFields.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
+import { staffDateTime } from "../lib/staffDates.js";
 
 
 const contexts = ["general", "service", "package"];
@@ -189,7 +190,7 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
       <HistoryDisclosure title="Activated versions" count={history.length}>
         <Button type="button" icon="refresh" disabled={blocked || saving} onClick={loadHistory}>Load history</Button>
         {history.map(item => <div key={item.version} className="editor-actions">
-          <span>Version {item.version}{item.activated_at ? " · " + new Date(item.activated_at).toLocaleString() : ""}</span>
+          <span>Version {item.version}{item.activated_at ? " · " + staffDateTime(item.activated_at) : ""}</span>
           <Button type="button" disabled={blocked || saving || saveState.dirty} onClick={() => setConfirmation({ action: "restore", version: item.version })}>Restore draft</Button>
         </div>)}
       </HistoryDisclosure>

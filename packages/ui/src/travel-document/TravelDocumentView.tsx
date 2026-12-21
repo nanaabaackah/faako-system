@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Checkbox } from "../components/ChoiceFields";
 import { IconsaxIcon } from "../components/IconsaxIcon";
 import { TWETravelDocument, TWETravelDocumentSection } from "../components/TWETravelDocument";
-import { travelAccessUntil, travelDate, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format";
+import { travelAccessUntil, travelDate, travelDestinations, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format";
 import { flightsByDeparture } from "./flights";
 import { FlightTicketRow } from "./FlightTickets";
 import type { TravelChecklistGroup, TravelDocumentData, TravelDocumentFile, TravelEntry, TravelFact, TravelFlight, TravelPhoto, TravelSection, TravelSpendingItem, TravelStay } from "./types";
@@ -117,7 +117,7 @@ function SectionBody({ section, isPack, renderPhotos }: { section: TravelSection
     </article>)}</div>;
     case "flights": return isPack
       ? <FlightTicketRow flights={section.content.items} renderDetails={flight => <><FlightDetails flight={flight}/><PackNote value={flight.clientNotes}/></>}/>
-      : <div className="private-proposal__items">{section.content.items.map((item, i) => <article key={i}><h3>{item.carrier} {item.flightNumber}</h3><p>{item.departure.location} — {item.arrival.location}{item.stops ? " · " + item.stops : ""}</p><p>Departure: {travelLocalDateTime(item.departure.dateTime)}<br/>Arrival: {travelLocalDateTime(item.arrival.dateTime)}</p>{item.cabin && <p>{item.cabin}</p>}</article>)}</div>;
+      : <div className="private-proposal__items">{section.content.items.map((item, i) => <article key={i}><h3>{item.carrier} {item.flightNumber}</h3><p>{item.departure.location} — {item.arrival.location}{item.stops ? " · " + item.stops : ""}</p><p>Departure: {travelLocalDateTime(item.departure.dateTime, item.departure.timeZone)}<br/>Arrival: {travelLocalDateTime(item.arrival.dateTime, item.arrival.timeZone)}</p>{item.cabin && <p>{item.cabin}</p>}</article>)}</div>;
     case "accommodation": return <div className="private-proposal__items">{section.content.items.map((item, i) => <StayCard key={i} item={item} isPack={isPack} renderPhotos={renderPhotos}/>)}</div>;
     case "budget": {
       const c = section.content;
@@ -178,7 +178,7 @@ const focusTarget = (id: string) => {
   target?.scrollIntoView({ block: "start" });
 };
 const quickItems = (s: TravelSection) => s.type === "flights" || s.type === "accommodation" || s.type === "transportation" ? s.content.items.length > 0 : s.type === "safety" && s.content.emergency.length > 0;
-const hasGlance = (doc: TravelDocumentData) => Boolean(doc.packDetails?.purpose || doc.packDetails?.practicalInfo || doc.packDetails?.facts?.length || doc.packDetails?.plannerNote || doc.trip.travellerCount);
+const hasGlance = (doc: TravelDocumentData) => Boolean(doc.trip.destinations?.length || doc.packDetails?.purpose || doc.packDetails?.practicalInfo || doc.packDetails?.facts?.length || doc.packDetails?.plannerNote || doc.trip.travellerCount);
 function PackContents({ pack, hasDocuments }: { pack: TravelDocumentData; hasDocuments: boolean }) {
   const details = pack.packDetails, sections = pack.sections;
   const entries: { id: string; title: string; summary?: string }[] = [
@@ -208,7 +208,7 @@ function PackAtAGlance({ sections, onArrival }: { sections: TravelSection[]; onA
   return <>
     {(flights.length > 0 || hotels.length > 0 || transfers.length > 0 || contacts.length > 0 || Boolean(onArrival?.length)) && <section id="pack-quick" tabIndex={-1} className="private-proposal__section private-pack__quick" aria-label="Quick-access details">
       <h2>Quick-access details</h2>
-      {flights.length > 0 && <div className="private-pack__quick-flights"><h3>Your flights</h3>{flights.map((flight, index) => <div key={index}><strong>{airport(flight.departure)} → {airport(flight.arrival)}</strong><p>{flight.carrier} {flight.flightNumber} · {travelLocalDateTime(flight.departure.dateTime)}</p>{flight.bookingReference && <p>Booking reference <strong>{flight.bookingReference}</strong></p>}</div>)}</div>}
+      {flights.length > 0 && <div className="private-pack__quick-flights"><h3>Your flights</h3>{flights.map((flight, index) => <div key={index}><strong>{airport(flight.departure)} → {airport(flight.arrival)}</strong><p>{flight.carrier} {flight.flightNumber} · {travelLocalDateTime(flight.departure.dateTime, flight.departure.timeZone)}</p>{flight.bookingReference && <p>Booking reference <strong>{flight.bookingReference}</strong></p>}</div>)}</div>}
       {firstNight && (firstNight.arrivalTransfer || firstNight.checkInTime) && <div className="private-pack__first-night"><h3>Your first night · show your driver</h3>
         <strong>{firstNight.name}</strong><p>{firstNight.location}</p>
         <Facts items={[["Check-in", firstNight.checkInTime && travelDate(firstNight.checkIn) + " from " + firstNight.checkInTime], ["Confirmation", firstNight.bookingReference], ["Phone", firstNight.phone]]}/>
@@ -239,12 +239,12 @@ export function TravelDocumentView({ kind, document: doc, renderPhotos, prepared
     {actions && <div className="twe-document-actions">{actions}</div>}
     {isPack
       ? <PackCover pack={doc} preparedFor={preparedFor} renderPhotos={renderPhotos}/>
-      : <section className="private-proposal__cover" data-layout={doc.cover.layout || "editorial"}><p className="private-proposal__eyebrow">Your group proposal</p><h1>{doc.cover.headline}</h1>{doc.cover.subheading && <p>{doc.cover.subheading}</p>}<p>{doc.trip.destination} · {travelDate(doc.trip.startDate)} — {travelDate(doc.trip.endDate)}</p></section>}
+      : <section className="private-proposal__cover" data-layout={doc.cover.layout || "editorial"}><p className="private-proposal__eyebrow">Your group proposal</p><h1>{doc.cover.headline}</h1>{doc.cover.subheading && <p>{doc.cover.subheading}</p>}<p>{doc.trip.destination} · {travelDate(doc.trip.startDate)} — {travelDate(doc.trip.endDate)}</p>{doc.trip.destinations?.length ? <p>{doc.trip.destinations.join(" · ")}</p> : null}</section>}
     {isPack && <>
       <PackContents pack={doc} hasDocuments={documents.length > 0}/>
       {details?.welcome && <TWETravelDocumentSection id="pack-welcome" tabIndex={-1} className="private-proposal__section" title={<>Welcome{preparedFor ? ", " + preparedFor : ""}</>}><p className="private-pack__personal-note">{details.welcome}</p><Signature details={details}/></TWETravelDocumentSection>}
       {hasGlance(doc) && <TWETravelDocumentSection id="pack-essentials" tabIndex={-1} className="private-proposal__section" title="Your trip at a glance">
-        <Facts className="private-pack__fact-grid" items={[["Destination", doc.trip.destination], ["Dates", travelDate(doc.trip.startDate) + " – " + travelDate(doc.trip.endDate)],
+        <Facts className="private-pack__fact-grid" items={[travelDestinations(doc.trip), ["Dates", travelDate(doc.trip.startDate) + " – " + travelDate(doc.trip.endDate)],
           ["Nights", String(travelNights(doc.trip.startDate, doc.trip.endDate))], ["Travellers", doc.trip.travellerCount ? String(doc.trip.travellerCount) : ""], ["Trip purpose", details?.purpose]]}/>
         {details?.facts?.length ? <FactGrid items={details.facts}/> : null}
         {details?.practicalInfo && <p className="private-pack__multiline">{details.practicalInfo}</p>}

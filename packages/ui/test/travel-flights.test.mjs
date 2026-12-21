@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { travelLocalDateTime } from "../src/travel-document/format.ts";
 import { departureTimePassed, flightDepartureInstant, flightDuration, flightsByDeparture } from "../src/travel-document/flights.ts";
 
 const flight = (name, departure, arrival = departure) => ({ carrier: name, departure: { location: "A", ...departure }, arrival: { location: "B", ...arrival } });
@@ -32,4 +33,11 @@ test("flights are ordered by actual departure across time zones", () => {
 test("durations need comparable clocks", () => {
   assert.equal(flightDuration(flight("x", { dateTime: "2027-04-18T22:45:00+04:00", timeZone: "Asia/Dubai" }, { dateTime: "2027-04-19T03:20:00Z", timeZone: "Africa/Accra" })), "8h 35m");
   assert.equal(flightDuration(flight("x", accra, { dateTime: "2027-04-12T17:00:00Z" })), "");
+});
+test("older flights without a time zone show the entered time only", () => {
+  assert.doesNotMatch(travelLocalDateTime("2027-04-12T09:00:00.000Z"), /UTC/);
+  assert.match(travelLocalDateTime("2027-04-12T09:00:00.000Z"), /09:00$/);
+  assert.match(travelLocalDateTime("2027-04-12T09:00:00Z", "Africa/Accra"), /09:00 UTC$/);
+  assert.equal(flightDuration(flight("x", { dateTime: "2027-04-12T09:00:00Z" }, { dateTime: "2027-04-12T17:00:00Z" })), "");
+  assert.equal(flightDuration(flight("x", { dateTime: "2027-04-12T09:00:00+01:00" }, { dateTime: "2027-04-12T17:00:00+03:00" })), "6h");
 });

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AnimatedLoadingState, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
+import DestinationsField from "./DestinationsField.jsx";
 import ActivityList from "./ActivityList.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import TravelCurrencyField from "./TravelCurrencyField.jsx";
@@ -12,6 +13,7 @@ import TravelPlanPhotoPicker from "./TravelPlanPhotoPicker.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptionsFor, getTravelPlanLayouts, formatTravelPlanLabel as label, travelPlanStatus } from "../lib/travelPlanDraft.js";
+import { ghanaToday, staffDate, staffDateTime } from "../lib/staffDates.js";
 
 // Loaded on demand: the shared client document and its ticket animation are
 // only needed when staff open a preview.
@@ -26,8 +28,8 @@ function renewIds(value) {
 
 
 const paymentPageSize = 25;
-const paymentToday = () => new Date().toISOString().slice(0, 10);
-const updatedDate = value => value ? new Intl.DateTimeFormat("en-GB",{dateStyle:"medium"}).format(new Date(value)) : null;
+const paymentToday = () => ghanaToday();
+const updatedDate = value => value ? staffDate(value) : null;
 const paymentDigits = currency => new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
 function paymentAmount(value, currency) {
   if (value == null || !currency) return "—";
@@ -161,7 +163,7 @@ function ClientFeedback({ items }) {
       <div className="travel-plan-field-list__heading"><strong>{item.name}</strong><span>{label(item.decision)}</span></div>
       {item.comment ? <p className="travel-plan-feedback__comment">{item.comment}</p> : item.decision !== "accepted" && <p className="travel-plan-section-note">No details were given.</p>}
       {item.option_name && <small>Preferred option: {item.option_name}</small>}
-      <small>{item.email} · <time dateTime={item.decided_at}>{new Date(item.decided_at).toLocaleString("en-GH", { timeZone: "Africa/Accra", dateStyle: "medium", timeStyle: "short" })}</time> · Version {item.version}{item.current ? "" : " (earlier)"}</small>
+      <small>{item.email} · <time dateTime={item.decided_at}>{staffDateTime(item.decided_at)}</time> · Version {item.version}{item.current ? "" : " (earlier)"}</small>
     </article>)}</div>
   </section>;
 }
@@ -440,7 +442,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
         <TextField label="Prepared for" maxLength={160} value={body.trip.travellerLabel || ""} onChange={event => editTrip("travellerLabel", event.target.value)}/>
         <TextField label="Number of travellers" type="number" min="1" max="500" value={body.trip.travellerCount ?? ""} onChange={event => editTrip("travellerCount", event.target.value === "" ? undefined : Math.min(500, Math.max(1, Math.round(Number(event.target.value)))))}/>
         <TravelCurrencyField value={body.trip.currency} disabled={body.sections.some(section=>section.type==="budget"&&section.content.options.some(option=>option.lines.some(line=>line.amountMinor>0)))} onChange={event => editTrip("currency", event.target.value)}/>
-      </div></fieldset>
+      </div><DestinationsField values={body.trip.destinations} onChange={destinations => editTrip("destinations", destinations)}/></fieldset>
       <fieldset className="travel-plan-editor-panel"><legend>Cover</legend><div className="travel-plan-editor-grid">
         <SelectField label="Cover layout" value={body.cover.layout} onChange={event => editCover("layout", event.target.value)}><option value="editorial">Editorial</option><option value="classic">Classic</option><option value="immersive">Immersive</option></SelectField>
         <TextField label="Headline" required maxLength={160} value={body.cover.headline} onChange={event => editCover("headline", event.target.value)}/>
