@@ -276,3 +276,19 @@ test("verifying a stale unpaid link expires it; fresh or paid links are left alo
   assert.equal(raced.res.statusCode, 200);
   assert.equal(raced.res.body.expired, undefined);
 });
+
+test("webhook acknowledges a payment held for review but asks Paystack to retry anything unresolved", async () => {
+  const body = { event: "charge.success", data: { reference } };
+  const rawBody = Buffer.from(JSON.stringify(body));
+  const now = Math.floor(Date.now() / 1000);
+  const signature = crypto.createHmac("sha512", config.webhookSecret).update(`${now}.`).update(rawBody).digest("hex");
+  const req = { body, rawBody, get: name => name === "paystack-signature" ? `t=${now},v1=whk_test:${signature}` : undefined };
+  let receipts = 0;
+  for (const [result, expected] of [[{ settled: false, needsReview: true }, 200], [{ settled: false, providerStatus: "pending" }, 503]]) {
+    const s = setup({ settleInvoice: async () => result, deliverReceipt: async () => { receipts++; } });
+    const res = response();
+    await s.handlers.webhook(req, res, next);
+    assert.equal(res.statusCode, expected);
+  }
+  assert.equal(receipts, 0);
+});

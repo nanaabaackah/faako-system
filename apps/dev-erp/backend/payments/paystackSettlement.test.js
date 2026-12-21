@@ -50,3 +50,14 @@ test("only a matched, processed full refund can adjust the ledger", () => {
   for (const change of [{ transactionId: 13 }, { amountPesewas: 1 }, { currency: "USD" }, { id: 8 }, { processedAt: null }]) assert.throws(() => validateVerifiedPaystackRefund({ ...context, refund: { ...context.refund, ...change } }));
   assert.throws(() => validateVerifiedPaystackRefund({ ...context, transaction: { ...context.transaction, status: "success" } }));
 });
+
+test("a refund can close a payment held for review", () => {
+  const context = {
+    intent: { ...intent, status: "NEEDS_REVIEW" },
+    transaction: { ...transaction, transactionId: 12, status: "reversed" },
+    refundId: 7,
+    refund: { id: 7, transactionId: 12, status: "processed", amountPesewas: 15000, currency: "GHS", processedAt: "2026-12-20T12:00:00Z" },
+  };
+  assert.equal(validateVerifiedPaystackRefund(context).processed, true);
+  for (const status of ["PENDING", "CANCELLED", "EXPIRED", "FAILED"]) assert.throws(() => validateVerifiedPaystackRefund({ ...context, intent: { ...intent, status } }));
+});

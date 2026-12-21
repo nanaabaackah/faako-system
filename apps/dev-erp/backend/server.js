@@ -28,6 +28,13 @@ import {
 import { createCapabilityAccessMiddleware } from "./auth/capabilities.js";
 import { createNotificationSummary } from "./utils/notificationSummary.js";
 import {
+  PAYMENT_LINK_PENDING,
+  PendingPaymentLinkError,
+  findPendingPaystackLink,
+  invoiceEditAffectsPendingLink,
+  pendingLinkWhere,
+} from "./payments/pendingLinkGuard.js";
+import {
   ACCESS_MODULE_KEYS,
   ACCESS_MODULE_SET,
   AUTHENTICATED_MODULE_CAPABILITY_ROUTES,
@@ -10186,6 +10193,11 @@ app.post("/api/invoices", authMiddleware, requireAdmin, async (req, res) => {
   res.status(201).json(serializeInvoice(invoice));
 });
 
+const sendPendingLinkConflict = (res, action) => res.status(409).json({
+  error: new PendingPaymentLinkError(action).message,
+  code: PAYMENT_LINK_PENDING,
+});
+
 app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) => {
   const requesterIsGlobalAdmin = isGlobalAdmin(req.user);
   const invoiceId = parseInvoiceId(req.params.id);
@@ -10437,10 +10449,24 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
     }
   }
 
+  // A pending Paystack link can still be paid. Refuse edits that would change
+  // what it collects or leave its payment with nowhere to post.
+  const affectsPendingLink = invoiceEditAffectsPendingLink({
+    invoice,
+    next: { total: nextTotal, currency: updateData.currency ?? invoice.currency, organizationId: nextOrganizationId, status: nextStatus },
+  });
+  if (affectsPendingLink && await findPendingPaystackLink(prisma, { invoiceId: invoice.id, organizationId: invoice.organizationId })) {
+    return sendPendingLinkConflict(res, "change this invoice's total, currency, organization or status");
+  }
+
   const updatedInvoice = await prisma.invoice.update({
     // The payment ledger may have activated concurrently while the invoice
     // was being edited. Never overwrite financial identity from a stale read.
-    where: { id: invoice.id, paymentLedgerActivatedAt: invoice.paymentLedgerActivatedAt, updatedAt: invoice.updatedAt },
+    // A link created during the edit also fails the update.
+    where: {
+      id: invoice.id, paymentLedgerActivatedAt: invoice.paymentLedgerActivatedAt, updatedAt: invoice.updatedAt,
+      ...(affectsPendingLink ? pendingLinkWhere : {}),
+    },
     data: {
       ...updateData,
       ...(lineItems
@@ -10492,14 +10518,22 @@ app.post("/api/invoices/:id/archive", authMiddleware, requireAdmin, async (req, 
     return res.status(404).json({ error: "Invoice not found." });
   }
 
+  if (await findPendingPaystackLink(prisma, { invoiceId: invoice.id, organizationId: invoice.organizationId })) {
+    return sendPendingLinkConflict(res, "archive this invoice");
+  }
+
   const updatedInvoice = await prisma.invoice.update({
-    where: { id: invoice.id },
+    where: { id: invoice.id, archivedAt: null, ...pendingLinkWhere },
     data: { archivedAt: new Date() },
     include: {
       organization: { select: { id: true, name: true, slug: true } },
       lineItems: { orderBy: { sortOrder: "asc" } },
     },
+  }).catch(error => {
+    if (error?.code === "P2025") return null;
+    throw error;
   });
+  if (!updatedInvoice) return res.status(409).json({ error: "Invoice changed while archiving. Reload and try again." });
 
   await writeAuditLog(
     prisma,
@@ -10547,6 +10581,18 @@ app.delete("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =
 
   if (!invoice) {
     return res.status(404).json({ error: "Invoice not found." });
+  }
+
+  if (await findPendingPaystackLink(prisma, { invoiceId: invoice.id, organizationId: invoice.organizationId })) {
+    return sendPendingLinkConflict(res, "delete this invoice");
+  }
+  // Paystack link history is financial evidence; it must not be orphaned.
+  const paystackHistory = await prisma.devErpPaystackPaymentIntent.findFirst({
+    where: { invoiceId: invoice.id, organizationId: invoice.organizationId },
+    select: { id: true },
+  });
+  if (paystackHistory) {
+    return res.status(409).json({ error: "This invoice has Paystack payment history and cannot be deleted. Archive it instead.", code: "PAYMENT_HISTORY_EXISTS" });
   }
 
   await prisma.$transaction(async (tx) => {
@@ -11062,12 +11108,19 @@ app.post("/api/invoices/:id/decline", authMiddleware, requireAdmin, async (req, 
   if (!["QUOTATION", "SENT"].includes(invoice.status)) {
     return res.status(409).json({ error: "Only quotation or sent invoices can be declined." });
   }
+  if (await findPendingPaystackLink(prisma, { invoiceId: invoice.id, organizationId: invoice.organizationId })) {
+    return sendPendingLinkConflict(res, "decline this invoice");
+  }
 
   const updated = await prisma.invoice.update({
-    where: { id: invoice.id },
+    where: { id: invoice.id, status: invoice.status, ...pendingLinkWhere },
     data: { status: "DECLINED", respondedAt: new Date() },
     include: { organization: { select: { id: true, name: true, slug: true } }, lineItems: { orderBy: { sortOrder: "asc" } } },
+  }).catch(error => {
+    if (error?.code === "P2025") return null;
+    throw error;
   });
+  if (!updated) return res.status(409).json({ error: "Invoice changed while declining. Reload and try again." });
   res.json(serializeInvoice(updated));
 });
 
@@ -11114,10 +11167,15 @@ app.post("/api/invoices/view/:token/decline", async (req, res) => {
     return res.status(409).json({ error: "This invoice has already been responded to." });
   }
 
-  await prisma.invoice.update({
-    where: { id: invoice.id },
+  // A pending payment link may still be paid; the conditional update also
+  // refuses a link created after the read above.
+  const declined = await prisma.invoice.updateMany({
+    where: { id: invoice.id, status: invoice.status, ...pendingLinkWhere },
     data: { status: "DECLINED", respondedAt: new Date() },
   });
+  if (declined.count !== 1) {
+    return res.status(409).json({ error: "This invoice can't be declined right now. Please contact the sender." });
+  }
 
   res.json({ message: "Quotation declined." });
 });

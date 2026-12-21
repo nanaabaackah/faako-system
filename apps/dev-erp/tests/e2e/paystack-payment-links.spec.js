@@ -162,3 +162,38 @@ test("an unpaid payment link can be cancelled only after confirmation and a prov
   expect(writes.cancels).toEqual(["POST", "POST"]);
   expect(writes).toHaveLength(1);
 });
+
+test("a verified payment that could not be posted is flagged for review with retry and refund paths", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(admin => localStorage.setItem("user", JSON.stringify(admin)), admin);
+  let link = { reference, type: "STANDALONE", status: "PENDING", currency: "GHS", amountPesewas: 1250, checkoutUrl: "https://checkout.paystack.com/example", customerName: "Test customer", description: "Test consultation", receiptEmailStatus: "NOT_SENT", createdAt: "2026-12-09T10:00:00Z" };
+  const reason = "Posting this payment would overpay the request.";
+  await page.route("**/api/**", async route => {
+    const { pathname } = new URL(route.request().url());
+    if (!pathname.startsWith("/api/")) return route.continue();
+    const reply = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (pathname === "/api/auth/session") return reply({ user: admin, csrfToken: "csrf-token" });
+    if (pathname === "/api/organizations") return reply([{ id: 1, name: "Faako", slug: "faako" }]);
+    if (pathname === "/api/accounting/entries") return reply({ entries: [], faakoStatus: "ok" });
+    if (pathname === "/api/accounting/paystack-links") return reply({ enabled: true, links: [link], hasMore: false, nextBefore: null });
+    if (pathname === "/api/invoice-payments/paystack/" + reference + "/reconcile") {
+      link = { ...link, status: "NEEDS_REVIEW", checkoutUrl: null, lastProviderStatus: "success", reviewReason: reason, reviewRequiredAt: "2026-12-20T10:00:00Z" };
+      return reply({ settled: false, needsReview: true, reason });
+    }
+    return reply({ notifications: [], unreadCount: 0 });
+  });
+  await page.goto("/accounting", { waitUntil: "domcontentloaded" });
+  const panel = page.getByRole("region", { name: "Payment links" });
+  await panel.getByRole("button", { name: "Verify payment" }).click();
+  const viewport = page.locator(".ui-toast-viewport--twe");
+  await expect(viewport.locator(".ui-toast--error")).toContainText("could not be posted");
+  await expect(panel.getByText("Paid, needs review", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("note")).toContainText(reason);
+  await expect(panel.getByRole("button", { name: "Retry posting" })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Open link" })).toHaveCount(0);
+  await panel.getByText("More actions", { exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Reconcile refund" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Cancel link" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Attach to invoice" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

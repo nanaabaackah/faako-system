@@ -200,7 +200,7 @@ export const createPaystackHandlers = ({
     const intent = await lookup(req.params.reference, scope(req.user));
     if (!intent || intent.type !== "STANDALONE" || intent.status !== "SETTLED") return res.status(404).json({ error: "Confirmed standalone payment not found." });
     const rows = await prisma.invoice.findMany({
-      where: { organizationId: intent.organizationId, archivedAt: null, currency: intent.currency, status: { in: ["SENT", "ACCEPTED", "OVERDUE"] }, clientEmail: { equals: intent.customerEmail, mode: "insensitive" }, devErpPaystackIntents: { none: { status: "PENDING" } } },
+      where: { organizationId: intent.organizationId, archivedAt: null, currency: intent.currency, status: { in: ["SENT", "ACCEPTED", "OVERDUE"] }, clientEmail: { equals: intent.customerEmail, mode: "insensitive" }, devErpPaystackIntents: { none: { status: { in: ["PENDING", "NEEDS_REVIEW"] } } } },
       orderBy: { issueDate: "desc" }, select: { id: true, invoiceNumber: true, total: true, paidAmount: true, paymentLedgerActivatedAt: true },
     });
     const invoices = rows.flatMap(row => {
@@ -242,7 +242,8 @@ export const createPaystackHandlers = ({
       if (!intent || intent.status === "REFUNDED") return res.sendStatus(200);
       const result = await settle(intent, config);
       if (result.settled) await deliverReceipt(intent.reference).catch(() => null);
-      return res.sendStatus(result.settled ? 200 : 503);
+      // A payment recorded for review is durably held: stop Paystack retrying.
+      return res.sendStatus(result.settled || result.needsReview ? 200 : 503);
     } catch {
       return next(Object.assign(new Error("Payment webhook reconciliation failed."), { status: 503 }));
     }
