@@ -296,10 +296,12 @@ test("Faako onboarding list opens detail and saves management updates", async ({
 });
 
 
-test("standalone modules use the full workspace without a contextual submenu", async ({ page }) => {
+test("the old onboarding address opens Enquiries inside the Clients submenu", async ({ page }) => {
   await page.goto("/faako-onboarding", { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL(/\/clients\/enquiries$/);
   await expect(page.getByRole("heading", { name: "Enquiries" })).toBeVisible();
-  await expect(page.locator(".erp-sidebar__context-nav")).toHaveCount(0);
-  await expect(page.locator(".erp-shell")).not.toHaveClass(/has-contextual-submenu/);
+  const sections = page.getByRole("navigation", { name: "Clients sections" });
+  await expect(sections.getByRole("link")).toHaveText(["All clients", "Enquiries", "Match records"]);
+  await expect(sections.getByRole("link", { name: "Enquiries" })).toHaveAttribute("aria-current", "location");
   await expect(page.getByRole("navigation", { name: "Main module navigation" })).toBeVisible();
 });
