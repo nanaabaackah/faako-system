@@ -17,7 +17,9 @@ test("destructive confirmation requires explicit button activation", () => {
 test("dialog foundation contains focus, locks scroll, and restores focus", () => {
   assert.match(source, /event\.key\s*!==?\s*["']Tab["']/);
   assert.match(source, /document\.body\.style\.overflow = "hidden"/);
-  assert.match(source, /previouslyFocused\?\.isConnected/);
+  assert.match(source, /explicitReturnTarget\?\.isConnected \? explicitReturnTarget : previouslyFocused/);
+  assert.match(source, /returnTarget\?\.isConnected/);
+  assert.match(source, /returnFocusRef\?: \{ current: HTMLElement \| null \}/);
 });
 
 test("dialogs render in the document layer", () => {

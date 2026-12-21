@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { buildInvoicePaymentSummary } from "../invoices/paymentSummary.js";
+import { allocateInvoiceNumber } from "../invoices/invoiceNumbering.js";
 import {
   COMMON_CATALOGUE_ITEMS,
   adaptLegacyProposal,
@@ -12,6 +13,7 @@ import {
 } from "./proposalContract.js";
 import { loadProposalClientOptions } from "./proposalClientOptions.js";
 import { createProposalAiHandler } from "./proposalAi.js";
+import { calculateRevisionBilling, loadEarlierAcceptedVersions } from "./revisionBilling.js";
 
 const parseId = (value) => {
   const parsed = Number(value);
@@ -43,6 +45,7 @@ const addBillingInterval = (date, frequency) => {
 const serializeBillingInvoice = (invoice) => {
   const payment = buildInvoicePaymentSummary({
     total: numberValue(invoice.total),
+    creditedAmount: numberValue(invoice.creditedAmount ?? 0),
     paidAmount: numberValue(invoice.paidAmount),
   });
   return {
@@ -51,7 +54,8 @@ const serializeBillingInvoice = (invoice) => {
     status: invoice.status,
     paymentStatus: payment.paymentStatus,
     currency: invoice.currency,
-    total: payment.total,
+    total: numberValue(invoice.total),
+    creditedAmount: payment.creditedAmount,
     paidAmount: payment.paidAmount,
     balanceDue: payment.balanceDue,
     issueDate: dateKey(invoice.issueDate),
@@ -264,6 +268,34 @@ const lifecycleStatus = (version) => {
   return "PUBLISHED";
 };
 
+const acceptedCommercial = (version) => {
+  const commercial = version.sourceSnapshot;
+  const snapshot = version.approvalSnapshot;
+  if (snapshot?.status !== "ACCEPTED" || !Array.isArray(commercial?.items)) return commercial;
+  const selections = new Map((snapshot.selectionSnapshot?.items || []).map((item) => [item.itemId, item]));
+  return {
+    ...commercial,
+    items: commercial.items.map((item, index) => {
+      const selection = selections.get(version.items?.[index]?.id);
+      return selection ? { ...item, selected: selection.selected, quantity: selection.quantity, configuration: selection.configuration } : item;
+    }),
+    totals: { ...commercial.totals, ...snapshot.pricingSnapshot },
+  };
+};
+
+const revisionBillingFor = async (db, version, organizationId, commercial) => {
+  if (version.status === "ACCEPTED") {
+    return version.approvalSnapshot?.pricingSnapshot?.revisionBilling ?? null;
+  }
+  const previous = await loadEarlierAcceptedVersions(db, version, organizationId);
+  return calculateRevisionBilling(version, previous, commercial?.totals?.oneTimeTotal ?? version.oneTimeTotal, commercial?.billingSchedule ?? version.billingSchedule);
+};
+
+const serializeWithRevision = async (db, version, organizationId) => ({
+  ...serializeVersion(version),
+  revisionBilling: await revisionBillingFor(db, version, organizationId),
+});
+
 const serializeVersion = (version, { publicView = false } = {}) => ({
   id: version.id,
   proposalId: version.proposalId,
@@ -332,7 +364,7 @@ const serializeVersion = (version, { publicView = false } = {}) => ({
     },
   } : {}),
   ...(!publicView ? { delivery: serializeProposalDelivery(version) } : {}),
-  ...(publicView ? {} : { commercial: version.sourceSnapshot }),
+  ...(publicView ? {} : { commercial: acceptedCommercial(version) }),
   publishedAt: version.publishedAt?.toISOString?.() ?? null,
   createdAt: version.createdAt?.toISOString?.() ?? null,
   updatedAt: version.updatedAt?.toISOString?.() ?? null,
@@ -415,6 +447,7 @@ const versionInclude = {
       status: true,
       currency: true,
       total: true,
+      creditedAmount: true,
       paidAmount: true,
       proposalVersionId: true,
       billingScheduleItemId: true,
@@ -976,7 +1009,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       });
       return res.json({
         compatibility: adaptLegacyProposal(scoped.proposal).mode,
-        versions: versions.map((version) => serializeVersion(version)),
+        versions: await Promise.all(versions.map((version) => serializeWithRevision(prisma, version, scoped.proposal.organizationId))),
       });
     },
 
@@ -1094,7 +1127,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
         });
         return tx.proposalVersion.findUnique({ where: { id: created.id }, include: versionInclude });
       });
-      return res.status(201).json({ version: serializeVersion(version) });
+      return res.status(201).json({ version: await serializeWithRevision(prisma, version, scoped.proposal.organizationId) });
     },
 
     updateVersion: async (req, res) => {
@@ -1146,7 +1179,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
           where: { id: scoped.version.id }, include: versionInclude,
         });
       });
-      return res.json({ version: serializeVersion(version) });
+      return res.json({ version: await serializeWithRevision(prisma, version, scoped.proposal.organizationId) });
     },
 
     publishVersion: async (req, res) => {
@@ -1166,7 +1199,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
           include: versionInclude,
         });
       });
-      return res.json({ version: serializeVersion(version) });
+      return res.json({ version: await serializeWithRevision(prisma, version, scoped.proposal.organizationId) });
     },
 
     prepareAccessLink: async (req, res) => {
@@ -1273,6 +1306,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       let providerMessageId = null;
       try {
         const deliveryResult = await proposalNotifier({
+          organizationId: scoped.proposal.organizationId,
           recipient,
           personalMessage,
           path,
@@ -1441,12 +1475,6 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       if (!req.body?.dueDate) dueDate.setUTCDate(dueDate.getUTCDate() + 14);
       if (dueDate < issueDate) return res.status(400).json({ error: "dueDate cannot be earlier than issueDate." });
 
-      const stamp = `${issueDate.getUTCFullYear()}${String(issueDate.getUTCMonth() + 1).padStart(2, "0")}`;
-      const prefix = `INV-${stamp}-${String(scoped.proposal.organizationId).padStart(3, "0")}`;
-      const count = await prisma.invoice.count({
-        where: { organizationId: scoped.proposal.organizationId, invoiceNumber: { startsWith: prefix } },
-      });
-      const invoiceNumber = `${prefix}-${String(count + 1).padStart(4, "0")}`;
       const amount = numberValue(billingItem.amount);
       if (!Number.isFinite(amount) || amount <= 0) {
         return res.status(409).json({ error: "The billing schedule amount is invalid." });
@@ -1455,6 +1483,19 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       let invoice;
       try {
         invoice = await prisma.$transaction(async (tx) => {
+          const revisionSnapshot = scoped.version.approvalSnapshot?.pricingSnapshot?.revisionBilling;
+          if (revisionSnapshot && billingItem.type !== "RECURRING") {
+            const previous = await loadEarlierAcceptedVersions(tx, scoped.version, scoped.proposal.organizationId);
+            const currentRevision = calculateRevisionBilling(scoped.version, previous, scoped.version.approvalSnapshot.pricingSnapshot.oneTimeTotal);
+            if (!currentRevision || currentRevision.identityMismatch || currentRevision.reconciliationRequired || currentRevision.previousBilled !== revisionSnapshot.previousBilled) {
+              throw Object.assign(new Error("Prior billing changed after acceptance. Reconcile before issuing another invoice."), { status: 409 });
+            }
+          }
+          const currentBillingItem = await tx.proposalBillingScheduleItem.findUnique({ where: { id: billingItem.id } });
+          if (!currentBillingItem || ["CANCELLED", "COMPLETED", "PAUSED"].includes(currentBillingItem.status)) {
+            throw Object.assign(new Error("This billing schedule is no longer active."), { status: 409 });
+          }
+          const invoiceNumber = await allocateInvoiceNumber(tx, scoped.proposal.organizationId, issueDate);
           const created = await tx.invoice.create({
             data: {
               organizationId: scoped.proposal.organizationId,
@@ -1463,6 +1504,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
               currency: scoped.version.currency,
               issueDate,
               dueDate,
+              clientId: scoped.proposal.clientId,
               clientName: scoped.version.customerName || scoped.proposal.clientName || scoped.version.title,
               clientEmail: scoped.version.customerEmail,
               clientAddress: scoped.version.customerAddress,
@@ -1504,13 +1546,15 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
           return created;
         }, { isolationLevel: "Serializable" });
       } catch (error) {
+        if (error?.status === 409) return res.status(409).json({ error: error.message });
+        if (error?.code === "P2034") return res.status(409).json({ error: "Billing changed concurrently. Refresh before generating an invoice." });
         if (error?.code === "P2002") {
           const duplicate = await prisma.invoice.findUnique({ where: { generationKey } });
           if (duplicate) return res.json({ created: false, invoice: serializeBillingInvoice(duplicate) });
           return res.status(409).json({ error: "Invoice numbering changed concurrently. Retry safely." });
         }
-        await prisma.proposalBillingScheduleItem.update({
-          where: { id: billingItem.id }, data: { status: "ERROR" },
+        await prisma.proposalBillingScheduleItem.updateMany({
+          where: { id: billingItem.id, status: { notIn: ["CANCELLED", "COMPLETED"] } }, data: { status: "ERROR" },
         }).catch(() => null);
         throw error;
       }
@@ -1549,10 +1593,12 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
         where: { id: billingItemId, proposalVersionId: scoped.version.id },
       });
       if (!item) return res.status(404).json({ error: "Billing schedule item not found." });
-      if (item.status === "COMPLETED") return res.status(409).json({ error: "Completed billing cannot be changed." });
-      const updated = await prisma.proposalBillingScheduleItem.update({
-        where: { id: item.id }, data: { status },
+      if (["COMPLETED", "CANCELLED"].includes(item.status)) return res.status(409).json({ error: "Completed or cancelled billing cannot be changed." });
+      const changed = await prisma.proposalBillingScheduleItem.updateMany({
+        where: { id: item.id, status: item.status }, data: { status },
       });
+      if (changed.count !== 1) return res.status(409).json({ error: "Billing status changed. Refresh before continuing." });
+      const updated = await prisma.proposalBillingScheduleItem.findUnique({ where: { id: item.id } });
       return res.json({
         billingItem: {
           id: updated.id,
@@ -1605,6 +1651,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
               organizationId: scoped.proposal.organizationId,
               ownerUserId,
               title: String(req.body?.title || scoped.version.projectTitle || scoped.version.title).trim().slice(0, 180),
+              clientId: scoped.proposal.clientId,
               clientName: scoped.version.customerName,
               projectType: "EXTERNAL",
               stage: "SCOPING",
@@ -1759,7 +1806,8 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
           accepted: true,
           duplicate: true,
           acceptance: serializeAcceptance(version.approvalSnapshot),
-          billingSchedule: serializeVersion(version, { publicView: true }).billingSchedule,
+          revisionBilling: version.approvalSnapshot.pricingSnapshot?.revisionBilling ?? null,
+          billingSchedule: version.approvalSnapshot?.pricingSnapshot?.billingSchedule ?? serializeVersion(version, { publicView: true }).billingSchedule,
         });
       }
       if (version.status !== "PUBLISHED") {
@@ -1802,7 +1850,8 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
           accepted: existingByKey.status === "ACCEPTED",
           duplicate: true,
           acceptance: serializeAcceptance(existingByKey),
-          billingSchedule: serializeVersion(version, { publicView: true }).billingSchedule,
+          revisionBilling: existingByKey.pricingSnapshot?.revisionBilling ?? null,
+          billingSchedule: existingByKey.pricingSnapshot?.billingSchedule ?? serializeVersion(version, { publicView: true }).billingSchedule,
         });
       }
 
@@ -1850,8 +1899,31 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       };
 
       let acceptance;
+      let acceptedSchedule = pricedSelection.commercial.billingSchedule;
       try {
         acceptance = await prisma.$transaction(async (tx) => {
+          const previous = await loadEarlierAcceptedVersions(tx, version, version.proposal.organizationId);
+          const revision = calculateRevisionBilling(version, previous, pricedSelection.commercial.totals.oneTimeTotal, acceptedSchedule);
+          if (revision?.identityMismatch || revision?.reconciliationRequired || revision?.recurringReviewRequired) {
+            throw Object.assign(new Error("Prior billing requires reconciliation before this amendment can be accepted."), { status: 409 });
+          }
+          if (revision) {
+            acceptedSchedule = revision.billingSchedule;
+            pricingSnapshot.revisionBilling = revision;
+            pricingSnapshot.billingSchedule = acceptedSchedule;
+            await tx.proposalBillingScheduleItem.updateMany({
+              where: { proposalVersionId: { in: previous.map((entry) => entry.id) }, type: { not: "RECURRING" }, status: { notIn: ["COMPLETED", "CANCELLED"] } },
+              data: { status: "CANCELLED", nextBillingDate: null },
+            });
+            await tx.proposalBillingScheduleItem.deleteMany({ where: { proposalVersionId: version.id } });
+            if (acceptedSchedule.length) await tx.proposalBillingScheduleItem.createMany({
+              data: acceptedSchedule.map((entry, index) => ({
+                proposalVersionId: version.id, type: entry.type, label: entry.label,
+                percentage: entry.percentage, amount: entry.amount, dueRule: entry.dueRule,
+                billingFrequency: entry.billingFrequency, sortOrder: index,
+              })),
+            });
+          }
           const transitioned = await tx.proposalVersion.updateMany({
             where: { id: version.id, status: "PUBLISHED" },
             data: { status: "ACCEPTED" },
@@ -1907,6 +1979,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
         }, { isolationLevel: "Serializable" });
       } catch (error) {
         if (error?.status === 409) return res.status(409).json({ error: error.message });
+        if (error?.code === "P2034") return res.status(409).json({ error: "Billing changed concurrently. Refresh before accepting." });
         if (error?.code === "P2002") {
           const duplicate = await prisma.proposalApprovalSnapshot.findUnique({
             where: { proposalVersionId: version.id },
@@ -1916,7 +1989,8 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
               accepted: true,
               duplicate: true,
               acceptance: serializeAcceptance(duplicate),
-              billingSchedule: serializeVersion(version, { publicView: true }).billingSchedule,
+              revisionBilling: duplicate.pricingSnapshot?.revisionBilling ?? null,
+              billingSchedule: duplicate.pricingSnapshot?.billingSchedule ?? serializeVersion(version, { publicView: true }).billingSchedule,
             });
           }
         }
@@ -1936,6 +2010,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       if (acceptanceNotifier) {
         try {
           await acceptanceNotifier({
+            organizationId: version.proposal.organizationId,
             recipient: approverContact,
             approverName,
             proposalId: version.proposalId,
@@ -1944,7 +2019,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
             acceptedAt,
             currency: pricedSelection.commercial.currency,
             oneTimeTotal: pricedSelection.commercial.totals.oneTimeTotal,
-            billingSchedule: pricedSelection.commercial.billingSchedule,
+            billingSchedule: acceptedSchedule,
           });
           notification = { status: "sent" };
         } catch {
@@ -1965,7 +2040,8 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
         accepted: true,
         duplicate: false,
         acceptance: serializeAcceptance(acceptance),
-        billingSchedule: pricedSelection.commercial.billingSchedule,
+        revisionBilling: pricingSnapshot.revisionBilling ?? null,
+        billingSchedule: acceptedSchedule,
         invoiceReady: false,
         notification,
       });
@@ -1977,7 +2053,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
       const link = await prisma.proposalAccessLink.findUnique({
         where: { tokenHash },
-        include: { proposalVersion: { include: versionInclude } },
+        include: { proposalVersion: { include: { ...versionInclude, proposal: { select: { organizationId: true } } } } },
       });
       if (!link || link.revokedAt) return res.status(404).json({ error: "Proposal link is unavailable." });
       if (link.expiresAt <= new Date()) return res.status(410).json({ error: "Proposal link has expired." });
@@ -2006,16 +2082,20 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       });
       const pricedSelection = priceVersionSelections(link.proposalVersion, selections);
       if (pricedSelection.error) return res.status(409).json({ error: pricedSelection.error });
+      const revisionBilling = await revisionBillingFor(prisma, link.proposalVersion, link.proposalVersion.proposal.organizationId, pricedSelection.commercial);
       return res.json({
+        revisionBilling,
         version: serializeVersion(link.proposalVersion, { publicView: true }),
-        selections: selections.map((selection) => ({
-          itemId: selection.proposalVersionItemId,
-          selected: selection.selected,
-          quantity: numberValue(selection.quantity),
-          configuration: selection.configuration,
-        })),
-        estimatedTotals: pricedSelection.commercial.totals,
-        billingSchedule: pricedSelection.commercial.billingSchedule,
+        selections: link.proposalVersion.approvalSnapshot?.status === "ACCEPTED"
+          ? (link.proposalVersion.approvalSnapshot.selectionSnapshot?.items || [])
+          : selections.map((selection) => ({
+              itemId: selection.proposalVersionItemId,
+              selected: selection.selected,
+              quantity: numberValue(selection.quantity),
+              configuration: selection.configuration,
+            })),
+        estimatedTotals: link.proposalVersion.approvalSnapshot?.status === "ACCEPTED" ? link.proposalVersion.approvalSnapshot.pricingSnapshot : pricedSelection.commercial.totals,
+        billingSchedule: link.proposalVersion.approvalSnapshot?.pricingSnapshot?.billingSchedule ?? revisionBilling?.billingSchedule ?? pricedSelection.commercial.billingSchedule,
         acceptance: serializeAcceptance(link.proposalVersion.approvalSnapshot),
       });
     },
@@ -2054,7 +2134,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
       const link = await prisma.proposalAccessLink.findUnique({
         where: { tokenHash },
-        include: { proposalVersion: { include: versionInclude } },
+        include: { proposalVersion: { include: { ...versionInclude, proposal: { select: { organizationId: true } } } } },
       });
       if (!link || link.revokedAt) return res.status(404).json({ error: "Proposal link is unavailable." });
       if (link.expiresAt <= new Date()) return res.status(410).json({ error: "Proposal link has expired." });
@@ -2098,7 +2178,9 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
       if (pricedSelection.error) {
         return res.status(400).json({ error: pricedSelection.error });
       }
+      const revisionBilling = await revisionBillingFor(prisma, link.proposalVersion, link.proposalVersion.proposal.organizationId, pricedSelection.commercial);
       return res.json({
+        revisionBilling,
         selections: savedSelections.map((selection) => ({
           itemId: selection.proposalVersionItemId,
           selected: selection.selected,
@@ -2106,7 +2188,7 @@ export const createStructuredProposalHandlers = ({ prisma, isGlobalAdmin, auditW
           configuration: selection.configuration,
         })),
         estimatedTotals: pricedSelection.commercial.totals,
-        billingSchedule: pricedSelection.commercial.billingSchedule,
+        billingSchedule: revisionBilling?.billingSchedule ?? pricedSelection.commercial.billingSchedule,
       });
     },
 
@@ -2228,3 +2310,4 @@ export const registerStructuredProposalRoutes = (
     return handlers.submitClientMessage(req, res);
   }));
 };
+

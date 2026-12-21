@@ -78,8 +78,13 @@
 
 .invoice-view-meta {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: 1rem;
+}
+
+.invoice-view-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .invoice-view-meta__col {
@@ -133,6 +138,23 @@
   border-top: 1px solid var(--border);
   padding-top: 0.5rem;
   margin-top: 0.25rem;
+}
+
+.invoice-view-pay {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.invoice-view-pay .button {
+  width: 100%;
+  min-height: 48px;
+}
+
+.invoice-view-pay p {
+  margin: 0;
+  text-align: center;
+  font-size: 0.85rem;
 }
 
 .invoice-view-notes {

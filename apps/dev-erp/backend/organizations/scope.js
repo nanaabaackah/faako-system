@@ -99,7 +99,6 @@ export const createResolveOrganizationReadScope =
     user,
     organizationParam,
     requestedByAdmin = false,
-    allAccessError = "Global admin access is required for organizationId=all.",
     ownAccessError = "You can only access records for your own organization.",
     missingOwnOrganizationError = "Authenticated user is missing an organization scope.",
   }) => {
@@ -119,8 +118,9 @@ export const createResolveOrganizationReadScope =
 
     const requesterIsGlobalAdmin = isGlobalAdmin(user);
     if (String(organizationParam).toLowerCase() === "all") {
+      // "All" means every organisation this person may see, which is only their own.
       if (!requesterIsGlobalAdmin) {
-        return { status: 403, error: allAccessError };
+        return { organizationFilter: ownOrganizationFilter, includeAllOrganizations: false, selectedOrganization: null };
       }
       return {
         organizationFilter: {},

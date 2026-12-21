@@ -26,7 +26,7 @@ export const createAlertDelivery = ({ prisma, channelCrypto, sendEmail, options 
       const config = decodeConfig(channel);
       if (!Array.isArray(config.recipients) || !config.recipients.length) return { status: "SKIPPED", errorSummary: "Email recipients are not configured." };
       const content = buildMonitoringAlertEmailContent({ event, incident, appBaseUrl: options.appBaseUrl });
-      await sendEmail({ fromEmail: options.emailFrom, fromName: "Dev ERP Monitoring", recipients: config.recipients, replyTo: options.emailReplyTo, ...content, ...(event.id ? { idempotencyKey: `dev-erp-monitoring/${incident.service?.environment || "unknown"}/${event.id}` } : {}) });
+      await sendEmail({ kind: "SERVICE_ALERT", organizationId: incident.organizationId, fromEmail: options.emailFrom, fromName: "Dev ERP Monitoring", recipients: config.recipients, replyTo: options.emailReplyTo, ...content, ...(event.id ? { idempotencyKey: `dev-erp-monitoring/${incident.service?.environment || "unknown"}/${event.id}` } : {}) });
       return { status: "SENT" };
     }
     return { status: "SKIPPED", errorSummary: `${channel.type} delivery is disabled until an approved provider is configured.` };

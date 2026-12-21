@@ -430,7 +430,7 @@ export const projectDetails = [
       { label: 'Tools', value: 'Python/ORM, QWeb/XML, Studio, Odoo.sh, GitHub' },
     ],
     stats: [
-      { value: '50%+', label: 'Workflow automation gains' },
+      { value: '80%', label: 'Workflow automation gains' },
       { value: '90%', label: 'Adoption in first 3 months' },
       { value: '5 depts', label: 'Cross-functional rollout coverage' },
       { value: '1 playbook', label: 'Training + office-hours enablement' },

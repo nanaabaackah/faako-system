@@ -1,3 +1,4 @@
+import { useConfirm } from "../../hooks/useConfirm";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -501,6 +502,7 @@ function DetailPanel({
 }
 
 export default function FaakoOnboarding() {
+  const confirm = useConfirm();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [appliedFilters, setAppliedFilters] = useState(DEFAULT_FILTERS);
   const [submissions, setSubmissions] = useState([]);
@@ -657,9 +659,11 @@ export default function FaakoOnboarding() {
     const id = submission?.id;
     if (!id) return;
     const submissionLabel = submission.companyName || "this submission";
-    const shouldArchive = window.confirm(
-      `Archive ${submissionLabel}? It will be hidden from the active submissions list.`
-    );
+    const shouldArchive = await confirm({
+      title: `Archive ${submissionLabel}?`,
+      message: "It will be hidden from the active submissions list.",
+      confirmLabel: "Archive submission",
+    });
     if (!shouldArchive) return;
 
     setArchivingId(id);
@@ -683,7 +687,7 @@ export default function FaakoOnboarding() {
     } finally {
       setArchivingId("");
     }
-  }, [capabilities.archive, loadSubmissions, selectedId]);
+  }, [capabilities.archive, confirm, loadSubmissions, selectedId]);
 
   const handleBulkArchiveSubmissions = useCallback(async () => {
     if (!capabilities.archive) {
@@ -695,9 +699,11 @@ export default function FaakoOnboarding() {
       selectedSubmissionIds.includes(String(submission.id))
     );
     if (!selectedSubmissions.length) return;
-    const shouldArchive = window.confirm(
-      `Archive ${selectedSubmissions.length} selected submission${selectedSubmissions.length === 1 ? "" : "s"}?`
-    );
+    const shouldArchive = await confirm({
+      title: `Archive ${selectedSubmissions.length} submission${selectedSubmissions.length === 1 ? "" : "s"}?`,
+      message: "They will be hidden from the active submissions list.",
+      confirmLabel: "Archive",
+    });
     if (!shouldArchive) return;
 
     setIsBulkArchiving(true);
@@ -727,7 +733,7 @@ export default function FaakoOnboarding() {
     } finally {
       setIsBulkArchiving(false);
     }
-  }, [capabilities.archive, loadSubmissions, selectedId, selectedSubmissionIds, submissions]);
+  }, [confirm, capabilities.archive, loadSubmissions, selectedId, selectedSubmissionIds, submissions]);
 
   const reviewedCount = Number(summary.byStatus?.REVIEWED || 0) + Number(summary.byStatus?.CONTACTED || 0);
   const convertedCount = Number(summary.byStatus?.CONVERTED || 0);
@@ -739,7 +745,7 @@ export default function FaakoOnboarding() {
     <section className="page faako-onboarding-page">
       <header className="page-header">
         <div>
-          <h1>Form Submissions</h1>
+          <h1>Enquiries</h1>
           
         </div>
         <div className="header-actions">

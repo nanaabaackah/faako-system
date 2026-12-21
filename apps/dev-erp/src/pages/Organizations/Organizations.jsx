@@ -48,7 +48,7 @@ const Organizations = () => {
       <header className="page-header">
         <div>
           
-          <h1>Organizations</h1>
+          <h1>Organisations</h1>
           <p className="muted">Last synced {lastSyncedLabel}</p>
         </div>
         <div className="header-actions">

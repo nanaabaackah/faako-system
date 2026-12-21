@@ -1,7 +1,13 @@
+import { isInvoiceOverdue } from "../../../shared/invoiceOverdue.js";
+import { useConfirm } from "../../hooks/useConfirm";
+import { describeBulkFailures, runBulkAction } from "../../utils/bulkAction";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
+import ClientSelect from "../../components/ClientSelect";
 import PaystackLinks from "../../components/PaystackLinks";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import InvoiceCreditNotes from "../../components/InvoiceCreditNotes";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   FINANCE_STATUS_LABELS,
   calculateBalanceDueMajor,
@@ -28,6 +34,7 @@ import {
   formatGhsAmount,
 } from "../../utils/displayCurrency";
 import { buildInvoiceNotes } from "../../utils/invoiceNotes";
+import { applyInvoiceDefaults, buildInvoiceDefaults, loadInvoiceProfile } from "../../utils/invoiceDefaults";
 import { calculateInvoiceTotals, downloadInvoicePdf } from "../../utils/invoicePdf";
 
 const INVOICE_STATUS_OPTIONS = [
@@ -239,6 +246,7 @@ const buildInvoiceForm = ({ organizationId = "", invoice = null } = {}) => ({
   currency: invoice?.currency || "CAD",
   issueDate: invoice?.issueDate ? toDateInput(invoice.issueDate) : buildTodayDate(),
   dueDate: invoice?.dueDate ? toDateInput(invoice.dueDate) : buildFutureDate(14),
+  clientId: invoice?.clientId ? String(invoice.clientId) : "",
   clientName: invoice?.clientName || "",
   clientEmail: invoice?.clientEmail || "",
   clientAddress: invoice?.clientAddress || "",
@@ -252,10 +260,11 @@ const buildInvoiceForm = ({ organizationId = "", invoice = null } = {}) => ({
 });
 
 const getInvoicePaymentSummary = (invoice = {}) => {
-  const total = Number(invoice?.total || 0);
+  const total = Number(invoice?.total || 0) - Number(invoice?.creditedAmount || 0);
   const paidAmount = Number(invoice?.paidAmount || 0);
   return {
     paidAmount,
+    creditedAmount: Number(invoice?.creditedAmount || 0),
     balanceDue:
       invoice?.balanceDue !== undefined
         ? Number(invoice.balanceDue)
@@ -280,6 +289,8 @@ const buildPaymentForm = (invoice = null) => {
   };
 };
 
+const LINK_RESENDABLE_STATUSES = new Set(["SENT", "ACCEPTED", "OVERDUE"]);
+
 const canRecordInvoicePayment = (invoice = {}) => {
   const payment = getInvoicePaymentSummary(invoice);
   return (
@@ -289,6 +300,9 @@ const canRecordInvoicePayment = (invoice = {}) => {
 };
 
 const Invoicing = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const confirm = useConfirm();
+  const requestedInvoiceId = searchParams.get("invoiceId");
   const storedUser = useMemo(() => readStoredSessionUser(), []);
   const isAdmin = storedUser?.role?.name === "Admin";
   const userOrgId = storedUser?.organizationId ? String(storedUser.organizationId) : "";
@@ -324,6 +338,8 @@ const Invoicing = () => {
   const [formState, setFormState] = useState(() =>
     buildInvoiceForm({ organizationId: userOrgId || "" })
   );
+  const defaultsRequest = useRef(0);
+  const appliedDefaults = useRef(buildInvoiceDefaults(null));
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [isPdfDownloading, setIsPdfDownloading] = useState(false);
@@ -402,6 +418,21 @@ const Invoicing = () => {
   useEffect(() => {
     loadInvoices();
   }, [loadInvoices]);
+
+  useEffect(() => {
+    if (!requestedInvoiceId || loading) return;
+    const invoice = invoices.find(row => String(row.id) === requestedInvoiceId);
+    if (invoice) {
+      setSelectedInvoice(invoice);
+      setPaymentHistory([]);
+      setPaymentActionReason("");
+      setSearchParams(current => {
+        const next = new URLSearchParams(current);
+        next.delete("invoiceId");
+        return next;
+      }, { replace: true });
+    }
+  }, [invoices, loading, requestedInvoiceId, setSearchParams]);
 
   useEffect(() => {
     setOpenActionId(null);
@@ -504,7 +535,7 @@ const Invoicing = () => {
       const displayPaidAmount = convertAmountToDisplayGhs(payment.paidAmount, invoice.currency);
       const displayBalanceDue = convertAmountToDisplayGhs(payment.balanceDue, invoice.currency);
 
-      if (invoice.status === "OVERDUE") {
+      if (isInvoiceOverdue({ status: invoice.status, dueDate: invoice.dueDate, balanceDue: payment.balanceDue })) {
         base.overdueCount += 1;
       }
       if (invoice.status === "PAID") {
@@ -521,12 +552,30 @@ const Invoicing = () => {
 
   const invoiceRowColumnClass = isAdmin ? "is-10" : "is-9";
   const selectedInvoiceCount = selectedInvoiceIds.size;
+  const selectedDraftCount = invoices.filter(
+    (invoice) => invoice.status === "DRAFT" && selectedInvoiceIds.has(String(invoice.id))
+  ).length;
   const allVisibleInvoicesSelected =
     isAdmin &&
     invoices.length > 0 &&
     invoices.every((invoice) => selectedInvoiceIds.has(String(invoice.id)));
 
+  // The form opens with the built-in values, then takes the organisation's own.
+  const applyOrganizationDefaults = async (organizationId) => {
+    const request = ++defaultsRequest.current;
+    try {
+      const next = buildInvoiceDefaults(await loadInvoiceProfile(organizationId));
+      if (request !== defaultsRequest.current) return;
+      const previous = appliedDefaults.current;
+      appliedDefaults.current = next;
+      setFormState((form) => applyInvoiceDefaults(form, previous, next));
+    } catch (loadError) {
+      if (request === defaultsRequest.current) setFormError(loadError.message);
+    }
+  };
+
   const openCreateModal = () => {
+    appliedDefaults.current = buildInvoiceDefaults(null);
     const defaultOrgId =
       selectedOrganizationId && selectedOrganizationId !== "all"
         ? selectedOrganizationId
@@ -535,9 +584,11 @@ const Invoicing = () => {
     setEditingInvoiceId(null);
     setFormError("");
     setShowForm(true);
+    void applyOrganizationDefaults(defaultOrgId);
   };
 
   const openEditModal = (invoice) => {
+    defaultsRequest.current += 1;
     const invoiceOrganizationId = invoice.organization?.id ? String(invoice.organization.id) : userOrgId || "";
     setFormState(buildInvoiceForm({ organizationId: invoiceOrganizationId, invoice }));
     setEditingInvoiceId(invoice.id);
@@ -546,6 +597,7 @@ const Invoicing = () => {
   };
 
   const closeFormModal = () => {
+    defaultsRequest.current += 1;
     setShowForm(false);
     setEditingInvoiceId(null);
     setFormError("");
@@ -717,6 +769,7 @@ const Invoicing = () => {
       currency: formState.currency,
       issueDate: formState.issueDate,
       dueDate: formState.dueDate || null,
+      clientId: formState.clientId ? Number(formState.clientId) : null,
       clientName,
       clientEmail: formState.clientEmail.trim() || null,
       clientAddress: formState.clientAddress.trim() || null,
@@ -752,6 +805,18 @@ const Invoicing = () => {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleVoidInvoice = async (invoice) => {
+    const { paidAmount } = getInvoicePaymentSummary(invoice);
+    const confirmed = await confirm({
+      title: `Void ${invoice.invoiceNumber}?`,
+      message: paidAmount > 0
+        ? `The client will no longer be asked to pay it. ${formatAmount(paidAmount, invoice.currency)} has already been received, and voiding does not refund it.`
+        : "The client will no longer be asked to pay it.",
+      confirmLabel: "Void invoice",
+    });
+    if (confirmed) await handleStatusChange(invoice, "VOID");
   };
 
   const handleStatusChange = async (invoice, nextStatus) => {
@@ -812,7 +877,11 @@ const Invoicing = () => {
     if (!invoice?.id) return;
     if (
       confirmAction &&
-      !window.confirm(`Archive invoice ${invoice.invoiceNumber}? It will be hidden from the active ledger.`)
+      !(await confirm({
+        title: `Archive ${invoice.invoiceNumber}?`,
+        message: "It will be hidden from the active ledger.",
+        confirmLabel: "Archive invoice",
+      }))
     ) {
       return;
     }
@@ -835,7 +904,11 @@ const Invoicing = () => {
     if (!invoice?.id) return;
     if (
       confirmAction &&
-      !window.confirm(`Delete invoice ${invoice.invoiceNumber}? This permanently removes the invoice and its line items.`)
+      !(await confirm({
+        title: `Delete draft ${invoice.invoiceNumber}?`,
+        message: "This permanently removes the draft and its line items.",
+        confirmLabel: "Delete draft",
+      }))
     ) {
       return;
     }
@@ -858,9 +931,11 @@ const Invoicing = () => {
     const selectedInvoices = invoices.filter((invoice) => selectedInvoiceIds.has(String(invoice.id)));
     if (!selectedInvoices.length) return;
     if (
-      !window.confirm(
-        `Archive ${selectedInvoices.length} selected invoice${selectedInvoices.length === 1 ? "" : "s"}?`
-      )
+      !(await confirm({
+        title: `Archive ${selectedInvoices.length} invoice${selectedInvoices.length === 1 ? "" : "s"}?`,
+        message: "They will be hidden from the active ledger.",
+        confirmLabel: "Archive",
+      }))
     ) {
       return;
     }
@@ -868,16 +943,14 @@ const Invoicing = () => {
     setIsBulkActionRunning(true);
     setError("");
     try {
-      await Promise.all(
-        selectedInvoices.map((invoice) =>
-          apiPost(`/api/invoices/${invoice.id}/archive`, {}, {
-            fallbackMessage: "Unable to archive selected invoices",
-          })
-        )
+      const outcome = await runBulkAction(selectedInvoices, (invoice) =>
+        apiPost(`/api/invoices/${invoice.id}/archive`, {}, { fallbackMessage: "Unable to archive invoice" })
       );
-      removeInvoicesFromLedger(selectedInvoices.map((invoice) => invoice.id));
+      const done = outcome.succeeded.length;
+      if (done) removeInvoicesFromLedger(outcome.succeeded.map((invoice) => invoice.id));
       await loadInvoices({ silent: true });
-      setNotice(`${selectedInvoices.length} invoice${selectedInvoices.length === 1 ? "" : "s"} archived.`);
+      if (done) setNotice(`${done} invoice${done === 1 ? "" : "s"} archived.`);
+      if (outcome.failed.length) setError(describeBulkFailures(outcome, "archived", (invoice) => invoice.invoiceNumber));
     } catch (bulkError) {
       setError(bulkError.message || "Unable to archive selected invoices.");
     } finally {
@@ -885,13 +958,19 @@ const Invoicing = () => {
     }
   };
 
+  // Only unused drafts can be deleted; issued invoices are archived or voided.
   const handleBulkDeleteInvoices = async () => {
     const selectedInvoices = invoices.filter((invoice) => selectedInvoiceIds.has(String(invoice.id)));
-    if (!selectedInvoices.length) return;
+    const drafts = selectedInvoices.filter((invoice) => invoice.status === "DRAFT");
+    if (!drafts.length) return;
+    const skipped = selectedInvoices.length - drafts.length;
     if (
-      !window.confirm(
-        `Delete ${selectedInvoices.length} selected invoice${selectedInvoices.length === 1 ? "" : "s"}? This permanently removes their line items too.`
-      )
+      !(await confirm({
+        title: `Delete ${drafts.length} draft${drafts.length === 1 ? "" : "s"}?`,
+        confirmLabel: "Delete",
+        message: "This permanently removes the drafts and their line items." +
+          (skipped ? ` ${skipped} non-draft invoice${skipped === 1 ? " is" : "s are"} not deleted; archive ${skipped === 1 ? "it" : "them"} instead.` : ""),
+      }))
     ) {
       return;
     }
@@ -899,18 +978,14 @@ const Invoicing = () => {
     setIsBulkActionRunning(true);
     setError("");
     try {
-      await Promise.all(
-        selectedInvoices.map((invoice) =>
-          apiDelete(`/api/invoices/${invoice.id}`, {
-            fallbackMessage: "Unable to delete selected invoices",
-          })
-        )
+      const outcome = await runBulkAction(drafts, (invoice) =>
+        apiDelete(`/api/invoices/${invoice.id}`, { fallbackMessage: "Unable to delete invoice" })
       );
-      removeInvoicesFromLedger(selectedInvoices.map((invoice) => invoice.id));
+      const done = outcome.succeeded.length;
+      if (done) removeInvoicesFromLedger(outcome.succeeded.map((invoice) => invoice.id));
       await loadInvoices({ silent: true });
-      setNotice(`${selectedInvoices.length} invoice${selectedInvoices.length === 1 ? "" : "s"} deleted.`);
-    } catch (bulkError) {
-      setError(bulkError.message || "Unable to delete selected invoices.");
+      if (done) setNotice(`${done} draft${done === 1 ? "" : "s"} deleted.`);
+      if (outcome.failed.length) setError(describeBulkFailures(outcome, "deleted", (invoice) => invoice.invoiceNumber));
     } finally {
       setIsBulkActionRunning(false);
     }
@@ -1016,9 +1091,11 @@ const Invoicing = () => {
     }
   };
 
+  // Drafts are sent; issued invoices get a new link that replaces the old one.
   const handleSendInvoice = async () => {
     if (!selectedInvoice) return;
-    if (selectedInvoice.status !== "DRAFT") {
+    const resend = LINK_RESENDABLE_STATUSES.has(selectedInvoice.status);
+    if (selectedInvoice.status !== "DRAFT" && !resend) {
       setError("Only draft invoices can be sent.");
       return;
     }
@@ -1030,8 +1107,8 @@ const Invoicing = () => {
     setIsSendingInvoice(true);
     setError("");
     try {
-      const payload = await apiPost(`/api/invoices/${selectedInvoice.id}/send`, undefined, {
-        fallbackMessage: "Unable to send invoice",
+      const payload = await apiPost(`/api/invoices/${selectedInvoice.id}/${resend ? "resend-link" : "send"}`, undefined, {
+        fallbackMessage: resend ? "Unable to resend the invoice link" : "Unable to send invoice",
       });
 
       const nextInvoice = payload?.id ? payload : { ...selectedInvoice, status: "SENT" };
@@ -1045,7 +1122,9 @@ const Invoicing = () => {
           : deliveryRecipient || selectedInvoice.clientEmail;
       setSelectedInvoice(nextInvoice);
       await loadInvoices({ silent: true });
-      setNotice(`Invoice ${nextInvoice.invoiceNumber} sent to ${recipientLabel}.`);
+      setNotice(resend
+        ? `New link for ${nextInvoice.invoiceNumber} sent to ${recipientLabel}. The previous link no longer works.`
+        : `Invoice ${nextInvoice.invoiceNumber} sent to ${recipientLabel}.`);
     } catch (sendError) {
       setError(sendError.message || "Unable to send invoice");
     } finally {
@@ -1101,6 +1180,12 @@ const Invoicing = () => {
 
   const handleDeclineQuotation = async () => {
     if (!selectedInvoice || quoteAction) return;
+    const confirmed = await confirm({
+      title: `Decline ${selectedInvoice.invoiceNumber}?`,
+      message: "This records that the client turned it down.",
+      confirmLabel: "Decline",
+    });
+    if (!confirmed) return;
     setQuoteAction("decline");
     setError("");
     try {
@@ -1128,7 +1213,8 @@ const Invoicing = () => {
         invoiceNumber: invoice.invoiceNumber,
         issueDate: invoice.issueDate,
         dueDate: invoice.dueDate,
-        billFrom: "By Nana",
+        sender: invoice.sender ?? await loadInvoiceProfile(invoice.organization?.id),
+        isQuotation: invoice.status === "QUOTATION",
         clientName: invoice.clientName,
         clientEmail: invoice.clientEmail,
         clientAddress: invoice.clientAddress,
@@ -1159,7 +1245,7 @@ const Invoicing = () => {
       <header className="page-header">
         <div>
           
-          <h1>Invoicing</h1>
+          <h1>Invoices</h1>
           
         </div>
         <div className="header-actions">
@@ -1270,7 +1356,8 @@ const Invoicing = () => {
                     className="button button-ghost"
                     type="button"
                     onClick={handleBulkDeleteInvoices}
-                    disabled={!selectedInvoiceCount || isBulkActionRunning}
+                    disabled={!selectedDraftCount || isBulkActionRunning}
+                    title={selectedInvoiceCount && !selectedDraftCount ? "Only draft invoices can be deleted. Archive issued invoices instead." : undefined}
                   >
                     <FiTrash2 aria-hidden="true" />
                     <span>Delete</span>
@@ -1378,7 +1465,7 @@ const Invoicing = () => {
                             </button>
                           ) : null}
                           {isAdmin && invoice.status !== "VOID" ? (
-                            <button type="button" onClick={() => handleStatusChange(invoice, "VOID")}>
+                            <button type="button" onClick={() => handleVoidInvoice(invoice)}>
                               <FiSlash aria-hidden="true" />
                               <span>Void</span>
                             </button>
@@ -1389,7 +1476,7 @@ const Invoicing = () => {
                               <span>Archive</span>
                             </button>
                           ) : null}
-                          {isAdmin ? (
+                          {isAdmin && invoice.status === "DRAFT" ? (
                             <button type="button" onClick={() => handleDeleteInvoice(invoice)}>
                               <FiTrash2 aria-hidden="true" />
                               <span>Delete</span>
@@ -1467,6 +1554,12 @@ const Invoicing = () => {
                   <span>Payment received</span>
                   <strong>{formatAmount(selectedInvoicePayment.paidAmount, selectedInvoice.currency)}</strong>
                 </div>
+                {selectedInvoicePayment.creditedAmount > 0 ? (
+                  <div className="invoice-preview-stat">
+                    <span>Credited</span>
+                    <strong>{formatAmount(selectedInvoicePayment.creditedAmount, selectedInvoice.currency)}</strong>
+                  </div>
+                ) : null}
                 <div className="invoice-preview-stat">
                   <span>Issue date</span>
                   <strong>{formatDate(selectedInvoice.issueDate)}</strong>
@@ -1520,6 +1613,20 @@ const Invoicing = () => {
                     </div>
                     <p className="invoice-preview-note">{selectedInvoice.notes}</p>
                   </section>
+                ) : null}
+
+                {isAdmin ? (
+                  <InvoiceCreditNotes
+                    key={`credit-${selectedInvoice.id}`}
+                    invoice={selectedInvoice}
+                    balance={selectedInvoicePayment.balanceDue}
+                    onError={(message) => setPaymentFeedback({ tone: "error", message })}
+                    onNotice={(message) => setPaymentFeedback({ tone: "success", message })}
+                    onIssued={(nextInvoice) => {
+                      setInvoices((previous) => previous.map((invoice) => (invoice.id === nextInvoice.id ? nextInvoice : invoice)));
+                      setSelectedInvoice((current) => (current?.id === nextInvoice.id ? nextInvoice : current));
+                    }}
+                  />
                 ) : null}
 
                 {isAdmin && selectedInvoice.currency === "GHS" ? (
@@ -1698,7 +1805,7 @@ const Invoicing = () => {
 	                      <button
 	                        className="button button-ghost"
 	                        type="button"
-	                        onClick={() => handleStatusChange(selectedInvoice, "VOID")}
+	                        onClick={() => handleVoidInvoice(selectedInvoice)}
 	                      >
 	                        <FiSlash aria-hidden="true" />
 	                        <span>Void invoice</span>
@@ -1706,6 +1813,9 @@ const Invoicing = () => {
 	                    ) : null}
 	                    {isAdmin && selectedInvoice.status === "DRAFT" ? (
 	                      <ERPSecondaryAction className="button button-plain" onClick={handleSendInvoice} disabled={!selectedInvoice.clientEmail || isSendingQuotation} loading={isSendingInvoice} icon={<FiMail aria-hidden="true" />}>Send invoice</ERPSecondaryAction>
+                    ) : null}
+                    {isAdmin && LINK_RESENDABLE_STATUSES.has(selectedInvoice.status) ? (
+                      <ERPSecondaryAction className="button button-plain" onClick={handleSendInvoice} disabled={!selectedInvoice.clientEmail || isSendingQuotation} loading={isSendingInvoice} loadingLabel="Sending" icon={<FiMail aria-hidden="true" />}>Resend link</ERPSecondaryAction>
                     ) : null}
                     {isAdmin && ["DRAFT", "SENT"].includes(selectedInvoice.status) ? (
                       <ERPSecondaryAction className="button button-plain" onClick={handleSendQuotation} disabled={!selectedInvoice.clientEmail || isSendingInvoice} loading={isSendingQuotation} icon={<FiMail aria-hidden="true" />}>Send as quotation</ERPSecondaryAction>
@@ -1891,7 +2001,10 @@ const Invoicing = () => {
                         fieldClassName="form-field"
                         label="Organization"
                         value={formState.organizationId}
-                        onChange={(event) => updateFormField("organizationId", event.target.value)}
+                        onChange={(event) => {
+                          updateFormField("organizationId", event.target.value);
+                          if (!editingInvoiceId) void applyOrganizationDefaults(event.target.value);
+                        }}
                         required
                       >
                         <option value="">Select organization</option>
@@ -1958,6 +2071,18 @@ const Invoicing = () => {
                       label="Due date"
                       value={formState.dueDate}
                       onChange={(event) => updateFormField("dueDate", event.target.value)}
+                  />
+
+                  <ClientSelect
+                    value={formState.clientId}
+                    organizationId={formState.organizationId}
+                    onSelect={(client) => {
+                      updateFormField("clientId", client ? String(client.id) : "");
+                      if (!client) return;
+                      updateFormField("clientName", client.name);
+                      updateFormField("clientEmail", client.email || "");
+                      updateFormField("clientAddress", client.address || "");
+                    }}
                   />
 
                   <label className="form-field">
@@ -2160,3 +2285,4 @@ const Invoicing = () => {
 };
 
 export default Invoicing;
+

@@ -400,6 +400,15 @@ html[data-faako-theme] body.admin-theme .portal-app-content :where(.glass-card) 
   height: 1rem;
 }
 
+/* Wrapped native date/time inputs keep their picker affordance, but the
+   shared FieldControl owns the visible border and focus ring. */
+[data-faako-theme] .ui-field__control > .ui-field__input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) {
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none !important;
+}
+
 @media (max-width: 720px) {
   [data-faako-theme] :where(
     .panel,

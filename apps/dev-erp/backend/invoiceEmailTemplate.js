@@ -198,6 +198,7 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
     ? String(templateOptions.viewInvoiceUrl).trim()
     : null;
   const isQuotation = Boolean(templateOptions?.isQuotation);
+  const paymentInstructions = isQuotation ? "" : String(templateOptions?.paymentInstructions || "").trim();
 
   const rawLineItems = Array.isArray(invoice?.lineItems) ? invoice.lineItems : [];
   const lineItems = rawLineItems.map((lineItem) => {
@@ -220,7 +221,8 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
   const discount = Number(invoice?.discount ?? 0);
   const total = Number(invoice?.total ?? subtotal + taxAmount - discount);
   const paidAmount = Math.max(Number(invoice?.paidAmount ?? 0), 0);
-  const balanceDue = Math.max(total - paidAmount, 0);
+  const creditedAmount = Math.max(Number(invoice?.creditedAmount ?? 0), 0);
+  const balanceDue = Math.max(total - creditedAmount - paidAmount, 0);
   const invoiceNumber = invoice?.invoiceNumber || "DRAFT";
   const clientName = invoice?.clientName || "Client";
   const clientEmail = invoice?.clientEmail || "N/A";
@@ -270,8 +272,10 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
     `Tax (${taxRate.toFixed(2)}%): ${formatInvoiceCurrency(taxAmount, currency)}`,
     `Discount: -${formatInvoiceCurrency(discount, currency)}`,
     `Total: ${formatInvoiceCurrency(total, currency)}`,
+    ...(creditedAmount > 0 ? [`Credit: -${formatInvoiceCurrency(creditedAmount, currency)}`] : []),
     `Payment received: ${formatInvoiceCurrency(paidAmount, currency)}`,
     `Balance due: ${formatInvoiceCurrency(balanceDue, currency)}`,
+    ...(paymentInstructions ? ["", "How to pay:", paymentInstructions] : []),
     ...(notesText ? ["", notesText] : []),
     "",
     supportMessage,
@@ -404,6 +408,12 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
               formatInvoiceCurrency(total, currency)
             )}</td>
           </tr>
+          ${creditedAmount > 0 ? `<tr>
+            <td style="padding:7px 0;color:${theme.muted};font:400 14px/1.55 Arial,sans-serif;word-break:break-word;overflow-wrap:anywhere;">Credit</td>
+            <td style="padding:7px 0;text-align:right;color:${theme.text};font:600 14px/1.55 Arial,sans-serif;word-break:break-word;overflow-wrap:anywhere;">-${escapeHtml(
+              formatInvoiceCurrency(creditedAmount, currency)
+            )}</td>
+          </tr>` : ""}
           <tr>
             <td style="padding:7px 0;color:${theme.muted};font:400 14px/1.55 Arial,sans-serif;word-break:break-word;overflow-wrap:anywhere;">Payment received</td>
             <td style="padding:7px 0;text-align:right;color:${theme.text};font:600 14px/1.55 Arial,sans-serif;word-break:break-word;overflow-wrap:anywhere;">${escapeHtml(
@@ -420,6 +430,10 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
       </table>
     `.trim(),
   });
+
+  const paymentHtml = paymentInstructions
+    ? renderNotice({ theme, title: "How to pay", lines: paymentInstructions.split("\n") })
+    : "";
 
   const notesHtml = notes
     ? renderNotice({
@@ -447,7 +461,7 @@ export const buildInvoiceEmailContent = (invoice, templateOptions = {}) => {
     title: `${isQuotation ? "Quotation" : "Invoice"} ${invoiceNumber}`,
     subtitle: `Prepared for ${clientName}`,
     introHtml,
-    bodyHtml: [summaryHtml, detailsHtml, lineItemsHtml, totalsHtml, notesHtml].join(""),
+    bodyHtml: [summaryHtml, detailsHtml, lineItemsHtml, totalsHtml, paymentHtml, notesHtml].join(""),
     footerHtml,
   });
 

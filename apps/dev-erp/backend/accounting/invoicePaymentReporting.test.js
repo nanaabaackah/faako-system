@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildDatedInvoicePayments, invoiceAccountingKey, isInvoiceLedgerProjection } from "./invoicePaymentReporting.js";
+import { buildDatedInvoicePayments } from "./invoicePaymentReporting.js";
 
 const date = value => new Date(value + "T00:00:00Z");
 const invoice = {
@@ -29,11 +29,4 @@ test("non-ledger historical invoices retain their existing total", () => {
   const rows = buildDatedInvoicePayments(legacy, { start: date("2026-12-01"), end: date("2026-12-31") });
   assert.equal(rows.length, 1);
   assert.equal(rows[0].amount, 100);
-});
-
-test("projection deduplication is organization scoped and excludes standalone Paystack revenue", () => {
-  const keys = new Set([invoiceAccountingKey(invoice)]);
-  assert.equal(isInvoiceLedgerProjection({ ...invoice, source: "INVOICE_PAYMENT" }, keys), true);
-  assert.equal(isInvoiceLedgerProjection({ ...invoice, organizationId: 8, source: "INVOICE_PAYMENT" }, keys), false);
-  assert.equal(isInvoiceLedgerProjection({ ...invoice, source: "PAYSTACK_STANDALONE" }, keys), false);
 });

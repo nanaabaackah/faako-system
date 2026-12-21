@@ -21,11 +21,13 @@ model Organization {
   users                    User[]
   bookings                 Booking[]
   bookingSettings          BookingSettings?
+  bookingProviders         BookingProvider[]
   calendarIntegrations     CalendarIntegration[]
   accountingEntries        AccountingEntry[]
   invoices                 Invoice[]
   invoicePayments          InvoicePayment[]
   invoicePaymentLedger     InvoicePaymentLedgerEntry[]
+  invoiceCreditNotes       InvoiceCreditNote[]
   paymentIdempotencyClaims PaymentIdempotencyClaim[]
   proposals                Proposal[]
   commercialCatalogueItems CommercialCatalogueItem[]
@@ -34,6 +36,10 @@ model Organization {
   productivityTodos        ProductivityTodo[]
   rentTenants              RentTenant[]
   rentPayments             RentPayment[]
+  moduleSettings           ModuleSetting[]
+  clients                  Client[]
+  profile                  OrganisationProfile?
+  emailDeliveries          EmailDelivery[]
   projects                 Project[]
   projectTasks             ProjectTask[]
   trelloConnection         TrelloConnection?
@@ -92,6 +98,9 @@ model User {
   verifiedInvoicePayments InvoicePayment[]            @relation("InvoicePaymentVerifiedBy")
   rejectedInvoicePayments InvoicePayment[]            @relation("InvoicePaymentRejectedBy")
   paymentLedgerEntries    InvoicePaymentLedgerEntry[] @relation("PaymentLedgerActor")
+  issuedCreditNotes       InvoiceCreditNote[]         @relation("CreditNoteIssuer")
+  issuedInvoiceLinks      Invoice[]                   @relation("InvoiceLinkIssuer")
+  bookingProviders        BookingProvider[]
   createdDevErpPaystackIntents DevErpPaystackPaymentIntent[] @relation("DevErpPaystackIntentCreatedBy")
   createdDevErpStandaloneRequests DevErpStandalonePaymentRequest[] @relation("DevErpStandaloneCreatedBy")
 
@@ -160,12 +169,72 @@ model Booking {
   status           BookingStatus     @default(CONFIRMED)
   attendeeEmail    String?
   attendeeName     String?
+  providerId       Int?
+  provider         BookingProvider?  @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  reminders        BookingReminder[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
+  clientId                 Int?
+  client                   Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, externalId, source])
   @@index([organizationId, calendarProvider, calendarEventId])
   @@index([organizationId, startAt])
+  @@index([providerId, startAt])
+  @@index([clientId])
+}
+
+model BookingReminder {
+  id        Int       @id @default(autoincrement())
+  bookingId Int
+  booking   Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  kind      String
+  startAt   DateTime
+  status    String    @default("SENDING")
+  attempts  Int       @default(1)
+  claimedAt DateTime
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([bookingId, kind, startAt])
+}
+
+model BookingProvider {
+  id             Int                      @id @default(autoincrement())
+  organizationId Int
+  organization   Organization             @relation(fields: [organizationId], references: [id])
+  userId         Int
+  user           User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isActive       Boolean                  @default(true)
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  hours          BookingProviderHours[]
+  timeOff        BookingProviderTimeOff[]
+  bookings       Booking[]
+
+  @@unique([organizationId, userId])
+}
+
+model BookingProviderHours {
+  id          Int             @id @default(autoincrement())
+  providerId  Int
+  provider    BookingProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+
+  @@index([providerId, weekday])
+}
+
+model BookingProviderTimeOff {
+  id         Int             @id @default(autoincrement())
+  providerId Int
+  provider   BookingProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  startAt    DateTime
+  endAt      DateTime
+  createdAt  DateTime        @default(now())
+
+  @@index([providerId, endAt])
 }
 
 model BookingSettings {
@@ -175,6 +244,12 @@ model BookingSettings {
   bookingLink     String?
   calendarEmail   String?
   defaultLocation String?
+  timezone        String       @default("Africa/Accra")
+  remindersEnabled Boolean     @default(false)
+  defaultDurationMinutes Int   @default(60)
+  slotStepMinutes        Int   @default(30)
+  minimumNoticeMinutes   Int   @default(5)
+  bufferMinutes          Int   @default(0)
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 }
@@ -330,6 +405,7 @@ model Invoice {
   discount                 Decimal                      @default(0) @db.Decimal(14, 2)
   total                    Decimal                      @db.Decimal(14, 2)
   paidAmount               Decimal                      @default(0) @db.Decimal(14, 2)
+  creditedAmount           Decimal                      @default(0) @db.Decimal(14, 2)
   legacyPaidAmount         Decimal?                     @db.Decimal(14, 2)
   paymentLedgerActivatedAt DateTime?
   proposalVersionId        Int?
@@ -337,8 +413,12 @@ model Invoice {
   billingScheduleItemId    Int?
   billingScheduleItem      ProposalBillingScheduleItem? @relation(fields: [billingScheduleItemId], references: [id], onDelete: SetNull)
   generationKey            String?                      @unique
+  // The sender details at the time. Empty until those details first change.
+  senderSnapshot           Json?
   viewToken                String?                      @unique
   viewTokenExpiresAt       DateTime?
+  viewTokenIssuedByUserId  Int?
+  viewTokenIssuedByUser    User?                        @relation("InvoiceLinkIssuer", fields: [viewTokenIssuedByUserId], references: [id], onDelete: SetNull)
   respondedAt              DateTime?
   archivedAt               DateTime?
   createdAt                DateTime                     @default(now())
@@ -347,9 +427,12 @@ model Invoice {
   lineItems                InvoiceLineItem[]
   payments                 InvoicePayment[]
   paymentLedgerEntries     InvoicePaymentLedgerEntry[]
+  creditNotes              InvoiceCreditNote[]
   paymentIdempotencyClaims PaymentIdempotencyClaim[]
   devErpPaystackIntents DevErpPaystackPaymentIntent[]
 
+  clientId                 Int?
+  client                   Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, invoiceNumber])
   @@index([organizationId, status])
@@ -359,6 +442,7 @@ model Invoice {
   @@index([proposalVersionId, status])
   @@index([billingScheduleItemId, issueDate])
   @@index([viewToken])
+  @@index([clientId])
 }
 
 model InvoicePayment {
@@ -402,6 +486,29 @@ model InvoicePayment {
   @@index([organizationId, verificationStatus, createdAt])
   @@index([invoiceId, paymentDate])
   @@index([correctsPaymentId])
+}
+
+/// Immutable credit against an invoice's unpaid balance. Invoice.creditedAmount
+/// is the sum of its credit notes; collectible = total - creditedAmount - paidAmount.
+model InvoiceCreditNote {
+  id               Int          @id @default(autoincrement())
+  organizationId   Int
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  invoiceId        Int
+  invoice          Invoice      @relation(fields: [invoiceId], references: [id])
+  creditNoteNumber String
+  amount           Decimal      @db.Decimal(14, 2)
+  currency         CurrencyCode
+  reason           String
+  issuedAt         DateTime     @default(now())
+  issuedByUserId   Int
+  issuedByUser     User         @relation("CreditNoteIssuer", fields: [issuedByUserId], references: [id])
+  idempotencyKey   String
+  requestFingerprint String
+
+  @@unique([organizationId, creditNoteNumber])
+  @@unique([organizationId, idempotencyKey])
+  @@index([invoiceId, issuedAt])
 }
 
 model InvoicePaymentLedgerEntry {
@@ -499,11 +606,14 @@ model Project {
   updatedAt                 DateTime         @updatedAt
   tasks                     ProjectTask[]
   proposals                 Proposal[]
+  clientId                 Int?
+  client                   Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, stage])
   @@index([organizationId, projectType])
   @@index([organizationId, dueDate])
   @@index([ownerUserId])
+  @@index([clientId])
 }
 
 model ProjectTask {
@@ -609,12 +719,15 @@ model Proposal {
   updatedAt           DateTime                  @updatedAt
   versions            ProposalVersion[]
   revisionRequests    ProposalRevisionRequest[]
+  clientId                 Int?
+  client                   Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, status])
   @@index([organizationId, proposalType])
   @@index([organizationId, updatedAt])
   @@index([organizationId, projectId])
   @@index([shareToken])
+  @@index([clientId])
 }
 
 model CommercialCatalogueItem {
@@ -919,6 +1032,81 @@ model ProposalAccessLink {
   @@index([proposalVersionId, revokedAt])
   @@index([proposalVersionId, sentAt])
   @@index([expiresAt])
+}
+
+// The people and businesses we work for. Organisations are the groups that use this system.
+model Client {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  contactName    String?
+  email          String?
+  phone          String?
+  address        String?
+  notes          String?
+  archivedAt     DateTime?
+  createdById    Int?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  projects        Project[]
+  proposals       Proposal[]
+  invoices        Invoice[]
+  bookings        Booking[]
+  paymentRequests DevErpStandalonePaymentRequest[]
+
+  @@index([organizationId, archivedAt, name])
+}
+
+// Business details and defaults an admin can edit. Empty means the built-in default.
+model OrganisationProfile {
+  id                  Int           @id @default(autoincrement())
+  organizationId      Int           @unique
+  organization        Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  businessName        String?
+  email               String?
+  phone               String?
+  address             String?
+  registrationNumber  String?
+  taxNumber           String?
+  paymentInstructions String?
+  defaultCurrency     CurrencyCode?
+  defaultTaxRate      Decimal?      @db.Decimal(5, 2)
+  paymentTermsDays    Int?
+  invoicePrefix       String?
+  invoiceNotes        String?
+  updatedById         Int?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+}
+
+// One row per email handed to the provider. Never the subject or the message.
+model EmailDelivery {
+  id             Int           @id @default(autoincrement())
+  organizationId Int?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  kind           String
+  recipients     String[]
+  status         String
+  errorCode      String?
+  createdAt      DateTime      @default(now())
+
+  @@index([organizationId, id])
+}
+
+// A module with no row is on. Only modules listed in backend/modules/moduleSettings.js can be turned off.
+model ModuleSetting {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  moduleKey      String
+  enabled        Boolean      @default(true)
+  updatedById    Int?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, moduleKey])
 }
 
 model RentTenant {
@@ -1651,8 +1839,11 @@ model DevErpStandalonePaymentRequest {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   paymentIntents    DevErpPaystackPaymentIntent[]
+  clientId                 Int?
+  client                   Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, status, createdAt])
+  @@index([clientId])
 }
 
 model DevErpPaystackPaymentIntent {
@@ -1681,6 +1872,8 @@ model DevErpPaystackPaymentIntent {
   receiptEmailClaimedAt DateTime?
   receiptEmailSentAt    DateTime?
   expiresAt             DateTime?
+  reviewReason          String?
+  reviewRequiredAt      DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
   providerEvents        DevErpPaystackProviderEvent[]

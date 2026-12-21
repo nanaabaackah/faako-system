@@ -49,7 +49,7 @@ export const buildHolidayList = (year) => {
   return [
     { date: new Date(year, 0, 1), label: "New Year's Day", region: "CA" },
     { date: goodFriday, label: "Good Friday", region: "CA" },
-    { date: getLastWeekdayBefore(year, 4, 25, 1), label: "Victoria Day", region: "CA" },
+    { date: getLastWeekdayBefore(year, 4, 24, 1), label: "Victoria Day", region: "CA" },
     { date: new Date(year, 6, 1), label: "Canada Day", region: "CA" },
     { date: getNthWeekday(year, 8, 1, 1), label: "Labour Day", region: "CA" },
     { date: getNthWeekday(year, 9, 1, 2), label: "Thanksgiving", region: "CA" },
@@ -65,22 +65,6 @@ export const buildHolidayList = (year) => {
     { date: new Date(year, 11, 25), label: "Christmas Day", region: "GH" },
     { date: new Date(year, 11, 26), label: "Boxing Day", region: "GH" },
   ];
-};
-
-export const buildHolidayMapForDays = (days) => {
-  const years = Array.from(new Set(days.map((day) => day.date.getFullYear())));
-  const holidayMap = new Map();
-
-  years.forEach((year) => {
-    buildHolidayList(year).forEach((holiday) => {
-      const key = toDateKey(holiday.date);
-      const list = holidayMap.get(key) || [];
-      list.push(formatHolidayLabel(holiday));
-      holidayMap.set(key, list);
-    });
-  });
-
-  return holidayMap;
 };
 
 export const getHolidayLabelsForDate = (date) => {

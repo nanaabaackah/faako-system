@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { AnimatedLoadingState } from "@faako/ui";
 import { buildApiUrl } from "../../api-url";
 import { DISPLAY_CURRENCY_CODE, formatAmountAsGhs } from "../../utils/displayCurrency";
+import { senderLines } from "../../utils/invoiceDefaults";
 import "./InvoiceView.css";
 
 const formatDate = (value) => {
@@ -16,7 +17,7 @@ const formatAmount = (amount, currency) => formatAmountAsGhs(amount, currency);
 
 const STATUS_LABELS = {
   QUOTATION: "Awaiting your response",
-  SENT: "Awaiting your response",
+  SENT: "Awaiting payment",
   ACCEPTED: "Accepted — thank you!",
   DECLINED: "Declined",
   PAID: "Paid",
@@ -87,13 +88,46 @@ const InvoiceView = () => {
     }
   };
 
-  const canRespond = invoice && ["QUOTATION", "SENT"].includes(invoice.status);
-  const orgName = invoice?.organizationName || "By Nana";
+  const handlePay = async () => {
+    if (isActing || !token) return;
+    setIsActing(true);
+    setErrorMsg("");
+    try {
+      const result = await publicFetch(`/api/invoices/view/${token}/pay`, { method: "POST" });
+      if (result.paid) {
+        const payload = await publicFetch(`/api/invoices/view/${token}`);
+        setInvoice(payload.invoice);
+        setActionMsg("Your payment has been received. Thank you!");
+        setStatus("responded");
+        setIsActing(false);
+        return;
+      }
+      // Leave the button busy: the browser is going to Paystack.
+      window.location.assign(result.checkoutUrl);
+    } catch (err) {
+      if (err.expired) setStatus("expired");
+      else setErrorMsg(err.message || "Unable to open the payment page. Please try again.");
+      setIsActing(false);
+    }
+  };
+
+  // Coming back from Paystack can restore this page with the button still busy.
+  useEffect(() => {
+    const onPageShow = (event) => { if (event.persisted) setIsActing(false); };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  const onlinePayment = invoice?.onlinePayment;
+  const canRespond = invoice?.status === "QUOTATION";
+  const orgName = invoice?.sender?.businessName || invoice?.organizationName || "By Nana";
+  const fromLines = senderLines(invoice?.sender);
   const paidAmount = Number(invoice?.paidAmount || 0);
+  const creditedAmount = Number(invoice?.creditedAmount || 0);
   const balanceDue =
     invoice?.balanceDue !== undefined
       ? Number(invoice.balanceDue)
-      : Math.max(Number(invoice?.total || 0) - paidAmount, 0);
+      : Math.max(Number(invoice?.total || 0) - creditedAmount - paidAmount, 0);
 
   return (
     <div className="invoice-view-page">
@@ -108,7 +142,7 @@ const InvoiceView = () => {
           <div className="invoice-view-state">
             <h2>Link expired</h2>
             <p className="muted">
-              This invoice link was valid for 72 hours and has now expired. Please contact us
+              This invoice link has expired. Please contact us
               to receive a new link.
             </p>
           </div>
@@ -136,9 +170,16 @@ const InvoiceView = () => {
                 <div className="notice is-success">{actionMsg}</div>
               ) : null}
 
-              {errorMsg ? <div className="notice is-error">{errorMsg}</div> : null}
+              {errorMsg ? <div className="notice is-error" role="alert">{errorMsg}</div> : null}
 
               <div className="invoice-view-meta">
+                {fromLines.length ? (
+                  <div className="invoice-view-meta__col">
+                    <p className="eyebrow">From</p>
+                    <p className="table-strong">{orgName}</p>
+                    {fromLines.map((line) => <p className="muted invoice-view-text" key={line}>{line}</p>)}
+                  </div>
+                ) : null}
                 <div className="invoice-view-meta__col">
                   <p className="eyebrow">Bill to</p>
                   <p className="table-strong">{invoice.clientName}</p>
@@ -190,6 +231,12 @@ const InvoiceView = () => {
                   <span>Total</span>
                   <strong>{formatAmount(invoice.total, invoice.currency)}</strong>
                 </div>
+                {creditedAmount > 0 ? (
+                  <div className="invoice-view-totals__row">
+                    <span>Credit</span>
+                    <strong>-{formatAmount(creditedAmount, invoice.currency)}</strong>
+                  </div>
+                ) : null}
                 <div className="invoice-view-totals__row">
                   <span>Payment received</span>
                   <strong>{formatAmount(paidAmount, invoice.currency)}</strong>
@@ -199,6 +246,26 @@ const InvoiceView = () => {
                   <strong>{formatAmount(balanceDue, invoice.currency)}</strong>
                 </div>
               </div>
+
+              {onlinePayment?.state === "available" ? (
+                <div className="invoice-view-pay">
+                  <button className="button button-primary" type="button" onClick={handlePay} disabled={isActing}>
+                    {isActing ? "Opening payment page…" : `Pay ${formatAmount(onlinePayment.amount, "GHS")} now`}
+                  </button>
+                  <p className="muted">You&apos;ll pay on Paystack&apos;s secure page.</p>
+                </div>
+              ) : onlinePayment?.state === "confirming" ? (
+                <div className="notice" role="status">
+                  A payment on this invoice is being confirmed. Please contact us before paying again.
+                </div>
+              ) : null}
+
+              {invoice.sender?.paymentInstructions && balanceDue > 0 && !["QUOTATION", "DECLINED", "VOID"].includes(invoice.status) ? (
+                <div className="invoice-view-notes">
+                  <p className="eyebrow">How to pay</p>
+                  <p className="invoice-view-text">{invoice.sender.paymentInstructions}</p>
+                </div>
+              ) : null}
 
               {invoice.notes ? (
                 <div className="invoice-view-notes">

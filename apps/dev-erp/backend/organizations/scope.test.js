@@ -54,7 +54,7 @@ test("createResolveOrganizationReadScope rejects users without an organization s
   });
 });
 
-test("createResolveOrganizationReadScope blocks organizationId=all for local admins", async () => {
+test("createResolveOrganizationReadScope keeps organizationId=all inside a local admin's own organisation", async () => {
   const resolveScope = createResolveOrganizationReadScope({
     prisma: {},
     isGlobalAdmin() {
@@ -69,8 +69,9 @@ test("createResolveOrganizationReadScope blocks organizationId=all for local adm
   });
 
   assert.deepEqual(scope, {
-    status: 403,
-    error: "Global admin access is required for organizationId=all.",
+    organizationFilter: { organizationId: 7 },
+    includeAllOrganizations: false,
+    selectedOrganization: null,
   });
 });
 
