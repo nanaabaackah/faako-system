@@ -667,7 +667,7 @@ const Accounting = () => {
     if (!selectedEntries.length) return;
     const shouldDelete = await confirm({
       title: `Delete ${selectedEntries.length} accounting entr${selectedEntries.length === 1 ? "y" : "ies"}?`,
-      message: "This permanently removes these manual entries.",
+      message: "This permanently removes unpaid manual entries. Paid and invoiced entries are kept; archive those instead.",
       confirmLabel: "Delete",
     });
     if (!shouldDelete) return;
@@ -901,9 +901,11 @@ const Accounting = () => {
               <button type="button" onClick={() => handleArchive(entry)} disabled={!canManage}>
                 Archive
               </button>
-              <button type="button" onClick={() => handleDeleteEntry(entry)} disabled={!canManage}>
-                Delete
-              </button>
+              {entry.status !== "PAID" && !entry.paidAt && !entry.invoiceNumber ? (
+                <button type="button" onClick={() => handleDeleteEntry(entry)} disabled={!canManage}>
+                  Delete
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>

@@ -121,6 +121,7 @@ import {
   writeAuditLog,
 } from "./audit/audit.service.js";
 import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
+import { getEntryDeletionBlocker } from "./accounting/entryDeletion.js";
 import { createSystemHealthAiHandler } from "./monitoring/healthAi.controller.js";
 import { registerSystemHealthAiRoutes } from "./monitoring/healthAi.routes.js";
 import { createMonitoringController } from "./monitoring/monitoring.controller.js";
@@ -7418,8 +7419,26 @@ app.post("/api/accounting/entries", authMiddleware, requireAdmin, async (req, re
       console.error("Autopay expense initial catch-up failed; scheduler will retry", error);
     }
   }
+  await auditAccountingEntry(req, "ACCOUNTING_ENTRY_CREATED", `Added ${entry.serviceName}.`, entry, {
+    type: entry.type, status: entry.status, currency: entry.currency, amount: String(entry.amount),
+  });
   res.status(201).json(serializeAccountingEntry(entry));
 });
+
+const ACCOUNTING_AUDIT_FIELDS = [
+  "type", "status", "currency", "amount", "serviceName", "detail", "paidAt", "dueAt",
+  "recurringInterval", "autopayEnabled", "organizationId", "archivedAt",
+];
+const auditAccountingEntry = (req, action, summary, entry, metadata) =>
+  auditAdminChange(req, {
+    action,
+    targetType: "accounting_entry",
+    targetId: entry.id,
+    organizationId: entry.organizationId,
+    category: "financial",
+    summary,
+    metadata,
+  });
 
 const parseAccountingEntryId = (value) => {
   const parsed = Number(value);
@@ -7590,6 +7609,9 @@ app.patch("/api/accounting/entries/:id", authMiddleware, requireAdmin, async (re
       console.error("Autopay expense update catch-up failed; scheduler will retry", error);
     }
   }
+  await auditAccountingEntry(req, "ACCOUNTING_ENTRY_UPDATED", `Edited ${updatedEntry.serviceName}.`, updatedEntry, {
+    changes: describeChanges(entry, updatedEntry, ACCOUNTING_AUDIT_FIELDS),
+  });
   res.json(serializeAccountingEntry(updatedEntry));
 });
 
@@ -7616,6 +7638,9 @@ app.post("/api/accounting/entries/:id/mark-paid", authMiddleware, requireAdmin, 
 
     return nextEntry;
   });
+  await auditAccountingEntry(req, "ACCOUNTING_ENTRY_MARKED_PAID", `Marked ${updatedEntry.serviceName} as paid.`, updatedEntry, {
+    changes: describeChanges(entry, updatedEntry, ACCOUNTING_AUDIT_FIELDS),
+  });
   res.json(serializeAccountingEntry(updatedEntry));
 });
 
@@ -7632,6 +7657,9 @@ app.post("/api/accounting/entries/:id/archive", authMiddleware, requireAdmin, as
     data: { archivedAt: new Date() },
     include: { organization: { select: { id: true, name: true, slug: true } } },
   });
+  await auditAccountingEntry(req, "ACCOUNTING_ENTRY_ARCHIVED", `Archived ${updatedEntry.serviceName}.`, updatedEntry, {
+    status: entry.status, currency: entry.currency, amount: String(entry.amount),
+  });
   res.json(serializeAccountingEntry(updatedEntry));
 });
 
@@ -7640,11 +7668,20 @@ app.delete("/api/accounting/entries/:id", authMiddleware, requireAdmin, async (r
   if (error) {
     return res.status(404).json({ error });
   }
-  if (entry.source !== "MANUAL") {
-    return res.status(400).json({ error: "Only manual entries can be deleted." });
-  }
+  const blocker = getEntryDeletionBlocker(entry);
+  if (blocker) return res.status(blocker.status).json({ error: blocker.error });
 
-  await prisma.accountingEntry.delete({ where: { id: entry.id } });
+  // The same rules again in the query, in case the entry was paid meanwhile.
+  const deleted = await prisma.accountingEntry.deleteMany({
+    where: { id: entry.id, source: "MANUAL", status: { not: "PAID" }, paidAt: null, invoiceNumber: null },
+  });
+  if (!deleted.count) {
+    return res.status(409).json({ error: "This entry has just changed. Refresh and try again." });
+  }
+  await auditAccountingEntry(req, "ACCOUNTING_ENTRY_DELETED", `Deleted ${entry.serviceName}.`, entry, {
+    type: entry.type, status: entry.status, currency: entry.currency, amount: String(entry.amount),
+    dueAt: entry.dueAt?.toISOString?.() ?? null,
+  });
   res.json({ deleted: true, entryId: entry.id });
 });
 
