@@ -1,9 +1,6 @@
 import { useEffect,useRef,useState } from "react";
 import { fetchPackPhoto } from "../lib/proposal-client.js";
 
-// Saving as PDF needs every photo, not only those scrolled into view.
-export const PACK_PRINT_EVENT="twe-pack-prepare-print";
-
 function PackPhoto({api,link,photo,priority=false}){
   const element=useRef(null);
   const [visible,setVisible]=useState(priority);
@@ -16,10 +13,7 @@ function PackPhoto({api,link,photo,priority=false}){
       if(entries.some(entry=>entry.isIntersecting)){setVisible(true);observer.disconnect();}
     },{rootMargin:"300px"});
     if(element.current)observer.observe(element.current);
-    const reveal=()=>{setVisible(true);observer.disconnect();};
-    window.addEventListener(PACK_PRINT_EVENT,reveal);
-    window.addEventListener("beforeprint",reveal);
-    return ()=>{observer.disconnect();window.removeEventListener(PACK_PRINT_EVENT,reveal);window.removeEventListener("beforeprint",reveal);};
+    return ()=>observer.disconnect();
   },[priority,visible]);
   useEffect(()=>{
     if(!visible&&!priority)return undefined;

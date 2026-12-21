@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, TextField, TextareaField, Radio, Checkbox, AnimatedLoadingState, ToastProvider, useToast } from "@faako/ui";
 import { TravelDocumentView } from "@faako/ui/travel-document";
-import { proposalLinkFromHash, normalizeVerificationCode, proposalRequest, fetchPackDocument } from "../lib/proposal-client.js";
+import { proposalLinkFromHash, normalizeVerificationCode, proposalRequest, fetchPackDocument, fetchPackPhoto } from "../lib/proposal-client.js";
 import "@faako/ui/twe-feedback.css";
-import PackPhotos, { PACK_PRINT_EVENT } from "./PackPhotos.jsx";
+import PackPhotos from "./PackPhotos.jsx";
 
 const API=import.meta.env.DEV?"":import.meta.env.PUBLIC_API_BASE_URL || "";
 const decisionLabels={accepted:"Accepted",declined:"Declined",changes_requested:"Changes requested"};
@@ -101,23 +101,29 @@ function ProposalClientContent({mode}){
       </form>}
     </section>;
   const proposal=isPack?data.pack:data.proposal;
-  // Browser "Save as PDF": load every photo and the document fonts first.
+  // A generated document, not a print of this page. The generator and its fonts
+  // load only when a traveller asks for the file.
   const saveAsPdf=async()=>{
     if(printing)return;
     setPrinting(true);
-    window.dispatchEvent(new Event(PACK_PRINT_EVENT));
-    const deadline=Date.now()+10000;
-    while(Date.now()<deadline&&document.querySelector(".private-pack__photo-placeholder[data-pending]"))await new Promise(resolve=>setTimeout(resolve,200));
-    await document.fonts?.ready;
-    setPrinting(false);
-    window.print();
+    try{
+      const {downloadTravelPackPdf}=await import("@faako/ui/travel-document/pdf");
+      const styles=getComputedStyle(document.body);
+      const {missingPhotos}=await downloadTravelPackPdf({document:proposal,preparedFor:data.preparedFor,documents:data.documents||[],updatedAt:data.updatedAt,
+        headingFont:styles.getPropertyValue("--font-display"),bodyFont:styles.getPropertyValue("--font-body"),
+        logoUrl:document.querySelector(".private-proposal__header img")?.src,isCurrent:()=>active.current,
+        fetchPhoto:photo=>fetchPackPhoto(API,link,photo.ref)});
+      if(missingPhotos&&active.current)pushToast({id:"pack-pdf",tone:"warning",title:"PDF saved without some photos",message:missingPhotos===1?"One photo could not be loaded.":missingPhotos+" photos could not be loaded."});
+    }catch{
+      if(active.current)pushToast({id:"pack-pdf",tone:"error",title:"PDF not created",message:"Check your connection and try again."});
+    }finally{if(active.current)setPrinting(false);}
   };
   const options=proposal.sections.filter(section=>section.type==="budget").flatMap(section=>section.content.options);
   // The document itself is the shared renderer used by the staff preview.
   return <TravelDocumentView kind={mode} document={proposal} preparedFor={isPack?data.preparedFor:null}
     renderPhotos={(photos,display)=><PackPhotos api={API} link={link} photos={photos} priority={display?.priority}/>}
     documents={isPack?data.documents||[]:[]} expiresAt={isPack?data.expiresAt:null} updatedAt={data.updatedAt}
-    actions={isPack?<Button type="button" variant="secondary" loading={printing} loadingLabel="Preparing PDF…" onClick={()=>void saveAsPdf()}>Save as PDF</Button>:null}
+    actions={isPack?<Button type="button" variant="secondary" loading={printing} loadingLabel="Creating PDF…" onClick={()=>void saveAsPdf()}>Save as PDF</Button>:null}
     renderDocumentAction={entry=><Button type="button" variant="secondary" disabled={Boolean(busy)} loading={busy==="document-"+entry.id} loadingLabel="Downloading…" onClick={()=>downloadDocument(entry)}>Download</Button>}>
     {!isPack&&<section className="private-proposal__section private-proposal__response"><h2>Your response</h2>
       {data.decision?<div role="status"><h3>{decisionLabels[data.decision.decision]}</h3><p>Your response has been recorded. Travel With Ease will be in touch with the next steps.</p></div>:
