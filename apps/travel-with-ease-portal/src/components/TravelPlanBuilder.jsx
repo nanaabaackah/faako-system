@@ -96,9 +96,8 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
         if (!/^[A-Z]{3}$/.test(modal.currency)) throw new Error("Enter a three-letter currency code.");
         const feeMinor = paymentMinor(modal.fee, modal.currency), depositMinor = paymentMinor(modal.deposit, modal.currency);
         if (depositMinor > feeMinor || feeMinor < data.paidMinor) throw new Error("Check the fee, deposit and amount already paid.");
-        if (!modal.note.trim()) throw new Error("Enter a reason for the payment terms.");
         route = "payment-terms";
-        json = { ...common, currency: modal.currency, feeMinor, depositMinor, reason: modal.note.trim() };
+        json = { ...common, currency: modal.currency, feeMinor, depositMinor };
       } else if (modal.kind === "payment") {
         const amountMinor = paymentMinor(modal.amount, modal.currency);
         if (!amountMinor || amountMinor > data.balanceMinor) throw new Error("Payment must be within the outstanding balance.");
@@ -147,7 +146,7 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
           <DateField label={modal.kind === "reversal" ? "Reversal date" : "Received date"} required clearable={false} max={paymentToday()} value={modal.receivedDate} onChange={event => change("receivedDate", event.target.value)}/>
           {modal.kind === "payment" && <TextField label="Payment reference" maxLength={160} value={modal.paymentReference} onChange={event => change("paymentReference", event.target.value)}/>}
         </>}
-        <TextareaField label={modal.kind === "payment" ? "Note (optional)" : "Reason"} required={modal.kind !== "payment"} maxLength={500} value={modal.note} onChange={event => change("note", event.target.value)}/>
+        {modal.kind !== "terms" && <TextareaField label={modal.kind === "payment" ? "Note (optional)" : "Reason"} required={modal.kind !== "payment"} maxLength={500} value={modal.note} onChange={event => change("note", event.target.value)}/>}
       </fieldset></form>}
     </ERPModal>
   </section>;

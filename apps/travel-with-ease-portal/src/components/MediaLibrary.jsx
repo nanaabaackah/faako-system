@@ -60,7 +60,7 @@ export function AssetThumbnail({ api, id, configured, drive = false, logo = fals
   return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}${logo ? " twe-asset-image--logo" : ""}`}>{!src && <NavigationIcon name="media"/>}{src && <img src={src} alt="" style={crop ? { clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`, transform: `rotate(${crop.rotation}deg)` } : undefined} onError={() => setSrc("")}/>}</span>;
 }
 
-export default function MediaLibrary({ api, session, onSelect, logoMode = false, assetKind = logoMode ? "brand" : "photo", initialMediaId, initialMediaTitle, modalTitle, onClose }) {
+export default function MediaLibrary({ api, session, onSelect, logoMode = false, assetKind = logoMode ? "brand" : "photo", initialMediaId, initialMediaTitle, modalTitle, onClose, onSelectMany, maximumSelection = 1, usedIds = [] }) {
   const { pushToast } = useToast();
   const [items, setItems] = useState([]);
   const [librarySearch, setLibrarySearch] = useState("");
@@ -68,9 +68,12 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const [layout, setLayout] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 600px)").matches ? "list" : "grid");
   const canWrite = session.user.permissions?.includes("media.write") === true;
   const canViewDimensions = session.user.role === "platform_admin";
-  const pickerMode = typeof onSelect === "function";
+  // Many: images are returned in the order they were chosen, up to the space left.
+  const manyMode = typeof onSelectMany === "function" && typeof onClose === "function";
+  const pickerMode = manyMode || typeof onSelect === "function";
   const modalMode = typeof onClose === "function";
   const [selectedId, setSelectedId] = useState("");
+  const [selectedIds, setSelectedIds] = useState([]);
   const modalLibraryPane = useRef(null);
   const modalPane = useRef(null);
   const modalReturnFocus = useRef(null);
@@ -106,7 +109,11 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const openedSearchAsset = useRef(null);
   const selectedAsset = items.find(item => item.id === selectedId);
   const modalBusy = Boolean(uploadStage || driveStage || assetBusy || archiveBusy);
-  const chooseAsset = item => modalMode ? setSelectedId(item.id) : onSelect?.(item);
+  const selectedAssets = selectedIds.map(id => items.find(item => item.id === id)).filter(Boolean);
+  const isSelected = item => manyMode ? selectedIds.includes(item.id) : modalMode && selectedId === item.id;
+  const isUsed = item => manyMode && usedIds.includes(item.id);
+  const selectionFull = manyMode && selectedIds.length >= maximumSelection;
+  const chooseAsset = item => manyMode ? setSelectedIds(current => current.includes(item.id) ? current.filter(id => id !== item.id) : current.length < maximumSelection ? [...current, item.id] : current) : modalMode ? setSelectedId(item.id) : onSelect?.(item);
   const subviewOpen = Boolean(editTarget || archiveTarget);
   useEffect(() => {
     if (!modalMode) return;
@@ -629,13 +636,13 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       <ul className={`media-list twe-asset-list twe-asset-list--${layout}`}>
         {items.filter(item => (item.alt_text || "").toLowerCase().includes(librarySearch.trim().toLowerCase())).map((item) => (
           <li key={item.id}>
-            <button type="button" className="twe-asset-primary" disabled={previewBusy === item.id || (!onSelect && !configured) || (modalMode && modalBusy)} aria-busy={previewBusy === item.id || undefined}
-              aria-pressed={modalMode && pickerMode ? selectedId === item.id : undefined}
-              aria-label={onSelect ? `${modalMode ? "Select" : "Use"} ${item.alt_text}` : `Preview ${item.alt_text}`}
-              onClick={() => onSelect ? chooseAsset(item) : showPreview(item)}>
+            <button type="button" className="twe-asset-primary" disabled={previewBusy === item.id || (!pickerMode && !configured) || (modalMode && modalBusy) || isUsed(item) || (selectionFull && !isSelected(item))} aria-busy={previewBusy === item.id || undefined}
+              aria-pressed={modalMode && pickerMode ? isSelected(item) : undefined}
+              aria-label={isUsed(item) ? `${item.alt_text}, already added` : pickerMode ? `${modalMode ? "Select" : "Use"} ${item.alt_text}` : `Preview ${item.alt_text}`}
+              onClick={() => pickerMode ? chooseAsset(item) : showPreview(item)}>
               <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured} logo={assetKind === "brand"} revision={item.previewRevision || 0}/>
-              <span className="twe-asset-copy"><strong title={item.alt_text}>{item.alt_text}</strong>{canViewDimensions && item.width && item.height ? <small>{item.width} × {item.height}px</small> : null}</span>
-              {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name={modalMode && selectedId === item.id ? "check" : "arrow"}/>}
+              <span className="twe-asset-copy"><strong title={item.alt_text}>{item.alt_text}</strong>{canViewDimensions && item.width && item.height ? <small>{item.width} × {item.height}px</small> : null}{isUsed(item) && <small>Already added</small>}</span>
+              {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name={isSelected(item) || isUsed(item) ? "check" : manyMode ? "plus" : "arrow"}/>}
             </button>
             {(!pickerMode || assetKind === "brand") && canWrite && <details className="twe-asset-actions">
               <summary><span>More actions</span><NavigationIcon name="arrow"/></summary>
@@ -715,7 +722,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       className="twe-media-picker-modal" size="xl"
       onClose={() => { if (modalBusy) return; if (editTarget) setEditTarget(null); else if (archiveTarget) setArchiveTarget(null); else onClose(); }}
       closeDisabled={modalBusy}
-      footer={!subviewOpen && <><Button type="button" icon={null} disabled={modalBusy} onClick={onClose}>{pickerMode ? "Cancel" : "Close"}</Button>{pickerMode && <Button type="button" variant="primary" icon="check" disabled={!selectedAsset || modalBusy} onClick={() => selectedAsset && onSelect(selectedAsset)}>{assetKind === "brand" ? "Use selected asset" : "Use selected image"}</Button>}</>}
+      footer={!subviewOpen && <><Button type="button" icon={null} disabled={modalBusy} onClick={onClose}>{pickerMode ? "Cancel" : "Close"}</Button>{manyMode && <><span className="twe-media-picker-count" role="status">{selectedAssets.length} of {maximumSelection} selected</span><Button type="button" variant="primary" icon="check" disabled={!selectedAssets.length || modalBusy} onClick={() => onSelectMany(selectedAssets)}>{selectedAssets.length > 1 ? `Add ${selectedAssets.length} photos` : "Add photo"}</Button></>}{pickerMode && !manyMode && <Button type="button" variant="primary" icon="check" disabled={!selectedAsset || modalBusy} onClick={() => selectedAsset && onSelect(selectedAsset)}>{assetKind === "brand" ? "Use selected asset" : "Use selected image"}</Button>}</>}
     >
       <div ref={modalLibraryPane} tabIndex={-1} hidden={subviewOpen} className="twe-media-picker-library">{libraryContent}</div>
       {subviewOpen && <div ref={modalPane} tabIndex={-1} className="twe-media-picker-subview">

@@ -52,3 +52,9 @@ test("pack delivery policy requires approval, an approved revision and zero conf
   for(const plan of [{...pack,status:"draft"},{...pack,stage:"proposal"},{...pack,approved_revision_id:null}]) assert.throws(()=>assertPackDelivery(plan,paid),{status:409});
   for(const summary of [paymentSummary(undefined),paymentSummary(terms,100000),paymentSummary(terms,199999)]) assert.throws(()=>assertPackDelivery(pack,summary),{status:409});
 });
+
+test("payment terms need no reason, but a reversal still does",()=>{
+  const id="10000000-0000-4000-8000-000000000001";
+  assert.equal(feeTermsSchema.parse({operationId:id,expectedVersion:0,currency:"GHS",feeMinor:200000,depositMinor:100000}).reason,null);
+  assert.equal(paymentReversalSchema.safeParse({operationId:id,expectedVersion:1,paymentId:id,receivedDate:"2026-01-01"}).success,false);
+});

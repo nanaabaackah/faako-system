@@ -299,3 +299,11 @@ test("a change request is shown instead of the group status, and response emails
   assert.match(source("App.jsx"), /initialReference=\{destination\.planReference\}/);
   assert.match(source("App.jsx"), /\^TP-\[A-F0-9\]\{12\}\$/);
 });
+
+test("section photos are added several at a time, within the space left", () => {
+  const picker = source("components/TravelPlanPhotoPicker.jsx"), library = source("components/MediaLibrary.jsx");
+  assert.match(picker, /maximumSelection:maximum-photos\.length/);
+  assert.match(picker, /onChange\(\[\.\.\.photos,\.\.\.items\.map/);
+  assert.match(library, /current\.length < maximumSelection/);
+  assert.match(library, /onSelectMany\(selectedAssets\)/);
+});

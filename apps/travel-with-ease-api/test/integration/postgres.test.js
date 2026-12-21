@@ -626,7 +626,9 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     const body={schemaVersion:1,trip:{title:"Revision pack",destination:"Kumasi",startDate:"2028-03-10",endDate:"2028-03-15",currency:"USD"},cover:{layout:"editorial",headline:"Revision pack",heroMediaId:null},packDetails:{welcome:"Welcome"},sections:[],closing:{visible:true,heading:"Ready",message:"Synthetic closing",action:"none",mediaId:null}};
     const created=await repository.create({sourceKind:"scratch",sourceId:null,stage:"pack",body},editor,"pack-update-create");
     const payments=new TravelPlanPayments(pool,organisationId);
-    await payments.setTerms(created.reference,{operationId:randomUUID(),expectedVersion:0,currency:"USD",feeMinor:10000,depositMinor:5000,reason:"Synthetic revision test"},owner,"pack-update-terms");
+    // No reason is needed, and repeating the request does not add a version.
+    const packTerms={operationId:randomUUID(),expectedVersion:0,currency:"USD",feeMinor:10000,depositMinor:5000};
+    for(let attempt=0;attempt<2;attempt++)assert.equal((await payments.setTerms(created.reference,packTerms,owner,"pack-update-terms")).version,1);
     await payments.record(created.reference,{operationId:randomUUID(),expectedVersion:1,amountMinor:10000,receivedDate:"2026-12-17",paymentReference:"SYNTHETIC-REVISION",note:null},owner,"pack-update-payment");
     await repository.approve(created.reference,1,owner,"pack-update-approve");
     const delivery=new TravelPackDelivery(pool,organisationId,"test",{enabled:true});
