@@ -12,7 +12,8 @@
     "@faako/security": "workspace:*",
     "@faako/theme": "workspace:*",
     "@faako/types": "workspace:*",
-    "@faako/utils": "workspace:*"
+    "@faako/utils": "workspace:*",
+    "motion": "14.14.0"
   },
   "peerDependencies": {
     "react": ">=18",
@@ -28,6 +29,8 @@
     "./ui.css": "./src/ui.css",
     "./form-controls.css": "./src/form-controls.css",
     "./compat.css": "./src/compat.css",
-    "./reebs-sidebar.css": "./src/reebs-sidebar.css"
+    "./reebs-sidebar.css": "./src/reebs-sidebar.css",
+    "./travel-document": "./src/travel-document/index.ts",
+    "./travel-document.css": "./src/travel-document/travel-document.css"
   }
 }

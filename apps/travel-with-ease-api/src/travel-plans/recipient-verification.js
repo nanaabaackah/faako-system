@@ -26,13 +26,16 @@ export class RecipientVerification {
     const challengeId=randomUUID(), messageId=randomUUID();
     const queued=await transaction(this.pool,async client=>{
       const {share,plan}=await this.access(client,link);
-      const prior=(await client.query(`SELECT send_count,issued_at>now()-interval '1 minute' AS cooling_down FROM ${this.verificationTable} WHERE organisation_id=$1 AND share_id=$2`,[this.organisationId,share.id])).rows[0];
-      if (prior?.cooling_down || prior?.send_count>=10) throw limited();
+      const prior=(await client.query(`SELECT send_count,issued_at>now()-interval '1 minute' AS cooling_down,issued_at>now()-interval '24 hours' AS recent FROM ${this.verificationTable} WHERE organisation_id=$1 AND share_id=$2`,[this.organisationId,share.id])).rows[0];
+      // At most ten codes per link in a rolling day: the count restarts once a
+      // day has passed since the last code, so long-lived pack links cannot
+      // permanently lock out a traveller who changes devices.
+      if (prior?.cooling_down || (prior?.recent && prior.send_count>=10)) throw limited();
       const recipient=this.environment==="production"?share.recipient_email:testMailbox;
       const payload=proposalVerificationTemplate({code,staging:this.environment!=="production",pack:this.mode==="pack"});
       await client.query(`INSERT INTO ${this.verificationTable}(organisation_id,share_id,challenge_id,code_mac,expires_at,send_count)
         VALUES($1,$2,$3,$4,now()+interval '10 minutes',1)
-        ON CONFLICT(organisation_id,share_id) DO UPDATE SET challenge_id=EXCLUDED.challenge_id,code_mac=EXCLUDED.code_mac,issued_at=now(),expires_at=EXCLUDED.expires_at,send_count=${this.verificationTable}.send_count+1,attempts=0`,[this.organisationId,share.id,challengeId,codeMac(this.key,share.id,challengeId,code)]);
+        ON CONFLICT(organisation_id,share_id) DO UPDATE SET challenge_id=EXCLUDED.challenge_id,code_mac=EXCLUDED.code_mac,issued_at=now(),expires_at=EXCLUDED.expires_at,send_count=CASE WHEN ${this.verificationTable}.issued_at>now()-interval '24 hours' THEN ${this.verificationTable}.send_count+1 ELSE 1 END,attempts=0`,[this.organisationId,share.id,challengeId,codeMac(this.key,share.id,challengeId,code)]);
       await client.query("INSERT INTO twe.communication_messages(id,organisation_id,environment,business_record_type,business_record_id,recipient_email,template_key,subject) VALUES($1,$2,$3,'travel_plan',$4,$5,$6,$7)",[messageId,this.organisationId,this.environment,plan.id,recipient,this.mode==="pack"?"travel-pack-verification":"proposal-verification",payload.subject]);
       await appendAudit(client,{organisationId:this.organisationId,action:"travel_plan."+this.mode+"_verification_requested",recordId:share.participant_id || share.id,requestId});
       return {recipient,payload,shareId:share.id};

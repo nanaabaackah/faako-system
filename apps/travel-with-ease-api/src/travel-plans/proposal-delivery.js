@@ -62,6 +62,16 @@ export class ProposalDelivery {
     const {customer,staff}=await this.createMessages(client,plan,item,environment,prior);
     await client.query("INSERT INTO twe.proposal_shares(id,organisation_id,plan_id,revision_id,environment,generation,recipient_email,recipient_name,created_by,expires_at,client_message_id,staff_message_id,participant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()+interval '7 days',$10,$11,$12)",[id,this.organisationId,plan.id,plan.approved_revision_id,environment,generation,item.email,item.name,actor.id,customer,staff,item.id]);
   }
+  // An approved amendment keeps the share id and generation, so the link the
+  // client already holds stays valid. The share moves to the new revision and
+  // participant, gets a fresh window and queues an "updated" notification.
+  async refreshShare(client,plan,item,prior) {
+    const {customer,staff}=await this.createMessages(client,plan,item,prior.environment,prior);
+    await client.query(`UPDATE twe.proposal_shares SET revision_id=$3,participant_id=$4,recipient_name=$5,refreshed_at=now(),expires_at=now()+interval '7 days',
+      first_viewed_at=NULL,last_viewed_at=NULL,client_message_id=$6,staff_message_id=$7,delivery_status='pending',attempts=0,available_at=now(),
+      first_attempt_at=NULL,lease_token=NULL,lease_until=NULL,last_error_code=NULL
+      WHERE organisation_id=$1 AND id=$2 AND revoked_at IS NULL`,[this.organisationId,prior.id,plan.approved_revision_id,item.id,item.name,customer,staff]);
+  }
   async closeMessages(client,share,reason) {
     await client.query("UPDATE twe.communication_messages SET status='suppressed',last_error_code=$4,status_updated_at=now(),updated_at=now() WHERE organisation_id=$1 AND id IN ($2,$3) AND status='queued' AND provider_id IS NULL",[this.organisationId,share.client_message_id,share.staff_message_id,reason]);
   }

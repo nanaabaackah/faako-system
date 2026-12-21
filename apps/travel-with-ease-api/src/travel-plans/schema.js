@@ -9,6 +9,9 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 }, "Use a valid calendar date.");
 const currency = z.string().regex(/^[A-Z]{3}$/);
 const minorUnits = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const textList = (items, maximum) => z.array(boundedText(maximum)).max(items).optional();
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a 24-hour time such as 14:00.").optional();
+const fact = z.object({ id, label: boundedText(80), value: boundedText(300) }).strict();
 const layout = z.enum(["editorial", "classic", "immersive", "image_text", "feature_grid", "gallery", "timeline", "comparison", "checklist", "tickets", "split"]);
 
 const sectionBase = z.object({
@@ -17,11 +20,16 @@ const sectionBase = z.object({
   visible: z.boolean().default(true),
   layout,
   clientNotes: optionalText(4_000),
+  // Short line under the section in the pack contents, e.g. "Customised for Accra · dry season".
+  summary: optionalText(240),
 }).strict();
 
 const textItem = z.object({ id, heading: boundedText(120), text: optionalText(2_000) }).strict();
 const mediaItem = z.object({ mediaId: id, alt: boundedText(500), caption: optionalText(500) }).strict();
-const locationDateTime = z.object({ location: boundedText(160), dateTime: z.string().datetime({ offset: true }) }).strict();
+const locationDateTime = z.object({
+  location: boundedText(160), dateTime: z.string().datetime({ offset: true }),
+  code: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter airport code.").optional(), terminal: optionalText(40),
+}).strict();
 
 const overviewSection = sectionBase.extend({
   type: z.literal("overview"),
@@ -33,6 +41,10 @@ const flightsSection = sectionBase.extend({
   content: z.object({ items: z.array(z.object({
     id, carrier: boundedText(120), flightNumber: optionalText(30), departure: locationDateTime,
     arrival: locationDateTime, cabin: optionalText(80), bookingReference: optionalText(80), notes: optionalText(1_000), clientNotes: optionalText(1_000),
+    direction: z.enum(["outbound", "return", "connection", "internal"]).optional(), seat: optionalText(80), stops: optionalText(200),
+    cabinBaggage: optionalText(200), holdBaggage: optionalText(200), checkIn: optionalText(200), policies: textList(20, 300),
+    // Booking references stay private unless staff choose to show one in the pack.
+    showBookingReference: z.boolean().optional(),
   }).strict()).max(40) }).strict(),
 }).strict();
 
@@ -41,13 +53,16 @@ const accommodationSection = sectionBase.extend({
   content: z.object({ items: z.array(z.object({
     id, name: boundedText(160), location: boundedText(200), checkIn: isoDate, checkOut: isoDate,
     room: optionalText(120), bookingReference: optionalText(80), notes: optionalText(2_000), clientNotes: optionalText(2_000), media: z.array(mediaItem).max(12).default([]),
+    checkInTime: clockTime, checkOutTime: clockTime, inclusions: textList(20, 200), phone: optionalText(60),
+    email: z.string().trim().email().max(254).optional(), directionsUrl: z.string().trim().url().max(500).refine(value => value.startsWith("https://"), "Use an https link.").optional(),
+    arrivalTransfer: optionalText(1_000), showBookingReference: z.boolean().optional(),
   }).strict()).max(30) }).strict(),
 }).strict();
 
 const itinerarySection = sectionBase.extend({
   type: z.literal("itinerary"),
   content: z.object({ days: z.array(z.object({
-    id, day: z.number().int().min(0).max(366), date: isoDate, title: boundedText(160), summary: optionalText(2_000),
+    id, day: z.number().int().min(0).max(366), date: isoDate, title: boundedText(160), summary: optionalText(2_000), city: optionalText(120),
     clientNotes: optionalText(2_000), experiences: z.array(textItem.extend({ time: optionalText(80), pickup: optionalText(200), estimatedCost: optionalText(120), clientNotes: optionalText(1_000) }).strict()).max(30).default([]), media: z.array(mediaItem).max(20).default([]),
   }).strict()).min(1).max(366) }).strict(),
 }).strict();
@@ -65,9 +80,24 @@ const budgetSection = sectionBase.extend({
   content: z.object({ currency, basis: z.enum(["per_person", "per_group", "per_room"]), options: z.array(pricingOption).min(1).max(12), notes: optionalText(2_000) }).strict(),
 }).strict();
 
-const entrySection = (type) => sectionBase.extend({
+const entrySection = (type, extra = {}) => sectionBase.extend({
   type: z.literal(type),
-  content: z.object({ items: z.array(textItem.extend({ media: z.array(mediaItem).max(12).default([]) }).strict()).max(100) }).strict(),
+  content: z.object({ items: z.array(textItem.extend({ media: z.array(mediaItem).max(12).default([]), ...extra }).strict()).max(100) }).strict(),
+}).strict();
+const diningFields = { cuisine: optionalText(80), priceLevel: z.number().int().min(1).max(4).optional() };
+
+// "Know before you go": currency, language, time zone, power, tipping, apps.
+const essentialsSection = sectionBase.extend({
+  type: z.literal("essentials"),
+  content: z.object({ items: z.array(fact).max(30) }).strict(),
+}).strict();
+
+// A traveller's trip budget (estimated vs actual), not a price quote.
+const spendingSection = sectionBase.extend({
+  type: z.literal("spending"),
+  content: z.object({ currency, items: z.array(z.object({
+    id, category: boundedText(120), estimatedMinor: minorUnits, actualMinor: minorUnits.optional(), notes: optionalText(300),
+  }).strict()).max(40) }).strict(),
 }).strict();
 
 const inclusionSection = sectionBase.extend({
@@ -82,7 +112,7 @@ const checklistSection = (type) => sectionBase.extend({
 
 const safetySection = sectionBase.extend({
   type: z.literal("safety"),
-  content: z.object({ emergency: z.array(z.object({ id, label: boundedText(120), value: boundedText(300) }).strict()).max(30), guidance: z.array(boundedText(1_000)).max(50) }).strict(),
+  content: z.object({ emergency: z.array(z.object({ id, label: boundedText(120), value: boundedText(300) }).strict()).max(30), guidance: z.array(boundedText(1_000)).max(50), dos: textList(30, 300), donts: textList(30, 300) }).strict(),
 }).strict();
 
 const documentsSection = sectionBase.extend({
@@ -92,8 +122,9 @@ const documentsSection = sectionBase.extend({
 
 export const travelPlanSectionSchema = z.discriminatedUnion("type", [
   overviewSection, flightsSection, accommodationSection, itinerarySection, budgetSection,
-  entrySection("dining"), entrySection("transportation"), entrySection("recommendations"),
+  entrySection("dining", diningFields), entrySection("transportation"), entrySection("recommendations"),
   inclusionSection, checklistSection("requirements"), checklistSection("packing"), safetySection, documentsSection,
+  essentialsSection, spendingSection,
 ]);
 
 const coverSchema = z.object({
@@ -107,9 +138,13 @@ const closingSchema = z.object({
 
 export const travelPlanBodySchema = z.object({
   schemaVersion: z.literal(1),
-  trip: z.object({ title: boundedText(160), destination: boundedText(160), startDate: isoDate, endDate: isoDate, currency, travellerLabel: optionalText(160) }).strict(),
+  trip: z.object({ title: boundedText(160), destination: boundedText(160), startDate: isoDate, endDate: isoDate, currency, travellerLabel: optionalText(160), travellerCount: z.number().int().min(1).max(500).optional() }).strict(),
   cover: coverSchema,
-  packDetails: z.object({ welcome: optionalText(4_000), purpose: optionalText(200), practicalInfo: optionalText(4_000), insurance: optionalText(4_000) }).strict().optional(),
+  packDetails: z.object({
+    welcome: optionalText(4_000), purpose: optionalText(200), practicalInfo: optionalText(4_000), insurance: optionalText(4_000),
+    signOff: optionalText(80), signature: optionalText(80), plannerNote: optionalText(1_000),
+    facts: z.array(fact).max(12).optional(), onArrival: textList(20, 300),
+  }).strict().optional(),
   sections: z.array(travelPlanSectionSchema).max(80),
   closing: closingSchema,
 }).strict().superRefine((body, context) => {
@@ -119,6 +154,7 @@ export const travelPlanBodySchema = z.object({
   for (const [index, section] of body.sections.entries()) {
     if (sectionIds.has(section.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ["sections", index, "id"], message: "Section IDs must be unique." });
     sectionIds.add(section.id);
+    if (section.type === "spending" && section.content.currency !== body.trip.currency) context.addIssue({ code: z.ZodIssueCode.custom, path: ["sections", index, "content", "currency"], message: "Trip budget currency must match trip currency." });
     if (section.type === "budget") {
       if (section.content.currency !== body.trip.currency) context.addIssue({ code: z.ZodIssueCode.custom, path: ["sections", index, "content", "currency"], message: "Budget currency must match trip currency." });
       for (const [optionIndex, option] of section.content.options.entries()) {

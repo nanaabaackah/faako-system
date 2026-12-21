@@ -31,9 +31,11 @@ test("non-ledger historical invoices retain their existing total", () => {
   assert.equal(rows[0].amount, 100);
 });
 
-test("projection deduplication is organization scoped and excludes standalone Paystack revenue", () => {
+test("projection deduplication is organization scoped and hides only allocated standalone revenue", () => {
   const keys = new Set([invoiceAccountingKey(invoice)]);
   assert.equal(isInvoiceLedgerProjection({ ...invoice, source: "INVOICE_PAYMENT" }, keys), true);
   assert.equal(isInvoiceLedgerProjection({ ...invoice, organizationId: 8, source: "INVOICE_PAYMENT" }, keys), false);
-  assert.equal(isInvoiceLedgerProjection({ ...invoice, source: "PAYSTACK_STANDALONE" }, keys), false);
+  assert.equal(isInvoiceLedgerProjection({ ...invoice, source: "PAYSTACK_STANDALONE" }, keys), true);
+  assert.equal(isInvoiceLedgerProjection({ ...invoice, invoiceNumber: null, source: "PAYSTACK_STANDALONE" }, keys), false);
 });
+

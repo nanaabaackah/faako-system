@@ -94,6 +94,7 @@ test("payment links use top-right expandable toast and retain correct states on 
   await panel.getByRole("button", { name: "Verify payment" }).click();
   await expect(panel.getByText("Paid", { exact: true })).toBeVisible();
   await expect(viewport.locator(".ui-toast--success")).toContainText("Payment confirmed.");
+  await panel.getByText("More actions", { exact: true }).click();
   await panel.getByRole("button", { name: "Reconcile refund" }).click();
   await panel.getByLabel("Paystack refund ID").fill("123");
   await panel.getByRole("button", { name: "Verify refund" }).click();

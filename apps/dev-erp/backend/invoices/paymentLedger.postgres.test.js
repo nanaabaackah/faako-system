@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import test from "node:test";
@@ -7,7 +8,7 @@ import prismaPkg from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
-import { createInvoicePaymentHandlers, settlePaystackInvoice, settlePaystackStandalone, reconcilePaystackRefund } from "./paymentLedger.js";
+import { createInvoicePaymentHandlers, settlePaystackInvoice, settlePaystackStandalone, reconcilePaystackRefund, allocateStandaloneReceipt } from "./paymentLedger.js";
 import { createPaystackPaymentLink } from "../payments/paystackRequests.js";
 
 const execFileAsync = promisify(execFile);
@@ -181,7 +182,7 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   const gatewayFor = (reference, amountPesewas, status = "success") => ({ verify: async () => ({
     reference, status, amountPesewas, currency: "GHS", paidAt: "2026-10-18T11:30:00Z",
   }) });
-  const firstRef = `STANDALONE-${suffix}`;
+  const firstRef = "DEV-" + createHash("sha256").update("standalone-" + suffix).digest("hex");
   await createStandaloneIntent(firstRef, 3000n);
   assert.equal((await settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000, "pending"), reference: firstRef })).settled, false);
   assert.equal((await settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000, "failed"), reference: firstRef })).settled, false);
@@ -196,6 +197,17 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   const partial = await prisma.devErpStandalonePaymentRequest.findUniqueOrThrow({ where: { id: standalone.id } });
   assert.equal(partial.receivedPesewas, 3000n);
   assert.equal(partial.status, "PARTIAL");
+  const allocationArgs = { prisma, reference: firstRef, organizationId: organization.id, userId: users[0].id };
+  const allocations = await Promise.all([1, 2].map(() => allocateStandaloneReceipt(allocationArgs)));
+  assert.equal(allocations[0].invoiceId, allocations[1].invoiceId);
+  assert.deepEqual(allocations.map(item => item.idempotentReplay).sort(), [false, true]);
+  const allocatedInvoiceId = allocations[0].invoiceId;
+  const allocatedInvoice = await prisma.invoice.findUniqueOrThrow({ where: { id: allocatedInvoiceId } });
+  assert.equal(allocatedInvoice.status, "PAID");
+  assert.equal(Number(allocatedInvoice.paidAmount), 30);
+  assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: allocatedInvoiceId } }), 1);
+  assert.equal(await prisma.accountingEntry.count({ where: { organizationId: organization.id, invoiceNumber: allocatedInvoice.invoiceNumber, type: "REVENUE" } }), 1);
+  assert.equal((await prisma.accountingEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceRef: "paystack:" + firstRef } })).invoiceNumber, allocatedInvoice.invoiceNumber);
   assert.equal((await settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000, "reversed"), reference: firstRef })).settled, false);
   const reversal = await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference: firstRef } });
   assert.equal(reversal.status, "SETTLED");
@@ -269,9 +281,13 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   assert.equal((await prisma.devErpStandalonePaymentRequest.findUniqueOrThrow({ where: { id: standalone.id } })).receivedPesewas, 2000n);
   const refundEntry = await prisma.accountingEntry.findFirstOrThrow({ where: { source: "PAYSTACK_STANDALONE", sourceRef: "paystack:refund:10002" } });
   assert.equal(Number(refundEntry.amount), -30);
+  assert.equal(refundEntry.invoiceNumber, allocatedInvoice.invoiceNumber);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: allocatedInvoiceId } })).paidAmount), 0);
+  assert.equal(await prisma.invoicePaymentLedgerEntry.count({ where: { invoiceId: allocatedInvoiceId, entryType: "REFUND" } }), 1);
   assert.equal(await prisma.accountingEntry.count({ where: { source: "PAYSTACK_STANDALONE", sourceRef: "paystack:refund:10002" } }), 1);
 
   const posted = await prisma.invoicePaymentLedgerEntry.findFirstOrThrow({ where: { paymentId, entryType: "PAYMENT" } });
   await assert.rejects(prisma.invoicePaymentLedgerEntry.update({ where: { id: posted.id }, data: { reason: "mutation attempt" } }), /immutable/i);
   await assert.rejects(prisma.invoicePaymentLedgerEntry.delete({ where: { id: posted.id } }), /immutable/i);
 });
+

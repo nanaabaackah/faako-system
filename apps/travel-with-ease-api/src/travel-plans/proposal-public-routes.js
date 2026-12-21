@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { createErrorResponse,createSuccessResponse } from "@faako/api-contracts";
 import { TravelPlanError } from "./schema.js";
+import { clientLimits } from "./public-limits.js";
 
 const token=z.string().min(80).max(128);
 const linkSchema=z.object({link:token}).strict();
@@ -16,8 +17,8 @@ const decideSchema=viewSchema.extend({decision:z.object({
 // Each verified share gets a separate, host-only HttpOnly cookie. It is
 // never returned in JSON or stored in browser-accessible storage.
 export function proposalSessionCookieName(link) {
-  const match=/^v1\.([0-9a-f-]{36})\.[0-9]{10}\.[A-Za-z0-9_-]{43}$/.exec(link || "");
-  return match ? "twe_proposal_" + match[1] : null;
+  const match=/^(?:v1\.([0-9a-f-]{36})\.[0-9]{10}|v2\.([0-9a-f-]{36})(?:\.[0-9]{10})?)\.[A-Za-z0-9_-]{43}$/.exec(link || "");
+  return match ? "twe_proposal_" + (match[1] || match[2]) : null;
 }
 function readSession(req,link) {
   const name=proposalSessionCookieName(link);
@@ -42,8 +43,8 @@ export function proposalPublicRoutes({service,allowedOrigins,limiter,logger}) {
       return res.status(503).json(createErrorResponse({code:"service_unavailable",message:"Proposal service is temporarily unavailable."},{requestId:req.requestId}));
     }
   };
-  router.post("/request-code",limiter({limit:10,windowMs:10*60000}),handle(linkSchema,(data,req)=>service.requestCode(data.link,req.requestId)));
-  router.post("/verify-code",limiter({limit:30,windowMs:10*60000}),handle(codeSchema,async(data,req)=>{
+  router.post("/request-code",...clientLimits(limiter,10),handle(linkSchema,(data,req)=>service.requestCode(data.link,req.requestId)));
+  router.post("/verify-code",...clientLimits(limiter,30),handle(codeSchema,async(data,req)=>{
     const {proof}=await service.verifyCode(data.link,data.code,req.requestId);
     const name=proposalSessionCookieName(data.link);
     const expires=new Date(Number(proof.split(".")[2])*1000);
@@ -51,7 +52,7 @@ export function proposalPublicRoutes({service,allowedOrigins,limiter,logger}) {
     req.res.cookie(name,proof,{httpOnly:true,secure:!["development","test"].includes(service.environment),sameSite:"strict",path:"/api/public/proposals",expires});
     return {verified:true};
   }));
-  router.post("/view",limiter({limit:60,windowMs:10*60000}),handle(viewSchema,(data,req)=>service.view(data.link,readSession(req,data.link))));
-  router.post("/decision",limiter({limit:20,windowMs:10*60000}),handle(decideSchema,(data,req)=>service.decide(data.link,readSession(req,data.link),data.decision,req.requestId)));
+  router.post("/view",...clientLimits(limiter,60),handle(viewSchema,(data,req)=>service.view(data.link,readSession(req,data.link))));
+  router.post("/decision",...clientLimits(limiter,20),handle(decideSchema,(data,req)=>service.decide(data.link,readSession(req,data.link),data.decision,req.requestId)));
   return router;
 }

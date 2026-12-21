@@ -10416,6 +10416,10 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
 
   const nextOrganizationId = updateData.organizationId ?? invoice.organizationId;
   const nextInvoiceNumber = updateData.invoiceNumber ?? invoice.invoiceNumber;
+  if (invoice.paymentLedgerActivatedAt &&
+      (nextOrganizationId !== invoice.organizationId || nextInvoiceNumber !== invoice.invoiceNumber)) {
+    return res.status(409).json({ error: "The organization and invoice number cannot change after payments are posted." });
+  }
   if (
     nextOrganizationId !== invoice.organizationId ||
     nextInvoiceNumber !== invoice.invoiceNumber
@@ -10434,7 +10438,9 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
   }
 
   const updatedInvoice = await prisma.invoice.update({
-    where: { id: invoice.id },
+    // The payment ledger may have activated concurrently while the invoice
+    // was being edited. Never overwrite financial identity from a stale read.
+    where: { id: invoice.id, paymentLedgerActivatedAt: invoice.paymentLedgerActivatedAt, updatedAt: invoice.updatedAt },
     data: {
       ...updateData,
       ...(lineItems
@@ -10456,7 +10462,11 @@ app.patch("/api/invoices/:id", authMiddleware, requireAdmin, async (req, res) =>
       organization: { select: { id: true, name: true, slug: true } },
       lineItems: { orderBy: { sortOrder: "asc" } },
     },
+  }).catch(error => {
+    if (error?.code === "P2025") return null;
+    throw error;
   });
+  if (!updatedInvoice) return res.status(409).json({ error: "Invoice changed while editing. Reload before saving." });
 
   res.json(serializeInvoice(updatedInvoice));
 });

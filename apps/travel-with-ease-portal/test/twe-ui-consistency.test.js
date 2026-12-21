@@ -5,7 +5,7 @@ const portal = path => readFileSync(new URL("../src/" + path, import.meta.url), 
 const web = path => readFileSync(new URL("../../travel-with-ease-web/src/" + path, import.meta.url), "utf8");
 
 test("private proposal controls have complete TWE color tokens and visible selected choices", () => {
-  const styles = web("styles/components/proposal-client.css"), client = web("components/ProposalClient.jsx");
+  const styles = readFileSync(new URL("../../../packages/ui/src/travel-document/travel-document.css", import.meta.url), "utf8"), client = web("components/ProposalClient.jsx");
   for (const token of ["text", "surface", "border", "accent", "accent-contrast"]) assert.ok(styles.includes("--sys-" + token + ":"));
   assert.match(styles, /\.ui-choice--radio[^{}]*:checked[^{}]*\{[^}]*border-color: var\(--brand-navy\)/);
   assert.match(styles, /\.ui-choice--checkbox[^{}]*:checked[^{}]*\{[^}]*background: var\(--brand-navy\)[^}]*color: #fff/);

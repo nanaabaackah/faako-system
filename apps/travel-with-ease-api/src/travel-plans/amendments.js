@@ -27,7 +27,7 @@ const omitInternal = (value) => {
   if (Array.isArray(value)) return value.map(omitInternal);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value)
-    .filter(([key]) => !["media","mediaId","heroMediaId","clientNotes","notes","bookingReference"].includes(key))
+    .filter(([key]) => !["media","mediaId","heroMediaId","clientNotes","notes","bookingReference","showBookingReference","summary"].includes(key))
     .map(([key,item]) => [key,omitInternal(item)]));
 };
 
@@ -43,24 +43,37 @@ export function proposalAmendmentImpact(previous,next) {
   return {material:reasons.length>0,reasons};
 }
 
+// Details staff add only while preparing the pack. A proposal update keeps them.
+const packOnlyItemFields={
+  flights:["clientNotes","seat","cabinBaggage","holdBaggage","checkIn","policies","showBookingReference"],
+  accommodation:["clientNotes","media","checkInTime","checkOutTime","inclusions","phone","email","directionsUrl","arrivalTransfer","showBookingReference"],
+  dining:["clientNotes","media"],transportation:["clientNotes","media"],recommendations:["clientNotes","media"],
+};
+const packOnlySections=new Set(["documents","spending"]);
+const keep=(item,old,fields)=>{
+  const next={...item};
+  for(const field of fields){if(old[field]===undefined)delete next[field];else next[field]=old[field];}
+  return next;
+};
 function preservePackDetails(proposal,pack) {
   const current=new Map(pack.sections.map(section=>[section.id,section]));
   const sections=proposal.sections.map(section=>{
     const existing=current.get(section.id);
     if(!existing||existing.type!==section.type)return section;
-    const merged={...section,clientNotes:existing.clientNotes};
+    const merged=keep(section,existing,["clientNotes","summary"]);
     if(section.type==="itinerary")merged.content={...section.content,days:section.content.days.map(day=>{
       const old=existing.content.days.find(item=>item.id===day.id);
       return old?{...day,clientNotes:old.clientNotes,media:old.media,experiences:day.experiences.map(item=>{
         const prior=old.experiences.find(entry=>entry.id===item.id);return prior?{...item,clientNotes:prior.clientNotes}:item;
       })}:day;
     })};
-    if(["accommodation","dining","transportation","recommendations"].includes(section.type))merged.content={...section.content,items:section.content.items.map(item=>{
-      const old=existing.content.items.find(entry=>entry.id===item.id);return old?{...item,clientNotes:old.clientNotes,media:old.media}:item;
+    const fields=packOnlyItemFields[section.type];
+    if(fields)merged.content={...section.content,items:section.content.items.map(item=>{
+      const old=existing.content.items.find(entry=>entry.id===item.id);return old?keep(item,old,fields):item;
     })};
     return merged;
   });
-  for(const section of pack.sections)if(section.type==="documents"&&!sections.some(item=>item.id===section.id))sections.push(section);
+  for(const section of pack.sections)if(packOnlySections.has(section.type)&&!sections.some(item=>item.id===section.id))sections.push(section);
   return {...proposal,packDetails:pack.packDetails,cover:{...proposal.cover,heroMediaId:pack.cover.heroMediaId},sections,
     closing:{...proposal.closing,mediaId:pack.closing.mediaId}};
 }

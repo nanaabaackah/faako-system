@@ -22,10 +22,15 @@ const updateItem = (items, key, patch) =>
 const parseLines = (value) => String(value || "").split("\n").map((line) => line.trim()).filter(Boolean);
 const joinLines = (value) => (Array.isArray(value) ? value.join("\n") : "");
 
-function PricingSummary({ commercial, compact = false }) {
+function PricingSummary({ commercial, compact = false, revision = null }) {
   const totals = commercial?.totals || {};
   const currency = commercial?.currency || "GHS";
-  const balance = Math.max(Number(totals.oneTimeTotal || 0) - Number(totals.depositAmount || 0), 0);
+  const gross = Number(totals.oneTimeTotal || 0);
+  const balance = Math.max(gross - Number(totals.depositAmount || 0), 0);
+  const priorPaid = Number(revision?.previousPaid || 0);
+  const priorBilled = Number(revision?.previousBilled || 0);
+  const showRevision = revision && !revision.identityMismatch && currency === revision.currency;
+  const needsReconciliation = revision?.reconciliationRequired || revision?.identityMismatch || revision?.recurringReviewRequired || (priorBilled > gross && priorBilled > priorPaid);
   return (
     <aside className={`structured-pricing ${compact ? "is-compact" : ""}`} aria-label="Quotation summary">
       <div><span>One-time total</span><strong>{formatProposalMoney(totals.oneTimeTotal, currency)}</strong></div>
@@ -33,10 +38,19 @@ function PricingSummary({ commercial, compact = false }) {
       <div><span>Annual recurring</span><strong>{formatProposalMoney(totals.recurringAnnualTotal, currency)}</strong></div>
       <div><span>Discount</span><strong>−{formatProposalMoney(totals.discount, currency)}</strong></div>
       <div><span>Tax</span><strong>{formatProposalMoney(totals.taxAmount, currency)}</strong></div>
-      <div><span>Deposit</span><strong>{formatProposalMoney(totals.depositAmount, currency)}</strong></div>
-      <div><span>Remaining balance</span><strong>{formatProposalMoney(balance, currency)}</strong></div>
+      {showRevision ? <>
+        <div><span>Previously paid</span><strong>−{formatProposalMoney(priorPaid, currency)}</strong></div>
+        <div><span>Existing invoice balance</span><strong>{formatProposalMoney(Math.max(priorBilled - priorPaid, 0), currency)}</strong></div>
+        <div><span>Additional amount to invoice</span><strong>{formatProposalMoney(Math.max(gross - priorBilled, 0), currency)}</strong></div>
+        {priorPaid > gross ? <div><span>Credit to reconcile</span><strong>{formatProposalMoney(priorPaid - gross, currency)}</strong></div> : null}
+      </> : <>
+        <div><span>Deposit</span><strong>{formatProposalMoney(totals.depositAmount, currency)}</strong></div>
+        <div><span>Remaining after deposit</span><strong>{formatProposalMoney(balance, currency)}</strong></div>
+      </>}
       <div><span>Paid directly to third parties</span><strong>{formatProposalMoney(totals.clientDirectTotal, currency)}</strong></div>
-      <div className="structured-pricing__total"><span>Total payable to Faako</span><strong>{formatProposalMoney(totals.oneTimeTotal, currency)}</strong></div>
+      <div className="structured-pricing__total"><span>{showRevision ? "Outstanding balance" : "Total payable to Faako"}</span><strong>{formatProposalMoney(showRevision ? Math.max(gross - priorPaid, 0) : gross, currency)}</strong></div>
+      {needsReconciliation ? <div className="notice is-warning" role="status">Review prior billing before accepting this amendment.</div> : null}
+      {showRevision && revision.invoices?.length ? <details><summary>Previous invoices</summary>{revision.invoices.map((invoice) => <div key={invoice.id}><span>{invoice.invoiceNumber}</span><strong>{formatProposalMoney(invoice.paidAmount, currency)} paid</strong></div>)}</details> : null}
     </aside>
   );
 }
@@ -151,7 +165,7 @@ function ReviewStep({
           </article>
         ))}
       </div>
-      <PricingSummary commercial={effective} />
+      <PricingSummary commercial={effective} revision={version?.revisionBilling} />
       <div className="structured-publish-actions">
         <ERPSecondaryAction className="button button-ghost" onClick={() => onSave("validate")} disabled={busy || version?.status === "ACCEPTED"} loading={pendingAction === "validate"}>Save & validate</ERPSecondaryAction>
         <ERPPrimaryAction className="button" onClick={onPublish} disabled={busy || ["PUBLISHED", "ACCEPTED"].includes(version?.status)} loading={pendingAction === "publish"}>{version?.status === "ACCEPTED" ? "Accepted" : version?.status === "PUBLISHED" ? "Published" : "Publish immutable version"}</ERPPrimaryAction>
@@ -596,7 +610,7 @@ function StructuredBuilder() {
           </div> : null}
           {step === 1 ? <><CatalogueStep kind="SERVICE" commercial={commercial} catalogue={catalogue} packages={packages} onChange={patchCommercial} onSaveCustom={saveCustom} /><div className="structured-package-create"><input className="input" value={packageName} onChange={(event) => setPackageName(event.target.value)} placeholder="Reusable package name" /><ERPSecondaryAction className="button button-ghost" disabled={busy || !packageName.trim()} onClick={savePackage} loading={pendingAction === "package"}>Save current catalogue items as package</ERPSecondaryAction></div></> : null}
           {step === 2 ? <CatalogueStep kind="INTEGRATION" commercial={commercial} catalogue={catalogue} packages={[]} onChange={patchCommercial} onSaveCustom={saveCustom} /> : null}
-          {step === 3 ? <div className="structured-form-grid"><FormGroup label="Tax rate (%)"><input className="input" type="number" min="0" max="100" step="0.01" value={commercial.taxRate} onChange={(event) => patchCommercial({ taxRate: event.target.value })} /></FormGroup><FormGroup label="Proposal discount"><input className="input" type="number" min="0" step="0.01" value={commercial.discount} onChange={(event) => patchCommercial({ discount: event.target.value })} /></FormGroup><SelectField label="Deposit method" value={commercial.depositType || "PERCENTAGE"} onChange={(event) => patchCommercial({ depositType: event.target.value })}><option value="PERCENTAGE">Percentage</option><option value="FIXED">Fixed amount</option></SelectField>{commercial.depositType === "FIXED" ? <FormGroup label="Fixed deposit amount"><input className="input" type="number" min="0" step="0.01" value={commercial.fixedDepositAmount || 0} onChange={(event) => patchCommercial({ fixedDepositAmount: event.target.value })} /></FormGroup> : <FormGroup label="Deposit (%)"><input className="input" type="number" min="0" max="100" step="0.01" value={commercial.depositPercent} onChange={(event) => patchCommercial({ depositPercent: event.target.value })} /></FormGroup>}<FormGroup label="Payment milestones (label | percent | due rule)"><textarea className="input" value={(commercial.paymentMilestones || []).map((entry) => `${entry.label} | ${entry.percentage} | ${entry.dueRule || ""}`).join("\n")} onChange={(event) => patchCommercial({ paymentMilestones: parseLines(event.target.value).map((line) => { const [label, percentage, dueRule] = line.split("|").map((part) => part.trim()); return { label, percentage: Number(percentage), dueRule }; }) })} placeholder="Design approval | 25 | On approval" /></FormGroup><PricingSummary commercial={effective} compact /></div> : null}
+          {step === 3 ? <div className="structured-form-grid"><FormGroup label="Tax rate (%)"><input className="input" type="number" min="0" max="100" step="0.01" value={commercial.taxRate} onChange={(event) => patchCommercial({ taxRate: event.target.value })} /></FormGroup><FormGroup label="Proposal discount"><input className="input" type="number" min="0" step="0.01" value={commercial.discount} onChange={(event) => patchCommercial({ discount: event.target.value })} /></FormGroup><SelectField label="Deposit method" value={commercial.depositType || "PERCENTAGE"} onChange={(event) => patchCommercial({ depositType: event.target.value })}><option value="PERCENTAGE">Percentage</option><option value="FIXED">Fixed amount</option></SelectField>{commercial.depositType === "FIXED" ? <FormGroup label="Fixed deposit amount"><input className="input" type="number" min="0" step="0.01" value={commercial.fixedDepositAmount || 0} onChange={(event) => patchCommercial({ fixedDepositAmount: event.target.value })} /></FormGroup> : <FormGroup label="Deposit (%)"><input className="input" type="number" min="0" max="100" step="0.01" value={commercial.depositPercent} onChange={(event) => patchCommercial({ depositPercent: event.target.value })} /></FormGroup>}<FormGroup label="Payment milestones (label | percent | due rule)"><textarea className="input" value={(commercial.paymentMilestones || []).map((entry) => `${entry.label} | ${entry.percentage} | ${entry.dueRule || ""}`).join("\n")} onChange={(event) => patchCommercial({ paymentMilestones: parseLines(event.target.value).map((line) => { const [label, percentage, dueRule] = line.split("|").map((part) => part.trim()); return { label, percentage: Number(percentage), dueRule }; }) })} placeholder="Design approval | 25 | On approval" /></FormGroup><PricingSummary commercial={effective} revision={version?.revisionBilling} compact /></div> : null}
           {step === 4 ? <div className="structured-scope-step">
             <div className="structured-ai-toolbar"><div><strong>AI-assisted Scope & Delivery</strong>{commercial.aiGeneration?.scope?.sourceFingerprint && commercial.aiGeneration.scope.sourceFingerprint !== proposalSourceFingerprint(commercial) ? <span>Inputs changed — regenerate to update.</span> : null}</div><button type="button" className="button button-ghost" disabled={aiBusy || !commercial.items.length} onClick={() => generateScope({ explicit: true })}>{aiBusy ? "Generating…" : commercial.aiGeneration?.scope ? "Regenerate" : "Generate"}</button></div>
             <div className="structured-form-grid"><FormGroup label="Scope"><textarea className="input structured-textarea-lg" value={commercial.scope || ""} onChange={(event) => patchCommercial({ scope: event.target.value, aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup><FormGroup label="Estimated delivery"><input className="input" value={commercial.delivery?.estimatedDelivery || ""} onChange={(event) => patchCommercial({ delivery: { ...(commercial.delivery || {}), estimatedDelivery: event.target.value }, aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup><FormGroup label="Exclusions (one per line)"><textarea className="input" value={joinLines(commercial.exclusions)} onChange={(event) => patchCommercial({ exclusions: parseLines(event.target.value), aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup><FormGroup label="Payment and delivery terms (one per line)"><textarea className="input" value={joinLines(commercial.terms)} onChange={(event) => patchCommercial({ terms: parseLines(event.target.value), aiGeneration: { ...(commercial.aiGeneration || {}), scope: { ...(commercial.aiGeneration?.scope || {}), manuallyEdited: true } } })} /></FormGroup></div>
@@ -605,7 +619,7 @@ function StructuredBuilder() {
           {step === 5 ? <ReviewStep commercial={commercial} effective={effective} version={version} versionHistory={versionHistory} access={access} clientRequests={clientRequests} record={record} busy={busy} pendingAction={pendingAction} onSave={saveDraft} onPublish={publish} onCreateLink={createLink} onSend={sendProposal} onRevokeLink={revokeLink} onWithdraw={withdrawVersion} onResolveRequest={resolveClientRequest} onGenerateInvoice={generateInvoice} onUpdateBillingStatus={updateBillingStatus} onCreateProject={createAcceptedProject} sendRecipient={sendRecipient} setSendRecipient={setSendRecipient} sendMessage={sendMessage} setSendMessage={setSendMessage} sendTtlHours={sendTtlHours} setSendTtlHours={setSendTtlHours} /> : null}
           <footer className="structured-step-actions"><button type="button" className="button button-ghost" disabled={step === 0} onClick={() => setStep((current) => Math.max(current - 1, 0))}>Previous</button><span>Step {step + 1} of {PROPOSAL_STEPS.length}</span><button type="button" className="button" disabled={step === PROPOSAL_STEPS.length - 1} onClick={() => setStep((current) => Math.min(current + 1, PROPOSAL_STEPS.length - 1))}>Continue</button></footer>
         </section>
-        <PricingSummary commercial={effective} />
+        <PricingSummary commercial={effective} revision={version?.revisionBilling} />
       </div>
     </main>
   );
@@ -685,3 +699,4 @@ export default function StructuredProposalWorkspace() {
   if (location.pathname === "/proposals/catalogue") return <CatalogueManagement />;
   return location.pathname === "/proposals" ? <ProposalManagement /> : <StructuredBuilder />;
 }
+
