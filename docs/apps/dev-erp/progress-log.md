@@ -1,5 +1,28 @@
 # Dev ERP Progress Log
 
+### 2026-12-21 — Confirmation dialogs, bulk results and mobile finance fixes
+
+Feature/change name: v1.0.0 readiness Phase 4 (UX and mobile), including F-14.
+
+What changed:
+
+- Every browser confirmation pop-up is now the shared in-app dialog. Escape closes only the confirmation, so the record behind it stays open.
+- Voiding an invoice and declining a quotation now ask first. If money was already received, the void dialog shows the amount and says voiding does not refund it.
+- Bulk archive and delete in Invoicing and Accounting try every item, then name the ones that failed and why.
+- Pop-ups in Accounting, Invoicing and Projects open above the navigation. The page tabs used to cover the top of the pop-up, including the Accounting form's Close button.
+- Accounting summary cards keep their labels on small screens. They showed amounts with no names.
+- The dashboard weather widget can ask for location again. `Permissions-Policy` blocked it for every site; it now allows this site only.
+
+Known limits: Not checked in iOS Safari on a real device, including the notification panel.
+
+Data impact: None. No migration, API or permission change.
+
+Security impact: The browser may ask staff for their location on the dashboard. Camera, microphone, payment and USB stay blocked.
+
+Testing done: Unit tests for bulk results and the header. Playwright tests for Invoicing and Accounting at 390, 820 and 1440px, and for the updated confirmation flows.
+
+Rollback notes: Revert the change.
+
 ### 2026-12-21 — Invoice links last until 30 days after the due date, and can be resent
 
 Feature/change name: Longer client invoice links and a "Resend link" action (owner decision, 21 Dec 2026).
