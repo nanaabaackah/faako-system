@@ -45,15 +45,16 @@ test("staff issue a credit note against the unpaid balance after confirming", as
   await card.getByLabel("Amount (GHS)").fill("300");
   await card.getByLabel("Reason").fill("Proposal amended to 1,200");
 
-  page.once("dialog", (dialog) => dialog.dismiss());
+  const dialog = page.getByRole("alertdialog", { name: "Issue credit note?" });
   await card.getByRole("button", { name: "Issue credit note" }).last().click();
+  await expect(dialog).toContainText("cannot be edited or removed");
+  await expect(dialog.getByRole("button", { name: "Go back" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Go back" }).click();
+  await expect(dialog).toHaveCount(0);
   expect(writes).toHaveLength(0);
 
-  page.once("dialog", (dialog) => {
-    expect(dialog.message()).toContain("cannot be edited or removed");
-    return dialog.accept();
-  });
   await card.getByRole("button", { name: "Issue credit note" }).last().click();
+  await dialog.getByRole("button", { name: "Issue credit note" }).click();
   await expect(card.getByText("CN-202612-001-0001")).toBeVisible();
   await expect(card.getByText("Proposal amended to 1,200")).toBeVisible();
   await expect(page.locator(".invoice-preview-stat").filter({ hasText: "Credited" })).toBeVisible();

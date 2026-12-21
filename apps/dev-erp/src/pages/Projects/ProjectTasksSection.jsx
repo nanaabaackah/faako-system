@@ -1,3 +1,4 @@
+import { useConfirm } from "../../hooks/useConfirm";
 import React, { useCallback, useEffect, useState } from "react";
 import { FiArchive, FiEdit2, FiExternalLink, FiGrid, FiList, FiPlus, FiRefreshCw } from "react-icons/fi";
 import { AnimatedLoadingState, SelectField } from "@faako/ui";
@@ -24,6 +25,7 @@ export default function ProjectTasksSection({
   isProjectArchived = false,
   onActivityRecorded = null,
 }) {
+  const confirm = useConfirm();
   const [tasks, setTasks] = useState([]);
   const [assignees, setAssignees] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -142,7 +144,12 @@ export default function ProjectTasksSection({
   }, {});
 
   const archiveTask = async (task) => {
-    if (!window.confirm(`Archive ${task.title}? It will be hidden from this task list.`)) return;
+    const confirmed = await confirm({
+      title: `Archive ${task.title}?`,
+      message: "It will be hidden from this task list.",
+      confirmLabel: "Archive task",
+    });
+    if (!confirmed) return;
     setUpdatingTaskId(task.id);
     setError("");
     try {

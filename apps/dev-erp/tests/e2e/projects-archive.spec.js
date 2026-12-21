@@ -81,8 +81,8 @@ test("project archive and restore keep the record while updating active visibili
 
   await page.goto("/projects/42", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("button", { name: "Archive project" })).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Archive project" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Archive project" }).click();
   await expect(page.getByText("Archived project", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Restore project" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit project" })).toHaveCount(0);

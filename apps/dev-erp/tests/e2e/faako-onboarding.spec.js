@@ -288,8 +288,8 @@ test("Faako onboarding list opens detail and saves management updates", async ({
   await expect(dialog.getByText("Status changed")).toBeVisible();
   await expect(managementPanel.getByLabel("Internal notes")).toHaveValue("Follow up after proposal review.");
 
-  page.once("dialog", (confirmDialog) => confirmDialog.accept());
   await managementPanel.getByRole("button", { name: "Archive submission" }).click();
+  await page.getByRole("alertdialog", { name: "Archive Aba Creative Studio?" }).getByRole("button", { name: "Archive submission" }).click();
   await expect(page.locator(".ui-toast__capsule strong", { hasText: "Faako onboarding submission archived." })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(submissionRow).toHaveCount(0);

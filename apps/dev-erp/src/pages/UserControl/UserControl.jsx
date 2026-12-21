@@ -1,3 +1,4 @@
+import { useConfirm } from "../../hooks/useConfirm";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -20,6 +21,7 @@ const PASSWORD_POLICY_HELP =
   "At least 14 characters, with uppercase, lowercase, number, and special character (no spaces).";
 
 const UserControl = () => {
+  const confirm = useConfirm();
   const storedUser = useMemo(() => readStoredSessionUser(), []);
   const isAdmin = storedUser?.role?.name === "Admin";
   const currentUserId = Number(storedUser?.id || 0);
@@ -369,9 +371,11 @@ const UserControl = () => {
 
   const removeUser = async (user) => {
     const userLabel = String(user.fullName || "").trim() || user.email;
-    const confirmed = window.confirm(
-      `Remove ${userLabel}? This permanently deletes the user account. This cannot be undone.`
-    );
+    const confirmed = await confirm({
+      title: `Remove ${userLabel}?`,
+      message: "This permanently deletes the user account and cannot be undone.",
+      confirmLabel: "Remove user",
+    });
     if (!confirmed) {
       return;
     }

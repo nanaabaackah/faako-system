@@ -1,3 +1,4 @@
+import { useConfirm } from "../../hooks/useConfirm";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions */
@@ -69,6 +70,7 @@ const formatBudget = (project) => {
 const getStageIndex = (stage) => PROJECT_STAGES.findIndex((item) => item.key === stage);
 
 export default function Projects() {
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const { projectId } = useParams();
   const storedUser = useMemo(() => readStoredSessionUser(), []);
@@ -377,7 +379,11 @@ export default function Projects() {
     const shouldArchive = !selectedProject.archivedAt;
     if (
       shouldArchive &&
-      !window.confirm(`Archive ${selectedProject.title}? It will be hidden from the active projects board.`)
+      !(await confirm({
+        title: `Archive ${selectedProject.title}?`,
+        message: "It will be hidden from the active projects board.",
+        confirmLabel: "Archive project",
+      }))
     ) {
       return;
     }

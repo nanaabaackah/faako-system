@@ -1,3 +1,4 @@
+import { useConfirm } from "../../hooks/useConfirm";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { AnimatedLoadingState, ComboboxField, DateField, ERPPrimaryAction, ERPSecondaryAction, FormGroup, SelectField } from "@faako/ui";
@@ -382,9 +383,17 @@ function StructuredBuilder() {
     } catch (error) { setNotice(error.message); } finally { setAiBusy(false); }
   };
 
+  const confirm = useConfirm();
   const generateScope = useCallback(async ({ explicit = false } = {}) => {
     const previous = commercial.aiGeneration?.scope;
-    if (explicit && previous?.manuallyEdited && !window.confirm("Regenerating will replace the AI-generated fields you edited. Continue?")) return;
+    if (explicit && previous?.manuallyEdited) {
+      const confirmed = await confirm({
+        title: "Regenerate this section?",
+        message: "Your edits to the AI-generated fields will be replaced.",
+        confirmLabel: "Replace my edits",
+      });
+      if (!confirmed) return;
+    }
     setAiBusy(true);
     try {
       const response = await requestAi("GENERATE_SCOPE_DELIVERY", commercial);
@@ -400,7 +409,7 @@ function StructuredBuilder() {
       }));
       setNotice("Scope and delivery generated.");
     } catch (error) { setNotice(error.message); } finally { setAiBusy(false); }
-  }, [commercial, requestAi]);
+  }, [commercial, confirm, requestAi]);
 
   useEffect(() => {
     if (step !== 4 || aiBusy || !commercial.customer?.name || !commercial.project?.summary || !commercial.items.length) return;
