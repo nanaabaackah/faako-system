@@ -27,7 +27,7 @@ test("TTNGH config preserves the site's existing shared theme mappings", () => {
   assert.ok(layout.includes(`data-faako-theme="${appSystem.theme.presetId}"`));
 });
 
-test("TTNGH calendar uses its API without a provider embed", () => {
+test("TTNGH calendar uses published events without a provider embed or feed", () => {
   const calendar = readFileSync(new URL("./src/components/EventCalendar.astro", import.meta.url), "utf8");
   const envExample = readFileSync(new URL("./.env.example", import.meta.url), "utf8");
   const headers = readFileSync(new URL("./public/_headers", import.meta.url), "utf8");
@@ -37,7 +37,8 @@ test("TTNGH calendar uses its API without a provider embed", () => {
   assert.doesNotMatch(calendar, /iframe|data-calendar-load|calendarUrl/);
   assert.doesNotMatch(envExample, /PUBLIC_TTNGH_GOOGLE_CALENDAR_ID=/);
   assert.doesNotMatch(headers, /frame-src[^;]*calendar.google.com/);
-  assert.match(privacy, /Google receives feed requests from TTNGH/);
+  assert.match(privacy, /does not contact Google Calendar or any other calendar service/);
+  assert.doesNotMatch(envExample, /TTNGH_GOOGLE_CALENDAR_ID/);
 });
 
 test("TTNGH uses build-hashed CSP without unsafe inline allowances", () => {

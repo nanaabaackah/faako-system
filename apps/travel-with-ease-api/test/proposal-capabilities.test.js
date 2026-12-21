@@ -36,6 +36,18 @@ test("legacy v1 links still verify until the share is amended",()=>{
   assert.equal(service.verifyRecipient(share,link),false);
   for(const patch of [{revision_id:id(6)},{participant_id:id(6)},{generation:2},{revoked_at:new Date(now)}]) assert.equal(service.verifyLink({...share,...patch},link),false);
 });
+test("a legacy link opens an updated share only when it was signed for an earlier revision of it",()=>{
+  const link=legacyToken(share,"link"),later=now+9*86400000,service=createProposalCapabilities(config,()=>later);
+  const updated={...share,revision_id:id(8),participant_id:id(9),refreshed_at:new Date(later),expires_at:new Date(later+7*86400000)};
+  const earlier=[{revision_id:id(8),participant_id:id(9)},{revision_id:id(6),participant_id:id(7)},{revision_id:share.revision_id,participant_id:share.participant_id}];
+  assert.equal(service.verifyLink(updated,link),false);
+  assert.equal(service.verifyEarlierLink(updated,link,earlier),true);
+  assert.equal(service.verifyEarlierLink(updated,link,earlier.slice(0,2)),false);
+  assert.equal(service.verifyEarlierLink(updated,link.slice(0,-2)+(link.endsWith("AA")?"BB":"AA"),earlier),false);
+  assert.equal(service.verifyEarlierLink(updated,legacyToken(share,"link",Buffer.alloc(32,8)),earlier),false);
+  assert.equal(service.verifyEarlierLink(updated,legacyToken(share,"verified-recipient"),earlier),false,"a session proof is never a link");
+  for(const patch of [{generation:2},{recipient_email:"other@example.com"},{revoked_at:new Date(later)},{expires_at:new Date(later-1000)},{environment:"production"},{id:id(9)}])assert.equal(service.verifyEarlierLink({...updated,...patch},link,earlier),false);
+});
 test("recipient proof and link cannot substitute for each other",()=>{
   const service=createProposalCapabilities(config,()=>now);
   const link=service.issueLink(share), proof=service.issueVerifiedRecipient(share);

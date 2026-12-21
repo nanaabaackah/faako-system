@@ -272,7 +272,7 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
               required
               onChange={(event) => edit("heading", event.target.value)}
             />
-            {definition.automated && <p className="template-variables">Personalisation: <code>{"{{customer}}"}</code> <code>{"{{service}}"}</code> <code>{"{{package}}"}</code></p>}
+            {definition.automated && <p className="template-variables">Personalisation: <code>{"{{firstName}}"}</code> <code>{"{{customer}}"}</code> <code>{"{{trip}}"}</code> <code>{"{{service}}"}</code> <code>{"{{package}}"}</code></p>}
             <RichTextField
               disabled={busy || Boolean(confirmation)}
               label="Message"

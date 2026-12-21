@@ -1,5 +1,6 @@
 // Explicit local-only build fixture. Never imported by application code.
 import { fixtureEvent } from "./event.js";
+import { fixtureDocuments } from "./cms.js";
 if (process.env.TTNGH_EVENTS_QA !== "true" || process.env.PUBLIC_SITE_INDEXABLE !== "false" || process.env.SANITY_PROJECT_ID !== "fixture") throw new Error("Event fixtures require an isolated non-indexable QA build");
 const events = Array.from({length:7}, (_, index) => ({
   ...fixtureEvent, _id:`qa-event-${index}`, slug:{current:`qa-event-${index}`},
@@ -14,5 +15,5 @@ const events = Array.from({length:7}, (_, index) => ({
 globalThis.fetch = async input => {
   const url = new URL(typeof input === "string" ? input : input.url || input);
   if (url.hostname !== "fixture.api.sanity.io") throw new Error("QA build blocked an unexpected network request");
-  return Response.json({result: url.searchParams.get("query")?.includes('_type == "event"') ? events : []});
+  return Response.json({result: url.searchParams.get("query")?.includes('_type == "event"') ? events : fixtureDocuments});
 };

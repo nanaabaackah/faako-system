@@ -87,7 +87,7 @@ export class TravelPlanAmendmentPublication {
     }
     const terms=this.proposalDelivery.config.terms;
     await client.query("INSERT INTO twe.proposal_terms_snapshots(organisation_id,plan_id,revision_id,terms_version,terms_text) VALUES($1,$2,$3,$4,$5)",[this.organisationId,plan.id,plan.draft_revision_id,terms.version,terms.text]);
-    const published={...plan,status,approved_revision_id:plan.draft_revision_id};
+    const published={...plan,status,approved_revision_id:plan.draft_revision_id,destination:next.trip.destination};
     const environment=this.proposalDelivery.config.environment;
     const carried=new Map(),emails=new Set(mapped.map(item=>item.email));
     for(const share of priorShares)if(share.environment===environment&&emails.has(share.recipient_email)&&!carried.has(share.recipient_email))carried.set(share.recipient_email,share);
@@ -110,7 +110,7 @@ export class TravelPlanAmendmentPublication {
     await client.query(`INSERT INTO twe.travel_pack_document_grants(organisation_id,plan_id,revision_id,document_id,recipient_email,granted_by)
       SELECT organisation_id,plan_id,$3,document_id,recipient_email,$4 FROM twe.travel_pack_document_grants
       WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$5 ON CONFLICT DO NOTHING`,[this.organisationId,plan.id,plan.draft_revision_id,actor.id,plan.approved_revision_id]);
-    const published={...plan,approved_revision_id:plan.draft_revision_id};
+    const published={...plan,approved_revision_id:plan.draft_revision_id,destination:next.trip.destination};
     const expiresAt=travelPackExpiresAt(next.trip.endDate);
     for(const item of recipients) {
       const recipient={name:item.recipient_name,email:item.recipient_email};

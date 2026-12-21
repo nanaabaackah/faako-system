@@ -7,7 +7,7 @@ import { createRequestContextMiddleware } from "@faako/logger";
 import { buildApiSecurityHeaders } from "@faako/security";
 import { enquirySchema, verifyTurnstile } from "./enquiry.js";
 import { processPendingEnquiries } from "./contact/delivery.js";
-import { mountCalendar } from "./calendar/route.js";
+import { proxyDiagnostic } from "./proxy-diagnostics.js";
 
 const types = new Set(["siteSettings", "homePage", "pageContent", "programme", "event", "newsArticle", "resource", "teamMember", "impactStat", "partner", "galleryAlbum"]);
 export function createApp(config, { request = fetch, verifySignature = isValidSignature, enquiryStore, contactReady = () => Boolean(enquiryStore) } = {}) {
@@ -23,11 +23,13 @@ export function createApp(config, { request = fetch, verifySignature = isValidSi
   const fail = (req, res, status, message) => res.status(status).json(createErrorResponse({ code: errorCodeForStatus(status), message }, { requestId: req.requestId }));
   const ok = (req, res, data) => res.json(createSuccessResponse(data, { requestId: req.requestId }));
   // Liveness is independent of optional contact database readiness.
-  app.get("/health", (req, res) => ok(req, res, {
+  app.get("/health", (req, res, next) => {
+    if (config.proxyDiagnostics) { const diagnostic = proxyDiagnostic(req); if (diagnostic) console.info(JSON.stringify({ ...diagnostic, requestId: req.requestId })); }
+    next();
+  }, (req, res) => ok(req, res, {
     status: "ok",
     enquiries: !config.enabled ? "disabled" : contactReady() ? "ready" : "unavailable"
   }));
-  mountCalendar(app, config, { request, fail, ok });
   const limit = rateLimit({ windowMs: config.windowMs, limit: config.limit, standardHeaders: "draft-8", legacyHeaders: false, handler: (req, res) => fail(req, res, 429, "Too many attempts. Please try again later.") });
   app.use("/api/enquiries", (req, res, next) => {
     if (!config.origins.includes(req.headers.origin)) return fail(req, res, 403, "This origin is not permitted.");
