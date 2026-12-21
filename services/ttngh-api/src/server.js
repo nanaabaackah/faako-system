@@ -15,7 +15,7 @@ const store = pool ? new EnquiryStore(pool) : undefined;
 const readiness = createEnquiryReadiness(pool);
 
 async function start() {
-  // Bring up /health, the calendar and CMS webhooks independently of enquiry
+  // Bring up /health and the CMS webhooks independently of enquiry
   // storage. The contact endpoint stays closed until both private tables exist.
   const server = createServer(createApp(config, {
     enquiryStore: store, contactReady: readiness.isReady

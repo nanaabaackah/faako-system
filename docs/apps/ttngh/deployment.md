@@ -100,7 +100,7 @@ Use the monorepo root and `services/ttngh-api/railway.json`, not a standalone se
 
 | Build/service | Names | Classification |
 | --- | --- | --- |
-| Public site | PUBLIC_SITE_URL, PUBLIC_SITE_INDEXABLE, PUBLIC_GA_MEASUREMENT_ID, PUBLIC_TTNGH_GOOGLE_CALENDAR_ID | Public, optional/configuration |
+| Public site | PUBLIC_SITE_URL, PUBLIC_SITE_INDEXABLE, PUBLIC_GA_MEASUREMENT_ID | Public, optional/configuration |
 | Public site | PUBLIC_TTNGH_API_ORIGIN, PUBLIC_TURNSTILE_SITE_KEY, PUBLIC_TTNGH_STUDIO_URL | Public identifiers, never secrets |
 | Astro build only | SANITY_PROJECT_ID, SANITY_DATASET, TTNGH_CMS_REQUIRED | Build configuration |
 | Astro build only | SANITY_READ_TOKEN | Secret, read-only |
@@ -117,6 +117,6 @@ Retain the last verified Cloudflare deployment. A failed build must not replace 
 
 Export the Sanity dataset/assets to approved encrypted storage before migrations; restrict export access and rehearse restore into a separate dataset. Public dataset visibility is not a substitute for backup access controls. Named owner, schedule and retention require client approval. Rotate provider tokens and publish secrets through their provider consoles and secret stores; never put them in this document.
 
-## Live calendar extension
+## Event calendar
 
-See [calendar setup, limits and verification](calendar-data-source.md). The API requires `TTNGH_GOOGLE_CALENDAR_ID` for the approved public events feed. The website uses the existing `PUBLIC_TTNGH_API_ORIGIN`; no Google key or OAuth is required. Keep one Railway replica and exact allowed origins. Roll out the API before the website after review; neither is deployed by this implementation. Retire the obsolete frontend calendar-ID variable only after both versions are verified.
+The month calendar is built from published Sanity events and has no runtime dependency. The Google Calendar feed and the Railway `/api/calendar/events` endpoint were removed on 20 December 2026 ([retired design](calendar-data-source.md)). When releasing that removal, deploy the website before the API so the live site never calls a missing endpoint, then delete `TTNGH_GOOGLE_CALENDAR_ID` and `PUBLIC_TTNGH_GOOGLE_CALENDAR_ID`. Calendar changes follow event publication, so keep the scheduled rebuild.
