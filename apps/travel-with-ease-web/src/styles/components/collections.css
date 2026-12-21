@@ -171,7 +171,6 @@
   padding: 24px;
   background: var(--brand-surface);
   border: 1px solid rgb(1 12 51 / 14%);
-  border-top: 3px solid #d8b56a;
   box-shadow: 0 12px 34px rgb(0 10 31 / 8%);
   color: #010c33;
 }

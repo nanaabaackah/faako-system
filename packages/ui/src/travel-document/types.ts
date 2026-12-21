@@ -1,7 +1,7 @@
 // The client projection produced by the API (projectProposal and
 // buildPackProjection). Staff previews receive the same shape.
 export type TravelPhoto = { ref: string; alt: string; caption?: string };
-type Place = { location: string; dateTime: string; code?: string; terminal?: string };
+type Place = { location: string; dateTime: string; code?: string; terminal?: string; timeZone?: string };
 type Shared = { clientNotes?: string; photos?: TravelPhoto[] };
 export type TravelFlight = Shared & {
   carrier: string; flightNumber?: string; departure: Place; arrival: Place; cabin?: string;
