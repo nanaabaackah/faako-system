@@ -1,3 +1,5 @@
+import { useConfirm } from "../../hooks/useConfirm";
+import { describeBulkFailures, runBulkAction } from "../../utils/bulkAction";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
 import PaystackLinks from "../../components/PaystackLinks";
@@ -121,6 +123,7 @@ const buildInvoiceFormFromEntry = (entry = null) => ({
 });
 
 const Accounting = () => {
+  const confirm = useConfirm();
   const storedUser = useMemo(() => readStoredSessionUser(), []);
   const isAdmin = storedUser?.role?.name === "Admin";
   const userOrgId = storedUser?.organizationId ? String(storedUser.organizationId) : "";
@@ -606,9 +609,11 @@ const Accounting = () => {
 
   const handleDeleteEntry = async (entry) => {
     if (!canBulkManageEntry(entry)) return;
-    const shouldDelete = window.confirm(
-      `Delete ${entry.serviceName || "this accounting entry"}? This permanently removes the manual entry.`
-    );
+    const shouldDelete = await confirm({
+      title: `Delete ${entry.serviceName || "this accounting entry"}?`,
+      message: "This permanently removes the manual entry.",
+      confirmLabel: "Delete entry",
+    });
     if (!shouldDelete) return;
 
     try {
@@ -630,24 +635,26 @@ const Accounting = () => {
   const handleBulkArchiveEntries = async () => {
     const selectedEntries = sortedEntries.filter((entry) => selectedEntryIds.has(String(entry.id)) && canBulkManageEntry(entry));
     if (!selectedEntries.length) return;
-    const shouldArchive = window.confirm(
-      `Archive ${selectedEntries.length} selected accounting entr${selectedEntries.length === 1 ? "y" : "ies"}?`
-    );
+    const shouldArchive = await confirm({
+      title: `Archive ${selectedEntries.length} accounting entr${selectedEntries.length === 1 ? "y" : "ies"}?`,
+      message: "They will be hidden from the active ledger.",
+      confirmLabel: "Archive",
+    });
     if (!shouldArchive) return;
 
     setIsBulkEntryActionRunning(true);
     setError("");
     setActionNotice("");
     try {
-      await Promise.all(
-        selectedEntries.map((entry) =>
-          performEntryAction(`/api/accounting/entries/${entry.id}/archive`)
-        )
+      const outcome = await runBulkAction(selectedEntries, (entry) =>
+        performEntryAction(`/api/accounting/entries/${entry.id}/archive`)
       );
-      removeEntriesFromLedger(selectedEntries.map((entry) => entry.id));
-      setActionNotice(`${selectedEntries.length} accounting entr${selectedEntries.length === 1 ? "y" : "ies"} archived.`);
+      const done = outcome.succeeded.length;
+      if (done) removeEntriesFromLedger(outcome.succeeded.map((entry) => entry.id));
       setActionLink(null);
-      loadEntries({ silent: true });
+      await loadEntries({ silent: true });
+      if (done) setActionNotice(`${done} accounting entr${done === 1 ? "y" : "ies"} archived.`);
+      if (outcome.failed.length) setError(describeBulkFailures(outcome, "archived", (entry) => entry.serviceName || "Entry"));
     } catch (err) {
       setError(err.message || "Unable to archive selected accounting entries.");
     } finally {
@@ -658,26 +665,26 @@ const Accounting = () => {
   const handleBulkDeleteEntries = async () => {
     const selectedEntries = sortedEntries.filter((entry) => selectedEntryIds.has(String(entry.id)) && canBulkManageEntry(entry));
     if (!selectedEntries.length) return;
-    const shouldDelete = window.confirm(
-      `Delete ${selectedEntries.length} selected accounting entr${selectedEntries.length === 1 ? "y" : "ies"}? This permanently removes manual entries.`
-    );
+    const shouldDelete = await confirm({
+      title: `Delete ${selectedEntries.length} accounting entr${selectedEntries.length === 1 ? "y" : "ies"}?`,
+      message: "This permanently removes these manual entries.",
+      confirmLabel: "Delete",
+    });
     if (!shouldDelete) return;
 
     setIsBulkEntryActionRunning(true);
     setError("");
     setActionNotice("");
     try {
-      await Promise.all(
-        selectedEntries.map((entry) =>
-          apiDelete(`/api/accounting/entries/${entry.id}`, {
-            fallbackMessage: "Unable to delete selected accounting entries",
-          })
-        )
+      const outcome = await runBulkAction(selectedEntries, (entry) =>
+        apiDelete(`/api/accounting/entries/${entry.id}`, { fallbackMessage: "Unable to delete accounting entry" })
       );
-      removeEntriesFromLedger(selectedEntries.map((entry) => entry.id));
-      setActionNotice(`${selectedEntries.length} accounting entr${selectedEntries.length === 1 ? "y" : "ies"} deleted.`);
+      const done = outcome.succeeded.length;
+      if (done) removeEntriesFromLedger(outcome.succeeded.map((entry) => entry.id));
       setActionLink(null);
-      loadEntries({ silent: true });
+      await loadEntries({ silent: true });
+      if (done) setActionNotice(`${done} accounting entr${done === 1 ? "y" : "ies"} deleted.`);
+      if (outcome.failed.length) setError(describeBulkFailures(outcome, "deleted", (entry) => entry.serviceName || "Entry"));
     } catch (err) {
       setError(err.message || "Unable to delete selected accounting entries.");
     } finally {

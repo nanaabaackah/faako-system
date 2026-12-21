@@ -1,3 +1,4 @@
+import { useConfirm } from "../hooks/useConfirm";
 import React, { useEffect, useRef, useState } from "react";
 import { FiMinusCircle } from "react-icons/fi";
 import { ERPPrimaryAction } from "@faako/ui";
@@ -15,6 +16,7 @@ export default function InvoiceCreditNotes({ invoice, balance = 0, onIssued, onE
   const [expanded, setExpanded] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
   const request = useRef(null);
   const mounted = useRef(false);
   const canIssue = CREDITABLE.has(invoice.status) && balance > 0;
@@ -46,7 +48,12 @@ export default function InvoiceCreditNotes({ invoice, balance = 0, onIssued, onE
       onError?.("Give a reason for the credit note.");
       return;
     }
-    if (!window.confirm(`Issue a credit note of ${money(amount, invoice.currency)} on ${invoice.invoiceNumber}? Credit notes cannot be edited or removed.`)) return;
+    const confirmed = await confirm({
+      title: "Issue credit note?",
+      message: `This takes ${money(amount, invoice.currency)} off what the client owes on ${invoice.invoiceNumber}. Credit notes cannot be edited or removed.`,
+      confirmLabel: "Issue credit note", tone: "primary",
+    });
+    if (!confirmed) return;
     if (!request.current) {
       request.current = { key: globalThis.crypto?.randomUUID?.() || `credit-${Date.now()}-${Math.random()}` };
     }

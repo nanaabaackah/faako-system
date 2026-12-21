@@ -1,3 +1,4 @@
+import { useConfirm } from "../../hooks/useConfirm";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowUp2, ArrowDown2 } from "iconsax-react";
@@ -948,6 +949,7 @@ function ProposalWorkflowPanel({
 }
 
 function Proposals() {
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const { proposalId } = useParams();
   const [selectedTemplateId, setSelectedTemplateId] = useState(PROPOSAL_TEMPLATE_LIBRARY[0].id);
@@ -1048,10 +1050,14 @@ function Proposals() {
     });
   };
 
-  const startNewDraft = () => {
+  const startNewDraft = async () => {
     if (
       hasUnsavedChanges &&
-      !window.confirm("Start a new draft and discard the unsaved changes in this proposal?")
+      !(await confirm({
+        title: "Start a new draft?",
+        message: "Unsaved changes in this proposal will be lost.",
+        confirmLabel: "Discard and start new",
+      }))
     ) {
       return;
     }

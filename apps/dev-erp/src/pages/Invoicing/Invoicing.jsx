@@ -1,3 +1,5 @@
+import { useConfirm } from "../../hooks/useConfirm";
+import { describeBulkFailures, runBulkAction } from "../../utils/bulkAction";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
 import PaystackLinks from "../../components/PaystackLinks";
@@ -295,6 +297,7 @@ const canRecordInvoicePayment = (invoice = {}) => {
 
 const Invoicing = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const confirm = useConfirm();
   const requestedInvoiceId = searchParams.get("invoiceId");
   const storedUser = useMemo(() => readStoredSessionUser(), []);
   const isAdmin = storedUser?.role?.name === "Admin";
@@ -779,6 +782,18 @@ const Invoicing = () => {
     }
   };
 
+  const handleVoidInvoice = async (invoice) => {
+    const { paidAmount } = getInvoicePaymentSummary(invoice);
+    const confirmed = await confirm({
+      title: `Void ${invoice.invoiceNumber}?`,
+      message: paidAmount > 0
+        ? `The client will no longer be asked to pay it. ${formatAmount(paidAmount, invoice.currency)} has already been received, and voiding does not refund it.`
+        : "The client will no longer be asked to pay it.",
+      confirmLabel: "Void invoice",
+    });
+    if (confirmed) await handleStatusChange(invoice, "VOID");
+  };
+
   const handleStatusChange = async (invoice, nextStatus) => {
     try {
       setError("");
@@ -837,7 +852,11 @@ const Invoicing = () => {
     if (!invoice?.id) return;
     if (
       confirmAction &&
-      !window.confirm(`Archive invoice ${invoice.invoiceNumber}? It will be hidden from the active ledger.`)
+      !(await confirm({
+        title: `Archive ${invoice.invoiceNumber}?`,
+        message: "It will be hidden from the active ledger.",
+        confirmLabel: "Archive invoice",
+      }))
     ) {
       return;
     }
@@ -860,7 +879,11 @@ const Invoicing = () => {
     if (!invoice?.id) return;
     if (
       confirmAction &&
-      !window.confirm(`Delete draft ${invoice.invoiceNumber}? This permanently removes the draft and its line items.`)
+      !(await confirm({
+        title: `Delete draft ${invoice.invoiceNumber}?`,
+        message: "This permanently removes the draft and its line items.",
+        confirmLabel: "Delete draft",
+      }))
     ) {
       return;
     }
@@ -883,9 +906,11 @@ const Invoicing = () => {
     const selectedInvoices = invoices.filter((invoice) => selectedInvoiceIds.has(String(invoice.id)));
     if (!selectedInvoices.length) return;
     if (
-      !window.confirm(
-        `Archive ${selectedInvoices.length} selected invoice${selectedInvoices.length === 1 ? "" : "s"}?`
-      )
+      !(await confirm({
+        title: `Archive ${selectedInvoices.length} invoice${selectedInvoices.length === 1 ? "" : "s"}?`,
+        message: "They will be hidden from the active ledger.",
+        confirmLabel: "Archive",
+      }))
     ) {
       return;
     }
@@ -893,16 +918,14 @@ const Invoicing = () => {
     setIsBulkActionRunning(true);
     setError("");
     try {
-      await Promise.all(
-        selectedInvoices.map((invoice) =>
-          apiPost(`/api/invoices/${invoice.id}/archive`, {}, {
-            fallbackMessage: "Unable to archive selected invoices",
-          })
-        )
+      const outcome = await runBulkAction(selectedInvoices, (invoice) =>
+        apiPost(`/api/invoices/${invoice.id}/archive`, {}, { fallbackMessage: "Unable to archive invoice" })
       );
-      removeInvoicesFromLedger(selectedInvoices.map((invoice) => invoice.id));
+      const done = outcome.succeeded.length;
+      if (done) removeInvoicesFromLedger(outcome.succeeded.map((invoice) => invoice.id));
       await loadInvoices({ silent: true });
-      setNotice(`${selectedInvoices.length} invoice${selectedInvoices.length === 1 ? "" : "s"} archived.`);
+      if (done) setNotice(`${done} invoice${done === 1 ? "" : "s"} archived.`);
+      if (outcome.failed.length) setError(describeBulkFailures(outcome, "archived", (invoice) => invoice.invoiceNumber));
     } catch (bulkError) {
       setError(bulkError.message || "Unable to archive selected invoices.");
     } finally {
@@ -917,10 +940,12 @@ const Invoicing = () => {
     if (!drafts.length) return;
     const skipped = selectedInvoices.length - drafts.length;
     if (
-      !window.confirm(
-        `Delete ${drafts.length} draft${drafts.length === 1 ? "" : "s"}? This permanently removes their line items too.` +
-          (skipped ? ` ${skipped} non-draft invoice${skipped === 1 ? " is" : "s are"} not deleted; archive ${skipped === 1 ? "it" : "them"} instead.` : "")
-      )
+      !(await confirm({
+        title: `Delete ${drafts.length} draft${drafts.length === 1 ? "" : "s"}?`,
+        confirmLabel: "Delete",
+        message: "This permanently removes the drafts and their line items." +
+          (skipped ? ` ${skipped} non-draft invoice${skipped === 1 ? " is" : "s are"} not deleted; archive ${skipped === 1 ? "it" : "them"} instead.` : ""),
+      }))
     ) {
       return;
     }
@@ -928,21 +953,14 @@ const Invoicing = () => {
     setIsBulkActionRunning(true);
     setError("");
     try {
-      const results = await Promise.allSettled(
-        drafts.map((invoice) =>
-          apiDelete(`/api/invoices/${invoice.id}`, {
-            fallbackMessage: "Unable to delete selected invoices",
-          })
-        )
+      const outcome = await runBulkAction(drafts, (invoice) =>
+        apiDelete(`/api/invoices/${invoice.id}`, { fallbackMessage: "Unable to delete invoice" })
       );
-      const deletedIds = drafts.filter((_, index) => results[index].status === "fulfilled").map((invoice) => invoice.id);
-      const failures = results.filter((result) => result.status === "rejected");
-      if (deletedIds.length) removeInvoicesFromLedger(deletedIds);
+      const done = outcome.succeeded.length;
+      if (done) removeInvoicesFromLedger(outcome.succeeded.map((invoice) => invoice.id));
       await loadInvoices({ silent: true });
-      if (deletedIds.length) setNotice(`${deletedIds.length} draft${deletedIds.length === 1 ? "" : "s"} deleted.`);
-      if (failures.length) {
-        setError(`${failures.length} draft${failures.length === 1 ? " was" : "s were"} not deleted: ${failures[0].reason?.message || "Unable to delete invoice."}`);
-      }
+      if (done) setNotice(`${done} draft${done === 1 ? "" : "s"} deleted.`);
+      if (outcome.failed.length) setError(describeBulkFailures(outcome, "deleted", (invoice) => invoice.invoiceNumber));
     } finally {
       setIsBulkActionRunning(false);
     }
@@ -1137,6 +1155,12 @@ const Invoicing = () => {
 
   const handleDeclineQuotation = async () => {
     if (!selectedInvoice || quoteAction) return;
+    const confirmed = await confirm({
+      title: `Decline ${selectedInvoice.invoiceNumber}?`,
+      message: "This records that the client turned it down.",
+      confirmLabel: "Decline",
+    });
+    if (!confirmed) return;
     setQuoteAction("decline");
     setError("");
     try {
@@ -1415,7 +1439,7 @@ const Invoicing = () => {
                             </button>
                           ) : null}
                           {isAdmin && invoice.status !== "VOID" ? (
-                            <button type="button" onClick={() => handleStatusChange(invoice, "VOID")}>
+                            <button type="button" onClick={() => handleVoidInvoice(invoice)}>
                               <FiSlash aria-hidden="true" />
                               <span>Void</span>
                             </button>
@@ -1755,7 +1779,7 @@ const Invoicing = () => {
 	                      <button
 	                        className="button button-ghost"
 	                        type="button"
-	                        onClick={() => handleStatusChange(selectedInvoice, "VOID")}
+	                        onClick={() => handleVoidInvoice(selectedInvoice)}
 	                      >
 	                        <FiSlash aria-hidden="true" />
 	                        <span>Void invoice</span>

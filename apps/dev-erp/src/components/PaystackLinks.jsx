@@ -1,3 +1,4 @@
+import { useConfirm } from "../hooks/useConfirm";
 import React, { useEffect, useRef, useState } from "react";
 import { FiCopy, FiFileText, FiLink, FiRefreshCw, FiXCircle } from "react-icons/fi";
 import { Link } from "react-router-dom";
@@ -33,6 +34,7 @@ export default function PaystackLinks({
   const [form, setForm] = useState(() => emptyForm(balance));
   const [busy, setBusy] = useState("");
   const { pushToast } = useToast();
+  const confirm = useConfirm();
   const [refundLink, setRefundLink] = useState("");
   const [refundId, setRefundId] = useState("");
   const [attachLink, setAttachLink] = useState("");
@@ -131,7 +133,12 @@ export default function PaystackLinks({
 
   const cancelLink = async link => {
     if (busy) return;
-    if (!window.confirm(`Cancel the ${money(link.amountPesewas)} payment link? Paystack is checked first, and a paid link is never cancelled.`)) return;
+    const confirmed = await confirm({
+      title: "Cancel payment link?",
+      message: `The ${money(link.amountPesewas)} link will stop working. Paystack is checked first, and a paid link is never cancelled.`,
+      confirmLabel: "Cancel link", cancelLabel: "Keep link",
+    });
+    if (!confirmed) return;
     setBusy("cancel:" + link.reference);
     try {
       await apiPost("/api/invoice-payments/paystack/" + encodeURIComponent(link.reference) + "/cancel", {});

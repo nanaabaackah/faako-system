@@ -138,22 +138,22 @@ test("an unpaid payment link can be cancelled only after confirmation and a prov
   await panel.getByText("More actions", { exact: true }).click();
   const cancel = panel.getByRole("button", { name: "Cancel link" });
 
-  page.once("dialog", dialog => dialog.dismiss());
+  const dialog = page.getByRole("alertdialog", { name: "Cancel payment link?" });
   await cancel.click();
+  await expect(dialog).toContainText("a paid link is never cancelled");
+  await dialog.getByRole("button", { name: "Keep link" }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(panel.getByText("Awaiting payment", { exact: true })).toBeVisible();
   expect(writes.cancels).toHaveLength(0);
 
-  page.once("dialog", dialog => {
-    expect(dialog.message()).toContain("a paid link is never cancelled");
-    return dialog.accept();
-  });
   await cancel.click();
+  await dialog.getByRole("button", { name: "Cancel link" }).click();
   const viewport = page.locator(".ui-toast-viewport--twe");
   await expect(viewport.locator(".ui-toast--error")).toContainText("may still be in progress");
   await expect(panel.getByText("Awaiting payment", { exact: true })).toBeVisible();
 
-  page.once("dialog", dialog => dialog.accept());
   await cancel.click();
+  await dialog.getByRole("button", { name: "Cancel link" }).click();
   await expect(panel.getByText("Cancelled", { exact: true })).toBeVisible();
   await expect(viewport.locator(".ui-toast--success")).toContainText("Payment link cancelled.");
   await expect(panel.getByRole("button", { name: "Cancel link" })).toHaveCount(0);
