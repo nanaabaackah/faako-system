@@ -111,20 +111,8 @@ jobs:
           pnpm --filter @faako/ui lint
           pnpm --filter @faako/ui typecheck
           pnpm --filter @faako/ui test
-      - name: Guided workspace, CMS, website and email browser acceptance
-        run: |
-          pnpm --filter @faako/stroane-web exec playwright install --with-deps chromium
-          VITE_ENABLE_APP_UPDATE_NOTICE=true pnpm --filter @faako/travel-with-ease-portal exec vite --host 127.0.0.1 --port 5197 > "$RUNNER_TEMP/twe-onboarding-vite.log" 2>&1 &
-          node apps/travel-with-ease-portal/scripts/check-onboarding-browser.mjs
-          node apps/travel-with-ease-portal/scripts/check-content-browser.mjs
-          node apps/travel-with-ease-portal/scripts/check-cms-management-browser.mjs
-          node apps/travel-with-ease-portal/scripts/check-mobile-navigation-browser.mjs
-          node apps/travel-with-ease-portal/scripts/check-update-notice-browser.mjs
-          node apps/travel-with-ease-web/scripts/check-public-followup.mjs
-          node apps/travel-with-ease-web/scripts/check-redesign-browser.mjs
-          node apps/travel-with-ease-web/scripts/check-collections-browser.mjs
-          node apps/travel-with-ease-web/scripts/check-currency-browser.mjs
-          node apps/travel-with-ease-api/scripts/check-private-preview-browser.mjs
+      - name: Install browser for local workspace acceptance
+        run: pnpm --filter @faako/stroane-web exec playwright install --with-deps chromium
       - name: Isolated local workspace and public detail acceptance
         run: |
           pnpm run dev:twe > "$RUNNER_TEMP/twe-local-workspace.log" 2>&1 &
@@ -135,19 +123,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: twe-content-email-screenshots
+          name: twe-local-workspace-screenshots
           retention-days: 7
           if-no-files-found: ignore
-          path: |
-            /tmp/twe-content-browser-*/*.png
-            /tmp/twe-cms-management-*/*.png
-            /tmp/twe-mobile-navigation-*/*.png
-            /tmp/twe-public-followup-*/*.png
-            /tmp/twe-redesign-*/*.png
-            /tmp/twe-collections-*/*.png
-            /tmp/twe-currency-*/*.png
-            /tmp/twe-workspace-refinements-*/*.png
-            /tmp/twe-private-preview-browser-*/*.png
+          path: /tmp/twe-workspace-refinements-*/*.png
       - name: Required isolated PostgreSQL integration tests
         run: pnpm --filter @faako/travel-with-ease-api run test:db
         env:
@@ -162,6 +141,78 @@ jobs:
         if: always()
         run: docker rm -f -v twe-ci-postgres >/dev/null 2>&1 || true
 
+  browser-acceptance:
+    name: Browser acceptance (${{ matrix.shard }})
+    # Playwright 1.58.2 cannot install Chromium dependencies on Ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: detect-changes
+    if: github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.twe == 'true'
+    strategy:
+      # Let every shard finish so one failure does not hide another.
+      fail-fast: false
+      matrix:
+        # Grouped by measured duration so the shards take about the same time.
+        # Every script uses its own local server and synthetic data; none needs PostgreSQL.
+        include:
+          - shard: content-editor
+            scripts: >-
+              apps/travel-with-ease-portal/scripts/check-content-browser.mjs
+          - shard: cms-and-onboarding
+            scripts: >-
+              apps/travel-with-ease-portal/scripts/check-onboarding-browser.mjs
+              apps/travel-with-ease-portal/scripts/check-cms-management-browser.mjs
+              apps/travel-with-ease-portal/scripts/check-update-notice-browser.mjs
+          - shard: website-and-mobile
+            scripts: >-
+              apps/travel-with-ease-portal/scripts/check-mobile-navigation-browser.mjs
+              apps/travel-with-ease-web/scripts/check-public-followup.mjs
+              apps/travel-with-ease-web/scripts/check-redesign-browser.mjs
+              apps/travel-with-ease-web/scripts/check-collections-browser.mjs
+              apps/travel-with-ease-web/scripts/check-currency-browser.mjs
+              apps/travel-with-ease-api/scripts/check-private-preview-browser.mjs
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: pnpm --filter @faako/stroane-web exec playwright install --with-deps chromium
+      - name: Run browser acceptance scripts
+        env:
+          SCRIPTS: ${{ matrix.scripts }}
+        run: |
+          VITE_ENABLE_APP_UPDATE_NOTICE=true pnpm --filter @faako/travel-with-ease-portal exec vite --host 127.0.0.1 --port 5197 > "$RUNNER_TEMP/twe-onboarding-vite.log" 2>&1 &
+          for attempt in {1..60}; do
+            curl --fail --silent http://127.0.0.1:5197/ >/dev/null && break
+            if [ "$attempt" = 60 ]; then cat "$RUNNER_TEMP/twe-onboarding-vite.log"; echo "::error::Local portal did not start."; exit 1; fi
+            sleep 1
+          done
+          for script in $SCRIPTS; do
+            echo "::group::$script"
+            node "$script"
+            echo "::endgroup::"
+          done
+      - name: Retain synthetic design acceptance screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: twe-browser-screenshots-${{ matrix.shard }}
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            /tmp/twe-content-browser-*/*.png
+            /tmp/twe-cms-management-*/*.png
+            /tmp/twe-mobile-navigation-*/*.png
+            /tmp/twe-public-followup-*/*.png
+            /tmp/twe-redesign-*/*.png
+            /tmp/twe-collections-*/*.png
+            /tmp/twe-currency-*/*.png
+            /tmp/twe-private-preview-browser-*/*.png
+
   required-checks:
     name: Required TWE checks
     runs-on: ubuntu-latest
@@ -170,17 +221,21 @@ jobs:
     needs:
       - detect-changes
       - foundation
+      - browser-acceptance
     steps:
       - name: Require TWE checks when applicable
         env:
           DETECT_CHANGES: ${{ needs.detect-changes.result }}
           FOUNDATION: ${{ needs.foundation.result }}
+          BROWSER_ACCEPTANCE: ${{ needs.browser-acceptance.result }}
         run: |
           test "$DETECT_CHANGES" = success
-          case "$FOUNDATION" in
-            success|skipped) ;;
-            *) echo "The applicable TWE foundation checks did not pass: $FOUNDATION" >&2; exit 1 ;;
-          esac
+          for result in "$FOUNDATION" "$BROWSER_ACCEPTANCE"; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "The applicable TWE checks did not pass: $result" >&2; exit 1 ;;
+            esac
+          done
 
 # Intentionally no deployment job, hosting secrets or production promotion.
 # Protected staging delivery is a separate Prompt 03 gate, not implied by CI.
