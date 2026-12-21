@@ -173,9 +173,16 @@ export default function PaystackLinks({
 
   const sendReceipt = async link => {
     if (busy) return;
+    const resend = Boolean(link.receiptResend);
+    const acceptDuplicate = link.receiptResend === "MAY_DUPLICATE";
+    if (acceptDuplicate && !(await confirm({
+      title: "Send this receipt again?",
+      message: "The first email may have been delivered, so the client could receive it twice.",
+      confirmLabel: "Send again",
+    }))) return;
     setBusy("receipt:" + link.reference);
     try {
-      const result = await apiPost("/api/invoice-payments/paystack/" + encodeURIComponent(link.reference) + "/receipt", {});
+      const result = await apiPost("/api/invoice-payments/paystack/" + encodeURIComponent(link.reference) + "/receipt", resend ? { resend, acceptDuplicate } : {});
       if (!mounted.current) return;
       await load();
       if (result.status === "SENT") callbacks.current.onNotice?.("Receipt email sent.");
@@ -311,6 +318,7 @@ export default function PaystackLinks({
               <ERPPrimaryAction className="button button-primary" type="submit" disabled={Boolean(busy)} loading={busy === "refund:" + link.reference} loadingLabel="Verifying">Verify refund</ERPPrimaryAction>
             </form> : null}
             {link.status === "SETTLED" && !providerReview(link) && link.receiptEmailStatus === "NOT_SENT" ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "receipt:" + link.reference} loadingLabel="Sending" onClick={() => sendReceipt(link)}>Email receipt</ERPSecondaryAction> : null}
+            {link.receiptResend ? <ERPSecondaryAction className="button button-ghost" disabled={Boolean(busy)} loading={busy === "receipt:" + link.reference} loadingLabel="Sending" onClick={() => sendReceipt(link)}>Resend receipt</ERPSecondaryAction> : null}
               </div>
             </details>
             {link.status === "SETTLED" && link.receiptEmailStatus === "SENT" ? <span className="status-pill is-success">Receipt sent</span> : null}

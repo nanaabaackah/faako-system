@@ -197,3 +197,35 @@ test("a verified payment that could not be posted is flagged for review with ret
   await expect(panel.getByRole("button", { name: "Attach to invoice" })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("a receipt that may have failed can be resent, with a warning once it could repeat", async ({ page }) => {
+  await page.addInitScript(user => localStorage.setItem("user", JSON.stringify(user)), admin);
+  const sends = [];
+  let link = { reference, type: "STANDALONE", status: "SETTLED", currency: "GHS", amountPesewas: 1250, customerName: "Test customer", description: "Test consultation", receiptEmailStatus: "REVIEW", receiptResend: "MAY_DUPLICATE", createdAt: "2026-12-09T10:00:00Z" };
+  await page.route("**/api/**", async route => {
+    const { pathname } = new URL(route.request().url());
+    if (!pathname.startsWith("/api/")) return route.continue();
+    const reply = body => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+    if (pathname === "/api/auth/session") return reply({ user: admin, csrfToken: "csrf-token" });
+    if (pathname === "/api/organizations") return reply([{ id: 1, name: "Faako", slug: "faako" }]);
+    if (pathname === "/api/accounting/entries") return reply({ entries: [], faakoStatus: "ok" });
+    if (pathname === "/api/accounting/paystack-links") return reply({ enabled: true, links: [link], hasMore: false, nextBefore: null });
+    if (pathname.endsWith("/receipt")) {
+      sends.push(route.request().postDataJSON());
+      link = { ...link, receiptEmailStatus: "SENT", receiptResend: null };
+      return reply({ status: "SENT", resent: true });
+    }
+    return reply({ notifications: [], unreadCount: 0 });
+  });
+  await page.goto("/accounting", { waitUntil: "domcontentloaded" });
+  const panel = page.getByRole("region", { name: "Payment links" });
+  await panel.getByText("More actions", { exact: true }).click();
+  await panel.getByRole("button", { name: "Resend receipt" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Send this receipt again?" });
+  await dialog.getByRole("button", { name: "Cancel" }).last().click();
+  expect(sends).toEqual([]);
+  await panel.getByRole("button", { name: "Resend receipt" }).click();
+  await dialog.getByRole("button", { name: "Send again" }).click();
+  await expect(panel.getByText("Receipt sent", { exact: true })).toBeVisible();
+  expect(sends).toEqual([{ resend: true, acceptDuplicate: true }]);
+});

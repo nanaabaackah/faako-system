@@ -219,8 +219,20 @@ export const createPaystackHandlers = ({
     if (!intent) return res.status(404).json({ error: "Payment request not found." });
     if (intent.status !== "SETTLED") return res.status(409).json({ error: "Payment must be confirmed first." });
     if (!getConfig()) return unavailable(res);
-    const result = await deliverReceipt(intent.reference);
+    const resend = req.body?.resend === true;
+    const result = await deliverReceipt(intent.reference, { resend, acceptDuplicate: req.body?.acceptDuplicate === true });
     if (!result) return res.status(503).json({ error: "Receipt email is not available." });
+    if (result.needsConfirmation) return res.status(409).json({ error: "The client may already have this receipt. Confirm to send it again.", code: "RECEIPT_MAY_DUPLICATE" });
+    if (result.resent) {
+      await prisma.auditLog.create({ data: {
+        userId: req.user.userId, organizationId: intent.organizationId, action: "PAYSTACK_RECEIPT_RESENT",
+        targetType: intent.type === "INVOICE" ? "invoice" : "standalone-payment",
+        targetId: String(intent.type === "INVOICE" ? intent.invoiceId : intent.standalonePaymentId),
+        source: "api", category: "financial", severity: "info", status: result.status === "SENT" ? "ok" : "failed",
+        summary: result.status === "SENT" ? "Resent a payment receipt email." : "Payment receipt email could not be resent.",
+        actorType: "user", actorLabel: req.user.fullName || null, metadata: { reference: intent.reference },
+      } });
+    }
     return res.json(result);
   });
   const webhook = async (req, res, next) => {
