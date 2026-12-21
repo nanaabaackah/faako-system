@@ -1,18 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { dateKey, monthRange, eventsOnDay, eventTime, upcomingCalendarEvents, validateCalendarResponse } from "../src/lib/calendar.js";
+import { dateKey, monthRange, eventsOnDay, eventTime, calendarEvents } from "../src/lib/calendar.js";
 const event = { id: "fixture", uid: "fixture", title: "Community event", start: "2026-10-20", end: "2026-10-22", allDay: true, location: "", timezone: "Africa/Accra", status: "confirmed" };
-test("calendar enrichment uses exact UID and safe local routes without HTML rendering", () => {
+test("calendar links only to safe local event routes without HTML rendering", () => {
   const source = readFileSync(new URL("../src/scripts/month-calendar.ts", import.meta.url), "utf8");
-  assert.match(source, /eventLinks\.get\(event\.uid\)/);
+  assert.match(source, /link\.href = event\.path/);
+  assert.match(source, /\^\\\/events\\\//);
   assert.match(source, /link\.textContent = "View full event"/);
-  assert.doesNotMatch(source, /innerHTML|eventLinks\.get\(event\.title\)/);
+  assert.doesNotMatch(source, /innerHTML/);
 });
-test("initial loading retains placeholders instead of rendering dates early", () => {
+test("calendar has no external calendar connection", () => {
   const script = readFileSync(new URL("../src/scripts/month-calendar.ts", import.meta.url), "utf8");
-  assert.match(script, /if \(!loaded\) renderLoading\(\)/);
-  assert.doesNotMatch(script, /render\(\); void load\(\)/);
+  const component = readFileSync(new URL("../src/components/MonthCalendar.astro", import.meta.url), "utf8");
+  assert.doesNotMatch(script + component, /api\/calendar|createBrowserApiClient|PUBLIC_TTNGH_API_ORIGIN|fetch\(/);
+  assert.match(component, /calendarEvents\(editorialEvents\)/);
 });
 test("Ghana dates, month boundaries and exclusive all-day ends", () => {
   assert.equal(dateKey(new Date("2026-10-20T23:30:00-04:00")), "2026-10-21");
@@ -23,44 +25,29 @@ test("Ghana dates, month boundaries and exclusive all-day ends", () => {
   assert.match(eventTime(event), /All day/);
   assert.doesNotMatch(eventTime(event), /22 Oct/);
 });
-test("calendar response rejects malformed values before rendering", () => {
-  assert.equal(validateCalendarResponse({ events: [event], freshnessSeconds: 300 }).events.length, 1);
-  for (const patch of [{ status: "cancelled" }, { title: "x".repeat(181) }, { start: "bad" }, { end: "2026-10-19" }, { timezone: "Europe/London" }]) assert.throws(() => validateCalendarResponse({ events: [{ ...event, ...patch }], freshnessSeconds: 300 }));
-  assert.throws(() => validateCalendarResponse({ events: [], freshnessSeconds: 301 }));
-});
-
-test("live upcoming dates appear in chronological order without duplicating exact Sanity occurrences", () => {
-  const fixture = (id, uid, start, end) => ({ ...event, id, uid, start, end });
-  const dates = [
-    fixture("linked", "series-uid", "2026-11-26", "2026-11-27"),
-    fixture("repeat", "series-uid", "2026-12-03", "2026-12-04"),
-    fixture("other", "other-uid", "2026-11-27", "2026-11-28"),
-    fixture("ended", "past-uid", "2026-11-10", "2026-11-11"),
-    fixture("repeat-copy", "series-uid", "2026-12-03", "2026-12-04"),
+test("calendar entries come from published Sanity events with public fields only", () => {
+  const editorial = [
+    { slug: "later", title: "Later", start: "2026-12-10T10:00:00+00:00", end: "2026-12-10T12:00:00+00:00", format: "online", venue: "", address: "Private", owner: "Editor", calendarUid: "x" },
+    { slug: "sooner", title: "Sooner", start: "2026-12-03T09:00:00Z", end: "2026-12-03T11:00:00Z", format: "in-person", venue: "Tema Hall", address: "1 Street" },
   ];
-  const linked = [{ uid: "series-uid", start: "2026-11-26T10:00:00Z" }];
-  assert.deepEqual(upcomingCalendarEvents(dates, linked, new Date("2026-11-23T09:00:00Z"), 6).map(item => item.id), ["other", "repeat"]);
-  assert.deepEqual(upcomingCalendarEvents(dates, [], new Date("2026-11-23T09:00:00Z"), 1).map(item => item.id), ["linked"]);
+  const entries = calendarEvents(editorial);
+  assert.deepEqual(entries.map(entry => entry.id), ["sooner", "later"]);
+  assert.deepEqual(entries[0], { id: "sooner", title: "Sooner", start: "2026-12-03T09:00:00.000Z", end: "2026-12-03T11:00:00.000Z", allDay: false, location: "Tema Hall", path: "/events/sooner" });
+  assert.equal(entries[1].location, "Online");
+  assert.doesNotMatch(JSON.stringify(entries), /Private|Editor|calendarUid/);
+  assert.equal(eventsOnDay(entries, "2026-12-03").length, 1);
+  assert.match(eventTime(entries[0]), /Ghana time/);
 });
 
 test("calendar event days use a visual marker without displaying numeric badges", () => {
   const script = readFileSync(new URL("../src/scripts/month-calendar.ts", import.meta.url), "utf8");
   const styles = readFileSync(new URL("../src/styles/components/month-calendar.css", import.meta.url), "utf8");
-  const eventsPage = readFileSync(new URL("../src/pages/events.astro", import.meta.url), "utf8");
-  const upcoming = readFileSync(new URL("../src/scripts/live-upcoming-events.ts", import.meta.url), "utf8");
   assert.match(script, /button\.dataset\.hasEvents = "true"/);
   assert.doesNotMatch(script, /"month-count"/);
   assert.match(styles, /\.month-day\[data-has-events="true"\]/);
-  assert.match(eventsPage, /<LiveUpcomingEvents editorialEvents=\{events\}/);
-  assert.match(upcoming, /upcomingCalendarEvents\(response\.events, editorialLinks/);
-  assert.match(script, /ttngh:calendar-select/);
 });
 
-test("homepage upcoming links select the requested date on the Events calendar", () => {
-  const home = readFileSync(new URL("../src/pages/index.astro", import.meta.url), "utf8");
-  const live = readFileSync(new URL("../src/scripts/live-upcoming-events.ts", import.meta.url), "utf8");
+test("event links can open the calendar on a requested date", () => {
   const calendar = readFileSync(new URL("../src/scripts/month-calendar.ts", import.meta.url), "utf8");
-  assert.match(home, /<LiveUpcomingEvents editorialEvents=\{publishedEvents\}/);
-  assert.match(live, /\/events\?date=/);
   assert.match(calendar, /new URLSearchParams\(location\.search\)\.get\("date"\)/);
 });
