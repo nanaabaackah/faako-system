@@ -89,6 +89,11 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
     currency:demoPackBody.trip.currency,version:1,body:demoPackBody,updated_at:timestamp,client_updated_at:timestamp,
     approved_revision_id:"demo-pack-approved-1",proposal_snapshot_revision_id:"demo-proposal-snapshot-1",
     revisions:[{version:1,stage:"pack",actorName:"Demo Owner",created_at:timestamp}],
+  }],["TP-A10000000003",{
+    id:"a1000000-0000-4000-8000-000000000003",reference:"TP-A10000000003",stage:"proposal",status:"viewed",source_kind:"enquiry",
+    title:"Group proposal with requested changes",destination:initialTravelBody.trip.destination,start_date:initialTravelBody.trip.startDate,end_date:initialTravelBody.trip.endDate,
+    currency:initialTravelBody.trip.currency,version:1,body:{...structuredClone(initialTravelBody),trip:{...initialTravelBody.trip,title:"Group proposal with requested changes"}},updated_at:timestamp,client_updated_at:timestamp,
+    approved_revision_id:"demo-proposal-approved-3",changes_requested:true,revisions:[{version:1,stage:"proposal",actorName:"Demo Owner",created_at:timestamp}],
   }]]:[])]);
   let signedIn = true;
   const fail = (status, message) => {
@@ -207,12 +212,26 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         if(!travelPlans.has(paymentMatch[1]))return fail(404,"Demo travel plan not found.");
         return {status:"fully_paid",version:1,currency:"USD",feeMinor:10000,depositMinor:5000,paidMinor:10000,balanceMinor:0,depositConfirmed:true,fullyPaid:true,history:[],hasMore:false};
       }
+      const participantsMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/participants$/);
+      if(participantsMatch){
+        if(!travelPlans.has(participantsMatch[1]))return fail(404,"Demo travel plan not found.");
+        const asked=participantsMatch[1]==="TP-A10000000003";
+        const people=asked?[{id:"demo-participant-a",name:"Demo Traveller A",email:"traveller-a@example.test",decision:"changes_requested",decided_at:timestamp},{id:"demo-participant-b",name:"Demo Traveller B",email:"traveller-b@example.test",decision:"pending",decided_at:null}]:[];
+        return {items:people,total:people.length,accepted:0,pending:asked?1:0,declined:0,changesRequested:asked?1:0,allAccepted:false,deliveryEnabled:false,
+          feedback:asked?[{id:"demo-feedback-a",name:"Demo Traveller A",email:"traveller-a@example.test",decision:"changes_requested",comment:"Could we fly out on the Friday instead?\nWe would also love a hotel with a pool.",decided_at:timestamp,version:1,current:true,option_name:null}]:[]};
+      }
       const packDeliveryMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/pack-delivery$/);
       if(packDeliveryMatch){
         if(!travelPlans.has(packDeliveryMatch[1]))return fail(404,"Demo travel plan not found.");
         return {deliveryEnabled:false,fullyPaid:true,status:"approved",version:1,group:true,recipients:[],shares:[],documents:[]};
       }
-      if(url.pathname==="/api/agent/communications")return {items:[],nextOffset:null};
+      if(url.pathname==="/api/agent/communications"){
+        // A record shows one synthetic message; the central history is empty.
+        const onRecord=url.searchParams.has("reference"),status=url.searchParams.get("status");
+        const counts={queued:0,sent:0,delivered:onRecord?1:0,delayed:0,bounced:0,failed:0,suppressed:0,complained:0};
+        const items=onRecord&&(!status||status==="delivered")?[{id:"00000000-0000-4000-8000-0000000000c1",business_record_type:"travel_plan",recipient_email:"traveller@example.test",subject:"Your Istanbul travel pack, Demo",template_key:"travel-pack",status:"delivered",created_at:"2026-10-27T10:00:00.000Z",status_updated_at:"2026-10-27T10:01:00.000Z",last_error_code:null,events:[{type:"delivered",occurredAt:"2026-10-27T10:01:00.000Z",code:null}]}]:[];
+        return {counts,hasMore:false,items};
+      }
       const travelPlanMatch = url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})(\/revisions)?$/);
       if (travelPlanMatch) {
         const plan = travelPlans.get(travelPlanMatch[1]);

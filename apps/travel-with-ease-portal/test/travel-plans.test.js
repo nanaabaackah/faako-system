@@ -84,6 +84,9 @@ test("Travel Plan preview renders the client projection through the shared clien
   // No local projection: hidden sections and staff-only fields are removed by the API.
   assert.doesNotMatch(preview, /bookingReference|section\.visible|draftTotal/);
   assert.match(builder, /const TravelPlanPreview = lazy\(\(\) => import\("\.\/TravelPlanPreview\.jsx"\)\)/);
+  // The preview dialog is the only place the client document renders.
+  assert.equal(builder.match(/<TravelPlanPreview /g).length, 1);
+  assert.match(builder, /previewOpen&&<Suspense fallback=\{null\}><TravelPlanPreview /);
   assert.match(builder, /Their existing link opens this version/);
   assert.doesNotMatch(builder, /revision-bound link/);
   assert.match(styles, /html\[data-admin-theme="dark"\]/);
@@ -109,7 +112,7 @@ test("workspace preview uses the API client projection", async () => {
 test("isolated workspace preview keeps Travel Plan creation and autosave in memory", async () => {
   const fixture = createWorkspaceFixture({ role: "owner", interactivePreview: true });
   const initial = await fixture.get("/api/agent/travel-plans?stage=proposal");
-  assert.equal(initial.items.length, 1);
+  assert.equal(initial.items.length, 2);
   const body = createTravelPlanDraft({ start: new Date("2027-01-10T00:00:00Z") });
   const created = await fixture.post("/api/agent/travel-plans", { json: { sourceKind: "scratch", sourceId: null, body } });
   const saved = await fixture.post(`/api/agent/travel-plans/${created.reference}/draft`, { json: { expectedVersion: 1, body: { ...body, trip: { ...body.trip, title: "Saved locally" } } } });
@@ -274,4 +277,25 @@ test("new reference-pack sections validate against the API schema and the trip b
   assert.ok(proposal.sections.some(section => section.type === "essentials"));
   assert.equal(proposal.sections.some(section => section.type === "spending"), false);
   assert.equal(travelPlanSectionOptionsFor("proposal").some(([type]) => type === "spending"), false);
+});
+
+test("staff see what each participant asked for, including while an update is open", async () => {
+  const builder = source("components/TravelPlanBuilder.jsx");
+  assert.match(builder, /\{record\.stage === "proposal" && <ProposalParticipantsPanel /);
+  assert.match(builder, /if \(!showRoster\) return failed \?/);
+  assert.match(builder, /className="travel-plan-feedback__comment">\{item\.comment\}</);
+  const fixture = createWorkspaceFixture({ role: "owner", interactivePreview: true });
+  const { feedback } = await fixture.get("/api/agent/travel-plans/TP-A10000000003/participants");
+  assert.equal(feedback[0].decision, "changes_requested");
+  assert.ok(feedback[0].name && feedback[0].comment);
+});
+
+test("a change request is shown instead of the group status, and response emails open the proposal", async () => {
+  const { travelPlanStatus } = await import("../src/lib/travelPlanDraft.js");
+  assert.equal(travelPlanStatus({ status: "declined", changes_requested: true }), "changes_requested");
+  assert.equal(travelPlanStatus({ status: "declined", changes_requested: false }), "declined");
+  // Publishing an update moves the plan on, even before the page reloads.
+  assert.equal(travelPlanStatus({ status: "approved", changes_requested: true }), "approved");
+  assert.match(source("App.jsx"), /initialReference=\{destination\.planReference\}/);
+  assert.match(source("App.jsx"), /\^TP-\[A-F0-9\]\{12\}\$/);
 });

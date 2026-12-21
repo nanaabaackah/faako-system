@@ -31,6 +31,7 @@ import { ContentPromotionImporter, createPromotionBundle } from "../../src/conte
 import { approvedEditorCopy } from "@faako/validation";
 import { pageNames } from "../../src/content/schema.js";
 import { TravelPlanRepository } from "../../src/travel-plans/repository.js";
+import { ProposalDecisions } from "../../src/travel-plans/proposal-decisions.js";
 import { ProposalParticipants } from "../../src/travel-plans/participants.js";
 import { ProposalDelivery } from "../../src/travel-plans/proposal-delivery.js";
 import { TravelPackDelivery } from "../../src/travel-plans/pack-delivery.js";
@@ -497,7 +498,43 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     const participants=new ProposalParticipants(pool,organisationId);
     const roster=await participants.lockRoster(created.reference,{expectedVersion:1,participants:[{name:"Material A",email:"material-a@example.invalid"},{name:"Material B",email:"material-b@example.invalid"}]},owner,"material-roster");
     await delivery.queue(created.reference,1,owner,"material-send");
-    for(const item of roster.items)await pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted',$6)",[randomUUID(),organisationId,created.id,approved.approved_revision_id,item.id,proposalConfig.terms.version]);
+    // One plain acceptance, then a change request made through the client's link.
+    await pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted',$6)",[randomUUID(),organisationId,created.id,approved.approved_revision_id,roster.items[0].id,proposalConfig.terms.version]);
+    await pool.query("UPDATE twe.travel_plans SET status='sent' WHERE organisation_id=$1 AND id=$2",[organisationId,created.id]);
+    const ownerId=randomUUID();
+    await pool.query("INSERT INTO twe.staff_users(id,organisation_id,issuer,subject,role,active) VALUES($1,$2,'https://synthetic.invalid',$3,'owner',true)",[ownerId,organisationId,"response-owner-"+ownerId]);
+    const requestKeys=createProposalCapabilities({environment:"test",key:Buffer.alloc(32,9)});
+    const requestShare=(await pool.query("SELECT * FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND participant_id=$3",[organisationId,created.id,roster.items[1].id])).rows[0];
+    const answer={decision:"changes_requested",comment:"Could we fly on the Friday?\nAnd a hotel with a pool.",termsVersion:proposalConfig.terms.version};
+    const answering=await pool.connect();
+    try{
+      await answering.query("SET ROLE twe_test_runtime");
+      const query=(...args)=>answering.query(...args);
+      const decisions=new ProposalDecisions({query,connect:async()=>({query,release(){}})},organisationId,"test",requestKeys,proposalConfig.terms.version);
+      // Repeating the same answer must not notify staff twice.
+      for(let attempt=0;attempt<2;attempt++)assert.equal((await decisions.decide(requestKeys.issueLink(requestShare),requestKeys.issueVerifiedRecipient(requestShare),answer,"material-request")).decision,"changes_requested");
+    }finally{await answering.query("RESET ROLE");answering.release();}
+    const notices=(await pool.query("SELECT o.event_type,o.recipient_id,u.role FROM twe.review_notification_outbox o JOIN twe.staff_users u ON u.id=o.recipient_id WHERE o.organisation_id=$1 AND o.record_id=$2 AND o.event_type LIKE 'client_%'",[organisationId,created.id])).rows;
+    assert.equal(notices.filter(item=>item.recipient_id===ownerId).length,1);
+    assert.ok(notices.every(item=>item.event_type==="client_changes_requested"&&["owner","platform_admin"].includes(item.role)));
+    const answered=await repository.get(created.reference);
+    assert.deepEqual([answered.status,answered.changes_requested],["declined",true]);
+    const listed=async status=>(await repository.list({stage:"proposal",status,limit:100})).some(item=>item.reference===created.reference);
+    assert.deepEqual([await listed("changes_requested"),await listed("declined")],[true,false]);
+    // Deactivated, not deleted: later cases count active owners.
+    await pool.query("UPDATE twe.staff_users SET active=false WHERE id=$1",[ownerId]);
+    const asRequested=async()=>{
+      const runtime=await pool.connect();
+      try{
+        await runtime.query("SET ROLE twe_test_runtime");
+        const query=(...args)=>runtime.query(...args);
+        const {feedback}=await new ProposalParticipants({query,connect:async()=>({query,release(){}})},organisationId).get(created.reference);
+        return feedback.map(({name,decision,comment,current,version})=>({name,decision,comment,current,version}));
+      }finally{await runtime.query("RESET ROLE");runtime.release();}
+    };
+    const request={name:roster.items[1].name,decision:"changes_requested",comment:"Could we fly on the Friday?\nAnd a hotel with a pool.",version:1};
+    assert.deepEqual(await asRequested(),[{...request,current:true}]);
+    await assert.rejects(new ProposalParticipants(pool,otherOrg).get(created.reference),{status:404});
     await pool.query("UPDATE twe.travel_plans SET status='accepted' WHERE organisation_id=$1 AND id=$2",[organisationId,created.id]);
     const started=await repository.startAmendment(created.reference,1,editor,"material-start");
     const saved=await repository.save(created.reference,{...started.body,trip:{...started.body.trip,startDate:"2028-02-10",endDate:"2028-02-15"}},started.version,editor,"material-save");
@@ -563,6 +600,9 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     const replaced=sharesBefore.flatMap(share=>[share.client_message_id,share.staff_message_id]);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.communication_messages WHERE organisation_id=$1 AND id=ANY($2::uuid[]) AND status='suppressed'",[organisationId,replaced])).rows[0].n,4);
     assert.equal((await new TravelPlanRepository(pool,otherOrg).get(created.reference)),null);
+    // The request stays readable after the update that answers it is published.
+    assert.deepEqual(await asRequested(),[{...request,current:false}]);
+    assert.equal(current.changes_requested,false);
     const currentRoster=await participants.get(created.reference);
     for(const item of currentRoster.items)await pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted',$6)",[randomUUID(),organisationId,created.id,current.approved_revision_id,item.id,proposalConfig.terms.version]);
     await pool.query("UPDATE twe.travel_plans SET status='accepted' WHERE organisation_id=$1 AND id=$2",[organisationId,created.id]);

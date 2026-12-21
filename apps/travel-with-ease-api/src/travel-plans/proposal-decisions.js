@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
+import { enqueueReviewNotification } from "../notifications/review-notifications.js";
 import { ProposalParticipants } from "./participants.js";
 import { linkUnavailable, openProposalShare } from "./proposal-access.js";
 import { TravelPlanError, travelPlanBodySchema } from "./schema.js";
@@ -51,6 +52,8 @@ export class ProposalDecisions {
       // The immutable decision identifies the participant. Do not attribute
       // a client decision to a staff user or include their contact/token in logs.
       await appendAudit(client,{organisationId:this.organisationId,action:"travel_plan.participant_decision_recorded",recordId:share.participant_id,requestId});
+      // Queued with the decision, so a recorded response always notifies once.
+      await enqueueReviewNotification(client,{organisationId:this.organisationId,recordType:"travel_plan",recordId:plan.id,eventType:"client_"+value.decision});
       return {decision:value.decision,decidedAt:inserted.created_at};
     });
   }

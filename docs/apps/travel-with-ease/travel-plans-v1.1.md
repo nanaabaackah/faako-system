@@ -802,6 +802,22 @@ details, flight tickets).
   `@faako/ui/travel-document.css`. The private client page and the CMS preview
   both use it; only verification, the response form, document downloads and
   photo loading differ. The CMS loads it on demand.
+- Since 21 December 2026 the preview opens only from the Preview button. Plans
+  that are not being edited no longer repeat the document below the record.
+  Message history on plans and enquiries is a collapsed section showing the
+  number of messages; the central email history page stays open.
+- Client feedback: `GET /api/agent/travel-plans/:reference/participants` also
+  returns `feedback`: change requests, declines and comments from every version
+  of the proposal, with who sent them and when (latest 200). The proposal shows
+  them while an update is edited and after it is published. Clients must now
+  describe the change when they request one.
+- Client responses: each recorded response queues one email to active owners and
+  superadmins through the existing review queue (migration 043, deploy before
+  the API). It names the proposal and what happened, and links to it; client
+  names and comments stay in the workspace. Staging sends to the test mailbox.
+- A proposal with a change request on its current version is labelled and
+  filtered as "Changes requested" instead of "Viewed" or "Declined". Stored
+  statuses are unchanged.
 - Section layouts offered in the CMS (`tickets`, `checklist`, `split`,
   `feature_grid`, `comparison`) were previously styled only in the staff
   preview. The shared stylesheet now styles them, so clients see them too.
