@@ -31,6 +31,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       },
       details: {
         destination: "Example destination",
+        travelTimeframe: "2027-02-12 to 2027-02-19",
+        travellers: 4,
         notes: "Synthetic enquiry for interface testing only.",
       },
       created_at: timestamp,
@@ -168,7 +170,9 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
             (!url.searchParams.get("status") ||
               item.status === url.searchParams.get("status")) &&
             (!url.searchParams.get("kind") ||
-              item.kind === url.searchParams.get("kind")),
+              item.kind === url.searchParams.get("kind")) &&
+            [item.contact.name, item.contact.email, item.details.destination, item.id].join(" ").toLowerCase()
+              .includes((url.searchParams.get("search") || "").trim().toLowerCase()),
         ).map((item) => ({
           id: item.id,
           kind: item.kind,

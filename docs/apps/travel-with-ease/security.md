@@ -199,3 +199,20 @@ AI receives a purpose-built itinerary DTO containing destination, dates, party c
 ## Offline allowlist
 
 Allowed: approved itinerary projection and timestamp. Conditional: emergency contact after explicit client choice. Denied: passport/visa scans, identity fields, payment data, document URLs, internal notes, audit events, other clients, provider tokens and raw API responses.
+
+## Website content security policy
+
+`apps/travel-with-ease-web/public/_headers` holds the policy. After each build,
+`scripts/security-headers.mjs` adds two things to the built copy:
+
+- a hash for every script written into a page, so any other inline script is
+  blocked; and
+- the exact API origin from `PUBLIC_API_BASE_URL`.
+
+Private proposals and travel packs carry a second, stricter policy that leaves
+out analytics. Browsers apply both. The build stops if a header line passes the
+2,000 characters Cloudflare Pages accepts. A new external script or service must
+be added to `_headers`, or the browser will block it.
+
+Do not edit pages after the build or turn on Cloudflare features that insert
+inline scripts. Their code would not match a hash and would not run.

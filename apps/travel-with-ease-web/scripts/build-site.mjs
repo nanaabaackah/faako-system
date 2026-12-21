@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildHoldingPage } from "./build-holding.mjs";
+import { writeSecurityHeaders } from "./security-headers.mjs";
 
 const rootDirectory = fileURLToPath(new URL("../", import.meta.url));
 const flag = process.env.TWE_HOLDING_PAGE || "false";
@@ -28,4 +30,7 @@ if (flag === "true") {
   });
   if (child.error) throw child.error;
   process.exitCode = child.status ?? 1;
+  if (child.status === 0) {
+    await writeSecurityHeaders(path.resolve(rootDirectory, process.env.TWE_BUILD_OUT_DIR || "dist"), process.env.PUBLIC_API_BASE_URL);
+  }
 }

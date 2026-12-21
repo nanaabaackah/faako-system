@@ -26,7 +26,7 @@ const serviceOptions = [
   ["readiness", "Travel Readiness Session"], ["full_planning", "Full Trip Planning"],
   ["premium", "Premium Concierge"], ["group", "Group Trip Planning"],
 ];
-export default function Enquiries({ api, session, initialStatus = "", initialEnquiryId = null, onRefreshBlockedChange }) {
+export default function Enquiries({ api, session, initialStatus = "", initialEnquiryId = null, onCreateProposal, onRefreshBlockedChange }) {
   const { pushToast } = useToast();
   const [status, setStatus] = useState(statuses.includes(initialStatus) ? initialStatus : "");
   const [category, setCategory] = useState("");
@@ -56,6 +56,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
   const [corrections, setCorrections] = useState({ items: [], loading: false, error: "" });
   const canApproveCorrection = session.user.permissions.includes("enquiries.correction.approve");
   const canSubmitCorrection = session.user.permissions.includes("enquiries.correction.submit");
+  const canCreateProposal = Boolean(onCreateProposal) && ["plans.read", "plans.write"].every(permission => session.user.permissions.includes(permission));
   const pendingCorrection = corrections.items.find(item => item.status === "pending");
   const [manual, setManual] = useState(() => ({ idempotencyKey: crypto.randomUUID(), name: "", email: "", phone: "", channel: "whatsapp", summary: "" }));
   useEffect(() => {
@@ -268,7 +269,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
             </option>
           ))}
         </SelectField>
-        <TextField label="Search" value={search} onChange={(event) => { setSearch(event.target.value); setOffset(0); }} placeholder="Traveller or reference" />
+        <TextField label="Search" value={search} onChange={(event) => { setSearch(event.target.value); setOffset(0); }} placeholder="Traveller, email, destination or reference" />
         <Button className="enquiry-more-filters" type="button" icon={advancedFilters ? "up" : "down"} aria-expanded={advancedFilters}
           onClick={() => setAdvancedFilters(value => !value)}>More filters{[category,service,packageFilter].filter(Boolean).length ? " (" + [category,service,packageFilter].filter(Boolean).length + ")" : ""}</Button>
         {advancedFilters && <>
@@ -338,10 +339,12 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                   {displayLabel(selected.status)}
                 </StatusPill>{selected.archived && <StatusPill tone="neutral">Archived</StatusPill>}</div>
               </header>
-              {session.user.permissions?.includes("enquiries.write") && <div className="editor-actions enquiry-record-actions">
+              {(canCreateProposal || session.user.permissions?.includes("enquiries.write")) && <div className="editor-actions enquiry-record-actions">
+                {canCreateProposal && <Button type="button" variant="primary" icon="plus" disabled={busy || Boolean(saving) || selected.archived} onClick={() => onCreateProposal(selected.id)}>Create proposal</Button>}
+                {session.user.permissions?.includes("enquiries.write") && <>
                 <Button type="button" icon="save" disabled={busy || saving || selected.archived || corrections.loading || Boolean(corrections.error) || Boolean(pendingCorrection) || (!canSubmitCorrection && !canApproveCorrection)} onClick={openEdit}>Edit enquiry</Button>
                 <Button type="button" variant={selected.archived ? "primary" : "danger"} icon={selected.archived ? "refresh" : "close"} disabled={busy || saving}
-                  onClick={() => setConfirmation({ archived: !selected.archived })}>{selected.archived ? "Restore enquiry" : "Archive enquiry"}</Button>
+                  onClick={() => setConfirmation({ archived: !selected.archived })}>{selected.archived ? "Restore enquiry" : "Archive enquiry"}</Button></>}
               </div>}
               <div className="detail-columns">
                 <section className="workspace-panel" aria-label="Trip request">
