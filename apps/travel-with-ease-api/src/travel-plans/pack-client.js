@@ -135,6 +135,24 @@ export class TravelPackClient extends RecipientVerification {
     if(!bytes)throw unavailable();
     return bytes;
   }
+  // Feedback inside the pack: the verified pack session identifies the
+  // traveller, so no feedback link is needed here.
+  async feedback(link,proof) {
+    if (!this.feedbackRepository) throw unavailable();
+    if (typeof proof!=="string" || !proof) throw new TravelPlanError(401,"verification_required","Verify your email to open this travel pack.");
+    return transaction(this.pool,async client=>{
+      const {plan,share}=await this.access(client,link,proof);
+      return this.feedbackRepository.packState(client,plan,share);
+    });
+  }
+  async submitFeedback(link,proof,input,requestId) {
+    if (!this.feedbackRepository) throw unavailable();
+    if (typeof proof!=="string" || !proof) throw new TravelPlanError(401,"verification_required","Verify your email to open this travel pack.");
+    return transaction(this.pool,async client=>{
+      const {plan,share}=await this.access(client,link,proof);
+      return this.feedbackRepository.submitFromPack(client,plan,share,input,requestId);
+    });
+  }
   async view(link,proof) {
     if (typeof proof!=="string" || !proof) throw new TravelPlanError(401,"verification_required","Verify your email to open this travel pack.");
     return transaction(this.pool,async client=>{
