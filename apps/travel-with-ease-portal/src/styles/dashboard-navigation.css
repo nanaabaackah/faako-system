@@ -84,3 +84,18 @@
 .dashboard-failed-emails small { color: var(--sys-muted); }
 .dashboard-failed-email-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 12px 0; overflow-wrap: anywhere; }
 .portal-shell .twe-quick-actions { gap: 8px; }
+
+/* Needs attention: one list per kind of work, each row opens the record. */
+.dashboard-attention__groups { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; }
+.dashboard-attention__group { display: grid; gap: 8px; min-width: 0; }
+.dashboard-attention__heading { display: flex; align-items: center; gap: 8px; min-height: 32px; min-width: 0; }
+.dashboard-attention__heading h3 { margin: 0; font-size: 1rem; }
+.dashboard-attention__count { color: var(--sys-muted); font-size: 0.875rem; }
+.dashboard-attention__heading > :last-child:not(h3, .dashboard-attention__count) { margin-inline-start: auto; }
+.dashboard-attention .dashboard-enquiry-copy :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-attention .dashboard-enquiry-link { overflow-wrap: normal; }
+.dashboard-attention__next { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; color: var(--sys-muted); font-size: 0.875rem; white-space: nowrap; }
+@media (max-width: 480px) {
+  .dashboard-attention__next { font-size: 0; gap: 0; }
+  .dashboard-attention__next svg { font-size: 1rem; }
+}

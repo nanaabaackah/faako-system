@@ -382,6 +382,34 @@
   text-overflow: ellipsis;
 }
 
+/* Optional group headings (groupLabels). Collapsed, they become a thin rule. */
+.erp-nav-sidebar__group-heading {
+  margin: 0;
+  padding: 1rem 0.75rem 0.25rem;
+  color: var(--erp-sidebar-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.erp-nav-sidebar__group-heading:first-child {
+  padding-top: 0;
+}
+
+.erp-nav-sidebar.is-collapsed .erp-nav-sidebar__group-heading {
+  height: 1px;
+  margin: 0.5rem 0.75rem;
+  padding: 0;
+  font-size: 0;
+  background: var(--erp-sidebar-border);
+}
+
+.erp-nav-sidebar.is-collapsed .erp-nav-sidebar__group-heading:first-child {
+  display: none;
+}
+
 .erp-nav-sidebar__empty {
   margin: 0;
   padding: 0.95rem 1rem;

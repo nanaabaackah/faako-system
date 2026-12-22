@@ -42,7 +42,7 @@ test("portal navigation exposes one Travel Plans workspace with proposal and pac
   const navigation = source("components/PortalNavigation.jsx");
   assert.match(app, /\["plans", "Proposals", session\?\.user\.permissions\?\.includes\("plans\.read"\)\]/);
   assert.match(app, /\["packs", "Travel Packs", session\?\.user\.permissions\?\.includes\("plans\.read"\)\]/);
-  assert.match(modules, /\["travel-plans", "Travel Plans", "plans", \[\["plans", "Proposals"\], \["packs", "Travel Packs"\]\]\]/);
+  assert.match(modules, /\["travel-plans", "Travel Plans", "plans", \[\["plans", "Proposals"\], \["packs", "Travel Packs"\]\], "travel"\]/);
   assert.match(navigation, /"plans",\s+"content"/);
 });
 
