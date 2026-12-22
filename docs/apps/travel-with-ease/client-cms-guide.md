@@ -75,6 +75,28 @@ image-only asset pipeline. Brand edits are drafts until previewed and published,
 like other content. Changing a logo or font does not bypass the verified
 Cloudflare deployment process.
 
+### Colours, buttons and fonts
+
+**Brand & Assets** also sets the website's **Primary**, **Accent**,
+**Background** and **Text** colours (picker or six-digit HEX) and the **Button
+shape** (Rounded, Pill or Square). A sample shows the result, and four contrast
+checks show whether text, white button text, the primary colour and the accent
+stay readable. A draft can't be saved while a check fails. **Use default**
+resets one colour; **Restore original brand** resets colours and buttons, but
+not logos or fonts. Only a Superadmin can set an exact button corner radius
+(and logo sizes); the API enforces this too.
+
+Unset values keep the approved TWE identity: navy `#010c33`, gold `#d8b56a`,
+cream `#f4ede3` and text `#091331`. The website's stylesheets read these
+through the `--brand-*` variables, so a published change applies across the
+public site. The CMS keeps its own Faako styling. Proposals, travel packs and
+emails keep their fixed TWE styling for now, so documents already sent never
+change appearance.
+
+All website fonts are self-hosted from `/fonts` (SIL Open Font License); the
+site no longer loads Google Fonts, and the security policy allows fonts from
+this site only.
+
 ## Travel footprint
 
 Countries explored uses the supplied countries and visit wording. Keep About,
