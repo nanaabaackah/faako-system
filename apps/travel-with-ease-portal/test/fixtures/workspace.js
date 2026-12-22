@@ -6,6 +6,7 @@ import { INTAKE_FORM_ID, defaultIntakeDefinition, intakeDefinitionSchema } from 
 import { DETAILED_FORM_ID, defaultDetailedDefinition, detailedDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import { ROLE_PERMISSIONS } from "../../../travel-with-ease-api/src/auth/permissions.js";
 import { clientPreview } from "../../../travel-with-ease-api/src/travel-plans/client-preview.js";
+import { brandContrastChecks } from "../../../travel-with-ease-api/src/content/brand.js";
 import { conversionSummary } from "../../../travel-with-ease-api/src/travel-plans/conversion.js";
 import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
@@ -572,6 +573,10 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
           current = pages.get(page);
         if (current?.version !== json.expectedVersion)
           return fail(409, "Demo draft changed. Refresh.");
+        // Mirrors the API schema's brand contrast rule.
+        const contrast = json.body?.branding && brandContrastChecks(json.body.branding).find(check => !check.passes);
+        if (contrast)
+          return fail(400, `${contrast.label} needs a contrast of at least ${contrast.minimum}:1 (now ${contrast.ratio}:1).`);
         const item = { version: current.version + 1, body: copy(json.body) };
         pages.set(page, item);
         history.set(page, [

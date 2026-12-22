@@ -159,7 +159,7 @@
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: #b6b1a9;
+    background: var(--brand-grey);
   }
   .traveller-reviews__dot[aria-current="true"] span {
     background: var(--brand-navy);

@@ -1,5 +1,5 @@
 .travel-footprint {
-  color: #010c33;
+  color: var(--brand-navy);
   min-width: 0;
 }
 h2 {
@@ -22,7 +22,7 @@ path[tabindex] {
 }
 path[tabindex]:focus,
 path[tabindex]:hover {
-  stroke: #010c33;
+  stroke: var(--brand-navy);
   stroke-width: 2;
   outline: none;
 }
@@ -55,17 +55,17 @@ small {
 .footprint-legend span {
   padding: 4px 8px;
   background: #f2e5c8;
-  color: #010c33;
+  color: var(--brand-navy);
 }
 .footprint-legend span:nth-child(2) {
-  background: #d8b56a;
+  background: var(--brand-gold);
 }
 .footprint-legend span:nth-child(3) {
   background: #ae8433;
-  color: #000a1f;
+  color: var(--brand-ink);
 }
 .footprint-legend span:nth-child(4) {
-  background: #77551b;
+  background: var(--brand-gold-deep);
   color: white;
 }
 .compact {
@@ -92,7 +92,7 @@ circle[tabindex] {
 }
 circle[tabindex]:focus,
 circle[tabindex]:hover {
-  stroke: #010c33;
+  stroke: var(--brand-navy);
   stroke-width: 2;
   outline: none;
 }

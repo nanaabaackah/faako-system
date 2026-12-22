@@ -26,9 +26,9 @@
   overflow: clip;
   place-items: center;
   padding: clamp(80px, 10vw, 128px) 24px;
-  color: #f4ede3;
+  color: var(--brand-cream);
   text-align: center;
-  background: #010c33;
+  background: var(--brand-navy);
   clip-path: inset(16% 19% round 24px);
 }
 
@@ -38,8 +38,8 @@
 }
 
 .closing-cta--mist {
-  color: #f4ede3;
-  background: #010c33;
+  color: var(--brand-cream);
+  background: var(--brand-navy);
 }
 
 .closing-topography-fallback,
@@ -94,7 +94,7 @@
 .closing-topography-fade {
   z-index: -1;
   background:
-    linear-gradient(180deg, #010c33 0%, rgb(1 12 51 / 48%) 24%, rgb(1 12 51 / 8%) 100%),
+    linear-gradient(180deg, var(--brand-navy) 0%, rgb(1 12 51 / 48%) 24%, rgb(1 12 51 / 8%) 100%),
     radial-gradient(circle at 50% 38%, rgb(1 12 51 / 46%) 0 20%, rgb(1 12 51 / 14%) 58%, rgb(1 12 51 / 42%) 100%);
 }
 
@@ -117,7 +117,7 @@
 
 .closing-cta :global(.closing-copy__heading) {
   margin: 0 0 20px;
-  color: #f4ede3;
+  color: var(--brand-cream);
   font-size: clamp(2.25rem, 5vw, 4rem);
   line-height: 1.08;
   letter-spacing: -0.035em;
@@ -141,19 +141,19 @@
 .closing-copy :global(.button) {
   min-height: 50px;
   padding-inline: 28px;
-  border-color: #d8b56a;
+  border-color: var(--brand-gold);
   border-radius: var(--twe-radius-button);
-  color: #010c33;
-  background: #d8b56a;
+  color: var(--brand-navy);
+  background: var(--brand-gold);
 }
 
 .closing-copy :global(.button:hover) {
-  border-color: #f4ede3;
-  background: #f4ede3;
+  border-color: var(--brand-cream);
+  background: var(--brand-cream);
 }
 
 .closing-copy :global(.button:focus-visible) {
-  outline: 3px solid #f4ede3;
+  outline: 3px solid var(--brand-cream);
   outline-offset: 4px;
 }
 

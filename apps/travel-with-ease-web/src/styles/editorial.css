@@ -383,7 +383,7 @@ a:focus .link-arrow {
 }
 .twe-content-link.button-secondary {
   background: transparent;
-  color: #010c33;
+  color: var(--brand-navy);
 }
 
 .cream-footprint {

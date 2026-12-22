@@ -4,6 +4,7 @@ import { packageOccasions, serviceSlug } from "./catalogue-constants.js";
 import { editorialFields } from "./editorial-fields.js";
 import { withUpdatedPackageFlow } from "./process-flow.js";
 import { placementSlots } from './placement-catalogue.js';
+import { brandColorDefaults, brandContrastChecks, buttonRadiusRange, buttonShapes } from "./brand.js";
 
 export const pageNames = [
   "home",
@@ -176,7 +177,15 @@ export const contentBodySchema = z
         footerDesktop: z.number().int().min(80).max(240).optional(),
         footerMobile: z.number().int().min(80).max(240).optional(),
       }).strict().optional(),
-    }).strict().default({}),
+      // Unset colours and button settings use the approved TWE defaults.
+      colors: z.object(Object.fromEntries(Object.keys(brandColorDefaults).map(key => [key, z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a six-digit HEX colour such as #010c33.").optional()]))).strict().optional(),
+      buttonShape: z.enum(Object.keys(buttonShapes)).optional(),
+      buttonRadius: z.number().int().min(buttonRadiusRange.min).max(buttonRadiusRange.max).optional(),
+    }).strict().superRefine((branding, context) => {
+      for (const check of brandContrastChecks(branding)) {
+        if (!check.passes) context.addIssue({ code: z.ZodIssueCode.custom, path: ["colors"], message: `${check.label} needs a contrast of at least ${check.minimum}:1 (now ${check.ratio}:1).` });
+      }
+    }).default({}),
     editorialCopy: z.record(text(2000).min(1)).default({}),
     reviews: z.array(z.object({
       fullReview: text(9000).min(1).optional(),
