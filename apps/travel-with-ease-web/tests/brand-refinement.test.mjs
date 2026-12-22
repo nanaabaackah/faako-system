@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -21,16 +22,17 @@ test("public typography consistently uses TWE display and body fonts in journal"
   assert.match(typography, /font-size: clamp\(2\.65rem, 13vw, 15rem\)/);
   assert.match(typography, /font-size: clamp\(4\.25rem, 19vw, 6\.25rem\)/);
   const layout = read("../src/layouts/BaseLayout.astro");
-  for (const family of ["Inter", "Poiret+One", "Quicksand", "Sassy+Frass"])
-    assert.ok(layout.includes(`family=${family}`) || layout.includes(`&family=${family}`));
-  assert.match(layout, /display=swap/);
-  assert.doesNotMatch(layout, /DM\+Sans|Instrument\+Serif/);
-  assert.doesNotMatch(layout, /Montserrat|Italiana/);
-  assert.match(layout, /family=Poiret\+One/);
+  const fonts = read("../src/styles/fonts.css");
+  assert.match(layout, /import "\.\.\/styles\/fonts\.css"/);
+  for (const family of ["Inter", "Poiret One", "Quicksand", "Outfit", "Sassy Frass"])
+    assert.match(fonts, new RegExp(`font-family: '${family}';[^}]*font-display: swap;[^}]*url\\('/fonts/[a-z-]+-latin-[0-9]+-normal\\.woff2'\\)`));
+  for (const file of fonts.match(/\/fonts\/[a-z0-9-]+\.woff2/g)) assert.ok(existsSync(new URL("../public" + file, import.meta.url)), file);
+  assert.doesNotMatch(layout, /fonts\.googleapis|DM\+Sans|Instrument\+Serif|Montserrat|Italiana/);
   assert.doesNotMatch(typography, /Montserrat/);
   const headers = read("../public/_headers");
-  assert.match(headers, /style-src[^\n]*https:\/\/fonts.googleapis.com/);
-  assert.match(headers, /font-src[^\n]*https:\/\/fonts.gstatic.com/);
+  // Approved fonts are self-hosted; no third-party font origins are allowed.
+  assert.doesNotMatch(headers, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  assert.match(headers, /font-src 'self'/);
   assert.match(read("../src/components/CinematicHero.astro"), /hero-signature.*\{copy\.heroSignature\}/);
   assert.match(read("../src/styles/components/cinematic-hero.css"), /\.cinematic-hero__copy \{\s*width: 100%;/);
   assert.match(typography, /body \.cinematic-hero h1 \{\s*width: 100%;\s*max-width: none;/);
@@ -212,4 +214,17 @@ test("public modal controls use the existing Hugeicons assets and preserve actio
   assert.match(read("../src/components/TravellerReviews.astro"), /data-review-close><HugeiconsIcon icon=\{Cancel01Icon\}/);
   const gallery = read("../src/components/ImageGallery.astro");
   for (const icon of ["Cancel01Icon", "ArrowLeft01Icon", "ArrowRight01Icon"]) assert.ok(gallery.includes("icon={" + icon + "}"));
+});
+
+test("published brand colours and buttons reach the website as variables", async () => {
+  const { siteBranding } = await import("../src/lib/branding.js");
+  assert.doesNotMatch(siteBranding({ branding: {} }).cssVariables, /--brand-|--twe-radius-button/);
+  const custom = siteBranding({ branding: { colors: { primary: "#123456" }, buttonShape: "square" } }).cssVariables;
+  assert.match(custom, /--brand-navy: #123456;/);
+  assert.match(custom, /--twe-radius-button: 2px;/);
+  const layout = read("../src/layouts/BaseLayout.astro");
+  assert.match(layout, /<html lang="en-GH" style=\{branding\.cssVariables\}>/);
+  // Brand colours come from variables, not repeated HEX values.
+  for (const file of ["package-experience.css", "journal-listing.css", "closing-cta.css"])
+    assert.doesNotMatch(read(`../src/styles/components/${file}`), /#010c33|#d8b56a|#f4ede3/i);
 });
