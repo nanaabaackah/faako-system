@@ -5,6 +5,7 @@ import { InlineNotice, StatusPill, ERPConfirmDialog, SelectField, TextField, Fil
 import { ADMIN_THEME_OPTIONS, readAdminPreferences, writeAdminPreferences } from "@faako/theme/adminPreferences";
 import "../styles/account-settings.css";
 import { staffDateTime } from "../lib/staffDates.js";
+import { imageAccept, imageProblem, isImageFile, prepareImage } from "../lib/phonePhoto.js";
 
 const roleLabel = role => role === "platform_admin" ? "Superadmin" : String(role || "staff").replaceAll("_", " ");
 const migrationMessages = {
@@ -102,11 +103,14 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
       <div className="profile-photo-editor">
         <ProfileAvatar user={user} size="large" />
         <div><h3 id="my-profile-heading">My profile</h3><p>Your photograph is private to the staff workspace.</p>
-          <div className="editor-actions"><FileUpload className="profile-photo-picker" label="Choose photograph" accept="image/jpeg,image/png,image/webp" disabled={state.busy} onChange={async event=>{
-            const file=event.target.files?.[0]; if(!file || state.busy)return;
-            if(file.size>3*1024*1024){event.target.value="";finishProfileAction("warning", "Photograph too large", "Choose a photograph up to 3 MiB.");return;}
+          <div className="editor-actions"><FileUpload className="profile-photo-picker" label="Choose photograph" accept={imageAccept()} disabled={state.busy} onChange={async event=>{
+            let file=event.target.files?.[0]; if(!file || state.busy)return;
+            if(!isImageFile(file)){event.target.value="";finishProfileAction("warning", "Choose a photograph", "Choose a JPEG, PNG, WebP or HEIC photo.");return;}
             setPhotoProgress(null);
             setState({busy:true,operation:"photo",message:"",error:""});
+            // Avatars are small: any phone photo is resized to fit the 3 MiB limit.
+            try{file=await prepareImage(file,{maxBytes:3*1024*1024,maxEdge:1600});}
+            catch(error){event.target.value="";finishProfileAction("warning", "Photograph not saved", imageProblem(error, "3 MiB"));return;}
             try{const result=await api.upload("/api/auth/profile/photo",{body:file,onProgress:setPhotoProgress,headers:{"Content-Type":file.type,"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);finishProfileAction("success", "Profile photograph updated");}
             catch(error){finishProfileAction("error", "Photograph not saved", error.message || "The photograph could not be saved.");}
             event.target.value="";

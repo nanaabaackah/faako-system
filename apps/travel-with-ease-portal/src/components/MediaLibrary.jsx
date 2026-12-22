@@ -1,4 +1,4 @@
-import { convertPhonePhoto, imageAccept, isPhonePhoto } from "../lib/phonePhoto.js";
+import { imageAccept, imageProblem, isImageFile, isPhonePhoto, needsPreparation, prepareImage } from "../lib/phonePhoto.js";
 import Button from "./ActionButton.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import "../styles/media-library.css";
@@ -167,30 +167,22 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     let file = fields.get("image");
-    if (file instanceof File && file.size && isPhonePhoto(file)) {
+    if (!(file instanceof File) || !file.size || !isImageFile(file)) {
+      setState({ loading: false, error: "Choose a JPEG, PNG, WebP or HEIC photo.", message: "" });
+      return;
+    }
+    // Phone photos, large photos and other formats are converted here, so any photo can be used.
+    if (needsPreparation(file)) {
       setUploadProgress(null);
-      setUploadStage("converting");
+      setUploadStage(isPhonePhoto(file) ? "converting" : "preparing");
       setState({ loading: false, error: "", message: "" });
       try {
-        file = await convertPhonePhoto(file);
-      } catch {
+        file = await prepareImage(file, { keepTransparency: assetKind === "brand" });
+      } catch (error) {
         setUploadStage("");
-        setState({ loading: false, error: "This phone photo could not be converted. Export it as JPEG and try again.", message: "" });
+        setState({ loading: false, error: imageProblem(error), message: "" });
         return;
       }
-    }
-    if (
-      !(file instanceof File) ||
-      !file.size ||
-      file.size > 8 * 1024 * 1024 ||
-      !["image/jpeg", "image/png", "image/webp"].includes(file.type)
-    ) {
-      setState({
-        loading: false,
-        error: "Choose a JPEG, PNG, WebP or HEIC image up to 8 MiB.",
-        message: "",
-      });
-      return;
     }
     setUploadProgress(null);
     setUploadStage("uploading");
@@ -617,7 +609,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
               <span>Uploading image</span>
               <progress aria-label="Image transfer progress" max="100" value={uploadProgress ?? undefined}>{uploadProgress == null ? "Uploading" : `${uploadProgress}%`}</progress>
               {uploadProgress != null && <strong>{uploadProgress}%</strong>}
-            </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>{uploadStage === "converting" ? "Converting phone photo…" : "Processing and storing image…"}</span></>}
+            </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>{uploadStage === "converting" ? "Converting phone photo…" : uploadStage === "preparing" ? "Resizing photo…" : "Processing and storing image…"}</span></>}
           </div>}
           <Button type="submit" disabled={Boolean(uploadStage)}>
             {logoMode ? "Prepare logo" : replacement ? "Save replacement" : "Upload image"}
