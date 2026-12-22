@@ -3,27 +3,36 @@ import {
   defaultInvitationCopy,
   enquiryTemplate,
   invitationTemplate,
+  proposalDeliveryTemplate,
+  proposalVerificationTemplate,
+  reviewNotificationTemplate,
+  travelPackDeliveryTemplate,
 } from "./enquiry-template.js";
 import { SERVICE_OPTIONS } from "../enquiries/questionnaires/index.js";
 
 export const generalTemplateSlug = "enquiry-acknowledgement";
 export const packageTemplateSlug = "enquiry-package";
 export const packageTemplatePattern = /^enquiry-package-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+// Enquiry acknowledgements share one shape. Their sent wording keeps working
+// with production promotion, which copies these templates only.
+const enquiryShape = Object.freeze({ group: "enquiries", editable: true, required: [],
+  fields: ["subject", "heading", "message", "ctaLabel", "continuationCtaLabel"], variables: ["firstName", "customer", "trip", "service", "package"] });
 const serviceOptions = SERVICE_OPTIONS.map(service => ({
   slug: "enquiry-service-" + service.id.replaceAll("_", "-"), label: service.title,
-  automated: true, context: "service", serviceId: service.id,
+  automated: true, context: "service", serviceId: service.id, ...enquiryShape,
 }));
 const typeOptions = [
-  { slug: "enquiry-gift", label: "Travel gift", automated: true },
-  { slug: "enquiry-group", label: "Group enquiry", automated: true },
-  { slug: "enquiry-celebration", label: "Celebration enquiry", automated: true },
+  { slug: "enquiry-gift", label: "Travel gift", automated: true, ...enquiryShape },
+  { slug: "enquiry-group", label: "Group enquiry", automated: true, ...enquiryShape },
+  { slug: "enquiry-celebration", label: "Celebration enquiry", automated: true, ...enquiryShape },
 ];
 export const emailTemplateOptions = Object.freeze([
-  { slug: generalTemplateSlug, label: "Enquiry acknowledgement", automated: true },
+  { slug: generalTemplateSlug, label: "Enquiry acknowledgement", automated: true, ...enquiryShape },
   ...serviceOptions,
-  { slug: packageTemplateSlug, label: "Package enquiry", automated: true },
+  { slug: packageTemplateSlug, label: "Package enquiry", automated: true, ...enquiryShape },
   ...typeOptions,
-  { slug: "staff-invitation", label: "Staff invitation", automated: false },
+  { slug: "staff-invitation", label: "Staff invitation", automated: false, group: "administration", editable: true, required: [],
+    fields: ["subject", "heading", "message", "ctaLabel"], variables: [] },
 ]);
 const contextualCopy = message => Object.freeze({ ...defaultEnquiryCopy, message });
 export const defaultTemplateCopies = Object.freeze({
@@ -47,9 +56,8 @@ export function templateCandidates(enquiry = {}) {
   const details = enquiry.details || {};
   const candidates = [];
   if (enquiry.kind === "legacy_estimator") return [generalTemplateSlug];
-  const specific = "enquiry-package-" + details.selectedPackageId;
-  if (packageTemplatePattern.test(specific)) candidates.push(specific, packageTemplateSlug);
-  else if (details.entryType === "package" || enquiry.kind === "package") candidates.push(packageTemplateSlug);
+  // One package template for every package; it names the package itself.
+  if (packageTemplatePattern.test("enquiry-package-" + details.selectedPackageId) || details.entryType === "package" || enquiry.kind === "package") candidates.push(packageTemplateSlug);
   const service = serviceOptions.find(item => item.serviceId === details.selectedServiceId);
   if (details.entryType === "service" && service) candidates.push(service.slug);
   const types = { gift: "enquiry-gift", group: "enquiry-group", celebration: "enquiry-celebration" };
@@ -61,7 +69,22 @@ export function templateCandidates(enquiry = {}) {
 export function defaultCopyForTemplate(slug) {
   return defaultTemplateCopies[slug] || (packageTemplatePattern.test(slug) ? defaultTemplateCopies[packageTemplateSlug] : undefined);
 }
+const sample = { name: "Sample traveller", destination: "Lisbon", startDate: "2027-02-12", endDate: "2027-02-19" };
+const samplePortal = "https://portal.travelwitheasegh.com/?section=plans";
+// Sample client emails for the CMS preview and test sends. Links point nowhere
+// private; codes are obviously fake.
+const transactionalPreviews = {
+  "questionnaire-acknowledgement": copy => enquiryTemplate({ name: sample.name, copy, questionnaireSubmitted: true, context: { details: { destination: sample.destination, travelTimeframe: "2027-02-12 to 2027-02-19", travellers: 2 } } }),
+  "proposal-client": copy => proposalDeliveryTemplate({ ...sample, copy, url: "https://travelwitheasegh.com/proposal", openUntil: "27 February 2027" }),
+  "travel-pack-client": copy => travelPackDeliveryTemplate({ ...sample, copy, url: "https://travelwitheasegh.com/travel-pack", accessUntil: "19 March 2027" }),
+  "proposal-verification": copy => proposalVerificationTemplate({ ...sample, copy, code: "123456" }),
+  "travel-pack-verification": copy => proposalVerificationTemplate({ ...sample, copy, code: "123456", pack: true }),
+  "proposal-staff": () => proposalDeliveryTemplate({ staff: true, url: samplePortal }),
+  "travel-pack-staff": () => travelPackDeliveryTemplate({ staff: true, url: samplePortal }),
+  "staff-review": () => reviewNotificationTemplate({ heading: "Changes requested", message: "A client asked for changes to proposal TP-A1B2C3D4E5F6. Open it to read their response.", ctaUrl: samplePortal }),
+};
 export function renderEmailTemplate(slug, copy, packageLabel) {
+  if (Object.hasOwn(transactionalPreviews, slug)) return transactionalPreviews[slug](copy);
   if (slug === "staff-invitation") return invitationTemplate({ copy });
   if (isTemplateSlug(slug)) return enquiryTemplate({ name: "Sample traveller", copy, continuation: true, context: { serviceTitle: serviceOptions.find(option => option.slug === slug)?.label || "Full Trip Planning", packageTitle: packageTemplatePattern.test(slug) || slug === packageTemplateSlug ? packageLabel || "Sample package" : "", details: { destination: "Lisbon", travelTimeframe: "2027-02-12 to 2027-02-19", travellers: 4 } } });
   throw new Error("Unknown email template.");

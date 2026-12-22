@@ -7,6 +7,7 @@ import { TravelPlanError } from "./schema.js";
 import { readProposalLinkConfig, createProposalCapabilities } from "./proposal-capabilities.js";
 import { proposalDeliveryTemplate, proposalSubject } from "../notifications/enquiry-template.js";
 import { readProposalClientSettings } from "./proposal-client.js";
+import { activeTransactionalCopy } from "../notifications/transactional-templates.js";
 
 const testMailbox = "testing@travelwitheasegh.com";
 const staffMailbox = "notifications@travelwitheasegh.com";
@@ -25,7 +26,7 @@ export function proposalDeliveryAvailable(env=process.env) {
 }
 const recipientFor=(environment,email)=>environment==="production"?email:testMailbox;
 const openUntil=value=>Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(value)):"";
-export function proposalPayload(config,share,capabilities,staff=false) {
+export function proposalPayload(config,share,capabilities,staff=false,copy=undefined) {
   if (config.environment!==share.environment) throw new Error("delivery_configuration_changed");
   const origin=config.environment==="production"?"https://travelwitheasegh.com":"https://staging.travelwitheasegh.com";
   const url=staff?new URL("/",config.portalOrigin):new URL("/proposal",origin);
@@ -33,7 +34,7 @@ export function proposalPayload(config,share,capabilities,staff=false) {
   else url.hash="access="+capabilities.issueLink(share);
   return {from:config.from,to:[recipientFor(config.environment,staff?staffMailbox:share.recipient_email)],
     ...proposalDeliveryTemplate({staff,url:url.href,staging:config.environment!=="production",name:share.recipient_name||"",destination:share.destination,
-      startDate:share.start_date,endDate:share.end_date,updated:Boolean(share.refreshed_at),openUntil:openUntil(share.expires_at)})};
+      startDate:share.start_date,endDate:share.end_date,updated:Boolean(share.refreshed_at),openUntil:openUntil(share.expires_at),...(copy?{copy}:{})})};
 }
 export function assertProposalLinkAction(share,action,now=Date.now()) {
   if (!["resend","regenerate","revoke"].includes(action)) throw conflict("Invalid link action.");
@@ -52,7 +53,7 @@ export class ProposalDelivery {
     const customer=randomUUID(),staff=randomUUID();
     const prefix=environment==="production"?"":"[STAGING] ";
     for (const [messageId,email,name,key,subject,previous] of [
-      [customer,recipientFor(environment,item.email),environment==="production"?item.name:null,"proposal-client",proposalSubject({name:item.name,destination:plan.destination,updated,staging:environment!=="production"}),prior?.client_message_id],
+      [customer,recipientFor(environment,item.email),environment==="production"?item.name:null,"proposal-client",proposalSubject({name:item.name,destination:plan.destination,updated,staging:environment!=="production",copy:await activeTransactionalCopy(client,this.organisationId,"proposal-client")}),prior?.client_message_id],
       [staff,recipientFor(environment,staffMailbox),null,"proposal-staff",prefix+"Travel With Ease — Proposal delivery notice",prior?.staff_message_id],
     ]) await client.query("INSERT INTO twe.communication_messages(id,organisation_id,environment,business_record_type,business_record_id,recipient_email,recipient_name,template_key,subject,resend_of_message_id) VALUES($1,$2,$3,'travel_plan',$4,$5,$6,$7,$8,$9)",[messageId,this.organisationId,environment,plan.id,email,name,key,subject,previous||null]);
     return {customer,staff};
@@ -200,7 +201,8 @@ export async function deliverOneProposal(outbox,sender,logger) {
     let share=await outbox.current(job);
     if (!share) throw new Error("delivery_unavailable");
     if (!share.client_provider_id) {
-      const providerId=await sender.sendMessage(proposalPayload(outbox.config,share,outbox.capabilities),"twe-"+job.environment+"-proposal-client-"+(share.client_resend_of?share.client_message_id:job.id));
+      const copy=await activeTransactionalCopy(outbox.pool,outbox.organisationId,"proposal-client");
+      const providerId=await sender.sendMessage(proposalPayload(outbox.config,share,outbox.capabilities,false,copy),"twe-"+job.environment+"-proposal-client-"+(share.client_resend_of?share.client_message_id:job.id));
       await outbox.recordProvider(job,false,providerId);
     }
     share=await outbox.current(job);
