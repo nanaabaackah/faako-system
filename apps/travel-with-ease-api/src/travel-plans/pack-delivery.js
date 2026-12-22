@@ -67,11 +67,11 @@ export class TravelPackDelivery {
       if(!applied)throw conflict("The accepted proposal revision linked to this Travel Pack is unavailable.");
       return (await client.query(`SELECT p.name,p.email,d.decision FROM twe.proposal_participants p
         LEFT JOIN twe.proposal_participant_decisions d ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
-        WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id`,[this.organisationId,plan.applied_proposal_id,plan.applied_proposal_revision_id])).rows;
+        WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,lower(p.name),p.id`,[this.organisationId,plan.applied_proposal_id,plan.applied_proposal_revision_id])).rows;
     }
     return (await client.query(`SELECT p.name,p.email,d.decision FROM twe.proposal_participants p
       LEFT JOIN twe.proposal_participant_decisions d ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
-      WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id`,[this.organisationId,plan.id,plan.proposal_snapshot_revision_id])).rows;
+      WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,lower(p.name),p.id`,[this.organisationId,plan.id,plan.proposal_snapshot_revision_id])).rows;
   }
   async get(reference) {
     return transaction(this.pool,async client=>{
