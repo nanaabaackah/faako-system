@@ -111,8 +111,9 @@ html[data-admin-theme="dark"] .travel-plan-builder__header p { color: #d8ba81; }
   .travel-plan-editor-grid,
   .travel-plan-add-section { grid-template-columns: minmax(0, 1fr); }
   .travel-plan-builder__command { top: var(--sys-space-1); }
+  /* Columns are at least 11rem, so long labels stack full width instead of wrapping. */
   .travel-plan-builder__view-switch,
-  .travel-plan-builder__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .travel-plan-builder__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); width: 100%; }
   .travel-plan-builder__command .ui-button { width: 100%; }
   .travel-plan-editor-panel { padding: var(--sys-space-4); }
   .travel-plan-section-list__heading { align-items: flex-start; }

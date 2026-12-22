@@ -690,11 +690,10 @@ select:focus-visible {
   padding-bottom: 14px;
   border-color: #e1e5eb;
 }
-.portal-shell .ui-button {
-  border-radius: 7px;
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-button {
   font-size: 13px;
   font-weight: 600;
-  min-height: 42px;
+  min-height: 44px;
   padding: 10px 15px;
 }
 .portal-shell .ui-button--secondary {
@@ -1445,7 +1444,8 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__message {
 
 /* P1: consistent operational surfaces; preserve specialized navigation and modal geometry. */
 .portal-shell :is(.dashboard-panel, .dashboard-welcome, .workspace-panel, .staff-provision) { border-radius: var(--twe-radius-card); }
-.portal-shell .ui-button { border-radius: var(--twe-radius-control); }
+/* One button shape in pages, modals and drawers (modals render outside the shell). */
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-button { border-radius: var(--twe-radius-control); }
 .portal-shell .session-toolbar .ui-button { min-height: 44px; }
 .session-recovery { display: grid; gap: 8px; justify-items: start; min-width: 0; }
 
