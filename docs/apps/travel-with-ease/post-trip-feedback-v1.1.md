@@ -1,7 +1,7 @@
 # Post-trip feedback and reviews — v1.1.0 audit and implementation plan
 
-Status: **planned, awaiting owner decisions** (22 Dec 2026). Priority: P1 for
-v1.1.0. Nothing below is implemented yet. Production promotion of v1.1.0 waits
+Status: **approved, in implementation** (22 Dec 2026; owner approved D1–D13 as
+recommended). Priority: P1 for v1.1.0. Production promotion of v1.1.0 waits
 for this feature, its CI and its staging acceptance.
 
 ## 1. What exists today
@@ -233,7 +233,7 @@ Manual infrastructure actions:
 4. Enable feedback in Settings on staging and run acceptance.
 5. Repeat for production after approval.
 
-## 11. Owner decisions needed
+## 11. Owner decisions (approved 22 Dec 2026)
 
 | # | Decision | Recommendation |
 |---|---|---|
