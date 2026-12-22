@@ -32,6 +32,7 @@
 - Deploy the additive `20260531000000_add_invoice_paid_amount` migration before relying on invoice partial-payment fields.
 - For Faako Onboarding, confirm `FAAKO_DATABASE_URL` points at the intended Faako API database and the Faako API migration for signup management fields has been deployed before using owner, notes, timeline, email delivery, or PDF metadata updates.
 - Confirm `ENFORCE_DATABASE_ISOLATION=true` where appropriate.
+- Set `MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON` only after restoring a backup into a separate database and checking it. Archival deletes old monitoring records nightly; see `system-health-phase2.md`.
 - Confirm local work cannot accidentally write to production data.
 - Keep local `VITE_API_BASE=""`, `AUTH_COOKIE_SAME_SITE=lax`, and `AUTH_COOKIE_SECURE=false` so Vite proxies `/api` to `VITE_API_PROXY_TARGET` and local HTTP can persist auth cookies instead of inheriting hosted settings.
 
