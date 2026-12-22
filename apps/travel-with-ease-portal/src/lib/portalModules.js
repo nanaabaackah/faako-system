@@ -10,6 +10,7 @@ const definitions = [
   ["overview", "Overview", "overview", [["overview", "Overview"]], "travel"],
   ["enquiries", "Enquiries", "enquiries", [["enquiries", "All enquiries"], ["forms", "Enquiry forms"], ["questionnaire", "Detailed questionnaire"]], "travel"],
   ["travel-plans", "Travel Plans", "travel-plans", [["plans", "Proposals"], ["packs", "Travel Packs"]], "travel"],
+  ["feedback", "Feedback & Reviews", "feedback", [["feedback", "Feedback & Reviews"]], "travel"],
   ["content", "Pages", "content", [["content", "Content"]], "website"],
   ["appearance", "Brand & Assets", "appearance", [["appearance", "Brand & Assets"]], "website"],
   ["media", "Media library", "media", [["media", "Media library"]], "website"],

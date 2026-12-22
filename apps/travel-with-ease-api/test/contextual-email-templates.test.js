@@ -30,12 +30,12 @@ test("catalogue includes actual services, live and draft package IDs; staff perm
   const catalogue = await service.catalogue(actor);
   assert.equal(catalogue.length, emailTemplateOptions.length + transactionalTemplateOptions.length);
   for (const slug of ["enquiry-service-readiness", "enquiry-service-full-planning", "enquiry-service-premium", "enquiry-service-group", "enquiry-gift", "enquiry-group", "enquiry-celebration", "enquiry-package",
-    "questionnaire-acknowledgement", "proposal-client", "travel-pack-client", "proposal-verification", "travel-pack-verification", "proposal-staff", "travel-pack-staff", "enquiry-staff-notification", "staff-review"]) {
+    "questionnaire-acknowledgement", "proposal-client", "travel-pack-client", "proposal-verification", "travel-pack-verification", "proposal-staff", "travel-pack-staff", "enquiry-staff-notification", "staff-review", "feedback-request", "feedback-reminder", "feedback-thanks", "feedback-staff"]) {
     assert.ok(catalogue.some(option => option.slug === slug), slug);
   }
   // One package template: individual packages are no longer listed.
   for (const slug of [specific, draftSlug]) assert.equal(catalogue.some(option => option.slug === slug), false, slug);
-  for (const option of catalogue) assert.ok(["enquiries", "questionnaires", "proposals", "packs", "verification", "administration"].includes(option.group), option.slug);
+  for (const option of catalogue) assert.ok(["enquiries", "questionnaires", "proposals", "packs", "verification", "feedback", "administration"].includes(option.group), option.slug);
   assert.equal((await service.catalogue({ ...actor, role: "editor" })).some(option => option.slug === "staff-invitation"), false);
   await assert.rejects(service.catalogue({ ...actor, organisationId: "other-tenant" }), { status: 403 });
   await assert.rejects(service.get(actor, "enquiry-package-30000000-0000-4000-8000-000000000099"), { status: 404 });

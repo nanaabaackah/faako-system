@@ -63,6 +63,13 @@
 .traveller-reviews__quote p { color: inherit; }
 .traveller-reviews__quote p:first-child { margin-top: 0; }
 .traveller-reviews__quote p:last-child { margin-bottom: 0; }
+.traveller-reviews__attribution {
+  margin: 12px 0 0;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--brand-navy);
+  overflow-wrap: anywhere;
+}
 .traveller-reviews__read-more {
   align-self: flex-start;
   min-height: 44px;

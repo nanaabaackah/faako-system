@@ -39,6 +39,9 @@ const drivePolicyEntries = {
     "Google Drive retention, deletion and control", "Google API Limited Use", "Effective date"],
 };
 
+const canonical = value => Array.isArray(value) ? value.map(canonical)
+  : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
+
 export class ApprovedBaselineReviewRequired extends ContentError {
   constructor() {
     super(409, "conflict", "Review the published Terms and Privacy Drive disclosures before reconciling the approved baseline.");
@@ -126,7 +129,10 @@ export class PublicationRepository {
       [`twe-publication:${this.environment}:${this.organisationId}`],
     );
   }
-  async enqueue(page, expectedVersion, unpublish, actor, requestId, recordSlug = null) {
+  // `reviewsOnly` publishes the saved Home traveller reviews on top of the live
+  // Home page. No other page or unpublished Home edit goes live with it.
+  async enqueue(page, expectedVersion, unpublish, actor, requestId, recordSlug = null, { reviewsOnly = false } = {}) {
+    if (reviewsOnly && (page !== "home" || unpublish || recordSlug)) throw new ContentError(400, "validation_error", "Only Home traveller reviews can be published on their own.");
     pageSchema.parse(page);
     if (actor.organisationId !== this.organisationId)
       throw new ContentError(
@@ -166,7 +172,7 @@ export class PublicationRepository {
           "This page changed. Reload before publishing.",
         );
       const pages = [];
-      const wholeWebsite = !unpublish && !recordSlug;
+      const wholeWebsite = !unpublish && !recordSlug && !reviewsOnly;
       const included = [];
       for (const item of rows) {
         // A never-published draft is not an instruction to remove the approved
@@ -192,6 +198,22 @@ export class PublicationRepository {
           const usesPublishedRevision = revisionId === item.published_revision_id;
           body = contentForPage(item.slug, usesPublishedRevision && item.published_body ? item.published_body : revision.rows[0]?.body);
         }
+        if (item.slug === page && reviewsOnly) {
+          if (!item.publication_initialized && !item.published_revision_id) throw new ContentError(409, "conflict", "Publish the Home page once before publishing reviews. Nothing was queued.");
+          let live = item.published_body;
+          if (!live && item.published_revision_id) {
+            const result = await client.query("SELECT body FROM twe.content_revisions WHERE organisation_id = $1 AND content_id = $2 AND id = $3", [this.organisationId, item.id, item.published_revision_id]);
+            live = result.rows[0]?.body;
+          }
+          if (!live) throw new ContentError(409, "conflict", "Publish the Home page once before publishing reviews. Nothing was queued.");
+          const draft = body;
+          body = contentForPage(page, { ...live, reviews: draft.reviews ?? [] });
+          // Point at the saved draft only when it is exactly what goes live,
+          // so Home still shows any other unpublished edits as unpublished.
+          if (JSON.stringify(canonical(body)) !== JSON.stringify(canonical(draft))) pages.push({ id: item.id, slug: item.slug, revisionId: item.published_revision_id, body });
+          else pages.push({ id: item.id, slug: item.slug, revisionId, body });
+          continue;
+        }
         if (item.slug === page && recordSlug) {
           const key = { packages: "packages", journal: "articles", "travel-tips": "tips" }[page];
           if (!key) throw new ContentError(400, "validation_error", "Choose a collection record.");
@@ -215,7 +237,7 @@ export class PublicationRepository {
         pages.push({ id: item.id, slug: item.slug, revisionId, body });
       }
       const liveBaseline = await client.query("SELECT manifest FROM twe.publication_jobs WHERE organisation_id=$1 AND environment=$2 AND status='live' ORDER BY completed_at DESC LIMIT 1", [this.organisationId,this.environment]);
-      const manifest = { version: 1, schemaVersion: 2, triggerType: "cms_publication", baseline: reconcileApprovedBaseline(liveBaseline.rows[0]?.manifest?.baseline, pages), pages, target: { page: wholeWebsite ? "website" : page, version: expectedVersion, recordSlug, unpublish, scope: wholeWebsite ? "all_saved_drafts" : recordSlug ? "record" : "page", included } };
+      const manifest = { version: 1, schemaVersion: 2, triggerType: "cms_publication", baseline: reconcileApprovedBaseline(liveBaseline.rows[0]?.manifest?.baseline, pages), pages, target: { page: wholeWebsite ? "website" : page, version: expectedVersion, recordSlug, unpublish, scope: wholeWebsite ? "all_saved_drafts" : recordSlug ? "record" : reviewsOnly ? "reviews" : "page", included } };
       const id = randomUUID();
       await client.query(
         "INSERT INTO twe.publication_jobs (id, organisation_id, environment, manifest, source_sha, requested_by) VALUES ($1, $2, $3, $4, $5, $6)",

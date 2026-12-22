@@ -173,7 +173,8 @@ test("portal verifies Access, restricts proxy routes and preserves only scoped c
 });
 
 test("hosted CMS guard permits exact template and form operations without widening API access", () => {
-  for (const slug of ["enquiry-acknowledgement", "staff-invitation"]) {
+  // Proposal, pack, questionnaire and verification emails use the same routes.
+  for (const slug of ["enquiry-acknowledgement", "staff-invitation", "proposal-client", "travel-pack-client", "questionnaire-acknowledgement", "proposal-verification", "travel-pack-verification", "proposal-staff"]) {
     const base = "/api/agent/templates/" + slug;
     for (const path of [base, base + "/history"]) assert.equal(isAllowedPortalApiRoute("GET", path), true);
     for (const action of ["draft", "preview", "activate", "test", "restore"]) {

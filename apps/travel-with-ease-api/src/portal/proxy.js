@@ -3,6 +3,7 @@ import { pageNames } from "../content/schema.js";
 import { createErrorResponse, errorCodeForStatus, resolveRequestId } from "@faako/api-contracts";
 import { buildSecurityHeaders } from "@faako/security";
 import { isTravelPlanWrite, TRAVEL_PLAN_JSON_LIMIT } from "../travel-plans/request-limits.js";
+import { transactionalTemplateOptions } from "../notifications/transactional-templates.js";
 
 const id = "[a-fA-F0-9-]{36}";
 const staffReference = "STAFF-[A-F0-9]{12}";
@@ -12,7 +13,10 @@ const revisionReference = "REV-[0-9]{8}-[A-F0-9]{12}";
 const travelPlanReference = "TP-[A-F0-9]{12}";
 const driveFileId = "[A-Za-z0-9_-]{10,200}";
 const page = `(?:${pageNames.join("|")})`;
-const template = "(?:enquiry-acknowledgement|staff-invitation|enquiry-(?:gift|group|celebration|package|service-(?:readiness|full-planning|premium|group))|enquiry-package-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})";
+// Proposal, travel pack, questionnaire, verification and feedback emails are
+// edited and previewed through the same routes as the enquiry templates.
+const transactional = transactionalTemplateOptions.map(option => option.slug).join("|");
+const template = "(?:" + transactional + "|enquiry-acknowledgement|staff-invitation|enquiry-(?:gift|group|celebration|package|service-(?:readiness|full-planning|premium|group))|enquiry-package-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})";
 const form = "(?:intake|detailed)";
 const routes = [
   ["GET", /^\/api\/agent\/communications$/],
@@ -47,6 +51,8 @@ const routes = [
   ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${publicationReference}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${revisionReference}))$`)],
   ["GET", new RegExp(`^/api/agent/travel-plans(?:/summary|/attention|/${travelPlanReference}(?:/revisions|/payments|/participants|/pack-delivery|/booking-attachments|/conversion)?)?/?$`)],
   ["POST", new RegExp(`^/api/agent/travel-plans(?:/${travelPlanReference}/(?:draft|client-preview|submit-review|approve|return-draft|convert|start-update|start-proposal-update|update/(?:review|approve|return|publish|discard)|payment-terms|payments|payment-reversals|participants|send-proposal|proposal-link|pack-delivery|pack-link))?/?$`)],
+  ["GET", new RegExp(`^/api/agent/feedback(?:/summary|/settings|/reviews|/${id}|/plans/${id})?/?$`)],
+  ["POST", new RegExp(`^/api/agent/feedback/(?:settings|standalone|reviews|reviews/(?:${id}|i[0-9]{1,2})/(?:update|remove|feature)|plans/${id}/(?:send|cancelled)|${id}/(?:actions|follow-ups|review/(?:publish|unpublish|decline)))$`)],
   ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],
   ["POST", new RegExp(`^/api/agent/media/(?:upload|logo/upload|drive/import(?:-batch)?|${id}/(?:replace|archive|classify|edit-brand))$`)],
 ];

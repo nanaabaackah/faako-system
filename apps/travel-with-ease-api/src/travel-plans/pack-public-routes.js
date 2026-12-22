@@ -5,6 +5,7 @@ import { TravelPlanError } from "./schema.js";
 import { logRefusedLink } from "./proposal-access.js";
 import { clientLimits } from "./public-limits.js";
 import { packTokenPattern } from "./pack-capabilities.js";
+import { FeedbackError, feedbackSubmissionSchema } from "../feedback/schema.js";
 
 const token=z.string().regex(packTokenPattern);
 const linkSchema=z.object({link:token}).strict();
@@ -33,6 +34,7 @@ export function packPublicRoutes({service,allowedOrigins,limiter,logger}) {
       if(error instanceof z.ZodError)return res.status(400).json(createErrorResponse({code:"validation_error",message:"Check the submitted fields."},{requestId:req.requestId}));
       if(error instanceof TravelPlanError)logRefusedLink(logger,"travel_pack.link_refused",error,req.requestId);
       if(error instanceof TravelPlanError)return res.status(error.status).json(createErrorResponse({code:error.code,message:error.message},{requestId:req.requestId}));
+      if(error instanceof FeedbackError)return res.status(error.status).json(createErrorResponse({code:error.code,message:error.message},{requestId:req.requestId}));
       logger?.error?.({eventName:"travel_pack.public_request_failed",requestId:req.requestId},"Private travel pack request failed");
       return res.status(503).json(createErrorResponse({code:"service_unavailable",message:"Travel pack temporarily unavailable."},{requestId:req.requestId}));
     }
@@ -71,6 +73,8 @@ export function packPublicRoutes({service,allowedOrigins,limiter,logger}) {
       return res.status(status).json(createErrorResponse({code:status===400?"validation_error":error instanceof TravelPlanError?error.code:"service_unavailable",message:status===401?"Verify your email to open this travel pack.":"Photo unavailable."},{requestId:req.requestId}));
     }
   });
+  router.post("/feedback",...clientLimits(limiter,30),handle(linkSchema,(data,req)=>service.feedback(data.link,readSession(req,data.link))));
+  router.post("/feedback/submit",...clientLimits(limiter,10),handle(linkSchema.extend({feedback:feedbackSubmissionSchema}).strict(),(data,req)=>service.submitFeedback(data.link,readSession(req,data.link),data.feedback,req.requestId)));
   router.post("/view",...clientLimits(limiter,60),handle(linkSchema,(data,req)=>service.view(data.link,readSession(req,data.link))));
   return router;
 }

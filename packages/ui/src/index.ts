@@ -42,4 +42,5 @@ export * from "./components/IconsaxSearchIcon";
 export * from "./components/ERPNotifications";
 export * from "./components/ERPActivityFeed";
 export * from "./components/TWETravelDocument";
+export * from "./components/TravelFeedbackForm";
 export * from "./useSidebarCollapsedState";

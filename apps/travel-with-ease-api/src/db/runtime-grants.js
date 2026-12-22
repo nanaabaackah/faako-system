@@ -40,4 +40,10 @@ export async function grantRuntimeAccess(client, role) {
   await client.query(`GRANT SELECT, INSERT ON twe.travel_plan_fee_terms, twe.travel_plan_payments TO ${identifier}`);
   await client.query(`GRANT EXECUTE ON FUNCTION twe.prune_review_notifications(UUID,TEXT,BOOLEAN) TO ${identifier}`);
   await client.query(`GRANT SELECT, INSERT ON twe.enquiry_revisions, twe.questionnaire_submissions, twe.communication_delivery_events TO ${identifier}`);
+  // Post-trip feedback: responses are append-only apart from the private-note
+  // retention purge; delivered outbox rows are pruned by the worker.
+  await client.query(`GRANT SELECT, INSERT, UPDATE ON twe.feedback_settings, twe.feedback_requests, twe.review_publications TO ${identifier}`);
+  await client.query(`GRANT SELECT, INSERT ON twe.feedback_responses, twe.feedback_followups TO ${identifier}`);
+  await client.query(`GRANT UPDATE (private_note, private_note_purged_at) ON twe.feedback_responses TO ${identifier}`);
+  await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON twe.feedback_outbox TO ${identifier}`);
 }

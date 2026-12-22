@@ -9,8 +9,11 @@ import { siteCopy } from "../lib/editorial-copy.js";
 import { approvedTravellerReviews } from "../../../travel-with-ease-api/src/content/editorial-fields.js";
 const home = publishedPage("home");
 const copy = siteCopy("home");
-type TravellerReview = {fullReview?:string; preview?:string; more?:string; rating?:number};
-const reviews: TravellerReview[] = home ? (home.reviews ?? approvedTravellerReviews) : [];
+type TravellerReview = {fullReview?:string; preview?:string; more?:string; rating?:number; displayName?:string; destination?:string; featured?:boolean};
+// Featured reviews lead; otherwise the saved order is kept.
+const saved: TravellerReview[] = home ? (home.reviews ?? approvedTravellerReviews) : [];
+const reviews = [...saved.filter(review => review.featured), ...saved.filter(review => !review.featured)];
+const attribution = (review: TravellerReview) => [review.displayName, review.destination].filter(Boolean).join(" · ");
 const reviewValue = (review: TravellerReview) => review.fullReview
   || [review.preview, review.more].filter(Boolean).join("\n\n");
 ---
@@ -37,6 +40,7 @@ const reviewValue = (review: TravellerReview) => review.fullReview
           <blockquote class="traveller-reviews__quote">
             <RichText value={reviewValue(review)}/>
           </blockquote>
+          {attribution(review) && <p class="traveller-reviews__attribution">{attribution(review)}</p>}
           <button type="button" class="traveller-reviews__read-more" data-review-open={index} aria-haspopup="dialog">
             Read more
           </button>
@@ -60,6 +64,7 @@ const reviewValue = (review: TravellerReview) => review.fullReview
           {Array.from({ length: review.rating }, () => <HugeiconsIcon icon={StarIcon} size={20} strokeWidth={1.8} />)}
         </div>}
         <div class="traveller-reviews__dialog-copy"><RichText value={reviewValue(review)}/></div>
+        {attribution(review) && <p class="traveller-reviews__attribution">{attribution(review)}</p>}
       </dialog>
     ))}
   </div>

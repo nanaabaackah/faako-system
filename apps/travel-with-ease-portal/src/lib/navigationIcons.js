@@ -4,7 +4,7 @@ export const navigationIcons = Object.freeze({
   // Destinations
   menu: "Menu", overview: "Home", enquiries: "Sms", forms: "Task", questionnaire: "MessageQuestion",
   "travel-plans": "Map", plans: "Note", packs: "Airplane", content: "DocumentText", appearance: "Brush", media: "Gallery",
-  templates: "SmsEdit", staff: "People", settings: "Setting2", activity: "Activity", system: "ShieldTick",
+  templates: "SmsEdit", feedback: "Star", staff: "People", settings: "Setting2", activity: "Activity", system: "ShieldTick",
   // Website pages
   home: "Home", packages: "Box", services: "Category2", "how-it-works": "Task", journal: "Book",
   "travel-tips": "LampCharge", about: "Note", faqs: "MessageQuestion", contact: "Call", "travel-footprint": "Global",

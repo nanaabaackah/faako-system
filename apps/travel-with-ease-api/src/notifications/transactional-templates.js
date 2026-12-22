@@ -10,6 +10,7 @@ export const templateGroups = Object.freeze([
   ["proposals", "Proposals"],
   ["packs", "Travel Packs"],
   ["verification", "Verification"],
+  ["feedback", "Feedback"],
   ["administration", "Administration"],
 ]);
 
@@ -37,6 +38,10 @@ export const transactionalTemplateOptions = Object.freeze([
   system("travel-pack-staff", "Travel pack sent (staff alert)", "packs"),
   client("proposal-verification", "Proposal code", "verification", ["subject", "heading", "message"], ["firstName", "customer", "proposal", "code"], ["code"]),
   client("travel-pack-verification", "Travel pack code", "verification", ["subject", "heading", "message"], ["firstName", "customer", "travelPack", "code"], ["code"]),
+  client("feedback-request", "Feedback request", "feedback", ["subject", "heading", "message", "ctaLabel"], ["firstName", "customer", "trip"]),
+  client("feedback-reminder", "Feedback reminder", "feedback", ["subject", "heading", "message", "ctaLabel"], ["firstName", "customer", "trip"]),
+  client("feedback-thanks", "Feedback thank-you", "feedback", ["subject", "heading", "message"], ["firstName", "customer", "trip"]),
+  system("feedback-staff", "New feedback (staff alert)", "feedback"),
   system("enquiry-staff-notification", "New enquiry (staff alert)", "administration"),
   system("staff-review", "Reviews and client responses (staff alerts)", "administration"),
 ]);
@@ -64,6 +69,23 @@ export const transactionalDefaults = Object.freeze({
     message: "Your {{travelPack}} is ready.",
     updatedMessage: "We’ve updated your {{travelPack}}.",
     ctaLabel: "Open your travel pack",
+  }),
+  "feedback-request": Object.freeze({
+    subject: "How was your {{trip}}, {{firstName}}?",
+    heading: "How was your {{trip}}?",
+    message: "We hope you had a wonderful time. Would you tell us how it went? It takes about a minute, and every answer helps us plan better trips.",
+    ctaLabel: "Share your feedback",
+  }),
+  "feedback-reminder": Object.freeze({
+    subject: "A quick word about your {{trip}}, {{firstName}}",
+    heading: "How was your {{trip}}?",
+    message: "If you have a minute, we’d love to hear how your trip went. Your answer comes straight to me.",
+    ctaLabel: "Share your feedback",
+  }),
+  "feedback-thanks": Object.freeze({
+    subject: "Thank you, {{firstName}}",
+    heading: "Thank you",
+    message: "Thank you for telling us about your {{trip}}. I read every response, and it helps us plan better trips.",
   }),
   "proposal-verification": Object.freeze({
     subject: "Your verification code, {{firstName}}",

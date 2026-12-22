@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, TextField, TextareaField, Radio, Checkbox, AnimatedLoadingState, ToastProvider, useToast } from "@faako/ui";
+import { Button, TextField, TextareaField, Radio, Checkbox, AnimatedLoadingState, ToastProvider, TravelFeedbackForm, useToast } from "@faako/ui";
 import { TravelDocumentView } from "@faako/ui/travel-document";
 import { proposalLinkFromHash, normalizeVerificationCode, proposalRequest, fetchPackDocument, fetchPackPhoto } from "../lib/proposal-client.js";
 import "@faako/ui/twe-feedback.css";
@@ -27,6 +27,7 @@ function ProposalClientContent({mode}){
   const [option,setOption]=useState("");
   const [comment,setComment]=useState("");
   const [terms,setTerms]=useState(false);
+  const [feedback,setFeedback]=useState(null);
   const active=useRef(false);
   const lock=useRef(false);
   const controller=useRef(null);
@@ -46,6 +47,14 @@ function ProposalClientContent({mode}){
     });
     return()=>{active.current=false;abort.abort();controller.current?.abort();};
   },[mode]);
+  // Feedback opens inside the pack once the trip has ended. Failure to load it
+  // never blocks the pack itself.
+  useEffect(()=>{
+    if(!isPack||state!=="ready"||!link)return undefined;
+    const abort=new AbortController();
+    proposalRequest(API,"feedback",{link},abort.signal,fetch,mode).then(result=>{if(!abort.signal.aborted)setFeedback(result);}).catch(()=>{});
+    return()=>abort.abort();
+  },[isPack,state,link,mode]);
   useEffect(()=>{
     if(!cooldown)return undefined;
     const timer=window.setTimeout(()=>setCooldown(value=>Math.max(0,value-1)),1000);
@@ -123,6 +132,11 @@ function ProposalClientContent({mode}){
   return <TravelDocumentView kind={mode} document={proposal} preparedFor={isPack?data.preparedFor:null}
     renderPhotos={(photos,display)=><PackPhotos api={API} link={link} photos={photos} priority={display?.priority}/>}
     documents={isPack?data.documents||[]:[]} expiresAt={isPack?data.expiresAt:null} updatedAt={data.updatedAt}
+    feedback={isPack&&feedback?.available?<TravelFeedbackForm firstName={feedback.firstName} answer={feedback.response}
+      onSubmit={async answer=>{
+        try{const result=await proposalRequest(API,"feedback/submit",{link,feedback:answer},undefined,fetch,mode);if(active.current)setFeedback({...result,available:true});}
+        catch(error){if(error.status===401&&active.current){setData(null);setState("verify");setRequested(false);}throw error;}
+      }}/>:null}
     actions={isPack?<Button type="button" variant="secondary" loading={printing} loadingLabel="Creating PDF…" onClick={()=>void saveAsPdf()}>Save as PDF</Button>:null}
     renderDocumentAction={entry=><Button type="button" variant="secondary" disabled={Boolean(busy)} loading={busy==="document-"+entry.id} loadingLabel="Downloading…" onClick={()=>downloadDocument(entry)}>Download</Button>}>
     {!isPack&&<section className="private-proposal__section private-proposal__response"><h2>Your response</h2>
