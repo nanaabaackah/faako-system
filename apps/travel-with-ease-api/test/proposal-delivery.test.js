@@ -28,7 +28,7 @@ test("delivery queue rejects unauthorized callers and disabled configuration",as
 test("worker resumes staff copy independently when customer receipt is already persisted",async()=>{
   const job={id:"job",environment:"staging",recipient_email:"traveller@example.com",client_provider_id:"already-sent"};
   const calls=[];
-  const outbox={config:{environment:"staging",from:"info@example.com",portalOrigin:"https://portal.travelwitheasegh.com"},capabilities:fakeCapability,
+  const outbox={pool:{query:async()=>({rows:[]})},organisationId:"tenant",config:{environment:"staging",from:"info@example.com",portalOrigin:"https://portal.travelwitheasegh.com"},capabilities:fakeCapability,
     claim:async()=>job,current:async()=>job,recordProvider:async(_job,staff,id)=>calls.push([staff,id]),finish:async()=>calls.push("finished"),fail:async()=>calls.push("failed")};
   const sender={sendMessage:async(payload,key)=>{assert.deepEqual(payload.to,["testing@travelwitheasegh.com"]);assert.match(key,/-proposal-staff-/);return "staff-id";}};
   assert.equal(await deliverOneProposal(outbox,sender),true);
@@ -55,7 +55,7 @@ test("link management is an explicit mutation route",()=>{
 test("resend uses a new message-based provider idempotency key",async()=>{
   const job={id:"share",environment:"staging",recipient_email:"traveller@example.com",client_message_id:"new-client",staff_message_id:"new-staff",client_resend_of:"old-client",staff_resend_of:"old-staff"};
   const keys=[];
-  const outbox={config:{environment:"staging",from:"info@example.com",portalOrigin:"https://portal.travelwitheasegh.com"},capabilities:fakeCapability,claim:async()=>job,current:async()=>job,recordProvider:async()=>{},finish:async()=>{},fail:async()=>{throw Error("unexpected failure");}};
+  const outbox={pool:{query:async()=>({rows:[]})},organisationId:"tenant",config:{environment:"staging",from:"info@example.com",portalOrigin:"https://portal.travelwitheasegh.com"},capabilities:fakeCapability,claim:async()=>job,current:async()=>job,recordProvider:async()=>{},finish:async()=>{},fail:async()=>{throw Error("unexpected failure");}};
   await deliverOneProposal(outbox,{sendMessage:async(_payload,key)=>{keys.push(key);return "provider-id";}});
   assert.deepEqual(keys,["twe-staging-proposal-client-new-client","twe-staging-proposal-staff-new-staff"]);
 });

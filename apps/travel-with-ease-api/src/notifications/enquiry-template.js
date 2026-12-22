@@ -1,5 +1,6 @@
 import { inlineRuns, richTextBlocks } from "../content/rich-text.js";
-import { firstName, greetingFor, subjectFor, tripLine, tripName } from "./trip-details.js";
+import { firstName, greetingFor, tripLine, tripName } from "./trip-details.js";
+import { transactionalDefaults } from "./transactional-templates.js";
 
 const escapeHtml = (value) =>
   String(value).replace(
@@ -71,10 +72,10 @@ export function enquiryTemplate({
   };
   const limits = { subject: 160, heading: 160, message: 6000, ctaLabel: 60, continuationCtaLabel: 60 };
   copy = Object.fromEntries(Object.entries(copy).map(([key, value]) => [key, interpolate(value, key).trim().slice(0, limits[key] || 160)]));
-  const heading = test ? "Email delivery preview" : questionnaireSubmitted ? "Your " + values.trip : copy.heading;
+  const heading = test ? "Email delivery preview" : copy.heading;
   const message = test
     ? "This is a test of the Travel With Ease email template. No enquiry, booking or payment was created by this preview."
-    : questionnaireSubmitted ? "Thank you, we have your trip details." : copy.message;
+    : copy.message;
   const next = test ? "" : questionnaireSubmitted ? "We’ll look through them and be in touch soon."
     : continuation ? "Tell us a little more and we’ll start shaping your trip. This link is open for 14 days." : "We’ll be in touch soon.";
   const reference = typeof context.reference === "string" ? context.reference.slice(0, 8).toUpperCase() : "";
@@ -172,20 +173,33 @@ export function reviewNotificationTemplate({ heading, message, ctaUrl, staging =
   });
 }
 
-export const proposalSubject = ({ name, destination, updated = false, staging = false }) => subjectFor(destination, "proposal", name, { updated, staging });
-export const travelPackSubject = ({ name, destination, updated = false, staging = false }) => subjectFor(destination, "travel pack", name, { updated, staging });
+const safeName = value => typeof value === "string" ? [...value].map(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127 ? " " : character).join("").trim().slice(0, 160) : "";
+const fillPattern = /\{\{(customer|firstName|trip|proposal|travelPack|code)\}\}/g;
+// Saved wording with the client's details. Without a usable first name, or when
+// the document name already has a comma, ", {{firstName}}" is dropped from a
+// subject so it never reads "Your trip, ," or doubles the comma.
+function fillCopy(value, values, subjectNoun = "") {
+  const named = values.firstName && !(subjectNoun && String(values[subjectNoun] || "").includes(","));
+  return (named ? value : value.replace(/,?\s*\{\{firstName\}\}/g, "")).replace(fillPattern, (_, key) => values[key] ?? "").trim();
+}
+const documentValues = (name, destination, key, noun) => ({ customer: safeName(name) || "traveller", firstName: firstName(name), [key]: tripName(destination, noun) });
+const documentSubject = (copy, values, key, updated, staging) => (staging ? "[STAGING] " : "") + fillCopy(updated ? copy.updatedSubject : copy.subject, values, key);
+export const proposalSubject = ({ name, destination, updated = false, staging = false, copy = transactionalDefaults["proposal-client"] }) =>
+  documentSubject(copy, documentValues(name, destination, "proposal", "proposal"), "proposal", updated, staging);
+export const travelPackSubject = ({ name, destination, updated = false, staging = false, copy = transactionalDefaults["travel-pack-client"] }) =>
+  documentSubject(copy, documentValues(name, destination, "travelPack", "travel pack"), "travelPack", updated, staging);
 const staffNotice = ({ heading, message, url, staging }) => brandedEmail({
   heading, greeting: "Hello,", message, copy: { ctaLabel: "Open staff workspace" },
   subject: (staging ? "[STAGING] " : "") + "Travel With Ease — " + heading, ctaUrl: url,
 });
 
-export function proposalDeliveryTemplate({ staff = false, url, staging = false, name = "", destination = "", startDate, endDate, updated = false, openUntil = "" }) {
+export function proposalDeliveryTemplate({ staff = false, url, staging = false, name = "", destination = "", startDate, endDate, updated = false, openUntil = "", copy = transactionalDefaults["proposal-client"] }) {
   if (staff) return staffNotice({ heading: "Proposal delivery notice", message: "A group proposal has been issued. Sign in to the staff workspace to review delivery and acceptance.", url, staging });
-  const proposal = tripName(destination, "proposal");
+  const values = documentValues(name, destination, "proposal", "proposal");
   return brandedEmail({
-    heading: "Your " + proposal, greeting: greetingFor(name),
-    message: updated ? `We’ve updated your ${proposal}.` : `Your ${proposal} is ready.`,
-    copy: { ctaLabel: "Open your proposal" }, subject: proposalSubject({ name, destination, updated, staging }), ctaUrl: url,
+    heading: fillCopy(copy.heading, values), greeting: greetingFor(name),
+    message: fillCopy(updated ? copy.updatedMessage : copy.message, values),
+    copy: { ctaLabel: fillCopy(copy.ctaLabel, values) }, subject: documentSubject(copy, values, "proposal", updated, staging), ctaUrl: url,
     client: {
       trip: tripLine({ destination, startDate, endDate }),
       next: `Have a look and tell us what you think. Your link is ${openUntil ? `open until ${openUntil} and is ` : ""}just for you.`,
@@ -194,23 +208,26 @@ export function proposalDeliveryTemplate({ staff = false, url, staging = false, 
   });
 }
 
-export function proposalVerificationTemplate({ code, staging = false, pack = false, name = "", destination = "" }) {
+export function proposalVerificationTemplate({ code, staging = false, pack = false, name = "", destination = "", copy = transactionalDefaults[pack ? "travel-pack-verification" : "proposal-verification"] }) {
   if (!/^[0-9]{6}$/.test(code)) throw new Error("Invalid proposal verification code.");
+  const values = { ...documentValues(name, destination, pack ? "travelPack" : "proposal", pack ? "travel pack" : "proposal"), code };
+  const heading = fillCopy(copy.heading, values), message = fillCopy(copy.message, values);
+  // The code is always in the email, even if a saved template lost it.
+  const withCode = heading.includes(code) || message.includes(code) ? message : `${message}\n\nYour code: ${code}`;
   return brandedEmail({
-    heading: "Your code: " + code, greeting: greetingFor(name),
-    message: `Use this code to open your ${tripName(destination, pack ? "travel pack" : "proposal")}. It works once, for 10 minutes. Please don’t share it.`,
-    copy: {}, subject: (staging ? "[STAGING] " : "") + "Your verification code" + (firstName(name) ? ", " + firstName(name) : ""),
+    heading, greeting: greetingFor(name), message: withCode,
+    copy: {}, subject: (staging ? "[STAGING] " : "") + fillCopy(copy.subject, values),
     client: { smallPrint: "If you didn’t ask for this code, you can ignore this email." },
   });
 }
 
-export function travelPackDeliveryTemplate({ staff = false, url, accessUntil, staging = false, name = "", destination = "", startDate, endDate, updated = false }) {
+export function travelPackDeliveryTemplate({ staff = false, url, accessUntil, staging = false, name = "", destination = "", startDate, endDate, updated = false, copy = transactionalDefaults["travel-pack-client"] }) {
   if (staff) return staffNotice({ heading: "Travel pack delivery notice", message: "A travel pack has been issued. Sign in to the staff workspace to review delivery.", url, staging });
-  const pack = tripName(destination, "travel pack");
+  const values = documentValues(name, destination, "travelPack", "travel pack");
   return brandedEmail({
-    heading: "Your " + pack, greeting: greetingFor(name),
-    message: updated ? `We’ve updated your ${pack}.` : `Your ${pack} is ready.`,
-    copy: { ctaLabel: "Open your travel pack" }, subject: travelPackSubject({ name, destination, updated, staging }), ctaUrl: url,
+    heading: fillCopy(copy.heading, values), greeting: greetingFor(name),
+    message: fillCopy(updated ? copy.updatedMessage : copy.message, values),
+    copy: { ctaLabel: fillCopy(copy.ctaLabel, values) }, subject: documentSubject(copy, values, "travelPack", updated, staging), ctaUrl: url,
     client: {
       trip: tripLine({ destination, startDate, endDate }),
       next: `Everything you need is inside. You can open it until ${accessUntil}.`,
