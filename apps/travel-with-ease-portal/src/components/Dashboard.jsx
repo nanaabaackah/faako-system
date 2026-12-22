@@ -82,6 +82,8 @@ export default function Dashboard({
   const canEdit = permissions.includes("content.read");
   const canPlans = permissions.includes("plans.read");
   const canEmail = permissions.includes("templates.manage");
+  const canFeedback = permissions.includes("feedback.read");
+  const feedbackSummary = useDashboardResource(api, "/api/agent/feedback/summary", canFeedback, revision);
   const failedEmails = useDashboardResource(api, "/api/agent/communications?status=failed&limit=5", canEmail, revision);
   const planSummary = useDashboardResource(api, "/api/agent/travel-plans/summary", canPlans, revision);
   const attention = useDashboardResource(api, "/api/agent/travel-plans/attention", canPlans, revision);
@@ -156,6 +158,19 @@ export default function Dashboard({
             { label: "Packs sent", stage: "pack", destination: "packs", status: "delivered", tone: "success" },
           ].map(metric => <button key={metric.label} type="button" className="twe-kpi-link" aria-label={`Open ${metric.label.toLowerCase()}`} onClick={() => onNavigate(metric.destination, metric.status ? { status: metric.status } : {})}>
             <KpiCard label={metric.label} value={metricValue(planSummary, metric.status ? (planSummary.data?.[metric.stage]?.statuses?.[metric.status] ?? 0) : (planSummary.data?.[metric.stage]?.total ?? 0))} detail={metricDetail(planSummary)} tone={metric.tone}/>
+          </button>)}
+        </div>
+      </section>}
+      {canFeedback && <section className="dashboard-panel" aria-labelledby="dashboard-feedback">
+        <div className="dashboard-section-heading"><h2 id="dashboard-feedback">Traveller feedback</h2></div>
+        <div className="dashboard-metrics" aria-label="Feedback indicators">
+          {[
+            { label: "Average rating", value: feedbackSummary.data?.averageRating == null ? "—" : feedbackSummary.data.averageRating.toFixed(1) + " / 5", view: "all" },
+            { label: "Response rate", value: feedbackSummary.data?.responseRate == null ? "—" : Math.round(feedbackSummary.data.responseRate) + "%", view: "all" },
+            { label: "Awaiting approval", value: feedbackSummary.data?.awaitingApproval ?? 0, view: "awaiting_approval", tone: feedbackSummary.data?.awaitingApproval ? "warning" : undefined },
+            { label: "Needs follow-up", value: feedbackSummary.data?.followUp ?? 0, view: "follow_up", tone: feedbackSummary.data?.followUp ? "danger" : undefined },
+          ].map(metric => <button key={metric.label} type="button" className="twe-kpi-link" aria-label={"Open feedback: " + metric.label.toLowerCase()} onClick={() => onNavigate("feedback", { view: metric.view })}>
+            <KpiCard label={metric.label} value={metricValue(feedbackSummary, metric.value)} detail={metricDetail(feedbackSummary)} tone={metric.tone}/>
           </button>)}
         </div>
       </section>}

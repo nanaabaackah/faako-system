@@ -108,7 +108,7 @@ test("the email catalogue is grouped, has one package template and keeps staff a
   const api = createWorkspaceFixture();
   const { items } = await api.get("/api/agent/templates/catalogue");
   assert.equal(items.some(item => item.context === "package"), false, "no per-package templates");
-  assert.deepEqual([...new Set(items.map(item => item.group))], ["enquiries", "administration", "questionnaires", "proposals", "packs", "verification"]);
+  assert.deepEqual([...new Set(items.map(item => item.group))], ["enquiries", "administration", "questionnaires", "proposals", "packs", "verification", "feedback"]);
   const base = "/api/agent/templates/proposal-client";
   const initial = await api.get(base);
   const copy = { ...initial.draft, ctaLabel: "See your proposal" };
@@ -130,4 +130,24 @@ test("the demo conversion summary comes from the shared conversion rules", async
   assert.deepEqual(summary.carried.travellers, ["Demo Traveller"]);
   assert.ok(summary.carried.sections.length > 0);
   assert.ok(Array.isArray(summary.outstanding));
+});
+
+test("feedback demo keeps editor, owner and publishing permissions apart", async () => {
+  const editor = createWorkspaceFixture({ role: "editor" });
+  const list = await editor.get("/api/agent/feedback?view=follow_up");
+  assert.equal(list.total, 1);
+  assert.equal((await editor.get("/api/agent/feedback/summary")).followUp, 1);
+  const { settings } = await editor.get("/api/agent/feedback/settings");
+  await assert.rejects(editor.post("/api/agent/feedback/settings", { json: { ...settings, expectedVersion: settings.version } }), { status: 403 });
+  const awaiting = (await editor.get("/api/agent/feedback?view=awaiting_approval")).items[0];
+  await assert.rejects(editor.post(`/api/agent/feedback/${awaiting.id}/review/publish`, { json: {} }), { status: 403 });
+  await editor.post(`/api/agent/feedback/${list.items[0].id}/follow-ups`, { json: { status: "resolved", note: "Called and refunded." } });
+  assert.equal((await editor.get("/api/agent/feedback?view=follow_up")).total, 0);
+  const owner = createWorkspaceFixture();
+  const before = (await owner.get("/api/agent/feedback/reviews")).reviews.length;
+  await owner.post(`/api/agent/feedback/${awaiting.id}/review/publish`, { json: {} });
+  const after = await owner.get("/api/agent/feedback/reviews");
+  assert.equal(after.reviews.length, before + 1);
+  assert.equal(after.reviews[0].source, "feedback");
+  await assert.rejects(owner.post(`/api/agent/feedback/reviews/${after.reviews[0].key}/update`, { json: { fullReview: "Edited" } }), { status: 409 });
 });

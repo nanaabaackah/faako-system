@@ -7,6 +7,7 @@ import ActivityList from "./ActivityList.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import TravelCurrencyField from "./TravelCurrencyField.jsx";
 import PackDeliveryPanel from "./PackDeliveryPanel.jsx";
+import TravelPlanFeedbackPanel from "./TravelPlanFeedbackPanel.jsx";
 import CommunicationHistory from "./CommunicationHistory.jsx";
 import BookingAttachments from "./BookingAttachments.jsx";
 import TravelPlanSectionEditor, { FactList, StringList } from "./TravelPlanSectionEditor.jsx";
@@ -454,6 +455,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     <ConversionSummary api={api} reference={reference} open={convertOpen} converting={busy==="convert"} onCancel={()=>setConvertOpen(false)} onConfirm={async()=>{await transition("convert");setConvertOpen(false);}}/>
     {record.stage === "pack" && <TravelPlanPaymentPanel api={api} session={session} reference={reference} currency={body.trip.currency} disabled={Boolean(busy)} onBusyChange={setPaymentBusy} onDepositChange={setDepositConfirmed}/>}
     {!updating && record.stage==="pack" && ["approved","delivered"].includes(record.status) && <PackDeliveryPanel api={api} session={session} record={record} disabled={Boolean(busy)||paymentBusy} onBusyChange={setParticipantBusy} onPrimaryActionChange={setDeliveryAction}/>}
+    {!updating && record.id && session.user.permissions?.includes("feedback.read") && ((record.stage==="pack" && ["approved","delivered"].includes(record.status)) || (record.stage==="proposal" && record.status==="accepted")) && <TravelPlanFeedbackPanel api={api} session={session} record={record}/>}
     {record.stage === "pack" && !planningAllowed && record.status === "draft" && <p className="travel-plan-section-note">Confirm the required deposit to unlock planning.</p>}
     {["approved","sent","viewed","accepted","declined","expired","delivered"].includes(record.status)&&<CommunicationHistory api={api} reference={reference}/>}
     {editable && <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy || participantBusy}>
