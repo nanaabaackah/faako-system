@@ -49,3 +49,25 @@ test("only Superadmin can set an exact button radius", () => {
   assert.doesNotThrow(() => assertImageLayoutAuthority(previous, next, { role: "platform_admin" }));
   assert.doesNotThrow(() => assertImageLayoutAuthority(previous, contentBodySchema.parse(body({ colors: { primary: "#123456" }, buttonShape: "pill" })), { role: "editor" }));
 });
+
+test("a draft with unreadable colours says which pair fails", async () => {
+  const { default: express } = await import("express");
+  const { contentRoutes } = await import("../src/content/routes.js");
+  const allow = () => (req, res, next) => next();
+  const auth = { requirePermission: allow, requireMutation: (req, res, next) => next() };
+  const app = express().use(express.json()).use("/content", contentRoutes({ repository: { save: async () => ({ version: 2 }) }, auth }));
+  const server = app.listen(0);
+  try {
+    const post = async draft => {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/content/home/draft`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedVersion: 1, body: draft }) });
+      return { status: response.status, json: await response.json() };
+    };
+    const unreadable = await post(body({ colors: { text: "#d9d2c8" } }));
+    assert.equal(unreadable.status, 400);
+    assert.match(unreadable.json.error.message, /^Text on background needs a contrast of at least 4.5:1/);
+    const invalid = await post({ heading: "Brand" });
+    assert.equal(invalid.json.error.message, "Check the content fields.");
+  } finally {
+    server.close();
+  }
+});

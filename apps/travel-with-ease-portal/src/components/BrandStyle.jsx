@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ColorField, ERPConfirmDialog, SelectField, TextField } from "@faako/ui";
+import { ERPConfirmDialog, SelectField, TextField } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import {
@@ -46,9 +46,13 @@ export default function BrandStyle({ branding, onChange, disabled, superadmin })
     </div>
     <div className="brand-style__colors">
       {Object.keys(brandColorDefaults).map(key => <div className="brand-style__color" key={key}>
-        <ColorField label={brandColorLabels[key]} value={colors[key]} disabled={disabled} onChange={event => { setTyped(current => without(current, key)); setColor(key, event.target.value); }}/>
-        <TextField label={brandColorLabels[key] + " HEX"} value={typed[key] ?? colors[key]} maxLength={7} disabled={disabled}
+        <TextField label={brandColorLabels[key]} value={typed[key] ?? colors[key]} maxLength={7} disabled={disabled} fieldClassName="brand-style__hex"
+          aria-label={brandColorLabels[key] + " HEX"}
           error={typed[key] !== undefined && !isHexColor(typed[key]) ? "Use six digits, e.g. #010c33" : undefined}
+          prefix={<span className="brand-style__swatch" style={{ background: colors[key] }}>
+            <input type="color" aria-label={brandColorLabels[key] + " picker"} value={colors[key]} disabled={disabled}
+              onChange={event => { setTyped(current => without(current, key)); setColor(key, event.target.value); }}/>
+          </span>}
           onChange={event => {
             const value = event.target.value.trim();
             setTyped(current => ({ ...current, [key]: value }));
