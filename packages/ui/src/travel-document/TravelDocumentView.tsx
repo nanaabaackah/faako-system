@@ -314,7 +314,7 @@ export function TravelDocumentView({ kind, document: doc, renderPhotos, prepared
       <div><strong>{file.label}</strong>{file.description && <p>{file.description}</p>}{fileSummary(file) && <small>{fileSummary(file)}</small>}</div>
       {renderDocumentAction?.(file)}
     </article>)}</div></TWETravelDocumentSection>}
-    {doc.closing && <section id={isPack ? "pack-closing" : undefined} tabIndex={isPack ? -1 : undefined} className={isPack ? "private-pack__closing" : "private-proposal__section"}>
+    {doc.closing && <section id={isPack ? "pack-closing" : undefined} tabIndex={isPack ? -1 : undefined} className={isPack ? "private-pack__closing" : "private-proposal__section private-proposal__closing"}>
       <h2>{doc.closing.heading}</h2>
       <p className={isPack ? "private-pack__personal-note" : undefined}>{doc.closing.message}</p>
       {isPack && <Signature details={details}/>}
