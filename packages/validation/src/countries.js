@@ -259,3 +259,12 @@ export const countryName = code => Object.hasOwn(names, code) ? names[code] : un
 
 // "Cape Town, South Africa", or just the country.
 export const destinationLabel = ({ place, countryCode }) => [place, countryName(countryCode)].filter(Boolean).join(", ");
+
+// The trip headline built from its stops: "Istanbul, Türkiye · Nairobi, Kenya".
+// Falls back to country names, then a shortened list, to stay within max.
+export function destinationsHeadline(destinations = [], max = 160) {
+  const full = destinations.map(destinationLabel).filter(Boolean).join(" · ");
+  if (full.length <= max) return full;
+  const countryList = [...new Set(destinations.map(item => countryName(item.countryCode)).filter(Boolean))].join(" · ");
+  return countryList.length <= max ? countryList : countryList.slice(0, max - 1).trimEnd() + "…";
+}

@@ -6,9 +6,14 @@ and the CMS shows its names in a searchable field. Common names also match, such
 as "UK", "UAE" and "Zanzibar" (counted under Tanzania).
 
 **Trip destinations.** A proposal or Travel Pack can list up to 20 ordered stops,
-each a country with an optional city, in `trip.destinations`. The existing
-`trip.destination` text is still required. It stays as the trip's short name in
-lists, emails and the cover.
+each a country with an optional city, in `trip.destinations`. `trip.destination`
+is the trip's short name in lists, emails and the cover.
+
+- With stops listed, the short name is built from them ("Istanbul, Turkey ·
+  Nairobi, Kenya"; country names only if that runs past 160 characters). The
+  editor hides the Destination text box, and the API rebuilds the name on every
+  save, so the two can't disagree. Staff type the destination only for a plan
+  with no stops.
 
 - Proposals show the stops under the trip name. Packs and their PDF show them in
   "Your trip at a glance". Without stops, documents look as they did.

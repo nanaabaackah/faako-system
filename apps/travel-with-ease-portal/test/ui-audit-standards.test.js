@@ -101,3 +101,9 @@ test("stacked panels, bars and editors keep a gap instead of touching", () => {
   assert.match(portal("styles/activation.css"), /\.staff-invitations \{\s*display: grid;\s*gap: var\(--twe-space-grid\);/);
   assert.match(portal("styles/rich-text.css"), /\.twe-rich-field \{ display: grid; gap: var\(--sys-space-2\);/);
 });
+
+test("the proposal editor asks for places once: stops set the destination headline", () => {
+  const builder = portal("components/TravelPlanBuilder.jsx");
+  assert.match(builder, /\{!body\.trip\.destinations\?\.length && <TextField label="Destination"/);
+  assert.match(builder, /destination: destinationsHeadline\(value\)/);
+});
