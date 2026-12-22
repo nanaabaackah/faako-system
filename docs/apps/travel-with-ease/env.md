@@ -134,6 +134,16 @@ Additional implemented names (values belong in provider secret stores):
   notification worker use it to sign and verify 14-day questionnaire links.
   `TWE_PUBLIC_SITE_ORIGIN` supplies the exact environment origin. Never expose the
   secret through `PUBLIC_`/`VITE_`, logs, email template editing or browser bundles.
+- Post-trip feedback (v1.1.0): `TWE_FEEDBACK_ENABLED` (`true` or unset) and
+  `TWE_FEEDBACK_LINK_SECRET`, set on both the API and the notification worker.
+  The secret is server-only, exactly 43 base64url characters (32 random bytes,
+  e.g. `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`), different in
+  staging and production, and must not reuse the proposal, enquiry or invitation
+  secrets; startup fails if it does. Without both variables the feature is off and
+  its routes are not mounted. Switching it on still sends nothing until an Owner or
+  Superadmin enables automatic requests in Feedback & Reviews settings, and only
+  trips ending after that moment are included. Staging and other non-production
+  environments send every feedback email to the staging test mailbox.
 - Publication: Railway injects `RAILWAY_GIT_COMMIT_SHA` into Git-linked API/worker services; no manual `TWE_RELEASE_SHA` is required. Keep both services deployed from the same reviewed commit. Configure `TWE_PUBLIC_SITE_ORIGIN` and `TWE_PUBLIC_API_ORIGIN`. Build CLI sets private local `TWE_CONTENT_SNAPSHOT`,
   `TWE_BUILD_PUBLIC_DIR`, `TWE_BUILD_OUT_DIR`; never accept these from public API input.
 - Web: `PUBLIC_APP_ENV`, `PUBLIC_SITE_INDEXABLE`; production indexing is explicit.

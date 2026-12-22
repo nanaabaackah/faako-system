@@ -1,7 +1,8 @@
 # Post-trip feedback and reviews — v1.1.0 audit and implementation plan
 
-Status: **approved, in implementation** (22 Dec 2026; owner approved D1–D13 as
-recommended). Priority: P1 for v1.1.0. Production promotion of v1.1.0 waits
+Status: **implemented, awaiting CI and staging acceptance** (22 Dec 2026; owner
+approved D1–D13 as recommended). See section 14 for how the build differs from
+this plan. Priority: P1 for v1.1.0. Production promotion of v1.1.0 waits
 for this feature, its CI and its staging acceptance.
 
 ## 1. What exists today
@@ -285,8 +286,8 @@ Run on local and staging only, with test recipients. Never email real clients.
 **Client experience**
 
 - [ ] Feedback is hidden before the trip ends and shown after.
-- [ ] The email button opens the pack's Feedback section while the pack is valid, with no new code for a remembered browser.
-- [ ] After pack expiry, the link opens feedback only; documents stay locked.
+- [ ] The email button opens the standalone feedback page with no code; an open travel pack also shows the Feedback section after the trip ends.
+- [ ] After pack expiry, the feedback link still works; the pack's documents stay locked.
 - [ ] Invalid, revoked and expired links show the expired state.
 - [ ] Rating is required (1–5); the review and private note are optional; consent is unchecked by default.
 - [ ] Double submission creates one response; corrections keep history.
@@ -310,3 +311,49 @@ Run on local and staging only, with test recipients. Never email real clients.
 - [ ] Emails reach the test recipient; failures are recorded and retried without duplicates.
 - [ ] Proposal and pack workflows, verification and link expiry are unchanged.
 - [ ] Only the TWE API, worker, CMS and website deploy.
+
+## 14. Implementation notes
+
+What shipped, and where it differs from the plan above.
+
+- **Migration `046_post_trip_feedback.sql`** is additive. It must run on staging
+  (and later production) before the API and worker that use it. Existing reviews,
+  plans and clients are not touched.
+- **Off by default.** The routes are mounted only when `TWE_FEEDBACK_ENABLED=true`
+  and `TWE_FEEDBACK_LINK_SECRET` is valid (see [env.md](env.md)). Automatic requests
+  also need the in-app switch, and only trips ending after it was switched on are
+  included. Earlier trips can be asked manually from the travel plan.
+- **Emails use the standalone link.** Request and reminder emails always link to
+  `/feedback#t=…` on the website, which works with no access code. The pack also
+  shows a Feedback section once the trip has ended, for travellers who open it.
+- **Production pack delivery is still staging-only**, so in production the first
+  recipients come from accepted proposal participants and standalone requests (D2).
+- **Reviews publish on their own.** Approving, removing or featuring a review
+  publishes the live Home page with only its reviews changed. Other unpublished
+  website drafts stay unpublished. Reviews are managed in Feedback & Reviews; the
+  Home page editor no longer edits them.
+- **Corrections and withdrawals need staff action.** A changed answer to a live
+  review goes back to *Awaiting approval* while the site keeps the approved text.
+  If the traveller withdraws consent, the item asks staff to remove it, and it
+  appears in the *Awaiting approval* view until they do.
+- **Staff emails** go to the chosen alert recipients, or to Owners and Superadmins
+  when none are chosen. They follow the existing routing rules, so staging sends
+  them to the test mailbox.
+- **Hosted CMS fix.** The proposal, travel pack and verification email templates
+  returned "not found" in the hosted CMS because the proxy did not allow their
+  addresses. They now open, alongside the new feedback templates.
+- **Tests.** API unit tests, an isolated PostgreSQL drill under the runtime role
+  (scheduling, submission, idempotency, corrections, withdrawal, reviews-only
+  publication), the shared form, the website client and headers, and the CMS demo
+  permissions (Editors can't change settings or publish).
+
+### Staging rollout
+
+1. Run migration 046 on staging.
+2. Add `TWE_FEEDBACK_LINK_SECRET` (a new value) and `TWE_FEEDBACK_ENABLED=true` to
+   the staging API and notification worker, then deploy the merged commit.
+3. Sign in as Owner, open Feedback & Reviews → Settings, choose alert recipients
+   and switch automatic requests on.
+4. Work through the acceptance checklist above with test recipients only.
+5. Production waits for the final audit, CI and staging acceptance (D13).
+

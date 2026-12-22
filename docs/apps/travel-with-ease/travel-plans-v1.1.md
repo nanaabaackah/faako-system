@@ -986,6 +986,8 @@ found, so nothing changed there.
 Added to v1.1.0 as P1. The audit of existing reviews, notifications, scheduling,
 client access and settings, the implementation plan, owner decisions D1–D13 and
 the release acceptance checklist are in
-[`post-trip-feedback-v1.1.md`](./post-trip-feedback-v1.1.md). Implementation
-starts once the decisions are approved. v1.1.0 release acceptance includes that
-checklist.
+[`post-trip-feedback-v1.1.md`](./post-trip-feedback-v1.1.md). The decisions were
+approved and the feature is built (implementation notes in section 14 of that
+document). Travel plans show a Feedback panel once the trip has ended, and staff
+can mark a trip cancelled so no request goes out. v1.1.0 release acceptance
+includes that checklist.
