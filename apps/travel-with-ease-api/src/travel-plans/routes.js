@@ -136,6 +136,7 @@ export function travelPlanRoutes({ repository, auth }) {
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
     send(req, res, await repository.returnToDraft(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
   });
+  router.get("/:reference/conversion", async (req, res) => send(req, res, await repository.conversion(travelPlanReferenceSchema.parse(req.params.reference))));
   router.post("/:reference/convert", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) => {
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
     send(req, res, await repository.convertAcceptedProposal(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));

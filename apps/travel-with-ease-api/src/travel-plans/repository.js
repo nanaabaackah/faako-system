@@ -8,6 +8,7 @@ import { hasPermission } from "../auth/permissions.js";
 import { TravelPlanPayments, assertPackDeposit, assertPackDelivery } from "./payments.js";
 import { ProposalParticipants, assertGroupAccepted } from "./participants.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
+import { chosenOptionIds, conversionSummary, packBodyFromProposal } from "./conversion.js";
 
 const referenceFor = (id) => `TP-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
 
@@ -254,6 +255,30 @@ export class TravelPlanRepository {
     return this.changeStatus(reference, expectedVersion, ["ready_for_review", "approved"], "draft", actor, requestId, "travel_plan.returned_to_draft");
   }
 
+  // Decisions on the approved version: who accepted and which option they chose.
+  async decisions(client, plan) {
+    const { rows } = await client.query(`SELECT p.name,d.decision,d.selected_option_id::text AS selected_option_id FROM twe.proposal_participants p
+      JOIN twe.proposal_participant_decisions d ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
+      WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id`, [this.organisationId, plan.id, plan.approved_revision_id]);
+    return rows;
+  }
+
+  async approvedBody(client, plan) {
+    const { rows } = await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3", [this.organisationId, plan.id, plan.approved_revision_id]);
+    if (!rows[0]) throw new TravelPlanError(409, "conflict", "The accepted proposal revision is unavailable.");
+    return travelPlanBodySchema.parse(rows[0].body);
+  }
+
+  // What converting would carry over, leave out and still need. Read only.
+  async conversion(reference) {
+    return transaction(this.pool, async (client) => {
+      const plan = (await client.query("SELECT id,stage,approved_revision_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL", [this.organisationId, reference])).rows[0];
+      if (!plan) throw new TravelPlanError(404, "not_found", "Travel plan not found.");
+      if (plan.stage !== "proposal" || !plan.approved_revision_id) throw new TravelPlanError(409, "conflict", "Only an approved proposal can become a travel pack.");
+      return conversionSummary(await this.approvedBody(client, plan), await this.decisions(client, plan));
+    });
+  }
+
   async convertAcceptedProposal(reference, expectedVersion, actor, requestId) {
     if (!hasPermission(actor, "plans.approve", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Conversion requires Owner or Superadmin.");
     return transaction(this.pool, async (client) => {
@@ -270,7 +295,8 @@ export class TravelPlanRepository {
         const revisions=await client.query("SELECT id,body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND ((plan_id=$2 AND id=$3) OR (plan_id=$4 AND id=$5))",[this.organisationId,pack.id,pack.approved_revision_id,plan.id,plan.approved_revision_id]);
         const byId=new Map(revisions.rows.map(item=>[item.id,travelPlanBodySchema.parse(item.body)]));
         if(!byId.has(plan.approved_revision_id)||!byId.has(pack.approved_revision_id))throw new TravelPlanError(409,"conflict","The accepted proposal or published Travel Pack revision is unavailable.");
-        const body=mergeProposalIntoPack(byId.get(plan.approved_revision_id),byId.get(pack.approved_revision_id));
+        const chosen=chosenOptionIds(await this.decisions(client,plan));
+        const body=mergeProposalIntoPack(packBodyFromProposal(byId.get(plan.approved_revision_id),chosen),byId.get(pack.approved_revision_id));
         await this.validateReferences(client,body,pack.id,"pack");
         const revisionId=randomUUID(),version=pack.version+1;
         await client.query("INSERT INTO twe.travel_plan_revisions(id,organisation_id,plan_id,version,stage,body,created_by) VALUES($1,$2,$3,$4,'pack',$5,$6)",[revisionId,this.organisationId,pack.id,version,body,actor.id]);
@@ -279,10 +305,20 @@ export class TravelPlanRepository {
         await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:"travel_plan.proposal_applied_to_pack",recordId:pack.id,requestId});
         return {reference:pack.reference,stage:"pack",status:pack.status,amendment_status:"draft",version,body,relatedProposalReference:plan.reference};
       }
-      await client.query("UPDATE twe.travel_plans SET stage='pack',status='draft',proposal_snapshot_revision_id=approved_revision_id,approved_revision_id=NULL,updated_by=$1,updated_at=now() WHERE organisation_id=$2 AND id=$3", [actor.id, this.organisationId, plan.id]);
-      await this.recordTransition(client, plan, { stage: "pack", status: "draft", revisionId: plan.draft_revision_id }, actor, requestId);
+      // Only the pricing options participants chose move into the pack. The
+      // accepted proposal stays unchanged as the pack's proposal snapshot.
+      const proposalBody = await this.approvedBody(client, plan);
+      const packBody = packBodyFromProposal(proposalBody, chosenOptionIds(await this.decisions(client, plan)));
+      const changed = !isDeepStrictEqual(packBody, proposalBody);
+      const revisionId = changed ? randomUUID() : plan.draft_revision_id, version = changed ? plan.version + 1 : plan.version;
+      if (changed) {
+        await this.validateReferences(client, packBody, plan.id, "pack");
+        await client.query("INSERT INTO twe.travel_plan_revisions(id,organisation_id,plan_id,version,stage,body,created_by) VALUES($1,$2,$3,$4,'pack',$5,$6)", [revisionId, this.organisationId, plan.id, version, packBody, actor.id]);
+      }
+      await client.query("UPDATE twe.travel_plans SET stage='pack',status='draft',proposal_snapshot_revision_id=approved_revision_id,approved_revision_id=NULL,draft_revision_id=$4,version=$5,updated_by=$1,updated_at=now() WHERE organisation_id=$2 AND id=$3", [actor.id, this.organisationId, plan.id, revisionId, version]);
+      await this.recordTransition(client, plan, { stage: "pack", status: "draft", revisionId }, actor, requestId);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.converted_to_pack", recordId: plan.id, requestId });
-      return { reference, stage: "pack", status: "draft", version: plan.version };
+      return { reference, stage: "pack", status: "draft", version, ...(changed ? { body: packBody } : {}) };
     });
   }
 
