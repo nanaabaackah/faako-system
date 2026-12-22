@@ -91,3 +91,13 @@ test("small controls keep a 44px hit area and staff emails have no coloured top 
   const email = readFileSync(new URL("../../travel-with-ease-api/src/notifications/enquiry-template.js", import.meta.url), "utf8");
   assert.doesNotMatch(email, /border-top:4px solid/);
 });
+
+test("stacked panels, bars and editors keep a gap instead of touching", () => {
+  const css = portal("styles/global.css");
+  assert.match(css, /\.twe-stack \{ display: grid; gap: var\(--twe-space-grid\); min-width: 0; \}/);
+  assert.match(css, /\.workspace-panel > \.twe-history-disclosure:not\(:first-child\) \{ margin-top: var\(--twe-space-compact\); \}/);
+  assert.match(portal("components/EmailTemplates.jsx"), /initialStatus=\{initialEmailStatus\}\/>:<div className="twe-stack">/);
+  assert.match(portal("components/WebsiteContent.jsx"), /className="twe-cms-anchor twe-stack"/);
+  assert.match(portal("styles/activation.css"), /\.staff-invitations \{\s*display: grid;\s*gap: var\(--twe-space-grid\);/);
+  assert.match(portal("styles/rich-text.css"), /\.twe-rich-field \{ display: grid; gap: var\(--sys-space-2\);/);
+});

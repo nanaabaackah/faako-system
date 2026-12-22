@@ -584,7 +584,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           </Button>
         </section>
       )}
-      <div className="twe-cms-anchor" data-cms-section={page === "site-appearance" ? "brand" : "images"} tabIndex={-1}>
+      <div className="twe-cms-anchor twe-stack" data-cms-section={page === "site-appearance" ? "brand" : "images"} tabIndex={-1}>
       {!state.loading && page==='site-appearance' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
         assetKeys={['headerLogoId','scrolledLogoId','faviconId','socialImageId']} disabled={!canWrite || state.loading || Boolean(publicationBusy)}/>}
       {!state.loading && page==='site-appearance' && <Button type="button" icon="arrow" onClick={() => void saveAndSwitchPage("footer")} disabled={Boolean(publicationBusy)}>Manage footer logo placement</Button>}

@@ -26,6 +26,8 @@
   margin-block: 1rem;
 }
 .staff-invitations {
+  display: grid;
+  gap: var(--twe-space-grid);
   margin-block: 2rem;
   padding-block: 1.5rem;
   border-top: 1px solid #b6b1a9;
