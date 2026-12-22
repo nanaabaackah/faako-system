@@ -1,5 +1,13 @@
 # Dev ERP Progress Log
 
+### 2026-12-22 — Monitoring archival behind a restore check
+
+What changed: The nightly retention job can now archive. It runs only when `MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON` holds the date a backup restore was checked. It uses the existing tested archive and expiry functions in bounded batches, and Settings shows its status and last run.
+
+Data impact: Deletes individual monitoring checks older than the retention period, after summarising them. Also removes expired summaries, read notifications for resolved incidents and old suppressed alert events. Services with open incidents are untouched. No business, finance or client data is affected.
+
+Rollback notes: Remove the variable and redeploy. Records already archived remain as hourly and daily summaries.
+
 ### 2026-12-21 — Version 1.0.0: settings, finance pages, notifications
 
 Feature/change name: v1.0.0 readiness Phases 9, 10 and 12.

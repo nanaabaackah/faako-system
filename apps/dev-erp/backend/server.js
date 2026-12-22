@@ -143,7 +143,7 @@ import { createAlertController } from "./monitoring/alerts/alert.controller.js";
 import { createAlertDelivery } from "./monitoring/alerts/alert.delivery.js";
 import { createAlertEngine } from "./monitoring/alerts/alert.engine.js";
 import { createOperationalSweep, startIncidentResponseScheduler } from "./monitoring/alerts/alert.escalation.js";
-import { buildMonitoringRetentionPreview, startMonitoringRetentionPreviewScheduler } from "./monitoring/monitoring.retention.js";
+import { buildMonitoringRetentionPreview, parseBackupVerifiedOn, startMonitoringRetentionPreviewScheduler } from "./monitoring/monitoring.retention.js";
 import { createAlertAdministrationService } from "./monitoring/alerts/alert.service.js";
 import { createIncidentController } from "./monitoring/incidents/incident.controller.js";
 import { INCIDENT_CAPABILITIES } from "./monitoring/incidents/incident.constants.js";
@@ -5914,6 +5914,10 @@ app.delete("/api/access/users/:id", authMiddleware, requireAdmin, async (req, re
   });
 });
 
+// Archival deletes old monitoring records, so it waits for a recorded, checked backup restore.
+const monitoringArchivalVerifiedOn = parseBackupVerifiedOn(process.env.MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON);
+let monitoringRetentionScheduler = null;
+
 app.get("/api/alerts/preferences", authMiddleware, requireGlobalAdmin, async (req, res) => {
   await loadPersistedAlertPreferences();
   res.json({
@@ -5922,8 +5926,10 @@ app.get("/api/alerts/preferences", authMiddleware, requireGlobalAdmin, async (re
       retentionDays: monitoringRegistry.options.retentionDays,
       hourlyRetentionDays: 90,
       dailyRetentionDays: 365,
-      previewScheduled: monitoringRegistry.options.enabled && String(process.env.MONITORING_RETENTION_PREVIEW_ENABLED || "").toLowerCase() === "true",
-      deletionEnabled: false,
+      previewScheduled: Boolean(monitoringRetentionScheduler),
+      deletionEnabled: Boolean(monitoringRetentionScheduler && monitoringArchivalVerifiedOn),
+      backupVerifiedOn: monitoringArchivalVerifiedOn,
+      lastArchival: monitoringRetentionScheduler?.lastRun() ?? null,
     },
   });
 });
@@ -13397,9 +13403,14 @@ const initializeBackgroundServices = async () => {
           options: monitoringRegistry.options,
           logger: monitoringLogger,
         });
-        // Opt-in preview only; never deletes data on application startup.
-        if (String(process.env.MONITORING_RETENTION_PREVIEW_ENABLED || "").toLowerCase() === "true") {
-          startMonitoringRetentionPreviewScheduler({ prisma, retentionDays: monitoringRegistry.options.retentionDays, logger: serverLogger });
+        // Nothing is deleted at startup. The nightly run archives only with a checked backup restore date.
+        if (monitoringArchivalVerifiedOn || String(process.env.MONITORING_RETENTION_PREVIEW_ENABLED || "").toLowerCase() === "true") {
+          monitoringRetentionScheduler = startMonitoringRetentionPreviewScheduler({
+            prisma, retentionDays: monitoringRegistry.options.retentionDays, logger: serverLogger, backupVerifiedOn: monitoringArchivalVerifiedOn,
+          });
+        }
+        if (process.env.MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON && !monitoringArchivalVerifiedOn) {
+          serverLogger.warn({ eventName: "monitoring.retention.archival_date_invalid" }, "MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON must be a past date as YYYY-MM-DD; archival stays off");
         }
       } else {
         serverLogger.info({ eventName: "monitoring.scheduler.disabled" }, "Monitoring scheduler disabled");
