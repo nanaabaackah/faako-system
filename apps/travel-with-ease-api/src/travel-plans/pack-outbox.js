@@ -6,6 +6,7 @@ import { readProposalLinkConfig } from "./proposal-capabilities.js";
 import { travelPackDeliveryTemplate } from "../notifications/enquiry-template.js";
 import { readNotificationConfig } from "../notifications/resend.js";
 import { visiblePackDocuments } from "./pack-documents.js";
+import { activeTransactionalCopy } from "../notifications/transactional-templates.js";
 
 // Phase 4 hosted acceptance only. Production remains fail-closed regardless
 // of environment flags until a separate reviewed production release.
@@ -16,7 +17,7 @@ export function readPackDeliveryConfig(env=process.env) {
   if (!config || !notification || config.environment!=="staging" || notification.environment!=="staging") throw new Error("Travel pack staging configuration is incomplete.");
   return config;
 }
-export function packPayload(config,share,capabilities,staff=false) {
+export function packPayload(config,share,capabilities,staff=false,copy=undefined) {
   if (config.environment!==share.environment) throw new Error("delivery_configuration_changed");
   const origin=config.environment==="production"?"https://travelwitheasegh.com":"https://staging.travelwitheasegh.com";
   const url=staff?new URL("/",config.portalOrigin):new URL("/travel-pack",origin);
@@ -25,7 +26,7 @@ export function packPayload(config,share,capabilities,staff=false) {
   const lastDay=new Date(new Date(share.expires_at).getTime()-1000);
   const accessUntil=new Intl.DateTimeFormat("en-GH",{dateStyle:"long",timeZone:"UTC"}).format(lastDay);
   const to=config.environment==="production"?(staff?"notifications@travelwitheasegh.com":share.recipient_email):"testing@travelwitheasegh.com";
-  return {from:config.from,to:[to],...travelPackDeliveryTemplate({staff,url:url.href,accessUntil,staging:config.environment!=="production",name:share.recipient_name||"",destination:share.destination,startDate:share.start_date,endDate:share.trip_end_date,updated:Boolean(share.updated)})};
+  return {from:config.from,to:[to],...travelPackDeliveryTemplate({staff,url:url.href,accessUntil,staging:config.environment!=="production",name:share.recipient_name||"",destination:share.destination,startDate:share.start_date,endDate:share.trip_end_date,updated:Boolean(share.updated),...(copy?{copy}:{})})};
 }
 export function canDispatchPack(plan,summary,share,now=Date.now()) {
   return Boolean(plan && share && plan.stage==="pack" && ["approved","delivered"].includes(plan.status) && !plan.archived_at && plan.approved_revision_id===share.revision_id && summary?.fullyPaid && !share.revoked_at && new Date(share.expires_at).getTime()>now);
@@ -66,7 +67,8 @@ export class TravelPackOutbox {
       const messageId=staff?share.staff_message_id:share.client_message_id;
       const provider=staff?share.staff_provider_id:share.client_provider_id;
       if (!provider) {
-        const providerId=await sender.sendMessage(packPayload(this.config,{...share,destination:plan.destination,start_date:plan.start_date,updated:new Date(revision.created_at)>new Date(share.created_at)},this.capabilities,staff),"twe-"+share.environment+"-pack-"+messageId);
+        const copy=staff?undefined:await activeTransactionalCopy(client,this.organisationId,"travel-pack-client");
+        const providerId=await sender.sendMessage(packPayload(this.config,{...share,destination:plan.destination,start_date:plan.start_date,updated:new Date(revision.created_at)>new Date(share.created_at)},this.capabilities,staff,copy),"twe-"+share.environment+"-pack-"+messageId);
         const result=await client.query("UPDATE twe.communication_messages SET provider_id=$3,status=CASE WHEN status='queued' THEN 'sent' ELSE status END,updated_at=now(),status_updated_at=CASE WHEN status='queued' THEN now() ELSE status_updated_at END WHERE organisation_id=$1 AND id=$2 AND (provider_id IS NULL OR provider_id=$3)",[this.organisationId,messageId,providerId]);
         if (result.rowCount!==1) throw new Error("provider_reconciliation_required");
       }
