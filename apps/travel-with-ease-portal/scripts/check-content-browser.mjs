@@ -110,7 +110,7 @@ try {
     await navigate("Content");
     const desktopNavigation = page.getByRole("navigation", { name: "Staff navigation" });
     if (width > 900) {
-      const contentPages = desktopNavigation.getByRole("group", { name: "Content sections" });
+      const contentPages = desktopNavigation.getByRole("group", { name: "Pages sections" });
       for (const label of ["Packages", "Journal", "Travel Footprint"]) {
         await expect(contentPages.getByRole("button", { name: label, exact: true })).toBeVisible();
         await expect(desktopNavigation.getByRole("button", { name: label, exact: true })).toHaveCount(1);

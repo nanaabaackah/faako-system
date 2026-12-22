@@ -46,7 +46,9 @@ function AttentionGroup({ title, total, rows, onMore }) {
 function NeedsAttention({ attention, enquiries, newCount, onNavigate }) {
   const plan = (item, detail) => ({ key: item.reference, label: item.title, detail, next: travelPlanNextStep(item) || "Open",
     open: () => onNavigate(item.stage === "pack" ? "packs" : "plans", { planReference: item.reference }) });
-  const data = attention.data;
+  // A missing group reads as empty rather than breaking the whole dashboard.
+  const listed = value => ({ total: Number(value?.total) || 0, items: Array.isArray(value?.items) ? value.items : [] });
+  const data = attention.data && Object.fromEntries(["reviews", "responses", "payments", "upcoming"].map(key => [key, listed(attention.data[key])]));
   const groups = [
     { title: "New enquiries", total: newCount, onMore: () => onNavigate("enquiries", { status: "new" }),
       rows: enquiries.filter(item => item.status === "new").slice(0, 5).map(item => ({ key: item.id, label: item.contact?.name || "Traveller",
