@@ -235,3 +235,25 @@ export function travelPackDeliveryTemplate({ staff = false, url, accessUntil, st
     },
   });
 }
+
+// Post-trip feedback. The link, its closing date and the small print are added
+// here, so saved wording can never remove them. Staff alerts carry the rating
+// only: names and comments stay in the signed-in workspace.
+export function feedbackTemplate({ kind, url = "", staging = false, name = "", destination = "", startDate, endDate, openUntil = "", rating = null, followUp = false, copy = transactionalDefaults[`feedback-${kind}`] }) {
+  if (kind === "staff") {
+    const scored = Number.isInteger(rating) ? `A traveller rated their trip ${rating} out of 5.` : "A traveller shared feedback about their trip.";
+    return staffNotice({ heading: followUp ? "Feedback needs follow-up" : "New traveller feedback", message: `${scored}${followUp ? " It needs follow-up." : ""} Sign in to the staff workspace to read it.`, url, staging });
+  }
+  const values = documentValues(name, destination, "trip", "trip");
+  const thanks = kind === "thanks";
+  return brandedEmail({
+    heading: fillCopy(copy.heading, values), greeting: greetingFor(name), message: fillCopy(copy.message, values),
+    copy: thanks ? {} : { ctaLabel: fillCopy(copy.ctaLabel, values) },
+    subject: (staging ? "[STAGING] " : "") + fillCopy(copy.subject, values, "trip"), ctaUrl: url,
+    client: {
+      trip: thanks ? "" : tripLine({ destination, startDate, endDate }),
+      next: thanks ? (openUntil ? `You can change your answer from the same link until ${openUntil}.` : "") : "Choose a star rating, and add a few words if you like. Sharing your review on our website is up to you.",
+      smallPrint: thanks ? "We only publish reviews with your permission." : `This private link is just for you${openUntil ? ` and works until ${openUntil}` : ""}. Please don’t forward it.`,
+    },
+  });
+}

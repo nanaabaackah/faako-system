@@ -13,6 +13,10 @@ import { createContinuationLinks, readContinuationConfig } from "../enquiries/co
 import { proposalDeliveryConfig, createProposalOutbox, deliverOneProposal } from "../travel-plans/proposal-delivery.js";
 import { readPackDeliveryConfig, createPackOutbox, deliverOnePack } from "../travel-plans/pack-outbox.js";
 import { clearExpiredVerificationCodes } from "../travel-plans/retention.js";
+import { readFeedbackConfig } from "../feedback/config.js";
+import { createFeedbackCapabilities } from "../feedback/capabilities.js";
+import { FeedbackRepository } from "../feedback/repository.js";
+import { FeedbackOutbox, deliverOneFeedback } from "../feedback/outbox.js";
 
 const continuous = process.argv[2] === "--continuous";
 if (process.argv.slice(2).length > (continuous ? 1 : 0)) throw new Error("Unknown notification worker option.");
@@ -66,6 +70,19 @@ try {
     const linkConfig=readPackDeliveryConfig();
     if (linkConfig) packOutbox=createPackOutbox(pool,process.env.TWE_ORGANISATION_ID,config,linkConfig);
   } catch { logger.warn({eventName:"travel_pack.configuration_invalid"},"Optional pack delivery disabled"); }
+  let feedback=null;
+  try {
+    const feedbackConfig=readFeedbackConfig();
+    if (feedbackConfig && feedbackConfig.environment===config.environment) {
+      const capabilities=createFeedbackCapabilities(feedbackConfig);
+      feedback={
+        repository:new FeedbackRepository(pool,process.env.TWE_ORGANISATION_ID,environment,{capabilities}),
+        outbox:new FeedbackOutbox(pool,process.env.TWE_ORGANISATION_ID,config,feedbackConfig,capabilities),
+      };
+    } else if (feedbackConfig) throw new Error("Feedback environment mismatch.");
+  } catch { logger.warn({eventName:"feedback.configuration_invalid"},"Optional feedback delivery disabled"); }
+  let nextFeedbackSchedule=0;
+  let nextFeedbackRetention=0;
   let nextPackReconciliation=0;
   let nextProposalReconciliation=0;
   let nextRetentionRun = 0;
@@ -124,7 +141,24 @@ try {
         packAttempted=await deliverOnePack(packOutbox,reviewSender,logger);
       } catch { logger.warn({eventName:"travel_pack.delivery_unavailable"},"Travel pack delivery requires operator review"); }
     }
-    return invitationAttempted || enquiryAttempted || reviewAttempted || proposalAttempted || packAttempted;
+    let feedbackAttempted=false;
+    if (feedback) {
+      try {
+        if (Date.now()>=nextFeedbackSchedule) {
+          nextFeedbackSchedule=Date.now()+60*60*1000;
+          const result=await feedback.repository.runSchedule();
+          await feedback.outbox.expire();
+          if (Object.values(result).some(Boolean)) logger.info({eventName:"feedback.schedule",...result},"Feedback requests scheduled");
+        }
+        if (Date.now()>=nextFeedbackRetention) {
+          nextFeedbackRetention=Date.now()+24*60*60*1000;
+          const result=await feedback.repository.retention();
+          if (result.purged || result.pruned) logger.info({eventName:"feedback.retention",...result},"Feedback retention batch");
+        }
+        feedbackAttempted=await deliverOneFeedback(feedback.outbox,reviewSender,logger);
+      } catch { logger.warn({eventName:"feedback.delivery_unavailable"},"Feedback delivery requires operator review"); }
+    }
+    return invitationAttempted || enquiryAttempted || reviewAttempted || proposalAttempted || packAttempted || feedbackAttempted;
   };
   logger.info({ eventName: "notification.worker_ready", continuous }, "Notification worker verified its environment and database.");
   if (continuous) await runNotificationLoop({ tick, signal: shutdown.signal });
