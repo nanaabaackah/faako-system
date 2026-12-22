@@ -3,7 +3,7 @@
 // anything the traveller cannot already see. Loaded only when requested.
 import { jsPDF } from "jspdf";
 import { flightDirectionLabels, flightDuration, flightsByDeparture } from "./flights.ts";
-import { travelDate, travelDestinations, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format.ts";
+import { travelDate, travelDestinations, travelLocalDateTime, travelMoney, travelNights, travelPriceLevel, travelUpdatedDate, travelWeekdayDate } from "./format.ts";
 import type { TravelChecklistGroup, TravelDocumentData, TravelDocumentFile, TravelEntry, TravelFlight, TravelPhoto, TravelSection, TravelStay } from "./types";
 
 export type PdfFontName = "poiret" | "quicksand" | "quicksandBold" | "inter" | "interBold" | "outfit" | "outfitBold" | "cormorant" | "lato" | "latoBold" | "note" | "signature" | "fallback";
@@ -276,7 +276,7 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
     sheet.keep(() => {
       if (item.time) text(item.time, { ...S.small, font: fonts.bold, color: sheet.theme.label });
       text(item.heading, S.h3);
-      const level = item.priceLevel ? "Price level " + item.priceLevel + " of 4" : "";
+      const level = item.priceLevel ? travelPriceLevel(item.priceLevel, trip.currency) : "";
       text([item.cuisine, level].filter(Boolean).join(" · "), muted(S.small));
       if ((item.text || "").length < 900) text(item.text, S.body);
     });
