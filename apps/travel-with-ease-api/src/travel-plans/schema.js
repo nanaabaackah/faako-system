@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { countryCodes, isTimeZone, matchesTimeZone } from "@faako/validation";
 
 const boundedText = (maximum) => z.string().trim().min(1).max(maximum);
 const optionalText = (maximum) => z.string().trim().max(maximum).optional();
@@ -29,7 +30,12 @@ const mediaItem = z.object({ mediaId: id, alt: boundedText(500), caption: option
 const locationDateTime = z.object({
   location: boundedText(160), dateTime: z.string().datetime({ offset: true }),
   code: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter airport code.").optional(), terminal: optionalText(40),
-}).strict();
+  // IANA zone of the airport. Older revisions have none; their times are
+  // clock times without a confirmed zone and are never converted.
+  timeZone: z.string().max(64).refine(isTimeZone, "Choose a valid time zone.").optional(),
+}).strict().superRefine((place, context) => {
+  if (place.timeZone && isTimeZone(place.timeZone) && !matchesTimeZone(place.dateTime, place.timeZone)) context.addIssue({ code: z.ZodIssueCode.custom, path: ["dateTime"], message: "This time does not exist in the selected time zone. Check the date and time." });
+});
 
 const overviewSection = sectionBase.extend({
   type: z.literal("overview"),
@@ -138,7 +144,8 @@ const closingSchema = z.object({
 
 export const travelPlanBodySchema = z.object({
   schemaVersion: z.literal(1),
-  trip: z.object({ title: boundedText(160), destination: boundedText(160), startDate: isoDate, endDate: isoDate, currency, travellerLabel: optionalText(160), travellerCount: z.number().int().min(1).max(500).optional() }).strict(),
+  trip: z.object({ title: boundedText(160), destination: boundedText(160), startDate: isoDate, endDate: isoDate, currency, travellerLabel: optionalText(160), travellerCount: z.number().int().min(1).max(500).optional(),
+    destinations: z.array(z.object({ countryCode: z.enum(countryCodes), place: optionalText(120) }).strict()).max(20).optional() }).strict(),
   cover: coverSchema,
   packDetails: z.object({
     welcome: optionalText(4_000), purpose: optionalText(200), practicalInfo: optionalText(4_000), insurance: optionalText(4_000),
@@ -174,7 +181,8 @@ export const travelPlanBodySchema = z.object({
       if (item.checkOut <= item.checkIn) context.addIssue({ code: z.ZodIssueCode.custom, path: ["sections", index, "content", "items", itemIndex, "checkOut"], message: "Check-out must be after check-in." });
     }
     if (section.type === "flights") for (const [itemIndex, item] of section.content.items.entries()) {
-      if (Date.parse(item.arrival.dateTime) <= Date.parse(item.departure.dateTime)) context.addIssue({ code: z.ZodIssueCode.custom, path: ["sections", index, "content", "items", itemIndex, "arrival"], message: "Arrival must be after departure." });
+      // Comparable only when both airports have a zone, or neither does.
+      if (Boolean(item.arrival.timeZone) === Boolean(item.departure.timeZone) && Date.parse(item.arrival.dateTime) <= Date.parse(item.departure.dateTime)) context.addIssue({ code: z.ZodIssueCode.custom, path: ["sections", index, "content", "items", itemIndex, "arrival"], message: "Arrival must be after departure." });
     }
   }
   if (recommended.length > 1) context.addIssue({ code: z.ZodIssueCode.custom, path: ["sections"], message: "Only one pricing option may be recommended." });

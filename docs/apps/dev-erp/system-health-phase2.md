@@ -64,7 +64,16 @@ See `.env.example` for the complete safe server-only list. Core variables are `M
 
 ## Retention and logging
 
-`MONITORING_RETENTION_DAYS` documents the raw-history retention target (default 60 days). Destructive cleanup is intentionally not implemented in Phase 2. Structured monitoring logs contain service key, checker type, status, latency, retry count, and incident lifecycle metadata only. Secrets, targets, connection strings, auth headers, raw provider responses, and customer data are excluded.
+`MONITORING_RETENTION_DAYS` sets how long individual checks are kept (default 60 days).
+
+Archival is off until `MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON` holds the date a backup was restored into a separate database and checked (YYYY-MM-DD, not in the future). It then runs nightly at 02:00 UTC, after the read-only preview:
+
+- Checks older than the retention period become hourly and daily summaries, then are deleted, in batches of 1,000. Each batch's totals are verified inside its transaction, or the batch is rolled back.
+- Hourly summaries older than 90 days, daily summaries older than 365 days, read notifications for resolved incidents, and suppressed alert events older than the retention period are removed.
+- A service with an open or acknowledged incident keeps all its records.
+- One run handles at most 50 batches; any backlog continues the next night. A database lock stops two servers running it at once.
+
+Settings > General shows whether archival is on, the restore-check date and the last run since the server started. Each run is logged as `monitoring.retention.archived` or `monitoring.retention.archive_failed`. An invalid date leaves archival off and logs `monitoring.retention.archival_date_invalid`. Remove the variable to turn archival off. Structured monitoring logs contain service key, checker type, status, latency, retry count, and incident lifecycle metadata only. Secrets, targets, connection strings, auth headers, raw provider responses, and customer data are excluded.
 
 ## Known limitations and Phase 3
 

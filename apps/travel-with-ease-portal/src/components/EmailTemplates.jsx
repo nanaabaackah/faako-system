@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import {
   AnimatedLoadingState,
@@ -10,21 +10,26 @@ import {
 } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import CommunicationHistory from "./CommunicationHistory.jsx";
-import NavigationIcon from "./NavigationIcon.jsx";
 import RichTextField from "./RichTextField.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
+import BuilderDisclosure from "./BuilderDisclosure.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import logo from "../../../travel-with-ease-web/public/brand/Primary gold.webp";
 import instagram from "../../../travel-with-ease-web/public/brand/social/instagram.png";
 import tiktok from "../../../travel-with-ease-web/public/brand/social/tiktok.png";
 import "../styles/email-templates.css";
 import { emailTemplateOptions } from "../../../travel-with-ease-api/src/notifications/template-catalogue.js";
+import { templateFieldLabels, templateGroups, transactionalTemplateOptions } from "../../../travel-with-ease-api/src/notifications/transactional-templates.js";
+
+const knownTemplates = [...emailTemplateOptions, ...transactionalTemplateOptions];
+const longFields = new Set(["message", "updatedMessage"]);
+import { staffDateTime } from "../lib/staffDates.js";
 
 export default function EmailTemplates({ api, session, initialWorkspace, initialEmailStatus, onDirtyChange, onRefreshBlockedChange }) {
   const { pushToast } = useToast();
   const [workspace,setWorkspace]=useState(initialWorkspace==="history"&&session.user.permissions?.includes("templates.manage")?"history":"templates");
   const [slug, setSlug] = useState("enquiry-acknowledgement");
-  const [catalogue, setCatalogue] = useState(emailTemplateOptions);
+  const [catalogue, setCatalogue] = useState(knownTemplates);
   const [catalogueError, setCatalogueError] = useState("");
   const [catalogueReload, setCatalogueReload] = useState(0);
   const [previewWidth, setPreviewWidth] = useState("desktop");
@@ -39,7 +44,10 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
     return () => { current = false; };
   }, [api, catalogueReload]);
   const canActivate = session.user.permissions?.includes("templates.manage") === true;
-  const definition = catalogue.find(option => option.slug === slug) || emailTemplateOptions.find(option => option.slug === slug) || { slug, label: "Package enquiry", automated: true, context: "package" };
+  const definition = catalogue.find(option => option.slug === slug) || knownTemplates.find(option => option.slug === slug) || knownTemplates[0];
+  const readOnly = definition.editable === false;
+  const available = catalogue.filter(option => option.automated || canActivate);
+  const groups = templateGroups.filter(([id]) => available.some(option => option.group === id));
   const [reload, setReload] = useState(0);
   const [record, setRecord] = useState(null);
   const [copy, setCopy] = useState(null);
@@ -79,7 +87,7 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
     copyRef.current = null;
     const read = async () => {
       const result = await api.get(`/api/agent/templates/${slug}`, { responseMode: "data" });
-      return { ...result, body: result.draft };
+      return { ...result, draft: result.draft || {}, body: result.draft || {} };
     };
     const autosave = createDraftAutosave({
       read,
@@ -200,21 +208,23 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
     <div className="email-templates twe-communications-workspace">
       {canActivate&&<div className="template-actions"><Button type="button" variant={workspace==="templates"?"primary":"ghost"} disabled={dirty||busy||saving} onClick={()=>setWorkspace("templates")}>Templates</Button><Button type="button" variant={workspace==="history"?"primary":"ghost"} disabled={dirty||busy||saving} onClick={()=>setWorkspace("history")}>Email history</Button></div>}
       {workspace==="history"&&canActivate?<CommunicationHistory api={api} central initialStatus={initialEmailStatus}/>:<div>
-      <section className="template-intro">
+      <section className="template-intro twe-template-picker">
         <SelectField
-          label="Email type"
+          label="Group"
+          value={definition.group}
+          disabled={busy || saving || historyLoading || Boolean(confirmation)}
+          onChange={event => { const first = available.find(option => option.group === event.target.value); if (first) chooseTemplate(first.slug); }}
+          options={groups.map(([value, label]) => ({ value, label }))}
+        />
+        <SelectField
+          label="Email"
           value={slug}
           disabled={busy || saving || historyLoading || Boolean(confirmation)}
           onChange={changeTemplate}
-        >
-          {catalogue.filter(option => option.automated || canActivate).map((option) => (
-            <option key={option.slug} value={option.slug}>
-              {option.context === "package" ? `Package — ${option.label}` : option.label}
-            </option>
-          ))}
-        </SelectField>
+          options={available.filter(option => option.group === definition.group).map(option => ({ value: option.slug, label: option.label }))}
+        />
       </section>
-      {catalogueError && <><InlineNotice tone="danger" title="Package templates unavailable" message={catalogueError}/><Button type="button" icon="refresh" onClick={() => setCatalogueReload(value => value + 1)}>Retry catalogue</Button></>}
+      {catalogueError && <><InlineNotice tone="danger" title="Email list unavailable" message={catalogueError}/><Button type="button" onClick={() => setCatalogueReload(value => value + 1)}>Retry catalogue</Button></>}
       {error && (
         <InlineNotice
           tone="danger"
@@ -224,30 +234,28 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
       )}
       {!copy ? (
         error ? (
-          <Button type="button" icon="refresh" onClick={() => { setError(""); setReload(value => value + 1); }}>Retry</Button>
+          <Button type="button" onClick={() => { setError(""); setReload(value => value + 1); }}>Retry</Button>
         ) : (
-          <AnimatedLoadingState compact title="Loading templates" />
+          <AnimatedLoadingState layout="form" count={4} title="Loading templates" />
         )
       ) : (
         <>
         <div className="twe-communication-command-bar">
           <div><p className="twe-communication-version">
-              Draft revision {record.version} ·{" "}
-              {record.active_version == null
-                ? definition.automated
-                  ? definition.context === "package" ? "Using shared package template" : "Default template active"
-                  : "Default invitation copy"
+              {!readOnly && <>Draft revision {record.version} ·{" "}</>}
+              {readOnly ? "Sent by the system" : record.active_version == null
+                ? definition.automated ? "Default template active" : "Default invitation copy"
                 : `${definition.automated ? "Active" : "Approved"} revision ${record.active_version}`}
             </p>
             <p role="status" className="twe-template-save-status">{(saving || busy) && <span className="twe-action-spinner" aria-hidden="true"/>}{operation ? ({ preview: "Building preview…", test: "Sending test email…", activate: "Applying template…", restore: "Restoring draft…" }[operation] || "Working…") : saving ? "Saving draft…" : dirty ? "Unsaved changes" : "Draft saved"}</p></div>
           <div className="template-actions">
-            <Button type="button" icon="preview" disabled={busy || Boolean(confirmation)} onClick={() => action("preview")}>Preview email</Button>
-            <Button type="submit" form="twe-email-copy-form" icon="save" disabled={busy || saving || !dirty || Boolean(confirmation)}>Save draft</Button>
-            {canActivate && <Button type="button" icon="check" disabled={busy || saving || dirty || record.version === 0 || Boolean(confirmation)}
+            <Button type="button" disabled={busy || Boolean(confirmation)} onClick={() => action("preview")}>Preview email</Button>
+            {!readOnly && <Button type="submit" form="twe-email-copy-form" disabled={busy || saving || !dirty || Boolean(confirmation)}>Save draft</Button>}
+            {canActivate && !readOnly && <Button type="button" icon="check" disabled={busy || saving || dirty || record.version === 0 || Boolean(confirmation)}
               onClick={() => setConfirmation({ kind: "activate" })}>{definition.automated ? "Activate saved template" : "Approve saved template"}</Button>}
           </div>
         </div>
-        <div className="template-workspace">
+        <div className="template-workspace" hidden={readOnly}>
           <form id="twe-email-copy-form"
             onSubmit={(event) => {
               event.preventDefault();
@@ -256,52 +264,14 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
             aria-label="Email template copy"
           >
             {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error} />}
-            <TextField
-              disabled={busy || Boolean(confirmation)}
-              label="Subject"
-              value={copy.subject}
-              maxLength={160}
-              required
-              onChange={(event) => edit("subject", event.target.value)}
-            />
-            <TextField
-              disabled={busy || Boolean(confirmation)}
-              label="Heading"
-              value={copy.heading}
-              maxLength={160}
-              required
-              onChange={(event) => edit("heading", event.target.value)}
-            />
-            {definition.automated && <p className="template-variables">Personalisation: <code>{"{{firstName}}"}</code> <code>{"{{customer}}"}</code> <code>{"{{trip}}"}</code> <code>{"{{service}}"}</code> <code>{"{{package}}"}</code></p>}
-            <RichTextField
-              disabled={busy || Boolean(confirmation)}
-              label="Message"
-              value={copy.message}
-              maxLength={3000}
-              required
-              rows={7}
-              onChange={(event) => edit("message", event.target.value)}
-            />
-            <TextField
-              disabled={busy || Boolean(confirmation)}
-              label="Button label"
-              value={copy.ctaLabel}
-              maxLength={60}
-              required
-              onChange={(event) => edit("ctaLabel", event.target.value)}
-            />
-            {definition.automated && <TextField
-              disabled={busy || Boolean(confirmation)}
-              label="Questionnaire button label"
-              value={copy.continuationCtaLabel ?? "Complete your trip details"}
-              maxLength={60}
-              required
-              onChange={event => edit("continuationCtaLabel", event.target.value)}
-            />}
-            <details className="twe-builder-disclosure twe-template-test">
-              <summary><span>Test email</span><NavigationIcon name="arrow"/></summary>
-              <div className="twe-builder-body"><Button type="button" disabled={busy || saving || dirty || Boolean(confirmation)} onClick={() => setConfirmation({ kind: "test" })}>Send test email</Button></div>
-            </details>
+            {definition.variables?.length > 0 && <p className="template-variables">Personalisation: {definition.variables.map((name, index) => <Fragment key={name}>{index > 0 && " "}<code>{`{{${name}}}`}</code></Fragment>)}</p>}
+            {definition.fields.map(field => {
+              const value = field === "continuationCtaLabel" ? copy[field] ?? "Complete your trip details" : copy[field] ?? "";
+              return longFields.has(field)
+                ? <RichTextField key={field} disabled={busy || Boolean(confirmation)} label={templateFieldLabels[field]} value={value} maxLength={3000} required rows={field === "message" ? 7 : 4} onChange={event => edit(field, event.target.value)}/>
+                : <TextField key={field} disabled={busy || Boolean(confirmation)} label={templateFieldLabels[field]} value={value} maxLength={field.endsWith("Label") ? 60 : 160} required onChange={event => edit(field, event.target.value)}/>;
+            })}
+            {!readOnly && <BuilderDisclosure title="Test email"><Button type="button" disabled={busy || saving || dirty || Boolean(confirmation)} onClick={() => setConfirmation({ kind: "test" })}>Send test email</Button></BuilderDisclosure>}
           </form>
         </div>
         </>
@@ -321,11 +291,11 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
           />
         </section>}
       </PreviewModal>
-      {record && <HistoryDisclosure title="Version history" count={history.length}>
-        <Button type="button" icon="refresh" loading={historyLoading} loadingLabel="Loading history…" disabled={busy || saving || historyLoading} onClick={loadHistory}>Load history</Button>
+      {record && !readOnly && <HistoryDisclosure title="Version history" count={history.length}>
+        <Button type="button" loading={historyLoading} loadingLabel="Loading history…" disabled={busy || saving || historyLoading} onClick={loadHistory}>Load history</Button>
         {historyError && <InlineNotice tone="danger" title="History unavailable" message={historyError}/>}
         {history.map(item => <div key={item.version} className="editor-actions">
-          <span>Revision {item.version} · {item.kind} · {new Date(item.created_at).toLocaleString()}</span>
+          <span>Revision {item.version} · {item.kind} · {staffDateTime(item.created_at)}</span>
           <Button type="button" disabled={busy || saving || dirty || historyLoading} onClick={() => setConfirmation({ kind: "restore", revision: item.version })}>Restore draft</Button>
         </div>)}
       </HistoryDisclosure>}

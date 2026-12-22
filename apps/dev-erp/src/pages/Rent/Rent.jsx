@@ -1,3 +1,4 @@
+import { useConfirm } from "../../hooks/useConfirm";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import { useTransientToast } from "../../hooks/useTransientToast";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -168,6 +169,7 @@ const buildPaymentFormFromRecord = (payment) => ({
 });
 
 const Rent = () => {
+  const confirm = useConfirm();
   const storedUser = useMemo(() => readStoredSessionUser(), []);
   const roleName = String(storedUser?.role?.name || "");
   const canManageRent = isRentManagerRole(roleName);
@@ -605,9 +607,11 @@ const Rent = () => {
     if (!tenantId) return;
 
     const tenantLabel = tenantRecord?.tenantName || "this tenant";
-    const shouldDelete = window.confirm(
-      `Remove ${tenantLabel}? This will also delete that tenant's recorded payments.`
-    );
+    const shouldDelete = await confirm({
+      title: `Remove ${tenantLabel}?`,
+      message: "This also deletes the tenant's recorded payments.",
+      confirmLabel: "Remove tenant",
+    });
     if (!shouldDelete) return;
 
     setTenantError("");
@@ -726,7 +730,11 @@ const Rent = () => {
     if (!paymentId) return;
 
     const tenantLabel = payment?.tenant?.tenantName || payment?.tenantName || "this payment";
-    const shouldDelete = window.confirm(`Delete the payment recorded for ${tenantLabel}?`);
+    const shouldDelete = await confirm({
+      title: "Delete this payment?",
+      message: `This removes the payment recorded for ${tenantLabel}.`,
+      confirmLabel: "Delete payment",
+    });
     if (!shouldDelete) return;
 
     setPaymentError("");

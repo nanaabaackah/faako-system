@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EmailTemplates, templateSlugSchema, templateCopySchema } from "../src/notifications/templates.js";
 import { defaultTemplateCopies, templateCandidates, emailTemplateOptions, packageTemplateSlug } from "../src/notifications/template-catalogue.js";
+import { transactionalTemplateOptions } from "../src/notifications/transactional-templates.js";
 import { ResendSender } from "../src/notifications/resend.js";
 
 const organisationId = "tenant-a";
@@ -27,17 +28,21 @@ function fixture(active = {}) {
 test("catalogue includes actual services, live and draft package IDs; staff permission stays separate", async () => {
   const { service } = fixture();
   const catalogue = await service.catalogue(actor);
-  assert.equal(catalogue.length, emailTemplateOptions.length + 2);
-  for (const slug of ["enquiry-service-readiness", "enquiry-service-full-planning", "enquiry-service-premium", "enquiry-service-group", "enquiry-gift", "enquiry-group", "enquiry-celebration", specific, draftSlug]) {
+  assert.equal(catalogue.length, emailTemplateOptions.length + transactionalTemplateOptions.length);
+  for (const slug of ["enquiry-service-readiness", "enquiry-service-full-planning", "enquiry-service-premium", "enquiry-service-group", "enquiry-gift", "enquiry-group", "enquiry-celebration", "enquiry-package",
+    "questionnaire-acknowledgement", "proposal-client", "travel-pack-client", "proposal-verification", "travel-pack-verification", "proposal-staff", "travel-pack-staff", "enquiry-staff-notification", "staff-review"]) {
     assert.ok(catalogue.some(option => option.slug === slug), slug);
   }
+  // One package template: individual packages are no longer listed.
+  for (const slug of [specific, draftSlug]) assert.equal(catalogue.some(option => option.slug === slug), false, slug);
+  for (const option of catalogue) assert.ok(["enquiries", "questionnaires", "proposals", "packs", "verification", "administration"].includes(option.group), option.slug);
   assert.equal((await service.catalogue({ ...actor, role: "editor" })).some(option => option.slug === "staff-invitation"), false);
   await assert.rejects(service.catalogue({ ...actor, organisationId: "other-tenant" }), { status: 403 });
   await assert.rejects(service.get(actor, "enquiry-package-30000000-0000-4000-8000-000000000099"), { status: 404 });
   assert.equal(templateSlugSchema.safeParse("enquiry-package-../../etc").success, false);
 });
 
-test("context prioritises individual packages and explicit service entries, then enquiry type and selected support", () => {
+test("context uses the one package template, explicit service entries, then enquiry type and selected support", () => {
   const expected = [
     [{}, "enquiry-acknowledgement"],
     [{ enquiryType: "gift", selectedServiceId: "premium" }, "enquiry-gift"],
@@ -47,7 +52,7 @@ test("context prioritises individual packages and explicit service entries, then
     [{ selectedServiceId: "readiness" }, "enquiry-service-readiness"],
     [{ selectedServiceId: "full_planning" }, "enquiry-service-full-planning"],
     [{ selectedServiceId: "premium" }, "enquiry-service-premium"],
-    [{ entryType: "package", selectedPackageId: published.id, selectedServiceId: "premium" }, specific],
+    [{ entryType: "package", selectedPackageId: published.id, selectedServiceId: "premium" }, packageTemplateSlug],
     [{ entryType: "package" }, packageTemplateSlug],
     [{ enquiryType: "__proto__" }, "enquiry-acknowledgement"],
   ];
@@ -55,7 +60,7 @@ test("context prioritises individual packages and explicit service entries, then
   assert.deepEqual(templateCandidates({ kind: "legacy_estimator", details: { selectedPackageId: published.id } }), ["enquiry-acknowledgement"]);
 });
 
-test("individual package inherits active shared copy until activated, never leaking draft package titles", async () => {
+test("every package uses the shared template; earlier per-package versions are kept but not sent", async () => {
   const shared = copy("Reviewed package acknowledgement", packageTemplateSlug);
   const override = copy("Reviewed Island Escape", packageTemplateSlug);
   const general = copy("Reviewed general");
@@ -71,7 +76,7 @@ test("individual package inherits active shared copy until activated, never leak
   assert.deepEqual(await service.activeForEnquiry(enquiry({})), general);
   assert.deepEqual(await service.activeForEnquiry(enquiry({ selectedServiceId: "premium" })), defaultTemplateCopies["enquiry-service-premium"]);
   const active = fixture({ [packageTemplateSlug]: shared, [specific]: override });
-  assert.deepEqual((await active.service.resolveDelivery(packageEnquiry)).copy, override);
+  assert.deepEqual((await active.service.resolveDelivery(packageEnquiry)).copy, shared);
   const exported = await active.service.exportActiveCopies([published.id, draft.id]);
   assert.deepEqual(exported[specific], override);
   assert.equal(Object.hasOwn(exported, draftSlug), false);
@@ -86,7 +91,7 @@ test("personalised email retains the secure questionnaire link and fixed staging
     message: "Thank you for enquiring about {{package}}.",
     continuationCtaLabel: "Tell us more about {{package}}",
   });
-  const { service, pool } = fixture({ [specific]: customised });
+  const { service, pool } = fixture({ [packageTemplateSlug]: customised });
   const continuationUrl = "https://staging.travelwitheasegh.com/enquiry/#continue=synthetic";
   const notificationConfig = {
     environment: "staging",
@@ -104,15 +109,15 @@ test("personalised email retains the secure questionnaire link and fixed staging
   assert.ok(payload.text.includes(continuationUrl));
   assert.doesNotMatch(payload.html, /<script>|untrusted/);
   assert.doesNotMatch(payload.staff.text, /continue=|Island Escape/);
-  const preview = await service.preview(actor, specific, customised);
-  assert.match(preview.text, /Tell us more about Island Escape/);
+  const preview = await service.preview(actor, packageTemplateSlug, customised);
+  assert.match(preview.text, /Tell us more about Sample package/);
   assert.doesNotMatch(preview.text, /continue=synthetic/);
   const broken = new ResendSender(notificationConfig, null, async () => { throw new Error("private"); });
   await assert.rejects(broken.preparePayload(enquiry({}), pool), { code: "template_lookup_failed" });
 });
 
 test("resolved catalogue context is combined with submitted details without trusting package labels", async () => {
-  const { service, pool } = fixture({ [specific]: copy("Reviewed Island Escape", packageTemplateSlug) });
+  const { service, pool } = fixture({ [packageTemplateSlug]: copy("Reviewed Island Escape", packageTemplateSlug) });
   const sender = new ResendSender({
     environment: "staging", from: "test@example.invalid",
     portalOrigin: "https://portal-staging.travelwitheasegh.com",

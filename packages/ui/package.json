@@ -13,6 +13,7 @@
     "@faako/theme": "workspace:*",
     "@faako/types": "workspace:*",
     "@faako/utils": "workspace:*",
+    "jspdf": "^4.2.1",
     "motion": "14.14.0"
   },
   "peerDependencies": {
@@ -31,6 +32,7 @@
     "./compat.css": "./src/compat.css",
     "./reebs-sidebar.css": "./src/reebs-sidebar.css",
     "./travel-document": "./src/travel-document/index.ts",
+    "./travel-document/pdf": "./src/travel-document/pdf-browser.ts",
     "./travel-document.css": "./src/travel-document/travel-document.css"
   }
 }

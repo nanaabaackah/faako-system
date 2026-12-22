@@ -1,3 +1,4 @@
+import { convertPhonePhoto, imageAccept, isPhonePhoto } from "../lib/phonePhoto.js";
 import Button from "./ActionButton.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import "../styles/media-library.css";
@@ -13,6 +14,7 @@ import {
   useToast,
 } from "@faako/ui";
 import PreviewModal from "./PreviewModal.jsx";
+import { staffDateTime } from "../lib/staffDates.js";
 
 const driveDiagnosticLabels = Object.freeze({
   oauth_refresh_expired_or_revoked: "OAuth refresh access expired or was revoked",
@@ -59,7 +61,8 @@ export function AssetThumbnail({ api, id, configured, drive = false, logo = fals
   return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}${logo ? " twe-asset-image--logo" : ""}`}>{!src && <NavigationIcon name="media"/>}{src && <img src={src} alt="" style={crop ? { clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`, transform: `rotate(${crop.rotation}deg)` } : undefined} onError={() => setSrc("")}/>}</span>;
 }
 
-export default function MediaLibrary({ api, session, onSelect, logoMode = false, assetKind = logoMode ? "brand" : "photo", initialMediaId, initialMediaTitle, modalTitle, onClose }) {
+// Shared by the media library page and every image picker.
+export default function MediaLibrary({ api, session, onSelect, logoMode = false, assetKind = logoMode ? "brand" : "photo", initialMediaId, initialMediaTitle, modalTitle, onClose, onSelectMany, maximumSelection = 1, usedIds = [] }) {
   const { pushToast } = useToast();
   const [items, setItems] = useState([]);
   const [librarySearch, setLibrarySearch] = useState("");
@@ -67,9 +70,12 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const [layout, setLayout] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 600px)").matches ? "list" : "grid");
   const canWrite = session.user.permissions?.includes("media.write") === true;
   const canViewDimensions = session.user.role === "platform_admin";
-  const pickerMode = typeof onSelect === "function";
+  // Many: images are returned in the order they were chosen, up to the space left.
+  const manyMode = typeof onSelectMany === "function" && typeof onClose === "function";
+  const pickerMode = manyMode || typeof onSelect === "function";
   const modalMode = typeof onClose === "function";
   const [selectedId, setSelectedId] = useState("");
+  const [selectedIds, setSelectedIds] = useState([]);
   const modalLibraryPane = useRef(null);
   const modalPane = useRef(null);
   const modalReturnFocus = useRef(null);
@@ -105,7 +111,11 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   const openedSearchAsset = useRef(null);
   const selectedAsset = items.find(item => item.id === selectedId);
   const modalBusy = Boolean(uploadStage || driveStage || assetBusy || archiveBusy);
-  const chooseAsset = item => modalMode ? setSelectedId(item.id) : onSelect?.(item);
+  const selectedAssets = selectedIds.map(id => items.find(item => item.id === id)).filter(Boolean);
+  const isSelected = item => manyMode ? selectedIds.includes(item.id) : modalMode && selectedId === item.id;
+  const isUsed = item => manyMode && usedIds.includes(item.id);
+  const selectionFull = manyMode && selectedIds.length >= maximumSelection;
+  const chooseAsset = item => manyMode ? setSelectedIds(current => current.includes(item.id) ? current.filter(id => id !== item.id) : current.length < maximumSelection ? [...current, item.id] : current) : modalMode ? setSelectedId(item.id) : onSelect?.(item);
   const subviewOpen = Boolean(editTarget || archiveTarget);
   useEffect(() => {
     if (!modalMode) return;
@@ -156,7 +166,19 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   async function upload(event) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const file = fields.get("image");
+    let file = fields.get("image");
+    if (file instanceof File && file.size && isPhonePhoto(file)) {
+      setUploadProgress(null);
+      setUploadStage("converting");
+      setState({ loading: false, error: "", message: "" });
+      try {
+        file = await convertPhonePhoto(file);
+      } catch {
+        setUploadStage("");
+        setState({ loading: false, error: "This phone photo could not be converted. Export it as JPEG and try again.", message: "" });
+        return;
+      }
+    }
     if (
       !(file instanceof File) ||
       !file.size ||
@@ -165,7 +187,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
     ) {
       setState({
         loading: false,
-        error: "Choose a JPEG, PNG or WebP image up to 8 MiB. HEIC and HEIF are not accepted; export them as JPEG first.",
+        error: "Choose a JPEG, PNG, WebP or HEIC image up to 8 MiB.",
         message: "",
       });
       return;
@@ -206,7 +228,14 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         });
         return;
       }
-      pushToast({ tone: logoMode && saved.background === "processed_copy_unavailable" ? "warning" : "success", title: logoMode ? "Logo saved" : "Image saved", message: logoMode
+      // A photo uploaded from a picker is selected straight away.
+      const pickedUpload = pickerMode && assetKind === "photo" && saved?.id ? saved : null;
+      if (pickedUpload) {
+        if (manyMode) setSelectedIds(current => current.includes(pickedUpload.id) || current.length >= maximumSelection ? current : [...current, pickedUpload.id]);
+        else if (modalMode) setSelectedId(pickedUpload.id);
+        else onSelect?.(pickedUpload);
+      }
+      pushToast({ tone: logoMode && saved.background === "processed_copy_unavailable" ? "warning" : "success", title: logoMode ? "Logo saved" : pickedUpload ? "Image uploaded" : "Image saved", message: logoMode
           ? saved.processed
             ? "Logo saved privately. Compare the original and transparent versions, then choose one."
             : saved.background === "already_transparent"
@@ -214,7 +243,9 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
               : saved.background === "processed_copy_unavailable"
                 ? "The original logo was saved, but a transparent copy could not be stored. You can still use the original."
                 : "Logo saved privately. Its background was not uniform enough to remove safely, so the original was preserved."
-          : "Image saved privately. Select it in a content draft; existing revisions are unchanged.",
+          : pickedUpload
+            ? manyMode && !selectedIds.includes(pickedUpload.id) && selectedIds.length >= maximumSelection ? "Saved to the library. Remove a selected image to use it here." : "Selected for this draft."
+            : "Image saved privately. Select it in a content draft; existing revisions are unchanged.",
       });
     } catch (error) {
       pushToast({ tone: "error", title: "Image could not be saved", message: error.message });
@@ -428,8 +459,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         </details>}
       </div>
       {state.loading ? (
-        <AnimatedLoadingState
-          compact
+        <AnimatedLoadingState layout="cards" count={8}
           title="Loading media"
         />
       ) : null}
@@ -451,7 +481,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             Drive import is unavailable. {configured ? "You can upload a JPG, PNG or WebP directly." : "Private image storage must be connected first."}
           </p>
         )}
-        <Button icon="refresh"
+        <Button
           type="button"
           disabled={Boolean(driveStage) || !driveConfigured}
           onClick={() => browseDrive(false)}
@@ -469,9 +499,9 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         </div>}
         {sync && <div className="twe-drive-sync-status" role="status">
           <span>{sync.enabled ? "Automatic sync enabled" : "Manual import"}</span>
-          {sync.enabled && <span>{sync.running ? "Syncing" : sync.lastError ? "Sync needs attention" : sync.lastScanAt ? "Last scan " + new Date(sync.lastScanAt).toLocaleString("en-GH", { timeZone: "Africa/Accra" }) : "Waiting for first scan"}</span>}
+          {sync.enabled && <span>{sync.running ? "Syncing" : sync.lastError ? "Sync needs attention" : sync.lastScanAt ? "Last scan " + staffDateTime(sync.lastScanAt) : "Waiting for first scan"}</span>}
           {sync.enabled && sync.notEligible > 0 && <span>{sync.notEligible} image{sync.notEligible === 1 ? "" : "s"} need review</span>}
-          {sync.enabled && <Button type="button" variant="ghost" icon="refresh" disabled={Boolean(driveStage)} onClick={() => load().catch(() => setState({ loading: false, error: "Library could not refresh.", message: "" }))}>Refresh library</Button>}
+          {sync.enabled && <Button type="button" variant="ghost" disabled={Boolean(driveStage)} onClick={() => load().catch(() => setState({ loading: false, error: "Library could not refresh.", message: "" }))}>Refresh library</Button>}
         </div>}
         {driveLoaded && drivePath.length > 0 && (
           <div className="editor-actions">
@@ -561,16 +591,18 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           </Button>
         )}
       </section>}
-      {(!pickerMode || assetKind === "brand") && canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
+      {canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
         <fieldset disabled={Boolean(uploadStage) || !configured} aria-busy={Boolean(uploadStage) || undefined}>
           <legend>
             {logoMode
               ? "Upload and prepare logo"
               : replacement
               ? "Upload replacement as a new asset"
+              : pickerMode
+              ? "Upload from device"
               : "Upload a TWE image"}
           </legend>
-          <FileUpload label="Image" name="image" accept="image/jpeg,image/png,image/webp" required/>
+          <FileUpload label="Image" name="image" accept={imageAccept()} required/>
           <TextField
             label="Alternative text"
             name="alt"
@@ -578,14 +610,14 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             required
           />
           <p>
-            JPG, PNG or WebP · Maximum 8 MiB. HEIC/HEIF must be exported as JPEG first. Do not upload identity documents.
+            JPG, PNG, WebP or HEIC · Maximum 8 MiB. Do not upload identity documents.
           </p>
           {uploadStage && <div className="twe-media-upload-progress" role="status" aria-live="polite">
             {uploadStage === "uploading" ? <>
               <span>Uploading image</span>
               <progress aria-label="Image transfer progress" max="100" value={uploadProgress ?? undefined}>{uploadProgress == null ? "Uploading" : `${uploadProgress}%`}</progress>
               {uploadProgress != null && <strong>{uploadProgress}%</strong>}
-            </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>Processing and storing image…</span></>}
+            </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>{uploadStage === "converting" ? "Converting phone photo…" : "Processing and storing image…"}</span></>}
           </div>}
           <Button type="submit" disabled={Boolean(uploadStage)}>
             {logoMode ? "Prepare logo" : replacement ? "Save replacement" : "Upload image"}
@@ -620,21 +652,21 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       <div className="twe-media-toolbar">
         <h3>{pickerMode ? "Choose from the library" : "Active library"} <span className="library-count">{items.length}</span></h3>
         <div className="twe-media-view-options" role="group" aria-label="Library view">
-          <Button type="button" icon="media" aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>Grid</Button>
-          <Button type="button" icon="content" aria-pressed={layout === "list"} onClick={() => setLayout("list")}>List</Button>
+          <Button type="button" icon="grid" aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>Grid</Button>
+          <Button type="button" icon="list" aria-pressed={layout === "list"} onClick={() => setLayout("list")}>List</Button>
         </div>
       </div>
       <TextField label="Search library" value={librarySearch} onChange={event => setLibrarySearch(event.target.value)} />
       <ul className={`media-list twe-asset-list twe-asset-list--${layout}`}>
         {items.filter(item => (item.alt_text || "").toLowerCase().includes(librarySearch.trim().toLowerCase())).map((item) => (
           <li key={item.id}>
-            <button type="button" className="twe-asset-primary" disabled={previewBusy === item.id || (!onSelect && !configured) || (modalMode && modalBusy)} aria-busy={previewBusy === item.id || undefined}
-              aria-pressed={modalMode && pickerMode ? selectedId === item.id : undefined}
-              aria-label={onSelect ? `${modalMode ? "Select" : "Use"} ${item.alt_text}` : `Preview ${item.alt_text}`}
-              onClick={() => onSelect ? chooseAsset(item) : showPreview(item)}>
+            <button type="button" className="twe-asset-primary" disabled={previewBusy === item.id || (!pickerMode && !configured) || (modalMode && modalBusy) || isUsed(item) || (selectionFull && !isSelected(item))} aria-busy={previewBusy === item.id || undefined}
+              aria-pressed={modalMode && pickerMode ? isSelected(item) : undefined}
+              aria-label={isUsed(item) ? `${item.alt_text}, already added` : pickerMode ? `${modalMode ? "Select" : "Use"} ${item.alt_text}` : `Preview ${item.alt_text}`}
+              onClick={() => pickerMode ? chooseAsset(item) : showPreview(item)}>
               <AssetThumbnail key={item.id} api={api} id={item.id} configured={configured} logo={assetKind === "brand"} revision={item.previewRevision || 0}/>
-              <span className="twe-asset-copy"><strong title={item.alt_text}>{item.alt_text}</strong>{canViewDimensions && item.width && item.height ? <small>{item.width} × {item.height}px</small> : null}</span>
-              {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name={modalMode && selectedId === item.id ? "check" : "arrow"}/>}
+              <span className="twe-asset-copy"><strong title={item.alt_text}>{item.alt_text}</strong>{canViewDimensions && item.width && item.height ? <small>{item.width} × {item.height}px</small> : null}{isUsed(item) && <small>Already added</small>}</span>
+              {previewBusy === item.id ? <span className="twe-action-spinner" aria-hidden="true"/> : <NavigationIcon name={isSelected(item) || isUsed(item) ? "check" : manyMode ? "plus" : "arrow"}/>}
             </button>
             {(!pickerMode || assetKind === "brand") && canWrite && <details className="twe-asset-actions">
               <summary><span>More actions</span><NavigationIcon name="arrow"/></summary>
@@ -700,12 +732,12 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         <div className="brand-appearance__fonts">
           {["left", "top", "right", "bottom"].map(edge => <TextField key={edge} label={`Crop ${edge} (%)`} type="number" min="0" max="99" step="1" value={crop[edge]} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, [edge]: Math.max(0, Math.min(99, Number(event.target.value))) }))}/>)}
           <TextField label="Output width (px, optional)" type="number" min="1" max="1920" value={crop.width} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, width: event.target.value }))}/>
-          <Button className="twe-brand-edit-rotate" type="button" icon="refresh" iconPosition="start" disabled={assetBusy} onClick={() => setCrop(old => ({ ...old, rotation: (old.rotation + 90) % 360 }))}>Rotate {crop.rotation}°</Button>
+          <Button className="twe-brand-edit-rotate" type="button" disabled={assetBusy} onClick={() => setCrop(old => ({ ...old, rotation: (old.rotation + 90) % 360 }))}>Rotate {crop.rotation}°</Button>
           <Checkbox label="Remove uniform background" checked={crop.removeBackground} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, removeBackground: event.target.checked }))}/>
         </div>
         <div className="editor-actions twe-brand-edit-actions">
           <Button type="button" icon={null} disabled={assetBusy} onClick={() => setEditTarget(null)}>Cancel</Button>
-          <Button type="button" variant="primary" icon="save" iconPosition="start" loading={assetBusy} loadingLabel="Saving…" disabled={assetBusy || crop.left + crop.right >= 100 || crop.top + crop.bottom >= 100 || (crop.width !== "" && (Number(crop.width) < 1 || Number(crop.width) > 1920))} onClick={saveEdit}>Save</Button>
+          <Button type="button" variant="primary" loading={assetBusy} loadingLabel="Saving…" disabled={assetBusy || crop.left + crop.right >= 100 || crop.top + crop.bottom >= 100 || (crop.width !== "" && (Number(crop.width) < 1 || Number(crop.width) > 1920))} onClick={saveEdit}>Save</Button>
         </div>
   </>;
 
@@ -714,7 +746,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       className="twe-media-picker-modal" size="xl"
       onClose={() => { if (modalBusy) return; if (editTarget) setEditTarget(null); else if (archiveTarget) setArchiveTarget(null); else onClose(); }}
       closeDisabled={modalBusy}
-      footer={!subviewOpen && <><Button type="button" icon={null} disabled={modalBusy} onClick={onClose}>{pickerMode ? "Cancel" : "Close"}</Button>{pickerMode && <Button type="button" variant="primary" icon="check" disabled={!selectedAsset || modalBusy} onClick={() => selectedAsset && onSelect(selectedAsset)}>{assetKind === "brand" ? "Use selected asset" : "Use selected image"}</Button>}</>}
+      footer={!subviewOpen && <><Button type="button" icon={null} disabled={modalBusy} onClick={onClose}>{pickerMode ? "Cancel" : "Close"}</Button>{manyMode && <><span className="twe-media-picker-count" role="status">{selectedAssets.length} of {maximumSelection} selected</span><Button type="button" variant="primary" icon="check" disabled={!selectedAssets.length || modalBusy} onClick={() => onSelectMany(selectedAssets)}>{selectedAssets.length > 1 ? `Add ${selectedAssets.length} photos` : "Add photo"}</Button></>}{pickerMode && !manyMode && <Button type="button" variant="primary" icon="check" disabled={!selectedAsset || modalBusy} onClick={() => selectedAsset && onSelect(selectedAsset)}>{assetKind === "brand" ? "Use selected asset" : "Use selected image"}</Button>}</>}
     >
       <div ref={modalLibraryPane} tabIndex={-1} hidden={subviewOpen} className="twe-media-picker-library">{libraryContent}</div>
       {subviewOpen && <div ref={modalPane} tabIndex={-1} className="twe-media-picker-subview">

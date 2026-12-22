@@ -1,5 +1,6 @@
 import React from "react";
 import { DateField, ERPPrimaryAction, SelectField } from "@faako/ui";
+import ClientSelect from "../../components/ClientSelect";
 
 const PROJECT_TYPE_OPTIONS = [
   { value: "PERSONAL", label: "Personal" },
@@ -68,6 +69,14 @@ export default function ProjectFormModal({
               <span>Title</span>
               <input className="input" type="text" value={formState.title} onChange={(event) => onFieldChange("title", event.target.value)} required />
             </label>
+            <ClientSelect
+              value={formState.clientId}
+              organizationId={formState.organizationId}
+              onSelect={(client) => {
+                onFieldChange("clientId", client ? String(client.id) : "");
+                if (client) onFieldChange("clientName", client.name);
+              }}
+            />
             <label className="form-field">
               <span>Client name</span>
               <input className="input" type="text" value={formState.clientName} onChange={(event) => onFieldChange("clientName", event.target.value)} />

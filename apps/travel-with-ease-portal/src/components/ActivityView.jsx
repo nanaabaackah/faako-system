@@ -69,7 +69,7 @@ export default function ActivityView({ api, security = false }) {
         <Button type="button" icon={filtersOpen ? "up" : "down"} aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}>
           Filters{Object.keys(query).filter(key => key !== "category" || query.category !== "all").length ? ` (${Object.keys(query).filter(key => key !== "category" || query.category !== "all").length})` : ""}
         </Button>
-        <Button icon="refresh" type="button" disabled={loading} onClick={() => setRefresh(v => v + 1)}>Refresh activity</Button>
+        <Button type="button" disabled={loading} onClick={() => setRefresh(v => v + 1)}>Refresh activity</Button>
       </div>
       {filtersOpen && <form
         className="activity-filters"
@@ -108,14 +108,13 @@ export default function ActivityView({ api, security = false }) {
             setFilters({ ...filters, to: event.target.value })
           }
         />
-        <Button type="submit" icon="filter">
+        <Button type="submit">
           Apply filters
         </Button>
         <Button type="button" variant="ghost" onClick={() => { setFilters({category:"all",from:"",to:""}); setQuery({category:"all"}); setCursor(""); setPages([]); }}>Reset filters</Button>
       </form>}
       {loading ? (
-        <AnimatedLoadingState
-          compact
+        <AnimatedLoadingState layout="list" count={6}
           title="Loading activity"
           message="Retrieving permitted workspace events."
         />
@@ -130,7 +129,6 @@ export default function ActivityView({ api, security = false }) {
           <ActivityList items={result.items} />
           <nav className="activity-pagination" aria-label="Activity pages">
             <Button
-              icon="back"
               disabled={!pages.length}
               onClick={() => {
                 setCursor(pages.at(-1));

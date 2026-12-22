@@ -1,3 +1,4 @@
+import { useConfirm } from "../../hooks/useConfirm";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { AnimatedLoadingState, ComboboxField, DateField, ERPPrimaryAction, ERPSecondaryAction, FormGroup, SelectField } from "@faako/ui";
@@ -30,6 +31,8 @@ function PricingSummary({ commercial, compact = false, revision = null }) {
   const priorPaid = Number(revision?.previousPaid || 0);
   const priorBilled = Number(revision?.previousBilled || 0);
   const showRevision = revision && !revision.identityMismatch && currency === revision.currency;
+  // Unpaid prior billing above the amended total must be credited first.
+  const creditNeeded = Math.max(priorBilled - Math.max(gross, priorPaid), 0);
   const needsReconciliation = revision?.reconciliationRequired || revision?.identityMismatch || revision?.recurringReviewRequired || (priorBilled > gross && priorBilled > priorPaid);
   return (
     <aside className={`structured-pricing ${compact ? "is-compact" : ""}`} aria-label="Quotation summary">
@@ -49,7 +52,13 @@ function PricingSummary({ commercial, compact = false, revision = null }) {
       </>}
       <div><span>Paid directly to third parties</span><strong>{formatProposalMoney(totals.clientDirectTotal, currency)}</strong></div>
       <div className="structured-pricing__total"><span>{showRevision ? "Outstanding balance" : "Total payable to Faako"}</span><strong>{formatProposalMoney(showRevision ? Math.max(gross - priorPaid, 0) : gross, currency)}</strong></div>
-      {needsReconciliation ? <div className="notice is-warning" role="status">Review prior billing before accepting this amendment.</div> : null}
+      {needsReconciliation ? (
+        <div className="notice is-warning" role="status">
+          {creditNeeded > 0 && !revision?.identityMismatch
+            ? `Earlier invoices bill more than this amendment. Issue credit notes totalling ${formatProposalMoney(creditNeeded, currency)} on their unpaid balance in Invoicing before accepting.`
+            : "Review prior billing before accepting this amendment."}
+        </div>
+      ) : null}
       {showRevision && revision.invoices?.length ? <details><summary>Previous invoices</summary>{revision.invoices.map((invoice) => <div key={invoice.id}><span>{invoice.invoiceNumber}</span><strong>{formatProposalMoney(invoice.paidAmount, currency)} paid</strong></div>)}</details> : null}
     </aside>
   );
@@ -374,9 +383,17 @@ function StructuredBuilder() {
     } catch (error) { setNotice(error.message); } finally { setAiBusy(false); }
   };
 
+  const confirm = useConfirm();
   const generateScope = useCallback(async ({ explicit = false } = {}) => {
     const previous = commercial.aiGeneration?.scope;
-    if (explicit && previous?.manuallyEdited && !window.confirm("Regenerating will replace the AI-generated fields you edited. Continue?")) return;
+    if (explicit && previous?.manuallyEdited) {
+      const confirmed = await confirm({
+        title: "Regenerate this section?",
+        message: "Your edits to the AI-generated fields will be replaced.",
+        confirmLabel: "Replace my edits",
+      });
+      if (!confirmed) return;
+    }
     setAiBusy(true);
     try {
       const response = await requestAi("GENERATE_SCOPE_DELIVERY", commercial);
@@ -392,7 +409,7 @@ function StructuredBuilder() {
       }));
       setNotice("Scope and delivery generated.");
     } catch (error) { setNotice(error.message); } finally { setAiBusy(false); }
-  }, [commercial, requestAi]);
+  }, [commercial, confirm, requestAi]);
 
   useEffect(() => {
     if (step !== 4 || aiBusy || !commercial.customer?.name || !commercial.project?.summary || !commercial.items.length) return;

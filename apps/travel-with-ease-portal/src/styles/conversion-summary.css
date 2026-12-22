@@ -1,0 +1,26 @@
+.conversion-summary {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.conversion-summary__group {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.conversion-summary__group h4 {
+  margin: 0;
+  color: var(--sys-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.conversion-summary__group ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}

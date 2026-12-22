@@ -68,9 +68,12 @@ export function createDraftAutosave({ save, read, onState, onSaved, delay = 1200
       } catch (error) {
         if (disposed || scope !== epoch) return false;
         failure = error;
+        // A 400 is a definite rejection, so the server's reason is safe to show.
         notify("error", error.status === 409
           ? "This page changed elsewhere. Copy your unsaved work before reloading."
-          : "Draft save was not confirmed. Your edits remain here. Use Save draft to check and retry safely.");
+          : error.status === 400 && error.message
+            ? `${error.message} Your edits remain here.`
+            : "Draft save was not confirmed. Your edits remain here. Use Save draft to check and retry safely.");
         return false;
       }
     };

@@ -2,9 +2,9 @@
 export async function navigateWorkspace(page, name) {
   const sidebar = page.getByRole("navigation", { name: "Staff navigation" });
   if (await sidebar.isVisible()) {
-    const groups = { Content: ["Content"], Appearance: ["Brand & Assets"],
-      Templates: ["Communications"], Staff: ["Administration", "Staff access"],
-      Activity: ["Administration", "Activity"], System: ["Administration", "System administration"],
+    const groups = { Content: ["Pages"], Appearance: ["Brand & Assets"], Media: ["Media library"],
+      Templates: ["Email templates"], Staff: ["Staff access"],
+      Activity: ["Activity"], System: ["System"],
       "Enquiry forms": ["Enquiries", "Enquiry forms"], "Detailed questionnaire": ["Enquiries", "Detailed questionnaire"],
       Proposals: ["Travel Plans", "Proposals"], "Travel Packs": ["Travel Plans", "Travel Packs"],
       Home: ["Overview"] };

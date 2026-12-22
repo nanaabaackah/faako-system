@@ -49,8 +49,8 @@ export const previewMonitoringRetention = async ({ prisma, retentionDays = 60, n
 };
 
 
-// This worker is deliberately NOT invoked by startup. A verified database
-// backup and explicit operator authorization are required for the first prune.
+// Startup never calls this directly. Only the nightly run calls it, after an
+// operator has recorded a checked backup restore (see parseBackupVerifiedOn).
 // Both rollup granularities and the raw deletion commit in one transaction.
 export const archiveMonitoringBatch = async ({
   prisma, retentionDays = 60, batchSize = 1000, now = new Date(),
@@ -201,22 +201,76 @@ export const buildMonitoringRetentionPreview = async ({ prisma, retentionDays = 
   };
 };
 
-// Schedule the non-destructive preflight once per UTC day. No automatic
-// archive/delete path is exposed by this scheduler.
+/**
+ * The date an operator restored a backup into a separate database and checked it,
+ * as YYYY-MM-DD. Archival runs only when this is a real date that is not in the future.
+ */
+export const parseBackupVerifiedOn = (value, now = new Date()) => {
+  const text = String(value ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const date = new Date(`${text}T00:00:00Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== text || date > now) return null;
+  return text;
+};
+
+/**
+ * One night's archival: summarise and delete expired checks, then remove expired
+ * summaries and messages. Bounded, so a large backlog clears over several nights.
+ */
+export const runMonitoringArchival = async ({ prisma, retentionDays = 60, now = new Date(), batchSize = 1000, maxBatches = 50 }) => {
+  const options = { prisma, retentionDays, now, batchSize, allowDeletion: true, backupVerified: true };
+  const summary = { archivedChecks: 0, expired: { hourly: 0, daily: 0, notifications: 0, suppressedEvents: 0 }, batches: 0, complete: false };
+  let checksDone = false;
+  while (summary.batches < maxBatches) {
+    summary.batches += 1;
+    if (!checksDone) {
+      const result = await archiveMonitoringBatch(options);
+      if (result.skipped) return { ...summary, skipped: result.skipped };
+      summary.archivedChecks += result.deleted;
+      checksDone = result.selected < batchSize;
+      continue;
+    }
+    const result = await expireMonitoringRecords(options);
+    if (result.skipped) return { ...summary, skipped: result.skipped };
+    for (const [type, count] of Object.entries(result.deletedByType)) summary.expired[type] += count;
+    if (Object.values(result.deletedByType).every((count) => count < batchSize)) {
+      summary.complete = true;
+      break;
+    }
+  }
+  return summary;
+};
+
+// Once per UTC day: a read-only preview, then archival only when a checked
+// backup restore date was supplied.
 export const startMonitoringRetentionPreviewScheduler = ({
   prisma, retentionDays = 60, logger, clock = () => new Date(),
-  setTimer = setTimeout, clearTimer = clearTimeout,
+  setTimer = setTimeout, clearTimer = clearTimeout, backupVerifiedOn = null,
 }) => {
   let timer = null;
   let stopped = false;
   let running = false;
+  let lastRun = null;
+  const archive = async (now) => {
+    try {
+      const archival = await runMonitoringArchival({ prisma, retentionDays, now });
+      lastRun = { at: now.toISOString(), ...archival };
+      logger?.info({ eventName: "monitoring.retention.archived", summary: archival }, "Monitoring archival finished");
+      return archival;
+    } catch (error) {
+      lastRun = { at: now.toISOString(), failed: true };
+      logger?.warn({ eventName: "monitoring.retention.archive_failed", errorCode: error?.code || "RETENTION_ARCHIVE_FAILED" }, "Monitoring archival failed; nothing from the failed batch was removed");
+      return null;
+    }
+  };
   const tick = async () => {
     if (stopped || running) return null;
     running = true;
     try {
-      const summary = await previewMonitoringRetention({ prisma, retentionDays, now: clock() });
+      const now = clock();
+      const summary = await previewMonitoringRetention({ prisma, retentionDays, now });
       logger?.info({ eventName: "monitoring.retention.preview", summary }, "Monitoring retention preview");
-      return summary;
+      return backupVerifiedOn ? { ...summary, archival: await archive(now) } : summary;
     } catch (error) {
       logger?.warn({ eventName: "monitoring.retention.preview_failed", errorCode: error?.code || "RETENTION_PREVIEW_FAILED" }, "Monitoring retention preview failed");
       return null;
@@ -238,5 +292,5 @@ export const startMonitoringRetentionPreviewScheduler = ({
     timer?.unref?.();
   };
   schedule();
-  return { tick, stop: () => { stopped = true; if (timer !== null) clearTimer(timer); timer = null; } };
+  return { tick, lastRun: () => lastRun, stop: () => { stopped = true; if (timer !== null) clearTimer(timer); timer = null; } };
 };

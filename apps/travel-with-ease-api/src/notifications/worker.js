@@ -5,7 +5,7 @@ import { readNotificationConfig, ResendSender } from "./resend.js";
 import { NotificationOutbox, deliverOne } from "./outbox.js";
 import { ReviewNotificationOutbox, deliverOneReviewNotification } from "./review-notifications.js";
 import { EmailTemplates } from "./templates.js";
-import { verifyHostedDatabase } from "../portal/readiness.js";
+import { ReadinessError, verifyHostedDatabase, waitForHostedDatabase } from "../portal/readiness.js";
 import { runNotificationLoop } from "./loop.js";
 import { InvitationDeliveryOutbox, InvitationEmailSender, deliverOneInvitation } from "./invitations.js";
 import { readInvitationDeliveryConfig, readInvitationPortalOrigin } from "../onboarding/invitation-email.js";
@@ -44,7 +44,10 @@ try {
 const pool = createDatabase(process.env, "DATABASE_URL", logger);
 try {
   await verifyDatabaseIdentity(pool, { environment, organisationId: process.env.TWE_ORGANISATION_ID });
-  if (deployed) await verifyHostedDatabase(pool, { environment, organisationId: process.env.TWE_ORGANISATION_ID });
+  if (deployed) await waitForHostedDatabase(
+    () => verifyHostedDatabase(pool, { environment, organisationId: process.env.TWE_ORGANISATION_ID }),
+    { timeoutMs: continuous ? undefined : 0, signal: shutdown.signal, onWait: () => logger.info({ eventName: "notification.worker_waiting", reason: "migration_inventory_mismatch" },
+      "Waiting for this release's database migrations") });
   const templates = new EmailTemplates(pool, process.env.TWE_ORGANISATION_ID);
   const outbox = new NotificationOutbox(pool, process.env.TWE_ORGANISATION_ID, environment);
   const invitationOutbox = invitationConfig
@@ -126,9 +129,12 @@ try {
   logger.info({ eventName: "notification.worker_ready", continuous }, "Notification worker verified its environment and database.");
   if (continuous) await runNotificationLoop({ tick, signal: shutdown.signal });
   else await tick();
-} catch {
-  logger.error({ eventName: "notification.worker_failed" }, "Notification worker needs operator review");
-  process.exitCode = 1;
+} catch (error) {
+  // A deploy that replaces a waiting worker is an ordinary stop.
+  if (!shutdown.signal.aborted) {
+    logger.error({ eventName: "notification.worker_failed", ...(error instanceof ReadinessError ? { reason: error.code } : {}) }, "Notification worker needs operator review");
+    process.exitCode = 1;
+  }
 } finally {
   for (const signal of ["SIGINT", "SIGTERM"]) process.removeListener(signal, stop);
   await pool.end();

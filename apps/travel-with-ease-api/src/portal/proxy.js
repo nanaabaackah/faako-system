@@ -45,7 +45,7 @@ const routes = [
   ["GET", new RegExp(`^/api/agent/content/previews/${id}(?:/files/(?!.*(?:\\.\\.|//))(?:[a-zA-Z0-9_./-]|%20){1,500})?$`)],
   ["POST", new RegExp(`^/api/agent/content/${page}/visual-preview$`)],
   ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${publicationReference}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${revisionReference}))$`)],
-  ["GET", new RegExp(`^/api/agent/travel-plans(?:/summary|/${travelPlanReference}(?:/revisions|/payments|/participants|/pack-delivery|/booking-attachments)?)?/?$`)],
+  ["GET", new RegExp(`^/api/agent/travel-plans(?:/summary|/attention|/${travelPlanReference}(?:/revisions|/payments|/participants|/pack-delivery|/booking-attachments|/conversion)?)?/?$`)],
   ["POST", new RegExp(`^/api/agent/travel-plans(?:/${travelPlanReference}/(?:draft|client-preview|submit-review|approve|return-draft|convert|start-update|start-proposal-update|update/(?:review|approve|return|publish|discard)|payment-terms|payments|payment-reversals|participants|send-proposal|proposal-link|pack-delivery|pack-link))?/?$`)],
   ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],
   ["POST", new RegExp(`^/api/agent/media/(?:upload|logo/upload|drive/import(?:-batch)?|${id}/(?:replace|archive|classify|edit-brand))$`)],
@@ -75,7 +75,7 @@ export function createPortalApp({ settings, upstream, distDirectory, verifier, l
   app.use((req, res, next) => {
     req.requestId = resolveRequestId(req.headers["x-request-id"]);
     res.set(buildSecurityHeaders({ profileId: "authenticated-workspace", extraHeaders: {
-      "Content-Security-Policy": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'",
+      "Content-Security-Policy": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'",
       "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "X-Request-Id": req.requestId,
     } }));
     next();

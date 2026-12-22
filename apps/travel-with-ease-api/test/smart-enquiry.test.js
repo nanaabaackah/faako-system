@@ -6,8 +6,9 @@ import {
   QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds,
   questions, sourceQuestionnaires,
 } from "../src/enquiries/questionnaires/index.js";
-import { smartEnquirySchema, validatedQuestionnaireSnapshot } from "../src/enquiries/questionnaire-validation.js";
-import { submissionRecord } from "../src/enquiries/submission.js";
+import { defaultDetailedDefinition } from "../src/enquiries/questionnaires/configuration.js";
+import { configuredSmartEnquirySchema, smartEnquirySchema, validatedQuestionnaireSnapshot } from "../src/enquiries/questionnaire-validation.js";
+import { assertContinuationContext, continuationRecord, submissionRecord } from "../src/enquiries/submission.js";
 
 const fullChoice = "I want full trip planning (itinerary, accommodation, activities, bookings)";
 function answerFor(question) {
@@ -191,4 +192,59 @@ test("continuation endpoints require exact origin and a verified one-time link",
   assert.equal(completions[0].id, enquiryId);
   assert.equal("continuationToken" in completions[0].data, false);
   assert.equal((await post("/api/public/enquiries/continuation/context", { continuationToken: token })).status, 410);
+});
+
+const plannedDetails = {
+  source: "website_intake", entryType: "service", sourcePath: "/services",
+  selectedServiceId: "full_planning", selectedServiceTitle: "Full Trip Planning",
+  submissionId: randomUUID(), submissionFingerprint: "synthetic",
+};
+const serviceContext = (serviceId, serviceTitle) => ({ serviceId, serviceTitle });
+
+test("a private form may keep, change, first choose or clear the service, and nothing else", () => {
+  const rejected = { code: "enquiry_continuation_unavailable" };
+  const planned = (data) => () => assertContinuationContext(plannedDetails, data);
+  const full = serviceContext("full_planning", "Full Trip Planning");
+  const group = serviceContext("group", "Group Trip Planning");
+  assert.doesNotThrow(planned({ entryType: "service", context: full }));
+  assert.doesNotThrow(planned({ entryType: "service", context: group }));
+  assert.doesNotThrow(planned({ entryType: "general", context: {} }));
+  assert.throws(planned({ entryType: "general", context: full }), rejected);
+  assert.throws(planned({ entryType: "package", context: { packageId: "a", packageTitle: "A" } }), rejected);
+  assert.throws(planned({ entryType: "service", context: { ...full, packageId: "a", packageTitle: "A" } }), rejected);
+
+  const general = { entryType: "general" };
+  assert.doesNotThrow(() => assertContinuationContext(general, { entryType: "general", context: group }));
+  assert.doesNotThrow(() => assertContinuationContext({}, { entryType: "general", context: {} }));
+  assert.throws(() => assertContinuationContext(general, { entryType: "service", context: group }), rejected);
+
+  const packaged = { entryType: "package", selectedPackageId: "zanzibar-escape", selectedPackageTitle: "Zanzibar Escape" };
+  const context = { packageId: "zanzibar-escape", packageTitle: "Zanzibar Escape" };
+  assert.doesNotThrow(() => assertContinuationContext(packaged, { entryType: "package", context }));
+  for (const change of [
+    { entryType: "package", context: { ...context, packageTitle: "Other" } },
+    { entryType: "package", context: { ...context, ...group } },
+    { entryType: "general", context: {} }, { entryType: "general", context: group },
+  ]) assert.throws(() => assertContinuationContext(packaged, change), rejected);
+});
+
+test("a changed service becomes the enquiry's service and keeps the first one for staff", () => {
+  const changed = continuationRecord(plannedDetails, smartEnquirySchema.parse(groupPayload()));
+  assert.equal(changed.details.selectedServiceId, "group");
+  assert.equal(changed.details.initialServiceId, "full_planning");
+  assert.equal(changed.details.initialServiceTitle, "Full Trip Planning");
+  const same = continuationRecord(plannedDetails, smartEnquirySchema.parse(planningPayload()));
+  assert.equal(same.details.selectedServiceId, "full_planning");
+  assert.equal("initialServiceId" in same.details, false);
+  const first = continuationRecord({ entryType: "general" }, smartEnquirySchema.parse(groupPayload()));
+  assert.equal("initialServiceId" in first.details, false);
+  // The first choice is stored beside the submission, so retries still match.
+  assert.equal(changed.fingerprint, first.fingerprint);
+});
+
+test("both built-in and CMS questionnaires accept a newly chosen service on a general enquiry", () => {
+  const input = { ...groupPayload(), entryType: "general" };
+  assert.equal(smartEnquirySchema.safeParse(input).success, true);
+  const definition = defaultDetailedDefinition();
+  assert.equal(configuredSmartEnquirySchema(definition, 3).safeParse({ ...input, questionnaireVersion: "cms.3" }).success, true);
 });

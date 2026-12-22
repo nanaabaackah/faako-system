@@ -1,3 +1,4 @@
+@import "../../../travel-with-ease-web/src/styles/components/form-sizes.css";
 :root {
   background: #f4ede3;
   --twe-space-section: var(--sys-space-4);
@@ -224,7 +225,6 @@ body {
   align-items: center;
 }
 .portal-brand > span {
-  border: 1px solid #d8b56a;
   color: #d8b56a;
   padding: 8px;
   font-size: 14px;
@@ -690,11 +690,10 @@ select:focus-visible {
   padding-bottom: 14px;
   border-color: #e1e5eb;
 }
-.portal-shell .ui-button {
-  border-radius: 7px;
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-button {
   font-size: 13px;
   font-weight: 600;
-  min-height: 42px;
+  min-height: 44px;
   padding: 10px 15px;
 }
 .portal-shell .ui-button--secondary {
@@ -977,7 +976,7 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .twe-action-button .action-
   align-items: center;
   justify-content: center;
   transform: rotate(90deg);
-  transition: transform 160ms ease;
+  transition: transform var(--sys-motion-base) var(--sys-ease-standard);
 }
 .twe-history-disclosure__chevron svg {
   width: 18px;
@@ -1197,13 +1196,13 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .twe-action-button .action-
 /* Shared form geometry applies to the workspace and portalled dialogs. */
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control,.ui-dropdown-field__trigger,.ui-combobox-field__control,.ui-date-field__trigger) {
   border: 1px solid var(--sys-border-strong);
-  border-radius: 7px;
-  min-height: 48px;
+  border-radius: var(--twe-field-radius);
+  min-height: var(--twe-field-height);
   font-size: 16px;
   line-height: 1.6;
 }
-body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__control {
-  padding: 0 14px;
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control,.ui-dropdown-field__trigger,.ui-combobox-field__control,.ui-date-field__trigger) {
+  padding: 0 var(--twe-field-padding);
 }
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control > .ui-field__input,.ui-combobox-field__control > .ui-combobox-field__input) {
   border: 0;
@@ -1211,7 +1210,7 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control > .u
   background-color: transparent;
   box-shadow: none;
   outline: none;
-  min-height: 46px;
+  min-height: calc(var(--twe-field-height) - 2px);
   padding: 10px 0;
   margin: 0;
   font: inherit;
@@ -1219,10 +1218,13 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control > .u
   line-height: 1.6;
 }
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__control > .ui-field__input:is([type="date"],[type="time"],[type="datetime-local"],[type="month"]) {
+  height: calc(var(--twe-field-height) - 2px);
+  padding-block: 0;
   padding-inline-end: 2.75rem;
 }
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__control > .ui-field__textarea {
-  min-height: 128px;
+  min-height: calc(var(--twe-textarea-start) - 2px);
+  max-height: calc(var(--twe-textarea-maximum) - 2px);
 }
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) :is(.ui-field__control:focus-within,.ui-dropdown-field__trigger:focus-visible,.ui-combobox-field__control:focus-within,.ui-date-field__trigger:focus-visible) {
   outline: 3px solid #7ab8ff;
@@ -1290,7 +1292,7 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__message {
 }
 .portal-shell .twe-kpi-link .ui-kpi-card {
   height: 100%;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color var(--sys-motion-base) var(--sys-ease-standard), box-shadow var(--sys-motion-base) var(--sys-ease-standard);
 }
 .portal-shell .twe-kpi-link:hover .ui-kpi-card {
   border-color: #8a9bb5;
@@ -1309,36 +1311,62 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__message {
   padding: 0;
 }
 .portal-shell .enquiry-list li > .enquiry-row-action {
+  /* One compact row at every width: the list also sits in a narrow split pane.
+     Long names and packages end in an ellipsis; the detail view shows them in full. */
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
   align-items: center;
-  gap: 12px 20px;
+  gap: 4px 12px;
   min-height: 68px;
   width: 100%;
   text-align: left;
   border: 0;
   border-radius: 0;
-  padding: 16px 20px;
+  padding: 16px;
   background: transparent;
-  color: #010c33;
+  color: var(--sys-text);
   font: inherit;
   cursor: pointer;
 }
 .portal-shell .enquiry-row-action:hover {
-  background: #f8fafc;
+  background: color-mix(in srgb, var(--sys-text) 4%, transparent);
 }
 .portal-shell .enquiry-row-action:focus-visible {
   outline: 3px solid #7ab8ff;
   outline-offset: -3px;
 }
 .portal-shell .enquiry-row-action__name {
+  grid-column: 1;
+  grid-row: 1;
   font-weight: 650;
-  overflow-wrap: anywhere;
+}
+.portal-shell .enquiry-row-action .enquiry-summary {
+  grid-column: 1;
+  grid-row: 2;
+  color: var(--sys-muted);
+  font-size: .85rem;
+}
+.portal-shell .enquiry-row-action :is(.enquiry-row-action__name,.enquiry-summary) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .portal-shell .enquiry-row-action .enquiry-meta {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  width: auto;
+  min-width: 0;
+  max-width: 128px;
   margin-left: 0;
-  justify-content: flex-end;
+  text-align: right;
+  font-size: .75rem;
 }
+.portal-shell .enquiry-row-action .enquiry-meta .ui-status-pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.portal-shell .enquiry-row-action .enquiry-meta time { white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .portal-shell .twe-kpi-link .ui-kpi-card { transition: none; }
 }
@@ -1358,41 +1386,6 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__message {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
-  .portal-shell .enquiry-list li > .enquiry-row-action {
-    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
-    gap: 4px 12px;
-    padding: 16px;
-  }
-  .portal-shell .enquiry-row-action__name {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .portal-shell .enquiry-row-action .enquiry-summary {
-    grid-column: 1;
-    grid-row: 2;
-    color: var(--sys-muted);
-    font-size: .85rem;
-  }
-  .portal-shell .enquiry-row-action :is(.enquiry-row-action__name,.enquiry-summary) {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .portal-shell .enquiry-row-action .enquiry-meta {
-    grid-column: 2;
-    grid-row: 1 / 3;
-    display: grid;
-    justify-items: end;
-    gap: 4px;
-    width: auto;
-    min-width: 0;
-    max-width: 110px;
-    text-align: right;
-    font-size: .75rem;
-  }
-  .portal-shell .enquiry-row-action .enquiry-meta .ui-status-pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-  .portal-shell .enquiry-row-action .enquiry-meta time { white-space: nowrap; }
 }
 @media (max-width: 600px) {
   .portal-shell .content-editor > form > fieldset {
@@ -1451,7 +1444,8 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-field__message {
 
 /* P1: consistent operational surfaces; preserve specialized navigation and modal geometry. */
 .portal-shell :is(.dashboard-panel, .dashboard-welcome, .workspace-panel, .staff-provision) { border-radius: var(--twe-radius-card); }
-.portal-shell .ui-button { border-radius: var(--twe-radius-control); }
+/* One button shape in pages, modals and drawers (modals render outside the shell). */
+body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .ui-button { border-radius: var(--twe-radius-control); }
 .portal-shell .session-toolbar .ui-button { min-height: 44px; }
 .session-recovery { display: grid; gap: 8px; justify-items: start; min-width: 0; }
 
@@ -1801,7 +1795,7 @@ html[data-admin-theme="dark"] .portal-shell .twe-bottom-nav .twe-bottom-nav__tab
   color: #081020;
 }
 html[data-admin-theme="dark"] .portal-shell .twe-mobile-sidebar {
-  border-bottom: 1px solid rgba(216, 181, 106, .45);
+  border-bottom: 1px solid var(--sys-border);
 }
 html[data-admin-theme="dark"] .portal-shell .tutorial-welcome {
   background: var(--sys-surface-strong);
@@ -1843,3 +1837,20 @@ body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .twe-action-button.ui-butto
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .twe-action-button:focus-visible { outline: 2px solid var(--sys-accent); outline-offset: 2px; }
 body :is(.portal-shell,.ui-erp-modal,.ui-erp-drawer) .twe-action-button.is-loading .action-icon { display: inline-flex; }
 html[data-admin-theme="dark"] .portal-shell :is(.ui-field__control > .ui-field__input,.ui-combobox-field__control > .ui-combobox-field__input) { background: transparent; border: 0; }
+
+/* Interaction standard: clickable cards and rows share one hover and press
+   language driven by the Faako motion tokens. Non-clickable surfaces get none. */
+.portal-shell :is(.travel-plan-list article > button, .enquiry-row-action, .tutorial-card, .twe-asset-primary, .dashboard-actions > :is(a, button), .twe-kpi-link .ui-kpi-card, .twe-draft-page-link, .twe-builder-disclosure > summary, .tutorial-menu > summary) {
+  transition: background-color var(--sys-motion-base) var(--sys-ease-standard), border-color var(--sys-motion-base) var(--sys-ease-standard), box-shadow var(--sys-motion-base) var(--sys-ease-standard), transform var(--sys-motion-base) var(--sys-ease-standard);
+}
+@media (hover: hover) {
+  .portal-shell :is(.tutorial-card, .twe-asset-primary, .dashboard-actions > :is(a, button), .twe-draft-page-link):hover:not(:disabled) { transform: translateY(var(--sys-hover-lift)); }
+  .portal-shell .twe-kpi-link:hover .ui-kpi-card { transform: translateY(var(--sys-hover-lift)); }
+  .portal-shell .twe-action-button:not(:disabled):hover > .action-icon:not(.action-icon--start) svg { transform: translateX(2px); }
+}
+.portal-shell .twe-action-button > .action-icon svg { transition: transform var(--sys-motion-base) var(--sys-ease-standard); }
+.portal-shell :is(.travel-plan-list article > button, .enquiry-row-action, .tutorial-card, .twe-asset-primary, .dashboard-actions > :is(a, button), .twe-draft-page-link):active:not(:disabled) { transform: none; transition-duration: var(--sys-motion-fast); background-color: var(--sys-bg-elevated); }
+
+/* Processing after an upload: one inline status line, not a skeleton. */
+.portal-shell .twe-processing-status { display: inline-flex; align-items: center; gap: var(--sys-space-2); margin: 0; color: var(--sys-muted); }
+.portal-shell .twe-processing-status .twe-action-spinner { display: inline-block; flex: none; }

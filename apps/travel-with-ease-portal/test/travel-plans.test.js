@@ -42,7 +42,7 @@ test("portal navigation exposes one Travel Plans workspace with proposal and pac
   const navigation = source("components/PortalNavigation.jsx");
   assert.match(app, /\["plans", "Proposals", session\?\.user\.permissions\?\.includes\("plans\.read"\)\]/);
   assert.match(app, /\["packs", "Travel Packs", session\?\.user\.permissions\?\.includes\("plans\.read"\)\]/);
-  assert.match(modules, /\["travel-plans", "Travel Plans", "plans", \[\["plans", "Proposals"\], \["packs", "Travel Packs"\]\]\]/);
+  assert.match(modules, /\["travel-plans", "Travel Plans", "travel-plans", \[\["plans", "Proposals"\], \["packs", "Travel Packs"\]\], "travel"\]/);
   assert.match(navigation, /"plans",\s+"content"/);
 });
 
@@ -86,7 +86,7 @@ test("Travel Plan preview renders the client projection through the shared clien
   assert.match(builder, /const TravelPlanPreview = lazy\(\(\) => import\("\.\/TravelPlanPreview\.jsx"\)\)/);
   // The preview dialog is the only place the client document renders.
   assert.equal(builder.match(/<TravelPlanPreview /g).length, 1);
-  assert.match(builder, /previewOpen&&<Suspense fallback=\{null\}><TravelPlanPreview /);
+  assert.match(builder, /previewOpen&&<LoadBoundary [^>]+><Suspense fallback=\{null\}><TravelPlanPreview /);
   assert.match(builder, /Their existing link opens this version/);
   assert.doesNotMatch(builder, /revision-bound link/);
   assert.match(styles, /html\[data-admin-theme="dark"\]/);
@@ -161,8 +161,8 @@ test("Travel Plans only advertise supported layouts and tolerate incomplete draf
 
 test("Travel Plan dates accept API timestamps and lists render one concise range fallback", () => {
   assert.equal(formatTravelPlanDate("2027-02-12T00:00:00.000Z"), "12 Feb 2027");
-  assert.equal(formatTravelPlanDateRange("2027-02-12", "2027-02-19T00:00:00.000Z"), "12–19 February 2027");
-  assert.equal(formatTravelPlanDateRange("2027-02-28", "2027-03-03"), "28 February–3 March 2027");
+  assert.equal(formatTravelPlanDateRange("2027-02-12", "2027-02-19T00:00:00.000Z"), "12–19 Feb 2027");
+  assert.equal(formatTravelPlanDateRange("2027-02-28", "2027-03-03"), "28 Feb – 3 Mar 2027");
   assert.equal(formatTravelPlanDateRange("", ""), "Dates to be confirmed");
   assert.equal(formatTravelPlanDateRange("2027-03-03", "2027-02-28"), "Dates to be confirmed");
   const workspace = source("components/TravelPlans.jsx");
@@ -298,4 +298,12 @@ test("a change request is shown instead of the group status, and response emails
   assert.equal(travelPlanStatus({ status: "approved", changes_requested: true }), "approved");
   assert.match(source("App.jsx"), /initialReference=\{destination\.planReference\}/);
   assert.match(source("App.jsx"), /\^TP-\[A-F0-9\]\{12\}\$/);
+});
+
+test("section photos are added several at a time, within the space left", () => {
+  const picker = source("components/TravelPlanPhotoPicker.jsx"), library = source("components/MediaLibrary.jsx");
+  assert.match(picker, /maximumSelection:maximum-photos\.length/);
+  assert.match(picker, /onChange\(\[\.\.\.photos,\.\.\.items\.map/);
+  assert.match(library, /current\.length < maximumSelection/);
+  assert.match(library, /onSelectMany\(selectedAssets\)/);
 });

@@ -142,7 +142,7 @@ html[data-faako-theme] body.admin-theme .portal-app-content :where(.glass-card) 
 }
 
 [data-faako-theme] :where(.data-table .table-row, .admin-table tbody tr, table[class*="table"] tbody tr) {
-  transition: background-color 160ms ease, transform 160ms ease;
+  transition: background-color var(--sys-motion-base) var(--sys-ease-standard), transform var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 [data-faako-theme] :where(.data-table .table-row:not(.table-head)) {
@@ -285,7 +285,7 @@ html[data-faako-theme] body.admin-theme .portal-app-content :where(.glass-card) 
   -webkit-text-fill-color: currentColor;
   background-clip: padding-box;
   box-sizing: border-box;
-  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  transition: border-color var(--sys-motion-base) var(--sys-ease-standard), box-shadow var(--sys-motion-base) var(--sys-ease-standard), transform var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 [data-faako-theme] select:not(.ui-dropdown-field__native):not([multiple]):focus,

@@ -1,14 +1,19 @@
 // Test-only synthetic fixtures. Never imported by application code or builds.
 import { defaultTemplateCopies, defaultCopyForTemplate, emailTemplateOptions, packageTemplateOption, packageTemplatePattern, renderEmailTemplate } from "../../../travel-with-ease-api/src/notifications/template-catalogue.js";
+import { transactionalDefaults, transactionalTemplateOptions } from "../../../travel-with-ease-api/src/notifications/transactional-templates.js";
+import { staffNotification } from "../../../travel-with-ease-api/src/notifications/resend.js";
 import { INTAKE_FORM_ID, defaultIntakeDefinition, intakeDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/intake-definition.js";
 import { DETAILED_FORM_ID, defaultDetailedDefinition, detailedDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import { ROLE_PERMISSIONS } from "../../../travel-with-ease-api/src/auth/permissions.js";
 import { clientPreview } from "../../../travel-with-ease-api/src/travel-plans/client-preview.js";
+import { brandContrastChecks } from "../../../travel-with-ease-api/src/content/brand.js";
+import { conversionSummary } from "../../../travel-with-ease-api/src/travel-plans/conversion.js";
 import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
   if(!Object.hasOwn(ROLE_PERMISSIONS,role))role='owner';
-  const templates = new Map(Object.entries(defaultTemplateCopies).map(([slug, defaults]) => [slug, { version: 0, draft: { ...defaults }, active: { ...defaults }, active_version: null }]));
+  const templates = new Map([...Object.entries(defaultTemplateCopies), ...Object.entries(transactionalDefaults)].map(([slug, defaults]) => [slug, { version: 0, draft: { ...defaults }, active: { ...defaults }, active_version: null }]));
+  for (const option of transactionalTemplateOptions.filter(item => !item.editable)) templates.set(option.slug, { version: 0, draft: null, active: null, active_version: null, editable: false });
   const formSpecs = { intake: { formId: INTAKE_FORM_ID, defaults: defaultIntakeDefinition, schema: intakeDefinitionSchema }, detailed: { formId: DETAILED_FORM_ID, defaults: defaultDetailedDefinition, schema: detailedDefinitionSchema } };
   const forms = new Map(Object.entries(formSpecs).map(([key,spec]) => [key,{ formId: spec.formId, revision:0, activeVersion:1,draft:spec.defaults(),history:new Map([[1,spec.defaults()]]) }]));
   const publicFormRecord = ({formId,revision,activeVersion,draft}) => ({formId,revision,activeVersion,draft});
@@ -31,6 +36,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       },
       details: {
         destination: "Example destination",
+        travelTimeframe: "2027-02-12 to 2027-02-19",
+        travellers: 4,
         notes: "Synthetic enquiry for interface testing only.",
       },
       created_at: timestamp,
@@ -69,7 +76,11 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   // Reference-pack sample data (fictional), so browser checks exercise every block.
   const demoId=n=>"d2000000-0000-4000-8000-"+String(n).padStart(12,"0");
   const demoContent={
-    flights:{items:[{id:demoId(1),carrier:"Demo Air",flightNumber:"DA 101",direction:"outbound",departure:{location:"Accra",code:"ACC",terminal:"3",dateTime:"2027-04-12T08:00:00Z"},arrival:{location:"Istanbul",code:"IST",dateTime:"2027-04-12T17:30:00+03:00"},cabin:"Economy",stops:"Non-stop",seat:"Window",holdBaggage:"1 × 23 kg",cabinBaggage:"1 × 8 kg",checkIn:"Opens 3 hours before departure",policies:["Carry your printed hotel booking"],bookingReference:"DEMO01",showBookingReference:true}]},
+    flights:{items:[{id:demoId(1),carrier:"Demo Air",flightNumber:"DA 101",direction:"outbound",departure:{location:"Accra",code:"ACC",terminal:"3",dateTime:"2027-04-12T08:00:00Z",timeZone:"Africa/Accra"},arrival:{location:"Istanbul",code:"IST",dateTime:"2027-04-12T17:30:00+03:00",timeZone:"Europe/Istanbul"},cabin:"Economy",stops:"Non-stop",seat:"Window",holdBaggage:"1 × 23 kg",cabinBaggage:"1 × 8 kg",checkIn:"Opens 3 hours before departure",policies:["Carry your printed hotel booking"],bookingReference:"DEMO01",showBookingReference:true},
+      // Out of order on purpose: overnight return, then the connection before it.
+      {id:demoId(12),carrier:"Demo Air",flightNumber:"DA 104",direction:"return",departure:{location:"Dubai",code:"DXB",terminal:"1",dateTime:"2027-04-18T22:45:00+04:00",timeZone:"Asia/Dubai"},arrival:{location:"Accra",code:"ACC",terminal:"3",dateTime:"2027-04-19T03:20:00Z",timeZone:"Africa/Accra"},cabin:"Economy",stops:"Non-stop",holdBaggage:"1 × 23 kg"},
+      {id:demoId(13),carrier:"Demo Air",flightNumber:"DA 103",direction:"connection",departure:{location:"Istanbul Sabiha Gökçen International",code:"SAW",dateTime:"2027-04-18T14:00:00+03:00",timeZone:"Europe/Istanbul"},arrival:{location:"Dubai",code:"DXB",terminal:"1",dateTime:"2027-04-18T19:25:00+04:00",timeZone:"Asia/Dubai"},cabin:"Economy"},
+      {id:demoId(14),carrier:"Demo Regional",flightNumber:"DR 7",direction:"internal",departure:{location:"Istanbul",code:"IST",dateTime:"2027-04-14T09:00:00Z"},arrival:{location:"Izmir",code:"ADB",dateTime:"2027-04-14T10:10:00Z"}}]},
     accommodation:{items:[{id:demoId(2),name:"Demo Hotel Sultanahmet",location:"Sultanahmet, Istanbul",checkIn:"2027-04-12",checkOut:"2027-04-18",checkInTime:"14:00",checkOutTime:"11:00",room:"Two twin rooms",inclusions:["Breakfast","Airport transfer"],phone:"+90 000 000 0000",email:"stay@example.com",directionsUrl:"https://maps.example.com/demo-hotel",arrivalTransfer:"Your driver waits in arrivals holding a Travel With Ease sign.",bookingReference:"HOTEL-DEMO",showBookingReference:true,media:[]}]},
     dining:{items:[{id:demoId(3),heading:"Demo lokanta",text:"Home-style lunch near the bazaar.",cuisine:"Turkish",priceLevel:2,media:[]}]},
     safety:{emergency:[{id:demoId(4),label:"Emergency",value:"112"}],guidance:["Keep valuables close in crowded areas"],dos:["Cover shoulders in mosques"],donts:["Accept unofficial taxis"]},
@@ -164,7 +175,9 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
             (!url.searchParams.get("status") ||
               item.status === url.searchParams.get("status")) &&
             (!url.searchParams.get("kind") ||
-              item.kind === url.searchParams.get("kind")),
+              item.kind === url.searchParams.get("kind")) &&
+            [item.contact.name, item.contact.email, item.details.destination, item.id].join(" ").toLowerCase()
+              .includes((url.searchParams.get("search") || "").trim().toLowerCase()),
         ).map((item) => ({
           id: item.id,
           kind: item.kind,
@@ -202,6 +215,17 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         }
         return copy(counts);
       }
+      if (url.pathname === "/api/agent/travel-plans/attention") {
+        const live = [...travelPlans.values()].filter(plan => plan.status !== "archived").map(({ body: _body, revisions: _revisions, ...plan }) => plan);
+        const list = items => ({ total: items.length, items: items.slice(0, 6) });
+        const soon = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), today = new Date().toISOString().slice(0, 10);
+        return copy({
+          reviews: list(live.filter(plan => plan.status === "ready_for_review" || plan.amendment_status === "ready_for_review")),
+          responses: list(live.filter(plan => plan.stage === "proposal" && (plan.changes_requested || plan.status === "accepted"))),
+          payments: list([]),
+          upcoming: list(live.filter(plan => plan.start_date >= today && plan.start_date <= soon && (plan.stage === "pack" || plan.status === "accepted"))),
+        });
+      }
       if (url.pathname === "/api/agent/travel-plans") {
         const stage = url.searchParams.get("stage");
         const status = url.searchParams.get("status");
@@ -219,6 +243,13 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         const people=asked?[{id:"demo-participant-a",name:"Demo Traveller A",email:"traveller-a@example.test",decision:"changes_requested",decided_at:timestamp},{id:"demo-participant-b",name:"Demo Traveller B",email:"traveller-b@example.test",decision:"pending",decided_at:null}]:[];
         return {items:people,total:people.length,accepted:0,pending:asked?1:0,declined:0,changesRequested:asked?1:0,allAccepted:false,deliveryEnabled:false,
           feedback:asked?[{id:"demo-feedback-a",name:"Demo Traveller A",email:"traveller-a@example.test",decision:"changes_requested",comment:"Could we fly out on the Friday instead?\nWe would also love a hotel with a pool.",decided_at:timestamp,version:1,current:true,option_name:null}]:[]};
+      }
+      const conversionMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/conversion$/);
+      if(conversionMatch){
+        const plan=travelPlans.get(conversionMatch[1]);
+        if(!plan)return fail(404,"Demo travel plan not found.");
+        if(plan.stage!=="proposal")return fail(409,"Only an approved proposal can become a travel pack.");
+        return copy(conversionSummary(plan.body,[{name:"Demo Traveller",decision:"accepted",selected_option_id:null}]));
       }
       const packDeliveryMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/pack-delivery$/);
       if(packDeliveryMatch){
@@ -244,8 +275,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         return formMatch[2] ? { items: [...form.history.keys()].reverse().map(version=>({version,activated_at:timestamp})) } : copy(publicFormRecord(form));
       }
       if (url.pathname === "/api/agent/templates/catalogue") {
-        const packageOptions = (pages.get("packages")?.body || pageBody("packages")).packages.map(packageTemplateOption).filter(Boolean);
-        return copy({ items: [...emailTemplateOptions.filter(option => option.automated || ROLE_PERMISSIONS[role].includes("templates.manage")), ...packageOptions] });
+        return copy({ items: [...emailTemplateOptions, ...transactionalTemplateOptions].filter(option => option.automated || ROLE_PERMISSIONS[role].includes("templates.manage")) });
       }
       if (/^\/api\/agent\/templates(?:\/[^/]+)?$/.test(url.pathname)) {
         const slug = url.pathname.split("/")[4] || "enquiry-acknowledgement";
@@ -449,6 +479,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         const slug = templateAction[1] || "enquiry-acknowledgement";
         let template = templates.get(slug);
         if (!template) return fail(400, "Unknown email template.");
+        if (templateAction[2] === "preview" && slug === "enquiry-staff-notification") return { ...staffNotification({ from: "", environment: "staging", portalOrigin: "https://portal.travelwitheasegh.com" }, "a1b2c3d4-0000-4000-8000-000000000000"), preview: true, demo: true };
+        if (templateAction[2] !== "preview" && template.editable === false) return fail(409, "This email is set by the system.");
         if (templateAction[2] === "preview") return { ...renderEmailTemplate(slug, json, (pages.get("packages")?.body || pageBody("packages")).packages.map(packageTemplateOption).find(option => option?.slug === slug)?.label), preview: true, demo: true };
         if (json.expectedVersion !== template.version) return fail(409, "Reload the changed demo template.");
         const activate = path.endsWith("/activate");
@@ -541,6 +573,10 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
           current = pages.get(page);
         if (current?.version !== json.expectedVersion)
           return fail(409, "Demo draft changed. Refresh.");
+        // Mirrors the API schema's brand contrast rule.
+        const contrast = json.body?.branding && brandContrastChecks(json.body.branding).find(check => !check.passes);
+        if (contrast)
+          return fail(400, `${contrast.label} needs a contrast of at least ${contrast.minimum}:1 (now ${contrast.ratio}:1).`);
         const item = { version: current.version + 1, body: copy(json.body) };
         pages.set(page, item);
         history.set(page, [

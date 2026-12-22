@@ -8,6 +8,7 @@ import { TravelPlanError,travelPlanBodySchema } from "./schema.js";
 import { TravelPlanPayments,assertPackDelivery } from "./payments.js";
 import { travelPackExpiresAt } from "./pack-access-policy.js";
 import { visiblePackDocuments,readTravelDocumentConfig } from "./pack-documents.js";
+import { activeTransactionalCopy } from "../notifications/transactional-templates.js";
 
 const conflict=message=>new TravelPlanError(409,"conflict",message);
 const recipient=z.object({name:z.string().trim().min(1).max(160),email:z.string().trim().email().max(254).transform(value=>value.toLowerCase())}).strict();
@@ -66,11 +67,11 @@ export class TravelPackDelivery {
       if(!applied)throw conflict("The accepted proposal revision linked to this Travel Pack is unavailable.");
       return (await client.query(`SELECT p.name,p.email,d.decision FROM twe.proposal_participants p
         LEFT JOIN twe.proposal_participant_decisions d ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
-        WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id`,[this.organisationId,plan.applied_proposal_id,plan.applied_proposal_revision_id])).rows;
+        WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,lower(p.name),p.id`,[this.organisationId,plan.applied_proposal_id,plan.applied_proposal_revision_id])).rows;
     }
     return (await client.query(`SELECT p.name,p.email,d.decision FROM twe.proposal_participants p
       LEFT JOIN twe.proposal_participant_decisions d ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
-      WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id`,[this.organisationId,plan.id,plan.proposal_snapshot_revision_id])).rows;
+      WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,lower(p.name),p.id`,[this.organisationId,plan.id,plan.proposal_snapshot_revision_id])).rows;
   }
   async get(reference) {
     return transaction(this.pool,async client=>{
@@ -91,7 +92,7 @@ export class TravelPackDelivery {
         const customer=randomUUID(),staff=randomUUID();
         const staging=this.environment!=="production";
         for (const [messageId,address,name,key,subject] of [
-          [customer,item.email,item.name,"travel-pack-client",travelPackSubject({name:item.name,destination:plan.destination,updated,staging})],
+          [customer,item.email,item.name,"travel-pack-client",travelPackSubject({name:item.name,destination:plan.destination,updated,staging,copy:await activeTransactionalCopy(client,this.organisationId,"travel-pack-client")})],
           [staff,"notifications@travelwitheasegh.com",null,"travel-pack-staff",(staging?"[STAGING] ":"")+"Travel With Ease — Travel pack delivery notice"],
         ]) await client.query("INSERT INTO twe.communication_messages(id,organisation_id,environment,business_record_type,business_record_id,recipient_email,recipient_name,template_key,subject,resend_of_message_id) VALUES($1,$2,$3,'travel_plan',$4,$5,$6,$7,$8,$9)",[messageId,this.organisationId,this.environment,plan.id,this.environment==="production"?address:"testing@travelwitheasegh.com",this.environment==="production"?name:null,key,subject,key==="travel-pack-client"?prior?.client_message_id||null:prior?.staff_message_id||null]);
 

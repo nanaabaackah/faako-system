@@ -1,3 +1,4 @@
+import { senderLines } from "./invoiceDefaults";
 import { DISPLAY_CURRENCY_CODE, formatAmountAsGhs } from "./displayCurrency";
 
 const asNumber = (value) => {
@@ -159,7 +160,8 @@ export const downloadInvoicePdf = async ({
   invoiceNumber,
   issueDate,
   dueDate,
-  billFrom = DEFAULT_BILL_FROM,
+  sender = null,
+  isQuotation = false,
   clientName,
   clientEmail,
   clientAddress,
@@ -171,6 +173,7 @@ export const downloadInvoicePdf = async ({
   notes = "",
 }) => {
   const { jsPDF } = await import("jspdf");
+  const billFrom = sender?.businessName || DEFAULT_BILL_FROM;
   const totals = calculateInvoiceTotals({ lineItems, taxRate, discount });
   const normalizedPaidAmount = Math.max(asNumber(paidAmount), 0);
   const balanceDue = Math.max(totals.total - normalizedPaidAmount, 0);
@@ -251,6 +254,15 @@ export const downloadInvoicePdf = async ({
   });
 
   y = headerY + headerHeight + 24;
+
+  const fromLines = senderLines(sender).flatMap((line) => doc.splitTextToSize(line, contentWidth));
+  if (fromLines.length) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...PDF_COLORS.muted);
+    fromLines.forEach((line, index) => doc.text(line, margin, y - 4 + index * 12));
+    y += fromLines.length * 12 + 8;
+  }
 
   const infoGap = 16;
   const billToWidth = 278;
@@ -521,16 +533,16 @@ export const downloadInvoicePdf = async ({
 
   y += summaryHeight + 20;
 
-  if (notes.trim()) {
-    const noteLines = buildPdfNoteLines(doc, notes, contentWidth - 32);
+  const drawNote = (label, body) => {
+    const noteLines = buildPdfNoteLines(doc, body, contentWidth - 32);
     const noteHeight = Math.max(74, 42 + noteLines.length * 14);
-    ensureSpace(noteHeight, "Notes");
+    ensureSpace(noteHeight, label);
     drawPanel(margin, y, contentWidth, noteHeight, PDF_COLORS.note, PDF_COLORS.noteBorder, 14);
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
     doc.setTextColor(...PDF_COLORS.muted);
-    doc.text("NOTES & PAYMENT TERMS", margin + 16, y + 20);
+    doc.text(label.toUpperCase(), margin + 16, y + 20);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
@@ -540,7 +552,10 @@ export const downloadInvoicePdf = async ({
     });
 
     y += noteHeight + 18;
-  }
+  };
+  const paymentInstructions = String(sender?.paymentInstructions || "").trim();
+  if (paymentInstructions && !isQuotation && balanceDue > 0) drawNote("How to pay", paymentInstructions);
+  if (notes.trim()) drawNote("Notes & payment terms", notes);
 
   if (y + 20 <= pageHeight - margin) {
     doc.setDrawColor(...PDF_COLORS.border);

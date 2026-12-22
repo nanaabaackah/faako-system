@@ -15,6 +15,16 @@ const light = {
   "--sys-accent": "#010c33",
   "--sys-accent-contrast": "#ffffff",
   "--sys-accent-soft": "rgba(122,184,255,.16)",
+  // Status tokens: light values match appSystem.js; set here so switching back from
+  // dark restores them.
+  "--sys-success": "#19734b",
+  "--sys-success-soft": "#e4f3eb",
+  "--sys-warning": "#92640d",
+  "--sys-warning-soft": "#faf0d8",
+  "--sys-danger": "#b42318",
+  "--sys-danger-soft": "#fde9e7",
+  "--sys-info": "#2563a8",
+  "--sys-info-soft": "#e4f0fb",
 };
 
 const dark = {
@@ -29,6 +39,14 @@ const dark = {
   "--sys-accent": "#d8b56a",
   "--sys-accent-contrast": "#010c33",
   "--sys-accent-soft": "rgba(216,181,106,.16)",
+  "--sys-success": "#8fd6ad",
+  "--sys-success-soft": "rgba(143,214,173,.16)",
+  "--sys-warning": "#f0cf87",
+  "--sys-warning-soft": "rgba(240,207,135,.16)",
+  "--sys-danger": "#ffa6a6",
+  "--sys-danger-soft": "rgba(255,166,166,.16)",
+  "--sys-info": "#9cbffb",
+  "--sys-info-soft": "rgba(156,191,251,.16)",
 };
 
 export const applyPortalPreferences = (userId, preferences = readAdminPreferences(userId)) => {

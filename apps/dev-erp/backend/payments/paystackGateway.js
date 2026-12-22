@@ -78,7 +78,18 @@ export const createPaystackGateway = ({ secretKey, fetchImpl = fetch, timeoutMs 
       headers: { Authorization: `Bearer ${secretKey}`, "Content-Type": "application/json" },
     });
     const payload = await response.json().catch(() => null);
-    if (!response.ok || payload?.status !== true) throw new PaystackGatewayError("Paystack request failed", 502);
+    if (!response.ok || payload?.status !== true) {
+      const error = new PaystackGatewayError("Paystack request failed", 502);
+      // Only an explicit 4xx refusal is definitive: no transaction was created.
+      // Timeouts, network failures and 5xx responses remain uncertain. A
+      // duplicate reference means a transaction may already exist.
+      if (response.status >= 400 && response.status < 500 && payload?.status === false) {
+        const message = typeof payload.message === "string" ? payload.message : "";
+        error.notFound = payload.code === "transaction_not_found" || /reference not found/i.test(message);
+        error.rejected = !/duplicate/i.test(message);
+      }
+      throw error;
+    }
     if (!payload.data || typeof payload.data !== "object" || Array.isArray(payload.data)) throw new PaystackGatewayError("Invalid Paystack response");
     return payload.data;
   };

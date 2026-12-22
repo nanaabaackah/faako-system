@@ -9,6 +9,7 @@ import DetailedFormPreview from "./DetailedFormPreview.jsx";
 import DetailedQuestionFields from "./DetailedQuestionFields.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
+import { staffDateTime } from "../lib/staffDates.js";
 
 
 const contexts = ["general", "service", "package"];
@@ -34,6 +35,7 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
   const [operation, setOperation] = useState("");
   const busy = Boolean(operation);
   const [loading, setLoading] = useState(true);
+  const [route, setRoute] = useState("safe_general");
   const [error, setError] = useState("");
   const [history, setHistory] = useState([]);
   const [confirmation, setConfirmation] = useState(null);
@@ -117,9 +119,9 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
   }
   function orderControls(group, field, index) {
     return <div className="editor-actions">
-      <Button type="button" icon="up" disabled={blocked || index === 0} onClick={() => edit(body => ({ ...body, [group]: reorder(body[group], index, -1) }))}>Move up</Button>
-      <Button type="button" icon="down" disabled={blocked || index === definition[group].length - 1} onClick={() => edit(body => ({ ...body, [group]: reorder(body[group], index, 1) }))}>Move down</Button>
-      {group === "additional" && <Button type="button" icon="close" disabled={blocked} onClick={() => edit(body => ({ ...body, additional: body.additional.filter(item => item.id !== field.id) }))}>Remove question</Button>}
+      <Button type="button" disabled={blocked || index === 0} onClick={() => edit(body => ({ ...body, [group]: reorder(body[group], index, -1) }))}>Move up</Button>
+      <Button type="button" disabled={blocked || index === definition[group].length - 1} onClick={() => edit(body => ({ ...body, [group]: reorder(body[group], index, 1) }))}>Move down</Button>
+      {group === "additional" && <Button type="button" disabled={blocked} onClick={() => edit(body => ({ ...body, additional: body.additional.filter(item => item.id !== field.id) }))}>Remove question</Button>}
     </div>;
   }
   function choices(group, field) {
@@ -130,35 +132,35 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
         <TextField label={"Choice " + (i + 1)} value={option.label} maxLength={160} required disabled={blocked}
           onChange={event => fieldEdit(group, field.id, item => ({ ...item, options: item.options.map(choice => choice.value === option.value ? { ...choice, label: event.target.value } : choice) }))}/>
         <div className="editor-actions">
-          <Button type="button" icon="up" disabled={blocked || i === 0} onClick={() => fieldEdit(group, field.id, item => ({ ...item, options: reorder(item.options, i, -1) }))}>Move up</Button>
-          <Button type="button" icon="down" disabled={blocked || i === field.options.length - 1} onClick={() => fieldEdit(group, field.id, item => ({ ...item, options: reorder(item.options, i, 1) }))}>Move down</Button>
-          {custom && <Button type="button" icon="close" disabled={blocked || field.options.length <= 2} onClick={() => fieldEdit(group, field.id, item => ({ ...item, options: item.options.filter(choice => choice.value !== option.value) }))}>Remove choice</Button>}
+          <Button type="button" disabled={blocked || i === 0} onClick={() => fieldEdit(group, field.id, item => ({ ...item, options: reorder(item.options, i, -1) }))}>Move up</Button>
+          <Button type="button" disabled={blocked || i === field.options.length - 1} onClick={() => fieldEdit(group, field.id, item => ({ ...item, options: reorder(item.options, i, 1) }))}>Move down</Button>
+          {custom && <Button type="button" disabled={blocked || field.options.length <= 2} onClick={() => fieldEdit(group, field.id, item => ({ ...item, options: item.options.filter(choice => choice.value !== option.value) }))}>Remove choice</Button>}
         </div>
       </div>)}
-      {custom && <Button type="button" icon="plus" disabled={blocked || field.options.length >= 20} onClick={() => fieldEdit(group, field.id, item => ({ ...item, options: [...item.options, newOption("New choice")] }))}>Add choice</Button>}
+      {custom && <Button type="button" disabled={blocked || field.options.length >= 20} onClick={() => fieldEdit(group, field.id, item => ({ ...item, options: [...item.options, newOption("New choice")] }))}>Add choice</Button>}
     </div>;
   }
   return <section className="workspace-panel content-editor twe-form-editor" aria-label={detailed ? "Detailed questionnaire" : "Initial enquiry form"}>
     {error && <InlineNotice tone="danger" title="Form action unsuccessful" message={error}/>}
-    {!loading && error && !record && <Button type="button" icon="refresh" onClick={() => { setError(""); setReload(value => value + 1); }}>Retry</Button>}
-    {loading ? <AnimatedLoadingState compact title="Loading enquiry form"/> : definition && record && <>
+    {!loading && error && !record && <Button type="button" onClick={() => { setError(""); setReload(value => value + 1); }}>Retry</Button>}
+    {loading ? <AnimatedLoadingState layout="list" count={6} title="Loading enquiry form"/> : definition && record && <>
       <div className="twe-communication-command-bar">
       <p className="twe-editor-status" role="status">Active version {record.activeVersion} · {(saving || busy) && <span className="twe-action-spinner" aria-hidden="true"/>} {operation ? ({ history: "Loading history…", activate: "Activating form…", restore: "Restoring draft…" }[operation] || "Working…") : saving ? "Saving draft…" : saveState.dirty ? "Unsaved changes" : "Draft saved"}</p>
       <div className="editor-actions">
-        <Button type="button" icon="preview" aria-haspopup="dialog" onClick={() => setPreview(true)}>Preview draft</Button>
-        <Button type="button" icon="save" disabled={blocked || saving || !saveState.dirty} onClick={() => writer.current?.flush()}>Save draft</Button>
-        {canPublish && <Button type="button" icon="check" disabled={blocked || saving || saveState.dirty || record.revision === 0} onClick={() => setConfirmation({ action: "activate" })}>Activate form</Button>}
+        <Button type="button" aria-haspopup="dialog" onClick={() => setPreview(true)}>Preview draft</Button>
+        <Button type="button" disabled={blocked || saving || !saveState.dirty} onClick={() => writer.current?.flush()}>Save draft</Button>
+        {canPublish && <Button type="button" disabled={blocked || saving || saveState.dirty || record.revision === 0} onClick={() => setConfirmation({ action: "activate" })}>Activate form</Button>}
       </div>
       </div>
       {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>}
       <PreviewModal open={preview} title={detailed ? "Detailed questionnaire preview" : "Initial enquiry form preview"} description="Preview of the current draft. No client submission will be created." onClose={() => setPreview(false)}>
-        {detailed ? <DetailedFormPreview key={record.revision} definition={definition}/> : <IntakeFormPreview key={record.revision} definition={definition}/>}
+        {detailed ? <DetailedFormPreview key={record.revision + route} api={api} definition={definition} route={route}/> : <IntakeFormPreview key={record.revision} definition={definition}/>}
       </PreviewModal>
-      {detailed ? <DetailedQuestionFields definition={definition} edit={edit} blocked={blocked}/> : <>
+      {detailed ? <DetailedQuestionFields definition={definition} edit={edit} blocked={blocked} route={route} onRouteChange={setRoute}/> : <>
       <TextField label="Form heading" value={definition.title} maxLength={160} disabled={blocked} required onChange={event => edit(body => ({ ...body, title: event.target.value }))}/>
       <div className="cms-editor-groups">
         <h2>Core questions</h2>
-        {definition.core.map((field, index) => <BuilderDisclosure key={field.id} title={field.label} detail="Core question">
+        {definition.core.map((field, index) => <BuilderDisclosure key={field.id} title={field.label}>
           <fieldset className="cms-editor-group"><legend className="twe-visually-hidden">{field.label}</legend>
           <TextField label="Question label" value={field.label} required maxLength={160} disabled={blocked} onChange={event => fieldEdit("core", field.id, item => ({ ...item, label: event.target.value }))}/>
           {!field.options && <TextField label="Placeholder" value={field.placeholder || ""} maxLength={240} disabled={blocked} onChange={event => fieldEdit("core", field.id, item => ({ ...item, placeholder: event.target.value }))}/>}
@@ -183,13 +185,13 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
           {isChoice(field.type) && choices("additional", field)}
           {orderControls("additional", field, index)}
         </fieldset></BuilderDisclosure>)}
-        <Button type="button" icon="plus" disabled={blocked || definition.additional.length >= 12} onClick={() => edit(body => ({ ...body, additional: [...body.additional, { id: identifier("custom_"), label: "New question", description: "", type: "text", required: false, entries: [...contexts], options: [] }] }))}>Add question</Button>
+        <Button type="button" disabled={blocked || definition.additional.length >= 12} onClick={() => edit(body => ({ ...body, additional: [...body.additional, { id: identifier("custom_"), label: "New question", description: "", type: "text", required: false, entries: [...contexts], options: [] }] }))}>Add question</Button>
       </div>
       </>}
       <HistoryDisclosure title="Activated versions" count={history.length}>
-        <Button type="button" icon="refresh" disabled={blocked || saving} onClick={loadHistory}>Load history</Button>
+        <Button type="button" disabled={blocked || saving} onClick={loadHistory}>Load history</Button>
         {history.map(item => <div key={item.version} className="editor-actions">
-          <span>Version {item.version}{item.activated_at ? " · " + new Date(item.activated_at).toLocaleString() : ""}</span>
+          <span>Version {item.version}{item.activated_at ? " · " + staffDateTime(item.activated_at) : ""}</span>
           <Button type="button" disabled={blocked || saving || saveState.dirty} onClick={() => setConfirmation({ action: "restore", version: item.version })}>Restore draft</Button>
         </div>)}
       </HistoryDisclosure>

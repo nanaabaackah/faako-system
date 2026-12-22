@@ -22,7 +22,7 @@ const hasOrganizationScope = (user) => {
   return Number.isInteger(organizationId) && organizationId > 0;
 };
 
-const serializeSessionUser = (user) => ({
+const serializeSessionUser = (user, disabledModules = []) => ({
   id: user.id,
   email: user.email,
   firstName: user.firstName,
@@ -35,7 +35,10 @@ const serializeSessionUser = (user) => ({
   },
   organizationId: user.organizationId,
   allowedModules: extractRoleModules(user?.role),
+  disabledModules,
 });
+
+const noDisabledModules = async () => [];
 
 const ACCESS_TOKEN_TTL = "15m";
 const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -66,7 +69,7 @@ const MAX_LOGIN_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
 
 export const createLoginHandler =
-  ({ prisma, bcrypt, buildToken, createCsrfToken, setAuthCookies, issueRefreshToken, setRefreshCookie }) =>
+  ({ prisma, bcrypt, buildToken, createCsrfToken, setAuthCookies, issueRefreshToken, setRefreshCookie, getDisabledModules = noDisabledModules }) =>
   async (req, res) => {
     const email = (req.body?.email || "").toLowerCase().trim();
     const password = (req.body?.password || "").trim();
@@ -184,13 +187,13 @@ export const createLoginHandler =
     });
 
     return res.json({
-      user: serializeSessionUser(user),
+      user: serializeSessionUser(user, await getDisabledModules(user.organizationId)),
       csrfToken,
     });
   };
 
 export const createGetSessionHandler =
-  ({ prisma, createCsrfToken, setCsrfCookie }) =>
+  ({ prisma, createCsrfToken, setCsrfCookie, getDisabledModules = noDisabledModules }) =>
   async (req, res) => {
     const userId = Number(req.user?.userId);
     if (!Number.isInteger(userId) || userId <= 0) {
@@ -214,7 +217,7 @@ export const createGetSessionHandler =
     }
 
     return res.json({
-      user: serializeSessionUser(user),
+      user: serializeSessionUser(user, await getDisabledModules(user.organizationId)),
       ...(csrfToken ? { csrfToken } : {}),
     });
   };
