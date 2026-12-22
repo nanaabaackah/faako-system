@@ -74,6 +74,19 @@ A replacement is a new revision; existing published content is not overwritten.
 Images are held privately until a permitted editor selects them and publishes a
 saved content revision.
 
+Every image picker (trip photos, covers, section images, website images and
+logos) also offers **Upload from device**. A photo uploaded there is saved to the
+library and selected straight away; if a multi-photo picker is already full, the
+photo is saved but not selected.
+
+Phone photos in HEIC/HEIF are accepted from the device. On iPhone and iPad the
+browser hands over a JPEG itself. On other devices the CMS converts the photo to
+JPEG before upload, keeping it within 4096 px and 20 million pixels. The decoder
+(`heic-to`, LGPL-3.0) loads only when such a file is chosen (about 790 KB
+gzipped, with its own build budget). It decodes in a blob worker, so the CMS
+policy adds `worker-src 'self' blob:`; scripts still never use `eval`. Google
+Drive imports are decoded on the server and still accept JPG, PNG and WebP only.
+
 Open the standalone **Brand & Assets** workspace from Website Management
 or the mobile Content tabs. Select from the curated heading and body fonts or
 assign uploaded images to the header wordmark, scrolled logo, footer logo,
