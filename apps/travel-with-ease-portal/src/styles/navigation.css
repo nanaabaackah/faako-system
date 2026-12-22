@@ -164,7 +164,7 @@ html[data-admin-theme="dark"] .twe-menu-drawer nav button[aria-current="page"]:i
     font-weight: 700;
     line-height: 1.25;
     cursor: pointer;
-    transition: background-color 180ms ease, color 180ms ease;
+    transition: background-color var(--sys-motion-base) var(--sys-ease-standard), color var(--sys-motion-base) var(--sys-ease-standard);
   }
   .twe-bottom-nav__tab svg {
     width: 22px;
