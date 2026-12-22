@@ -64,7 +64,7 @@ export class TravelPlanAmendmentPublication {
     const participants=(await client.query(`SELECT p.id,p.name,p.email,d.id AS decision_id,d.decision,d.selected_option_id,d.terms_version,d.comment
       FROM twe.proposal_participants p LEFT JOIN twe.proposal_participant_decisions d
       ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
-      WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id`,[this.organisationId,plan.id,plan.approved_revision_id])).rows;
+      WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,lower(p.name),p.id`,[this.organisationId,plan.id,plan.approved_revision_id])).rows;
     const priorShares=await this.lockShares(client,"proposal_shares",plan.id,plan.approved_revision_id);
     if(participants.length&&!this.proposalDelivery)throw new TravelPlanError(503,"service_unavailable","Updated proposal delivery is not available.");
     const impact=proposalAmendmentImpact(before,next);

@@ -31,7 +31,7 @@ export class ProposalParticipants {
        FROM twe.proposal_participants p
        LEFT JOIN twe.proposal_participant_decisions d ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
        LEFT JOIN LATERAL (SELECT delivery_status,expires_at,revoked_at,id AS share_id,client_message_id AS message_id FROM twe.proposal_shares WHERE organisation_id=p.organisation_id AND plan_id=p.plan_id AND revision_id=p.revision_id AND participant_id=p.id ORDER BY generation DESC LIMIT 1) s ON true
-       WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id`,
+       WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,lower(p.name),p.id`,
       [this.organisationId, plan.id, plan.approved_revision_id]);
     return summarizeParticipants(rows);
   }
