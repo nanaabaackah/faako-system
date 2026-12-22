@@ -3,6 +3,7 @@ import { SelectField, TextField } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import "../styles/brand-appearance.css";
 import MediaLibrary, { AssetThumbnail } from "./MediaLibrary.jsx";
+import BrandStyle from "./BrandStyle.jsx";
 
 const slots = [
   ["headerLogoId", "Header logo"],
@@ -52,6 +53,7 @@ export default function BrandAppearance({ branding, change, api, session, disabl
             { value: "outfit", label: "Outfit" },
           ]}/>
       </div>}
+      {showFonts && <BrandStyle branding={branding || {}} disabled={disabled} superadmin={canResize} onChange={next => change("branding", next)}/>}
       <div className="brand-appearance__assets">
         {slots.filter(([key]) => !assetKeys || assetKeys.includes(key)).map(([key, label, hint]) => (
           <div className="brand-appearance__asset" key={key}>
