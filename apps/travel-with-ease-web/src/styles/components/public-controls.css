@@ -71,9 +71,9 @@ body .ui-combobox-field__popover {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: 0 4px 16px rgb(0 10 31 / 10%);
-  --sys-text: #010c33;
-  --sys-muted: #5d6372;
-  --sys-accent: #010c33;
+  --sys-text: var(--brand-navy);
+  --sys-muted: var(--muted);
+  --sys-accent: var(--brand-navy);
 }
 body .ui-dropdown-field__option {
   min-height: 44px;
@@ -92,7 +92,7 @@ body .ui-dropdown-field__option:focus-visible {
 /* Shared choice primitives follow the public TWE skin even outside a React theme provider. */
 body .public-enquiry-form {
   --sys-text: var(--brand-navy);
-  --sys-muted: #5d6372;
+  --sys-muted: var(--muted);
   --sys-surface: var(--brand-surface);
   --sys-border: #858a94;
   --sys-accent: var(--brand-navy);

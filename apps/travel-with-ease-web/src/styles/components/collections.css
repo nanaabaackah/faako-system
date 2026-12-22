@@ -52,8 +52,8 @@
   min-height: 440px;
   min-width: 0;
   overflow: clip;
-  background: #010c33;
-  color: #f4ede3;
+  background: var(--brand-navy);
+  color: var(--brand-cream);
 }
 .package-collection-grid .journey-card::before {
   content: "";
@@ -93,7 +93,7 @@
   z-index: 3;
 }
 .package-collection-grid .journey-card:focus-within {
-  outline: 2px solid #010c33;
+  outline: 2px solid var(--brand-navy);
   outline-offset: 6px;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -172,7 +172,7 @@
   background: var(--brand-surface);
   border: 1px solid rgb(1 12 51 / 14%);
   box-shadow: 0 12px 34px rgb(0 10 31 / 8%);
-  color: #010c33;
+  color: var(--brand-navy);
 }
 .package-enquiry-panel h2 {
   font-size: 1.5rem;
@@ -196,7 +196,7 @@
 }
 .collection-related {
   margin-block: 40px;
-  border-top: 1px solid #b6b1a9;
+  border-top: 1px solid var(--brand-grey);
   padding-top: 24px;
 }
 .collection-related a {
@@ -217,8 +217,8 @@
   margin: auto;
   overflow: auto;
   border-radius: var(--twe-dialog-radius);
-  background: #000a1f;
-  color: #f4ede3;
+  background: var(--brand-ink);
+  color: var(--brand-cream);
 }
 .collection-lightbox::backdrop {
   background: var(--twe-dialog-backdrop);
@@ -243,9 +243,9 @@
 .collection-lightbox button {
   min-height: var(--twe-dialog-control-size);
   padding: 10px 16px;
-  color: #010c33;
+  color: var(--brand-navy);
   background: var(--brand-gold);
-  border: 1px solid #d8b56a;
+  border: 1px solid var(--brand-gold);
   border-radius: 5px;
 }
 .collection-lightbox button:focus-visible {
@@ -268,7 +268,7 @@
   .package-mobile-enquiry {
     display: block;
     padding: 16px;
-    background: #010c33;
+    background: var(--brand-navy);
     text-align: center;
   }
   .collection-gallery {
@@ -281,7 +281,7 @@
   margin-block: 1.5rem;
 }
 .package-tiers > div {
-  border-top: 1px solid var(--twe-grey, #b6b1a9);
+  border-top: 1px solid var(--twe-grey, var(--brand-grey));
   padding-block: 1rem;
 }
 .package-tiers dt {
@@ -311,7 +311,7 @@
 }
 .home-service-list article {
   padding-block: 1rem;
-  border-top: 1px solid #b6b1a9;
+  border-top: 1px solid var(--brand-grey);
 }
 @media (max-width: 640px) {
   .home-service-list {

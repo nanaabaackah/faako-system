@@ -20,7 +20,7 @@
 .planning-flow__example p { margin:0 0 15px; line-height:1.75; max-width:65ch; }
 .planning-flow__example .twe-content-link, .planning-flow__footer .twe-content-link, .planning-flow__readiness .twe-content-link { color:var(--brand-navy); font-family:var(--font-impact,Inter,sans-serif); font-size:.875rem; font-weight:800; min-height:44px; }
 .planning-flow__footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 24px; padding:clamp(14px,2.5vw,24px) 0; }
-.planning-flow__footer > span { color:#77551b; font-family:var(--font-body,Quicksand,sans-serif); font-size:.875rem; }
+.planning-flow__footer > span { color:var(--brand-gold-deep); font-family:var(--font-body,Quicksand,sans-serif); font-size:.875rem; }
 .planning-flow__readiness { margin-top:clamp(24px,3vw,44px); padding-top:clamp(18px,2.5vw,28px); border-top:1px solid var(--brand-grey); }
 .planning-flow__readiness p { margin:0 0 8px; }
 @media (max-width:760px) { .planning-process .planning-flow__steps li { grid-template-columns:44px minmax(0,1fr); gap:14px; padding-block:18px; } .planning-flow__tablist button { font-size:.78rem; padding:12px 8px; } .planning-flow__footer { align-items:flex-start; flex-direction:column; } }
