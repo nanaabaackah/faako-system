@@ -35,6 +35,7 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
   const [operation, setOperation] = useState("");
   const busy = Boolean(operation);
   const [loading, setLoading] = useState(true);
+  const [route, setRoute] = useState("safe_general");
   const [error, setError] = useState("");
   const [history, setHistory] = useState([]);
   const [confirmation, setConfirmation] = useState(null);
@@ -153,9 +154,9 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
       </div>
       {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>}
       <PreviewModal open={preview} title={detailed ? "Detailed questionnaire preview" : "Initial enquiry form preview"} description="Preview of the current draft. No client submission will be created." onClose={() => setPreview(false)}>
-        {detailed ? <DetailedFormPreview key={record.revision} api={api} definition={definition}/> : <IntakeFormPreview key={record.revision} definition={definition}/>}
+        {detailed ? <DetailedFormPreview key={record.revision + route} api={api} definition={definition} route={route}/> : <IntakeFormPreview key={record.revision} definition={definition}/>}
       </PreviewModal>
-      {detailed ? <DetailedQuestionFields definition={definition} edit={edit} blocked={blocked}/> : <>
+      {detailed ? <DetailedQuestionFields definition={definition} edit={edit} blocked={blocked} route={route} onRouteChange={setRoute}/> : <>
       <TextField label="Form heading" value={definition.title} maxLength={160} disabled={blocked} required onChange={event => edit(body => ({ ...body, title: event.target.value }))}/>
       <div className="cms-editor-groups">
         <h2>Core questions</h2>
