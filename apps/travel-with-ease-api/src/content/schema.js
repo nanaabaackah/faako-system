@@ -188,10 +188,18 @@ export const contentBodySchema = z
     }).default({}),
     editorialCopy: z.record(text(2000).min(1)).default({}),
     reviews: z.array(z.object({
+      id: z.string().uuid().optional(),
       fullReview: text(9000).min(1).optional(),
       preview: text(3000).min(1).optional(),
       more: text(6000).optional(),
       rating: z.number().int().min(1).max(5).optional(),
+      // Optional attribution. Feedback reviews carry the traveller's chosen
+      // display name and link back to the feedback they came from.
+      displayName: text(80).min(1).optional(),
+      destination: text(160).min(1).optional(),
+      featured: z.boolean().optional(),
+      source: z.enum(["staff", "feedback"]).optional(),
+      feedbackId: z.string().uuid().optional(),
     }).strict().superRefine((review, context) => {
       if (!review.fullReview && !review.preview) context.addIssue({
         code: z.ZodIssueCode.custom,

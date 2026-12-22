@@ -46,6 +46,8 @@ import approved from "../../../travel-with-ease-web/content/approved-public-rele
 import express from "express";
 import { once } from "node:events";
 import { enquiriesRoutes } from "../../src/enquiries/routes.js";
+import { WebsiteReviews } from "../../src/feedback/reviews.js";
+import { feedbackChecks } from "./feedback-checks.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -1777,6 +1779,42 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
       assert.deepEqual((await recreated.get(page, true)).body[key].map(item => item.slug), ["record-one"]);
     }
   });
+  await context.test("traveller reviews publish on their own, never with unrelated Home or sibling drafts", async () => {
+    const owner = { ...actor, role: "owner" };
+    const runtimeHome = new ContentRepository(publicationPool, organisationId);
+    const live = await runtimeHome.get("home", true);
+    assert.ok(live, "Home was published earlier in this drill");
+    const draft = await runtimeHome.get("home");
+    await runtimeHome.save("home", { ...draft.body, heading: "UNPUBLISHED home edit" }, draft.version, owner, "reviews-unrelated-home");
+    const tips = await runtimeHome.get("travel-tips");
+    const tipsDraft = await runtimeHome.save("travel-tips", { ...tips.body, heading: "UNPUBLISHED tips edit" }, tips.version, owner, "reviews-unrelated-tips");
+    const reviews = new WebsiteReviews({ pool: publicationPool, organisationId, environment: "test", content: runtimeHome, publication });
+    const before = (await reviews.list()).reviews.length;
+    await reviews.create({ fullReview: "Synthetic staff review", rating: 5, displayName: "Esi" }, owner, "reviews-create");
+    await assert.rejects(reviews.create({ fullReview: "Second while pending" }, owner, "reviews-pending"), { status: 409 });
+    const queued = await publication.claim();
+    assert.equal(queued.manifest.target.scope, "reviews");
+    const home = queued.manifest.pages.find(item => item.slug === "home").body;
+    assert.equal(home.heading, live.body.heading, "Unpublished Home edits stay unpublished");
+    assert.equal(home.reviews.length, before + 1);
+    assert.equal(home.reviews.at(-1).displayName, "Esi");
+    assert.ok(home.reviews.every(review => review.id), "Every review gets a stable id");
+    assert.notEqual(queued.manifest.pages.find(item => item.slug === "travel-tips")?.body?.heading, "UNPUBLISHED tips edit");
+    await publication.confirm(queued.id, queued.build_token, "synthetic-reviews", manifestDigest(queued.manifest));
+    assert.equal((await runtimeHome.get("home", true)).body.heading, live.body.heading);
+    assert.equal((await runtimeHome.get("home")).body.heading, "UNPUBLISHED home edit");
+    assert.equal((await runtimeHome.get("home")).body.reviews.length, before + 1, "The Home draft carries the review too");
+    assert.equal((await runtimeHome.get("travel-tips")).version, tipsDraft.version);
+    const added = (await reviews.list()).reviews.at(-1);
+    await reviews.feature(added.key, true, owner, "reviews-feature");
+    const featured = await publication.claim();
+    await publication.confirm(featured.id, featured.build_token, "synthetic-feature", manifestDigest(featured.manifest));
+    assert.equal((await reviews.list()).reviews.at(-1).featured, true);
+    await reviews.remove(added.key, owner, "reviews-remove");
+    const removal = await publication.claim();
+    await publication.confirm(removal.id, removal.build_token, "synthetic-review-removal", manifestDigest(removal.manifest));
+    assert.equal((await reviews.list()).reviews.length, before);
+  });
   } finally { await publicationClient.query("RESET ROLE"); publicationClient.release(); }
   await context.test("intake activation is tenant-scoped, immutable and blocks stale new submissions but not accepted retries", async () => {
     const client = await pool.connect();
@@ -1865,4 +1903,7 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     } finally { await client.query("RESET ROLE"); client.release(); }
   });
 
+  await context.test("post-trip feedback schedules once, accepts answers and keeps reviews unpublished until approved", async () => {
+    await feedbackChecks({ pool, organisationId, otherOrg, staffId: preservedUser });
+  });
 });
