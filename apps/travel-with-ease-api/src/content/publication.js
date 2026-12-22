@@ -76,6 +76,9 @@ const publicationMessage = (row) => row.status === "live" ? "Published and verif
     : row.needs_reconciliation ? "Verification is delayed. Publishing remains paused until the release is confirmed."
       : "Publication is in progress.";
 
+// Far longer than the 3-minute build command limit plus artifact preparation.
+const ABANDONED_BUILD_MINUTES = 15;
+
 export class PublicationRepository {
   constructor(pool, { organisationId, environment, sourceSha }) {
     validateEnvironment(environment);
@@ -259,20 +262,30 @@ export class PublicationRepository {
     if (!/^[a-f0-9]{40}$/.test(this.sourceSha || "")) throw new Error("A reviewed source revision is required.");
     return transaction(this.pool, async (client) => {
       await this.lockOrganisation(client);
+      // A build stopped mid-way (for example when Railway replaces the worker)
+      // stays 'building' forever and blocks every later release. Building never
+      // uploads anything: the move to 'deploying' is guarded by the job's build
+      // token, so a quiet 'building' job is safe to replace with its snapshot.
       const active = await client.query(
-        `SELECT * FROM twe.publication_jobs WHERE organisation_id=$1 AND environment=$2
+        `SELECT *, (status='building' AND updated_at <= now() - interval '${ABANDONED_BUILD_MINUTES} minutes') AS abandoned
+         FROM twe.publication_jobs WHERE organisation_id=$1 AND environment=$2
          AND status IN ('pending','building','deploying','verifying') ORDER BY created_at LIMIT 1 FOR UPDATE`,
         [this.organisationId, this.environment],
       );
       const current = active.rows[0];
       if (current) {
-        if (current.source_sha === this.sourceSha || current.status !== "pending") return { status: "unchanged", id: current.id };
+        const abandoned = current.abandoned === true;
+        if (!abandoned && (current.source_sha === this.sourceSha || current.status !== "pending")) return { status: "unchanged", id: current.id };
         const replacementId = randomUUID();
         const manifest = { ...current.manifest, schemaVersion: 2, baseline: reconcileApprovedBaseline(current.manifest.baseline, current.manifest.pages), triggerType: "coordinated_release", supersedes: current.id };
-        await client.query(
-          "UPDATE twe.publication_jobs SET status='failed', last_error='superseded_by_code_release', updated_at=now() WHERE id=$1 AND status='pending'",
+        const retired = await client.query(
+          abandoned
+            ? `UPDATE twe.publication_jobs SET status='failed', last_error='abandoned_build', updated_at=now()
+               WHERE id=$1 AND status='building' AND updated_at <= now() - interval '${ABANDONED_BUILD_MINUTES} minutes' RETURNING id`
+            : "UPDATE twe.publication_jobs SET status='failed', last_error='superseded_by_code_release', updated_at=now() WHERE id=$1 AND status='pending' RETURNING id",
           [current.id],
         );
+        if (!retired.rowCount) return { status: "unchanged", id: current.id };
         await client.query(
           `INSERT INTO twe.publication_jobs (id, organisation_id, environment, manifest, source_sha, requested_by)
            VALUES ($1,$2,$3,$4,$5,$6)`,

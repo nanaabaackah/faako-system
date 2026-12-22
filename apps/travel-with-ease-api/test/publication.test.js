@@ -212,6 +212,34 @@ test("a pending CMS release is rebased onto newly deployed code without losing i
   assert.ok(statements.some(({ sql }) => sql.includes("superseded_by_code_release")));
 });
 
+test("a build stopped mid-way is replaced with its snapshot, even on the same source", async () => {
+  const organisationId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const sourceSha = "c".repeat(40);
+  const stopped = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", status: "building", abandoned: true, source_sha: sourceSha, requested_by: null,
+    manifest: { version: 1, triggerType: "code_release", pages: [{ slug: "home", body: { heading: "Published" } }] } };
+  const run = async (row, updated = 1) => {
+    const statements = [];
+    const client = { query: async (sql, params) => {
+      statements.push({ sql, params });
+      if (sql.includes("status IN ('pending','building'")) return { rowCount: 1, rows: [row] };
+      if (sql.includes("abandoned_build")) return { rowCount: updated, rows: [] };
+      return { rowCount: 1, rows: [] };
+    }, release() {} };
+    const repository = new PublicationRepository({ connect: async () => client }, { organisationId, environment: "staging", sourceSha });
+    return { result: await repository.coordinateSource(), statements };
+  };
+  const { result, statements } = await run(stopped);
+  assert.equal(result.status, "queued");
+  const insert = statements.find(({ sql }) => sql.includes("INSERT INTO twe.publication_jobs"));
+  assert.equal(insert.params[4], sourceSha);
+  assert.equal(insert.params[3].supersedes, stopped.id);
+  assert.deepEqual(insert.params[3].pages, stopped.manifest.pages);
+  assert.equal((await run({ ...stopped, abandoned: false })).result.status, "unchanged", "A build that is still running is left alone");
+  const raced = await run(stopped, 0);
+  assert.equal(raced.result.status, "unchanged", "Another worker already replaced it");
+  assert.equal(raced.statements.some(({ sql }) => sql.includes("INSERT INTO twe.publication_jobs")), false);
+});
+
 function preDrivePolicyBaseline() {
   const baseline = structuredClone(approved.pages);
   baseline.terms.entries = baseline.terms.entries.filter(entry => entry.heading !== "Google Drive media connection");

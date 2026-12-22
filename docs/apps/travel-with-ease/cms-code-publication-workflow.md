@@ -23,6 +23,8 @@ Version 2 manifests carry their checked-in baseline rather than reading a newer 
 5. CMS-only changes continue through Save, Preview and Publish using the environment's reviewed SHA.
 6. Promote code through `develop` to `main`. A production code release uses production's own latest published CMS manifest, never staging content.
 
+A build that stops part-way (for example because Railway replaced the worker during a new deploy) can't finish, and it would otherwise block every later release. When a job has been **building** for more than 15 minutes, the next worker cycle marks it failed with `abandoned_build` and queues a `coordinated_release` with the same content snapshot on the current reviewed SHA, so a staff publish in that job is kept. Building never uploads: the move to deploying is guarded by the job's build token, so the stopped worker can't deploy afterwards. Jobs already **deploying** or **verifying** still go through the reconciliation below.
+
 Do not enable a competing Cloudflare Git deployment for a worker-controlled branch. Do not update routine CMS content directly in SQL. Failed or uncertain provider operations use the existing retry, reconciliation and recovery controls.
 
 
