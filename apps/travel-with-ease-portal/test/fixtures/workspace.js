@@ -7,6 +7,7 @@ import { DETAILED_FORM_ID, defaultDetailedDefinition, detailedDefinitionSchema }
 import { ROLE_PERMISSIONS } from "../../../travel-with-ease-api/src/auth/permissions.js";
 import { clientPreview } from "../../../travel-with-ease-api/src/travel-plans/client-preview.js";
 import { brandContrastChecks } from "../../../travel-with-ease-api/src/content/brand.js";
+import { conversionSummary } from "../../../travel-with-ease-api/src/travel-plans/conversion.js";
 import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
@@ -242,6 +243,13 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         const people=asked?[{id:"demo-participant-a",name:"Demo Traveller A",email:"traveller-a@example.test",decision:"changes_requested",decided_at:timestamp},{id:"demo-participant-b",name:"Demo Traveller B",email:"traveller-b@example.test",decision:"pending",decided_at:null}]:[];
         return {items:people,total:people.length,accepted:0,pending:asked?1:0,declined:0,changesRequested:asked?1:0,allAccepted:false,deliveryEnabled:false,
           feedback:asked?[{id:"demo-feedback-a",name:"Demo Traveller A",email:"traveller-a@example.test",decision:"changes_requested",comment:"Could we fly out on the Friday instead?\nWe would also love a hotel with a pool.",decided_at:timestamp,version:1,current:true,option_name:null}]:[]};
+      }
+      const conversionMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/conversion$/);
+      if(conversionMatch){
+        const plan=travelPlans.get(conversionMatch[1]);
+        if(!plan)return fail(404,"Demo travel plan not found.");
+        if(plan.stage!=="proposal")return fail(409,"Only an approved proposal can become a travel pack.");
+        return copy(conversionSummary(plan.body,[{name:"Demo Traveller",decision:"accepted",selected_option_id:null}]));
       }
       const packDeliveryMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/pack-delivery$/);
       if(packDeliveryMatch){

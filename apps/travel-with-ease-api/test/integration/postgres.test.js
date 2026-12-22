@@ -450,12 +450,14 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
   await context.test("Travel Plans preserve tenant scope, immutable revisions, optimistic writes and proposal conversion", async () => {
     const actor = { id: preservedUser, role: "editor", organisationId };
     const repository = new TravelPlanRepository(pool, organisationId);
-    const sectionId = randomUUID();
+    const sectionId = randomUUID(), budgetId = randomUUID(), standard = randomUUID(), upgraded = randomUUID();
+    const pricing = (optionId, name, amountMinor) => ({ id: optionId, name, recommended: optionId === standard, lines: [{ id: randomUUID(), label: "Package", amountMinor, quantity: 1 }] });
     const planBody = (title = "Synthetic Istanbul") => ({
       schemaVersion: 1,
       trip: { title, destination: "Istanbul", startDate: "2027-09-20", endDate: "2027-09-25", currency: "USD" },
       cover: { layout: "editorial", headline: title, heroMediaId: null },
-      sections: [{ id: sectionId, type: "overview", title: "Overview", visible: true, layout: "editorial", content: { summary: "Synthetic test trip", highlights: [] } }],
+      sections: [{ id: sectionId, type: "overview", title: "Overview", visible: true, layout: "editorial", content: { summary: "Synthetic test trip", highlights: [] } },
+        { id: budgetId, type: "budget", title: "Pricing", visible: true, layout: "comparison", content: { currency: "USD", basis: "per_person", options: [pricing(standard, "Standard", 100000), pricing(upgraded, "Upgraded", 150000)] } }],
       closing: { visible: true, heading: "Ready", message: "Synthetic closing", action: "confirm", mediaId: null },
     });
     const created = await repository.create({ sourceKind: "scratch", sourceId: null, body: planBody() }, actor, "plan-create");
@@ -482,20 +484,31 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     // Deliberately simulate an inconsistent plan status to prove conversion
     // still requires every participant's immutable decision for this revision.
     await pool.query("UPDATE twe.travel_plans SET status='accepted' WHERE organisation_id=$1 AND id=$2", [organisationId, created.id]);
-    const accept = participant => pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted','synthetic-test-v1')", [randomUUID(),organisationId,created.id,approvedRecord.approved_revision_id,participant.id]);
+    const accept = (participant, optionId = null) => pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,selected_option_id,terms_version) VALUES($1,$2,$3,$4,$5,'accepted',$6,'synthetic-test-v1')", [randomUUID(),organisationId,created.id,approvedRecord.approved_revision_id,participant.id,optionId]);
     await assert.rejects(repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert-empty"), { status: 409 });
     await accept(roster.items[0]);
     await assert.rejects(repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert-partial"), { status: 409 });
-    await accept(roster.items[1]);
+    await accept(roster.items[1], upgraded);
     assert.equal((await participants.get(created.reference)).allAccepted, true);
-    assert.equal((await repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert")).stage, "pack");
+    const summary = await repository.conversion(created.reference);
+    assert.deepEqual(summary.carried.options, ["Upgraded"]);
+    assert.deepEqual(summary.excluded.options, ["Standard"]);
+    assert.deepEqual(summary.carried.travellers, ["Synthetic participant A", "Synthetic participant B"]);
+    await assert.rejects(new TravelPlanRepository(pool, otherOrg).conversion(created.reference), { status: 404 });
+    const converted = await repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert");
+    assert.equal(converted.stage, "pack");
+    assert.equal(converted.version, 3);
     const pack = await repository.get(created.reference);
+    // The pack keeps the chosen option; the accepted proposal is unchanged.
+    assert.deepEqual(pack.body.sections[1].content.options.map(option => option.name), ["Upgraded"]);
+    const snapshot = (await pool.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND id=$2", [organisationId, pack.proposal_snapshot_revision_id])).rows[0].body;
+    assert.deepEqual(snapshot.sections[1].content.options.map(option => option.name), ["Standard", "Upgraded"]);
     assert.equal(pack.stage, "pack");
     assert.equal(pack.status, "draft");
     assert.equal(pack.approved_revision_id, null);
     assert.equal(pack.proposal_snapshot_revision_id, approvedRecord.approved_revision_id);
     assert.equal((await new TravelPlanRepository(pool, otherOrg).get(created.reference)), null);
-    assert.equal((await repository.history(created.reference)).length, 2);
+    assert.equal((await repository.history(created.reference)).length, 3);
     await assert.rejects(pool.query("UPDATE twe.travel_plan_revisions SET body='{}'::jsonb WHERE organisation_id=$1 AND plan_id=$2", [organisationId, created.id]), /append-only/);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND record_id=$2 AND action LIKE 'travel_plan.%'", [organisationId, created.id])).rows[0].n, 6);
   });

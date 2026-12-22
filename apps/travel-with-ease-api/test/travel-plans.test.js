@@ -71,7 +71,7 @@ test("Travel Plan permissions preserve approval and delivery boundaries", () => 
 test("protected portal routing allows only reviewed Travel Plan API shapes", () => {
   for (const [method, path] of [
     ["GET", "/api/agent/travel-plans"], ["GET", "/api/agent/travel-plans/summary"], ["POST", "/api/agent/travel-plans"],
-    ["GET", "/api/agent/travel-plans/TP-ABCDEF123456"], ["GET", "/api/agent/travel-plans/TP-ABCDEF123456/revisions"],
+    ["GET", "/api/agent/travel-plans/TP-ABCDEF123456"], ["GET", "/api/agent/travel-plans/TP-ABCDEF123456/revisions"], ["GET", "/api/agent/travel-plans/TP-ABCDEF123456/conversion"],
     ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/draft"], ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/submit-review"],
     ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/approve"], ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/return-draft"], ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/convert"],
   ]) assert.equal(isAllowedPortalApiRoute(method, path), true);

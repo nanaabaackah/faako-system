@@ -916,6 +916,30 @@ own. Dragging a stub off is still possible, lasts for that visit only and has no
 restore control. A torn ticket does not mean the flight left or was boarded. The
 state relies on the device clock being correct.
 
+## Creating a travel pack from an accepted proposal
+
+**Create travel pack** first shows a short summary, read from
+`GET /api/agent/travel-plans/:reference/conversion` (`plans.read`; nothing is
+changed):
+
+- **Moves across:** travellers who accepted, the pricing option(s) they chose,
+  and the visible sections.
+- **Left out:** pricing options nobody chose. Hidden sections move across but
+  stay hidden.
+- **Still needed before sending:** flights or stays without a booking
+  reference, and more than one pricing option still listed.
+
+Conversion keeps only the chosen pricing options. If anything is removed, the
+pack starts from a new revision; the accepted proposal stays unchanged as the
+pack's proposal snapshot. With no recorded choice, every option stays and the
+pack asks staff to keep the booked one. Applying an accepted proposal update to
+an existing pack follows the same rule. Payment terms and delivery conditions
+are unchanged.
+
+Until it is delivered, the pack shows the same **Before sending** list. When a
+proposal started from an enquiry, the group roster starts with that client's
+name and email.
+
 ## Dining price levels follow the trip currency — 21 December 2026
 
 Dining price levels (1–4, stored as numbers) show the sign of the currency set

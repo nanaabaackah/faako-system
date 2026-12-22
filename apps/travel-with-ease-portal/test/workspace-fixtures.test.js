@@ -123,3 +123,11 @@ test("the email catalogue is grouped, has one package template and keeps staff a
   const editor = createWorkspaceFixture({ role: "editor" });
   assert.equal((await editor.get("/api/agent/templates/catalogue")).items.some(item => item.slug === "staff-invitation"), false);
 });
+
+test("the demo conversion summary comes from the shared conversion rules", async () => {
+  const api = createWorkspaceFixture();
+  const summary = await api.get("/api/agent/travel-plans/TP-A10000000001/conversion");
+  assert.deepEqual(summary.carried.travellers, ["Demo Traveller"]);
+  assert.ok(summary.carried.sections.length > 0);
+  assert.ok(Array.isArray(summary.outstanding));
+});
