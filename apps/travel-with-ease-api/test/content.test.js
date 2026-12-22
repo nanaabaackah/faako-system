@@ -100,7 +100,7 @@ test("Footer content uses stable ordered links and responsive managed background
   const linkId = "40000000-0000-4000-8000-000000000003";
   const body = contentForPage("footer", {
     heading: "Travel With Ease", body: "Plan with confidence", seoTitle: "Footer", seoDescription: "Footer information",
-    contactEmail: "info@travelwitheasegh.com", contactPhone: "+233 20 020 9170",
+    contactEmail: "info@travelwitheasegh.com", contactPhone: "+233 20 838 7020",
     imagePlacements: { "footer-background": { imageId: background, mobileImageId: mobile, focalY: 40 } },
     footerLinks: [{ id: linkId, group: "social", label: "Instagram", href: "https://www.instagram.com/travelwitheasegh/", visible: true, order: 0 }],
   });
