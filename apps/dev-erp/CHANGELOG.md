@@ -1,5 +1,13 @@
 # Dev ERP changelog
 
+## Unreleased
+
+**Added**
+- Nightly archival of old System Health records, off until a checked backup restore date is set in `MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON`.
+
+**Fixed**
+- Settings > Finance saves the chosen currency.
+
 ## 1.0.0 (21 December 2026)
 
 First stable release.
