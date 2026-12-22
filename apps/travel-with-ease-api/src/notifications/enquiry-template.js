@@ -151,7 +151,7 @@ function brandedEmail({
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff">
 <tr><td style="padding:28px;background:#010c33"><a href="https://travelwitheasegh.com"><img src="https://travelwitheasegh.com/brand/Primary%20gold.png" width="208" alt="Travel With Ease" style="display:block;width:208px;max-width:100%;height:auto;border:0;color:#d8b56a"></a></td></tr>
-<tr><td style="padding:32px 24px${client ? "" : ";border-top:4px solid #d8b56a"}"><h1 style="margin:0 0 24px;font-size:26px;line-height:1.3">${escapeHtml(heading)}</h1>
+<tr><td style="padding:32px 24px"><h1 style="margin:0 0 24px;font-size:26px;line-height:1.3">${escapeHtml(heading)}</h1>
 <p style="font-size:16px;line-height:1.65">${escapeHtml(greeting)}</p>${emailMessage(message)}${trip}${next}${button}${signOff}</td></tr>
 <tr><td style="padding:24px;background:#f4ede3;font-size:13px;line-height:1.7">
 <p><a href="mailto:info@travelwitheasegh.com" style="color:#010c33">info@travelwitheasegh.com</a><br><a href="tel:+233208387020" style="color:#010c33">+233 20 838 7020</a> · <a href="https://wa.me/233208387020" style="color:#010c33">WhatsApp</a></p>

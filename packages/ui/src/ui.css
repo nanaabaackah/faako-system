@@ -81,6 +81,12 @@
   transition: color var(--sys-motion-base) var(--sys-ease-standard), transform var(--sys-motion-base) var(--sys-ease-standard);
 }
 
+/* 44px hit area without changing the bar's height. */
+.ui-app-bottom-bar__powered {
+  padding-block: 11px;
+  margin-block: -11px;
+}
+
 .ui-app-bottom-bar__powered:hover,
 .ui-app-bottom-bar__powered:focus-visible {
   color: var(--ui-bottom-bar-link-hover);
@@ -3096,6 +3102,17 @@
     border-color var(--sys-motion-base) var(--sys-ease-standard),
     color var(--sys-motion-base) var(--sys-ease-standard),
     background var(--sys-motion-base) var(--sys-ease-standard);
+}
+
+/* The compact chip keeps its look; the invisible layer gives a 44px touch target. */
+.ui-inline-notice__dismiss {
+  position: relative;
+}
+
+.ui-inline-notice__dismiss::before {
+  content: "";
+  position: absolute;
+  inset: -8px -4px;
 }
 
 .ui-inline-notice__dismiss:hover,
