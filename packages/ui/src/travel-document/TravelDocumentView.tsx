@@ -2,6 +2,7 @@ import { createContext, useContext, useState } from "react";
 import type { ReactNode } from "react";
 import { Checkbox } from "../components/ChoiceFields";
 import { IconsaxIcon } from "../components/IconsaxIcon";
+import type { IconsaxName } from "../components/IconsaxIcon";
 import { TWETravelDocument, TWETravelDocumentSection } from "../components/TWETravelDocument";
 import { travelAccessUntil, travelDate, travelDestinations, travelLocalDateTime, travelMoney, travelNights, travelPriceLevel, travelPriceSymbol, travelUpdatedDate, travelWeekdayDate } from "./format";
 import { flightsByDeparture } from "./flights";
@@ -33,6 +34,18 @@ const basisLabels: Record<string, string> = { per_person: "Per person", per_grou
 function Lines({ items }: { items?: string[] }) {
   return items?.length ? <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul> : null;
 }
+function IconLines({ items, icon }: { items?: string[]; icon: IconsaxName }) {
+  return items?.length ? <ul className="private-pack__icon-list" data-icon={icon}>{items.map((item, index) => <li key={index}><IconsaxIcon name={icon}/><span>{item}</span></li>)}</ul> : null;
+}
+// Common "know before you go" labels get an icon; anything else stays a plain label.
+const factIcons: [RegExp, IconsaxName][] = [[/currenc|money|cash|atm/i, "Moneys"], [/language/i, "Translate"], [/time ?zone|local time/i, "Clock"], [/power|plug|voltage|electric|socket/i, "Flash"], [/tip/i, "Wallet"], [/emergenc|police|ambulance|phone/i, "Call"], [/weather|climate|season/i, "Global"]];
+const factIcon = (label: string) => factIcons.find(([pattern]) => pattern.test(label))?.[1];
+// Numbers that look like phone numbers become tap-to-call links.
+const phoneHref = (value: string) => /^\+?[\d\s().-]{6,24}$/.test(value.trim()) && (value.match(/\d/g) || []).length >= 6 ? "tel:" + value.replace(/[^+\d]/g, "") : undefined;
+function Contact({ label, value }: { label: string; value: string }) {
+  const href = phoneHref(value);
+  return <div className="private-pack__contact"><span className="private-pack__icon" aria-hidden="true"><IconsaxIcon name="Call"/></span><div><span>{label}</span>{href ? <a href={href}>{value}</a> : <strong>{value}</strong>}</div></div>;
+}
 function PackNote({ value }: { value?: string }) {
   return value ? <p className="private-pack__note">{value}</p> : null;
 }
@@ -42,7 +55,10 @@ function Facts({ items, className = "private-pack__facts" }: { items: [string, R
   return shown.length ? <dl className={className}>{shown.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : null;
 }
 function FactGrid({ items }: { items: TravelFact[] }) {
-  return <dl className="private-pack__fact-grid">{items.map((item, i) => <div key={i}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>;
+  return <dl className="private-pack__fact-grid">{items.map((item, i) => {
+    const icon = factIcon(item.label);
+    return <div key={i}><dt>{icon && <IconsaxIcon name={icon}/>}{item.label}</dt><dd>{item.value}</dd></div>;
+  })}</dl>;
 }
 const DocumentCurrency = createContext<string | undefined>(undefined);
 function PriceLevel({ level }: { level: number }) {
@@ -51,7 +67,7 @@ function PriceLevel({ level }: { level: number }) {
 }
 const airport = (place: { location: string; code?: string }) => place.code ? place.code : place.location;
 function TextItems({ items, isPack, renderPhotos }: { items: TravelEntry[]; isPack: boolean; renderPhotos: RenderPhotos }) {
-  return <div className="private-proposal__items">{items.map((item, index) => <article key={index}>
+  return <div className="private-proposal__items">{items.map((item, index) => <article key={index} data-timed={isPack && item.time ? true : undefined}>
     {isPack && item.time && <p className="private-pack__time">{item.time}</p>}
     <h3>{item.heading}</h3>
     {(item.cuisine || item.priceLevel) && <p className="private-pack__cuisine">{item.cuisine}{item.cuisine && item.priceLevel ? " · " : ""}{item.priceLevel ? <PriceLevel level={item.priceLevel}/> : null}</p>}
@@ -82,9 +98,10 @@ function FlightDetails({ flight }: { flight: TravelFlight }) {
 }
 function StayCard({ item, isPack, renderPhotos }: { item: TravelStay; isPack: boolean; renderPhotos: RenderPhotos }) {
   const nights = travelNights(item.checkIn, item.checkOut);
-  return <article>
-    <h3>{item.name}</h3>
+  return <article className="private-pack__stay" data-photo={isPack && item.photos?.length ? true : undefined}>
     {isPack && renderPhotos(item.photos)}
+    <div className="private-pack__stay-body">
+    <h3>{item.name}</h3>
     <p>{item.location}</p>
     <p>{travelDate(item.checkIn)} — {travelDate(item.checkOut)}{isPack && nights ? " · " + nights + (nights === 1 ? " night" : " nights") : ""}</p>
     {item.room && <p>{item.room}</p>}
@@ -96,6 +113,7 @@ function StayCard({ item, isPack, renderPhotos }: { item: TravelStay; isPack: bo
       {item.arrivalTransfer && <p className="private-pack__multiline"><strong>Getting there from the airport:</strong> {item.arrivalTransfer}</p>}
       <PackNote value={item.clientNotes}/>
     </>}
+    </div>
   </article>;
 }
 function Spending({ currency, items }: { currency: string; items: TravelSpendingItem[] }) {
@@ -108,10 +126,11 @@ function Spending({ currency, items }: { currency: string; items: TravelSpending
     <tfoot><tr><th scope="row">Total</th><td>{travelMoney(estimated, currency)}</td>{hasActual && <td>{travelMoney(actual, currency)}</td>}<td/></tr></tfoot>
   </table></div>;
 }
+const dayId = (sectionId: string, day: number) => "day-" + sectionId + "-" + day;
 function SectionBody({ section, isPack, renderPhotos }: { section: TravelSection; isPack: boolean; renderPhotos: RenderPhotos }) {
   switch (section.type) {
     case "overview": return <><p>{section.content.summary}</p><Lines items={section.content.highlights}/></>;
-    case "itinerary": return <div className="private-proposal__timeline">{section.content.days.map(day => <article key={day.day}>
+    case "itinerary": return <div className="private-proposal__timeline">{section.content.days.map(day => <article key={day.day} id={isPack ? dayId(section.id, day.day) : undefined} tabIndex={isPack ? -1 : undefined}>
       <p className="private-proposal__eyebrow">Day {day.day}{day.date ? " · " + (isPack ? travelWeekdayDate(day.date) : travelDate(day.date)) : ""}{day.city ? " · " + day.city : ""}</p>
       <h3>{day.title}</h3>
       {day.summary && <p>{day.summary}</p>}
@@ -125,7 +144,7 @@ function SectionBody({ section, isPack, renderPhotos }: { section: TravelSection
     case "accommodation": return <div className="private-proposal__items">{section.content.items.map((item, i) => <StayCard key={i} item={item} isPack={isPack} renderPhotos={renderPhotos}/>)}</div>;
     case "budget": {
       const c = section.content;
-      return <><p>{basisLabels[c.basis]}</p><div className="private-proposal__options">{c.options.map(option => <article key={option.id}>
+      return <><p>{basisLabels[c.basis]}</p><div className="private-proposal__options">{c.options.map(option => <article key={option.id} data-recommended={option.recommended ? true : undefined}>
         <h3>{option.name}</h3>
         {option.recommended && <p className="private-proposal__eyebrow">Recommended</p>}
         {option.description && <p>{option.description}</p>}
@@ -134,16 +153,16 @@ function SectionBody({ section, isPack, renderPhotos }: { section: TravelSection
       </article>)}</div></>;
     }
     case "dining": case "transportation": case "recommendations": return <TextItems items={section.content.items} isPack={isPack} renderPhotos={renderPhotos}/>;
-    case "inclusions": return <div className="private-proposal__options"><article><h3>Included</h3><Lines items={section.content.included}/></article><article><h3>Not included</h3><Lines items={section.content.excluded}/></article></div>;
+    case "inclusions": return <div className="private-proposal__options private-pack__inclusion-columns"><article><h3>Included</h3><IconLines icon="TickCircle" items={section.content.included}/></article><article><h3>Not included</h3><IconLines icon="CloseCircle" items={section.content.excluded}/></article></div>;
     case "requirements": case "packing": return isPack
       ? <PackChecklist groups={section.content.groups}/>
       : <div className="private-proposal__items">{section.content.groups.map((group, i) => <article key={i}><h3>{group.title}</h3><Lines items={group.items.map(item => item.label + (item.required ? " (required)" : ""))}/></article>)}</div>;
     case "safety": return <>
-      {section.content.emergency.length > 0 && <dl className="private-pack__fact-grid">{section.content.emergency.map(item => <div key={item.id}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>}
+      {section.content.emergency.length > 0 && <div className="private-pack__contacts">{section.content.emergency.map(item => <Contact key={item.id} label={item.label} value={item.value}/>)}</div>}
       {section.content.guidance.length > 0 && <ol className="private-pack__numbered">{section.content.guidance.map((item, i) => <li key={i}>{item}</li>)}</ol>}
       {(section.content.dos?.length || section.content.donts?.length) ? <div className="private-pack__dos">
-        {section.content.dos?.length ? <article><h3>Do</h3><Lines items={section.content.dos}/></article> : null}
-        {section.content.donts?.length ? <article><h3>Don't</h3><Lines items={section.content.donts}/></article> : null}
+        {section.content.dos?.length ? <article><h3>Do</h3><IconLines icon="TickCircle" items={section.content.dos}/></article> : null}
+        {section.content.donts?.length ? <article><h3>Don't</h3><IconLines icon="CloseCircle" items={section.content.donts}/></article> : null}
       </div> : null}
     </>;
     case "essentials": return <FactGrid items={section.content.items}/>;
@@ -152,7 +171,7 @@ function SectionBody({ section, isPack, renderPhotos }: { section: TravelSection
   }
 }
 function DocumentSection({ section, isPack, renderPhotos }: { section: TravelSection; isPack: boolean; renderPhotos: RenderPhotos }) {
-  return <TWETravelDocumentSection id={"section-" + section.id} tabIndex={isPack ? -1 : undefined} className="private-proposal__section" layout={section.layout || "editorial"} title={section.title}>
+  return <TWETravelDocumentSection id={"section-" + section.id} tabIndex={isPack ? -1 : undefined} className={"private-proposal__section private-proposal__section--" + section.type} layout={section.layout || "editorial"} title={section.title}>
     {isPack && section.summary && <p className="private-pack__section-summary">{section.summary}</p>}
     <SectionBody section={section} isPack={isPack} renderPhotos={renderPhotos}/>
     {isPack && <PackNote value={section.clientNotes}/>}
@@ -178,8 +197,9 @@ function PackCover({ pack, preparedFor, renderPhotos }: { pack: TravelDocumentDa
 }
 const focusTarget = (id: string) => {
   const target = document.getElementById(id);
+  const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   target?.focus({ preventScroll: true });
-  target?.scrollIntoView({ block: "start" });
+  target?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
 };
 const quickItems = (s: TravelSection) => s.type === "flights" || s.type === "accommodation" || s.type === "transportation" ? s.content.items.length > 0 : s.type === "safety" && s.content.emergency.length > 0;
 const hasGlance = (doc: TravelDocumentData) => Boolean(doc.trip.destinations?.length || doc.packDetails?.purpose || doc.packDetails?.practicalInfo || doc.packDetails?.facts?.length || doc.packDetails?.plannerNote || doc.trip.travellerCount);
@@ -202,28 +222,60 @@ function PackContents({ pack, hasDocuments }: { pack: TravelDocumentData; hasDoc
     </div>
   </nav>;
 }
+type QuickCard = { key: string; icon: IconsaxName; label: string; target?: string; body: ReactNode };
+// Quick access uses the trip-at-a-glance tile language. A whole card opens its
+// section; phone links inside a card stay separately tappable.
+function QuickCards({ cards }: { cards: QuickCard[] }) {
+  return <div className="private-pack__quick-grid">{cards.map(card => <article key={card.key} className="private-pack__quick-card" data-link={card.target ? true : undefined}>
+    <span className="private-pack__icon" aria-hidden="true"><IconsaxIcon name={card.icon}/></span>
+    <h3>{card.target
+      ? <button type="button" onClick={() => focusTarget(card.target as string)}><span>{card.label}</span><span className="private-pack__quick-arrow" aria-hidden="true"><IconsaxIcon name="ArrowRight4"/></span></button>
+      : card.label}</h3>
+    <div className="private-pack__quick-body">{card.body}</div>
+  </article>)}</div>;
+}
 function PackAtAGlance({ sections, onArrival }: { sections: TravelSection[]; onArrival?: string[] }) {
   const flights = flightsByDeparture(sections.flatMap(s => s.type === "flights" ? s.content.items : []));
   const hotels = sections.flatMap(s => s.type === "accommodation" ? s.content.items : []);
-  const days = sections.flatMap(s => s.type === "itinerary" ? s.content.days : []);
+  const itineraries = sections.flatMap(s => s.type === "itinerary" ? s.content.days.map(day => ({ day, id: dayId(s.id, day.day) })) : []);
   const transfers = sections.flatMap(s => s.type === "transportation" ? s.content.items : []);
   const contacts = sections.flatMap(s => s.type === "safety" ? s.content.emergency : []);
+  const target = (type: TravelSection["type"], filled: (s: TravelSection) => boolean) => {
+    const found = sections.find(s => s.type === type && filled(s));
+    return found ? "section-" + found.id : undefined;
+  };
   const firstNight = hotels[0];
+  const cards: QuickCard[] = [
+    ...(flights.length ? [{ key: "flights", icon: "Airplane" as const, label: "Your flights", target: target("flights", s => s.type === "flights" && s.content.items.length > 0), body: flights.map((flight, index) => <div key={index}>
+      <strong>{airport(flight.departure)} → {airport(flight.arrival)}</strong>
+      <p>{flight.carrier} {flight.flightNumber} · {travelLocalDateTime(flight.departure.dateTime, flight.departure.timeZone)}</p>
+      {flight.bookingReference && <p>Booking reference <strong>{flight.bookingReference}</strong></p>}
+    </div>) }] : []),
+    ...(hotels.length ? [{ key: "stays", icon: "Building" as const, label: "Your accommodation", target: target("accommodation", s => s.type === "accommodation" && s.content.items.length > 0), body: hotels.map((hotel, index) => <div key={index}>
+      <strong>{hotel.name}</strong><p>{hotel.location}</p><p>{travelDate(hotel.checkIn)} – {travelDate(hotel.checkOut)}</p>
+    </div>) }] : []),
+    ...(onArrival?.length ? [{ key: "arrival", icon: "Location" as const, label: "When you land", body: <Lines items={onArrival}/> }] : []),
+    ...(transfers.length ? [{ key: "transfers", icon: "Car" as const, label: "Getting around", target: target("transportation", s => s.type === "transportation" && s.content.items.length > 0), body: transfers.map((item, i) => <div key={i}><strong>{item.heading}</strong></div>) }] : []),
+    ...(contacts.length ? [{ key: "contacts", icon: "Call" as const, label: "Emergency contacts", target: target("safety", s => s.type === "safety" && s.content.emergency.length > 0), body: contacts.map((item, i) => {
+      const href = phoneHref(item.value);
+      return <div key={i}><span>{item.label}</span>{href ? <a href={href}>{item.value}</a> : <strong>{item.value}</strong>}</div>;
+    }) }] : []),
+  ];
   return <>
-    {(flights.length > 0 || hotels.length > 0 || transfers.length > 0 || contacts.length > 0 || Boolean(onArrival?.length)) && <section id="pack-quick" tabIndex={-1} className="private-proposal__section private-pack__quick" aria-label="Quick-access details">
+    {cards.length > 0 && <section id="pack-quick" tabIndex={-1} className="private-proposal__section private-pack__quick" aria-label="Quick-access details">
       <h2>Quick-access details</h2>
-      {flights.length > 0 && <div className="private-pack__quick-flights"><h3>Your flights</h3>{flights.map((flight, index) => <div key={index}><strong>{airport(flight.departure)} → {airport(flight.arrival)}</strong><p>{flight.carrier} {flight.flightNumber} · {travelLocalDateTime(flight.departure.dateTime, flight.departure.timeZone)}</p>{flight.bookingReference && <p>Booking reference <strong>{flight.bookingReference}</strong></p>}</div>)}</div>}
+      <QuickCards cards={cards}/>
       {firstNight && (firstNight.arrivalTransfer || firstNight.checkInTime) && <div className="private-pack__first-night"><h3>Your first night · show your driver</h3>
         <strong>{firstNight.name}</strong><p>{firstNight.location}</p>
         <Facts items={[["Check-in", firstNight.checkInTime && travelDate(firstNight.checkIn) + " from " + firstNight.checkInTime], ["Confirmation", firstNight.bookingReference], ["Phone", firstNight.phone]]}/>
         {firstNight.arrivalTransfer && <p className="private-pack__multiline">{firstNight.arrivalTransfer}</p>}
       </div>}
-      {hotels.length > 0 && <div className="private-pack__quick-stays"><h3>Your accommodation</h3>{hotels.map((hotel, index) => <div key={index}><strong>{hotel.name}</strong><p>{hotel.location}</p><p>{travelDate(hotel.checkIn)} – {travelDate(hotel.checkOut)}</p></div>)}</div>}
-      {onArrival?.length ? <div className="private-pack__quick-stays"><h3>When you land</h3><Lines items={onArrival}/></div> : null}
-      {transfers.length > 0 && <div className="private-pack__quick-stays"><h3>Getting around</h3>{transfers.map((item, i) => <div key={i}><strong>{item.heading}</strong></div>)}</div>}
-      {contacts.length > 0 && <dl>{contacts.map((item, i) => <div key={i}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>}
     </section>}
-    {days.length > 0 && <section id="pack-days" tabIndex={-1} className="private-proposal__section"><h2>Your days at a glance</h2><div className="private-pack__day-list">{days.map((day, index) => <div key={index}><div><strong>Day {day.day}</strong>{day.date && <small>{travelDate(day.date)}</small>}</div><p>{day.title}{day.city ? " · " + day.city : ""}</p></div>)}</div></section>}
+    {itineraries.length > 0 && <section id="pack-days" tabIndex={-1} className="private-proposal__section"><h2>Your days at a glance</h2><div className="private-pack__day-list">{itineraries.map(({ day, id }, index) => <button type="button" key={index} onClick={() => focusTarget(id)}>
+      <span className="private-pack__day-number">Day {day.day}</span>
+      {day.date && <small>{travelDate(day.date)}</small>}
+      <span className="private-pack__day-title">{day.title}{day.city ? " · " + day.city : ""}</span>
+    </button>)}</div></section>}
   </>;
 }
 function Signature({ details }: { details?: TravelDocumentData["packDetails"] }) {

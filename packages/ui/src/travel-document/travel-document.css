@@ -80,10 +80,9 @@
 .private-pack__trip-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));margin:0;border-block:1px solid var(--document-rule)}
 .private-pack__trip-facts>div{padding:16px 12px;display:grid;gap:8px;align-content:start}.private-pack__trip-facts dt{font-size:.75rem;font-family:var(--font-impact);text-transform:uppercase;letter-spacing:.06em}.private-pack__trip-facts dd{margin:0;font-weight:600}
 .private-pack__contents{display:grid;gap:16px}.private-pack__contents-list{background:var(--brand-navy);border-radius:8px;padding:8px 16px}.private-pack__contents-list button{border:0;background:transparent;color:white;display:grid;grid-template-columns:2.25rem 1fr auto;align-items:center;gap:12px;width:100%;text-align:left;padding:16px 4px;cursor:pointer;font-size:1rem}.private-pack__contents-list button+button{border-top:1px solid #ffffff38}.private-pack__contents-list button:focus-visible{outline:2px solid var(--brand-gold);outline-offset:2px}.private-pack__contents-number,.private-pack__contents-list button>span:last-child{color:var(--brand-gold);font-family:var(--font-impact);font-weight:700}
-.private-pack__quick-flights{display:grid;gap:12px;background:var(--brand-navy);color:#fff;padding:20px;border-radius:8px}.private-pack__quick-flights h3{color:var(--brand-gold)}.private-pack__quick-stays{display:grid;gap:12px;border:1px solid var(--document-rule);border-radius:8px;padding:20px}.private-pack__quick-flights>div+div,.private-pack__quick-stays>div+div{border-top:1px solid currentColor;padding-top:12px}
-.private-pack__day-list{display:grid}.private-pack__day-list>div{display:grid;grid-template-columns:minmax(90px,130px) 1fr;gap:16px;align-items:start;padding:12px 0;border-bottom:1px solid #e1e4e9}.private-pack__day-list small{display:block;color:#76551c}
+.private-pack__day-list small{display:block;color:#76551c}
 .private-pack__closing{background:var(--brand-navy);color:#fff;border-radius:12px;padding:clamp(24px,5vw,48px);display:grid;gap:24px}.private-pack__closing h2{color:var(--brand-gold)}.private-pack__personal-note{font-family:var(--font-personal-note);font-weight:400;font-size:1.375rem;line-height:1.75;white-space:pre-wrap}
-@media(max-width:600px){.private-pack__trip-facts{grid-template-columns:1fr}.private-pack__day-list>div{grid-template-columns:90px 1fr;gap:8px}}
+@media(max-width:600px){.private-pack__trip-facts{grid-template-columns:1fr}}
 @media(max-width:700px){.private-pack__cover[data-layout="classic"][data-photo]{grid-template-columns:1fr;gap:0;min-height:0}.private-pack__cover[data-layout="classic"]>.private-pack__photos{grid-column:1;grid-row:1;height:280px}.private-pack__cover[data-layout="classic"]>.private-pack__cover-inner{grid-column:1;grid-row:2}.private-proposal__section[data-layout="immersive"]{padding-inline:20px}}
 
 .private-pack__flights{min-width:0;display:grid;gap:8px}
@@ -157,9 +156,6 @@
 .private-pack .private-proposal__timeline>article:last-child{border-bottom:0;padding-bottom:0}
 .private-pack .private-proposal__timeline .private-proposal__items{gap:16px;margin-top:8px}
 .private-pack .private-proposal__timeline .private-proposal__items h3{font-size:1.125rem}
-.private-pack .private-pack__quick-flights,.private-pack .private-pack__quick-stays{border:0;border-radius:0;background:transparent;color:var(--brand-navy);padding:0;gap:12px}
-.private-pack .private-pack__quick-flights h3,.private-pack .private-pack__quick-stays h3{border-bottom:1px solid var(--document-rule);padding-bottom:8px;color:var(--brand-navy)}
-.private-pack .private-pack__quick-flights>div+div,.private-pack .private-pack__quick-stays>div+div{border-color:#dce1e8}
 .private-pack__photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0}
 .private-pack__photos[data-single]{grid-template-columns:minmax(0,1fr)}
 .private-pack__photo{margin:0;min-width:0;display:grid;gap:8px}
@@ -270,6 +266,167 @@
 .private-pack__closing .private-pack__signature strong{color:var(--brand-gold)}
 .twe-travel-document .private-pack__closing>h2{font-family:var(--font-signature);font-weight:400;font-size:clamp(2.5rem,6vw,3.5rem)}
 
+/* Premium composition, shared by the client link and the CMS preview. Layout
+   decisions use container queries, so the preview's desktop and mobile frames
+   match what a client sees at that width. */
+.twe-travel-document{--doc-tile:color-mix(in srgb,currentColor 5%,transparent);--doc-label:#7a5c1e;--doc-ease:cubic-bezier(.22,1,.36,1);container:travel-document/inline-size}
+.twe-travel-document__body{display:grid;gap:16px;min-width:0}
+.private-pack__icon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--brand-navy);color:var(--brand-gold)}
+.private-pack__icon svg{width:20px;height:20px}
+
+/* Quick access: fully clickable cards in the trip-at-a-glance tile language. */
+.private-pack__quick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,248px),1fr));gap:12px}
+.private-pack__quick-card{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr);gap:8px 12px;align-content:start;min-width:0;padding:16px;border-radius:12px;background:var(--doc-tile);transition:transform .25s var(--doc-ease),box-shadow .25s var(--doc-ease)}
+.twe-travel-document .private-pack__quick-card h3{align-self:center;margin:0;font-family:var(--font-impact);font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--doc-label)}
+.private-pack__quick-card h3 button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:left;cursor:pointer}
+.private-pack__quick-card h3 button::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.private-pack__quick-card h3 button:focus-visible{outline:none}
+.private-pack__quick-card h3 button:focus-visible::after{outline:2px solid var(--brand-navy);outline-offset:2px}
+.private-pack__quick-arrow svg{display:block;width:18px;height:18px;transition:transform .25s var(--doc-ease)}
+.private-pack__quick-card[data-link]:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgb(1 12 51 / 8%)}
+.private-pack__quick-card[data-link]:hover .private-pack__quick-arrow svg{transform:translateX(3px)}
+.private-pack__quick-card[data-link]:active{transform:scale(.99)}
+.private-pack__quick-body{grid-column:1/-1;display:grid;gap:12px;min-width:0}
+.private-pack__quick-body>div{display:grid;gap:2px;min-width:0}
+.private-pack__quick-body p{font-size:.9375rem}
+.private-pack__quick-body a{position:relative;z-index:1;justify-self:start;color:inherit;font-weight:700;text-decoration-color:var(--brand-gold);text-underline-offset:3px}
+.private-pack__quick-body ul{display:grid;gap:4px;padding-left:1.1rem}
+.private-pack .private-pack__first-night{margin-top:4px}
+
+/* Days at a glance: compact day cards that open the day in the itinerary. */
+.private-pack__day-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px}
+.private-pack__day-list>button{display:grid;gap:4px;align-content:start;min-width:0;min-height:44px;padding:12px 16px;border:1px solid var(--document-rule);border-radius:12px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:transform .25s var(--doc-ease),border-color .25s var(--doc-ease)}
+.private-pack__day-list>button:hover{transform:translateY(-2px);border-color:#8791a3}
+.private-pack__day-list>button:focus-visible{outline:2px solid var(--brand-navy);outline-offset:2px}
+.private-pack__day-number{font-family:var(--font-impact);font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--doc-label)}
+.private-pack__day-title{font-weight:600}
+
+/* Itinerary as a timeline: a marker per day on a quiet connecting line. */
+.twe-travel-document .private-proposal__timeline{gap:0}
+.twe-travel-document .private-proposal__timeline>article{position:relative;border:0;padding:0 0 32px 36px;scroll-margin-top:24px;outline:none}
+.twe-travel-document .private-proposal__timeline>article:last-child{padding-bottom:0}
+.private-proposal__timeline>article::before{content:"";position:absolute;left:4px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--brand-gold);box-shadow:0 0 0 4px color-mix(in srgb,var(--brand-gold) 25%,transparent)}
+.private-proposal__timeline>article:not(:last-child)::after{content:"";position:absolute;left:9.5px;top:28px;bottom:4px;width:1px;background:var(--document-rule)}
+.private-proposal__section[data-layout="immersive"] .private-proposal__timeline>article::after{background:rgb(255 255 255 / 20%)}
+.twe-travel-document .private-proposal__timeline .private-proposal__items>article[data-timed]{grid-template-columns:72px minmax(0,1fr);column-gap:16px}
+.private-proposal__timeline .private-proposal__items>article[data-timed]>*{grid-column:2}
+.private-proposal__timeline .private-proposal__items>article[data-timed]>.private-pack__time{grid-column:1;grid-row:1/span 2;padding-top:2px}
+@container travel-document (min-width:720px){
+  .private-proposal__timeline>article:has(>.private-pack__photos){grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:24px}
+  .private-proposal__timeline>article:has(>.private-pack__photos)>*{grid-column:1}
+  .private-proposal__timeline>article:has(>.private-pack__photos)>.private-pack__photos{grid-column:2;grid-row:1/span 3;align-self:start;grid-template-columns:minmax(0,1fr)}
+  .private-proposal__timeline>article:has(>.private-pack__photos)>:is(.private-proposal__items,.private-pack__note){grid-column:1/-1}
+}
+
+/* Stays lead with their photo. */
+.private-pack__stay-body{display:grid;gap:8px;align-content:start;min-width:0}
+.twe-travel-document .private-proposal__items>.private-pack__stay[data-photo]{gap:0;padding:0;border:1px solid var(--document-rule);border-radius:12px;overflow:hidden}
+.private-pack__stay[data-photo]>.private-pack__photos{gap:2px}
+.private-pack__stay[data-photo] .private-pack__photo img{animation:none}
+.private-pack__stay[data-photo]>.private-pack__stay-body{padding:20px}
+@container travel-document (min-width:720px){
+  .twe-travel-document .private-proposal__items>.private-pack__stay[data-photo]{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+  .private-pack__stay[data-photo]>.private-pack__photos{grid-template-columns:minmax(0,1fr);align-content:start}
+  .private-pack__stay[data-photo] .private-pack__photo img{aspect-ratio:4/3}
+}
+
+/* Dining and recommendations: compact cards. */
+.private-proposal__section:is(.private-proposal__section--dining,.private-proposal__section--recommendations):not([data-layout="split"],[data-layout="feature_grid"]) .private-proposal__items{grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))}
+.twe-travel-document .private-proposal__section:is(.private-proposal__section--dining,.private-proposal__section--recommendations) .private-proposal__items{gap:12px}
+.twe-travel-document .private-proposal__section:is(.private-proposal__section--dining,.private-proposal__section--recommendations) .private-proposal__items>article{border:0;border-radius:12px;padding:16px;background:var(--doc-tile)}
+.private-proposal__section:is(.private-proposal__section--dining,.private-proposal__section--recommendations) .private-proposal__items>article>.private-pack__photos{order:-1;grid-template-columns:minmax(0,1fr)}
+
+/* Know before you go and fact tiles carry an icon where one fits. */
+.private-pack__fact-grid dt{display:flex;align-items:center;gap:8px}
+.private-pack__fact-grid dt svg{flex:none;width:16px;height:16px}
+
+/* Budget: side-by-side options; the recommended one is outlined and labelled. */
+.twe-travel-document .private-proposal__section--budget .private-proposal__options>article{border:1px solid var(--document-rule);border-radius:12px;padding:20px}
+.twe-travel-document .private-proposal__options>article[data-recommended]{border-color:#586172;box-shadow:0 10px 28px rgb(1 12 51 / 8%)}
+.private-proposal__options>article[data-recommended] .private-proposal__eyebrow{order:-1;justify-self:start;padding:4px 12px;border-radius:999px;background:var(--brand-navy);color:#fff;font-size:.75rem}
+.private-proposal__section[data-layout="immersive"] .private-proposal__options>article[data-recommended]{border-color:var(--brand-gold)}
+.private-proposal__section[data-layout="immersive"] .private-proposal__options>article[data-recommended] .private-proposal__eyebrow{background:var(--brand-gold);color:var(--brand-navy)}
+
+/* Included / not included and do / don't: icon lists in two columns. */
+.private-pack__icon-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.private-pack__icon-list li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;align-items:start}
+.private-pack__icon-list svg{width:20px;height:20px;margin-top:1px}
+.private-pack__icon-list[data-icon="TickCircle"] svg{color:var(--doc-label)}
+.private-pack__icon-list[data-icon="CloseCircle"] svg{color:#586172}
+.private-proposal__section[data-layout="immersive"] .private-pack__icon-list svg{color:var(--brand-gold)}
+.twe-travel-document .private-pack__inclusion-columns{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.twe-travel-document .private-pack__inclusion-columns>article{border:0;border-radius:12px;padding:20px;background:var(--doc-tile)}
+
+/* Safety: tap-to-call contact cards first. */
+.private-pack__contacts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px}
+.private-pack__contact{display:flex;align-items:center;gap:12px;min-width:0;padding:16px;border-radius:12px;background:var(--doc-tile)}
+.private-pack__contact>div{display:grid;gap:2px;min-width:0}
+.private-pack__contact span{font-family:var(--font-impact);font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--doc-label)}
+.private-pack__contact a{color:inherit;font-weight:700;font-size:1.0625rem;text-decoration-color:var(--brand-gold);text-underline-offset:3px}
+.private-proposal__section[data-layout="immersive"] :is(.private-pack__contact span,.private-pack__quick-card h3,.private-pack__day-number){color:var(--brand-gold)}
+.private-proposal__section[data-layout="immersive"] .private-pack__icon{background:var(--brand-gold);color:var(--brand-navy)}
+
+/* Entrance and stagger for card groups. */
+@keyframes twe-document-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+:is(.private-pack__quick-grid,.private-pack__day-list,.private-pack__contacts)>*{animation:twe-document-rise .5s var(--doc-ease) both}
+:is(.private-pack__quick-grid,.private-pack__day-list,.private-pack__contacts)>:nth-child(2){animation-delay:60ms}
+:is(.private-pack__quick-grid,.private-pack__day-list,.private-pack__contacts)>:nth-child(3){animation-delay:120ms}
+:is(.private-pack__quick-grid,.private-pack__day-list,.private-pack__contacts)>:nth-child(n+4){animation-delay:180ms}
+@media(prefers-reduced-motion:reduce){
+  :is(.private-pack__quick-grid,.private-pack__day-list,.private-pack__contacts)>*{animation:none!important}
+  .private-pack__quick-card,.private-pack__quick-arrow svg,.private-pack__day-list>button{transition:none!important;transform:none!important}
+}
+
+/* Theme: Classic. Book-like serif, centred chapter titles, ledger facts,
+   outlined square cards, a narrower reading measure, small inset photos. */
+.twe-travel-document[data-document-layout="classic"] .private-proposal__section>h2{text-align:center;text-wrap:balance}
+.twe-travel-document[data-document-layout="classic"] .private-proposal__section:not([data-layout="classic"])>h2::after{content:"";display:block;width:48px;height:1px;margin:16px auto 0;background:var(--brand-gold)}
+.twe-travel-document[data-document-layout="classic"] .private-pack__section-summary{text-align:center}
+.twe-travel-document[data-document-layout="classic"] :is(.private-pack__multiline,.private-pack__personal-note,.twe-travel-document__body>p){max-width:68ch}
+.private-pack .twe-travel-document[data-document-layout="classic"] .private-proposal__section{padding-block:48px}
+.twe-travel-document[data-document-layout="classic"] :is(.private-pack__quick-card,.private-pack__contact,.private-pack__inclusion-columns>article){background:transparent;border:1px solid var(--document-rule);border-radius:2px}
+.twe-travel-document[data-document-layout="classic"] .private-pack__day-list>button,.twe-travel-document[data-document-layout="classic"] .private-proposal__section--budget .private-proposal__options>article{border-radius:2px}
+.twe-travel-document[data-document-layout="classic"] .private-pack__icon{background:transparent;border:1px solid var(--document-rule);color:var(--brand-navy)}
+.twe-travel-document[data-document-layout="classic"] .private-pack__fact-grid>div{background:transparent;border-radius:0;border-bottom:1px solid var(--document-rule);padding:12px 0}
+.twe-travel-document[data-document-layout="classic"] .private-pack__photos[data-single]{width:min(100%,560px);margin-inline:auto}
+.twe-travel-document[data-document-layout="classic"] .private-pack__photos[data-single] img{aspect-ratio:4/3}
+.twe-travel-document[data-document-layout="classic"] .private-pack__photo figcaption{text-align:center;font-style:italic}
+
+/* Theme: Editorial. Magazine numbering that matches "What's inside", large
+   display titles, an asymmetric title column, pull-quote notes, wide photos. */
+.twe-travel-document[data-document-layout="editorial"]{counter-reset:doc-section}
+.twe-travel-document[data-document-layout="editorial"] .private-proposal__section:not(.private-proposal__response){counter-increment:doc-section}
+.twe-travel-document[data-document-layout="editorial"] .private-proposal__section:not(.private-proposal__response)>h2::before{content:counter(doc-section,decimal-leading-zero);display:block;margin-bottom:8px;font-family:var(--font-impact);font-size:.8125rem;font-weight:700;letter-spacing:.14em;color:var(--doc-label)}
+.twe-travel-document[data-document-layout="editorial"] .private-proposal__section[data-layout="immersive"]>h2::before{color:var(--brand-gold)}
+.twe-travel-document[data-document-layout="editorial"] .private-proposal__section>h2{font-size:clamp(2rem,5vw,3.25rem);line-height:1.02;text-wrap:balance}
+.twe-travel-document[data-document-layout="editorial"] .private-pack__note{position:relative;padding:4px 0 4px 40px;background:transparent;border-radius:0;font-size:1.0625rem;font-style:italic}
+.twe-travel-document[data-document-layout="editorial"] .private-pack__note::before{content:"\201C";position:absolute;left:0;top:-8px;font-family:var(--font-display);font-size:3rem;line-height:1;font-style:normal;color:var(--brand-gold)}
+.twe-travel-document[data-document-layout="editorial"] .private-pack__photos[data-single] img{aspect-ratio:21/9}
+@container travel-document (min-width:820px){
+  .twe-travel-document[data-document-layout="editorial"] .twe-travel-document__section{grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);column-gap:48px;align-items:start}
+  .twe-travel-document[data-document-layout="editorial"] .twe-travel-document__section>h2{position:sticky;top:24px;font-size:clamp(1.75rem,3.2vw,2.5rem)}
+}
+
+/* Theme: Immersive. A photo-led opening with the title over the image, navy
+   chapter bands, larger type and cards on dark surfaces. */
+.twe-travel-document[data-document-layout="immersive"]{font-size:1.0625rem}
+.twe-travel-document[data-document-layout="immersive"] .private-proposal__section:not([data-layout="classic"],[data-layout="immersive"],.private-proposal__response)>h2{margin:0;padding:clamp(24px,5cqi,48px) clamp(20px,4cqi,40px);background:var(--brand-navy);color:var(--brand-gold);font-size:clamp(2rem,5cqi,3.25rem);line-height:1.05;text-wrap:balance}
+.twe-travel-document[data-document-layout="immersive"] :is(.private-pack__quick-card,.private-pack__contact){background:var(--brand-navy);color:#fff}
+.twe-travel-document[data-document-layout="immersive"] :is(.private-pack__quick-card h3,.private-pack__contact span){color:var(--brand-gold)}
+.twe-travel-document[data-document-layout="immersive"] :is(.private-pack__quick-card,.private-pack__contact) .private-pack__icon{background:var(--brand-gold);color:var(--brand-navy)}
+.twe-travel-document[data-document-layout="immersive"] .private-pack__quick-card h3 button:focus-visible::after{outline-color:var(--brand-gold)}
+.twe-travel-document[data-document-layout="immersive"] .private-pack__photo img{aspect-ratio:3/2}
+.private-pack__cover[data-layout="immersive"][data-photo]{position:relative;display:grid;align-items:end;min-height:clamp(440px,72cqi,680px);overflow:hidden;color:#fff}
+.private-pack__cover[data-layout="immersive"][data-photo]>.private-pack__photos{position:absolute;inset:0;display:block}
+.private-pack__cover[data-layout="immersive"][data-photo] .private-pack__photo{height:100%}
+.private-pack .private-pack__cover[data-layout="immersive"][data-photo] .private-pack__photo :is(img,.private-pack__photo-placeholder){height:100%;aspect-ratio:auto}
+.private-pack__cover[data-layout="immersive"][data-photo] figcaption{position:absolute;top:12px;right:16px;z-index:2;color:#fff;font-size:.75rem}
+.private-pack__cover[data-layout="immersive"][data-photo]::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgb(1 12 51 / 94%) 0%,rgb(1 12 51 / 55%) 45%,rgb(1 12 51 / 10%) 100%)}
+.private-pack__cover[data-layout="immersive"][data-photo]>.private-pack__cover-inner{position:relative;z-index:1;padding:clamp(24px,6cqi,56px)}
+.private-pack__cover[data-layout="immersive"][data-photo] :is(h1,dt){color:var(--brand-gold)}
+.private-pack__cover[data-layout="immersive"][data-photo] .private-pack__trip-facts{border-color:rgb(255 255 255 / 30%)}
+.private-pack .private-pack__cover[data-layout="immersive"][data-photo] .private-pack__trip-facts>div+div{border-color:rgb(255 255 255 / 30%)}
+
 /* Browser print only; "Save as PDF" generates its own file (pdf.ts). One section per page where it fits, no
    interactive controls, colours kept, every detail expanded. */
 @page{size:A4;margin:14mm 12mm}
@@ -281,6 +438,8 @@
   .private-pack__cover{min-height:0!important;break-after:page}
   .private-pack__contents{break-after:page}
   .private-pack__contents-list button>span:last-child{display:none}
+  .private-pack__quick-arrow{display:none}
+  .private-pack__quick-card,.private-pack__day-list>button{transform:none!important;box-shadow:none!important}
   .twe-travel-document__section,.private-proposal__section,.private-pack__closing{break-before:page;break-inside:auto}
   :is(.private-pack__fact-grid>div,.private-pack__flight-entry,.private-proposal__items>article,.private-proposal__timeline>article,.private-pack__first-night,.private-pack__dos>article,.private-pack__spending tr,figure){break-inside:avoid}
   h2,h3{break-after:avoid}
