@@ -1854,3 +1854,9 @@ html[data-admin-theme="dark"] .portal-shell :is(.ui-field__control > .ui-field__
 /* Processing after an upload: one inline status line, not a skeleton. */
 .portal-shell .twe-processing-status { display: inline-flex; align-items: center; gap: var(--sys-space-2); margin: 0; color: var(--sys-muted); }
 .portal-shell .twe-processing-status .twe-action-spinner { display: inline-block; flex: none; }
+
+/* Stacked blocks never touch: a plain wrapper of panels, bars and editors uses
+   the shared grid gap, and history sits apart from the controls above it. */
+.twe-stack { display: grid; gap: var(--twe-space-grid); min-width: 0; }
+.twe-stack:empty { display: none; }
+.workspace-panel > .twe-history-disclosure:not(:first-child) { margin-top: var(--twe-space-compact); }

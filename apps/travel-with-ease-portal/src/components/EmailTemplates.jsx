@@ -207,7 +207,7 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
   return (
     <div className="email-templates twe-communications-workspace">
       {canActivate&&<div className="template-actions"><Button type="button" variant={workspace==="templates"?"primary":"ghost"} disabled={dirty||busy||saving} onClick={()=>setWorkspace("templates")}>Templates</Button><Button type="button" variant={workspace==="history"?"primary":"ghost"} disabled={dirty||busy||saving} onClick={()=>setWorkspace("history")}>Email history</Button></div>}
-      {workspace==="history"&&canActivate?<CommunicationHistory api={api} central initialStatus={initialEmailStatus}/>:<div>
+      {workspace==="history"&&canActivate?<CommunicationHistory api={api} central initialStatus={initialEmailStatus}/>:<div className="twe-stack">
       <section className="template-intro twe-template-picker">
         <SelectField
           label="Group"

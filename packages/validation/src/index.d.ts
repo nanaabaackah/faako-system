@@ -6,6 +6,7 @@ export declare const countries: readonly { readonly code: string; readonly name:
 export declare const countryCodes: readonly string[];
 export declare function countryName(code: string): string | undefined;
 export declare function destinationLabel(destination: { place?: string; countryCode: string }): string;
+export declare function destinationsHeadline(destinations?: readonly { place?: string; countryCode: string }[], max?: number): string;
 
 type PlaceTime = { dateTime: string; timeZone?: string };
 export declare function isTimeZone(value: unknown): value is string;

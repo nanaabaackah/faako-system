@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { countryCodes, isTimeZone, matchesTimeZone } from "@faako/validation";
+import { countryCodes, destinationsHeadline, isTimeZone, matchesTimeZone } from "@faako/validation";
 
 const boundedText = (maximum) => z.string().trim().min(1).max(maximum);
 const optionalText = (maximum) => z.string().trim().max(maximum).optional();
@@ -142,10 +142,19 @@ const closingSchema = z.object({
   visible: z.boolean().default(true), heading: boundedText(160), message: boundedText(2_000), actionLabel: optionalText(80), action: z.enum(["confirm", "contact", "download", "none"]).default("none"), mediaId: id.nullable().default(null),
 }).strict();
 
+function withDestinationHeadline(trip) {
+  const stops = trip?.destinations;
+  if (!Array.isArray(stops) || !stops.length || !stops.every(stop => stop && typeof stop === "object" && typeof stop.countryCode === "string")) return trip;
+  const place = stop => typeof stop.place === "string" ? stop.place.trim() : "";
+  const headline = destinationsHeadline(stops.map(stop => ({ countryCode: stop.countryCode, place: place(stop) })));
+  return headline ? { ...trip, destination: headline } : trip;
+}
+
 export const travelPlanBodySchema = z.object({
   schemaVersion: z.literal(1),
-  trip: z.object({ title: boundedText(160), destination: boundedText(160), startDate: isoDate, endDate: isoDate, currency, travellerLabel: optionalText(160), travellerCount: z.number().int().min(1).max(500).optional(),
-    destinations: z.array(z.object({ countryCode: z.enum(countryCodes), place: optionalText(120) }).strict()).max(20).optional() }).strict(),
+  // With stops listed, the destination headline is always built from them, so it can't disagree.
+  trip: z.preprocess(withDestinationHeadline, z.object({ title: boundedText(160), destination: boundedText(160), startDate: isoDate, endDate: isoDate, currency, travellerLabel: optionalText(160), travellerCount: z.number().int().min(1).max(500).optional(),
+    destinations: z.array(z.object({ countryCode: z.enum(countryCodes), place: optionalText(120) }).strict()).max(20).optional() }).strict()),
   cover: coverSchema,
   packDetails: z.object({
     welcome: optionalText(4_000), purpose: optionalText(200), practicalInfo: optionalText(4_000), insurance: optionalText(4_000),

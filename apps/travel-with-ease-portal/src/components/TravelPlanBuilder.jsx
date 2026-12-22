@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AnimatedLoadingState, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, StatusPill, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import DestinationsField from "./DestinationsField.jsx";
+import { destinationsHeadline } from "@faako/validation";
 import ActivityList from "./ActivityList.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import TravelCurrencyField from "./TravelCurrencyField.jsx";
@@ -347,7 +348,10 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
   };
   const editTrip = (key, value) => edit(current => ({
     ...current,
-    trip: { ...current.trip, [key]: value },
+    // Stops set the destination headline, so staff enter places once.
+    trip: key === "destinations" && value?.length
+      ? { ...current.trip, destinations: value, destination: destinationsHeadline(value) }
+      : { ...current.trip, [key]: value },
     sections: key === "currency"
       ? current.sections.map(section => ["budget", "spending"].includes(section.type) ? { ...section, content: { ...section.content, currency: value } } : section)
       : current.sections,
@@ -455,7 +459,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     {editable && <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy || participantBusy}>
       <fieldset className="travel-plan-editor-panel"><legend>Trip details</legend><div className="travel-plan-editor-grid">
         <TextField label="Plan title" required maxLength={160} value={body.trip.title} onChange={event => editTrip("title", event.target.value)}/>
-        <TextField label="Destination" required maxLength={160} value={body.trip.destination} onChange={event => editTrip("destination", event.target.value)}/>
+        {!body.trip.destinations?.length && <TextField label="Destination" required maxLength={160} value={body.trip.destination} onChange={event => editTrip("destination", event.target.value)}/>}
         <DateField label="Start date" clearable={false} required value={body.trip.startDate} onChange={event => editTrip("startDate", event.target.value)}/>
         <DateField label="End date" clearable={false} required value={body.trip.endDate} onChange={event => editTrip("endDate", event.target.value)}/>
         <TextField label="Prepared for" maxLength={160} value={body.trip.travellerLabel || ""} onChange={event => editTrip("travellerLabel", event.target.value)}/>

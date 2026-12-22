@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 import {AnimatedLoadingState,Checkbox,FileUpload,SelectField,TextField,useToast} from "@faako/ui";
 import Button from "./ActionButton.jsx";
+import { imageAccept, imageProblem, isImageFile, prepareImage } from "../lib/phonePhoto.js";
 
 const kinds=[["flight","Flight ticket"],["hotel","Hotel confirmation"],["transfer","Transfer voucher"],["activity","Activity ticket"],["booking","Booking confirmation"]];
 export default function BookingAttachments({api,session,reference,section,onChange,onBusyChange}){
@@ -17,10 +18,14 @@ export default function BookingAttachments({api,session,reference,section,onChan
   };
   const upload=async()=>{
     if(busy||!data?.uploadEnabled||!canWrite||!confirmed||!label.trim()||!file)return;
-    if(!["application/pdf","image/jpeg","image/png"].includes(file.type)||file.size>10*1024*1024||!file.size){pushToast({tone:"error",title:"Choose a PDF, JPEG or PNG up to 10 MB"});return;}
+    const pdf=file.type==="application/pdf";
+    if(!file.size||(pdf?file.size>10*1024*1024:!isImageFile(file))){pushToast({tone:"error",title:"Choose a PDF up to 10 MB or a photo"});return;}
     setBusy(true);setProgress(null);
     try{
-      const item=await api.upload(path,{body:file,headers:{"Content-Type":file.type,"X-CSRF-Token":session.csrfToken,"X-Booking-Kind":kind,"X-Booking-Label":encodeURIComponent(label.trim()),"X-Booking-Confirmed":"true"},onProgress:setProgress});
+      // Photos of tickets and confirmations are converted to JPEG or PNG within 10 MB.
+      let body=file;
+      if(!pdf){try{body=await prepareImage(file,{types:["image/jpeg","image/png"],maxBytes:10*1024*1024});}catch(error){pushToast({tone:"error",title:"Upload unsuccessful",message:imageProblem(error,"10 MB")});return;}}
+      const item=await api.upload(path,{body,headers:{"Content-Type":body.type,"X-CSRF-Token":session.csrfToken,"X-Booking-Kind":kind,"X-Booking-Label":encodeURIComponent(label.trim()),"X-Booking-Confirmed":"true"},onProgress:setProgress});
       add(item);setRevision(v=>v+1);setFile(null);setLabel("");setConfirmed(false);pushToast({tone:"success",title:"Booking attachment saved"});
     }catch(e){pushToast({tone:"error",title:"Upload unsuccessful",message:e.message});}
     finally{setBusy(false);setProgress(null);}
@@ -32,7 +37,7 @@ export default function BookingAttachments({api,session,reference,section,onChan
       {canWrite&&data?.uploadEnabled?<div className="travel-plan-editor-grid">
         <SelectField label="Booking type" value={kind} onChange={e=>setKind(e.target.value)} disabled={busy}>{kinds.map(([id,name])=><option key={id} value={id}>{name}</option>)}</SelectField>
         <TextField label="Attachment label" value={label} maxLength={120} disabled={busy} onChange={e=>setLabel(e.target.value)}/>
-        <FileUpload key={revision} label="File" accept="application/pdf,image/jpeg,image/png" disabled={busy} onChange={e=>setFile(e.target.files?.[0]||null)}/>
+        <FileUpload key={revision} label="File" accept={"application/pdf,"+imageAccept()} disabled={busy} onChange={e=>setFile(e.target.files?.[0]||null)}/>
         <Checkbox label="Contains no passports, visas, identity or medical documents." checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>
         {busy && (progress === 100 ? <p className="twe-processing-status" role="status"><span className="twe-action-spinner" aria-hidden="true"/>Processing attachment…</p> : <div className="publication-progress"><label>Uploading attachment</label><progress aria-label="Attachment upload progress" max="100" value={progress??undefined}/></div>)}
         <Button type="button" disabled={busy||!file||!confirmed||!label.trim()} onClick={()=>void upload()}>Upload</Button>
