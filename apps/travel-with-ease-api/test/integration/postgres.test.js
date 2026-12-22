@@ -24,6 +24,7 @@ import { DETAILED_FORM_ID, defaultDetailedDefinition } from "../../src/enquiries
 import { IntakeConfiguration } from "../../src/enquiries/intake-configuration.js";
 import { defaultIntakeDefinition, validateIntakeAdditionalAnswers } from "../../src/enquiries/intake-definition.js";
 import { EmailTemplates } from "../../src/notifications/templates.js";
+import { activeTransactionalCopy, transactionalDefaults } from "../../src/notifications/transactional-templates.js";
 import { defaultEnquiryCopy, defaultInvitationCopy } from "../../src/notifications/enquiry-template.js";
 import { configuredSmartEnquirySchema, configuredQuestionnaireSnapshot, smartEnquirySchema } from "../../src/enquiries/questionnaire-validation.js";
 import { QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, questions } from "../../src/enquiries/questionnaires/index.js";
@@ -782,6 +783,35 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal((await payments.get(proposal.reference)).paidMinor,5000);
   });
 
+  await context.test("the dashboard lists reviews, money owed and trips starting soon, for one organisation only",async()=>{
+    const editor={id:preservedUser,role:"editor",organisationId};
+    const owner={...editor,role:"owner"};
+    const repository=new TravelPlanRepository(pool,organisationId);
+    const day=offset=>new Date(Date.now()+offset*86400000).toISOString().slice(0,10);
+    const body=(title,start,end)=>({schemaVersion:1,trip:{title,destination:"Accra",startDate:start,endDate:end,currency:"GHS"},cover:{layout:"editorial",headline:title,heroMediaId:null},sections:[],closing:{visible:false,heading:"Closing",message:"Thanks",action:"none"}});
+    const review=await repository.create({sourceKind:"scratch",sourceId:null,body:body("Attention review",day(90),day(95))},editor,"attention-review");
+    await repository.submitForReview(review.reference,1,editor,"attention-review-submit");
+    const soon=await repository.create({sourceKind:"scratch",sourceId:null,stage:"pack",body:body("Attention soon",day(10),day(14))},editor,"attention-soon");
+    const later=await repository.create({sourceKind:"scratch",sourceId:null,stage:"pack",body:body("Attention later",day(60),day(64))},editor,"attention-later");
+    const payments=new TravelPlanPayments(pool,organisationId);
+    await payments.setTerms(soon.reference,{operationId:randomUUID(),expectedVersion:0,currency:"GHS",feeMinor:200000,depositMinor:100000},owner,"attention-terms");
+    await payments.record(soon.reference,{operationId:randomUUID(),expectedVersion:1,amountMinor:50000,receivedDate:day(0),paymentReference:"SYNTHETIC-ATTENTION",note:null},owner,"attention-payment");
+    await payments.setTerms(later.reference,{operationId:randomUUID(),expectedVersion:0,currency:"GHS",feeMinor:100000,depositMinor:50000},owner,"attention-paid-terms");
+    await payments.record(later.reference,{operationId:randomUUID(),expectedVersion:1,amountMinor:100000,receivedDate:day(0),paymentReference:"SYNTHETIC-PAID",note:null},owner,"attention-paid");
+    const attention=await repository.attention({limit:50});
+    const refs=list=>list.items.map(item=>item.reference);
+    assert.ok(refs(attention.reviews).includes(review.reference));
+    assert.ok(refs(attention.upcoming).includes(soon.reference));
+    assert.ok(!refs(attention.upcoming).includes(later.reference),"trips more than 30 days away wait");
+    const owed=attention.payments.items.find(item=>item.reference===soon.reference);
+    assert.deepEqual([owed.balanceMinor,owed.awaitingDeposit,owed.currency],[150000,true,"GHS"]);
+    assert.ok(!refs(attention.payments).includes(later.reference),"fully paid plans are not listed");
+    assert.ok(attention.reviews.total>=attention.reviews.items.length);
+    // Nothing from this organisation is visible to another one.
+    const other=await new TravelPlanRepository(pool,otherOrg).attention({limit:50});
+    for(const list of [other.reviews,other.responses,other.payments,other.upcoming])for(const reference of [review.reference,soon.reference,later.reference])assert.ok(!refs(list).includes(reference));
+  });
+
   await context.test("activation is identity-bound, atomic, single-use and audited; tutorials survive service recreation", async () => {
     const issuer = "https://activation.example.invalid";
     const settings = { issuer, audience: "a".repeat(64) };
@@ -1465,15 +1495,37 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
       assert.deepEqual(await templates.activeCopy(), defaultEnquiryCopy);
       assert.notEqual((await new EmailTemplates(runtimePool, otherOrg).activeCopy(contextualSlug)).heading, contextual.heading);
       assert.equal((await templates.history(owner, contextualSlug)).length, 2);
-      const packageSlug = (await templates.catalogue(owner)).find(option => option.context === "package")?.slug;
-      assert.ok(packageSlug, "Approved package catalogue must be editable");
-      const packageCopy = { ...(await templates.get(owner, packageSlug)).draft, heading: "Reviewed specific package" };
-      await templates.change(owner, "package-template-draft", 0, packageCopy, false, packageSlug);
-      await templates.change(owner, "package-template-active", 1, null, true, packageSlug);
-      assert.deepEqual(await templates.activeCopy(packageSlug), packageCopy);
-      assert.notEqual((await templates.activeCopy("enquiry-package")).heading, packageCopy.heading);
+      // One package template for every package; none is listed per package.
+      assert.equal((await templates.catalogue(owner)).some(option => option.context === "package"), false);
+      const packageCopy = { ...(await templates.get(owner, "enquiry-package")).draft, heading: "Reviewed package acknowledgement" };
+      await templates.change(owner, "package-template-draft", 0, packageCopy, false, "enquiry-package");
+      await templates.change(owner, "package-template-active", 1, null, true, "enquiry-package");
+      assert.deepEqual(await templates.activeCopy("enquiry-package"), packageCopy);
     } finally { await client.query("RESET ROLE"); client.release(); }
   });
+  await context.test("proposal, pack and code emails save, activate and send their wording under runtime grants", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("SET ROLE twe_test_runtime");
+      const query = (...args) => client.query(...args);
+      const runtimePool = { query, connect: async () => ({ query, release() {} }) };
+      const templates = new EmailTemplates(runtimePool, organisationId);
+      const owner = { ...actor, role: "owner" };
+      assert.deepEqual(await activeTransactionalCopy(runtimePool, organisationId, "proposal-verification"), transactionalDefaults["proposal-verification"]);
+      const copy = { ...transactionalDefaults["proposal-verification"], message: "Here is your code for the {{proposal}}: {{code}}." };
+      await templates.change(owner, "code-draft", 0, copy, false, "proposal-verification");
+      await templates.change(owner, "code-activate", 1, null, true, "proposal-verification");
+      assert.deepEqual(await activeTransactionalCopy(runtimePool, organisationId, "proposal-verification"), copy);
+      assert.deepEqual(await activeTransactionalCopy(runtimePool, otherOrg, "proposal-verification"), transactionalDefaults["proposal-verification"]);
+      await assert.rejects(templates.change(owner, "code-lost", 2, { ...copy, heading: "Hello", message: "No code here." }, false, "proposal-verification"), /Keep \{\{code\}\}/);
+      await assert.rejects(templates.change(owner, "staff-alert", 0, {}, false, "staff-review"), { status: 409 });
+      assert.equal((await templates.history(owner, "proposal-verification")).length, 2);
+    } finally {
+      await client.query("RESET ROLE");
+      client.release();
+    }
+  });
+
   await context.test("Drive sync uses runtime grants, keeps immutable revisions and isolates tenants", async () => {
     const client = await pool.connect();
     let version = "1", downloads = 0, description;

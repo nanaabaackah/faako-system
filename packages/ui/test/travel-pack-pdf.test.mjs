@@ -33,3 +33,12 @@ test("file names are safe and named after the trip", () => {
   assert.equal(travelPackFileName("Istanbul editorial Travel Pack"), "Istanbul editorial Travel Pack.pdf");
   assert.equal(travelPackFileName("///"), "Travel pack.pdf");
 });
+
+test("dining price levels render in the PDF for any trip currency", async () => {
+  for (const currency of ["GHS", "USD", "NGN", "KES"]) {
+    const document = { ...pack("classic", 1), trip: { ...pack("classic", 1).trip, currency } };
+    document.sections = [{ id: "d", type: "dining", title: "Dining", content: { items: [{ heading: "Chez Ama", cuisine: "Ghanaian", priceLevel: 3 }] } }];
+    const { blob } = await createTravelPackPdf({ document, preparedFor: "Ama", updatedAt: "2027-01-01T10:00:00Z", loadFont, loadImage: async () => null });
+    assert.equal(Buffer.from(await blob.arrayBuffer()).subarray(0, 5).toString(), "%PDF-", currency);
+  }
+});

@@ -5,7 +5,7 @@ import {
   QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, branching,
   questionnaireRoute, questionnaireSteps, questions, selectedServiceFromAnswers, isTravelDateRangeQuestion, isValidTravelDateRange, FLEXIBLE_TRAVEL_DATES,
 } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
-import { detailedDefinitionSchema, detailedApplicableIds } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
+import { detailedDefinitionSchema, detailedApplicableIds, detailedRoute } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import { HELP_CHOICE, answersWithService, choicesForEntry, entryWithService } from "../lib/service-choice.js";
 import ServiceChoices from "./ServiceChoices.jsx";
 import TurnstileChallenge from "./TurnstileChallenge.jsx";
@@ -145,7 +145,7 @@ function EnquiryWizardContent({ serviceChoices }) {
   const entry = useMemo(() => choices.length ? entryWithService(savedEntry, service) : savedEntry, [choices, savedEntry, service]);
   const questionMap = useMemo(() => configured ? Object.fromEntries(configured.definition.questions.map(item => [item.id, { ...(questions[item.id]?.type === item.type ? questions[item.id] : {}), ...item }])) : questions, [configured]);
   const applicable = useMemo(() => configured ? detailedApplicableIds(configured.definition, entry.context, answers) : applicableQuestionIds(entry.context, answers), [entry, answers, configured]);
-  const route = questionnaireRoute(entry.context, answers);
+  const route = configured ? detailedRoute(entry.context, answers) : questionnaireRoute(entry.context, answers);
   const steps = useMemo(() => [...(choices.length ? [{ id: "service-choice", title: "Choose your service", questionIds: [], chooseService: true }] : []),
     ...(configured?.definition.steps || questionnaireSteps)
     .filter((step) => step.routes.includes("all") || step.routes.includes(route))

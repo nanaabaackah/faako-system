@@ -104,20 +104,22 @@ test("demo mutations stay in memory and unsupported actions cannot report succes
   await assert.rejects(api.get("/api/auth/session"), { status: 401 });
 });
 
-test("contextual template catalogue exposes package-specific editing without changing shared acknowledgement", async () => {
+test("the email catalogue is grouped, has one package template and keeps staff alerts read-only", async () => {
   const api = createWorkspaceFixture();
   const { items } = await api.get("/api/agent/templates/catalogue");
-  const selected = items.find(item => item.context === "package");
-  assert.ok(selected);
-  const base = "/api/agent/templates/" + selected.slug;
-  const shared = await api.get("/api/agent/templates/enquiry-package");
+  assert.equal(items.some(item => item.context === "package"), false, "no per-package templates");
+  assert.deepEqual([...new Set(items.map(item => item.group))], ["enquiries", "administration", "questionnaires", "proposals", "packs", "verification"]);
+  const base = "/api/agent/templates/proposal-client";
   const initial = await api.get(base);
-  const copy = { ...initial.draft, heading: "Custom package acknowledgement" };
-  const draft = await api.post(base + "/draft", { json: { expectedVersion: 0, copy } });
-  assert.notEqual(draft.active.heading, copy.heading);
+  const copy = { ...initial.draft, ctaLabel: "See your proposal" };
+  await api.post(base + "/draft", { json: { expectedVersion: 0, copy } });
   const activated = await api.post(base + "/activate", { json: { expectedVersion: 1 } });
-  assert.equal(activated.active.heading, copy.heading);
-  assert.deepEqual(await api.get("/api/agent/templates/enquiry-package"), shared);
+  assert.equal(activated.active.ctaLabel, "See your proposal");
+  const preview = await api.post(base + "/preview", { json: activated.active });
+  assert.match(preview.text, /See your proposal/);
+  assert.equal((await api.get("/api/agent/templates/staff-review")).editable, false);
+  await assert.rejects(api.post("/api/agent/templates/staff-review/draft", { json: { expectedVersion: 0, copy: {} } }), /set by the system/);
+  assert.match((await api.post("/api/agent/templates/enquiry-staff-notification/preview", { json: {} })).subject, /new enquiry/);
   const editor = createWorkspaceFixture({ role: "editor" });
   assert.equal((await editor.get("/api/agent/templates/catalogue")).items.some(item => item.slug === "staff-invitation"), false);
 });

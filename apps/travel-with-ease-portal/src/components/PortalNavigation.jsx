@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ERPDrawer, ErpMobileBottomNavFrame, ErpNavSidebar, useSidebarCollapsedState } from "@faako/ui";
-import { getPortalModules } from "../lib/portalModules.js";
+import { getPortalModules, portalGroupFor, portalGroupLabels } from "../lib/portalModules.js";
 import NavigationIcon from "./NavigationIcon.jsx";
 import ProfileAvatar from "./ProfileAvatar.jsx";
 import PortalSearch from "./PortalSearch.jsx";
@@ -94,6 +94,7 @@ export default function PortalNavigation({
     .map((id) => navigation.find((item) => item[0] === id))
     .filter(Boolean);
   const modules = getPortalModules(navigation);
+  const drawerItems = navigation.filter(([id]) => id !== "appearance" || !navigation.some(([key]) => key === "content"));
   const activeModule = modules.find(module => module.children.some(child => child.id === section));
   const account = navigation.find(([id]) => id === "settings");
   const goModule = path => {
@@ -112,6 +113,7 @@ export default function PortalNavigation({
           className="twe-faako-sidebar"
           brand={{ name: "Travel With Ease", sidebarMarkUrl: brandMark, homePath: "/overview" }}
           items={modules}
+          groupLabels={portalGroupLabels}
           currentPath={activeModule?.path || "/account"}
           fallbackPath="/overview"
           navLabel="Staff navigation"
@@ -186,7 +188,14 @@ export default function PortalNavigation({
           <ProfileAvatar user={session.user}/><span><strong>{session.user.displayName}</strong><small>{roleLabel(session.user.role)}</small></span>
         </div>}
         <nav aria-label="All workspace modules">
-          {navigation.filter(([id]) => id !== "appearance" || !navigation.some(([key]) => key === "content")).map((item) => button(item))}
+          {Object.entries(portalGroupLabels).map(([group, heading]) => {
+            const items = drawerItems.filter(([id]) => portalGroupFor(id) === group);
+            return items.length > 0 && <Fragment key={group}>
+              <p className="twe-menu-group" aria-hidden="true">{heading}</p>
+              <div role="group" aria-label={heading}>{items.map(item => button(item))}</div>
+            </Fragment>;
+          })}
+          {drawerItems.filter(([id]) => !portalGroupFor(id)).map(item => button(item))}
           <button type="button" onClick={() => { close(); onSignOut(); }}>
             <NavigationIcon name="logout"/><span>Sign out</span>
           </button>

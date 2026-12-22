@@ -3,17 +3,18 @@ import { Button, SelectField, InlineNotice } from "@faako/ui";
 import { Question } from "../../../travel-with-ease-web/src/components/EnquiryWizard.jsx";
 import ServiceChoices from "../../../travel-with-ease-web/src/components/ServiceChoices.jsx";
 import { HELP_CHOICE, answersWithService, choicesForEntry, entryWithService, serviceChoices } from "../../../travel-with-ease-web/src/lib/service-choice.js";
-import { detailedDefinitionSchema, detailedApplicableIds } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
-import { branching, questionnaireRoute, questions, SERVICE_OPTIONS } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
+import { detailedDefinitionSchema, detailedApplicableIds, detailedRoute, detailedRouteOptions } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
+import { branching, questions, SERVICE_OPTIONS } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
 
 const namesOnly=SERVICE_OPTIONS.map(({id,title})=>({id,title,fee:"",text:""}));
 
-export default function DetailedFormPreview({ api, definition }) {
+export default function DetailedFormPreview({ api, definition, route: editing = "" }) {
   const [viewport,setViewport]=useState("desktop");
-  const [entry,setEntry]=useState("general");
+  // Opens on the service being edited; any service can still be previewed.
+  const [entry,setEntry]=useState(()=>detailedRouteOptions.find(option=>option.route===editing)?.serviceId||"general");
   const [answers,setAnswers]=useState({});
   const [index,setIndex]=useState(0);
-  const [service,setService]=useState("");
+  const [service,setService]=useState(()=>SERVICE_OPTIONS.some(item=>item.id===entry)?entry:"");
   const [published,setPublished]=useState(namesOnly);
   useEffect(()=>{
     let active=true;
@@ -29,7 +30,7 @@ export default function DetailedFormPreview({ api, definition }) {
   const checked=detailedDefinitionSchema.safeParse(definition);
   if(!checked.success)return <InlineNotice tone="warning" title="Preview unavailable" message={checked.error.issues[0].message}/>;
   const {context}=choices.length?entryWithService(saved,service):saved;
-  const route=questionnaireRoute(context,answers);
+  const route=detailedRoute(context,answers);
   const visible=detailedApplicableIds(checked.data,context,answers);
   const steps=[...(choices.length?[{id:"service-choice",title:"Choose your service",questionIds:[],chooseService:true}]:[]),...checked.data.steps.filter(step=>step.routes.includes(route)).map(step=>({...step,questionIds:step.questionIds.filter(id=>visible.includes(id)&&!(service===HELP_CHOICE&&id===branching.serviceRouterQuestionId))})).filter(step=>step.questionIds.length)];
   const position=Math.min(index,Math.max(steps.length-1,0));

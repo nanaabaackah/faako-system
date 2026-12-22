@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultDetailedDefinition, detailedDefinitionSchema, detailedApplicableIds } from "../src/enquiries/questionnaires/configuration.js";
+import { defaultDetailedDefinition, detailedDefinitionSchema, detailedApplicableIds, detailedRoute } from "../src/enquiries/questionnaires/configuration.js";
 import { applicableQuestionIds, branching } from "../src/enquiries/questionnaires/index.js";
 
 test("default detailed configuration preserves existing visible questions for every service route", () => {
@@ -41,4 +41,31 @@ test("custom conditional questions require an earlier visible parent on each rou
   assert.equal(detailedApplicableIds(definition, { serviceId: "group" }, { [parent.id]: "Guided" }).includes(child.id), false);
   definition.steps.at(-1).questionIds.reverse();
   assert.equal(detailedDefinitionSchema.safeParse(definition).success, false);
+});
+test("forms saved before Premium had its own route still ask Premium the Full Trip Planning questions", () => {
+  const saved = defaultDetailedDefinition();
+  saved.steps = saved.steps.map(step => ({ ...step, routes: step.routes.filter(route => route !== "premium") }));
+  const read = detailedDefinitionSchema.parse(saved);
+  assert.deepEqual(read.steps.filter(step => step.routes.includes("premium")).map(step => step.id),
+    read.steps.filter(step => step.routes.includes("planning")).map(step => step.id));
+  assert.deepEqual(detailedApplicableIds(read, { serviceId: "premium" }, {}), [...applicableQuestionIds({ serviceId: "premium" }, {})]);
+  assert.deepEqual(detailedDefinitionSchema.parse(read), read);
+});
+test("Premium and Full Trip Planning can ask different questions", () => {
+  const definition = defaultDetailedDefinition();
+  assert.equal(detailedRoute({ serviceId: "premium" }, {}), "premium");
+  assert.equal(detailedRoute({ serviceId: "full_planning" }, {}), "planning");
+  assert.equal(detailedRoute({ packageId: "sample", serviceId: "premium" }, {}), "package");
+  const concierge = { id: "900000000003", label: "Concierge requests", description: "", type: "PARAGRAPH_TEXT", required: false, options: [] };
+  definition.questions.push(concierge);
+  definition.steps.push({ id: "concierge", title: "Concierge", routes: ["premium"], questionIds: [concierge.id] });
+  const experience = definition.steps.find(step => step.id === "experience");
+  experience.routes = experience.routes.filter(route => route !== "premium");
+  const checked = detailedDefinitionSchema.parse(definition);
+  const premium = detailedApplicableIds(checked, { serviceId: "premium" }, {});
+  const planning = detailedApplicableIds(checked, { serviceId: "full_planning" }, {});
+  assert.equal(premium.includes(concierge.id), true);
+  assert.equal(planning.includes(concierge.id), false);
+  assert.equal(premium.some(id => experience.questionIds.includes(id)), false);
+  assert.equal(experience.questionIds.every(id => planning.includes(id)), true);
 });

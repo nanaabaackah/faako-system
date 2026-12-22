@@ -2,10 +2,10 @@ import { z } from "zod";
 import { emailSchema, phoneSchema } from "@faako/validation";
 import {
   QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, SERVICE_OPTIONS,
-  applicableQuestionIds, branching, questions, selectedServiceFromAnswers, questionnaireRoute, isValidTravelDateRange,
+  applicableQuestionIds, branching, questions, selectedServiceFromAnswers, isValidTravelDateRange,
 } from "./questionnaires/index.js";
 
-import { detailedApplicableIds, detailedDefinitionSchema } from "./questionnaires/configuration.js";
+import { detailedApplicableIds, detailedDefinitionSchema, detailedRoute } from "./questionnaires/configuration.js";
 
 const answerValue = z.union([
   z.string().trim().max(2000),
@@ -120,7 +120,7 @@ export function configuredQuestionnaireSnapshot(data, definition) {
     applicableQuestionIds: applicableIds,
     questionSnapshots: Object.fromEntries(applicableIds.map(id => {
       const item = byId[id];
-      const step = definition.steps.find(step => step.routes.includes(questionnaireRoute(data.context, data.answers)) && step.questionIds.includes(id));
+      const step = definition.steps.find(step => step.routes.includes(detailedRoute(data.context, data.answers)) && step.questionIds.includes(id));
       return [id, { id, label: item.label, sectionId: step.id, sectionTitle: step.title, source: item.source || "cms", options: item.options }];
     })),
     answers: Object.fromEntries(applicableIds.filter(id => data.answers[id] !== undefined && data.answers[id] !== "" && data.answers[id]?.length !== 0).map(id => [id, data.answers[id]])),
