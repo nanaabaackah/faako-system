@@ -12,6 +12,8 @@ import TravelPlanSectionEditor, { FactList, StringList } from "./TravelPlanSecti
 import TravelPlanPhotoPicker from "./TravelPlanPhotoPicker.jsx";
 import LoadBoundary from "./LoadBoundary.jsx";
 import PreviewModal from "./PreviewModal.jsx";
+import ConversionSummary from "./ConversionSummary.jsx";
+import { packOutstanding } from "../../../travel-with-ease-api/src/travel-plans/conversion.js";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptionsFor, getTravelPlanLayouts, formatTravelPlanLabel as label, travelPlanStatus } from "../lib/travelPlanDraft.js";
 import { ghanaToday, staffDate, staffDateTime } from "../lib/staffDates.js";
@@ -192,6 +194,17 @@ function ProposalParticipantsPanel({ api, session, record, showRoster, disabled,
       .finally(() => { if (active) setLoading(false); });
     return () => { active=false; };
   }, [api, endpoint, record.version, record.status, retry]);
+  // Start the roster with the client from the source enquiry.
+  const enquiryId = session.user.permissions.includes("enquiries.read") ? record.source_enquiry_id : null;
+  useEffect(() => {
+    if (!enquiryId) return undefined;
+    let active = true;
+    api.get(`/api/agent/inquiries/${enquiryId}`, { responseMode: "data" }).then(enquiry => {
+      const name = enquiry.contact?.name?.trim() || "", email = enquiry.contact?.email?.trim() || "";
+      if (active && name && email) setRows(current => current[0].name || current[0].email ? current : [{ ...current[0], name, email }, ...current.slice(1)]);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [api, enquiryId]);
   useEffect(() => {
     onBusyChange(busy || confirm || confirmSend || Boolean(linkAction));
     return () => onBusyChange(false);
@@ -288,6 +301,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState({ status: "saved", error: "", dirty: false });
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [convertOpen, setConvertOpen] = useState(false);
   const [previewViewport, setPreviewViewport] = useState("desktop");
   const [deliveryAction, setDeliveryAction] = useState(null);
   const [newSectionType, setNewSectionType] = useState("itinerary");
@@ -408,6 +422,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
   const canStartUpdate=canWrite&&planningAllowed&&!updating&&Boolean(record.approved_revision_id)&&(record.stage==="proposal"?["approved","sent","viewed","accepted","declined","expired"].includes(record.status):["approved","delivered"].includes(record.status));
   const editable = planningAllowed && workingStatus === "draft" && canWrite;
   const sectionOptions = travelPlanSectionOptionsFor(record?.stage);
+  const outstanding = record.stage === "pack" ? packOutstanding(body) : [];
   const missingCount = sectionOptions.filter(([type]) => !body.sections.some(section => section.type === type)).length;
   return <section className="travel-plan-builder" aria-label={`Edit ${body.trip.title}`}>
     <header className="travel-plan-builder__header">
@@ -428,8 +443,10 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     </div>
     {error && <InlineNotice tone="danger" title="Travel plan request unsuccessful" message={error}/>} 
     {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>} 
+    {record.stage==="pack"&&record.status!=="delivered"&&outstanding.length>0&&<InlineNotice tone="warning" title="Before sending" message={outstanding.map(item=>item.label).join(" · ")}/>}
     {updating&&<InlineNotice tone="info" title={workingStatus==="approved"?"Update approved, not published":"Unpublished update"} message="Clients continue to see the previous approved version."/>}
-    {record.stage === "proposal" && <ProposalParticipantsPanel api={api} session={session} record={record} showRoster={!updating && ["approved","sent","viewed","accepted","declined","expired"].includes(record.status)} disabled={Boolean(busy)} onBusyChange={setParticipantBusy} onConvert={()=>transition("convert")}/>}
+    {record.stage === "proposal" && <ProposalParticipantsPanel api={api} session={session} record={record} showRoster={!updating && ["approved","sent","viewed","accepted","declined","expired"].includes(record.status)} disabled={Boolean(busy)} onBusyChange={setParticipantBusy} onConvert={()=>setConvertOpen(true)}/>}
+    <ConversionSummary api={api} reference={reference} open={convertOpen} converting={busy==="convert"} onCancel={()=>setConvertOpen(false)} onConfirm={async()=>{await transition("convert");setConvertOpen(false);}}/>
     {record.stage === "pack" && <TravelPlanPaymentPanel api={api} session={session} reference={reference} currency={body.trip.currency} disabled={Boolean(busy)} onBusyChange={setPaymentBusy} onDepositChange={setDepositConfirmed}/>}
     {!updating && record.stage==="pack" && ["approved","delivered"].includes(record.status) && <PackDeliveryPanel api={api} session={session} record={record} disabled={Boolean(busy)||paymentBusy} onBusyChange={setParticipantBusy} onPrimaryActionChange={setDeliveryAction}/>}
     {record.stage === "pack" && !planningAllowed && record.status === "draft" && <p className="travel-plan-section-note">Confirm the required deposit to unlock planning.</p>}
