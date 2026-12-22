@@ -205,7 +205,7 @@ html[data-admin-theme="dark"] .twe-menu-drawer nav button[aria-current="page"]:i
 .twe-sidebar-identity { display:grid; min-width:0; text-align:start; line-height:1.25; }
 .twe-sidebar-identity strong,
 .twe-sidebar-identity small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.twe-sidebar-identity small { margin-top:2px; opacity:.72; text-transform:capitalize; }
+.twe-sidebar-identity small { margin-top:2px; color:var(--erp-sidebar-muted); font-weight:600; text-transform:capitalize; }
 .twe-drawer-identity { display:flex; align-items:center; gap:12px; margin:0 0 14px; padding:12px; border:1px solid var(--sys-border); border-radius:var(--twe-radius-card); background:var(--sys-surface); color:var(--sys-text); }
 .twe-drawer-identity > span { display:grid; min-width:0; }
 .twe-drawer-identity strong,

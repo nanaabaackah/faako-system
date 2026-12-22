@@ -209,6 +209,9 @@
 .erp-nav-sidebar__nav {
   display: grid;
   align-content: start;
+  /* The list scrolls, so rows keep their content height: a crowded sidebar must
+     never squeeze group headings (overflow:hidden) into an unreadable sliver. */
+  grid-auto-rows: max-content;
   gap: var(--ui-app-sidebar-nav-gap, 0.42rem);
   flex: 1;
   min-height: 0;
