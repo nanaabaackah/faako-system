@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import type { ReactNode } from "react";
 import { Checkbox } from "../components/ChoiceFields";
 import { IconsaxIcon } from "../components/IconsaxIcon";
 import { TWETravelDocument, TWETravelDocumentSection } from "../components/TWETravelDocument";
-import { travelAccessUntil, travelDate, travelDestinations, travelLocalDateTime, travelMoney, travelNights, travelUpdatedDate, travelWeekdayDate } from "./format";
+import { travelAccessUntil, travelDate, travelDestinations, travelLocalDateTime, travelMoney, travelNights, travelPriceLevel, travelPriceSymbol, travelUpdatedDate, travelWeekdayDate } from "./format";
 import { flightsByDeparture } from "./flights";
 import { FlightTicketRow } from "./FlightTickets";
 import type { TravelChecklistGroup, TravelDocumentData, TravelDocumentFile, TravelEntry, TravelFact, TravelFlight, TravelPhoto, TravelSection, TravelSpendingItem, TravelStay } from "./types";
@@ -44,13 +44,17 @@ function Facts({ items, className = "private-pack__facts" }: { items: [string, R
 function FactGrid({ items }: { items: TravelFact[] }) {
   return <dl className="private-pack__fact-grid">{items.map((item, i) => <div key={i}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>;
 }
-const priceLevel = (level?: number) => level ? <span className="private-pack__price-level" aria-label={"Price level " + level + " of 4"}>{"₵".repeat(level)}<span aria-hidden="true">{"₵".repeat(4 - level)}</span></span> : null;
+const DocumentCurrency = createContext<string | undefined>(undefined);
+function PriceLevel({ level }: { level: number }) {
+  const currency = useContext(DocumentCurrency), sign = travelPriceSymbol(currency);
+  return <span className="private-pack__price-level" aria-label={"Price level " + level + " of 4"}>{sign ? <>{sign.repeat(level)}<span aria-hidden="true">{sign.repeat(4 - level)}</span></> : travelPriceLevel(level, currency)}</span>;
+}
 const airport = (place: { location: string; code?: string }) => place.code ? place.code : place.location;
 function TextItems({ items, isPack, renderPhotos }: { items: TravelEntry[]; isPack: boolean; renderPhotos: RenderPhotos }) {
   return <div className="private-proposal__items">{items.map((item, index) => <article key={index}>
     {isPack && item.time && <p className="private-pack__time">{item.time}</p>}
     <h3>{item.heading}</h3>
-    {(item.cuisine || item.priceLevel) && <p className="private-pack__cuisine">{item.cuisine}{item.cuisine && item.priceLevel ? " · " : ""}{priceLevel(item.priceLevel)}</p>}
+    {(item.cuisine || item.priceLevel) && <p className="private-pack__cuisine">{item.cuisine}{item.cuisine && item.priceLevel ? " · " : ""}{item.priceLevel ? <PriceLevel level={item.priceLevel}/> : null}</p>}
     {item.text && <p>{item.text}</p>}
     {isPack && <>
       {(item.pickup || item.estimatedCost) && <dl className="private-pack__activity-facts">
@@ -252,7 +256,7 @@ export function TravelDocumentView({ kind, document: doc, renderPhotos, prepared
       </TWETravelDocumentSection>}
       <PackAtAGlance sections={doc.sections} onArrival={details?.onArrival}/>
     </>}
-    {doc.sections.map(section => <DocumentSection key={section.id} section={section} isPack={isPack} renderPhotos={renderPhotos}/>)}
+    <DocumentCurrency.Provider value={doc.trip.currency}>{doc.sections.map(section => <DocumentSection key={section.id} section={section} isPack={isPack} renderPhotos={renderPhotos}/>)}</DocumentCurrency.Provider>
     {isPack && details?.insurance && <TWETravelDocumentSection id="pack-insurance" tabIndex={-1} className="private-proposal__section" title="Travel insurance"><p className="private-pack__multiline">{details.insurance}</p></TWETravelDocumentSection>}
     {isPack && documents.length > 0 && <TWETravelDocumentSection id="pack-documents" tabIndex={-1} className="private-proposal__section" title="Documents"><div className="private-pack__document-list">{documents.map(file => <article key={file.id}>
       <div><strong>{file.label}</strong>{file.description && <p>{file.description}</p>}{fileSummary(file) && <small>{fileSummary(file)}</small>}</div>
