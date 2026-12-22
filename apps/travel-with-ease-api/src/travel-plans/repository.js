@@ -291,7 +291,7 @@ export class TravelPlanRepository {
   async decisions(client, plan) {
     const { rows } = await client.query(`SELECT p.name,d.decision,d.selected_option_id::text AS selected_option_id FROM twe.proposal_participants p
       JOIN twe.proposal_participant_decisions d ON d.organisation_id=p.organisation_id AND d.plan_id=p.plan_id AND d.revision_id=p.revision_id AND d.participant_id=p.id
-      WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,p.id`, [this.organisationId, plan.id, plan.approved_revision_id]);
+      WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.revision_id=$3 ORDER BY p.created_at,lower(p.name),p.id`, [this.organisationId, plan.id, plan.approved_revision_id]);
     return rows;
   }
 

@@ -1,3 +1,4 @@
+import { convertPhonePhoto, imageAccept, isPhonePhoto } from "../lib/phonePhoto.js";
 import Button from "./ActionButton.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import "../styles/media-library.css";
@@ -60,6 +61,7 @@ export function AssetThumbnail({ api, id, configured, drive = false, logo = fals
   return <span ref={host} className={`twe-asset-image${drive ? " twe-drive-image" : ""}${logo ? " twe-asset-image--logo" : ""}`}>{!src && <NavigationIcon name="media"/>}{src && <img src={src} alt="" style={crop ? { clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`, transform: `rotate(${crop.rotation}deg)` } : undefined} onError={() => setSrc("")}/>}</span>;
 }
 
+// Shared by the media library page and every image picker.
 export default function MediaLibrary({ api, session, onSelect, logoMode = false, assetKind = logoMode ? "brand" : "photo", initialMediaId, initialMediaTitle, modalTitle, onClose, onSelectMany, maximumSelection = 1, usedIds = [] }) {
   const { pushToast } = useToast();
   const [items, setItems] = useState([]);
@@ -164,7 +166,19 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   async function upload(event) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const file = fields.get("image");
+    let file = fields.get("image");
+    if (file instanceof File && file.size && isPhonePhoto(file)) {
+      setUploadProgress(null);
+      setUploadStage("converting");
+      setState({ loading: false, error: "", message: "" });
+      try {
+        file = await convertPhonePhoto(file);
+      } catch {
+        setUploadStage("");
+        setState({ loading: false, error: "This phone photo could not be converted. Export it as JPEG and try again.", message: "" });
+        return;
+      }
+    }
     if (
       !(file instanceof File) ||
       !file.size ||
@@ -173,7 +187,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
     ) {
       setState({
         loading: false,
-        error: "Choose a JPEG, PNG or WebP image up to 8 MiB. HEIC and HEIF are not accepted; export them as JPEG first.",
+        error: "Choose a JPEG, PNG, WebP or HEIC image up to 8 MiB.",
         message: "",
       });
       return;
@@ -214,7 +228,14 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         });
         return;
       }
-      pushToast({ tone: logoMode && saved.background === "processed_copy_unavailable" ? "warning" : "success", title: logoMode ? "Logo saved" : "Image saved", message: logoMode
+      // A photo uploaded from a picker is selected straight away.
+      const pickedUpload = pickerMode && assetKind === "photo" && saved?.id ? saved : null;
+      if (pickedUpload) {
+        if (manyMode) setSelectedIds(current => current.includes(pickedUpload.id) || current.length >= maximumSelection ? current : [...current, pickedUpload.id]);
+        else if (modalMode) setSelectedId(pickedUpload.id);
+        else onSelect?.(pickedUpload);
+      }
+      pushToast({ tone: logoMode && saved.background === "processed_copy_unavailable" ? "warning" : "success", title: logoMode ? "Logo saved" : pickedUpload ? "Image uploaded" : "Image saved", message: logoMode
           ? saved.processed
             ? "Logo saved privately. Compare the original and transparent versions, then choose one."
             : saved.background === "already_transparent"
@@ -222,7 +243,9 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
               : saved.background === "processed_copy_unavailable"
                 ? "The original logo was saved, but a transparent copy could not be stored. You can still use the original."
                 : "Logo saved privately. Its background was not uniform enough to remove safely, so the original was preserved."
-          : "Image saved privately. Select it in a content draft; existing revisions are unchanged.",
+          : pickedUpload
+            ? manyMode && !selectedIds.includes(pickedUpload.id) && selectedIds.length >= maximumSelection ? "Saved to the library. Remove a selected image to use it here." : "Selected for this draft."
+            : "Image saved privately. Select it in a content draft; existing revisions are unchanged.",
       });
     } catch (error) {
       pushToast({ tone: "error", title: "Image could not be saved", message: error.message });
@@ -569,16 +592,18 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           </Button>
         )}
       </section>}
-      {(!pickerMode || assetKind === "brand") && canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
+      {canWrite && <form data-tour="media-upload" ref={form} onSubmit={upload}>
         <fieldset disabled={Boolean(uploadStage) || !configured} aria-busy={Boolean(uploadStage) || undefined}>
           <legend>
             {logoMode
               ? "Upload and prepare logo"
               : replacement
               ? "Upload replacement as a new asset"
+              : pickerMode
+              ? "Upload from device"
               : "Upload a TWE image"}
           </legend>
-          <FileUpload label="Image" name="image" accept="image/jpeg,image/png,image/webp" required/>
+          <FileUpload label="Image" name="image" accept={imageAccept()} required/>
           <TextField
             label="Alternative text"
             name="alt"
@@ -586,14 +611,14 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             required
           />
           <p>
-            JPG, PNG or WebP · Maximum 8 MiB. HEIC/HEIF must be exported as JPEG first. Do not upload identity documents.
+            JPG, PNG, WebP or HEIC · Maximum 8 MiB. Do not upload identity documents.
           </p>
           {uploadStage && <div className="twe-media-upload-progress" role="status" aria-live="polite">
             {uploadStage === "uploading" ? <>
               <span>Uploading image</span>
               <progress aria-label="Image transfer progress" max="100" value={uploadProgress ?? undefined}>{uploadProgress == null ? "Uploading" : `${uploadProgress}%`}</progress>
               {uploadProgress != null && <strong>{uploadProgress}%</strong>}
-            </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>Processing and storing image…</span></>}
+            </> : <><span className="twe-action-spinner" aria-hidden="true"/><span>{uploadStage === "converting" ? "Converting phone photo…" : "Processing and storing image…"}</span></>}
           </div>}
           <Button type="submit" disabled={Boolean(uploadStage)}>
             {logoMode ? "Prepare logo" : replacement ? "Save replacement" : "Upload image"}
