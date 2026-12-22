@@ -302,8 +302,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   };
   async function save(event) {
     event.preventDefault();
-    const saved = await writer.current?.flush();
-    if (saved) pushToast({ tone: "success", title: "Draft saved", message: `Version ${version + (dirty ? 1 : 0)} is saved.` });
+    // The inline save status confirms success, so no toast repeats it.
+    await writer.current?.flush();
   }
   async function showPreview() {
     previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;

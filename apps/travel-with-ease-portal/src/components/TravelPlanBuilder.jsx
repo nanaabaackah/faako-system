@@ -376,7 +376,8 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     if (actionLock.current) return;
     actionLock.current = true; setError(""); setBusy("save");
     try {
-      if (await writer.current?.flush(true)) pushToast({ tone: "success", title: "Draft saved" });
+      // The inline save status confirms success; failures surface through the writer.
+      await writer.current?.flush(true);
     } finally { actionLock.current = false; setBusy(""); }
   };
   const transition = async action => {

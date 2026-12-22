@@ -71,3 +71,23 @@ test("loading states use content-specific skeletons that never flash", () => {
   assert.match(css, /animation: ui-loading-reveal 1ms step-end var\(--ui-loading-delay, 160ms\) both/);
   assert.match(css, /@keyframes ui-loading-reveal \{\s*from \{ visibility: hidden; \}/);
 });
+
+test("manual save relies on the inline status, not a second success toast", () => {
+  for (const file of ["components/TravelPlanBuilder.jsx", "components/WebsiteContent.jsx"]) {
+    assert.doesNotMatch(portal(file), /title: "Draft saved"/, file);
+  }
+});
+
+test("buttons share one shape in pages and modals, and builder actions stack on phones", () => {
+  const css = portal("styles/global.css");
+  assert.match(css, /body :is\(\.portal-shell,\.ui-erp-modal,\.ui-erp-drawer\) \.ui-button \{ border-radius: var\(--twe-radius-control\); \}/);
+  assert.match(portal("styles/travel-plans.css"), /\.travel-plan-builder__actions \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 11rem\), 1fr\)\)/);
+});
+
+test("small controls keep a 44px hit area and staff emails have no coloured top border", () => {
+  const ui = readFileSync(new URL("../../../packages/ui/src/ui.css", import.meta.url), "utf8");
+  assert.match(ui, /\.ui-inline-notice__dismiss::before \{\s*content: "";\s*position: absolute;\s*inset: -8px -4px;/);
+  assert.match(ui, /\.ui-app-bottom-bar__powered \{\s*padding-block: 11px;\s*margin-block: -11px;/);
+  const email = readFileSync(new URL("../../travel-with-ease-api/src/notifications/enquiry-template.js", import.meta.url), "utf8");
+  assert.doesNotMatch(email, /border-top:4px solid/);
+});
