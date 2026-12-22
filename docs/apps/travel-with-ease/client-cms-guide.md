@@ -93,6 +93,29 @@ into public articles or analytics. Inbox lists show only the traveller name and
 an operational summary; email, phone and questionnaire details load only after
 an authorised staff member opens the individual enquiry.
 
+### Detailed questionnaire
+
+Choose a **Service** at the top to see the steps that service's clients are
+asked: Travel Readiness Session, Full Trip Planning, Premium Concierge, Group
+Trip Planning, Package enquiries, or Help me choose (clients who haven't picked
+a service yet). Preview opens on the same service.
+
+- A step marked **shared** is also asked for the services it names. Changes to
+  its title, questions or order apply to all of them.
+- **Edit for this service only** gives the chosen service its own copy of the
+  step in the same place. Its questions stay shared, so wording edits still
+  apply everywhere, but adding, removing or reordering questions in the copy
+  affects only this service.
+- **Remove step** takes the step away from this service only. A step no other
+  service uses is deleted.
+- **Add a step from another service** reuses an existing step.
+- **Show this question** can depend on an earlier answer in the same service.
+
+Contact, routing and group follow-up questions are fixed. Forms saved before
+Premium Concierge had its own steps keep asking it the Full Trip Planning
+questions until they're changed. Activation creates a new version; enquiries
+already submitted keep the questions they were asked.
+
 Use Account to manage available personal preferences and Tutorial Mode. Ask your
 Owner about staff access; application roles do not grant Cloudflare, Railway,
 database credentials or access to another Faako client.
