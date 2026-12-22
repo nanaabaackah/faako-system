@@ -3,7 +3,7 @@
 Scope: the CMS (all modules, builders, modals), public website, client proposal and
 travel pack documents, PDFs and transactional emails, on `develop` at `84874378e`.
 Production promotion stays blocked until this audit, CI and staging acceptance are
-approved.
+approved. Fixes and verification: [final report](final-report.md).
 
 ## Method
 
