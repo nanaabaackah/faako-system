@@ -58,8 +58,10 @@ const ProfileForm = ({ page }) => {
     return () => { active = false; };
   }, [fields]);
 
-  const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
-  const changed = saved ? Object.fromEntries(Object.entries(form).filter(([name, value]) => value !== saved[name])) : {};
+  const setValue = (name, value) => setForm((current) => ({ ...current, [name]: value }));
+  const update = (event) => setValue(event.target.name, event.target.value);
+  // Only this page's fields are sent, and only those that differ from what was saved.
+  const changed = saved ? Object.fromEntries(fields.filter(({ name }) => form[name] !== saved[name]).map(({ name }) => [name, form[name]])) : {};
 
   const submit = async (event) => {
     event.preventDefault();
@@ -88,7 +90,7 @@ const ProfileForm = ({ page }) => {
             {fields.map(({ name, label, hint, options, rows, ...input }) => {
               if (options) {
                 return (
-                  <SelectField key={name} fieldClassName="form-field" label={label} name={name} value={form[name]} onChange={update} disabled={saving}>
+                  <SelectField key={name} fieldClassName="form-field" label={label} name={name} value={form[name]} onChangeValue={(value) => setValue(name, value)} disabled={saving}>
                     {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
                   </SelectField>
                 );

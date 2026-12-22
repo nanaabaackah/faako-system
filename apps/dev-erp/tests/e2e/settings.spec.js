@@ -51,6 +51,22 @@ for (const width of [390, 1440]) {
   });
 }
 
+test("finance defaults save the chosen currency and numbers, and keep them after a reload", async ({ page }) => {
+  const state = await mockApi(page);
+  await page.goto("/settings/finance", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Currency" }).click();
+  await page.getByRole("option", { name: "GHS", exact: true }).click();
+  await page.getByLabel("Tax rate (%)").fill("15");
+  await page.getByLabel("Days until payment is due").fill("7");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Settings saved.").first()).toBeVisible();
+  expect(state.saved).toEqual([{ defaultCurrency: "GHS", defaultTaxRate: "15", paymentTermsDays: "7" }]);
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("button", { name: "Currency" })).toContainText("GHS");
+  await expect(page.getByLabel("Tax rate (%)")).toHaveValue("15");
+});
+
 test("appointment rules save from the settings page, and integrations show status only", async ({ page }, testInfo) => {
   const state = await mockApi(page);
   await page.goto("/settings/appointments", { waitUntil: "domcontentloaded" });
