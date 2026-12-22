@@ -171,6 +171,15 @@ class Sheet {
 
 type Row = [string, string | undefined | null | false, string?];
 
+// Compact rows keep a standard pack's contents on one page; longer lists use
+// two balanced columns, and only exceptionally long ones run onto another page.
+export function contentsLayout(total: number, hasSummaries: boolean) {
+  const contentsTop = PAGE.margin + 40, rowHeight = hasSummaries ? 34 : 26;
+  const rowsPerColumn = Math.floor((LIMIT - contentsTop) / rowHeight);
+  const columns = total > rowsPerColumn ? 2 : 1, perPage = rowsPerColumn * columns;
+  return { contentsTop, rowHeight, columns, perPage, pages: Math.max(1, Math.ceil(total / perPage)) };
+}
+
 export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ blob: Blob; pages: number; missingPhotos: number }> {
   const { document: pack, preparedFor, documents = [] } = input;
   const layout = pack.cover.layout || "editorial", details = pack.packDetails, trip = pack.trip;
@@ -267,7 +276,10 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
       if (sheet.y > PAGE.margin) { sheet.rule(); sheet.gap(24); }
     }
     entries.push({ title, summary: options.summary, page: sheet.page, y: sheet.y });
+    // Editorial numbers match "What's inside"; Classic sets a short gold rule.
+    if (layout === "editorial") label(String(entries.length).padStart(2, "0"));
     text(title, { ...S.h2, color: sheet.theme.heading, ...(options.layout === "classic" ? { font: "cormorant", weight: undefined } : {}) });
+    if (layout === "classic") { sheet.gap(6); sheet.rule(gold, PAGE.margin, 40); sheet.gap(6); }
     text(options.summary, muted(S.body));
     sheet.gap(8);
     draw();
@@ -395,7 +407,12 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
     }
   };
 
-  // Opening page: straight on the paper, with no panel behind it.
+  // Opening page: straight on the paper, with no panel behind it. Immersive
+  // opens on a full navy page.
+  if (layout === "immersive") {
+    doc.setFillColor(...navy); doc.rect(0, 0, PAGE.width, PAGE.height, "F");
+    sheet.darkPages.add(1); sheet.theme = dark;
+  }
   if (input.logo) {
     doc.setFillColor(...navy); doc.rect(0, 0, PAGE.width, 72, "F");
     const scale = Math.min(150 / input.logo.width, 44 / input.logo.height), w = input.logo.width * scale, h = input.logo.height * scale;
@@ -405,7 +422,7 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
   const cover = pack.cover.photo && images.get(key(pack.cover.photo, coverRatio));
   const nights = travelNights(trip.startDate, trip.endDate);
   const opening = (x: number, width: number, columns: number) => {
-    text(pack.cover.headline, S.display, { x, width });
+    text(pack.cover.headline, { ...S.display, color: sheet.theme === dark ? gold : undefined }, { x, width });
     sheet.gap(16);
     if (preparedFor) { text("Prepared for", muted(S.small), { x, width }); text(preparedFor, { ...S.h3, size: 15, leading: 22 }, { x, width }); sheet.gap(10); }
     if (pack.cover.subheading) { text(pack.cover.subheading, { ...S.body, size: 12, leading: 19 }, { x, width }); sheet.gap(14); }
@@ -430,8 +447,10 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
   const glance = Boolean(trip.destinations?.length || details?.purpose || details?.practicalInfo || details?.facts?.length || details?.plannerNote || trip.travellerCount);
   const days = pack.sections.flatMap(s => s.type === "itinerary" ? s.content.days : []);
   const total = [details?.welcome, glance, quick, days.length, details?.insurance, documents.length, pack.closing].filter(Boolean).length + pack.sections.length;
-  const perPage = 18, contentsPage = sheet.page + 1;
-  for (let index = 0; index < Math.ceil(total / perPage); index += 1) sheet.newPage();
+  const { contentsTop, rowHeight, columns, perPage, pages: contentsPages } = contentsLayout(total, pack.sections.some(s => s.summary));
+  const contentsPage = sheet.page + 1;
+  sheet.theme = light;
+  for (let index = 0; index < contentsPages; index += 1) sheet.newPage();
   sheet.newPage();
 
   if (details?.welcome) section("Welcome" + (preparedFor ? ", " + preparedFor : ""), () => { text(details.welcome, S.note); signature(); });
@@ -445,12 +464,33 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
     const stays = pack.sections.flatMap(s => s.type === "accommodation" ? s.content.items : []);
     const transfers = pack.sections.flatMap(s => s.type === "transportation" ? s.content.items : []);
     const contacts = pack.sections.flatMap(s => s.type === "safety" ? s.content.emergency : []);
-    const group = (title: string, items: (() => void)[]) => { if (!items.length) return; sheet.room(60); text(title, S.h3); sheet.gap(2); for (const draw of items) { sheet.keep(draw); sheet.gap(6); } sheet.gap(8); };
-    group("Your flights", flights.map(flight => () => {
-      text((flight.departure.code || flight.departure.location) + " – " + (flight.arrival.code || flight.arrival.location), S.h4);
-      text([flight.carrier, flight.flightNumber].filter(Boolean).join(" ") + " · " + travelLocalDateTime(flight.departure.dateTime, flight.departure.timeZone), S.body);
-      if (flight.bookingReference) text("Booking reference " + flight.bookingReference, S.body);
-    }));
+    // The same cards as the page, drawn as static tiles two to a row.
+    const tiles: [string, ((x: number, width: number) => void)[]][] = [
+      ["Your flights", flights.map(flight => (x: number, width: number) => {
+        text((flight.departure.code || flight.departure.location) + " – " + (flight.arrival.code || flight.arrival.location), S.h4, { x, width });
+        text([flight.carrier, flight.flightNumber].filter(Boolean).join(" ") + " · " + travelLocalDateTime(flight.departure.dateTime, flight.departure.timeZone), S.small, { x, width });
+        if (flight.bookingReference) text("Booking reference " + flight.bookingReference, S.small, { x, width });
+      })],
+      ["Your accommodation", stays.map(item => (x: number, width: number) => { text(item.name, S.h4, { x, width }); text(item.location, S.small, { x, width }); text(travelDate(item.checkIn) + " – " + travelDate(item.checkOut), S.small, { x, width }); })],
+      ["When you land", (details?.onArrival || []).map(item => (x: number, width: number) => text("• " + item, S.small, { x, width }))],
+      ["Getting around", transfers.map(item => (x: number, width: number) => text(item.heading, S.h4, { x, width }))],
+      ["Emergency contacts", contacts.map(contact => (x: number, width: number) => { text(contact.label, S.small, { x, width }); text(contact.value, S.h4, { x, width, link: /^\+?[\d\s().-]{6,24}$/.test(contact.value.trim()) ? "tel:" + contact.value.replace(/[^+\d]/g, "") : undefined }); })],
+    ];
+    const shown = tiles.filter(([, items]) => items.length);
+    const pad = 12, gapX = 12, cell = (WIDTH - gapX) / 2;
+    const drawTile = ([title, items]: (typeof shown)[number], x: number) => {
+      label(title, { x: x + pad, width: cell - pad * 2 }); sheet.gap(2);
+      items.forEach((draw, index) => { if (index) sheet.gap(6); draw(x + pad, cell - pad * 2); });
+    };
+    for (let index = 0; index < shown.length; index += 2) {
+      const row = shown.slice(index, index + 2);
+      const height = Math.max(...row.map(tile => sheet.height(() => drawTile(tile, PAGE.margin)))) + pad * 2;
+      if (height > LIMIT - PAGE.margin) { row.forEach(tile => { drawTile(tile, PAGE.margin - pad); sheet.gap(12); }); continue; }
+      sheet.room(height);
+      const top = sheet.y;
+      row.forEach((tile, column) => { const x = PAGE.margin + column * (cell + gapX); sheet.y = top; sheet.fill(height, sheet.theme.tint, 8, x, cell); sheet.y = top + pad; drawTile(tile, x); });
+      sheet.y = top + height + 12;
+    }
     const first = stays[0];
     if (first && (first.arrivalTransfer || first.checkInTime)) {
       tinted((x, width) => {
@@ -458,12 +498,7 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
         text([first.checkInTime && "Check-in " + travelDate(first.checkIn) + " from " + first.checkInTime, first.bookingReference && "Confirmation " + first.bookingReference, first.phone].filter(Boolean).join(" · "), S.body, { x, width });
         text(first.arrivalTransfer, S.body, { x, width });
       });
-      sheet.gap(6);
     }
-    group("Your accommodation", stays.map(item => () => { text(item.name, S.h4); text(item.location, S.body); text(travelDate(item.checkIn) + " – " + travelDate(item.checkOut), S.body); }));
-    if (details?.onArrival?.length) { sheet.room(60); text("When you land", S.h3); bullets(details.onArrival); sheet.gap(8); }
-    group("Getting around", transfers.map(item => () => text(item.heading, S.body)));
-    facts(contacts.map(contact => [contact.label, contact.value] as Row));
   });
   if (days.length) section("Your days at a glance", () => {
     for (const day of days) sheet.keep(() => {
@@ -490,19 +525,25 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
   const pages = doc.getNumberOfPages();
   sheet.theme = light;
   sheet.fixed = true;
+  const columnGap = 24, columnWidth = (WIDTH - columnGap * (columns - 1)) / columns;
   entries.forEach((entry, index) => {
-    const slot = index % perPage;
-    if (!slot) { doc.setPage(contentsPage + Math.floor(index / perPage)); sheet.y = PAGE.margin; if (!index) text("What's inside", S.h2); sheet.y = PAGE.margin + 48; }
-    const top = PAGE.margin + 48 + slot * 38;
-    const oneLine = (value: string, style: Style) => { const [line, ...rest] = sheet.lines(value, style, WIDTH - 90); return rest.length ? line.replace(/[\s,.;:]+$/, "") + "…" : line; };
-    sheet.y = top + (entry.summary ? 2 : 9);
-    text(oneLine(entry.title, { ...S.body, font: fonts.bold }), { ...S.body, font: fonts.bold }, { x: PAGE.margin + 36, width: WIDTH - 80 });
-    if (entry.summary) text(oneLine(entry.summary, S.small), muted(S.small), { x: PAGE.margin + 36, width: WIDTH - 80 });
-    sheet.y = top + 9; text(String(index + 1).padStart(2, "0"), { ...S.body, font: fonts.bold, color: light.label }, { width: 30 });
+    const pageIndex = Math.floor(index / perPage), slot = index % perPage;
+    const onPage = Math.min(perPage, entries.length - pageIndex * perPage), rows = Math.ceil(onPage / columns);
+    const column = Math.floor(slot / rows), row = slot % rows;
+    if (!slot) { doc.setPage(contentsPage + pageIndex); sheet.y = PAGE.margin; if (!index) text("What's inside", S.h2); }
+    const top = contentsTop + row * rowHeight, left = PAGE.margin + column * (columnWidth + columnGap);
+    const titleStyle = { ...S.body, font: fonts.bold }, textWidth = columnWidth - 72;
+    const oneLine = (value: string, style: Style) => { const [line, ...rest] = sheet.lines(value, style, textWidth); return rest.length ? line.replace(/[\s,.;:]+$/, "") + "…" : line; };
+    const pad = (rowHeight - (entry.summary ? 30 : 16)) / 2;
+    sheet.y = top + pad;
+    text(oneLine(entry.title, titleStyle), titleStyle, { x: left + 32, width: textWidth });
+    if (entry.summary) text(oneLine(entry.summary, S.small), muted(S.small), { x: left + 32, width: textWidth });
+    const middle = top + (rowHeight - 16) / 2;
+    sheet.y = middle; text(String(index + 1).padStart(2, "0"), { ...titleStyle, color: light.label }, { x: left, width: 28 });
     const number = String(entry.page), style = { ...S.body, color: light.muted };
-    sheet.y = top + 9; text(number, style, { x: PAGE.margin + WIDTH - sheet.width(number, style), width: 40 });
-    sheet.y = top + 37; sheet.rule();
-    doc.link(PAGE.margin, top, WIDTH, 37, { pageNumber: entry.page, magFactor: "XYZ", top: Math.max(0, entry.y - 24), zoom: 0 });
+    sheet.y = middle; text(number, style, { x: left + columnWidth - sheet.width(number, style), width: 40 });
+    sheet.y = top + rowHeight - 1; sheet.rule(undefined, left, columnWidth);
+    doc.link(left, top, columnWidth, rowHeight - 1, { pageNumber: entry.page, magFactor: "XYZ", top: Math.max(0, entry.y - 24), zoom: 0 });
     doc.outline.add(null, entry.title, { pageNumber: entry.page });
   });
   const updated = input.updatedAt ? "Updated " + travelUpdatedDate(input.updatedAt) : "";

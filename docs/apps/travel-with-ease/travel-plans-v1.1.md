@@ -655,6 +655,32 @@ compositions without changing content:
 - Immersive uses a deeper destination canvas, large cover composition and
   image overlays when approved media exists.
 
+### Phase 7 document redesign (22 Dec 2026)
+
+- Quick Access is a grid of clickable cards in the "Your trip at a glance" card
+  style, covering flights, accommodation, when you land, getting around and
+  emergency contacts. Each card is a native button with an Iconsax icon that
+  scrolls to its section. The first-night "show your driver" block stays
+  readable below the cards. Days at a glance are cards that link to each day.
+- Itinerary is a timeline. Stays are image-led cards. Dining and
+  recommendations are compact cards. Essentials show an icon per fact. The
+  recommended budget option has a neutral outline and a label. Inclusions and
+  Do/Don't use icon lists. Safety contacts are tap-to-call cards.
+- Classic, Editorial and Immersive differ in type, composition and imagery.
+  Classic has centred serif titles with a short gold rule. Editorial numbers its
+  sections and uses an asymmetric title column on wide screens. Immersive uses
+  navy title bands, dark cards and a photo cover with overlaid headings. Notes
+  keep Cedarville Cursive in every theme.
+- The renderer sizes itself with container queries (`travel-document`) and
+  `cqi` units, so the CMS Mobile frame matches a phone. Only the flight ticket
+  row scrolls sideways.
+- Card stagger, hover lift and smooth scrolling are off under
+  `prefers-reduced-motion`.
+- The generated PDF draws Quick Access as tiles and matches each theme
+  (Immersive navy cover, Editorial numbering, Classic gold rule). Contents rows
+  are compact and switch to two balanced columns, so a standard pack's contents
+  fits on one page.
+
 Vertical flight tickets, contents navigation, traveller notes, protected
 photos, checklists and source section order remain intact. Reduced-motion users
 receive the same content without entrance or image animation. Initial private

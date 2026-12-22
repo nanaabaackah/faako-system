@@ -1,5 +1,15 @@
 # Travel With Ease progress log
 
+## 2026-12-22 — Travel document redesign (phase 7)
+
+- Quick Access cards, a timeline itinerary, image-led stays, card grids and
+  tap-to-call contacts in the shared renderer, so the CMS preview and client link
+  stay identical.
+- Classic, Editorial and Immersive are distinct themes. Layout follows the
+  preview frame through container queries.
+- The PDF has Quick Access tiles, per-theme touches, and a one-page,
+  two-column contents.
+
 ## 2026-12-19 — Document layouts, acknowledgements and delivery actions
 
 - Added a shared Faako travel-document layout contract to the CMS working-draft
