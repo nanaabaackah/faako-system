@@ -22,7 +22,7 @@ function useDashboardResource(api, path, enabled, revision) {
   return enabled ? result : { data: null, state: "disabled" };
 }
 function ResourceState({ resource, children }) {
-  if (resource.state === "loading") return <AnimatedLoadingState compact title="Loading…" message={null}/>;
+  if (resource.state === "loading") return <AnimatedLoadingState layout="list" count={3} title="Loading…" message={null}/>;
   if (resource.state === "error") return <InlineNotice tone="danger" title="Could not load" message="Use Refresh to try again." />;
   return children;
 }

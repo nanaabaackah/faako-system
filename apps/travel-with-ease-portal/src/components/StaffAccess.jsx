@@ -93,8 +93,7 @@ export default function StaffAccess({ api, session }) {
         <h2 id="staff-access-heading">Staff accounts</h2>
       </div>
       {loading ? (
-        <AnimatedLoadingState
-          compact
+        <AnimatedLoadingState layout="list" count={4}
           title="Loading staff access"
           message="Retrieving this workspace’s authorised team."
         />

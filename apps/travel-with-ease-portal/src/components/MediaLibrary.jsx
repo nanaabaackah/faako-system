@@ -459,8 +459,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         </details>}
       </div>
       {state.loading ? (
-        <AnimatedLoadingState
-          compact
+        <AnimatedLoadingState layout="cards" count={8}
           title="Loading media"
         />
       ) : null}

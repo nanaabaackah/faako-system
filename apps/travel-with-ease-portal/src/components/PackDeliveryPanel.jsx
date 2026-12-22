@@ -43,7 +43,7 @@ export default function PackDeliveryPanel({api,session,record,disabled,onBusyCha
   };
   return <section className="travel-plan-editor-panel travel-pack-delivery" aria-label="Travel pack delivery">
     <div className="travel-plan-editor-panel__title"><h3>Delivery</h3><Button type="button" variant="secondary" disabled={loading||busy} onClick={()=>setRefresh(v=>v+1)}>Refresh</Button></div>
-    {loading?<AnimatedLoadingState compact title="Loading delivery" message={null}/>:error?<p role="alert">{error}</p>:data&&<>
+    {loading?<AnimatedLoadingState layout="list" count={2} title="Loading delivery" message={null}/>:error?<p role="alert">{error}</p>:data&&<>
       <p>{data.fullyPaid?"Fully paid":"Balance outstanding"} · {data.status==="delivered"?"Sent":data.status==="approved"?"Approved":"Not approved"}</p>
       {!data.deliveryEnabled&&<p>Delivery unavailable</p>}
       {data.group&&data.recipients.map(item=><p key={item.email}>{item.name} · {item.email}</p>)}

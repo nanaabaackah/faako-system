@@ -143,7 +143,7 @@ export default function IntakeFormEditor({ api, session, onDirtyChange, onRefres
   return <section className="workspace-panel content-editor twe-form-editor" aria-label={detailed ? "Detailed questionnaire" : "Initial enquiry form"}>
     {error && <InlineNotice tone="danger" title="Form action unsuccessful" message={error}/>}
     {!loading && error && !record && <Button type="button" onClick={() => { setError(""); setReload(value => value + 1); }}>Retry</Button>}
-    {loading ? <AnimatedLoadingState compact title="Loading enquiry form"/> : definition && record && <>
+    {loading ? <AnimatedLoadingState layout="list" count={6} title="Loading enquiry form"/> : definition && record && <>
       <div className="twe-communication-command-bar">
       <p className="twe-editor-status" role="status">Active version {record.activeVersion} · {(saving || busy) && <span className="twe-action-spinner" aria-hidden="true"/>} {operation ? ({ history: "Loading history…", activate: "Activating form…", restore: "Restoring draft…" }[operation] || "Working…") : saving ? "Saving draft…" : saveState.dirty ? "Unsaved changes" : "Draft saved"}</p>
       <div className="editor-actions">

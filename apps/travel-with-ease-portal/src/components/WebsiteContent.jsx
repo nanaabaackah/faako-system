@@ -470,7 +470,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     <h2 id="draft-pages-heading">Pages with drafts</h2>
     <Button type="button" icon="back" onClick={() => setDraftListVisible(false)}>All website sections</Button>
     {draftListError && <InlineNotice tone="danger" title="Draft list unavailable" message={draftListError}/>}
-    {!draftPages && !draftListError && <AnimatedLoadingState compact title="Loading drafts"/>}
+    {!draftPages && !draftListError && <AnimatedLoadingState layout="list" count={3} title="Loading drafts"/>}
     {draftPages?.length === 0 && <p>No unpublished drafts.</p>}
     {draftPages?.length > 0 && <ul className="twe-draft-page-list">
       {draftPages.map(item => <li key={item.id || item.slug}>
@@ -552,8 +552,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       <div className="cms-editing-layout">
       <div className="cms-editing-layout__fields">
       {state.loading ? (
-        <AnimatedLoadingState
-          compact
+        <AnimatedLoadingState layout="form" count={6}
           title="Loading website content"
           message={
             state.message || "Preparing saved content and publication status."

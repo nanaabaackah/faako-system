@@ -379,10 +379,7 @@ function StaffWorkspace() {
           {sessionStatus !== "changed" && <Button type="button" variant="ghost" onClick={() => checkSessionRef.current?.()}>Check session</Button>}
         </div>} 
         {state.loading ? (
-          <AnimatedLoadingState
-            compact
-            title="Signing you in…"
-          />
+          <AnimatedLoadingState layout="detail" count={3} title="Signing you in…" />
         ) : session ? null : activation && activation.status !== "active" ? (
           <Activation status={activation} api={baseApi} onActivated={load}
             onSwitchAccount={() => window.location.assign("/cdn-cgi/access/logout")} />
@@ -475,7 +472,7 @@ function StaffWorkspace() {
               )}
             </section>
           )}
-        <LoadBoundary resetKey={`${section}-${navigationRevision}`}><Suspense fallback={<AnimatedLoadingState compact title="Loading workspace" message="Preparing this section…" />}>
+        <LoadBoundary resetKey={`${section}-${navigationRevision}`}><Suspense fallback={<AnimatedLoadingState layout="detail" count={4} title="Loading workspace" message="Preparing this section…" />}>
         <div data-tour={section} inert={session && sessionStatus !== "active" ? true : undefined} hidden={sessionStatus === "changed"}>
           {!state.loading &&
             session &&

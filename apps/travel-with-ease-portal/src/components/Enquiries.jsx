@@ -313,7 +313,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
             Back to enquiries
           </Button>
           {error && <InlineNotice tone="danger" title="Enquiry request unsuccessful" message={error}/>}
-          {detailBusy && <AnimatedLoadingState compact title="Loading enquiry"/>}
+          {detailBusy && <AnimatedLoadingState layout="detail" count={6} title="Loading enquiry"/>}
           {selected?.id === selectedId && (
             <article className="enquiry-detail">
               <header className="enquiry-detail-heading">
@@ -393,7 +393,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
               </section>)}
               <section className="workspace-panel" aria-labelledby="enquiry-corrections-heading">
                 <h4 id="enquiry-corrections-heading">Correction requests</h4>
-                {corrections.loading && <AnimatedLoadingState compact title="Loading corrections"/>}
+                {corrections.loading && <AnimatedLoadingState layout="list" count={2} title="Loading corrections"/>}
                 {corrections.error && <InlineNotice tone="danger" title="Corrections unavailable" message={corrections.error}/>}
                 {!corrections.loading && !corrections.error && !corrections.items.length && <p className="workspace-caption">No correction requests.</p>}
                 {corrections.items.length > 0 && <ol className="enquiry-revision-list">{corrections.items.map(item => <li key={item.id}>
@@ -407,7 +407,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
               </section>
               <section className="workspace-panel enquiry-revisions" aria-labelledby="enquiry-revisions-heading">
                 <h4 id="enquiry-revisions-heading">Correction history</h4>
-                {history.loading && <AnimatedLoadingState compact title="Loading correction history"/>}
+                {history.loading && <AnimatedLoadingState layout="list" count={2} title="Loading correction history"/>}
                 {history.error && <InlineNotice tone="danger" title="History unavailable" message={history.error}/>}
                 {!history.loading && !history.error && history.items.length === 0 && <p className="workspace-caption">No staff corrections have been recorded.</p>}
                 {!history.loading && history.items.length > 0 && <ol className="enquiry-revision-list">{history.items.map(item => <li key={item.version}>
@@ -449,7 +449,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
         </div>
         <div className="enquiry-workspace-list">
           {listError && <InlineNotice tone="danger" title="Enquiries unavailable" message={listError}/>}
-          {listBusy && <AnimatedLoadingState compact title="Loading enquiries"/>}
+          {listBusy && <AnimatedLoadingState layout="list" count={6} title="Loading enquiries"/>}
           {!listBusy && !listError && (
             <div className="workspace-kpis" aria-label="Counts on this page">
               {statuses.map((value) => (

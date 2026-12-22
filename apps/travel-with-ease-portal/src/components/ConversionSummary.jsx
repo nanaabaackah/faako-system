@@ -25,7 +25,7 @@ export default function ConversionSummary({ api, reference, open, converting, on
   return <ERPModal open={open} title="Create travel pack" onClose={() => !converting && onCancel()} closeDisabled={converting} size="md"
     footer={<><Button type="button" variant="ghost" icon={null} disabled={converting} onClick={onCancel}>Cancel</Button>
       <Button type="button" variant="primary" disabled={loading || Boolean(error)} loading={converting} loadingLabel="Creating…" onClick={onConfirm}>Create travel pack</Button></>}>
-    {loading ? <AnimatedLoadingState compact title="Checking the accepted proposal" message={null}/>
+    {loading ? <AnimatedLoadingState layout="detail" count={3} title="Checking the accepted proposal" message={null}/>
       : error ? <InlineNotice tone="danger" title="Summary unavailable" message={error}/>
       : <div className="conversion-summary">
         <List title="Travellers" items={summary.carried.travellers}/>

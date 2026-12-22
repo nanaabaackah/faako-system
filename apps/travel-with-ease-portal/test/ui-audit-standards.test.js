@@ -56,3 +56,18 @@ test("every navigation icon exists, destinations are distinct and unknown names 
     assert.doesNotMatch(portal(file), /iconPosition=/, file);
   }
 });
+
+test("loading states use content-specific skeletons that never flash", () => {
+  const files = ["App.jsx", "components/Enquiries.jsx", "components/TravelPlans.jsx", "components/MediaLibrary.jsx", "components/TravelPlanPreview.jsx", "components/TravelPlanBuilder.jsx", "components/WebsiteContent.jsx"];
+  for (const file of files) {
+    const source = portal(file);
+    const loaders = source.match(/<AnimatedLoadingState\b[^>]*>/g) || [];
+    for (const loader of loaders) assert.match(loader, /layout="(?:list|cards|form|document|detail)"/, `${file}: ${loader.slice(0, 80)}`);
+  }
+  const feedback = readFileSync(new URL("../../../packages/ui/src/components/Feedback.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../../../packages/ui/src/ui.css", import.meta.url), "utf8");
+  assert.match(feedback, /delayMs = 160/);
+  assert.match(feedback, /<span className="sr-only">\{title\}<\/span>/);
+  assert.match(css, /animation: ui-loading-reveal 1ms step-end var\(--ui-loading-delay, 160ms\) both/);
+  assert.match(css, /@keyframes ui-loading-reveal \{\s*from \{ visibility: hidden; \}/);
+});

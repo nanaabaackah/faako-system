@@ -50,8 +50,7 @@ export default function SystemAdministration({ api, session }) {
         />
       )}
       {!data && !error && (
-        <AnimatedLoadingState
-          compact
+        <AnimatedLoadingState layout="list" count={4}
           title="Loading system diagnostics"
           message="Loading diagnostics…"
         />

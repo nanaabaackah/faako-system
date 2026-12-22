@@ -1850,3 +1850,7 @@ html[data-admin-theme="dark"] .portal-shell :is(.ui-field__control > .ui-field__
 }
 .portal-shell .twe-action-button > .action-icon svg { transition: transform var(--sys-motion-base) var(--sys-ease-standard); }
 .portal-shell :is(.travel-plan-list article > button, .enquiry-row-action, .tutorial-card, .twe-asset-primary, .dashboard-actions > :is(a, button), .twe-draft-page-link):active:not(:disabled) { transform: none; transition-duration: var(--sys-motion-fast); background-color: var(--sys-bg-elevated); }
+
+/* Processing after an upload: one inline status line, not a skeleton. */
+.portal-shell .twe-processing-status { display: inline-flex; align-items: center; gap: var(--sys-space-2); margin: 0; color: var(--sys-muted); }
+.portal-shell .twe-processing-status .twe-action-spinner { display: inline-block; flex: none; }

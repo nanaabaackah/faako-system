@@ -27,14 +27,14 @@ export default function BookingAttachments({api,session,reference,section,onChan
   };
   return <div className="travel-plan-section-fields">
     {section.content.items.map(item=><div key={item.id} className="travel-plan-editor-grid"><span>{item.label}</span><Button type="button" variant="secondary" disabled={busy} onClick={()=>onChange({...section,content:{items:section.content.items.filter(entry=>entry.id!==item.id)}})}>Remove</Button></div>)}
-    {loading?<AnimatedLoadingState compact title="Loading attachments" message={null}/>:error?<p role="alert">{error}</p>:<>
+    {loading?<AnimatedLoadingState layout="list" count={2} title="Loading attachments" message={null}/>:error?<p role="alert">{error}</p>:<>
       {data?.items.filter(item=>!section.content.items.some(entry=>entry.documentId===item.id)).map(item=><div key={item.id} className="travel-plan-editor-grid"><span>{item.file_name}</span><Button type="button" disabled={busy} onClick={()=>add(item)}>Add</Button></div>)}
       {canWrite&&data?.uploadEnabled?<div className="travel-plan-editor-grid">
         <SelectField label="Booking type" value={kind} onChange={e=>setKind(e.target.value)} disabled={busy}>{kinds.map(([id,name])=><option key={id} value={id}>{name}</option>)}</SelectField>
         <TextField label="Attachment label" value={label} maxLength={120} disabled={busy} onChange={e=>setLabel(e.target.value)}/>
         <FileUpload key={revision} label="File" accept="application/pdf,image/jpeg,image/png" disabled={busy} onChange={e=>setFile(e.target.files?.[0]||null)}/>
         <Checkbox label="Contains no passports, visas, identity or medical documents." checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>
-        {busy && (progress === 100 ? <AnimatedLoadingState compact title="Processing attachment" message={null}/> : <div className="publication-progress"><label>Uploading attachment</label><progress aria-label="Attachment upload progress" max="100" value={progress??undefined}/></div>)}
+        {busy && (progress === 100 ? <p className="twe-processing-status" role="status"><span className="twe-action-spinner" aria-hidden="true"/>Processing attachment…</p> : <div className="publication-progress"><label>Uploading attachment</label><progress aria-label="Attachment upload progress" max="100" value={progress??undefined}/></div>)}
         <Button type="button" disabled={busy||!file||!confirmed||!label.trim()} onClick={()=>void upload()}>Upload</Button>
       </div>:<p className="travel-plan-section-note">Secure uploads unavailable. Booking attachments only.</p>}
     </>}

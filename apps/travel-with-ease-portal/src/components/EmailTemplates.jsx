@@ -236,7 +236,7 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
         error ? (
           <Button type="button" onClick={() => { setError(""); setReload(value => value + 1); }}>Retry</Button>
         ) : (
-          <AnimatedLoadingState compact title="Loading templates" />
+          <AnimatedLoadingState layout="form" count={4} title="Loading templates" />
         )
       ) : (
         <>

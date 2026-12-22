@@ -114,8 +114,7 @@ export default function ActivityView({ api, security = false }) {
         <Button type="button" variant="ghost" onClick={() => { setFilters({category:"all",from:"",to:""}); setQuery({category:"all"}); setCursor(""); setPages([]); }}>Reset filters</Button>
       </form>}
       {loading ? (
-        <AnimatedLoadingState
-          compact
+        <AnimatedLoadingState layout="list" count={6}
           title="Loading activity"
           message="Retrieving permitted workspace events."
         />
