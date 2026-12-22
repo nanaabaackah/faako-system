@@ -449,3 +449,28 @@
   .private-pack__photo-placeholder:not([role="status"]){display:none}
   a[href^="https://"]::after{content:" (" attr(href) ")";font-size:.75em;overflow-wrap:anywhere}
 }
+
+/* Post-trip feedback: shared by the travel pack and the standalone page. */
+.twe-feedback{display:grid;gap:16px;min-width:0;max-width:40rem}
+.twe-feedback h3{margin:0}
+.twe-feedback p{margin:0}
+.twe-feedback__rating{margin:0;padding:0;border:0;min-width:0}
+.twe-feedback__rating legend{padding:0;margin-bottom:8px;font-weight:700}
+.twe-feedback__star-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.twe-feedback__star{position:relative;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:8px;color:#b6b1a9;cursor:pointer;transition:transform .15s ease,color .15s ease}
+.twe-feedback__star input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+.twe-feedback__star svg{width:32px;height:32px}
+.twe-feedback__star[data-filled]{color:#c9a227}
+.twe-feedback__star[data-filled] svg path,.twe-feedback__stars svg[data-filled] path{fill:currentColor}
+.twe-feedback__star:has(input:focus-visible){outline:2px solid currentColor;outline-offset:2px}
+.twe-feedback__star:hover{transform:translateY(-1px)}
+.twe-feedback__rating-word{margin-left:8px;font-weight:600;min-height:1.5em}
+.twe-feedback__sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.twe-feedback__stars{display:flex;gap:4px;color:#c9a227}
+.twe-feedback__stars svg{width:24px;height:24px}
+.twe-feedback__quote{margin:0;padding:16px;border:1px solid var(--document-rule,#dde1e8);border-radius:12px;white-space:pre-line;overflow-wrap:anywhere}
+.twe-feedback__actions{display:flex;flex-wrap:wrap;gap:8px}
+.twe-feedback__actions>*{min-height:44px}
+.twe-feedback__hint{font-size:.875rem;color:#586172}
+.twe-feedback__error{color:#a3262a;font-weight:600}
+@media (prefers-reduced-motion:reduce){.twe-feedback__star{transition:none}.twe-feedback__star:hover{transform:none}}

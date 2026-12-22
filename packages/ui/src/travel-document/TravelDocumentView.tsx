@@ -26,6 +26,8 @@ type ViewProps = {
   updatedAt?: string | null;
   // Controls shown above the document on screen only, e.g. "Save as PDF".
   actions?: ReactNode;
+  // The traveller's post-trip feedback form, shown once the trip has ended.
+  feedback?: ReactNode;
   children?: ReactNode;
 };
 
@@ -203,7 +205,7 @@ const focusTarget = (id: string) => {
 };
 const quickItems = (s: TravelSection) => s.type === "flights" || s.type === "accommodation" || s.type === "transportation" ? s.content.items.length > 0 : s.type === "safety" && s.content.emergency.length > 0;
 const hasGlance = (doc: TravelDocumentData) => Boolean(doc.trip.destinations?.length || doc.packDetails?.purpose || doc.packDetails?.practicalInfo || doc.packDetails?.facts?.length || doc.packDetails?.plannerNote || doc.trip.travellerCount);
-function PackContents({ pack, hasDocuments }: { pack: TravelDocumentData; hasDocuments: boolean }) {
+function PackContents({ pack, hasDocuments, hasFeedback }: { pack: TravelDocumentData; hasDocuments: boolean; hasFeedback: boolean }) {
   const details = pack.packDetails, sections = pack.sections;
   const entries: { id: string; title: string; summary?: string }[] = [
     ...(details?.welcome ? [{ id: "pack-welcome", title: "Welcome" }] : []),
@@ -213,6 +215,7 @@ function PackContents({ pack, hasDocuments }: { pack: TravelDocumentData; hasDoc
     ...sections.map(section => ({ id: "section-" + section.id, title: section.title, summary: section.summary })),
     ...(details?.insurance ? [{ id: "pack-insurance", title: "Travel insurance" }] : []),
     ...(hasDocuments ? [{ id: "pack-documents", title: "Documents" }] : []),
+    ...(hasFeedback ? [{ id: "pack-feedback", title: "Your feedback" }] : []),
     ...(pack.closing ? [{ id: "pack-closing", title: "Personal note" }] : []),
   ];
   return <nav id="pack-contents" tabIndex={-1} className="private-pack__contents" aria-label="Travel pack contents">
@@ -287,7 +290,7 @@ function fileSummary(file: TravelDocumentFile) {
   return [type, size].filter(Boolean).join(" · ");
 }
 
-export function TravelDocumentView({ kind, document: doc, renderPhotos, preparedFor, documents = [], renderDocumentAction, expiresAt, updatedAt, actions, children }: ViewProps) {
+export function TravelDocumentView({ kind, document: doc, renderPhotos, preparedFor, documents = [], renderDocumentAction, expiresAt, updatedAt, actions, feedback, children }: ViewProps) {
   const isPack = kind === "pack";
   const details = doc.packDetails;
   const accessUntil = isPack && expiresAt ? travelAccessUntil(expiresAt) : "";
@@ -297,7 +300,7 @@ export function TravelDocumentView({ kind, document: doc, renderPhotos, prepared
       ? <PackCover pack={doc} preparedFor={preparedFor} renderPhotos={renderPhotos}/>
       : <section className="private-proposal__cover" data-layout={doc.cover.layout || "editorial"}><p className="private-proposal__eyebrow">Your group proposal</p><h1>{doc.cover.headline}</h1>{doc.cover.subheading && <p>{doc.cover.subheading}</p>}<p>{doc.trip.destination} · {travelDate(doc.trip.startDate)} — {travelDate(doc.trip.endDate)}</p>{doc.trip.destinations?.length ? <p>{doc.trip.destinations.join(" · ")}</p> : null}</section>}
     {isPack && <>
-      <PackContents pack={doc} hasDocuments={documents.length > 0}/>
+      <PackContents pack={doc} hasDocuments={documents.length > 0} hasFeedback={Boolean(feedback)}/>
       {details?.welcome && <TWETravelDocumentSection id="pack-welcome" tabIndex={-1} className="private-proposal__section" title={<>Welcome{preparedFor ? ", " + preparedFor : ""}</>}><p className="private-pack__personal-note">{details.welcome}</p><Signature details={details}/></TWETravelDocumentSection>}
       {hasGlance(doc) && <TWETravelDocumentSection id="pack-essentials" tabIndex={-1} className="private-proposal__section" title="Your trip at a glance">
         <Facts className="private-pack__fact-grid" items={[travelDestinations(doc.trip), ["Dates", travelDate(doc.trip.startDate) + " – " + travelDate(doc.trip.endDate)],
@@ -314,6 +317,7 @@ export function TravelDocumentView({ kind, document: doc, renderPhotos, prepared
       <div><strong>{file.label}</strong>{file.description && <p>{file.description}</p>}{fileSummary(file) && <small>{fileSummary(file)}</small>}</div>
       {renderDocumentAction?.(file)}
     </article>)}</div></TWETravelDocumentSection>}
+    {isPack && feedback && <TWETravelDocumentSection id="pack-feedback" tabIndex={-1} className="private-proposal__section private-pack__feedback" title="Your feedback">{feedback}</TWETravelDocumentSection>}
     {doc.closing && <section id={isPack ? "pack-closing" : undefined} tabIndex={isPack ? -1 : undefined} className={isPack ? "private-pack__closing" : "private-proposal__section private-proposal__closing"}>
       <h2>{doc.closing.heading}</h2>
       <p className={isPack ? "private-pack__personal-note" : undefined}>{doc.closing.message}</p>

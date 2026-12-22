@@ -10,7 +10,7 @@ export function proposalLinkFromHash(hash, mode = "proposal") {
 }
 export const normalizeVerificationCode = value => String(value).replace(/[^0-9]/g, "").slice(0,6);
 export async function proposalRequest(base, action, payload, signal, fetcher=fetch, mode="proposal") {
-  const actions = mode === "pack" ? ["view","request-code","verify-code"] : ["view","request-code","verify-code","decision"];
+  const actions = mode === "pack" ? ["view","request-code","verify-code","feedback","feedback/submit"] : ["view","request-code","verify-code","decision"];
   if (!actions.includes(action)) throw new Error("Unknown private client action.");
   const namespace = mode === "pack" ? "travel-packs" : "proposals";
   const response=await fetcher(base.replace(/\/$/,"")+"/api/public/"+namespace+"/"+action,{

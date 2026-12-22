@@ -15,8 +15,8 @@ test("the website policy names every source and never allows unreviewed inline s
   const [site, ...documents] = policies(source);
   assert.doesNotMatch(site, /localhost|connect-src[^;]*https:[ ;]/);
   assert.doesNotMatch(site.match(/script-src[^;]*/)[0], /unsafe/);
-  // Both policies apply to private documents, so neither page can reach analytics.
-  assert.equal(documents.length, 4);
+  // Proposals, travel packs and feedback are private: none can reach analytics.
+  assert.equal(documents.length, 6);
   for (const policy of documents) assert.doesNotMatch(policy, /google|unsafe|https:/);
 });
 
@@ -28,7 +28,7 @@ test("each build adds only its own inline scripts and API", async () => {
   await writeFile(path.join(directory, "about", "index.html"), '<script>one()</script><script type="module">two()</script>');
   await writeSecurityHeaders(directory, "https://api.example.test/path");
   const headers = policies(await readFile(path.join(directory, "_headers"), "utf8"));
-  assert.equal(headers.length, 5);
+  assert.equal(headers.length, 7);
   for (const policy of headers) {
     assert.deepEqual([...policy.matchAll(/'sha256-[^']+'/g)].map(String).sort(), [hash("one()"), hash("two()")].sort());
     assert.match(policy, /connect-src 'self' https:\/\/api\.example\.test[ ;]/);
