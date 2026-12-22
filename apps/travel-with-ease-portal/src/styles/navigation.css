@@ -15,6 +15,20 @@
   grid-template-columns: minmax(0, 1fr);
   margin-top: 0;
 }
+.twe-menu-drawer nav [role="group"] {
+  display: grid;
+  gap: 8px;
+}
+.twe-menu-group {
+  margin: 8px 0 0;
+  padding: 0 12px;
+  color: var(--sys-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.twe-menu-group:first-child {
+  margin-top: 0;
+}
 .twe-menu-drawer nav button {
   display: flex;
   align-items: center;

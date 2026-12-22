@@ -98,6 +98,38 @@ export class TravelPlanRepository {
     return counts;
   }
 
+  // What staff should act on next, for the dashboard. Organisation-scoped and
+  // read-only; each list is capped so the dashboard stays light.
+  async attention({ limit = 6, upcomingDays = 30 } = {}) {
+    const columns = "p.reference,p.stage,p.status,p.amendment_status,p.title,p.destination,p.start_date::text AS start_date,p.end_date::text AS end_date,p.related_pack_id IS NOT NULL AS has_pack";
+    const live = "p.organisation_id=$1 AND p.archived_at IS NULL";
+    const query = async (where, order, { extra = "", joins = "", values = [] } = {}) => {
+      const { rows } = await this.pool.query(`SELECT ${columns}${extra}, count(*) OVER()::int AS total FROM twe.travel_plans p ${joins}
+        WHERE ${live} AND ${where} ORDER BY ${order} LIMIT $2`, [this.organisationId, limit, ...values]);
+      return { total: rows[0]?.total ?? 0, items: rows.map(row => { const item = { ...row }; delete item.total; return item; }) };
+    };
+    const [reviews, responses, payments, upcoming] = await Promise.all([
+      query("(p.status='ready_for_review' OR p.amendment_status='ready_for_review')", "p.updated_at ASC,p.id"),
+      query(`(${changesRequested} OR (p.stage='proposal' AND p.status='accepted' AND p.amendment_status IS NULL))`, "p.client_updated_at DESC NULLS LAST,p.updated_at DESC,p.id",
+        { extra: `,${changesRequested} AS changes_requested` }),
+      query("p.status NOT IN ('declined','expired') AND t.fee_minor > COALESCE(paid.amount,0)", "p.start_date ASC NULLS LAST,p.id", {
+        extra: ",t.currency,t.fee_minor::text AS fee_minor,t.deposit_minor::text AS deposit_minor,COALESCE(paid.amount,0)::text AS paid_minor",
+        joins: `JOIN LATERAL (SELECT ft.currency,ft.fee_minor,ft.deposit_minor FROM twe.travel_plan_fee_terms ft
+            WHERE ft.organisation_id=p.organisation_id AND ft.plan_id=p.id ORDER BY ft.version DESC LIMIT 1) t ON true
+          LEFT JOIN LATERAL (SELECT sum(CASE WHEN pp.kind='payment' THEN pp.amount_minor ELSE -pp.amount_minor END) AS amount
+            FROM twe.travel_plan_payments pp WHERE pp.organisation_id=p.organisation_id AND pp.plan_id=p.id) paid ON true`,
+      }),
+      query("p.start_date BETWEEN current_date AND current_date + $3::int AND (p.stage='pack' OR p.status='accepted')", "p.start_date ASC,p.id", { values: [upcomingDays] }),
+    ]);
+    return {
+      reviews, responses, upcoming,
+      payments: { total: payments.total, items: payments.items.map(({ fee_minor, deposit_minor, paid_minor, ...row }) => {
+        const fee = Number(fee_minor), deposit = Number(deposit_minor), paid = Number(paid_minor);
+        return { ...row, balanceMinor: Math.max(0, fee - paid), awaitingDeposit: paid < deposit };
+      }) },
+    };
+  }
+
   async list({ stage, status, limit = 50, offset = 0 } = {}) {
     const values = [this.organisationId];
     const clauses = ["p.organisation_id=$1", "p.archived_at IS NULL"];

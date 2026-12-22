@@ -25,6 +25,7 @@
 .travel-plan-list p,
 .travel-plan-list small { margin: 0; color: var(--twe-muted); }
 .travel-plan-list__meta { min-width: 190px; display: grid; justify-items: end; gap: var(--sys-space-2); text-align: right; }
+.travel-plan-list__next { color: var(--twe-navy); font-weight: 600; }
 .travel-plan-list__meta > span { padding: var(--sys-space-1) var(--sys-space-2); border-radius: 999px; background: #eef1f7; color: var(--twe-navy); font-size: 12px; font-weight: 700; text-transform: capitalize; }
 .travel-plan-list__meta > span[data-status="approved"],
 .travel-plan-list__meta > span[data-status="accepted"],

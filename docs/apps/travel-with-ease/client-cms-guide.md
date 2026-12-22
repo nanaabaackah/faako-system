@@ -9,9 +9,23 @@ Superadmin changes Owner/Editor roles with an approval reference; Owners manage
 Editors. At least one active Owner must remain. No portal control assigns
 Superadmin.
 
+## Menu and dashboard
+
+The menu has three groups. **Travel Management**: Overview, Enquiries (with
+enquiry forms and the detailed questionnaire) and Travel Plans (proposals and
+travel packs). **Website Management**: Pages, Brand & Assets, Media library and
+Email templates. **Administration**: Staff access, Activity and, for Superadmin
+only, System. Staff see only the entries their role allows.
+
+The Overview starts with **Needs attention**: new enquiries, proposals or updates
+waiting for approval, client responses (changes requested or accepted), planning
+fees still owed, and trips starting in the next 30 days. Each row opens the
+record and names the next step, such as "Review and approve" or "Create the
+travel pack". The proposal and travel pack lists show the same next step.
+
 1. Open your staff portal and sign in with the Google account invited to the
    workspace. Complete Cloudflare verification/MFA and account activation.
-2. Open **Content**. On desktop, choose a website page from the Content submenu;
+2. Open **Pages**. On desktop, choose a website page from the Pages submenu;
    on mobile, use the **Website Content** tab and then choose the section.
 3. Update text, choose approved library images and check alternative text.
 4. Drafts autosave after you pause typing. Wait for Saved before leaving. Save
@@ -60,7 +74,7 @@ A replacement is a new revision; existing published content is not overwritten.
 Images are held privately until a permitted editor selects them and publishes a
 saved content revision.
 
-Open the standalone **Brand & Assets** workspace from the desktop Content submenu
+Open the standalone **Brand & Assets** workspace from Website Management
 or the mobile Content tabs. Select from the curated heading and body fonts or
 assign uploaded images to the header wordmark, scrolled logo, footer logo,
 favicon and default social preview. Logo and brand-image pickers require an
