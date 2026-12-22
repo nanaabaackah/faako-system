@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { previewMonitoringRetention, archiveMonitoringBatch, expireMonitoringRecords, startMonitoringRetentionPreviewScheduler, buildMonitoringRetentionPreview } from "./monitoring.retention.js";
+import { previewMonitoringRetention, archiveMonitoringBatch, expireMonitoringRecords, startMonitoringRetentionPreviewScheduler, buildMonitoringRetentionPreview, parseBackupVerifiedOn, runMonitoringArchival } from "./monitoring.retention.js";
 
 test("retention preview defaults to 60 days, excludes active incidents and never deletes", async () => {
   let historyQuery;
@@ -181,4 +181,100 @@ test("Settings preview reports archive and expiry eligibility without mutating r
   assert.equal(result.deletionEnabled, false);
   assert.deepEqual(result.expiry, { hourly: 2, daily: 2, notifications: 2, suppressedEvents: 2 });
   assert.equal(queries.length, 4);
+});
+
+test("archival needs a real, past restore-check date", () => {
+  const now = new Date("2026-12-22T12:00:00Z");
+  assert.equal(parseBackupVerifiedOn("2026-12-22", now), "2026-12-22");
+  assert.equal(parseBackupVerifiedOn(" 2026-12-01 ", now), "2026-12-01");
+  for (const value of [undefined, "", "true", "22/12/2026", "2026-02-30", "2026-12-23"]) {
+    assert.equal(parseBackupVerifiedOn(value, now), null, String(value));
+  }
+});
+
+// A stand-in database: archive batches answer from `checks`, expiry from `expired`.
+const archivalDatabase = ({ checks = [], expired = {}, acquired = true }) => {
+  const calls = { archive: 0, expire: 0 };
+  const records = (key) => ({
+    findMany: async ({ take }) => Array.from({ length: Math.min(take, expired[key] ?? 0) }, (_, id) => ({ id, serviceId: id, granularity: key, bucketStart: new Date(0), status: "HEALTHY" })),
+    deleteMany: async ({ where }) => {
+      const count = where.AND[1].OR?.length ?? where.AND[1].id.in.length;
+      expired[key] -= count;
+      return { count };
+    },
+  });
+  const prisma = {
+    $transaction: async (fn) => {
+      let raw = 0;
+      const rollups = { hour: records("hourly"), day: records("daily") };
+      return fn({
+        $queryRaw: async () => {
+          if (++raw === 1) return [{ acquired }];
+          calls.archive += 1;
+          const selected = checks.shift() ?? 0;
+          return [{ selected, deleted: selected, groups: selected ? 1 : 0, archived: selected ? 1 : 0, hourly: selected, daily: selected }];
+        },
+        monitoringCheckRollup: {
+          findMany: (query) => { calls.expire += query.where.granularity === "hour" ? 1 : 0; return rollups[query.where.granularity].findMany(query); },
+          deleteMany: (query) => rollups[query.where.AND[0].granularity].deleteMany(query),
+        },
+        monitoringNotification: records("notifications"),
+        alertEvent: records("suppressedEvents"),
+      });
+    },
+  };
+  return { prisma, calls };
+};
+
+test("archival summarises checks in batches, then removes expired records, and stops when done", async () => {
+  const { prisma, calls } = archivalDatabase({ checks: [2, 2, 1], expired: { hourly: 3, daily: 0, notifications: 1, suppressedEvents: 0 } });
+  const result = await runMonitoringArchival({ prisma, batchSize: 2, now: new Date("2026-12-22T02:00:00Z") });
+  assert.equal(result.archivedChecks, 5);
+  assert.deepEqual(result.expired, { hourly: 3, daily: 0, notifications: 1, suppressedEvents: 0 });
+  assert.equal(result.complete, true);
+  assert.equal(calls.archive, 3);
+  assert.equal(calls.expire, 2);
+});
+
+test("archival stops at its batch limit and leaves the rest for the next night", async () => {
+  const { prisma } = archivalDatabase({ checks: [2, 2, 2, 2] });
+  const result = await runMonitoringArchival({ prisma, batchSize: 2, maxBatches: 3 });
+  assert.equal(result.archivedChecks, 6);
+  assert.equal(result.batches, 3);
+  assert.equal(result.complete, false);
+});
+
+test("archival yields to a run already in progress", async () => {
+  const { prisma, calls } = archivalDatabase({ checks: [2], acquired: false });
+  const result = await runMonitoringArchival({ prisma, batchSize: 2 });
+  assert.equal(result.skipped, "busy");
+  assert.equal(result.archivedChecks, 0);
+  assert.equal(calls.archive, 0);
+});
+
+test("the nightly run archives only with a restore-check date, and records the outcome", async () => {
+  const logs = [];
+  const logger = { info: (entry) => logs.push(entry.eventName), warn: (entry) => logs.push(entry.eventName) };
+  const preview = { healthCheck: { groupBy: async () => [] }, monitoringIncident: { findMany: async () => [] } };
+  const clock = () => new Date("2026-12-22T02:00:00Z");
+  const timers = { setTimer: () => ({}), clearTimer: () => {} };
+
+  const { prisma } = archivalDatabase({ checks: [3] });
+  const on = startMonitoringRetentionPreviewScheduler({ prisma: { ...preview, ...prisma }, logger, clock, ...timers, backupVerifiedOn: "2026-12-22" });
+  assert.equal(on.lastRun(), null);
+  const result = await on.tick();
+  on.stop();
+  assert.equal(result.archival.archivedChecks, 3);
+  assert.equal(on.lastRun().at, "2026-12-22T02:00:00.000Z");
+  assert.equal(on.lastRun().complete, true);
+  assert.deepEqual(logs, ["monitoring.retention.preview", "monitoring.retention.archived"]);
+
+  logs.length = 0;
+  const failing = startMonitoringRetentionPreviewScheduler({
+    prisma: { ...preview, $transaction: async () => { throw new Error("database unavailable"); } }, logger, clock, ...timers, backupVerifiedOn: "2026-12-22",
+  });
+  assert.equal((await failing.tick()).archival, null);
+  failing.stop();
+  assert.equal(failing.lastRun().failed, true);
+  assert.deepEqual(logs, ["monitoring.retention.preview", "monitoring.retention.archive_failed"]);
 });
