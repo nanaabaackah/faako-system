@@ -376,7 +376,7 @@ function StaffWorkspace() {
           <InlineNotice tone="warning"
             title={sessionStatus === "changed" ? "Session changed" : sessionStatus === "unavailable" ? "Session check unavailable" : "Session expired"}
             message={sessionStatus === "changed" ? "Reload to use the new session. Unsaved edits cannot be transferred to another session." : "Your work remains in this tab. Check your session before continuing."} />
-          {sessionStatus !== "changed" && <Button type="button" variant="ghost" icon="refresh" onClick={() => checkSessionRef.current?.()}>Check session</Button>}
+          {sessionStatus !== "changed" && <Button type="button" variant="ghost" onClick={() => checkSessionRef.current?.()}>Check session</Button>}
         </div>} 
         {state.loading ? (
           <AnimatedLoadingState
@@ -393,7 +393,7 @@ function StaffWorkspace() {
           >
             <h2 id="access-signin-heading">Welcome to Travel With Ease</h2>
             <p>Sign in with your approved work account.</p>
-            {state.error && <Button type="button" icon="refresh" onClick={load}>Retry session</Button>}
+            {state.error && <Button type="button" onClick={load}>Retry session</Button>}
             <a className="signin-link" href="/cdn-cgi/access/logout">
               Sign in again securely
             </a>
@@ -563,7 +563,7 @@ function StaffWorkspace() {
         )}
         </Suspense></LoadBoundary>
         {!state.loading && !session && !dirty && state.error && (
-          <Button icon="refresh" variant="ghost" type="button" onClick={load}>
+          <Button variant="ghost" type="button" onClick={load}>
             Retry connection
           </Button>
         )}

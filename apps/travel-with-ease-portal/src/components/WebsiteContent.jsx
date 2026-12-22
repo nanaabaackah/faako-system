@@ -518,9 +518,9 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           {state.loading ? "Loading…" : publicationBusy ? ({ check: "Checking saved changes…", refresh: "Refreshing publication status…", publish: "Requesting publication…", unpublish: "Requesting unpublish…", retry: "Retrying publication…", cancel: "Cancelling publication…" }[publicationBusy] || "Updating publication…") : saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Error — unsaved edits retained" : dirty ? "Unsaved" : `Saved · version ${version}`}
         </p>
         <div className="twe-cms-command-actions">
-          <Button icon="save" variant="primary" type="submit" form="twe-content-draft-form"
+          <Button variant="primary" type="submit" form="twe-content-draft-form"
             disabled={!canWrite || state.loading || Boolean(publicationBusy) || saveState.status === "saving"}>Save draft</Button>
-          <Button icon="preview" type="button" disabled={state.loading || !version || dirty || Boolean(publicationBusy)} onClick={showPreview}>Preview saved content</Button>
+          <Button type="button" disabled={state.loading || !version || dirty || Boolean(publicationBusy)} onClick={showPreview}>Preview saved content</Button>
           <Button icon="arrow" variant="primary" type="button"
             disabled={!canPublish || state.loading || Boolean(publicationBusy) || Boolean(activePublication) || dirty || !version}
             onClick={requestPublication}>
@@ -1209,7 +1209,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
                             },
                           })}
                         />
-                        <Button type="button" icon="close" disabled={(flow.exampleSteps || approvedRelease.pages["how-it-works"].processFlows[flowKey].exampleSteps).length <= 1}
+                        <Button type="button" disabled={(flow.exampleSteps || approvedRelease.pages["how-it-works"].processFlows[flowKey].exampleSteps).length <= 1}
                           onClick={() => change("processFlows", {
                             ...flows,
                             [flowKey]: {
@@ -1378,10 +1378,10 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </HistoryDisclosure>
       </section>
       {page !== "site-appearance" && <nav className="twe-cms-page-navigation" aria-label="Website page navigation">
-        <Button type="button" variant="ghost" icon="back" disabled={state.loading || Boolean(publicationBusy) || page === websitePages[0]}
+        <Button type="button" variant="ghost" disabled={state.loading || Boolean(publicationBusy) || page === websitePages[0]}
           onClick={() => void saveAndSwitchPage(websitePages[websitePages.indexOf(page) - 1])}>Previous page</Button>
         <span>{websitePages.indexOf(page) + 1} of {websitePages.length} · {sectionLabel(page)}</span>
-        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || Boolean(publicationBusy) || page === websitePages.at(-1)}
+        <Button type="button" variant="ghost" disabled={state.loading || Boolean(publicationBusy) || page === websitePages.at(-1)}
           onClick={() => void saveAndSwitchPage(websitePages[websitePages.indexOf(page) + 1])}>Next page</Button>
       </nav>}
       </div>

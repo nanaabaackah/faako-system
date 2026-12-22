@@ -18,7 +18,7 @@ export default class LoadBoundary extends Component {
     if (!this.state.failed) return this.props.children;
     return <div role="alert">
       <InlineNotice tone="danger" title={this.props.title || "This page didn’t load"} message={this.props.message || "Reload to try again. You may be asked to sign in."}/>
-      {!this.props.message && <Button type="button" variant="primary" icon="refresh" onClick={() => window.location.reload()}>Reload</Button>}
+      {!this.props.message && <Button type="button" variant="primary" onClick={() => window.location.reload()}>Reload</Button>}
     </div>;
   }
 }

@@ -42,7 +42,7 @@ export default function BrandStyle({ branding, onChange, disabled, superadmin })
   const customised = Boolean(branding.colors || branding.buttonShape || (superadmin && branding.buttonRadius !== undefined));
   return <div className="brand-style">
     <div className="brand-style__heading"><h4>Colours</h4>
-      {customised && <Button type="button" icon="refresh" disabled={disabled} onClick={() => setConfirmRestore(true)}>Restore original brand</Button>}
+      {customised && <Button type="button" disabled={disabled} onClick={() => setConfirmRestore(true)}>Restore original brand</Button>}
     </div>
     <div className="brand-style__colors">
       {Object.keys(brandColorDefaults).map(key => <div className="brand-style__color" key={key}>
@@ -58,7 +58,7 @@ export default function BrandStyle({ branding, onChange, disabled, superadmin })
             setTyped(current => ({ ...current, [key]: value }));
             if (isHexColor(value)) setColor(key, value);
           }}/>
-        {branding.colors?.[key] && <Button type="button" icon="refresh" disabled={disabled} onClick={() => resetColor(key)}>Use default</Button>}
+        {branding.colors?.[key] && <Button type="button" disabled={disabled} onClick={() => resetColor(key)}>Use default</Button>}
       </div>)}
     </div>
     <ul className="brand-style__checks" aria-label="Contrast checks">

@@ -158,9 +158,9 @@ test("compact lists retain important fields and full-width actions", () => {
 });
 
 test("account and activity actions use explicit shared icons and portal layers inherit brand fonts", () => {
-  const icons = source("components/NavigationIcon.jsx");
-  assert.match(icons, /settings: "People"/);
-  assert.match(icons, /activity: "DocumentText"/);
+  const icons = source("lib/navigationIcons.js");
+  assert.match(icons, /settings: "Setting2"/);
+  assert.match(icons, /activity: "Activity"/);
   assert.match(source("components/PortalNavigation.jsx"), /<NavigationIcon name=\{id\}/);
   assert.match(source("styles/typography.css"), /body :is\(\.portal-shell,\.ui-erp-modal,\.ui-erp-drawer\)/);
 });

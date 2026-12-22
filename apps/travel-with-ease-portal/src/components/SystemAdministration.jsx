@@ -40,7 +40,7 @@ export default function SystemAdministration({ api, session }) {
     <section className="system-workspace" aria-labelledby="system-heading">
       <div className="twe-admin-toolbar">
       <h2 id="system-heading">System diagnostics</h2>
-      <Button icon="refresh" type="button" disabled={!data&&!error} onClick={()=>setRefresh(value=>value+1)}>Refresh diagnostics</Button>
+      <Button type="button" disabled={!data&&!error} onClick={()=>setRefresh(value=>value+1)}>Refresh diagnostics</Button>
       </div>
       {error && (
         <InlineNotice

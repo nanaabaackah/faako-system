@@ -18,7 +18,6 @@ export default function GalleryOrder({ ids = [], onChange }) {
           <div className="editor-actions">
             <Button
               type="button"
-              icon="back"
               disabled={index === 0}
               aria-label={`Move gallery image ${index + 1} earlier`}
               onClick={() => move(index, -1)}

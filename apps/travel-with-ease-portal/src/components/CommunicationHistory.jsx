@@ -25,7 +25,7 @@ export default function CommunicationHistory({api,reference,recordId,central=fal
   return()=>{active=false;};
  },[api,reference,recordId,central,type,status,query,offset,refresh]);
  const content=<>
-  <header>{central&&<h3>Email history</h3>}<Button type="button" icon="refresh" variant="ghost" disabled={loading} onClick={()=>setRefresh(v=>v+1)}>Refresh</Button></header>
+  <header>{central&&<h3>Email history</h3>}<Button type="button" variant="ghost" disabled={loading} onClick={()=>setRefresh(v=>v+1)}>Refresh</Button></header>
   {central&&data&&<div className="twe-email-history__counts">{[["Pending",data.counts.queued+data.counts.delayed],["Sent",data.counts.sent],["Delivered",data.counts.delivered],["Failed",data.counts.failed+data.counts.bounced+data.counts.complained+data.counts.suppressed]].map(([name,count])=><div key={name}><small>{name}</small><strong>{count}</strong></div>)}</div>}
   <div className="twe-email-history__filters">
    {central&&<TextField label="Search emails" value={search} maxLength={120} onChange={e=>setSearch(e.target.value)}/>}

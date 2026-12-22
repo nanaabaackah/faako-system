@@ -51,10 +51,10 @@ export default function DetailedQuestionFields({ definition, edit, blocked, rout
       {others.length > 0 && <p className="twe-step-shared">Also asked for {sentence(others)}.</p>}
       <TextField label="Step title" value={step.title} maxLength={240} required disabled={blocked} onChange={event => stepEdit(step.id,item => ({ ...item,title:event.target.value }))}/>
       <div className="editor-actions">
-        <Button type="button" icon="up" disabled={blocked || index===0} onClick={()=>edit(body=>moveStep(body,step.id,route,-1))}>Move step up</Button>
-        <Button type="button" icon="down" disabled={blocked || index===shown.length-1} onClick={()=>edit(body=>moveStep(body,step.id,route,1))}>Move step down</Button>
-        {others.length > 0 && <Button type="button" icon="edit" disabled={blocked} onClick={()=>edit(body=>separateStep(body,step.id,route,"step-"+crypto.randomUUID()))}>Edit for this service only</Button>}
-        <Button type="button" icon="close" disabled={blocked || shown.length===1 || step.questionIds.some(id=>protectedQuestionIds.includes(id))} onClick={()=>edit(body=>removeStep(body,step.id,route))}>Remove step</Button>
+        <Button type="button" disabled={blocked || index===0} onClick={()=>edit(body=>moveStep(body,step.id,route,-1))}>Move step up</Button>
+        <Button type="button" disabled={blocked || index===shown.length-1} onClick={()=>edit(body=>moveStep(body,step.id,route,1))}>Move step down</Button>
+        {others.length > 0 && <Button type="button" disabled={blocked} onClick={()=>edit(body=>separateStep(body,step.id,route,"step-"+crypto.randomUUID()))}>Edit for this service only</Button>}
+        <Button type="button" disabled={blocked || shown.length===1 || step.questionIds.some(id=>protectedQuestionIds.includes(id))} onClick={()=>edit(body=>removeStep(body,step.id,route))}>Remove step</Button>
       </div>
       {step.questionIds.map((id,position) => {
         const question=definition.questions.find(item=>item.id===id);
@@ -72,9 +72,9 @@ export default function DetailedQuestionFields({ definition, edit, blocked, rout
           {choice(question.type)&&<div className="cms-editor-groups">
             {question.options.map((option,i)=><div className="editor-actions" key={i}>
               <TextField label={"Choice "+(i+1)} value={option} required maxLength={240} disabled={blocked||locked} onChange={event=>field(id,item=>({...item,options:item.options.map((value,j)=>j===i?event.target.value:value)}))}/>
-              {!locked&&<Button type="button" icon="close" disabled={blocked||question.options.length<=2} onClick={()=>field(id,item=>({...item,options:item.options.filter((_,j)=>j!==i)}))}>Remove choice</Button>}
+              {!locked&&<Button type="button" disabled={blocked||question.options.length<=2} onClick={()=>field(id,item=>({...item,options:item.options.filter((_,j)=>j!==i)}))}>Remove choice</Button>}
             </div>)}
-            {!locked&&<Button type="button" icon="plus" disabled={blocked||question.options.length>=30} onClick={()=>field(id,item=>({...item,options:[...item.options,"Choice "+(item.options.length+1)]}))}>Add choice</Button>}
+            {!locked&&<Button type="button" disabled={blocked||question.options.length>=30} onClick={()=>field(id,item=>({...item,options:[...item.options,"Choice "+(item.options.length+1)]}))}>Add choice</Button>}
           </div>}
           {!locked&&<>
             <SelectField label="Show this question" value={question.condition?.questionId||""} disabled={blocked} onChangeValue={value=>field(id,item=>{const next={...item}; if(value)next.condition={questionId:value,option:candidates.find(parent=>parent.id===value)?.options[0]||""};else delete next.condition;return next;})}>
@@ -83,18 +83,18 @@ export default function DetailedQuestionFields({ definition, edit, blocked, rout
             {dependency&&<SelectField label="Answer" value={question.condition.option} disabled={blocked} onChangeValue={value=>field(id,item=>({...item,condition:{...item.condition,option:value}}))}>{dependency.options.map((option,i)=><option key={i} value={option}>{option}</option>)}</SelectField>}
           </>}
           <div className="editor-actions">
-            <Button type="button" icon="up" disabled={blocked||position===0} onClick={()=>stepEdit(step.id,item=>({...item,questionIds:reorder(item.questionIds,position,-1)}))}>Move question up</Button>
-            <Button type="button" icon="down" disabled={blocked||position===step.questionIds.length-1} onClick={()=>stepEdit(step.id,item=>({...item,questionIds:reorder(item.questionIds,position,1)}))}>Move question down</Button>
-            {!locked&&<Button type="button" icon="close" disabled={blocked||step.questionIds.length===1} onClick={()=>edit(body=>clean({...body,steps:body.steps.map(item=>item.id===step.id?{...item,questionIds:item.questionIds.filter(value=>value!==id)}:item)}))}>Remove question</Button>}
+            <Button type="button" disabled={blocked||position===0} onClick={()=>stepEdit(step.id,item=>({...item,questionIds:reorder(item.questionIds,position,-1)}))}>Move question up</Button>
+            <Button type="button" disabled={blocked||position===step.questionIds.length-1} onClick={()=>stepEdit(step.id,item=>({...item,questionIds:reorder(item.questionIds,position,1)}))}>Move question down</Button>
+            {!locked&&<Button type="button" disabled={blocked||step.questionIds.length===1} onClick={()=>edit(body=>clean({...body,steps:body.steps.map(item=>item.id===step.id?{...item,questionIds:item.questionIds.filter(value=>value!==id)}:item)}))}>Remove question</Button>}
           </div>
         </fieldset></BuilderDisclosure>;
       })}
-      <Button type="button" icon="plus" disabled={blocked||definition.questions.length>=100||step.questionIds.length>=50} onClick={()=>appendQuestion(step.id)}>Add question</Button>
+      <Button type="button" disabled={blocked||definition.questions.length>=100||step.questionIds.length>=50} onClick={()=>appendQuestion(step.id)}>Add question</Button>
     </fieldset></BuilderDisclosure>;
     })}
     {addable.length > 0 && <SelectField label="Add a step from another service" value="" disabled={blocked} onChangeValue={stepId=>stepId&&edit(body=>includeStep(body,stepId,route,true))}>
       <option value="">Choose a step</option>{addable.map(step=><option key={step.id} value={step.id}>{step.title} ({sentence(step.routes.map(name=>routeLabels[name]))})</option>)}
     </SelectField>}
-    <Button type="button" icon="plus" disabled={blocked||definition.steps.length>=40||definition.questions.length>=100} onClick={addStep}>Add step</Button>
+    <Button type="button" disabled={blocked||definition.steps.length>=40||definition.questions.length>=100} onClick={addStep}>Add step</Button>
   </div>;
 }

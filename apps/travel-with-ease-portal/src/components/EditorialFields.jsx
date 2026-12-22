@@ -55,9 +55,9 @@ export default function EditorialFields({ page, body, change, fieldKeys = null, 
           <Button type="button" disabled={index === 0} onClick={() => moveReview(index, -1)}>Move up</Button>
           <Button type="button" disabled={index === reviews.length - 1} onClick={() => moveReview(index, 1)}>Move down</Button>
         </div>
-        <Button type="button" icon="close" onClick={() => change("reviews", reviews.filter((_, i) => i !== index))}>Remove review {index + 1}</Button>
+        <Button type="button" onClick={() => change("reviews", reviews.filter((_, i) => i !== index))}>Remove review {index + 1}</Button>
       </fieldset></BuilderDisclosure>)}
-      <Button type="button" icon="plus" disabled={reviews.length >= 30} onClick={() => change("reviews", [...reviews, { fullReview: "" }])}>Add review</Button>
+      <Button type="button" disabled={reviews.length >= 30} onClick={() => change("reviews", [...reviews, { fullReview: "" }])}>Add review</Button>
     </section>}
   </>;
 }

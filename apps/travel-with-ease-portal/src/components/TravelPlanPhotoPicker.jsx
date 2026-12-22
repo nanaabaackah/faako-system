@@ -19,7 +19,7 @@ export default function TravelPlanPhotoPicker({api,session,photos=[],onChange,la
       <img src={`/api/agent/media/${photo.mediaId}/preview`} alt={photo.alt||"Selected image"} loading="lazy"/>
       <div className="travel-plan-photo-picker__fields">
         {!single&&<><TextField label="Alternative text" required maxLength={500} value={photo.alt||""} onChange={event=>update(index,{alt:event.target.value})}/><TextField label="Caption" maxLength={500} value={photo.caption||""} onChange={event=>update(index,{caption:event.target.value})}/></>}
-        <div className="travel-plan-photo-picker__actions"><Button type="button" icon="media" variant="secondary" onClick={()=>setPicker(index)}>Replace</Button><Button type="button" icon="close" variant="ghost" onClick={()=>onChange(photos.filter((_,i)=>i!==index))}>Remove</Button></div>
+        <div className="travel-plan-photo-picker__actions"><Button type="button" icon="media" variant="secondary" onClick={()=>setPicker(index)}>Replace</Button><Button type="button" variant="ghost" onClick={()=>onChange(photos.filter((_,i)=>i!==index))}>Remove</Button></div>
       </div>
     </div>)}
     {picker!==null&&<MediaLibrary api={api} session={session} assetKind="photo" onClose={()=>setPicker(null)} {...(single||picker<photos.length?{

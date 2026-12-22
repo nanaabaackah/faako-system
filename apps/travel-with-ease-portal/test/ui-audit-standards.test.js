@@ -28,3 +28,31 @@ test("status chips and clickable cards use shared tokens", () => {
   assert.match(global, /translateY\(var\(--sys-hover-lift\)\)/);
   assert.match(global, /var\(--sys-motion-base\) var\(--sys-ease-standard\)/);
 });
+
+test("button icons follow one convention: actions lead, forward and disclosure trail", async () => {
+  const { actionIconFor, iconPlacement } = await import("../src/lib/actionIcon.js");
+  const cases = { "Create group proposal": "plus", "Save draft": "save", "Preview": "preview", "Edit enquiry": "edit",
+    "Archive enquiry": "archive", "Remove question": "remove", "Duplicate": "copy", "Move step up": "move-up",
+    "Send Travel Pack": "send", "Back to proposals": "back", "Previous": "back", "Next page": "arrow",
+    "Open editor": "arrow", "Templates": null, "Cancel": null, "Hide code": "hide", "Mark Contacted": "check" };
+  for (const [label, icon] of Object.entries(cases)) assert.equal(actionIconFor(label), icon, label);
+  assert.equal(actionIconFor(["Create ", "travel pack"]), "plus");
+  for (const icon of ["plus", "save", "back", "remove", "send", "move-up"]) assert.equal(iconPlacement(icon), "start", icon);
+  for (const icon of ["arrow", "down", "up"]) assert.equal(iconPlacement(icon), "end", icon);
+  const components = readFileSync(new URL("../src/components/ActionButton.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(components, /icon = "arrow"/);
+});
+
+test("every navigation icon exists, destinations are distinct and unknown names render nothing", async () => {
+  const { navigationIcons } = await import("../src/lib/navigationIcons.js");
+  const registry = readFileSync(new URL("../../../packages/ui/src/components/IconsaxIcon.tsx", import.meta.url), "utf8");
+  for (const [name, icon] of Object.entries(navigationIcons)) assert.ok(registry.includes(`"${icon}":"<`), `${name} -> ${icon}`);
+  const destinations = ["overview", "enquiries", "forms", "questionnaire", "travel-plans", "plans", "packs", "content", "appearance", "media", "templates", "staff", "settings", "activity", "system"];
+  const used = destinations.map(name => navigationIcons[name]);
+  assert.equal(new Set(used).size, used.length, "each CMS destination has its own icon");
+  const component = portal("components/NavigationIcon.jsx");
+  assert.match(component, /return icon \? <IconsaxIcon name=\{icon\} \/> : null;/);
+  for (const file of ["components/TravelPlanBuilder.jsx", "components/Enquiries.jsx", "components/MediaLibrary.jsx", "App.jsx"]) {
+    assert.doesNotMatch(portal(file), /iconPosition=/, file);
+  }
+});

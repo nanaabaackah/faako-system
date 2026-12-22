@@ -482,7 +482,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
             Drive import is unavailable. {configured ? "You can upload a JPG, PNG or WebP directly." : "Private image storage must be connected first."}
           </p>
         )}
-        <Button icon="refresh"
+        <Button
           type="button"
           disabled={Boolean(driveStage) || !driveConfigured}
           onClick={() => browseDrive(false)}
@@ -502,7 +502,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
           <span>{sync.enabled ? "Automatic sync enabled" : "Manual import"}</span>
           {sync.enabled && <span>{sync.running ? "Syncing" : sync.lastError ? "Sync needs attention" : sync.lastScanAt ? "Last scan " + staffDateTime(sync.lastScanAt) : "Waiting for first scan"}</span>}
           {sync.enabled && sync.notEligible > 0 && <span>{sync.notEligible} image{sync.notEligible === 1 ? "" : "s"} need review</span>}
-          {sync.enabled && <Button type="button" variant="ghost" icon="refresh" disabled={Boolean(driveStage)} onClick={() => load().catch(() => setState({ loading: false, error: "Library could not refresh.", message: "" }))}>Refresh library</Button>}
+          {sync.enabled && <Button type="button" variant="ghost" disabled={Boolean(driveStage)} onClick={() => load().catch(() => setState({ loading: false, error: "Library could not refresh.", message: "" }))}>Refresh library</Button>}
         </div>}
         {driveLoaded && drivePath.length > 0 && (
           <div className="editor-actions">
@@ -653,8 +653,8 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       <div className="twe-media-toolbar">
         <h3>{pickerMode ? "Choose from the library" : "Active library"} <span className="library-count">{items.length}</span></h3>
         <div className="twe-media-view-options" role="group" aria-label="Library view">
-          <Button type="button" icon="media" aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>Grid</Button>
-          <Button type="button" icon="content" aria-pressed={layout === "list"} onClick={() => setLayout("list")}>List</Button>
+          <Button type="button" icon="grid" aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>Grid</Button>
+          <Button type="button" icon="list" aria-pressed={layout === "list"} onClick={() => setLayout("list")}>List</Button>
         </div>
       </div>
       <TextField label="Search library" value={librarySearch} onChange={event => setLibrarySearch(event.target.value)} />
@@ -733,12 +733,12 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         <div className="brand-appearance__fonts">
           {["left", "top", "right", "bottom"].map(edge => <TextField key={edge} label={`Crop ${edge} (%)`} type="number" min="0" max="99" step="1" value={crop[edge]} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, [edge]: Math.max(0, Math.min(99, Number(event.target.value))) }))}/>)}
           <TextField label="Output width (px, optional)" type="number" min="1" max="1920" value={crop.width} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, width: event.target.value }))}/>
-          <Button className="twe-brand-edit-rotate" type="button" icon="refresh" iconPosition="start" disabled={assetBusy} onClick={() => setCrop(old => ({ ...old, rotation: (old.rotation + 90) % 360 }))}>Rotate {crop.rotation}°</Button>
+          <Button className="twe-brand-edit-rotate" type="button" disabled={assetBusy} onClick={() => setCrop(old => ({ ...old, rotation: (old.rotation + 90) % 360 }))}>Rotate {crop.rotation}°</Button>
           <Checkbox label="Remove uniform background" checked={crop.removeBackground} disabled={assetBusy} onChange={event => setCrop(old => ({ ...old, removeBackground: event.target.checked }))}/>
         </div>
         <div className="editor-actions twe-brand-edit-actions">
           <Button type="button" icon={null} disabled={assetBusy} onClick={() => setEditTarget(null)}>Cancel</Button>
-          <Button type="button" variant="primary" icon="save" iconPosition="start" loading={assetBusy} loadingLabel="Saving…" disabled={assetBusy || crop.left + crop.right >= 100 || crop.top + crop.bottom >= 100 || (crop.width !== "" && (Number(crop.width) < 1 || Number(crop.width) > 1920))} onClick={saveEdit}>Save</Button>
+          <Button type="button" variant="primary" loading={assetBusy} loadingLabel="Saving…" disabled={assetBusy || crop.left + crop.right >= 100 || crop.top + crop.bottom >= 100 || (crop.width !== "" && (Number(crop.width) < 1 || Number(crop.width) > 1920))} onClick={saveEdit}>Save</Button>
         </div>
   </>;
 

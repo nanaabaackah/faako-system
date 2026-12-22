@@ -34,12 +34,12 @@ export default function ServicesEditor({ entries = [], onChange }) {
               value={entry.cardSummary ?? ""}
               placeholder="Leave blank to use the detail description"
               onChange={event => edit(index, "cardSummary", event.target.value)} />
-            <Button type="button" icon="close" onClick={() => onChange(entries.filter((_, i) => i !== index))}>
+            <Button type="button" onClick={() => onChange(entries.filter((_, i) => i !== index))}>
               Remove service {index + 1}
             </Button>
           </fieldset>;
         })}
-        <Button type="button" icon="plus" disabled={entries.length >= 30}
+        <Button type="button" disabled={entries.length >= 30}
           onClick={() => onChange([...entries, { heading: "", text: "", attribution: "", cardSummary: "" }])}>
           Add service
         </Button>
