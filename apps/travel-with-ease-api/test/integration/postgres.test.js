@@ -1815,6 +1815,28 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     await publication.confirm(removal.id, removal.build_token, "synthetic-review-removal", manifestDigest(removal.manifest));
     assert.equal((await reviews.list()).reviews.length, before);
   });
+
+  await context.test("a build stopped mid-way is replaced on the next source without uploading anything", async () => {
+    const owner = { ...actor, role: "owner" };
+    const runtimeHome = new ContentRepository(publicationPool, organisationId);
+    const reviews = new WebsiteReviews({ pool: publicationPool, organisationId, environment: "test", content: runtimeHome, publication });
+    await reviews.create({ fullReview: "Synthetic review stopped mid-build", rating: 4 }, owner, "abandoned-build-create");
+    const stopped = await publication.claim();
+    const nextSource = new PublicationRepository(publicationPool, { ...options, sourceSha: "b".repeat(40) });
+    assert.equal((await nextSource.coordinateSource()).status, "unchanged", "A recent build is left alone");
+    await pool.query("UPDATE twe.publication_jobs SET updated_at = now() - interval '16 minutes' WHERE id = $1", [stopped.id]);
+    const replaced = await nextSource.coordinateSource();
+    assert.equal(replaced.status, "queued");
+    const old = (await pool.query("SELECT status, last_error, deployment_id FROM twe.publication_jobs WHERE id = $1", [stopped.id])).rows[0];
+    assert.deepEqual(old, { status: "failed", last_error: "abandoned_build", deployment_id: null });
+    await assert.rejects(publication.transition(stopped.id, stopped.build_token, "building", "deploying"), /lease changed/, "The stopped worker can never upload");
+    const replacement = await nextSource.claim();
+    assert.equal(replacement.id, replaced.id);
+    assert.equal(replacement.manifest.supersedes, stopped.id);
+    assert.deepEqual(replacement.manifest.pages, stopped.manifest.pages, "The staff publish is kept");
+    await nextSource.confirm(replacement.id, replacement.build_token, "synthetic-replacement", manifestDigest(replacement.manifest));
+    assert.ok((await reviews.list()).reviews.some(review => review.text === "Synthetic review stopped mid-build"));
+  });
   } finally { await publicationClient.query("RESET ROLE"); publicationClient.release(); }
   await context.test("intake activation is tenant-scoped, immutable and blocks stale new submissions but not accepted retries", async () => {
     const client = await pool.connect();
