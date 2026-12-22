@@ -14,7 +14,7 @@ import {
   ERPModal,
   ERPConfirmDialog,
 } from "@faako/ui";
-import { enquiryAnswerSections, formatEnquiryAnswer, initialEnquiryFields, legacyEnquiryFields, versionedIntakeFields } from "../lib/enquiryView.js";
+import { displayValue, enquiryAnswerSections, enquiryFieldLabel, formatEnquiryAnswer, initialEnquiryFields, legacyEnquiryFields, versionedIntakeFields } from "../lib/enquiryView.js";
 import { staffDate, staffDateTime } from "../lib/staffDates.js";
 
 const statuses = ["new", "contacted", "closed"];
@@ -243,14 +243,13 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       <div className="enquiry-workspace-toolbar">
         <h2 id="enquiries-heading">Traveller inbox</h2>
       <Button
-        icon="refresh"
         type="button"
         disabled={busy || saving}
         onClick={() => setRevision((value) => value + 1)}
       >
         Refresh
       </Button>
-      {session.user.permissions?.includes("enquiries.write") && <Button icon="add" variant="primary" type="button" disabled={busy || saving}
+      {session.user.permissions?.includes("enquiries.write") && <Button variant="primary" type="button" disabled={busy || saving}
         onClick={() => setManualOpen(true)}>Record enquiry</Button>}
       </div>
       <div className="workspace-filters enquiry-workspace-filters" data-tour="enquiry-filters">
@@ -305,7 +304,6 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       {selectedId ? (
         <>
           <Button
-            icon="back"
             variant="ghost"
             className="enquiry-back-button"
             type="button"
@@ -320,12 +318,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
             <article className="enquiry-detail">
               <header className="enquiry-detail-heading">
                 <div>
-                  <p className="detail-type">
-                    {selected.demo ? "STAGING DEMO · " : ""}
-                    {selected.kind.replaceAll("_", " ")} enquiry
-                  </p>
                   <h3>{selected.contact.name || "Traveller"}</h3>
-                  <p className="detail-reference">Reference: {selected.id}</p>
+                  <p className="detail-reference">{selected.demo ? "Staging demo · " : ""}{displayValue(`${selected.kind.replaceAll("_", " ")} enquiry`)} · Reference {selected.id}</p>
                 </div>
                 <div className="enquiry-detail-heading__status"><StatusPill
                   tone={
@@ -340,10 +334,10 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                 </StatusPill>{selected.archived && <StatusPill tone="neutral">Archived</StatusPill>}</div>
               </header>
               {(canCreateProposal || session.user.permissions?.includes("enquiries.write")) && <div className="editor-actions enquiry-record-actions">
-                {canCreateProposal && <Button type="button" variant="primary" icon="plus" disabled={busy || Boolean(saving) || selected.archived} onClick={() => onCreateProposal(selected.id)}>Create proposal</Button>}
+                {canCreateProposal && <Button type="button" variant="primary" disabled={busy || Boolean(saving) || selected.archived} onClick={() => onCreateProposal(selected.id)}>Create proposal</Button>}
                 {session.user.permissions?.includes("enquiries.write") && <>
-                <Button type="button" icon="save" disabled={busy || saving || selected.archived || corrections.loading || Boolean(corrections.error) || Boolean(pendingCorrection) || (!canSubmitCorrection && !canApproveCorrection)} onClick={openEdit}>Edit enquiry</Button>
-                <Button type="button" variant={selected.archived ? "primary" : "danger"} icon={selected.archived ? "refresh" : "close"} disabled={busy || saving}
+                <Button type="button" disabled={busy || saving || selected.archived || corrections.loading || Boolean(corrections.error) || Boolean(pendingCorrection) || (!canSubmitCorrection && !canApproveCorrection)} onClick={openEdit}>Edit enquiry</Button>
+                <Button type="button" variant={selected.archived ? "primary" : "danger"} icon={selected.archived ? "refresh" : "archive"} disabled={busy || saving}
                   onClick={() => setConfirmation({ archived: !selected.archived })}>{selected.archived ? "Restore enquiry" : "Archive enquiry"}</Button></>}
               </div>}
               <div className="detail-columns">
@@ -357,7 +351,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                     {selected.package && <div><dt>Package</dt><dd>{selected.package}</dd></div>}
                     {selected.details?.questionnaireVersion && <div><dt>Questionnaire version</dt><dd>{selected.details.questionnaireVersion}</dd></div>}
                     {selected.details?.questionnaireCompletedAt && <div><dt>Detailed questionnaire</dt><dd>Completed · <time dateTime={selected.details.questionnaireCompletedAt}>{staffDateTime(selected.details.questionnaireCompletedAt)}</time></dd></div>}
-                    {!selected.details?.questionSnapshots && !selected.details?.intakeSnapshot && legacyEnquiryFields(selected.details).map(([key, value]) => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd className="preserve-lines">{formatEnquiryAnswer(value)}</dd></div>)}
+                    {!selected.details?.questionSnapshots && !selected.details?.intakeSnapshot && legacyEnquiryFields(selected.details).map(([key, value]) => <div key={key}><dt>{enquiryFieldLabel(key)}</dt><dd className="preserve-lines">{formatEnquiryAnswer(value)}</dd></div>)}
                   </dl>
                 </section>
                 <aside className="workspace-panel enquiry-contact">
@@ -391,7 +385,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
               </section>}
               {!selected.details?.intakeSnapshot && selected.details?.questionSnapshots && initialEnquiryFields(selected.details).length > 0 && <section className="workspace-panel enquiry-answers">
                 <h4>Initial enquiry</h4>
-                <dl className="detail-fields">{initialEnquiryFields(selected.details).map(([key, value]) => <div key={key}><dt>{key.replaceAll(/([A-Z])/g, " $1")}</dt><dd className="preserve-lines">{formatEnquiryAnswer(value)}</dd></div>)}</dl>
+                <dl className="detail-fields">{initialEnquiryFields(selected.details).map(([key, value]) => <div key={key}><dt>{enquiryFieldLabel(key)}</dt><dd className="preserve-lines">{formatEnquiryAnswer(value)}</dd></div>)}</dl>
               </section>}
               {enquiryAnswerSections(selected.details).map((section) => <section className="workspace-panel enquiry-answers" key={section.title}>
                 <h4>{section.title}</h4>
@@ -433,7 +427,6 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                   >
                     {statuses.map((value) => (
                       <Button
-                        icon="check"
                         key={value}
                         type="button"
                         disabled={busy || saving || selected.status === value}
@@ -465,7 +458,6 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                   value={
                     result.items.filter((item) => item.status === value).length
                   }
-                  detail="On this page"
                 /></button>
               ))}
             </div>
@@ -479,7 +471,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                 <li key={item.id}>
                   <button className="enquiry-row-action" type="button" disabled={saving} aria-current={selectedId === item.id ? "true" : undefined} onClick={event => chooseEnquiry(item.id, event)} aria-label={`Open enquiry from ${item.contact.name || "Traveller"}`}>
                     <strong className="enquiry-row-action__name" title={item.contact.name || "Traveller"}>{item.demo ? "[STAGING DEMO] " : ""}{item.contact.name || "Traveller"}{item.archived ? " · Archived" : ""}</strong>
-                    <span className="enquiry-summary" title={item.package || item.service || item.category}>{item.package || item.service || item.category}</span>
+                    <span className="enquiry-summary" title={displayValue(item.package || item.service || item.category)}>{displayValue(item.package || item.service || item.category)}</span>
                     <span className="enquiry-meta">
                     <StatusPill
                       tone={
@@ -503,7 +495,6 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
           )}
           <div className="editor-actions">
             <Button
-              icon="back"
               type="button"
               disabled={busy || offset === 0}
               onClick={() => setOffset((value) => Math.max(0, value - 25))}

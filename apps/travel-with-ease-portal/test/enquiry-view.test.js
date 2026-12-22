@@ -65,3 +65,16 @@ test("Traveller inbox provides tenant API filters, lifecycle controls and no raw
   assert.match(source, /Reason for correction/);
   assert.match(source, /Correction history/);
 });
+
+test("enquiry details read as staff copy, not stored keys and ISO dates", async () => {
+  const { enquiryFieldLabel, formatEnquiryAnswer, displayValue } = await import("../src/lib/enquiryView.js");
+  assert.equal(enquiryFieldLabel("TravelTimeframe"), "Travel dates");
+  assert.equal(enquiryFieldLabel("travelTimeframe"), "Travel dates");
+  assert.equal(enquiryFieldLabel("Enquiry Category"), "Enquiry category");
+  assert.equal(enquiryFieldLabel("preferred_contact_method"), "Preferred contact method");
+  assert.equal(formatEnquiryAnswer("2027-02-12 to 2027-02-19"), "12 Feb 2027 – 19 Feb 2027");
+  assert.equal(formatEnquiryAnswer("2027-02-12"), "12 Feb 2027");
+  assert.equal(formatEnquiryAnswer(["Istanbul", "Izmir"]), "Istanbul · Izmir");
+  assert.equal(displayValue("general"), "General");
+  assert.equal(displayValue("Full Trip Planning"), "Full Trip Planning");
+});
