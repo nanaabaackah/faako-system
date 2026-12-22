@@ -45,7 +45,7 @@ const routes = [
   ["GET", new RegExp(`^/api/agent/content/previews/${id}(?:/files/(?!.*(?:\\.\\.|//))(?:[a-zA-Z0-9_./-]|%20){1,500})?$`)],
   ["POST", new RegExp(`^/api/agent/content/${page}/visual-preview$`)],
   ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${publicationReference}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${revisionReference}))$`)],
-  ["GET", new RegExp(`^/api/agent/travel-plans(?:/summary|/${travelPlanReference}(?:/revisions|/payments|/participants|/pack-delivery|/booking-attachments)?)?/?$`)],
+  ["GET", new RegExp(`^/api/agent/travel-plans(?:/summary|/attention|/${travelPlanReference}(?:/revisions|/payments|/participants|/pack-delivery|/booking-attachments)?)?/?$`)],
   ["POST", new RegExp(`^/api/agent/travel-plans(?:/${travelPlanReference}/(?:draft|client-preview|submit-review|approve|return-draft|convert|start-update|start-proposal-update|update/(?:review|approve|return|publish|discard)|payment-terms|payments|payment-reversals|participants|send-proposal|proposal-link|pack-delivery|pack-link))?/?$`)],
   ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],
   ["POST", new RegExp(`^/api/agent/media/(?:upload|logo/upload|drive/import(?:-batch)?|${id}/(?:replace|archive|classify|edit-brand))$`)],

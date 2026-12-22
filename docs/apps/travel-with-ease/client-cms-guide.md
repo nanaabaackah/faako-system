@@ -9,9 +9,23 @@ Superadmin changes Owner/Editor roles with an approval reference; Owners manage
 Editors. At least one active Owner must remain. No portal control assigns
 Superadmin.
 
+## Menu and dashboard
+
+The menu has three groups. **Travel Management**: Overview, Enquiries (with
+enquiry forms and the detailed questionnaire) and Travel Plans (proposals and
+travel packs). **Website Management**: Pages, Brand & Assets, Media library and
+Email templates. **Administration**: Staff access, Activity and, for Superadmin
+only, System. Staff see only the entries their role allows.
+
+The Overview starts with **Needs attention**: new enquiries, proposals or updates
+waiting for approval, client responses (changes requested or accepted), planning
+fees still owed, and trips starting in the next 30 days. Each row opens the
+record and names the next step, such as "Review and approve" or "Create the
+travel pack". The proposal and travel pack lists show the same next step.
+
 1. Open your staff portal and sign in with the Google account invited to the
    workspace. Complete Cloudflare verification/MFA and account activation.
-2. Open **Content**. On desktop, choose a website page from the Content submenu;
+2. Open **Pages**. On desktop, choose a website page from the Pages submenu;
    on mobile, use the **Website Content** tab and then choose the section.
 3. Update text, choose approved library images and check alternative text.
 4. Drafts autosave after you pause typing. Wait for Saved before leaving. Save
@@ -60,7 +74,7 @@ A replacement is a new revision; existing published content is not overwritten.
 Images are held privately until a permitted editor selects them and publishes a
 saved content revision.
 
-Open the standalone **Brand & Assets** workspace from the desktop Content submenu
+Open the standalone **Brand & Assets** workspace from Website Management
 or the mobile Content tabs. Select from the curated heading and body fonts or
 assign uploaded images to the header wordmark, scrolled logo, footer logo,
 favicon and default social preview. Logo and brand-image pickers require an
@@ -114,6 +128,29 @@ enquiry confirmation is not a booking confirmation. Do not copy personal details
 into public articles or analytics. Inbox lists show only the traveller name and
 an operational summary; email, phone and questionnaire details load only after
 an authorised staff member opens the individual enquiry.
+
+### Detailed questionnaire
+
+Choose a **Service** at the top to see the steps that service's clients are
+asked: Travel Readiness Session, Full Trip Planning, Premium Concierge, Group
+Trip Planning, Package enquiries, or Help me choose (clients who haven't picked
+a service yet). Preview opens on the same service.
+
+- A step marked **shared** is also asked for the services it names. Changes to
+  its title, questions or order apply to all of them.
+- **Edit for this service only** gives the chosen service its own copy of the
+  step in the same place. Its questions stay shared, so wording edits still
+  apply everywhere, but adding, removing or reordering questions in the copy
+  affects only this service.
+- **Remove step** takes the step away from this service only. A step no other
+  service uses is deleted.
+- **Add a step from another service** reuses an existing step.
+- **Show this question** can depend on an earlier answer in the same service.
+
+Contact, routing and group follow-up questions are fixed. Forms saved before
+Premium Concierge had its own steps keep asking it the Full Trip Planning
+questions until they're changed. Activation creates a new version; enquiries
+already submitted keep the questions they were asked.
 
 Use Account to manage available personal preferences and Tutorial Mode. Ask your
 Owner about staff access; application roles do not grant Cloudflare, Railway,

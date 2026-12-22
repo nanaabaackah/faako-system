@@ -1,5 +1,7 @@
 // Test-only synthetic fixtures. Never imported by application code or builds.
 import { defaultTemplateCopies, defaultCopyForTemplate, emailTemplateOptions, packageTemplateOption, packageTemplatePattern, renderEmailTemplate } from "../../../travel-with-ease-api/src/notifications/template-catalogue.js";
+import { transactionalDefaults, transactionalTemplateOptions } from "../../../travel-with-ease-api/src/notifications/transactional-templates.js";
+import { staffNotification } from "../../../travel-with-ease-api/src/notifications/resend.js";
 import { INTAKE_FORM_ID, defaultIntakeDefinition, intakeDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/intake-definition.js";
 import { DETAILED_FORM_ID, defaultDetailedDefinition, detailedDefinitionSchema } from "../../../travel-with-ease-api/src/enquiries/questionnaires/configuration.js";
 import { ROLE_PERMISSIONS } from "../../../travel-with-ease-api/src/auth/permissions.js";
@@ -8,7 +10,8 @@ import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
   if(!Object.hasOwn(ROLE_PERMISSIONS,role))role='owner';
-  const templates = new Map(Object.entries(defaultTemplateCopies).map(([slug, defaults]) => [slug, { version: 0, draft: { ...defaults }, active: { ...defaults }, active_version: null }]));
+  const templates = new Map([...Object.entries(defaultTemplateCopies), ...Object.entries(transactionalDefaults)].map(([slug, defaults]) => [slug, { version: 0, draft: { ...defaults }, active: { ...defaults }, active_version: null }]));
+  for (const option of transactionalTemplateOptions.filter(item => !item.editable)) templates.set(option.slug, { version: 0, draft: null, active: null, active_version: null, editable: false });
   const formSpecs = { intake: { formId: INTAKE_FORM_ID, defaults: defaultIntakeDefinition, schema: intakeDefinitionSchema }, detailed: { formId: DETAILED_FORM_ID, defaults: defaultDetailedDefinition, schema: detailedDefinitionSchema } };
   const forms = new Map(Object.entries(formSpecs).map(([key,spec]) => [key,{ formId: spec.formId, revision:0, activeVersion:1,draft:spec.defaults(),history:new Map([[1,spec.defaults()]]) }]));
   const publicFormRecord = ({formId,revision,activeVersion,draft}) => ({formId,revision,activeVersion,draft});
@@ -210,6 +213,17 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         }
         return copy(counts);
       }
+      if (url.pathname === "/api/agent/travel-plans/attention") {
+        const live = [...travelPlans.values()].filter(plan => plan.status !== "archived").map(({ body: _body, revisions: _revisions, ...plan }) => plan);
+        const list = items => ({ total: items.length, items: items.slice(0, 6) });
+        const soon = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), today = new Date().toISOString().slice(0, 10);
+        return copy({
+          reviews: list(live.filter(plan => plan.status === "ready_for_review" || plan.amendment_status === "ready_for_review")),
+          responses: list(live.filter(plan => plan.stage === "proposal" && (plan.changes_requested || plan.status === "accepted"))),
+          payments: list([]),
+          upcoming: list(live.filter(plan => plan.start_date >= today && plan.start_date <= soon && (plan.stage === "pack" || plan.status === "accepted"))),
+        });
+      }
       if (url.pathname === "/api/agent/travel-plans") {
         const stage = url.searchParams.get("stage");
         const status = url.searchParams.get("status");
@@ -252,8 +266,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         return formMatch[2] ? { items: [...form.history.keys()].reverse().map(version=>({version,activated_at:timestamp})) } : copy(publicFormRecord(form));
       }
       if (url.pathname === "/api/agent/templates/catalogue") {
-        const packageOptions = (pages.get("packages")?.body || pageBody("packages")).packages.map(packageTemplateOption).filter(Boolean);
-        return copy({ items: [...emailTemplateOptions.filter(option => option.automated || ROLE_PERMISSIONS[role].includes("templates.manage")), ...packageOptions] });
+        return copy({ items: [...emailTemplateOptions, ...transactionalTemplateOptions].filter(option => option.automated || ROLE_PERMISSIONS[role].includes("templates.manage")) });
       }
       if (/^\/api\/agent\/templates(?:\/[^/]+)?$/.test(url.pathname)) {
         const slug = url.pathname.split("/")[4] || "enquiry-acknowledgement";
@@ -457,6 +470,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         const slug = templateAction[1] || "enquiry-acknowledgement";
         let template = templates.get(slug);
         if (!template) return fail(400, "Unknown email template.");
+        if (templateAction[2] === "preview" && slug === "enquiry-staff-notification") return { ...staffNotification({ from: "", environment: "staging", portalOrigin: "https://portal.travelwitheasegh.com" }, "a1b2c3d4-0000-4000-8000-000000000000"), preview: true, demo: true };
+        if (templateAction[2] !== "preview" && template.editable === false) return fail(409, "This email is set by the system.");
         if (templateAction[2] === "preview") return { ...renderEmailTemplate(slug, json, (pages.get("packages")?.body || pageBody("packages")).packages.map(packageTemplateOption).find(option => option?.slug === slug)?.label), preview: true, demo: true };
         if (json.expectedVersion !== template.version) return fail(409, "Reload the changed demo template.");
         const activate = path.endsWith("/activate");

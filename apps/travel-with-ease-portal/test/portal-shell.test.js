@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { getPortalModules } from "../src/lib/portalModules.js";
+import { getPortalModules, portalGroupFor, portalGroupLabels } from "../src/lib/portalModules.js";
 test("module groups contain only existing permitted destinations", () => {
   const navigation = [["overview","Overview"],["settings","Account"],["content","Content"],["appearance","Appearance"],["forms","Enquiry forms"],["media","Media"]];
   const modules = getPortalModules(navigation);
@@ -11,6 +11,19 @@ test("module groups contain only existing permitted destinations", () => {
   assert.deepEqual(modules.find(m=>m.id==="appearance").children.map(c=>c.id), ["appearance"]);
   assert.ok(!getPortalModules([["overview","Overview"]]).some(m=>["content","appearance"].includes(m.id)));
   assert.deepEqual(getPortalModules([["overview","Overview"],["settings","Account"]]).map(m=>m.id), ["overview"]);
+});
+test("the menu is grouped into Travel Management, Website Management and Administration", () => {
+  assert.deepEqual(Object.values(portalGroupLabels), ["Travel Management", "Website Management", "Administration"]);
+  const all = [["overview","Overview"],["enquiries","Enquiries"],["forms","Forms"],["questionnaire","Q"],["plans","P"],["packs","T"],["content","C"],["appearance","A"],["media","M"],["templates","E"],["staff","S"],["activity","A"],["system","S"]];
+  const groups = getPortalModules(all).map(module => module.group + ":" + module.id);
+  assert.deepEqual(groups, ["travel:overview","travel:enquiries","travel:travel-plans","website:content","website:appearance","website:media","website:communications","administration:staff","administration:activity","administration:system"]);
+  // Groups never grant access: an Editor without staff or system rights sees no Administration entries.
+  assert.ok(!getPortalModules(all.slice(0, 10)).some(module => module.group === "administration"));
+  for (const id of ["plans","packs","questionnaire"]) assert.equal(portalGroupFor(id), "travel");
+  for (const id of ["content","appearance","media","templates"]) assert.equal(portalGroupFor(id), "website");
+  assert.equal(portalGroupFor("settings"), null);
+  const navigation = readFileSync(new URL("../src/components/PortalNavigation.jsx", import.meta.url), "utf8");
+  assert.match(navigation, /groupLabels=\{portalGroupLabels\}/);
 });
 test("portal shell uses shared primitives and site-matched font definitions without relaxing browser CSP", () => {
   const source = path => readFileSync(new URL(path, import.meta.url), "utf8");
