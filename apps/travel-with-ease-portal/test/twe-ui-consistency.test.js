@@ -48,7 +48,7 @@ test("delivery and booking attachment choice controls use Faako and preserve del
   assert.match(attachments, /<FileUpload key=\{revision\}/);
   assert.match(attachments, /<Checkbox label="Contains no passports/);
   assert.doesNotMatch(delivery + attachments, /type="checkbox"/);
-  assert.match(attachments, /progress === 100 \? <AnimatedLoadingState/);
+  assert.match(attachments, /progress === 100 \? <p className="twe-processing-status" role="status">/);
   assert.doesNotMatch(attachments, /loading=\{busy\}/);
   assert.match(attachments, /canWrite&&data\?\.uploadEnabled/);
 });

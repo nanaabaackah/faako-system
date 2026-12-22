@@ -78,7 +78,13 @@
   font-weight: 600;
   line-height: 1.45;
   text-decoration: none;
-  transition: color 0.18s ease, transform 0.18s ease;
+  transition: color var(--sys-motion-base) var(--sys-ease-standard), transform var(--sys-motion-base) var(--sys-ease-standard);
+}
+
+/* 44px hit area without changing the bar's height. */
+.ui-app-bottom-bar__powered {
+  padding-block: 11px;
+  margin-block: -11px;
 }
 
 .ui-app-bottom-bar__powered:hover,
@@ -159,10 +165,10 @@
   font-weight: 800;
   padding: 0 0.75rem;
   transition:
-    background 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease,
-    transform 0.18s ease;
+    background var(--sys-motion-base) var(--sys-ease-standard),
+    border-color var(--sys-motion-base) var(--sys-ease-standard),
+    color var(--sys-motion-base) var(--sys-ease-standard),
+    transform var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .ui-app-update-notice__button:hover,
@@ -341,7 +347,7 @@
   font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease, background 160ms ease;
+  transition: transform var(--sys-motion-base) var(--sys-ease-standard), box-shadow var(--sys-motion-base) var(--sys-ease-standard), border-color var(--sys-motion-base) var(--sys-ease-standard), background var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .ui-button svg,
@@ -433,11 +439,11 @@
   cursor: pointer;
   touch-action: manipulation;
   transition:
-    transform 160ms ease,
-    box-shadow 160ms ease,
-    border-color 160ms ease,
-    background 160ms ease,
-    color 160ms ease;
+    transform var(--sys-motion-base) var(--sys-ease-standard),
+    box-shadow var(--sys-motion-base) var(--sys-ease-standard),
+    border-color var(--sys-motion-base) var(--sys-ease-standard),
+    background var(--sys-motion-base) var(--sys-ease-standard),
+    color var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .ui-erp-action:hover,
@@ -652,10 +658,10 @@
   box-shadow: var(--ui-sidebar-toggle-shadow, var(--sys-shadow-md));
   transform: translate(50%, -50%);
   transition:
-    border-color 160ms ease,
-    color 160ms ease,
-    background 160ms ease,
-    box-shadow 160ms ease;
+    border-color var(--sys-motion-base) var(--sys-ease-standard),
+    color var(--sys-motion-base) var(--sys-ease-standard),
+    background var(--sys-motion-base) var(--sys-ease-standard),
+    box-shadow var(--sys-motion-base) var(--sys-ease-standard);
   z-index: 6;
 }
 
@@ -799,9 +805,9 @@
   font-size: 1rem;
   outline: none;
   transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    background 160ms ease;
+    border-color var(--sys-motion-base) var(--sys-ease-standard),
+    box-shadow var(--sys-motion-base) var(--sys-ease-standard),
+    background var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .ui-erp-field__control:focus-visible {
@@ -1085,9 +1091,9 @@
   background: var(--sys-surface-strong);
   color: var(--sys-text);
   transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    background 160ms ease;
+    border-color var(--sys-motion-base) var(--sys-ease-standard),
+    box-shadow var(--sys-motion-base) var(--sys-ease-standard),
+    background var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .ui-field.is-error .ui-field__control {
@@ -1190,7 +1196,7 @@
   text-align: left;
   cursor: pointer;
   touch-action: manipulation;
-  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  transition: border-color var(--sys-motion-base) var(--sys-ease-standard), box-shadow var(--sys-motion-base) var(--sys-ease-standard), transform var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .ui-date-field.is-open .ui-date-field__trigger,
@@ -1325,7 +1331,7 @@
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
-  transition: border-color 160ms ease, background 160ms ease, color 160ms ease, transform 160ms ease;
+  transition: border-color var(--sys-motion-base) var(--sys-ease-standard), background var(--sys-motion-base) var(--sys-ease-standard), color var(--sys-motion-base) var(--sys-ease-standard), transform var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .ui-date-field__day:hover,
@@ -1406,7 +1412,7 @@
   text-align: left;
   cursor: pointer;
   touch-action: manipulation;
-  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  transition: border-color var(--sys-motion-base) var(--sys-ease-standard), box-shadow var(--sys-motion-base) var(--sys-ease-standard), transform var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .ui-dropdown-field.is-open .ui-dropdown-field__trigger,
@@ -1487,7 +1493,7 @@
   font: inherit;
   cursor: pointer;
   touch-action: manipulation;
-  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+  transition: border-color var(--sys-motion-base) var(--sys-ease-standard), background var(--sys-motion-base) var(--sys-ease-standard), transform var(--sys-motion-base) var(--sys-ease-standard);
   min-width: 0;
 }
 
@@ -1780,6 +1786,105 @@
   overflow: hidden;
   padding: 0;
   background: var(--ui-loading-bg);
+}
+
+/* Content skeletons: same shell, same spacing as the loaded layout. */
+.ui-animated-loading-state.is-content {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  text-align: start;
+  animation: ui-loading-reveal 1ms step-end var(--ui-loading-delay, 160ms) both;
+}
+
+@keyframes ui-loading-reveal {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
+
+.ui-skeleton {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--sys-space-4, 1rem);
+  width: 100%;
+}
+
+.ui-skeleton__bar,
+.ui-skeleton__media,
+.ui-skeleton__control {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  max-width: 100%;
+  border-radius: var(--sys-radius-sm, 5px);
+  background: var(--ui-loading-block);
+}
+
+.ui-skeleton__bar::after,
+.ui-skeleton__media::after,
+.ui-skeleton__control::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(90deg, transparent, var(--ui-loading-shimmer), transparent);
+  opacity: 0.72;
+  transform: translateX(-110%);
+  animation: ui-loading-shimmer 1.45s ease-in-out infinite;
+}
+
+.ui-skeleton__stack {
+  display: grid;
+  gap: var(--sys-space-2, 0.5rem);
+  min-width: 0;
+}
+
+.ui-skeleton__stack.is-end { justify-items: end; }
+
+.ui-skeleton--list {
+  gap: 0;
+  border: 1px solid var(--ui-loading-border);
+  border-radius: var(--sys-radius-md, 10px);
+}
+
+.ui-skeleton__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sys-space-3, 0.75rem);
+  min-height: 68px;
+  padding: var(--sys-space-4, 1rem);
+}
+
+.ui-skeleton__row + .ui-skeleton__row { border-top: 1px solid var(--ui-loading-border); }
+
+.ui-skeleton--cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--ui-skeleton-card-min, 11rem)), 1fr)); }
+
+.ui-skeleton__card {
+  display: grid;
+  gap: var(--sys-space-2, 0.5rem);
+  padding: var(--sys-space-2, 0.5rem);
+  border: 1px solid var(--ui-loading-border);
+  border-radius: var(--sys-radius-md, 10px);
+}
+
+.ui-skeleton__media { aspect-ratio: var(--ui-skeleton-media, 4 / 3); }
+
+.ui-skeleton--form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.ui-skeleton__field { display: grid; gap: var(--sys-space-2, 0.5rem); }
+
+.ui-skeleton__control { height: 3rem; border-radius: var(--sys-radius-md, 10px); }
+
+.ui-skeleton--document { gap: var(--sys-space-8, 2rem); }
+
+@container (max-width: 560px) {
+  .ui-skeleton--form { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton__bar::after,
+  .ui-skeleton__media::after,
+  .ui-skeleton__control::after { animation: none; }
 }
 
 .ui-animated-loading-state.is-overlay {
@@ -2994,9 +3099,20 @@
   line-height: 1;
   padding: 0.45rem 0.65rem;
   transition:
-    border-color 0.18s ease,
-    color 0.18s ease,
-    background 0.18s ease;
+    border-color var(--sys-motion-base) var(--sys-ease-standard),
+    color var(--sys-motion-base) var(--sys-ease-standard),
+    background var(--sys-motion-base) var(--sys-ease-standard);
+}
+
+/* The compact chip keeps its look; the invisible layer gives a 44px touch target. */
+.ui-inline-notice__dismiss {
+  position: relative;
+}
+
+.ui-inline-notice__dismiss::before {
+  content: "";
+  position: absolute;
+  inset: -8px -4px;
 }
 
 .ui-inline-notice__dismiss:hover,
@@ -3120,7 +3236,7 @@
   font-weight: 700;
   cursor: pointer;
   opacity: 0.88;
-  transition: opacity 160ms ease;
+  transition: opacity var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .ui-erp-sync-alert__retry:hover,
@@ -3814,7 +3930,7 @@
 }
 
 .ui-data-table tbody tr {
-  transition: background-color 160ms ease;
+  transition: background-color var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .ui-data-table tbody tr:hover {
@@ -3994,7 +4110,7 @@
 }
 
 .ui-erp-table__table tbody tr {
-  transition: background-color 160ms ease;
+  transition: background-color var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .ui-erp-table__table tbody tr:hover {

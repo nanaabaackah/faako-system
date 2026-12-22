@@ -302,8 +302,8 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   };
   async function save(event) {
     event.preventDefault();
-    const saved = await writer.current?.flush();
-    if (saved) pushToast({ tone: "success", title: "Draft saved", message: `Version ${version + (dirty ? 1 : 0)} is saved.` });
+    // The inline save status confirms success, so no toast repeats it.
+    await writer.current?.flush();
   }
   async function showPreview() {
     previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -470,7 +470,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     <h2 id="draft-pages-heading">Pages with drafts</h2>
     <Button type="button" icon="back" onClick={() => setDraftListVisible(false)}>All website sections</Button>
     {draftListError && <InlineNotice tone="danger" title="Draft list unavailable" message={draftListError}/>}
-    {!draftPages && !draftListError && <AnimatedLoadingState compact title="Loading drafts"/>}
+    {!draftPages && !draftListError && <AnimatedLoadingState layout="list" count={3} title="Loading drafts"/>}
     {draftPages?.length === 0 && <p>No unpublished drafts.</p>}
     {draftPages?.length > 0 && <ul className="twe-draft-page-list">
       {draftPages.map(item => <li key={item.id || item.slug}>
@@ -518,9 +518,9 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           {state.loading ? "Loading…" : publicationBusy ? ({ check: "Checking saved changes…", refresh: "Refreshing publication status…", publish: "Requesting publication…", unpublish: "Requesting unpublish…", retry: "Retrying publication…", cancel: "Cancelling publication…" }[publicationBusy] || "Updating publication…") : saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Error — unsaved edits retained" : dirty ? "Unsaved" : `Saved · version ${version}`}
         </p>
         <div className="twe-cms-command-actions">
-          <Button icon="save" variant="primary" type="submit" form="twe-content-draft-form"
+          <Button variant="primary" type="submit" form="twe-content-draft-form"
             disabled={!canWrite || state.loading || Boolean(publicationBusy) || saveState.status === "saving"}>Save draft</Button>
-          <Button icon="preview" type="button" disabled={state.loading || !version || dirty || Boolean(publicationBusy)} onClick={showPreview}>Preview saved content</Button>
+          <Button type="button" disabled={state.loading || !version || dirty || Boolean(publicationBusy)} onClick={showPreview}>Preview saved content</Button>
           <Button icon="arrow" variant="primary" type="button"
             disabled={!canPublish || state.loading || Boolean(publicationBusy) || Boolean(activePublication) || dirty || !version}
             onClick={requestPublication}>
@@ -552,8 +552,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       <div className="cms-editing-layout">
       <div className="cms-editing-layout__fields">
       {state.loading ? (
-        <AnimatedLoadingState
-          compact
+        <AnimatedLoadingState layout="form" count={6}
           title="Loading website content"
           message={
             state.message || "Preparing saved content and publication status."
@@ -1209,7 +1208,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
                             },
                           })}
                         />
-                        <Button type="button" icon="close" disabled={(flow.exampleSteps || approvedRelease.pages["how-it-works"].processFlows[flowKey].exampleSteps).length <= 1}
+                        <Button type="button" disabled={(flow.exampleSteps || approvedRelease.pages["how-it-works"].processFlows[flowKey].exampleSteps).length <= 1}
                           onClick={() => change("processFlows", {
                             ...flows,
                             [flowKey]: {
@@ -1378,10 +1377,10 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </HistoryDisclosure>
       </section>
       {page !== "site-appearance" && <nav className="twe-cms-page-navigation" aria-label="Website page navigation">
-        <Button type="button" variant="ghost" icon="back" disabled={state.loading || Boolean(publicationBusy) || page === websitePages[0]}
+        <Button type="button" variant="ghost" disabled={state.loading || Boolean(publicationBusy) || page === websitePages[0]}
           onClick={() => void saveAndSwitchPage(websitePages[websitePages.indexOf(page) - 1])}>Previous page</Button>
         <span>{websitePages.indexOf(page) + 1} of {websitePages.length} · {sectionLabel(page)}</span>
-        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || Boolean(publicationBusy) || page === websitePages.at(-1)}
+        <Button type="button" variant="ghost" disabled={state.loading || Boolean(publicationBusy) || page === websitePages.at(-1)}
           onClick={() => void saveAndSwitchPage(websitePages[websitePages.indexOf(page) + 1])}>Next page</Button>
       </nav>}
       </div>

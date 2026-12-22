@@ -34,7 +34,7 @@ export default function TravelPlanPreview({ api, session, reference, body, isPac
     }, 250);
     return () => { window.clearTimeout(timer); abort.abort(); };
   }, [api, session.csrfToken, reference, body]);
-  if (state.status === "loading") return <AnimatedLoadingState variant="detail" title="Preparing client preview" message={null}/>;
+  if (state.status === "loading") return <AnimatedLoadingState layout="document" count={3} variant="detail" title="Preparing client preview" message={null}/>;
   if (state.status === "error") return <InlineNotice tone="danger" title="Preview unavailable" message={`${state.message} Check the highlighted fields, then reopen the preview.`}/>;
   const { data } = state;
   return <div className={"private-proposal twe-staff-document-preview" + (isPack ? " private-pack" : "")}>

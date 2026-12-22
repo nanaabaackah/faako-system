@@ -68,6 +68,21 @@ Exact markup alone does not prove shared semantics.
   a stable accessible name.
 - Router links remain links. Do not render navigation as a button solely for
   styling.
+- Icon placement follows one convention:
+  - an action icon (add, save, edit, send, delete, archive, upload) leads the
+    label;
+  - forward navigation (next, open, view, continue) and disclosure trail the
+    label;
+  - back leads the label;
+  - tabs, filters and segmented controls carry no arrow.
+- Do not use a generic arrow as a default icon. If no icon fits the verb, show
+  the label alone.
+- Each navigation destination has its own icon. Do not reuse one icon for two
+  destinations in the same menu.
+- Buttons in pages, modals and drawers share one radius and a 44px minimum
+  height. Do not switch to pill buttons inside dialogs.
+- When an action bar has no room on a phone, stack the actions full width
+  rather than wrapping a label onto several lines.
 
 ### Input and Textarea
 
@@ -182,6 +197,10 @@ accessibility.
   personal data in toast copy.
 - The standalone ERP toast stack should not be selected unless a consumer
   genuinely cannot use the provider.
+- Toasts appear bottom-right.
+- Show a message in one place only. If an inline save status or an open dialog
+  already confirms the outcome, do not repeat it as a toast. Errors that need
+  action stay inline, next to what failed.
 
 ### Loading state
 
@@ -192,6 +211,12 @@ accessibility.
 - Loading copy should name the object being loaded.
 - Never make a decorative animation the only loading signal.
 - Respect `prefers-reduced-motion`.
+- Pass a `layout` (`list`, `cards`, `form`, `document` or `detail`) and a
+  `count` that resemble the content being loaded. A generic spinner or a
+  generic "Loading" panel is not acceptable for a page or section.
+- Content skeletons stay hidden for the first 160 ms (`delayMs`), so a fast
+  response never flashes a skeleton.
+- Size the skeleton to the final content, so nothing shifts when it arrives.
 
 ### Empty state
 
@@ -218,7 +243,8 @@ There is no neutral shared ErrorState yet.
 
 ### Skeleton
 
-- Use the skeleton layouts built into AnimatedLoadingState when they fit.
+- Use the skeleton layouts built into AnimatedLoadingState
+  (`ContentSkeleton`) when they fit.
 - Skeleton shapes are decorative and must be hidden from assistive technology.
 - Pair skeletons with a status label or equivalent loading announcement.
 - Match the approximate final layout to reduce movement.
@@ -262,6 +288,30 @@ There is no neutral shared ErrorState yet.
   app-specific spacing and brand overrides belong in app styles.
 - Shared components must support 320px-wide layouts, touch targets, visible
   focus, high zoom, and reduced motion.
+- Touch targets are at least 44px. A compact control may keep its look and
+  extend its hit area with an invisible layer or padding balanced by a negative
+  margin, so the layout does not move.
+- Every themed value has a light and a dark token, including status colours
+  (`--sys-success`, `--sys-warning`, `--sys-danger`, `--sys-info` and their
+  `-soft` surfaces). Status chips and notices use those tokens, never fixed
+  light colours.
+- Borders are neutral and about 1px. Do not use one-sided coloured borders to
+  mark cards, emails or sections.
+
+## Motion and interaction
+
+- Use the motion tokens from `@faako/theme`:
+  - `--sys-motion-fast` (120ms): colour and icon nudges;
+  - `--sys-motion-base` (160ms): hover, press and focus changes;
+  - `--sys-motion-slow` (220ms): panels and size changes;
+  - `--sys-ease-standard` for entering and `--sys-ease-exit` for leaving;
+  - `--sys-hover-lift` (-1px) for cards that lift on hover.
+- Under `prefers-reduced-motion` the durations become near-zero and the lift
+  becomes 0, so components need no separate reduced-motion rule for these.
+- Cards that open something may lift on hover. List rows do not lift; they
+  change background only. A trailing arrow may move 2px on hover.
+- Pressing resets the lift and darkens the surface slightly.
+- Hover effects apply only under `@media (hover: hover)`.
 
 ## API standards
 

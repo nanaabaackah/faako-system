@@ -12,7 +12,7 @@
 .erp-shell-frame--split {
   display: grid;
   grid-template-columns: var(--erp-sidebar-active-width) minmax(0, 1fr);
-  transition: grid-template-columns 0.22s ease;
+  transition: grid-template-columns var(--sys-motion-slow) var(--sys-ease-standard);
 }
 
 .erp-shell-frame--split.is-sidebar-collapsed {
@@ -70,7 +70,7 @@
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   overflow: hidden;
-  transition: padding 0.22s ease, gap 0.22s ease;
+  transition: padding var(--sys-motion-slow) var(--sys-ease-standard), gap var(--sys-motion-slow) var(--sys-ease-standard);
 }
 
 .erp-nav-sidebar__header {
@@ -209,6 +209,9 @@
 .erp-nav-sidebar__nav {
   display: grid;
   align-content: start;
+  /* The list scrolls, so rows keep their content height: a crowded sidebar must
+     never squeeze group headings (overflow:hidden) into an unreadable sliver. */
+  grid-auto-rows: max-content;
   gap: var(--ui-app-sidebar-nav-gap, 0.42rem);
   flex: 1;
   min-height: 0;
@@ -241,10 +244,10 @@
   text-decoration: none;
   position: relative;
   transition:
-    transform 0.18s ease,
-    border-color 0.18s ease,
-    background 0.18s ease,
-    color 0.18s ease;
+    transform var(--sys-motion-base) var(--sys-ease-standard),
+    border-color var(--sys-motion-base) var(--sys-ease-standard),
+    background var(--sys-motion-base) var(--sys-ease-standard),
+    color var(--sys-motion-base) var(--sys-ease-standard);
 }
 
 .erp-nav-sidebar__link::before {
@@ -852,8 +855,8 @@
     opacity: 0;
     pointer-events: none;
     transition:
-      transform 0.22s ease,
-      opacity 0.18s ease;
+      transform var(--sys-motion-slow) var(--sys-ease-standard),
+      opacity var(--sys-motion-base) var(--sys-ease-standard);
   }
 
   .erp-shell-frame.is-mobile-nav-open .erp-nav-sidebar {

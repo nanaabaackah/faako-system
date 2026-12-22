@@ -228,6 +228,29 @@ authoritative on the server and are never simulated by the visual treatment.
 
 Preserve React/Vite and reuse appropriate `@faako/ui`/`@faako/theme` operational primitives. Prioritise readable content/enquiry lists, editing forms, validation, save/publish feedback, loading, empty and failure states. No ornamental dashboards or metrics without an operational requirement. The existing workspace is the staff/admin portal; a customer-facing portal remains deferred. Frontend permission checks provide UX only.
 
+CMS interface rules from the v1.1 pre-production audit (22 Dec 2026). The
+general rules are in [shared UI standards](../../design/shared-ui-standards.md);
+these are the CMS specifics:
+
+- Buttons use `ActionButton`. It picks the icon from the label through
+  `src/lib/actionIcon.js`: actions lead, forward and disclosure trail, back
+  leads, and a label with no matching verb has no icon. Pass `icon` only for a
+  deliberate exception (for example Hide and Show toggles) and never set
+  `iconPosition`.
+- Icons come from one map, `src/lib/navigationIcons.js`. Each sidebar
+  destination and each website page has its own icon. Add new icons there and
+  to the shared Iconsax registry, not inline.
+- Loading uses `AnimatedLoadingState` with a `layout` that matches the screen:
+  `list` for enquiries, plans, activity and staff; `cards` for media; `form`
+  for editors; `document` for previews; `detail` for a single record.
+- The theme (light or dark) belongs to the CMS only. Website brand settings do
+  not restyle the CMS, proposals, travel packs or emails, and the CMS theme does
+  not change any client document.
+- Field labels and values shown to staff are human-readable: dates as
+  `12 Feb 2027`, not ISO strings or internal keys.
+- Saving shows its result in the inline save status. Do not add a success
+  toast for the same save.
+
 ### Backend and security
 
 - Preserve Express and PostgreSQL as the deployed persistence target. Reuse shared types, validation, API contracts/client, security, logger and audit capabilities where applicable; keep server/database types out of framework-neutral packages.

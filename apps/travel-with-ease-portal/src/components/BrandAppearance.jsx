@@ -67,7 +67,7 @@ export default function BrandAppearance({ branding, change, api, session, disabl
               <Button type="button" icon="media" disabled={disabled} onClick={() => setPicker(key)}>
                 {`${value[key] ? "Change" : "Choose"} ${["headerLogoId", "scrolledLogoId", "footerLogoId"].includes(key) ? "logo" : "image"}`}
               </Button>
-              {value[key] && <Button type="button" icon="refresh" disabled={disabled}
+              {value[key] && <Button type="button" disabled={disabled}
                 onClick={() => update(key, null)}>Use default</Button>}
             </div>
             {canResize && placementSizes[key] && <div className="brand-appearance__fonts brand-appearance__placement">
@@ -76,7 +76,7 @@ export default function BrandAppearance({ branding, change, api, session, disabl
                   const next = Number(event.target.value);
                   if (Number.isInteger(next) && next >= min && next <= max) update("logoSizes", { ...value.logoSizes, [sizeKey]: next });
                 }}/>)}
-              <Button type="button" icon="refresh" disabled={disabled} onClick={() => {
+              <Button type="button" disabled={disabled} onClick={() => {
                 const next = { ...value.logoSizes };
                 for (const [sizeKey] of placementSizes[key]) delete next[sizeKey];
                 update("logoSizes", next);
@@ -85,7 +85,7 @@ export default function BrandAppearance({ branding, change, api, session, disabl
           </div>
         ))}
       </div>
-      <Button type="button" icon="media" disabled={disabled} onClick={() => setPicker("library")}>
+      <Button type="button" disabled={disabled} onClick={() => setPicker("library")}>
         Open asset library
       </Button>
       {picker && <MediaLibrary key={picker} api={api} session={session} assetKind="brand"

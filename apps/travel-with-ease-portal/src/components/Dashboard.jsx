@@ -22,7 +22,7 @@ function useDashboardResource(api, path, enabled, revision) {
   return enabled ? result : { data: null, state: "disabled" };
 }
 function ResourceState({ resource, children }) {
-  if (resource.state === "loading") return <AnimatedLoadingState compact title="Loading…" message={null}/>;
+  if (resource.state === "loading") return <AnimatedLoadingState layout="list" count={3} title="Loading…" message={null}/>;
   if (resource.state === "error") return <InlineNotice tone="danger" title="Could not load" message="Use Refresh to try again." />;
   return children;
 }
@@ -101,7 +101,7 @@ export default function Dashboard({
   return (
     <div className="dashboard twe-operations-dashboard">
       {(canEnquire || canEdit || canPlans || canEmail) && <div className="dashboard-toolbar">
-        <Button variant="secondary" icon="refresh" onClick={() => setRevision(value => value + 1)}>Refresh</Button>
+        <Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Refresh</Button>
       </div>}
       {(canPlans || canEnquire) && <NeedsAttention attention={attention} enquiries={canEnquire ? enquiries : []} newCount={summaryResource.data?.counts?.new ?? 0} onNavigate={onNavigate}/>}
       <div className="dashboard-metrics" aria-label="Workspace indicators">
@@ -232,7 +232,6 @@ export default function Dashboard({
           <div className="dashboard-section-heading">
             <h2>Content to review</h2>
             <Button
-              icon="content"
               variant="secondary"
               onClick={() => onNavigate("content")}
             >

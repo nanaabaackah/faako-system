@@ -10,9 +10,9 @@ import {
 } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import CommunicationHistory from "./CommunicationHistory.jsx";
-import NavigationIcon from "./NavigationIcon.jsx";
 import RichTextField from "./RichTextField.jsx";
 import HistoryDisclosure from "./HistoryDisclosure.jsx";
+import BuilderDisclosure from "./BuilderDisclosure.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import logo from "../../../travel-with-ease-web/public/brand/Primary gold.webp";
 import instagram from "../../../travel-with-ease-web/public/brand/social/instagram.png";
@@ -224,7 +224,7 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
           options={available.filter(option => option.group === definition.group).map(option => ({ value: option.slug, label: option.label }))}
         />
       </section>
-      {catalogueError && <><InlineNotice tone="danger" title="Email list unavailable" message={catalogueError}/><Button type="button" icon="refresh" onClick={() => setCatalogueReload(value => value + 1)}>Retry catalogue</Button></>}
+      {catalogueError && <><InlineNotice tone="danger" title="Email list unavailable" message={catalogueError}/><Button type="button" onClick={() => setCatalogueReload(value => value + 1)}>Retry catalogue</Button></>}
       {error && (
         <InlineNotice
           tone="danger"
@@ -234,9 +234,9 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
       )}
       {!copy ? (
         error ? (
-          <Button type="button" icon="refresh" onClick={() => { setError(""); setReload(value => value + 1); }}>Retry</Button>
+          <Button type="button" onClick={() => { setError(""); setReload(value => value + 1); }}>Retry</Button>
         ) : (
-          <AnimatedLoadingState compact title="Loading templates" />
+          <AnimatedLoadingState layout="form" count={4} title="Loading templates" />
         )
       ) : (
         <>
@@ -249,8 +249,8 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
             </p>
             <p role="status" className="twe-template-save-status">{(saving || busy) && <span className="twe-action-spinner" aria-hidden="true"/>}{operation ? ({ preview: "Building preview…", test: "Sending test email…", activate: "Applying template…", restore: "Restoring draft…" }[operation] || "Working…") : saving ? "Saving draft…" : dirty ? "Unsaved changes" : "Draft saved"}</p></div>
           <div className="template-actions">
-            <Button type="button" icon="preview" disabled={busy || Boolean(confirmation)} onClick={() => action("preview")}>Preview email</Button>
-            {!readOnly && <Button type="submit" form="twe-email-copy-form" icon="save" disabled={busy || saving || !dirty || Boolean(confirmation)}>Save draft</Button>}
+            <Button type="button" disabled={busy || Boolean(confirmation)} onClick={() => action("preview")}>Preview email</Button>
+            {!readOnly && <Button type="submit" form="twe-email-copy-form" disabled={busy || saving || !dirty || Boolean(confirmation)}>Save draft</Button>}
             {canActivate && !readOnly && <Button type="button" icon="check" disabled={busy || saving || dirty || record.version === 0 || Boolean(confirmation)}
               onClick={() => setConfirmation({ kind: "activate" })}>{definition.automated ? "Activate saved template" : "Approve saved template"}</Button>}
           </div>
@@ -271,10 +271,7 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
                 ? <RichTextField key={field} disabled={busy || Boolean(confirmation)} label={templateFieldLabels[field]} value={value} maxLength={3000} required rows={field === "message" ? 7 : 4} onChange={event => edit(field, event.target.value)}/>
                 : <TextField key={field} disabled={busy || Boolean(confirmation)} label={templateFieldLabels[field]} value={value} maxLength={field.endsWith("Label") ? 60 : 160} required onChange={event => edit(field, event.target.value)}/>;
             })}
-            {!readOnly && <details className="twe-builder-disclosure twe-template-test">
-              <summary><span>Test email</span><NavigationIcon name="arrow"/></summary>
-              <div className="twe-builder-body"><Button type="button" disabled={busy || saving || dirty || Boolean(confirmation)} onClick={() => setConfirmation({ kind: "test" })}>Send test email</Button></div>
-            </details>}
+            {!readOnly && <BuilderDisclosure title="Test email"><Button type="button" disabled={busy || saving || dirty || Boolean(confirmation)} onClick={() => setConfirmation({ kind: "test" })}>Send test email</Button></BuilderDisclosure>}
           </form>
         </div>
         </>
@@ -295,7 +292,7 @@ export default function EmailTemplates({ api, session, initialWorkspace, initial
         </section>}
       </PreviewModal>
       {record && !readOnly && <HistoryDisclosure title="Version history" count={history.length}>
-        <Button type="button" icon="refresh" loading={historyLoading} loadingLabel="Loading history…" disabled={busy || saving || historyLoading} onClick={loadHistory}>Load history</Button>
+        <Button type="button" loading={historyLoading} loadingLabel="Loading history…" disabled={busy || saving || historyLoading} onClick={loadHistory}>Load history</Button>
         {historyError && <InlineNotice tone="danger" title="History unavailable" message={historyError}/>}
         {history.map(item => <div key={item.version} className="editor-actions">
           <span>Revision {item.version} · {item.kind} · {staffDateTime(item.created_at)}</span>

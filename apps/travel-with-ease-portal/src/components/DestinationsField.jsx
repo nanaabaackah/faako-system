@@ -21,10 +21,10 @@ export default function DestinationsField({ values = [], onChange }) {
         <TextField label={`City or area in ${name}`} maxLength={120} value={item.place || ""} onChange={event => rename(index, event.target.value)}/>
         <div className="travel-plan-destination__actions">
           {values.length > 1 && <>
-            <Button type="button" variant="ghost" icon="up" aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => move(index, -1)}>Move up</Button>
-            <Button type="button" variant="ghost" icon="down" aria-label={`Move ${name} down`} disabled={index === values.length - 1} onClick={() => move(index, 1)}>Move down</Button>
+            <Button type="button" variant="ghost" aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => move(index, -1)}>Move up</Button>
+            <Button type="button" variant="ghost" aria-label={`Move ${name} down`} disabled={index === values.length - 1} onClick={() => move(index, 1)}>Move down</Button>
           </>}
-          <Button type="button" variant="danger" icon="close" aria-label={`Remove ${name}`} onClick={() => set(values.filter((_, current) => current !== index))}>Remove</Button>
+          <Button type="button" variant="danger" aria-label={`Remove ${name}`} onClick={() => set(values.filter((_, current) => current !== index))}>Remove</Button>
         </div>
       </div>;
     })}
