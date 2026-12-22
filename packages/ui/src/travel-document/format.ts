@@ -5,6 +5,25 @@ export function travelMoney(amountMinor: number, currency: string): string {
   return format.format(amountMinor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2));
 }
 
+// Dining price levels (1–4) use the sign of the trip's currency, e.g. ₵₵ for
+// GHS or $$ for USD. Amounts are never converted. Currencies without a single-
+// character sign fall back to words.
+export function travelPriceSymbol(currency?: string): string | null {
+  if (!currency || !/^[A-Z]{3}$/.test(currency)) return null;
+  try {
+    const sign = new Intl.NumberFormat("en-GH", { style: "currency", currency, currencyDisplay: "narrowSymbol" })
+      .formatToParts(0).find(part => part.type === "currency")?.value.replace(/^[A-Z]+(?=[^A-Z\s])/, "") || "";
+    return [...sign].length === 1 ? sign : null;
+  } catch {
+    return null;
+  }
+}
+
+export function travelPriceLevel(level: number, currency?: string): string {
+  const sign = travelPriceSymbol(currency);
+  return sign ? sign.repeat(level) : "Price " + level + " of 4";
+}
+
 export function travelDate(date: string): string {
   return new Intl.DateTimeFormat("en-GH", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(date + "T00:00:00Z"));
 }

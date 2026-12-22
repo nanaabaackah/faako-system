@@ -915,3 +915,18 @@ already torn. Tickets without a confirmed departure zone never tear on their
 own. Dragging a stub off is still possible, lasts for that visit only and has no
 restore control. A torn ticket does not mean the flight left or was boarded. The
 state relies on the device clock being correct.
+
+## Dining price levels follow the trip currency — 21 December 2026
+
+Dining price levels (1–4, stored as numbers) show the sign of the currency set
+at the start of the trip instead of a fixed cedi sign: ₵₵ for GHS, $$ for USD,
+€€ for EUR, ££ for GBP. Currencies without a single-character sign, such as KES
+or CHF, show "Price 2 of 4". The same helper (`travelPriceLevel` in
+`@faako/ui/travel-document`) drives the CMS editor, the CMS preview, the client
+link and the generated PDF. Changing the trip currency changes only the sign;
+no amount is converted. Saved levels are unchanged.
+
+List dates were audited at the same time. The list shows the dates of the
+version the client has; while an update is still a draft, the list keeps the
+published dates and refreshes when the update is published. No defect was
+found, so nothing changed there.
