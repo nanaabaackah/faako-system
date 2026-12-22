@@ -980,3 +980,12 @@ List dates were audited at the same time. The list shows the dates of the
 version the client has; while an update is still a draft, the list keeps the
 published dates and refreshes when the update is published. No defect was
 found, so nothing changed there.
+
+## Post-trip feedback and reviews — 22 December 2026
+
+Added to v1.1.0 as P1. The audit of existing reviews, notifications, scheduling,
+client access and settings, the implementation plan, owner decisions D1–D13 and
+the release acceptance checklist are in
+[`post-trip-feedback-v1.1.md`](./post-trip-feedback-v1.1.md). Implementation
+starts once the decisions are approved. v1.1.0 release acceptance includes that
+checklist.

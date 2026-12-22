@@ -39,6 +39,14 @@ The release scope is:
   packs, with review, direct owner approval, atomic publication, material-change
   reacceptance, immutable prior decisions, payment preservation and linked
   post-pack proposals.
+- automated post-trip feedback and reviews (P1, added 22 December 2026): timed
+  feedback requests and one reminder per traveller, a Feedback section in the
+  travel pack plus a standalone feedback page, one Feedback & Reviews CMS area,
+  follow-up for low ratings, dashboard KPIs, and consented, staff-approved
+  publication into the existing website reviews. Audit, plan, owner decisions
+  and acceptance criteria: [`post-trip-feedback-v1.1.md`](./post-trip-feedback-v1.1.md).
+  v1.1.0 is not promoted to production until this feature passes staging
+  acceptance.
 
 The release also includes the shared foundations required to deliver and
 support those plans:
