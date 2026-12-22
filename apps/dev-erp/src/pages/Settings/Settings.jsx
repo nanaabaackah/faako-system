@@ -27,6 +27,15 @@ import { formatDateTime } from "../../utils/formatters";
 
 /* global __DEV_ERP_VERSION__, __DEV_ERP_COMMIT__ */
 
+const describeArchival = (run) => {
+  if (!run) return "Not run since the server last started";
+  const when = formatDateTime(run.at);
+  if (run.failed) return `${when}: failed, nothing from the failed batch was removed`;
+  if (run.skipped) return `${when}: skipped, another run was in progress`;
+  const expired = Object.values(run.expired).reduce((total, count) => total + count, 0);
+  return `${when}: ${run.archivedChecks.toLocaleString()} checks summarised, ${expired.toLocaleString()} old records removed${run.complete ? "" : ", more tonight"}`;
+};
+
 const Settings = () => {
   const [isLoading, setIsLoading] = useState(true);
   const initialPageLoading = useInitialPageLoading(isLoading);
@@ -150,7 +159,8 @@ const Settings = () => {
                   <div><dt>Hourly summaries</dt><dd>{retention.hourlyRetentionDays} days</dd></div>
                   <div><dt>Daily summaries</dt><dd>{retention.dailyRetentionDays} days</dd></div>
                   <div><dt>Daily preview</dt><dd>{retention.previewScheduled ? "2 am GMT" : "Off"}</dd></div>
-                  <div><dt>Automatic archival</dt><dd>Off</dd></div>
+                  <div><dt>Automatic archival</dt><dd>{retention.deletionEnabled ? "On, nightly at 2 am GMT" : "Off"}</dd></div>
+                  {retention.deletionEnabled ? <div><dt>Last archival</dt><dd>{describeArchival(retention.lastArchival)}</dd></div> : null}
                 </dl>
                 <ERPActionBar align="start">
                   <ERPSecondaryAction onClick={handleRetentionPreview} loading={isPreviewingRetention} loadingLabel="Checking...">
@@ -171,7 +181,9 @@ const Settings = () => {
                     <p className="muted">Checked {formatDateTime(retentionPreview.previewedAt)}. No records changed.</p>
                   </>
                 ) : null}
-                <ERPNotice tone="info" compact message="Archival is disabled pending backup and restoration verification." />
+                <ERPNotice tone="info" compact message={retention.deletionEnabled
+                  ? `Backup restore checked on ${retention.backupVerifiedOn}. Each night, checks older than ${retention.retentionDays} days become hourly and daily summaries and are then deleted. Checks for a service with an open incident are kept.`
+                  : "Archival is off until a backup restore has been checked. The date of that check is set on the server."} />
               </StackGroup>
             </ErpPanel>
           ) : null}
