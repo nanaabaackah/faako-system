@@ -1,4 +1,5 @@
 import { emailSchema } from "@faako/validation";
+import { trustedProxyList } from "./visitor-address.js";
 
 export function loadConfig(env) {
   const list = name => (env[name] || "").split(",").map(value => value.trim()).filter(Boolean);
@@ -6,6 +7,8 @@ export function loadConfig(env) {
   if (!origins.length || origins.some(value => {
     try { const url = new URL(value); return url.origin !== value || !(url.protocol === "https:" || url.protocol === "http:" && env.NODE_ENV !== "production" && ["localhost", "127.0.0.1"].includes(url.hostname)); } catch { return true; }
   })) throw new Error("Configure exact TTNGH_ALLOWED_ORIGINS");
+  const trustedProxies = list("TTNGH_TRUSTED_PROXY_CIDRS");
+  trustedProxyList(trustedProxies);
   const enabled = env.TTNGH_CONTACT_ENABLED === "true";
   // Use the existing Railway TTNGH database. Lack of contact storage must not
   // prevent the health or CMS publishing endpoints from starting.
@@ -26,6 +29,6 @@ export function loadConfig(env) {
   return { origins, enabled, databaseUrl, replyTo, secret, hostnames, resendKey: env.RESEND_API_KEY, from: env.TTNGH_MAIL_FROM, to: env.TTNGH_ENQUIRY_TO,
     acknowledgement: env.TTNGH_ACKNOWLEDGEMENT_APPROVED !== "false", webhookSecret: env.SANITY_WEBHOOK_SECRET || "", buildHook,
     project: env.SANITY_PROJECT_ID, dataset: env.SANITY_DATASET,
-    // Default: no proxy trust. Set explicit proxy addresses/subnets only after verifying Railway topology.
-    trustedProxies: list("TTNGH_TRUSTED_PROXY_CIDRS"), proxyDiagnostics: env.TTNGH_PROXY_DIAGNOSTICS === "true", limit: 5, windowMs: 15 * 60 * 1000 };
+    // Default: no proxy trust. X-Real-IP is believed only from these connecting addresses.
+    trustedProxies, proxyDiagnostics: env.TTNGH_PROXY_DIAGNOSTICS === "true", limit: 5, windowMs: 15 * 60 * 1000 };
 }

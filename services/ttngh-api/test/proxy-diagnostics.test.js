@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { proxyDiagnostic } from "../src/proxy-diagnostics.js";
+import { proxyDiagnostic as diagnose } from "../src/proxy-diagnostics.js";
+
+const proxyDiagnostic = req => diagnose(req, req.ip);
 
 const visitor = "198.51.100.7", edge = "192.0.2.20", proxy = "100.64.0.3";
 const request = ({ forwarded = `${visitor}, ${edge}`, realIp = visitor, ip = proxy } = {}) => ({

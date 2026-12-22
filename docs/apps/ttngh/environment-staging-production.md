@@ -63,8 +63,8 @@ Use environment-specific values, secrets, allowed hosts and build hooks.
 | `TTNGH_MAIL_FROM` | Verified plain sender email address |
 | `TTNGH_ENQUIRY_TO` | Approved receiving inbox; use an isolated test inbox in staging |
 | `TTNGH_ACKNOWLEDGEMENT_APPROVED` | Approved 20 December 2026. Acknowledgements send unless this is set to `false`. |
-| `TTNGH_TRUSTED_PROXY_CIDRS` | Verified Railway ingress/proxy ranges, never `*` |
-| `TTNGH_PROXY_DIAGNOSTICS` | Temporary. `true` logs the connecting proxy address (never visitor addresses) on `/health` requests, to choose `TTNGH_TRUSTED_PROXY_CIDRS`. Leave unset otherwise. |
+| `TTNGH_TRUSTED_PROXY_CIDRS` | `100.64.0.0/10`, Railway's internal proxies as observed on staging on 21 December 2026. Enquiry and webhook limits use `X-Real-IP` as the visitor address only for connections from these ranges. Exact addresses or subnets only; an invalid value stops the API starting. Blank limits by connecting proxy instead of visitor. |
+| `TTNGH_PROXY_DIAGNOSTICS` | Temporary. `true` logs the connecting proxy address (never visitor addresses) on `/health` requests, to check that `visitorResolved` is `true`. Leave unset otherwise. |
 | `SANITY_PROJECT_ID` | `d5k303l7` |
 | `SANITY_DATASET` | Dataset corresponding to this environment |
 | `SANITY_WEBHOOK_SECRET` | **Secret** matching that dataset's signed webhook |
