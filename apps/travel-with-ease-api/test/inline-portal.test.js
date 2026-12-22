@@ -90,6 +90,9 @@ test("embedded CMS is host-scoped, Access-protected, and uses same-process API r
     assert.equal(status.headers["cache-control"], "private, no-store");
     assert.equal(status.headers["x-robots-tag"], "noindex, nofollow");
     assert.match(status.headers["content-security-policy"], /connect-src 'self'/);
+    // Phone photos decode in a blob worker; scripts still never use eval.
+    assert.match(status.headers["content-security-policy"], /worker-src 'self' blob:/);
+    assert.doesNotMatch(status.headers["content-security-policy"], /unsafe-eval/);
 
     const home = await request("/", { assertion: "synthetic-valid" });
     assert.equal(home.status, 200);
