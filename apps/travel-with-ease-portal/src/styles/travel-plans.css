@@ -26,11 +26,11 @@
 .travel-plan-list small { margin: 0; color: var(--twe-muted); }
 .travel-plan-list__meta { min-width: 190px; display: grid; justify-items: end; gap: var(--sys-space-2); text-align: right; }
 .travel-plan-list__next { color: var(--twe-navy); font-weight: 600; }
-.travel-plan-list__meta > span { padding: var(--sys-space-1) var(--sys-space-2); border-radius: 999px; background: #eef1f7; color: var(--twe-navy); font-size: 12px; font-weight: 700; text-transform: capitalize; }
+.travel-plan-list__meta > span { padding: var(--sys-space-1) var(--sys-space-2); border-radius: 999px; background: var(--sys-bg-elevated); color: var(--sys-text); font-size: 12px; font-weight: 700; text-transform: capitalize; }
 .travel-plan-list__meta > span[data-status="approved"],
 .travel-plan-list__meta > span[data-status="accepted"],
-.travel-plan-list__meta > span[data-status="delivered"] { background: #e2f2e8; color: #245d3e; }
-.travel-plan-list__meta > span[data-status="changes_requested"] { background: #fbeccb; color: #6b4a05; }
+.travel-plan-list__meta > span[data-status="delivered"] { background: var(--sys-success-soft); color: var(--sys-success); }
+.travel-plan-list__meta > span[data-status="changes_requested"] { background: var(--sys-warning-soft); color: var(--sys-warning); }
 .travel-plan-empty { padding: clamp(var(--sys-space-8), 7vw, var(--sys-space-16)); border: 1px solid var(--twe-rule); border-radius: var(--twe-radius-card); background: #fff; text-align: center; }
 .travel-plan-empty h3 { margin: 0 0 var(--sys-space-2); color: var(--twe-navy); }
 .travel-plan-empty p { max-width: 520px; margin: 0 auto var(--sys-space-6); color: var(--twe-muted); line-height: 1.6; }
@@ -73,7 +73,7 @@
 .travel-plan-feedback__comment { margin: 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .travel-plan-section-note { margin: 0; color: var(--twe-muted); line-height: 1.6; }
 .travel-plan-preview-toolbar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: center; gap: var(--sys-space-2); padding: var(--sys-space-2); background: color-mix(in srgb, var(--sys-surface) 94%, transparent); border-bottom: 1px solid var(--sys-border); }
-.travel-plan-preview-frame { width: 100%; min-width: 0; margin-inline: auto; padding: var(--sys-space-4); transition: max-width .2s ease; }
+.travel-plan-preview-frame { width: 100%; min-width: 0; margin-inline: auto; padding: var(--sys-space-4); transition: max-width var(--sys-motion-slow) var(--sys-ease-standard); }
 .travel-plan-preview-frame[data-viewport="mobile"] { max-width: 430px; }
 
 html[data-admin-theme="dark"] .travel-plan-list,
