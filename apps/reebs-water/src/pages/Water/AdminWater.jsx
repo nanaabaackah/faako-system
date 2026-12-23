@@ -28,11 +28,17 @@ import { buildWaterSummary } from "@faako/water-domain/waterReporting";
 import { postWaterCommand } from "../../api/waterCommands.js";
 import {
   MAX_WATER_ORDER_LINES,
+  WATER_CALENDAR_PERIODS,
   buildWaterOrderPreview,
+  buildWaterProductsSummary,
+  groupWaterOrderLines,
+  isWithinWaterRange,
   normalizeWaterPaymentMethod as normalizeSalePaymentMethod,
+  resolveWaterCalendarRange,
   toWaterOrderRequestLines,
 } from "@faako/water-domain";
 import { toMoneyInputValue } from "./waterPriceUtils.js";
+import { getLineProductName } from "./waterOrderDisplay.js";
 import {
   DEFAULT_WATER_PRODUCT_KEY,
   WATER_PRODUCTS,
@@ -349,6 +355,18 @@ const normalizeSalePaymentStatus = (value, paymentMethod = "cash") => {
   return "paid";
 };
 
+const ORDER_STATUS_LABELS = Object.fromEntries(ORDER_STATUS_FILTER_OPTIONS.map((option) => [option.value, option.label]));
+const getOrderStatusLabel = (status) => ORDER_STATUS_LABELS[status] || "Unpaid";
+
+// One status per order: the status its lines share, otherwise what was paid.
+const getOrderPaymentStatus = (order) => {
+  const statuses = [...new Set(order.lines.map((line) => normalizeSalePaymentStatus(line.paymentStatus, line.paymentMethod)))];
+  if (statuses.length === 1) return statuses[0];
+  if (order.balanceDueCents <= 0) return "paid";
+  if (order.amountPaidCents > 0) return "partially_paid";
+  return statuses.includes("pending") ? "pending" : "unpaid";
+};
+
 const getSalePaymentStatusLabel = (value, paymentMethod = "cash") => {
   const normalized = normalizeSalePaymentStatus(value, paymentMethod);
   if (normalized === "partially_paid") return "Partially paid";
@@ -397,6 +415,9 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     if (new URLSearchParams(search).get("new") === "1") setShowOrderForm(true);
   }, [search, pathname]);
   const [dashboard, setDashboard] = useState(() => buildDefaultDashboard(product));
+  // Dashboard and Orders show every Water product; Stock shows the selected one (D9).
+  const [allDashboard, setAllDashboard] = useState(null);
+  const [dashboardPeriod, setDashboardPeriod] = useState("month");
   const [vendors, setVendors] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [customersLoading, setCustomersLoading] = useState(true);
@@ -488,6 +509,22 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     return data;
   };
 
+  const loadAllProducts = async () => {
+    const response = await reebsApiResponse("/api/water?scope=all");
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = new Error(data?.error || "Failed to load Water orders for all products.");
+      error.status = response.status;
+      throw error;
+    }
+    if (data?.view !== "all-products") {
+      setAllDashboard(null);
+      throw new Error("The API did not return Water orders for all products. Refresh after the API deployment completes.");
+    }
+    setAllDashboard(data);
+    return data;
+  };
+
   const loadVendors = async () => {
     setVendorError("");
     try {
@@ -527,7 +564,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     setLoading(true);
     setError("");
     try {
-      const [water] = await Promise.all([loadWater(), loadCustomers()]);
+      const [water] = await Promise.all([loadWater(), loadAllProducts(), loadCustomers()]);
       // Vendors feed only the owner/admin restock form; Water staff are denied the endpoint.
       if (water?.permissions?.canManagePricing) {
         loadVendors();
@@ -547,18 +584,26 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     loadModule();
   }, []);
 
-  const handleAction = async (action, payload, successMessage) => {
+  // A line action goes to the line's own product, which on Dashboard and Orders
+  // may not be the product selected under Stock.
+  const handleAction = async (action, payload, successMessage, { productKey: targetKey = product.key } = {}) => {
     setSaving(true);
     setError("");
     setStatus("");
     try {
-      const data = await postWaterCommand({ action, ...payload, productKey: product.key });
-      if (data?.product?.key !== product.key) {
-        setDashboard(buildDefaultDashboard(product));
+      const data = await postWaterCommand({ action, ...payload, productKey: targetKey });
+      if (data?.product?.key !== targetKey) {
+        if (targetKey === product.key) setDashboard(buildDefaultDashboard(product));
         throw new Error("The API returned a different Water product. Refresh and verify the saved record before trying again.");
       }
-      setDashboard(data);
+      if (targetKey === product.key) setDashboard(data);
       setStatus(successMessage);
+      try {
+        await loadAllProducts();
+      } catch (refreshError) {
+        console.error("Water all-products refresh failed", refreshError);
+        setError("Saved, but the order list could not refresh. Use Refresh to load the latest Water orders.");
+      }
       return true;
     } catch (err) {
       console.error("Water action failed", err);
@@ -601,7 +646,50 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     () => dashboardAdjustments.filter((entry) => !removedRecordIds.adjustment.includes(Number(entry.id))),
     [dashboardAdjustments, removedRecordIds.adjustment]
   );
-  const collectionSale = sales.find((sale) => Number(sale.id) === Number(collectionSaleId));
+  const allSales = useMemo(
+    () => (allDashboard?.sales || []).filter((entry) => !removedRecordIds.sale.includes(Number(entry.id))),
+    [allDashboard, removedRecordIds.sale]
+  );
+  const allCollections = useMemo(() => allDashboard?.collections || [], [allDashboard]);
+  // Every product's lines once loaded, so the editor and payment dialog find any line.
+  const orderLines = allDashboard ? allSales : sales;
+  const orderCollections = allDashboard ? allCollections : collections;
+  const allOrders = useMemo(
+    () => groupWaterOrderLines(allSales).map((order) => ({ ...order, paymentStatus: getOrderPaymentStatus(order) })),
+    [allSales]
+  );
+  const orderLineCounts = useMemo(
+    () => new Map(allOrders.map((order) => [order.orderId, order.lines.length])),
+    [allOrders]
+  );
+  const dashboardRange = useMemo(() => resolveWaterCalendarRange(dashboardPeriod), [dashboardPeriod]);
+  const dashboardPeriodLabel = WATER_CALENDAR_PERIODS.find((option) => option.value === dashboardPeriod)?.label || "This month";
+  const productsSummary = useMemo(() => buildWaterProductsSummary({
+    productKeys: WATER_PRODUCTS.map((item) => item.key),
+    restocks: allDashboard?.restocks || [],
+    sales: allSales,
+    expenses: allDashboard?.expenses || [],
+    adjustments: allDashboard?.adjustments || [],
+    collections: allCollections,
+    currentCostPrices: allDashboard?.productCosts || {},
+    range: dashboardRange,
+  }), [allCollections, allDashboard, allSales, dashboardRange]);
+  const periodOrders = useMemo(
+    () => allOrders.filter((order) => isWithinWaterRange(order.date, dashboardRange)),
+    [allOrders, dashboardRange]
+  );
+  const stockByProduct = useMemo(() => WATER_PRODUCTS.map((item) => {
+    const { live, tracked } = productsSummary.byProduct[item.key] || {};
+    return {
+      key: item.key,
+      name: item.name,
+      stockOnHand: live?.stockOnHand ?? 0,
+      unitsSold: tracked?.unitsSold ?? 0,
+      unitsRestocked: tracked?.unitsRestocked ?? 0,
+      adjustmentUnits: tracked?.adjustmentUnits ?? 0,
+    };
+  }), [productsSummary]);
+  const collectionSale = orderLines.find((sale) => Number(sale.id) === Number(collectionSaleId));
   const openCollection = (sale, event) => {
     event?.stopPropagation();
     if (!permissions.canRecordSales) return;
@@ -798,23 +886,25 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     [customers]
   );
   const deferredOrderQuery = useDeferredValue(orderQuery);
-  const filteredSales = useMemo(() => {
+  const filteredOrders = useMemo(() => {
     const queryTokens = getOrderSearchTokens(deferredOrderQuery);
-    return trackedSales.filter((sale) => {
-      const paymentStatus = normalizeSalePaymentStatus(sale.paymentStatus, sale.paymentMethod);
-      if (orderStatusFilter !== "all" && paymentStatus !== orderStatusFilter) return false;
+    return allOrders.filter((order) => {
+      if (orderStatusFilter !== "all" && order.paymentStatus !== orderStatusFilter) return false;
       if (!queryTokens.length) return true;
-      const saleCustomerId = Number(sale.customerId);
-      const linkedCustomer =
-        Number.isFinite(saleCustomerId) && saleCustomerId > 0 ? customerById.get(saleCustomerId) : null;
-      const searchIndex = buildOrderSearchIndex(sale, linkedCustomer);
-      return queryTokens.every(({ text, digits }) => {
-        const matchesText = text ? searchIndex.text.includes(text) : false;
-        const matchesDigits = digits ? searchIndex.digits.includes(digits) : false;
-        return matchesText || matchesDigits;
+      // An order matches when any of its lines, or its order number, matches.
+      const indexes = order.lines.map((line) => {
+        const lineCustomerId = Number(line.customerId);
+        const linkedCustomer =
+          Number.isFinite(lineCustomerId) && lineCustomerId > 0 ? customerById.get(lineCustomerId) : null;
+        const index = buildOrderSearchIndex(line, linkedCustomer);
+        return { ...index, text: `${index.text} ${normalizeOrderSearchText(getLineProductName(line))}` };
       });
+      indexes.push({ text: String(order.orderId), digits: String(order.orderId) });
+      return queryTokens.every(({ text, digits }) => indexes.some((index) => (
+        (text && index.text.includes(text)) || (digits && index.digits.includes(digits))
+      )));
     });
-  }, [customerById, deferredOrderQuery, orderStatusFilter, trackedSales]);
+  }, [allOrders, customerById, deferredOrderQuery, orderStatusFilter]);
   const unpaidOrderCount = useMemo(
     () =>
       trackedSales.filter((sale) => normalizeSalePaymentStatus(sale.paymentStatus, sale.paymentMethod) !== "paid")
@@ -904,8 +994,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   }, [customers, saleForm.customerId]);
   const activeOrder = useMemo(() => {
     if (!activeOrderId) return null;
-    return sales.find((sale) => Number(sale.id) === Number(activeOrderId)) || null;
-  }, [activeOrderId, sales]);
+    return orderLines.find((sale) => Number(sale.id) === Number(activeOrderId)) || null;
+  }, [activeOrderId, orderLines]);
   const activeLedgerRecord = useMemo(() => {
     if (!activeLedgerItem?.type || !activeLedgerItem?.id) return null;
     const recordId = Number(activeLedgerItem.id);
@@ -1165,8 +1255,13 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     setOrderCustomerMenuOpen(false);
     setActiveOrderId(Number(sale?.id) || null);
     setOrderError("");
+    const orderId = Number(sale?.orderId ?? sale?.id) || null;
     setOrderForm({
       id: Number(sale?.id) || null,
+      orderId,
+      productKey: sale?.productKey || product.key,
+      productName: getLineProductName(sale),
+      sharedLineCount: orderLineCounts.get(orderId) || 1,
       customerId:
         Number.isFinite(linkedCustomerId) && linkedCustomerId > 0 ? String(linkedCustomerId) : "",
       customerName: sale?.customerName || "",
@@ -1275,7 +1370,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
         date: orderForm.date,
         notes: orderForm.notes,
       },
-      "Water order updated."
+      "Water order updated.",
+      { productKey: orderForm.productKey }
     );
     if (!saved) {
       setOrderError("Order update failed. Check the message above.");
@@ -1296,7 +1392,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
         : window.confirm(`Archive order #${saleId} for ${customerLabel}?`);
     if (!shouldDelete) return;
     setOrderError("");
-    const deleted = await handleAction("delete_sale", { saleId, expectedUpdatedAt: sale.updatedAt || sale.createdAt }, "Water order archived.");
+    const deleted = await handleAction("delete_sale", { saleId, expectedUpdatedAt: sale.updatedAt || sale.createdAt },
+      "Water order archived.", { productKey: sale.productKey || product.key });
     if (!deleted) {
       if (Number(activeOrderId) === saleId) {
         setOrderError("Archive failed. Check the message above.");
@@ -1978,6 +2075,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   };
 
   const netMovement = trackedSummary.unitsRestocked + trackedSummary.adjustmentUnits;
+  const collectionTarget = { productKey: collectionSale?.productKey || product.key };
 
   return (
     <div className="water-workspace portal-app-shell">
@@ -1989,11 +2087,11 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
         <AdminPageHeader
           className="water-module-header"
           copyClassName="water-module-header-copy"
-          title={product.key === DEFAULT_WATER_PRODUCT_KEY ? "GWater" : product.name}
+          title={activeModule === "stock" && product.key !== DEFAULT_WATER_PRODUCT_KEY ? product.name : "GWater"}
           actionsClassName="admin-header-actions water-module-header-actions"
           actions={
             <>
-            <SelectField
+            {activeModule === "stock" ? <SelectField
               label="Water product"
               ariaLabel="Select Water product"
               fieldClassName="water-module-product-select"
@@ -2018,7 +2116,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
               }}
             >
               {WATER_PRODUCTS.map((item) => <option key={item.key} value={item.key}>{item.name}</option>)}
-            </SelectField>
+            </SelectField> : null}
             <button type="button" className="admin-secondary" onClick={loadModule} disabled={loading || saving} aria-label="Refresh Water dashboard">
               <AppIcon icon={faRotateRight} />
             </button>
@@ -2028,8 +2126,29 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
 
         <InlineNoticeStack notices={notices} />
 
-        {["dashboard", "stock"].includes(activeModule) && <WaterKpiGrid
-          expanded={activeModule === "dashboard"}
+        {activeModule === "dashboard" && <WaterKpiGrid
+          expanded
+          liveSummary={productsSummary.live}
+          trackingSummary={productsSummary.tracked}
+          salesCount={periodOrders.length}
+          unpaidOrderCount={periodOrders.filter((order) => order.paymentStatus !== "paid").length}
+          totalCreditCount={periodOrders.filter((order) => (
+            normalizeSalePaymentMethod(order.paymentMethod) === "credit" && order.paymentStatus !== "paid"
+          )).length}
+          stockPeriodFilter={dashboardPeriod}
+          setStockPeriodFilter={setDashboardPeriod}
+          stockPeriodOptions={WATER_CALENDAR_PERIODS}
+          stockPeriodDetail={`All Water products · ${dashboardPeriodLabel}`}
+          periodLabel="Period"
+          periodAriaLabel="Select dashboard period"
+          stockByProduct={stockByProduct}
+          soldDetail="All Water products"
+          formatCurrency={formatCurrency}
+          formatOptionalCurrency={formatOptionalCurrency}
+          canViewFinance={permissions.canViewFinance}
+        />}
+
+        {activeModule === "stock" && <WaterKpiGrid
           liveSummary={summary}
           trackingSummary={trackedSummary}
           salesCount={trackedSales.length}
@@ -2044,8 +2163,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           canViewFinance={permissions.canViewFinance}
         />}
 
-        {activeModule === "dashboard" && <WaterDashboardActivity sales={trackedSales} summary={trackedSummary}
-          product={product} formatCurrency={formatCurrency} formatDate={formatDate} />}
+        {activeModule === "dashboard" && <WaterDashboardActivity orders={periodOrders} stockByProduct={stockByProduct}
+          periodLabel={dashboardPeriodLabel} formatCurrency={formatCurrency} formatDate={formatDate} />}
 
         {activeModule === "stock" && <WaterPricingCard
           product={dashboard?.product || buildDefaultDashboard(product).product}
@@ -2085,7 +2204,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
         />}
 
         {activeModule === "orders" && <>
-          <WaterOrdersSummary sales={filteredSales} loading={loading} formatCurrency={formatCurrency} />
+          <WaterOrdersSummary orders={filteredOrders} loading={loading} formatCurrency={formatCurrency} />
           {permissions.canRecordSales && <div className="water-module-card-head">
             <PortalAction label={showOrderForm ? "Hide new order form" : "Record order"} action={showOrderForm ? "close" : "add"}
               icon={showOrderForm ? CloseCircle : AddCircle} disabled={saving}
@@ -2161,8 +2280,9 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           canRecordSales={permissions.canRecordSales === true}
           loading={loading}
           saving={saving}
-          filteredSales={filteredSales}
-          sales={trackedSales}
+          filteredOrders={filteredOrders}
+          orders={allOrders}
+          getOrderStatusLabel={getOrderStatusLabel}
           orderQuery={orderQuery}
           setOrderQuery={setOrderQuery}
           orderStatusFilter={orderStatusFilter}
@@ -2224,19 +2344,19 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
         />
 
         {collectionSale && permissions.canRecordSales ? <WaterCollectionModal key={collectionSale.id} sale={collectionSale}
-          collections={collections.filter((row) => Number(row.saleId) === Number(collectionSale.id))}
+          collections={orderCollections.filter((row) => Number(row.saleId) === Number(collectionSale.id))}
           onClose={() => setCollectionSaleId(null)} saving={saving} error={error} formatCurrency={formatCurrency}
           canReconcilePayments={permissions.canReconcilePayments === true}
           onCorrect={async (payload) => {
-            if (await handleAction("correct_collection", payload, "Water payment corrected and original receipt preserved.")) setCollectionSaleId(null);
+            if (await handleAction("correct_collection", payload, "Water payment corrected and original receipt preserved.", collectionTarget)) setCollectionSaleId(null);
           }}
           onReconcileLegacy={async (payload) => {
-            if (await handleAction("reconcile_legacy_payment", payload, "Legacy Water payment reconciled.")) setCollectionSaleId(null);
+            if (await handleAction("reconcile_legacy_payment", payload, "Legacy Water payment reconciled.", collectionTarget)) setCollectionSaleId(null);
           }}
           onSubmit={async (payload) => {
-            if (await handleAction("record_collection", payload, "Water collection recorded.")) setCollectionSaleId(null);
+            if (await handleAction("record_collection", payload, "Water collection recorded.", collectionTarget)) setCollectionSaleId(null);
           }} onApplyCredit={async (payload) => {
-            if (await handleAction("apply_customer_credit", payload, "Water customer credit applied. No new cash receipt created.")) setCollectionSaleId(null);
+            if (await handleAction("apply_customer_credit", payload, "Water customer credit applied. No new cash receipt created.", collectionTarget)) setCollectionSaleId(null);
           }} /> : null}
 
         <WaterOrderEditorModal

@@ -34,7 +34,7 @@ import { runWaterCommand, runWaterTransaction } from "../modules/water/commands.
 import { recordManualWaterPayment } from "../modules/payments/manualPaymentService.js";
 import { applyWaterCustomerCredit } from "../modules/water/customerCredit.js";
 import { correctManualWaterPayment, reconcileLegacyWaterPayment } from "../modules/water/paymentCorrections.js";
-import { mergeWaterDashboards } from "../modules/water/consolidated.js";
+import { mergeWaterDashboards } from "@faako/water-domain/waterProductsView";
 import { assertWaterCommercialEdit, loadWaterAppliedCollections, projectWaterSettlement, waterSettlementError } from "../modules/water/settlement.js";
 import { deriveWaterSettlement } from "../../shared/waterSettlement.js";
 import { createLogger } from "./_shared/logger.js";
@@ -1779,7 +1779,6 @@ export async function handler(event = {}) {
       const notes = cleanText(payload.notes, MAX_NOTES_LENGTH) || null;
       const providerReference = cleanText(payload.providerReference, MAX_REFERENCE_LENGTH) || null;
       const date = parseDate(payload.date);
-      const paidAt = null;
 
       if (!quantity) return json(400, { error: "Sale quantity must be greater than zero." });
       if (!date) return json(400, { error: "A valid sale date is required." });

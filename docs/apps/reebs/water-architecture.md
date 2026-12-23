@@ -62,7 +62,8 @@ routes. Mobile navigation is an expandable inline sidebar.
 
 - `waterProductConfig` owns each product's current `retailPrice`, `companyPrice` and `bulkPrice`. `waterPriceChange` is an informational audit log; it never determines an active selling price. `commercialConfiguration` continues to own the Water discount limit.
 - `waterRestock` owns Water stock-in records and their editable unit-cost snapshots.
-- `waterSale` owns Water orders, payment state, selling-price and cost snapshots. Authorised price overrides do not require a recorded reason.
+- `waterOrder` owns the order: customer, channel, payment method, date and notes shared by its lines.
+- `waterSale` owns order lines: one product per line, with payment state, selling-price and cost snapshots. `waterSale.orderId` links a line to its order; it is nullable during rollout and readers use `COALESCE("orderId", id)`. Payments still apply to lines (`WATER_ORDER` payable id = line id). Authorised price overrides do not require a recorded reason.
 - `waterAdjustment` owns Water-only stock corrections.
 - `waterExpense` owns Water-only expenses.
 - Shared `paymentRecord` / `paymentApplication` rows scoped to `WATER` and `WATER_ORDER` own verified collections. Sale payment status is a projection, not editable payment history.
@@ -72,9 +73,10 @@ routes. Mobile navigation is an expandable inline sidebar.
 The generic inventory product can remain linked for identity/vendor context. It is not the authoritative Water stock ledger.
 
 The Water flow supports `gwater-15pk` and `sachet-water-30pk` (30pcs sachet water).
-Quantities and prices are per whole pack. Header selection scopes every ledger,
-KPI, price lookup, inventory lock and record-id mutation to one product within
-the authenticated organisation. Omitted product keys retain the 15-pack API
+Quantities and prices are per whole pack. Under Stock, the product picker scopes
+the ledgers, KPIs, price lookups, inventory locks and record-id mutations to one
+product within the authenticated organisation. Dashboard and Orders use the
+all-products view described below. Omitted product keys retain the 15-pack API
 default. A new pack starts with no stock or prices, never copied legacy values.
 Configure its current prices in Water's Pricing section or alongside a restock;
 stock entry records its separate actual purchase cost. See the
@@ -153,6 +155,25 @@ The Portal Core Dashboard uses `/api/dashboardOverview?scope=core`. That endpoin
 No consolidated Dashboard exists. A future consolidated view remains an explicit product decision and must require both Core and Water authorization while displaying `REEBS Core`, `Water` and `Consolidated` as separate labelled scopes.
 
 Public inventory/storefront DTOs expose customer selling prices only. They must never add `purchasePriceGhs`, Water cost, supplier cost or margin.
+
+## Orders and the all-products view
+
+`create_order` records one order with up to 10 product lines in one
+transaction. It locks each product's inventory in key order, prices every line
+from that product's locked current prices, and records one `WATER_ORDER_CREATED`
+audit event plus a `WATER_SALE_CREATED` event per line. A line error returns
+the line's `lineIndex`. The older `sale` action still records a one-line order.
+
+`GET /api/water?scope=all` builds each product's dashboard, filters each for the
+caller's role with `presentWaterDashboard`, then merges them with
+`mergeWaterDashboards` from `@faako/water-domain/waterProductsView`. Because the
+merge runs after the role filter, a staff response never gains a field its
+per-product responses lacked. Money totals are added; stock and pack counts are
+not, because pack sizes differ. Rows are tagged with their `productKey`, and
+the Water app sends each line's edit, payment or archive to that line's
+product. The browser computes period totals with `buildWaterProductsSummary`,
+which builds each product's summary from its own rows and cost basis before
+adding money totals.
 
 ## Migration and deployment
 

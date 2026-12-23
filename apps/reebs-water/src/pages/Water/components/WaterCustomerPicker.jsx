@@ -21,6 +21,7 @@ export default function WaterCustomerPicker({
   directoryError = "",
   showDirectoryError = false,
   required = false,
+  locked = false,
 }) {
   return (
     <div className="water-module-customer-picker water-order-customer-picker">
@@ -35,9 +36,9 @@ export default function WaterCustomerPicker({
         aria-label={ariaLabel}
         inputClassName="water-order-customer-search"
         required={required}
-        disabled={creatingCustomer}
+        disabled={creatingCustomer || locked}
       />
-      {menuOpen ? (
+      {menuOpen && !locked ? (
         options.length || typedCustomerName ? (
           <div className="water-module-customer-options" role="listbox" aria-label="Customer directory">
             {options.map((customer) => {

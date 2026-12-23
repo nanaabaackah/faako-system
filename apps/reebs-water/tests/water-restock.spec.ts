@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waterJson } from "./waterApi";
 import { openWaterModule } from "./navigation";
 
 const adminUser = {
@@ -130,7 +131,7 @@ test("an existing Water restock cost can be corrected and recalculates Water pro
         updatePayload = request.postDataJSON();
         dashboard = buildDashboard(2450);
       }
-      await route.fulfill({ status: 200, json: dashboard });
+      await route.fulfill({ status: 200, json: waterJson(request.url(), dashboard) });
       return;
     }
     if (pathname.endsWith("/vendors") || pathname.endsWith("/customers")) {
@@ -201,7 +202,7 @@ test("new Water stock saves its entered cost and keeps finance visible after sav
           ],
         };
       }
-      await route.fulfill({ status: 200, json: dashboard });
+      await route.fulfill({ status: 200, json: waterJson(request.url(), dashboard) });
       return;
     }
     await route.fulfill({ status: 200, json: [] });
@@ -237,7 +238,7 @@ test("an admin Water price change does not require an override reason", async ({
     }
     if (pathname.endsWith("/water")) {
       if (request.method() === "POST") updatePayload = request.postDataJSON();
-      await route.fulfill({ status: 200, json: buildDashboard() });
+      await route.fulfill({ status: 200, json: waterJson(route.request().url(), buildDashboard()) });
       return;
     }
     if (pathname.endsWith("/vendors") || pathname.endsWith("/customers")) {
@@ -276,7 +277,7 @@ test("a Water operator sees server prices but cannot edit them", async ({ page }
       return;
     }
     if (pathname.endsWith("/water")) {
-      await route.fulfill({ status: 200, json: buildWaterUserDashboard() });
+      await route.fulfill({ status: 200, json: waterJson(route.request().url(), buildWaterUserDashboard()) });
       return;
     }
     if (pathname.endsWith("/vendors") || pathname.endsWith("/customers")) {
@@ -321,7 +322,7 @@ test.describe("mobile Water route", () => {
         return;
       }
       if (pathname.endsWith("/water")) {
-        await route.fulfill({ status: 200, json: buildDashboard() });
+        await route.fulfill({ status: 200, json: waterJson(route.request().url(), buildDashboard()) });
         return;
       }
       if (pathname.endsWith("/vendors") || pathname.endsWith("/customers")) {

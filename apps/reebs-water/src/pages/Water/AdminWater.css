@@ -28,8 +28,13 @@
 .water-dashboard-orders li, .water-dashboard-stock > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.8rem 0; border-bottom: 1px solid var(--admin-border); }
 .water-dashboard-orders li > div { min-width: 0; overflow-wrap: anywhere; }
 .water-dashboard-orders small { display: block; color: var(--admin-muted); margin-top: 0.25rem; }
-.water-dashboard-stock dd { margin: 0; font-weight: 700; }
+.water-dashboard-stock dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .water-dashboard-activity { grid-template-columns: minmax(0, 1fr); } }
+
+.water-module-kpi-stock-list { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.water-module-kpi-stock-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+.water-module-kpi-stock-list span { min-width: 0; overflow-wrap: anywhere; color: var(--admin-muted); font-size: 0.86rem; }
+.water-module-kpi-stock-list strong { font-size: 1.25rem; color: var(--admin-text); }
 
 .water-module-product-select {
   width: 15rem;
@@ -137,6 +142,18 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 }
 
 /* Section title one level below the page heading, sized as the card h3s. */
+.water-module-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .water-module-card-title {
   margin: 0.2rem 0 0;
   font-size: 1.17em;
@@ -1288,6 +1305,16 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   border-bottom: 0;
 }
 
+/* A mixed order: an order row with totals, then one row per product line. */
+.water-module-order-head td {
+  border-bottom: 0;
+}
+
+.water-module-order-row.is-order-line .water-module-order-primary {
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--admin-border);
+}
+
 .water-module-order-primary,
 .water-module-order-status,
 .water-module-order-total {
@@ -1995,6 +2022,16 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
     min-width: 0;
     text-align: left;
     white-space: nowrap;
+  }
+
+  /* Mixed orders: product lines sit under their order card. */
+  .water-module-table--orders td.is-empty-cell {
+    display: none;
+  }
+
+  .water-module-table--orders tbody tr.is-order-line {
+    margin-top: -0.5rem;
+    margin-left: 1rem;
   }
 }
 

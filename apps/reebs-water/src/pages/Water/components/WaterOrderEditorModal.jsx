@@ -38,7 +38,8 @@ export default function WaterOrderEditorModal({
         <header className="ui-erp-dialog__header" role="presentation">
           <div>
             <p className="water-module-eyebrow">Edit order</p>
-            <h2 id="water-order-modal-title">Order #{activeOrderId}</h2>
+            <h2 id="water-order-modal-title">Order #{orderForm.orderId || activeOrderId}</h2>
+            {orderForm.productName ? <p className="admin-modal-meta">{orderForm.productName}</p> : null}
             <div className="water-order-modal-meta">
               <span
                 className={`water-module-order-pill is-${normalizeSalePaymentStatus(
@@ -65,10 +66,16 @@ export default function WaterOrderEditorModal({
         </header>
 
         <form className="water-module-form ui-erp-dialog__body water-order-modal-form water-order-editor-form" onSubmit={handleOrderSubmit}>
+          {orderForm.sharedLineCount > 1 ? (
+            <p className="water-module-inline-note">
+              This order has {orderForm.sharedLineCount} products. The customer, date and payment method
+              belong to the whole order, so they cannot be changed from this product line.
+            </p>
+          ) : null}
           <div className="water-order-modal-grid">
             <label className="water-order-modal-field--wide">
               Customer
-              <WaterCustomerPicker {...customerPickerProps} required />
+              <WaterCustomerPicker {...customerPickerProps} required locked={orderForm.sharedLineCount > 1} />
             </label>
             <label>
               Phone
@@ -135,6 +142,7 @@ export default function WaterOrderEditorModal({
                   setOrderForm((prev) => (prev ? { ...prev, date: nextValue } : prev))
                 }
                 required
+                disabled={orderForm.sharedLineCount > 1}
                 ariaLabel="Order date"
               />
             </label>

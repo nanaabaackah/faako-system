@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waterJson } from "./waterApi";
 import { WATER_PRODUCTS } from "@faako/water-domain/waterProducts";
 import { openWaterModule } from "./navigation";
 
@@ -51,7 +52,7 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
           }
         }
       }
-      return route.fulfill({ json: dashboard });
+      return route.fulfill({ json: waterJson(request.url(), dashboard, dashboards) });
     });
     await page.goto("/stock", { waitUntil: "domcontentloaded" });
     await expect(page.getByLabel("Purchase cost per pack")).toHaveValue("22.00", { timeout: 90_000 });

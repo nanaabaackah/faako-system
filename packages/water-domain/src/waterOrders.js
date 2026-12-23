@@ -135,3 +135,37 @@ export const toWaterOrderRequestLines = (preview, { discountType = "none", disco
     }
     return request;
   });
+
+// Groups order lines (waterSale rows) into orders, keeping the first-seen order
+// of the input. A line saved before orders existed has orderId equal to its own
+// id, so it is an order of one line. Shared fields come from the first line;
+// money is added across lines. Pack quantities are not added: products differ.
+export const groupWaterOrderLines = (lines = []) => {
+  const orders = new Map();
+  for (const line of Array.isArray(lines) ? lines : []) {
+    const orderId = Number(line?.orderId ?? line?.id);
+    if (!Number.isFinite(orderId)) continue;
+    if (!orders.has(orderId)) orders.set(orderId, []);
+    orders.get(orderId).push(line);
+  }
+  return [...orders.entries()].map(([orderId, orderLines]) => {
+    const sorted = [...orderLines].sort((left, right) => Number(left.id) - Number(right.id));
+    const [first] = sorted;
+    const sum = (field) => sorted.reduce((total, line) => total + (Number(line?.[field]) || 0), 0);
+    return {
+      orderId,
+      lines: sorted,
+      date: first.date,
+      createdAt: first.createdAt,
+      customerId: first.customerId ?? null,
+      customerName: first.customerName || "",
+      saleChannel: first.saleChannel,
+      paymentMethod: first.paymentMethod,
+      notes: first.notes || "",
+      totalAmount: sum("totalAmount"),
+      amountPaidCents: sum("amountPaidCents"),
+      balanceDueCents: sum("balanceDueCents"),
+      legacyPaymentCompatibility: sorted.some((line) => Boolean(line.legacyPaymentCompatibility)),
+    };
+  });
+};

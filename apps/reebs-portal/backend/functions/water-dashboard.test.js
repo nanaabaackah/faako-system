@@ -985,11 +985,18 @@ test("the all-products view counts a mixed order once and shows staff no finance
     assert.equal(dashboard.productSummaries["gwater-15pk"].unitsSold, 3);
     assert.equal(dashboard.productSummaries[sachetProductKey].unitsSold, 1);
     assert.ok(dashboard.productPricing[sachetProductKey]);
+    assert.ok(dashboard.restocks.some((restock) => restock.productKey === sachetProductKey));
     if (role === "owner") {
       assert.equal(dashboard.summary.revenue, 10200);
+      assert.ok(dashboard.restocks.every((restock) => Object.hasOwn(restock, "unitCost")));
+      assert.ok(Object.hasOwn(dashboard.productCosts, sachetProductKey));
     } else {
       assert.deepEqual(Object.keys(dashboard.summary), ["orderCount"]);
       assert.equal(dashboard.sales.some((sale) => Object.hasOwn(sale, "unitCostAtSaleCents")), false);
+      // Restocks are listed for stock counts only: no cost, vendor or product cost.
+      assert.equal(dashboard.restocks.some((restock) => Object.hasOwn(restock, "unitCost") || Object.hasOwn(restock, "vendorName")), false);
+      assert.equal(Object.hasOwn(dashboard, "productCosts"), false);
+      assert.deepEqual(dashboard.expenses, []);
     }
   }
 });

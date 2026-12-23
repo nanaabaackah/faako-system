@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waterJson } from "./waterApi";
 import { checkA11y, injectAxe } from "axe-playwright";
 import { openWaterModule } from "./navigation";
 
@@ -56,6 +57,12 @@ const waterDashboard = {
   adjustments: [],
 };
 
+// The dashboard opens on This month; older fixtures need All time.
+const showDashboardPeriod = async (page, label) => {
+  await page.getByRole("button", { name: "Select dashboard period", exact: true }).click();
+  await page.getByRole("option", { name: label, exact: true }).click();
+};
+
 const installFixtures = async (page, user = adminUser, dashboard = waterDashboard, mutations = []) => {
   await page.addInitScript((authUser) => {
     localStorage.setItem("reebs_auth_user", JSON.stringify(authUser));
@@ -66,7 +73,7 @@ const installFixtures = async (page, user = adminUser, dashboard = waterDashboar
     if (body) mutations.push(body);
     const payload = body?.action === "create_customer"
       ? { created: true, customer: { id: 501, name: body.name, phone: body.phone || null }, businessUnit: "WATER" }
-      : ["authSession", "session"].includes(endpoint || "") ? user : endpoint === "water" ? dashboard : [];
+      : ["authSession", "session"].includes(endpoint || "") ? user : endpoint === "water" ? waterJson(route.request().url(), dashboard) : [];
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -125,7 +132,7 @@ test("Customers module persists through the Water API and supports search and so
   await installFixtures(page);
   const writes = [];
   await page.route((url) => url.pathname.endsWith("/water"), async (route) => {
-    if (route.request().method() !== "POST") return route.fulfill({ json: waterDashboard });
+    if (route.request().method() !== "POST") return route.fulfill({ json: waterJson(route.request().url(), waterDashboard) });
     writes.push(route.request().postDataJSON());
     return route.fulfill({ json: { created: true, customer: { id: 73, name: "Test Water buyer", phone: "0200000000" } } });
   });
@@ -190,6 +197,7 @@ test("Water never substitutes a current purchase price for missing historical sa
       paymentMethod: "cash", paymentStatus: "paid", date: "2026-09-02T00:00:00Z" }],
   });
   await page.goto("/");
+  await showDashboardPeriod(page, "All time");
   await expect(page.locator(".water-module-kpi").filter({ hasText: "Water revenue" }).locator("strong")).toContainText("54.00");
   await expect(page.locator(".water-module-kpi").filter({ hasText: "Water net profit" }).locator("strong")).toHaveText("Unavailable");
   await expect(page.getByText("Water stock costs", { exact: true }).locator("..").locator("dd")).toHaveText("Unavailable");
@@ -437,7 +445,7 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
         dashboard = { ...dashboard, sales: [{ ...sale, collectedCents: 2500, amountPaidCents: 2500,
           applicationCount: 1, balanceDueCents: 3500, paymentStatus: "partially_paid" }] };
       }
-      return route.fulfill({ json: dashboard });
+      return route.fulfill({ json: waterJson(request.url(), dashboard) });
     });
     await page.goto("/orders");
     await page.getByRole("button", { name: "Payment history for sale 97", exact: true }).click();
@@ -479,6 +487,10 @@ test("Water finance shows partial collections without counting them as extra rev
       amountCents: 2500, method: "Mobile Money", paidAt: "2026-09-26" }],
   });
   await page.goto("/");
+  // A September order is outside This month, the default period.
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water revenue" })).toContainText("0.00");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water revenue" })).not.toContainText("60.00");
+  await showDashboardPeriod(page, "All time");
   const finance = page.locator(".water-module-finance-breakdown");
   await expect(finance.getByText("Collected by payment date", { exact: true }).locator("..")).toContainText("25.00");
   await expect(finance.getByText("MoMo sales", { exact: true }).locator("..")).toContainText("35.00 pending");
@@ -560,5 +572,62 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
         { productKey: "sachet-water-30pk", quantity: 1, discountType: "amount", discountValue: "1.82" },
       ],
     });
+  });
+}
+
+for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
+  test(`a mixed order is one order with a row per product, and line edits go to that product at ${width}px`, async ({ page }, testInfo) => {
+    const today = new Date();
+    const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const line = (id, productKey, quantity, unitPrice) => ({
+      id, orderId: 70, productKey, quantity, unitPrice, standardUnitPrice: unitPrice, totalAmount: quantity * unitPrice,
+      unitCostAtSaleCents: 1000, customerId: 2, customerName: "Mixed buyer", saleChannel: "retail",
+      paymentMethod: "credit", paymentStatus: "unpaid", amountPaidCents: 0, collectedCents: 0,
+      balanceDueCents: quantity * unitPrice, applicationCount: 0, date, createdAt: `${date}T09:00:00Z`, updatedAt: `${date}T09:00:00Z`,
+    });
+    const dashboards = {
+      "gwater-15pk": { ...waterDashboard, sales: [line(71, "gwater-15pk", 1, 2700)] },
+      "sachet-water-30pk": { ...waterDashboard, product: { ...waterDashboard.product, key: "sachet-water-30pk", name: "30pcs sachet water" },
+        sales: [line(72, "sachet-water-30pk", 2, 1200)] },
+    };
+    const mutations: Record<string, unknown>[] = [];
+    await installFixtures(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: theme });
+    await page.route((url) => url.pathname.endsWith("/water"), async (route) => {
+      const request = route.request();
+      const body = request.method() === "POST" ? request.postDataJSON() : null;
+      if (body) mutations.push(body);
+      const key = body?.productKey || new URL(request.url()).searchParams.get("productKey") || "gwater-15pk";
+      return route.fulfill({ json: waterJson(request.url(), dashboards[key], dashboards) });
+    });
+
+    await page.goto("/");
+    const orders = page.locator(".water-module-kpi").filter({ hasText: "Water orders" });
+    await expect(orders.locator("strong")).toHaveText("1", { timeout: 30_000 });
+    await expect(page.locator(".water-dashboard-orders li")).toHaveCount(1);
+    await expect(page.locator(".water-dashboard-orders li")).toContainText("1 × 15pk Gwater, 2 × 30pcs sachet water");
+    await expect(page.locator(".water-module-kpi").filter({ hasText: "Water revenue" })).toContainText("51.00");
+    await expect(page.getByRole("button", { name: "Select Water product", exact: true })).toHaveCount(0);
+
+    await page.goto("/orders");
+    const card = page.locator("#water-orders");
+    await expect(card.locator(".water-module-card-tag")).toHaveText("1/1");
+    await expect(card.getByRole("row", { name: "Water order 70, 2 products", exact: true })).toContainText("GH₵51.00");
+    await expect(card.getByRole("row", { name: "Edit 15pk Gwater in water order 70", exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await injectAxe(page);
+    await checkA11y(page, "#water-orders", { detailedReport: true });
+    await card.screenshot({ path: testInfo.outputPath(`water-mixed-order-row-${width}-${theme}.png`) });
+
+    await card.getByRole("row", { name: "Edit 30pcs sachet water in water order 70", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Order #70" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("This order has 2 products.", { exact: false })).toBeVisible();
+    await expect(dialog.getByRole("searchbox")).toBeDisabled();
+    await dialog.getByLabel("Qty", { exact: true }).fill("3");
+    await dialog.getByRole("button", { name: "Save order", exact: true }).click();
+    await expect.poll(() => mutations.length).toBe(1);
+    expect(mutations[0]).toMatchObject({ action: "update_sale", saleId: 72, productKey: "sachet-water-30pk", quantity: "3" });
   });
 }

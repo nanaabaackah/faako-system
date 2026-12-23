@@ -9,6 +9,7 @@
     "./waterProducts": "./src/waterProducts.js",
     "./waterReporting": "./src/waterReporting.js",
     "./waterOrders": "./src/waterOrders.js",
+    "./waterProductsView": "./src/waterProductsView.js",
     "./waterSettlement": "./src/waterSettlement.js"
   },
   "scripts": {
