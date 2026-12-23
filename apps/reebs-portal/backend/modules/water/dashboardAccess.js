@@ -1,6 +1,6 @@
 import { buildWaterPricingPermissions } from "../../functions/_shared/waterPricing.js";
 
-const SALES_ACTIONS = new Set(["sale", "update_sale", "delete_sale", "create_customer", "record_collection", "apply_customer_credit"]);
+const SALES_ACTIONS = new Set(["sale", "create_order", "update_sale", "delete_sale", "create_customer", "record_collection", "apply_customer_credit"]);
 const pick = (record, fields) => Object.fromEntries(
   fields.filter((field) => Object.hasOwn(record || {}, field)).map((field) => [field, record[field]])
 );
@@ -38,7 +38,7 @@ export const presentWaterDashboard = (dashboard, role) => {
       "id", "productKey", "productName", "quantity", "date", "createdAt",
     ])),
     sales: (dashboard.sales || []).map((row) => pick(row, [
-      "id", "productKey", "productName", "quantity", "saleChannel", "paymentMethod",
+      "id", "orderId", "productKey", "productName", "quantity", "saleChannel", "paymentMethod",
       "paymentStatus", "paymentReference", "providerReference", "discountType", "discountValue",
       "discountAmount", "unitPrice", "standardUnitPrice", "totalAmount", "customerId",
       "customerName", "notes", "date", "paidAt", "createdAt", "updatedAt",
