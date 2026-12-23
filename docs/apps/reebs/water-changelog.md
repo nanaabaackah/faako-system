@@ -26,6 +26,8 @@ the REEBS API, then the Water app.
   products. The receipt dialog fills the ticked lines oldest first, each up to
   its balance; any remainder is kept as customer credit only with consent.
   (RW-07)
+- Part of a customer's credit can be used on an order. The credit dialog asks
+  how much to apply, up to the order's balance or the credit available. (RW-05)
 - Dashboard periods: Today, Last 7 days, This month (default) and All time.
   Restock windows remain under Stock. (D9)
 

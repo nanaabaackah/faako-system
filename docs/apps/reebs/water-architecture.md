@@ -166,6 +166,10 @@ received, whichever products it paid. An application written in a later
 transaction than its receipt (`createdAt` differs) is a spend of retained
 credit.
 
+Customer credit can be applied in part: `apply_customer_credit` takes any
+positive amount up to the smaller of the credit available and the order's
+balance (RW-05).
+
 ## Core Dashboard boundary
 
 The Portal Core Dashboard uses `/api/dashboardOverview?scope=core`. That endpoint never returns Water sales, revenue, costs, customers, stock, payments, expenses or profit. Core order, booking and inventory queries exclude Water by business unit when available, Water source category and active `waterProductConfig` linkage. The Dashboard includes only a boundary notice and, for users with `water:read`, an external link to the Water app; it does not fetch Water data.

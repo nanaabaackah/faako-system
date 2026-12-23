@@ -74,8 +74,18 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await creditOptIn.check();
     await expect(applyCredit).toBeEnabled();
     await expect(dialog).toContainText("GH₵25.00 will be applied to this order only if selected.");
+    // Part of the credit can be applied; changing the amount clears the opt-in.
+    const creditAmount = dialog.getByLabel("Credit to apply (GHS)", { exact: true });
+    await creditAmount.fill("30");
+    await expect(dialog.getByRole("alert").filter({ hasText: "the most that can be applied" })).toBeVisible();
+    await expect(applyCredit).toBeDisabled();
+    await creditAmount.fill("10");
+    const partialOptIn = dialog.getByRole("checkbox", { name: "Apply GH₵10.00 of this customer's available credit to Sale #5" });
+    await expect(partialOptIn).not.toBeChecked();
+    await partialOptIn.check();
+    await expect(dialog).toContainText("GH₵10.00 will be applied to this order only if selected.");
     await applyCredit.click();
     await expect(dialog).not.toBeVisible();
-    expect(writes[2]).toMatchObject({ action: "apply_customer_credit", amount: "25.00", saleId: 5 });
+    expect(writes[2]).toMatchObject({ action: "apply_customer_credit", amount: "10.00", saleId: 5 });
   });
 }

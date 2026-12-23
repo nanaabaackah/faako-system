@@ -24,6 +24,8 @@ export const loadWaterCustomerCredit = async (client, organizationId, customerId
 
 // Must run inside runWaterCommand: its durable fingerprint protects retries and
 // the encompassing transaction commits applications, projection and audit together.
+// Any amount up to the smaller of the order balance and the customer's unused
+// credit may be applied (RW-05); both are re-read under the locks below.
 export const applyWaterCustomerCredit = async (client, input) => {
   const { organizationId, saleId, productKey, amountCents } = input;
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > 100000000) {
@@ -51,9 +53,6 @@ export const applyWaterCustomerCredit = async (client, input) => {
   const eligible = credits.filter((row) => !used.has(Number(row.id)));
   if (amountCents > eligible.reduce((sum, row) => sum + row.availableCents, 0)) {
     throw waterSettlementError("Not enough unused Water credit is available for this order. Refresh the customer balance.", "WATER_CREDIT_UNAVAILABLE");
-  }
-  if (amountCents !== Math.min(settlement.balanceDueCents, eligible.reduce((sum, row) => sum + row.availableCents, 0))) {
-    throw waterSettlementError("Apply the available credit up to the order balance. Refresh before trying again.", "WATER_CREDIT_AMOUNT_CHANGED");
   }
   let remaining = amountCents;
   for (const credit of eligible) {
