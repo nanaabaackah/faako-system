@@ -4,7 +4,7 @@ import { DateField, InlineNotice, SelectField, useERPDialog } from "@faako/ui";
 import PortalAction from "../../../components/PortalAction.jsx";
 import { faFloppyDisk, faMoneyCheckDollar, faXmark } from "../../../icons/iconSet.js";
 
-export default function WaterCollectionModal({ sale, collections, onClose, onSubmit, onApplyCredit, onCorrect, onReconcileLegacy, canReconcilePayments = false, saving, error, formatCurrency }) {
+export default function WaterCollectionModal({ sale, collections, onClose, onSubmit, onApplyCredit, onCorrect, onReallocate, onReconcileLegacy, canReconcilePayments = false, saving, error, formatCurrency }) {
   const [form, setForm] = useState({ amount: "", method: "cash", transactionReference: "", paidAt: new Date().toISOString().slice(0, 10), notes: "" });
   const [retainCustomerCredit, setRetainCustomerCredit] = useState(false);
   const [applyExistingCredit, setApplyExistingCredit] = useState(false);
@@ -143,9 +143,13 @@ export default function WaterCollectionModal({ sale, collections, onClose, onSub
             {String(entry.isCreditApplication ? entry.appliedAt : entry.paidAt).slice(0, 10)} · {entry.isCreditApplication ? "Customer credit" : entry.method} · {formatCurrency(entry.amountCents)} · {entry.applicationStatus} · {entry.providerReference || entry.reference}
             {!entry.isCreditApplication && entry.cashReceivedCents > entry.amountCents ? ` · ${formatCurrency(entry.cashReceivedCents)} received; excess retained as Water credit` : ""}
             {entry.correctionReason ? ` · Corrected: ${entry.correctionReason}` : ""}
+            {entry.applicationStatus === "REVERSED" && !entry.supersededAt && entry.reallocationReason ? ` · Moved: ${entry.reallocationReason}` : ""}
             {canReconcilePayments && !entry.isCreditApplication && entry.applicationStatus === "APPLIED"
               && !entry.supersededAt && entry.source === "MANUAL" && entry.verificationStatus === "MANUAL"
               && <PortalAction icon={faMoneyCheckDollar} label="Correct payment" onClick={() => openCorrection(entry)} disabled={saving} />}
+            {canReconcilePayments && onReallocate && entry.applicationStatus === "APPLIED"
+              && !entry.supersededAt && entry.source === "MANUAL" && entry.verificationStatus === "MANUAL"
+              && <PortalAction icon={faMoneyCheckDollar} label="Move payment" onClick={() => onReallocate(entry)} disabled={saving} />}
           </li>)}</ul> : <p>No verified collections recorded.</p>}
         </section>
         {canReconcilePayments && correction && <form className="water-module-form water-order-modal-form" aria-label="Correct recorded payment" onSubmit={(event) => {

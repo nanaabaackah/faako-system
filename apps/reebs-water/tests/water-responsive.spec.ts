@@ -711,3 +711,58 @@ test("an unpaid pay-later order past its due date is overdue; one not yet due an
   await expect(page.locator(".water-module-kpi").filter({ hasText: "Water orders" })).toContainText("1 overdue");
   await expect(page.getByText("Overdue balance", { exact: true }).locator("..").locator("dd")).toHaveText("GH₵27.00 · 1 orders");
 });
+
+test("an owner moves a payment to another order of the same customer with a reason", async ({ page }, testInfo) => {
+  const line = (id, productKey, totalAmount, paid) => ({
+    id, orderId: id, productKey, quantity: 1, unitPrice: totalAmount, standardUnitPrice: totalAmount, totalAmount,
+    unitCostAtSaleCents: 1000, customerId: 2, customerName: "Moved buyer", saleChannel: "retail", paymentMethod: "credit",
+    paymentStatus: paid ? "paid" : "unpaid", amountPaidCents: paid ? totalAmount : 0, collectedCents: paid ? totalAmount : 0,
+    balanceDueCents: paid ? 0 : totalAmount, applicationCount: paid ? 1 : 0,
+    date: `2026-10-${id - 80}`, createdAt: `2026-10-${id - 80}T09:00:00Z`, updatedAt: `2026-10-${id - 80}T09:00:00Z`,
+  });
+  const receipt = { id: 51, applicationId: 61, saleId: 99, productKey: "gwater-15pk", customerId: 2,
+    amountCents: 6000, receiptAmountCents: 6000, cashReceivedCents: 6000, method: "Cash", source: "MANUAL",
+    verificationStatus: "MANUAL", reference: "WATER-TEST-51", applicationStatus: "APPLIED", status: "PAID",
+    paidAt: "2026-10-19T12:00:00.000Z" };
+  const permissions = { ...waterDashboard.permissions, canReconcilePayments: true };
+  const dashboards = {
+    "gwater-15pk": { ...waterDashboard, permissions, sales: [line(99, "gwater-15pk", 6000, true), line(91, "gwater-15pk", 6000, false)], collections: [receipt] },
+    "sachet-water-30pk": { ...waterDashboard, permissions, product: { ...waterDashboard.product, key: "sachet-water-30pk", name: "30pcs sachet water" },
+      sales: [line(95, "sachet-water-30pk", 2400, false)], collections: [] },
+  };
+  const mutations: Record<string, unknown>[] = [];
+  await installFixtures(page, adminUser);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await routeMixedOrder(page, dashboards, mutations);
+  await page.goto("/orders");
+  await page.getByRole("button", { name: "Payment history for sale 99" }).click({ timeout: 30_000 });
+  await page.getByRole("dialog", { name: "Record collection · Sale #99" }).getByRole("button", { name: "Move payment" }).click();
+  const dialog = page.getByRole("dialog", { name: "Move payment WATER-TEST-51", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("The receipt itself does not change")).toBeVisible();
+  // Oldest first: both open orders of this customer, across products, and the order it pays now.
+  await expect(dialog.locator(".water-receipt-lines li")).toHaveCount(3);
+  await expect(dialog.getByLabel("Amount for Order #99 · 15pk Gwater")).toHaveValue("60.00");
+  const move = dialog.getByRole("button", { name: "Move payment", exact: true });
+  await expect(move).toBeDisabled();
+  await expect(dialog.getByText("Change at least one line to move this payment.")).toBeVisible();
+
+  await dialog.getByRole("checkbox", { name: /Order #99/ }).uncheck();
+  await dialog.getByRole("checkbox", { name: /Order #91/ }).check();
+  await expect(dialog.getByLabel("Amount for Order #91 · 15pk Gwater")).toHaveValue("60.00");
+  await expect(dialog.getByRole("status").filter({ hasText: "allocated" })).toHaveText("GH₵60.00 allocated of GH₵60.00 received");
+  await expect(move).toBeDisabled();
+  await dialog.getByLabel("Reason for moving this payment").fill("Recorded against the wrong order.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await injectAxe(page);
+  await checkA11y(page, ".water-receipt-lines", { detailedReport: true });
+  await dialog.screenshot({ path: testInfo.outputPath("water-move-payment-320-dark.png") });
+  await move.click();
+  await expect.poll(() => mutations.length).toBe(1);
+  expect(mutations[0]).toMatchObject({
+    action: "reallocate_payment", paymentId: 51, reason: "Recorded against the wrong order.", retainCustomerCredit: false,
+    allocations: [{ saleId: 91, amount: "60.00" }],
+  });
+  await expect(dialog).not.toBeVisible();
+});

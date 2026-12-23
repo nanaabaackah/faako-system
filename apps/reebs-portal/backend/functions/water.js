@@ -33,7 +33,7 @@ import { assertWaterRevision } from "../modules/water/revisions.js";
 import { runWaterCommand, runWaterTransaction } from "../modules/water/commands.js";
 import { recordManualWaterPayment } from "../modules/payments/manualPaymentService.js";
 import { applyWaterCustomerCredit } from "../modules/water/customerCredit.js";
-import { correctManualWaterPayment, reconcileLegacyWaterPayment } from "../modules/water/paymentCorrections.js";
+import { correctManualWaterPayment, reallocateWaterPayment, reconcileLegacyWaterPayment } from "../modules/water/paymentCorrections.js";
 import { mergeWaterDashboards } from "@faako/water-domain/waterProductsView";
 import { assertWaterCommercialEdit, loadWaterAppliedCollections, projectWaterSettlement, waterSettlementError } from "../modules/water/settlement.js";
 import { deriveWaterSettlement } from "../../shared/waterSettlement.js";
@@ -73,6 +73,7 @@ const WATER_ACTIONS = new Set([
   "apply_customer_credit",
   "record_collection",
   "correct_collection",
+  "reallocate_payment",
   "reconcile_legacy_payment",
   "create_customer",
   "restock",
@@ -1469,6 +1470,23 @@ export async function handler(event = {}) {
       };
       if (action === "correct_collection") await correctManualWaterPayment(client, details);
       else await reconcileLegacyWaterPayment(client, details);
+      return { statusCode: 200 };
+    }
+
+    // Move a receipt's money between one customer's order lines (RW-02). The
+    // receipt is unchanged; owner and admin only, with a reason.
+    if (action === "reallocate_payment") {
+      const paymentId = parsePositiveInteger(payload.paymentId);
+      if (!paymentId) return json(400, { error: "A valid Water payment is required." });
+      if (!Array.isArray(payload.allocations)) return json(400, { error: "List the order lines this payment should pay." });
+      await reallocateWaterPayment(client, {
+        organizationId, productKey: product.key, paymentId,
+        allocations: payload.allocations.map((allocation) => ({
+          saleId: parsePositiveInteger(allocation?.saleId), amountCents: parseMoney(allocation?.amount),
+        })),
+        reason: payload.reason, retainCustomerCredit: payload.retainCustomerCredit === true,
+        idempotencyKey, actorId: createdByUserId, requestId: getEventHeader(event, "x-request-id"),
+      });
       return { statusCode: 200 };
     }
 

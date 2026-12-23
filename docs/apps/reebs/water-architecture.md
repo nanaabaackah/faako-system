@@ -170,6 +170,34 @@ Customer credit can be applied in part: `apply_customer_credit` takes any
 positive amount up to the smaller of the credit available and the order's
 balance (RW-05).
 
+### Moving a payment
+
+Owners and admins can move a manual receipt's money between one customer's
+order lines, across products (`reallocate_payment`, RW-02). Without a customer,
+a receipt can only move within its own order. The receipt (amount, method,
+date, reference) never changes. Applications that change are reversed, new
+ones are written with the receipt's date, unchanged ones are left alone, and
+money no longer allocated stays as customer credit only with consent. A reason
+is required; a `waterPaymentCorrection` row of type `REALLOCATED` keeps the
+before and after allocations, and a receipt can be moved more than once.
+Provider-verified and superseded receipts cannot be moved.
+
+The command locks the order lines in id order, then the customer's credit
+lock, then the receipt, the same order as spending credit. A move whose
+receipt changed between its first read and those locks is refused with
+`WATER_REALLOCATION_STALE`.
+
+Applications written by a move are not credit spends: a later application is
+a credit spend only when no reallocation of that receipt shares its
+transaction time. A receipt's reversed rows left by a move do not make its
+remaining credit unspendable, and do not stop the receipt being corrected.
+
+The shared unique key on `paymentApplication` (organisation, receipt, payable)
+now applies to `APPLIED` rows only (migration
+`20261224120000_water_payment_reallocation`), so a receipt can pay a line again
+after a move. REEBS Core only adds an application together with a new receipt,
+so Core behaviour is unchanged; the change still needs a Core review (D3).
+
 ### Due dates
 
 `waterOrder."dueDate"` (a calendar date) is set when a pay-later (`credit`)

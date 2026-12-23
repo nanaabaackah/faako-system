@@ -6,9 +6,11 @@ reports its version and commit at `/version.json`. Tags use
 
 ## Unreleased (towards 1.0.0)
 
-Merge after 0.9.1. Deploy migrations `20261223120000_water_orders` and
-`20261224090000_water_order_due_dates` first, then the REEBS API, then the
-Water app.
+Merge after 0.9.1. Deploy migrations `20261223120000_water_orders`,
+`20261224090000_water_order_due_dates` and
+`20261224120000_water_payment_reallocation` first, then the REEBS API, then the
+Water app. The last one changes a shared payments index and needs a Core review
+before it is deployed (D3).
 
 ### Added
 
@@ -27,6 +29,10 @@ Water app.
   products. The receipt dialog fills the ticked lines oldest first, each up to
   its balance; any remainder is kept as customer credit only with consent.
   (RW-07)
+- Move a payment. Owners and admins can move a recorded payment to other
+  orders of the same customer, across products, with a reason. The receipt is
+  unchanged, the move is kept in the payment history, and money no longer
+  allocated is kept as credit only with consent. (RW-02)
 - Part of a customer's credit can be used on an order. The credit dialog asks
   how much to apply, up to the order's balance or the credit available. (RW-05)
 - Due dates. A new pay-later order is due 14 days after its order date (D5);

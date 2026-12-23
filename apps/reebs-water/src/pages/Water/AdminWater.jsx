@@ -443,6 +443,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   const [activeOrderId, setActiveOrderId] = useState(null);
   const [collectionSaleId, setCollectionSaleId] = useState(null);
   const [receiptOrderId, setReceiptOrderId] = useState(null);
+  const [reallocationPaymentId, setReallocationPaymentId] = useState(null);
   const [orderForm, setOrderForm] = useState(null);
   const [orderError, setOrderError] = useState("");
   const [orderCustomerMenuOpen, setOrderCustomerMenuOpen] = useState(false);
@@ -711,6 +712,23 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       .filter((line) => Number(line.balanceDueCents) > 0 && !line.legacyPaymentCompatibility)
       .sort((left, right) => (new Date(left.date).getTime() - new Date(right.date).getTime()) || Number(left.id) - Number(right.id));
   }, [allOrders, receiptOrder]);
+  // Moving a receipt (RW-02): its applied lines, plus the open lines it could
+  // pay instead: the same customer's, or without a customer its own order's.
+  const reallocation = useMemo(() => {
+    const rows = orderCollections.filter((row) => Number(row.id) === Number(reallocationPaymentId));
+    if (!rows.length) return null;
+    const current = Object.fromEntries(rows.filter((row) => row.applicationStatus === "APPLIED")
+      .map((row) => [Number(row.saleId), Number(row.amountCents)]));
+    const customerId = Number(rows[0].customerId) || null;
+    const originOrders = new Set(orderLines.filter((line) => current[line.id]).map((line) => Number(line.orderId ?? line.id)));
+    const lines = orderLines
+      .filter((line) => !line.legacyPaymentCompatibility && (current[line.id] || (Number(line.balanceDueCents) > 0
+        && (customerId ? Number(line.customerId) === customerId
+          : !line.customerId && originOrders.has(Number(line.orderId ?? line.id))))))
+      .sort((left, right) => (new Date(left.date).getTime() - new Date(right.date).getTime()) || Number(left.id) - Number(right.id));
+    return { paymentId: Number(rows[0].id), amountCents: Number(rows[0].receiptAmountCents), method: rows[0].method,
+      paidAt: rows[0].paidAt, reference: rows[0].providerReference || rows[0].reference, customerId, current, lines };
+  }, [orderCollections, orderLines, reallocationPaymentId]);
   const openReceipt = (order) => {
     if (!permissions.canRecordSales) return;
     closeOrderEditor();
@@ -2377,6 +2395,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           collections={orderCollections.filter((row) => Number(row.saleId) === Number(collectionSale.id))}
           onClose={() => setCollectionSaleId(null)} saving={saving} error={error} formatCurrency={formatCurrency}
           canReconcilePayments={permissions.canReconcilePayments === true}
+          onReallocate={(entry) => { setCollectionSaleId(null); setError(""); setReallocationPaymentId(entry.id); }}
           onCorrect={async (payload) => {
             if (await handleAction("correct_collection", payload, "Water payment corrected and original receipt preserved.", collectionTarget)) setCollectionSaleId(null);
           }}
@@ -2399,6 +2418,16 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           onSubmit={async (payload) => {
             if (await handleAction("record_collection", payload, "Water payment recorded.",
               { productKey: receiptOrder.lines[0]?.productKey || product.key })) setReceiptOrderId(null);
+          }} /> : null}
+
+        {reallocation && permissions.canReconcilePayments ? <WaterReceiptModal key={`move-${reallocation.paymentId}`}
+          title={`Move payment ${reallocation.reference}`}
+          customerId={reallocation.customerId} lines={reallocation.lines} initialLineIds={[]} reallocation={reallocation}
+          onClose={() => setReallocationPaymentId(null)} saving={saving} error={error}
+          formatCurrency={formatCurrency} formatDate={formatDate}
+          onSubmit={async (payload) => {
+            if (await handleAction("reallocate_payment", payload, "Water payment moved. The receipt is unchanged.",
+              { productKey: reallocation.lines[0]?.productKey || product.key })) setReallocationPaymentId(null);
           }} /> : null}
 
         <WaterOrderEditorModal

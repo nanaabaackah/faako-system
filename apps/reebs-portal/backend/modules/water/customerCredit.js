@@ -2,21 +2,26 @@ import { deriveWaterSettlement } from "../../../shared/waterSettlement.js";
 import { writeAuditLog } from "../../functions/_shared/auditLog.js";
 import { loadWaterAppliedCollections, projectWaterSettlement, waterSettlementError } from "./settlement.js";
 
-// Only explicit manual Water overpayments are spendable. Reversed or mixed-scope
-// records fail closed pending reconciliation, rather than minting new credit.
+// Only explicit manual Water overpayments are spendable. Mixed-scope records,
+// and reversed rows not explained by a reallocation (RW-02), fail closed
+// pending reconciliation, rather than minting new credit.
 export const loadWaterCustomerCredit = async (client, organizationId, customerId) => {
   const result = await client.query(`
-    SELECT pr.id, pr.reference, pr."paidAt", pr."amountCents" - SUM(pa."amountCents") AS "availableCents"
+    SELECT pr.id, pr.reference, pr."paidAt",
+      pr."amountCents" - COALESCE(SUM(pa."amountCents") FILTER (WHERE pa.status = 'APPLIED'), 0) AS "availableCents"
     FROM "paymentRecord" pr
     JOIN "paymentApplication" pa ON pa."paymentId" = pr.id AND pa."organizationId" = pr."organizationId"
     WHERE pr."organizationId" = $1 AND pr."customerId" = $2
       AND pr."businessUnit" = 'WATER' AND pr.currency = 'GHS' AND pr.status = 'PAID'
       AND pr.provider = 'MANUAL_WATER' AND pr.source = 'MANUAL' AND pr."supersededAt" IS NULL
     GROUP BY pr.id
-    HAVING BOOL_AND(pa.status = 'APPLIED' AND pa."businessUnit" = 'WATER'
+    HAVING BOOL_AND(pa."businessUnit" = 'WATER'
       AND pa."payableType" = 'WATER_ORDER' AND pa.currency = 'GHS'
       AND pa."customerId" IS NOT DISTINCT FROM pr."customerId")
-      AND pr."amountCents" > SUM(pa."amountCents")
+      AND (BOOL_AND(pa.status = 'APPLIED') OR EXISTS (SELECT 1 FROM "waterPaymentCorrection" re
+        WHERE re."organizationId" = pr."organizationId" AND re."originalPaymentId" = pr.id
+          AND re."correctionType" = 'REALLOCATED'))
+      AND pr."amountCents" > COALESCE(SUM(pa."amountCents") FILTER (WHERE pa.status = 'APPLIED'), 0)
     ORDER BY pr."paidAt", pr.id`, [organizationId, customerId]);
   const credits = result.rows.map((row) => ({ ...row, availableCents: Number(row.availableCents) }));
   return { availableCents: credits.reduce((sum, row) => sum + row.availableCents, 0), credits };
@@ -47,8 +52,10 @@ export const applyWaterCustomerCredit = async (client, input) => {
   if (settlement.legacyPaymentCompatibility) throw waterSettlementError("Reconcile the legacy payment before applying credit.", "WATER_LEGACY_PAYMENT_RECONCILIATION");
   if (amountCents > settlement.balanceDueCents) throw waterSettlementError("Credit exceeds the order balance.", "PAYMENT_OVERAPPLICATION");
   const { credits } = await loadWaterCustomerCredit(client, organizationId, sale.customerId);
+  // A receipt already paying this line cannot add a second applied row to it.
   const existing = await client.query(`SELECT "paymentId" FROM "paymentApplication"
-    WHERE "organizationId" = $1 AND "payableType" = 'WATER_ORDER' AND "payableId" = $2`, [organizationId, saleId]);
+    WHERE "organizationId" = $1 AND "payableType" = 'WATER_ORDER' AND "payableId" = $2
+      AND status = 'APPLIED'`, [organizationId, saleId]);
   const used = new Set(existing.rows.map((row) => Number(row.paymentId)));
   const eligible = credits.filter((row) => !used.has(Number(row.id)));
   if (amountCents > eligible.reduce((sum, row) => sum + row.availableCents, 0)) {
