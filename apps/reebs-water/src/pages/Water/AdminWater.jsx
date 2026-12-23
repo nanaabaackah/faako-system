@@ -484,6 +484,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       throw new Error("The API did not return the selected Water product. Refresh after the API deployment completes.");
     }
     setDashboard(data);
+    return data;
   };
 
   const loadVendors = async () => {
@@ -525,7 +526,13 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     setLoading(true);
     setError("");
     try {
-      await Promise.all([loadWater(), loadVendors(), loadCustomers()]);
+      const [water] = await Promise.all([loadWater(), loadCustomers()]);
+      // Vendors feed only the owner/admin restock form; Water staff are denied the endpoint.
+      if (water?.permissions?.canManagePricing) {
+        loadVendors();
+      } else {
+        setVendors([]);
+      }
     } catch (err) {
       console.error("Water module load failed", err);
       if (err.status === 403) onAccessDenied?.();

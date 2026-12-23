@@ -1,7 +1,5 @@
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import {
-  backfillProductVendorLinksFromProducts,
-  ensureProductVendorLinksTable,
   getProductVendorIdsMap,
 } from "./_shared/productVendors.js";
 import { hasPermission, requireInternalUser, respond } from "./_shared/internalApi.js";
@@ -92,118 +90,9 @@ const WATER_ACTIONS = new Set([
   "update_product_pricing",
 ]);
 
-const tableStatements = [
-  `CREATE TABLE IF NOT EXISTS "waterRestock" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "productKey" TEXT NOT NULL DEFAULT '${PRODUCT_KEY}',
-    "productName" TEXT NOT NULL DEFAULT '${PRODUCT_NAME}',
-    "quantity" INTEGER NOT NULL,
-    "unitCost" INTEGER NOT NULL,
-    "vendorId" INTEGER,
-    "vendorName" TEXT,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `CREATE TABLE IF NOT EXISTS "waterSale" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "productKey" TEXT NOT NULL DEFAULT '${PRODUCT_KEY}',
-    "productName" TEXT NOT NULL DEFAULT '${PRODUCT_NAME}',
-    "quantity" INTEGER NOT NULL,
-    "saleChannel" TEXT NOT NULL,
-    "paymentMethod" TEXT NOT NULL DEFAULT 'cash',
-    "paymentStatus" TEXT NOT NULL DEFAULT 'paid',
-    "paymentReference" TEXT,
-    "providerReference" TEXT,
-    "discountType" TEXT NOT NULL DEFAULT 'none',
-    "discountValue" INTEGER NOT NULL DEFAULT 0,
-    "discountAmount" INTEGER NOT NULL DEFAULT 0,
-    "unitPrice" INTEGER NOT NULL,
-    "totalAmount" INTEGER NOT NULL,
-    "customerId" INTEGER,
-    "customerName" TEXT,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "paidAt" TIMESTAMPTZ,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "customerId" INTEGER`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paymentMethod" TEXT NOT NULL DEFAULT 'cash'`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paymentStatus" TEXT NOT NULL DEFAULT 'paid'`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paymentReference" TEXT`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "providerReference" TEXT`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "discountType" TEXT NOT NULL DEFAULT 'none'`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "discountValue" INTEGER NOT NULL DEFAULT 0`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "discountAmount" INTEGER NOT NULL DEFAULT 0`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paidAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "updatedByUserId" INTEGER`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "updatedByName" TEXT`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "archivedByUserId" INTEGER`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "archivedByName" TEXT`,
-  `CREATE TABLE IF NOT EXISTS "waterExpense" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "category" TEXT NOT NULL,
-    "amount" INTEGER NOT NULL,
-    "description" TEXT NOT NULL,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "productKey" TEXT NOT NULL DEFAULT 'gwater-15pk'`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "archivedByUserId" INTEGER`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "archivedByName" TEXT`,
-  `CREATE TABLE IF NOT EXISTS "waterAdjustment" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "productKey" TEXT NOT NULL DEFAULT '${PRODUCT_KEY}',
-    "productName" TEXT NOT NULL DEFAULT '${PRODUCT_NAME}',
-    "quantityDelta" INTEGER NOT NULL,
-    "reason" TEXT NOT NULL,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-];
-
-const productLinkStatements = [
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "organizationId" INTEGER DEFAULT 1`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "vendorId" INTEGER`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isDeleted" BOOLEAN DEFAULT false`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isArchived" BOOLEAN DEFAULT false`,
-];
-
-const ensureTables = async (client) => {
-  for (const statement of tableStatements) {
-    await client.query(statement);
-  }
-  // Payment facts are written only by their owning mutations/provider workflows.
-  // Never mark pending MoMo paid, downgrade collected credit, or invent dates and
-  // references during a read. Legacy corrections require a reviewed data repair.
-};
-
-const ensureProductLinkColumns = async (client) => {
-  for (const statement of productLinkStatements) {
-    try {
-      await client.query(statement);
-    } catch (error) {
-      console.warn("Water product link check failed:", error?.message || error);
-    }
-  }
-};
+// Water tables and columns are owned by Prisma migrations (applied before the
+// API starts). Requests must never run DDL: an ALTER on the shared "product"
+// table takes an ACCESS EXCLUSIVE lock that briefly blocks Portal inventory.
 
 const stripControlCharacters = (value) =>
   Array.from(String(value || ""))
@@ -1017,12 +906,11 @@ const resolveLinkedWaterVendors = async (client, organizationId, productKey = PR
     };
   }
 
-  await ensureProductLinkColumns(client);
-  await ensureProductVendorLinksTable(client);
-  await backfillProductVendorLinksFromProducts(client, organizationId);
-
+  // Read only. The vendor-link table is created and backfilled by the Portal
+  // vendors module, so treat a missing table as "no links" and fall back to the
+  // product's own primary vendor.
   const productResult = await client.query(
-    `SELECT id, name
+    `SELECT id, name, "vendorId"
      FROM "product"
      WHERE "organizationId" = $1
        AND COALESCE("isDeleted", false) = false
@@ -1053,11 +941,17 @@ const resolveLinkedWaterVendors = async (client, organizationId, productKey = PR
     };
   }
 
-  const vendorIdsByProduct = await getProductVendorIdsMap(client, {
-    organizationId,
-    productIds: [matchedProduct.id],
-  });
-  const linkedVendorIds = vendorIdsByProduct.get(Number(matchedProduct.id)) || [];
+  const vendorIdsByProduct = (await hasTable(client, "productVendorLink"))
+    ? await getProductVendorIdsMap(client, {
+      organizationId,
+      productIds: [matchedProduct.id],
+    })
+    : new Map();
+  const primaryVendorId = Number(matchedProduct.vendorId);
+  const linkedVendorIds = [
+    ...(Number.isInteger(primaryVendorId) && primaryVendorId > 0 ? [primaryVendorId] : []),
+    ...(vendorIdsByProduct.get(Number(matchedProduct.id)) || []),
+  ].filter((vendorId, index, list) => list.indexOf(vendorId) === index);
 
   return {
     inventoryProductId: Number(matchedProduct.id) || null,
@@ -1306,7 +1200,6 @@ export async function handler(event = {}) {
         );
       }
 
-      await ensureTables(client);
       return await respondWithDashboard();
     }
 
@@ -1369,7 +1262,6 @@ export async function handler(event = {}) {
       return json(result.created ? 201 : 200, withWaterBusinessContext(result));
     }
 
-    await ensureTables(client);
     const createdByUserId = Number.isFinite(Number(authUser.id)) ? Number(authUser.id) : null;
     const createdByName =
       cleanText(authUser.fullName, MAX_NAME_LENGTH)
