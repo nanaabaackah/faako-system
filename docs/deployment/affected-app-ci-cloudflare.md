@@ -59,4 +59,10 @@ Cloudflare adds `X-Robots-Tag: noindex` to `*.pages.dev` preview addresses, but 
 
 REEBS Website and Stroane finish their build with `node ../../scripts/vite/nonProductionNoindex.mjs dist`. On a Cloudflare Pages build (`CF_PAGES=1`) of any branch other than `main`, it adds `X-Robots-Tag: noindex, nofollow, noarchive` for every path and replaces `robots.txt` with `Disallow: /`. Builds of `main` and local builds are unchanged. If `CF_PAGES_BRANCH` is missing, the build fails rather than guessing. Every production Pages project must keep `main` as its production branch for this rule to hold. TTNGH and Travel With Ease have their own environment-based rule, and REEBS Portal, REEBS Water, the Travel With Ease portal, Dev ERP and Faako ERP always send `noindex`. Portfolio and Faako Website have no staging project or domain, so their only non-production copies are `*.pages.dev` previews; add this step if either gains one.
 
+## Keeping staging off live APIs
+
+REEBS Water, REEBS Portal, REEBS Website and Stroane fall back to their live API when no API address is set. Their builds therefore start with `scripts/vite/requireNonProductionApi.mjs`. On a Cloudflare Pages build of any branch other than `main`, it fails the build if `VITE_API_BASE_URL` (or `VITE_BACKEND_BASE_URL`) is missing, is not a full URL, or names the app's live API host. Builds of `main` and local builds are unaffected.
+
+Every project that builds these apps for a branch other than `main` therefore needs its staging API address in that environment's variables, or its previews turned off. A separate staging project that only serves `develop` should set **Preview deployments** to **None**.
+
 Reference: https://developers.cloudflare.com/pages/configuration/build-watch-paths/ and https://developers.cloudflare.com/pages/configuration/monorepos/
