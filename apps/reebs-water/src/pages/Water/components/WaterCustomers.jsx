@@ -29,7 +29,7 @@ export default function WaterCustomers({ customers, loading, error, onRetry, can
         <PortalAction label="Add customer" icon={AddCircle} action="add" type="submit" disabled={saving || !name.trim()} />
       </form>}
       <article className="admin-card water-module-table-card" aria-busy={loading}>
-        <h2>Customers</h2>
+        <h2>Customer list</h2>
         <p className="water-module-inline-note">Shared contact directory · showing up to 200 customers. Open a customer for Water-only orders, balances and credit.</p>
         {loading && !customers.length ? <p role="status">Loading Water customers…</p> : error ? <div role="alert"><p>{error}</p><PortalAction label="Retry customers" icon={Refresh} onClick={onRetry} /></div> : <>
           <SearchField aria-label="Search Water customers" placeholder="Search name or phone" value={query} onChange={(event) => setQuery(event.target.value)} onClear={() => setQuery("")} />

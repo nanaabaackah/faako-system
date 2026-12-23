@@ -106,7 +106,7 @@ export default function WaterLedgersSection({
       {module === "orders" && <article id="water-orders" tabIndex={-1} aria-label="Water orders" className="admin-card water-module-table-card water-module-table-card--orders">
         <div className="water-module-card-head">
           <div>
-            <h2 className="water-module-card-title">Orders</h2>
+            <h2 className="water-module-card-title">Order list</h2>
           </div>
           <span className="water-module-card-tag">
             {filteredOrders.length}/{orders.length}

@@ -5,7 +5,6 @@ import { useLocation } from "react-router-dom";
 import "./AdminWater.css";
 import { AppIcon } from "../../components/AppIcon.jsx";
 import { faRotateRight } from "../../icons/iconSet.js";
-import AdminBreadcrumb from "../../components/AdminBreadcrumb.jsx";
 import WaterNavigation from "../../components/WaterNavigation.jsx";
 import WaterCustomers from "./components/WaterCustomers.jsx";
 import WaterOrdersSummary from "./components/WaterOrdersSummary.jsx";
@@ -61,6 +60,8 @@ const SALE_DISCOUNT_OPTIONS = [
   { value: "amount", label: "Amount" },
   { value: "percent", label: "%" },
 ];
+// The page title is the module; the product is a line field and a Stock filter.
+const MODULE_TITLES = { dashboard: "Dashboard", orders: "Orders", customers: "Customers", stock: "Stock" };
 const ORDER_STATUS_FILTER_OPTIONS = [
   { value: "all", label: "All" },
   { value: "paid", label: "Paid" },
@@ -2082,12 +2083,10 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       <WaterNavigation permissions={permissions} />
     <main className="water-module-page">
       <div className="water-module-shell">
-        <AdminBreadcrumb items={[{ label: activeModule.charAt(0).toUpperCase() + activeModule.slice(1) }]} />
-
         <AdminPageHeader
           className="water-module-header"
           copyClassName="water-module-header-copy"
-          title={activeModule === "stock" && product.key !== DEFAULT_WATER_PRODUCT_KEY ? product.name : "GWater"}
+          title={MODULE_TITLES[activeModule] || "Dashboard"}
           actionsClassName="admin-header-actions water-module-header-actions"
           actions={
             <>

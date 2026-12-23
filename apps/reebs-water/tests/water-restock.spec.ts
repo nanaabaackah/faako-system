@@ -104,7 +104,7 @@ const blockExternalTelemetry = async (page) => {
 
 const openWaterPage = async (page, canManageStock = true) => {
   await page.goto("/stock", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "GWater", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Stock", exact: true })).toBeVisible({ timeout: 15_000 });
   if (canManageStock) await expect(page.getByRole("row", { name: "Edit restock 7" })).toBeVisible({ timeout: 15_000 });
 };
 
@@ -143,7 +143,7 @@ test("an existing Water restock cost can be corrected and recalculates Water pro
 
   await openWaterPage(page);
 
-  await expect(page.getByRole("heading", { name: "GWater", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Stock", exact: true })).toBeVisible();
   await expect(page.getByLabel("Purchase cost per pack")).toHaveValue("22.00");
   await expect(page.getByText("Water stock costs").locator("..").locator("dd")).toContainText("44.00");
   await expect(page.locator(".water-module-kpi").filter({ hasText: "Water net profit" }).locator("strong")).toContainText("16.00");

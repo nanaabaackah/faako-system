@@ -47,10 +47,14 @@ access does not itself grant cross-organisation access, and navigation
 visibility is not authoritative.
 
 Standalone navigation uses the REEBS sidebar layout, whose unchanged styles are
-shared with Portal through `@faako/ui/reebs-sidebar.css`, and five module routes:
-Dashboard `/`, Sales `/sales`, Orders `/orders`, Customers `/customers`, and
-Stock `/stock`. These render distinct content within the shared Water product
-workspace; navigation does not discard the selected product or sales drafts.
+shared with Portal through `@faako/ui/reebs-sidebar.css`. Dashboard `/` comes
+first, then an Operations group with Orders `/orders`, Customers `/customers`
+and Stock `/stock`. Group headings are plain text. `/sales` redirects to
+`/orders?new=1`. Each page's title is its module name; there is no breadcrumb.
+The product picker is a Stock filter only. These modules render within the
+shared Water workspace; navigation does not discard the selected Stock product
+or order drafts. Navigation items can be hidden by permission, which is
+presentation only: the API checks every request.
 Pricing and authorized corrections live under Stock. Customer reads use the
 existing Water-scoped directory, and creation uses `create_customer` on the
 Water API. Orders always carry a `customerId`: a typed new name is created

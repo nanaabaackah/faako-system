@@ -27,6 +27,9 @@ the REEBS API, then the Water app.
 
 ### Changed
 
+- Navigation groups Orders, Customers and Stock under Operations. Page titles
+  are the module name ("Dashboard", "Orders", …) instead of "GWater", and the
+  one-level breadcrumb is gone. (RW-11)
 - The product picker appears only under Stock. Stock, pricing, restocks,
   corrections and expenses stay per product.
 - Orders lists every order, not only those in the current restock window. Use

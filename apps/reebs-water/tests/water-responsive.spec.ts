@@ -209,7 +209,7 @@ test("new Water stock starts with an empty required purchase-cost input", async 
     ...waterDashboard, product: { ...waterDashboard.product, purchaseCost: null },
   });
   await page.goto("/stock");
-  await expect(page.getByRole("heading", { level: 1, name: "GWater" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Stock" })).toBeVisible({ timeout: 30_000 });
   const cost = page.getByLabel("Purchase cost per pack");
   await expect(cost).toHaveValue("");
   await expect(cost).toHaveAttribute("required", "");
@@ -219,18 +219,19 @@ for (const width of [320, 768, 1440]) {
   test(`Water home navigation stays inside the standalone app at ${width}px`, async ({ page }) => {
     await installFixtures(page);
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "GWater" })).toBeVisible({ timeout: 30_000 });
-    const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
-    const home = breadcrumb.getByRole("link", { name: "REEBS Water", exact: true });
+    await page.goto("/orders");
+    await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0);
+    const home = page.getByRole("link", { name: "REEBS Water home" });
     await expect(home).toHaveAttribute("href", "/");
     await home.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole("link", { name: "REEBS Water home" })).toHaveAttribute("href", "/");
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
     await expect(page.locator('a[href="/admin"]')).toHaveCount(0);
     const toggle = page.getByRole("button", { name: "Water navigation", exact: true });
     if (await toggle.isVisible()) await toggle.click();
+    await expect(page.locator(".water-sidebar .portal-sidebar__group-label")).toHaveText(["Operations"]);
     await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
@@ -247,7 +248,7 @@ for (const theme of ["light", "dark"]) {
     }, theme);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/stock");
-    await expect(page.getByRole("heading", { level: 1, name: "GWater" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Stock" })).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("html")).toHaveAttribute("data-admin-theme", theme);
     const row = page.getByRole("row", { name: "Edit restock 1", exact: true });
     await expect(row).toBeVisible();
@@ -305,7 +306,7 @@ test("authorized Water price overrides do not require a recorded reason", async 
   const mutations = [];
   await installFixtures(page, adminUser, waterDashboard, mutations);
   await page.goto("/sales");
-  await expect(page.getByRole("heading", { level: 1, name: "GWater" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible({ timeout: 15_000 });
 
   await page.getByRole("searchbox", { name: "Search or add customer name" }).fill("Walk-in customer");
   await page.getByRole("spinbutton", { name: "15pk Gwater quantity", exact: true }).fill("1");
@@ -329,7 +330,7 @@ test("Water renders in its standalone app shell without the Portal navigation", 
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("link", { name: "REEBS Water home" })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Portal navigation" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1, name: "GWater" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible({ timeout: 15_000 });
 });
 
 for (const width of [320, 360, 375, 390, 414, 430, 768, 1024, 1440]) {
@@ -337,7 +338,7 @@ for (const width of [320, 360, 375, 390, 414, 430, 768, 1024, 1440]) {
     await installFixtures(page);
     await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
     await page.goto("/stock", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { level: 1, name: "GWater" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Stock" })).toBeVisible({ timeout: 15_000 });
     const restockCard = page.locator("article").filter({ hasText: "Restock water" });
     await expect(restockCard.getByLabel("Retail Price", { exact: true })).toHaveValue("27.00");
     await expect(restockCard.getByLabel("Company Price", { exact: true })).toHaveValue("25.00");
@@ -380,7 +381,7 @@ test("operational Water users cannot see internal cost or pricing controls", asy
   };
   await installFixtures(page, waterUser, operationalDashboard);
   await page.goto("/stock");
-  await expect(page.getByRole("heading", { level: 1, name: "GWater" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Stock" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByLabel("Purchase cost per pack")).toHaveCount(0);
   await expect(page.getByText("Internal — never exposed to storefront customers.")).toHaveCount(0);
 });
