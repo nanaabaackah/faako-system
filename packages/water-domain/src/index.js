@@ -9,7 +9,8 @@ export {
   getWaterProduct,
 } from "./waterProducts.js";
 export {
-  MAX_WATER_RECEIPT_ALLOCATIONS, allocateWaterReceipt,
+  MAX_WATER_RECEIPT_ALLOCATIONS, WATER_DEFAULT_CREDIT_TERMS_DAYS, allocateWaterReceipt,
+  isWaterOrderOverdue, resolveWaterDueDate,
   normalizeWaterPaymentMethod, defaultNewWaterPaymentStatus, getWaterCollectedCents, getWaterBalanceDueCents,
 } from "./waterPayments.js";
 export {

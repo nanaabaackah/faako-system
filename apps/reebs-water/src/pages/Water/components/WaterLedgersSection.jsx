@@ -13,6 +13,14 @@ function WaterLedgerLoading({ label }) {
   );
 }
 
+// Pay-later orders show their due date; past it, with money owed, "Overdue".
+function OrderDue({ order, formatDate }) {
+  if (!order?.dueDate) return null;
+  return order.overdue
+    ? <span className="water-module-order-pill is-overdue">Overdue · due {formatDate(order.dueDate)}</span>
+    : <span className="water-module-order-subnote">Due {formatDate(order.dueDate)}</span>;
+}
+
 export default function WaterLedgersSection({
   module = "orders",
   canRecordSales = false,
@@ -206,6 +214,7 @@ export default function WaterLedgersSection({
                                 <span className={`water-module-order-pill is-${paymentStatus}`}>
                                   {getSalePaymentStatusLabel(sale.paymentStatus, sale.paymentMethod)}
                                 </span>
+                                {mixed ? null : <OrderDue order={order} formatDate={formatDate} />}
                               </div>
                             </td>
                             <td data-label="Qty">
@@ -252,6 +261,7 @@ export default function WaterLedgersSection({
                               <span className={`water-module-order-pill is-${order.paymentStatus}`}>
                                 {getOrderStatusLabel(order.paymentStatus)}
                               </span>
+                              <OrderDue order={order} formatDate={formatDate} />
                             </div>
                           </td>
                           <td data-label="Qty" className="is-empty-cell" />

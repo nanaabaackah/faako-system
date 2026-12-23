@@ -1000,3 +1000,19 @@ test("the all-products view counts a mixed order once and shows staff no finance
     }
   }
 });
+
+test("a pay-later order is due 14 days after its date and a cash order has no due date", async () => {
+  fixture = createFixture("water");
+  fixture.restocks.push(structuredClone(sachetRestock));
+  let response = await postWater(mixedOrder({ paymentMethod: "credit" }));
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.equal(fixture.orders.at(-1).dueDate, "2026-10-08");
+  fixture = createFixture("water");
+  fixture.restocks.push(structuredClone(sachetRestock));
+  response = await postWater(mixedOrder());
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.equal(fixture.orders.at(-1).dueDate, null);
+  // The selected due date reaches staff with each line.
+  const select = fixture.queries.find(({ statement }) => /FROM "waterSale"/.test(statement) && /AS "dueDate"/.test(statement));
+  assert.ok(select, "sales are read with their order's due date");
+});

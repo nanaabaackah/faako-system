@@ -32,6 +32,7 @@ import {
   buildWaterOrderPreview,
   buildWaterProductsSummary,
   groupWaterOrderLines,
+  isWaterOrderOverdue,
   isWithinWaterRange,
   normalizeWaterPaymentMethod as normalizeSalePaymentMethod,
   resolveWaterCalendarRange,
@@ -357,6 +358,9 @@ const normalizeSalePaymentStatus = (value, paymentMethod = "cash") => {
   return "paid";
 };
 
+// The order list can also show overdue orders: pay-later orders past their due
+// date with money still owed. Legacy orders have no due date (D5).
+const ORDER_LIST_FILTER_OPTIONS = [...ORDER_STATUS_FILTER_OPTIONS, { value: "overdue", label: "Overdue" }];
 const ORDER_STATUS_LABELS = Object.fromEntries(ORDER_STATUS_FILTER_OPTIONS.map((option) => [option.value, option.label]));
 const getOrderStatusLabel = (status) => ORDER_STATUS_LABELS[status] || "Unpaid";
 
@@ -658,7 +662,9 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   const orderLines = allDashboard ? allSales : sales;
   const orderCollections = allDashboard ? allCollections : collections;
   const allOrders = useMemo(
-    () => groupWaterOrderLines(allSales).map((order) => ({ ...order, paymentStatus: getOrderPaymentStatus(order) })),
+    () => groupWaterOrderLines(allSales).map((order) => ({
+      ...order, paymentStatus: getOrderPaymentStatus(order), overdue: isWaterOrderOverdue(order),
+    })),
     [allSales]
   );
   const orderLineCounts = useMemo(
@@ -912,7 +918,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   const filteredOrders = useMemo(() => {
     const queryTokens = getOrderSearchTokens(deferredOrderQuery);
     return allOrders.filter((order) => {
-      if (orderStatusFilter !== "all" && order.paymentStatus !== orderStatusFilter) return false;
+      if (orderStatusFilter === "overdue" ? !order.overdue
+        : orderStatusFilter !== "all" && order.paymentStatus !== orderStatusFilter) return false;
       if (!queryTokens.length) return true;
       // An order matches when any of its lines, or its order number, matches.
       const indexes = order.lines.map((line) => {
@@ -2164,6 +2171,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           periodAriaLabel="Select dashboard period"
           stockByProduct={stockByProduct}
           soldDetail="All Water products"
+          overdueOrders={allOrders.filter((order) => order.overdue)}
           formatCurrency={formatCurrency}
           formatOptionalCurrency={formatOptionalCurrency}
           canViewFinance={permissions.canViewFinance}
@@ -2308,7 +2316,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           setOrderQuery={setOrderQuery}
           orderStatusFilter={orderStatusFilter}
           setOrderStatusFilter={setOrderStatusFilter}
-          orderStatusOptions={ORDER_STATUS_FILTER_OPTIONS}
+          orderStatusOptions={ORDER_LIST_FILTER_OPTIONS}
           activeOrderId={activeOrderId}
           openOrderEditor={openOrderEditor}
           handleOrderDelete={handleOrderDelete}

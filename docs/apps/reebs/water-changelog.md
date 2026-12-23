@@ -6,8 +6,9 @@ reports its version and commit at `/version.json`. Tags use
 
 ## Unreleased (towards 1.0.0)
 
-Merge after 0.9.1. Deploy migration `20261223120000_water_orders` first, then
-the REEBS API, then the Water app.
+Merge after 0.9.1. Deploy migrations `20261223120000_water_orders` and
+`20261224090000_water_order_due_dates` first, then the REEBS API, then the
+Water app.
 
 ### Added
 
@@ -28,6 +29,11 @@ the REEBS API, then the Water app.
   (RW-07)
 - Part of a customer's credit can be used on an order. The credit dialog asks
   how much to apply, up to the order's balance or the credit available. (RW-05)
+- Due dates. A new pay-later order is due 14 days after its order date (D5);
+  cash and MoMo orders and every existing order have none. Correcting the order
+  date moves the due date with it. Orders shows the due date, an "Overdue" pill
+  and an Overdue filter; the dashboard shows the overdue count and balance.
+  (RW-08)
 - Dashboard periods: Today, Last 7 days, This month (default) and All time.
   Restock windows remain under Stock. (D9)
 

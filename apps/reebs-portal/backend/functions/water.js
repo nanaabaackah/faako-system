@@ -19,7 +19,7 @@ import {
 import { withWaterBusinessContext } from "@faako/api-contracts/reebs";
 import { buildWaterSummary } from "@faako/water-domain/waterReporting";
 export { buildWaterSummary } from "@faako/water-domain/waterReporting";
-import { normalizeWaterPaymentMethod as normalizePaymentMethod } from "@faako/water-domain";
+import { normalizeWaterPaymentMethod as normalizePaymentMethod, resolveWaterDueDate } from "@faako/water-domain";
 import { loadWaterCollections, projectWaterSales } from "../modules/water/reporting.js";
 import {
   buildWaterPricingPermissions,
@@ -959,6 +959,9 @@ const buildDashboard = async (client, organizationId, options = {}) => {
       `"waterSale"`,
       [
         "id",
+        // The due date belongs to the order (RW-08); NULL for legacy orders.
+        `(SELECT o."dueDate"::text FROM "waterOrder" o WHERE o.id = "waterSale"."orderId"
+          AND o."organizationId" = "waterSale"."organizationId") AS "dueDate"`,
         "\"productKey\"",
         "\"productName\"",
         "quantity",
@@ -1114,12 +1117,14 @@ const insertWaterOrderHeader = async (client, header) => {
   const result = await client.query(
     `INSERT INTO "waterOrder" (
        "organizationId", "customerId", "customerName", "saleChannel", "paymentMethod",
-       "notes", "date", "createdByUserId", "createdByName"
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       "notes", "date", "createdByUserId", "createdByName", "dueDate"
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      RETURNING id`,
     [
       header.organizationId, header.customerId, header.customerName, header.saleChannel,
       header.paymentMethod, header.notes, header.date, header.createdByUserId, header.createdByName,
+      // Pay-later orders are due after the credit terms (D5); others have none.
+      resolveWaterDueDate(header.date, header.paymentMethod),
     ]
   );
   const orderId = Number(result.rows?.[0]?.id);
@@ -2291,7 +2296,10 @@ export async function handler(event = {}) {
           await client.query(
             `UPDATE "waterOrder"
              SET "customerId" = $3, "customerName" = $4, "saleChannel" = $5, "paymentMethod" = $6,
-                 "notes" = $7, "date" = $8, "updatedAt" = NOW(), "updatedByUserId" = $9, "updatedByName" = $10
+                 "notes" = $7, "date" = $8, "updatedAt" = NOW(), "updatedByUserId" = $9, "updatedByName" = $10,
+                 -- A corrected order date moves the due date by the same terms.
+                 "dueDate" = CASE WHEN "dueDate" IS NULL THEN NULL
+                   ELSE ($8::timestamptz AT TIME ZONE 'UTC')::date + ("dueDate" - ("date" AT TIME ZONE 'UTC')::date) END
              WHERE id = $1 AND "organizationId" = $2`,
             [orderId, organizationId, customerId, customerName, saleChannel, paymentMethod, notes, date,
               createdByUserId, createdByName]

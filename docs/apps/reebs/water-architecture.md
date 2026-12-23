@@ -170,6 +170,18 @@ Customer credit can be applied in part: `apply_customer_credit` takes any
 positive amount up to the smaller of the credit available and the order's
 balance (RW-05).
 
+### Due dates
+
+`waterOrder."dueDate"` (a calendar date) is set when a pay-later (`credit`)
+order is created: the order date in UTC plus 14 days
+(`resolveWaterDueDate`, `WATER_DEFAULT_CREDIT_TERMS_DAYS`). Cash and MoMo
+orders, and every order created before migration
+`20261224090000_water_order_due_dates`, have no due date; the migration does
+not backfill one (D5). Correcting an order's date keeps its terms by moving the
+due date by the same number of days. An order is overdue when it has a due
+date before today and a balance due (`isWaterOrderOverdue`). The terms are a
+constant until Water settings exist (R4).
+
 ## Core Dashboard boundary
 
 The Portal Core Dashboard uses `/api/dashboardOverview?scope=core`. That endpoint never returns Water sales, revenue, costs, customers, stock, payments, expenses or profit. Core order, booking and inventory queries exclude Water by business unit when available, Water source category and active `waterProductConfig` linkage. The Dashboard includes only a boundary notice and, for users with `water:read`, an external link to the Water app; it does not fetch Water data.

@@ -44,7 +44,7 @@ export const presentWaterDashboard = (dashboard, role) => {
       "id", "productKey", "productName", "quantity", "date", "createdAt",
     ])),
     sales: (dashboard.sales || []).map((row) => pick(row, [
-      "id", "orderId", "productKey", "productName", "quantity", "saleChannel", "paymentMethod",
+      "id", "orderId", "dueDate", "productKey", "productName", "quantity", "saleChannel", "paymentMethod",
       "paymentStatus", "paymentReference", "providerReference", "discountType", "discountValue",
       "discountAmount", "unitPrice", "standardUnitPrice", "totalAmount", "customerId",
       "customerName", "notes", "date", "paidAt", "createdAt", "updatedAt",

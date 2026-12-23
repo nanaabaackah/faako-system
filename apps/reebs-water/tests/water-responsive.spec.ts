@@ -682,3 +682,32 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await expect(dialog).not.toBeVisible();
   });
 }
+
+test("an unpaid pay-later order past its due date is overdue; one not yet due and a legacy order are not", async ({ page }) => {
+  const day = (offset) => {
+    const value = new Date();
+    value.setUTCDate(value.getUTCDate() + offset);
+    return value.toISOString().slice(0, 10);
+  };
+  const order = (id, dueDate, date) => ({
+    id, orderId: id, productKey: "gwater-15pk", quantity: 1, unitPrice: 2700, standardUnitPrice: 2700, totalAmount: 2700,
+    unitCostAtSaleCents: 1000, customerId: 2, customerName: `Buyer ${id}`, saleChannel: "retail", paymentMethod: "credit",
+    paymentStatus: "unpaid", amountPaidCents: 0, collectedCents: 0, balanceDueCents: 2700, applicationCount: 0,
+    dueDate, date, createdAt: `${date}T09:00:00Z`, updatedAt: `${date}T09:00:00Z`,
+  });
+  await installFixtures(page, adminUser, { ...waterDashboard, sales: [
+    order(81, day(-1), day(-15)), order(82, day(5), day(-9)), order(83, null, day(-40)),
+  ] });
+  await page.goto("/orders");
+  const card = page.locator("#water-orders");
+  await expect(card.getByRole("row", { name: "Edit water order 81" })).toContainText("Overdue · due", { timeout: 30_000 });
+  await expect(card.getByRole("row", { name: "Edit water order 82" })).toContainText("Due ");
+  await expect(card.getByRole("row", { name: "Edit water order 82" })).not.toContainText("Overdue");
+  await expect(card.getByRole("row", { name: "Edit water order 83" })).not.toContainText("Due ");
+  await card.getByRole("button", { name: "Overdue", exact: true }).click();
+  await expect(card.locator(".water-module-card-tag")).toHaveText("1/3");
+  await expect(card.getByRole("row", { name: "Edit water order 81" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water orders" })).toContainText("1 overdue");
+  await expect(page.getByText("Overdue balance", { exact: true }).locator("..").locator("dd")).toHaveText("GH₵27.00 · 1 orders");
+});

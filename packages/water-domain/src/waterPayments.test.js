@@ -26,3 +26,19 @@ test("a receipt fills the chosen lines in order, each up to its balance, and rep
   assert.deepEqual(allocateWaterReceipt(20000, lines).remainderCents, 4000);
   assert.deepEqual(allocateWaterReceipt(0, lines), { allocations: [], remainderCents: 0 });
 });
+
+test("pay-later orders are due after the credit terms; other methods and legacy orders have no due date", async () => {
+  const { resolveWaterDueDate, isWaterOrderOverdue, WATER_DEFAULT_CREDIT_TERMS_DAYS } = await import("./waterPayments.js");
+  assert.equal(WATER_DEFAULT_CREDIT_TERMS_DAYS, 14);
+  assert.equal(resolveWaterDueDate("2026-12-20T00:00:00.000Z", "credit"), "2027-01-03");
+  assert.equal(resolveWaterDueDate("2026-12-20", "pay later"), "2027-01-03");
+  assert.equal(resolveWaterDueDate("2026-12-20", "credit", 30), "2027-01-19");
+  assert.equal(resolveWaterDueDate("2026-12-20", "cash"), null);
+  assert.equal(resolveWaterDueDate("2026-12-20", "momo"), null);
+  assert.equal(resolveWaterDueDate("not a date", "credit"), null);
+  const today = "2027-01-04";
+  assert.equal(isWaterOrderOverdue({ dueDate: "2027-01-03", balanceDueCents: 500 }, today), true);
+  assert.equal(isWaterOrderOverdue({ dueDate: "2027-01-04", balanceDueCents: 500 }, today), false);
+  assert.equal(isWaterOrderOverdue({ dueDate: "2027-01-03", balanceDueCents: 0 }, today), false);
+  assert.equal(isWaterOrderOverdue({ dueDate: null, balanceDueCents: 500 }, today), false);
+});

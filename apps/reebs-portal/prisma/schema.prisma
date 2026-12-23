@@ -1037,6 +1037,9 @@ model WaterOrder {
   paymentMethod    String       @default("cash")
   notes            String?
   date             DateTime     @db.Timestamptz(6)
+  /// Set from credit terms for pay-later orders; NULL for legacy orders (D5).
+  /// The partial index waterOrder_org_due_idx lives in its migration.
+  dueDate          DateTime?    @db.Date
   createdByUserId  Int?
   createdByName    String?
   createdAt        DateTime     @default(now()) @db.Timestamptz(6)

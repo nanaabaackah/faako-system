@@ -1432,7 +1432,8 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   color: #b45309;
 }
 
-.water-module-order-pill.is-unpaid {
+.water-module-order-pill.is-unpaid,
+.water-module-order-pill.is-overdue {
   background: rgba(248, 113, 113, 0.14);
   border-color: rgba(248, 113, 113, 0.2);
   color: #b91c1c;

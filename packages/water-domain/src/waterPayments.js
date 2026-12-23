@@ -41,3 +41,35 @@ export const allocateWaterReceipt = (amountCents, lines = []) => {
   }
   return { allocations, remainderCents: remaining };
 };
+
+// Credit terms (D5). New pay-later orders are due this many days after the
+// order date; the terms become a Water setting in Settings. Other payment
+// methods have no due date.
+export const WATER_DEFAULT_CREDIT_TERMS_DAYS = 14;
+
+const toDayKey = (value) => {
+  const text = String(value ?? "");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const time = new Date(text).getTime();
+  return Number.isFinite(time) ? new Date(time).toISOString().slice(0, 10) : null;
+};
+
+// The due date is a calendar day (YYYY-MM-DD) taken from the order's date in UTC
+// (Ghana time), or null when the order is not pay-later.
+export const resolveWaterDueDate = (orderDate, paymentMethod, termsDays = WATER_DEFAULT_CREDIT_TERMS_DAYS) => {
+  if (normalizeWaterPaymentMethod(paymentMethod) !== "credit") return null;
+  const day = toDayKey(orderDate);
+  const terms = Math.round(Number(termsDays));
+  if (!day || !Number.isFinite(terms) || terms < 0) return null;
+  const due = new Date(`${day}T00:00:00Z`);
+  due.setUTCDate(due.getUTCDate() + terms);
+  return due.toISOString().slice(0, 10);
+};
+
+// An order is overdue only when it has a due date (legacy orders have none, D5),
+// still owes money, and the due day has passed.
+export const isWaterOrderOverdue = (order, today = new Date()) => {
+  const due = toDayKey(order?.dueDate);
+  const todayKey = toDayKey(today instanceof Date ? today.toISOString() : today);
+  return Boolean(due && todayKey && Number(order?.balanceDueCents) > 0 && due < todayKey);
+};
