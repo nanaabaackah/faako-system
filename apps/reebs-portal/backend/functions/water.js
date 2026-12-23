@@ -34,6 +34,7 @@ import { runWaterCommand, runWaterTransaction } from "../modules/water/commands.
 import { recordManualWaterPayment } from "../modules/payments/manualPaymentService.js";
 import { applyWaterCustomerCredit } from "../modules/water/customerCredit.js";
 import { correctManualWaterPayment, reconcileLegacyWaterPayment } from "../modules/water/paymentCorrections.js";
+import { mergeWaterDashboards } from "../modules/water/consolidated.js";
 import { assertWaterCommercialEdit, loadWaterAppliedCollections, projectWaterSettlement, waterSettlementError } from "../modules/water/settlement.js";
 import { deriveWaterSettlement } from "../../shared/waterSettlement.js";
 import { createLogger } from "./_shared/logger.js";
@@ -1333,6 +1334,19 @@ export async function handler(event = {}) {
         );
       }
 
+      if (String(event.queryStringParameters?.scope || "").toLowerCase() === "all") {
+        // Each product is presented (and filtered for staff) before merging.
+        const presented = [];
+        for (const entry of WATER_PRODUCTS) {
+          presented.push(presentWaterDashboard(await buildDashboard(client, organizationId, {
+            productKey: entry.key,
+            role: authUser.role,
+            includeLinkedProduct: false,
+            includePricing: entry.key === WATER_PRODUCTS[0].key,
+          }), authUser.role));
+        }
+        return json(200, withWaterBusinessContext(mergeWaterDashboards(presented)));
+      }
       return await respondWithDashboard();
     }
 

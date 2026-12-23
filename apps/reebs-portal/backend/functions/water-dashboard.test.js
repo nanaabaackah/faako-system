@@ -966,3 +966,30 @@ test("the order form receives every product's selling prices, and staff receive 
     }
   }
 });
+
+test("the all-products view counts a mixed order once and shows staff no finance totals", async () => {
+  for (const role of ["owner", "water"]) {
+    fixture = createFixture(role);
+    fixture.restocks.push(structuredClone(sachetRestock));
+    fixture.sales = [
+      orderLine(71, "gwater-15pk", { quantity: 2, totalAmount: 6000 }),
+      orderLine(72, sachetProductKey, { unitPrice: 1200, standardUnitPrice: 1200, totalAmount: 1200, unitCostAtSaleCents: 800 }),
+      orderLine(9, "gwater-15pk", { orderId: 9, totalAmount: 3000 }),
+    ];
+    const response = await handler({ httpMethod: "GET", headers: {}, queryStringParameters: { scope: "all" } });
+    assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+    const dashboard = JSON.parse(response.body);
+    assert.equal(dashboard.view, "all-products");
+    assert.equal(dashboard.summary.orderCount, 2);
+    assert.deepEqual(dashboard.sales.map((sale) => sale.orderId).sort(), [70, 70, 9].sort());
+    assert.equal(dashboard.productSummaries["gwater-15pk"].unitsSold, 3);
+    assert.equal(dashboard.productSummaries[sachetProductKey].unitsSold, 1);
+    assert.ok(dashboard.productPricing[sachetProductKey]);
+    if (role === "owner") {
+      assert.equal(dashboard.summary.revenue, 10200);
+    } else {
+      assert.deepEqual(Object.keys(dashboard.summary), ["orderCount"]);
+      assert.equal(dashboard.sales.some((sale) => Object.hasOwn(sale, "unitCostAtSaleCents")), false);
+    }
+  }
+});
