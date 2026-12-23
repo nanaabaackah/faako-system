@@ -226,6 +226,22 @@ const ensureInventoryWriteSchema = async (client) => {
   await inventoryWriteSchemaPromise;
 };
 
+const DEFAULT_REORDER_LEVEL = 2;
+const DEFAULT_REORDER_QUANTITY = 0;
+
+// Missing (undefined, null, blank) is "not provided"; anything else must be a
+// finite number of zero or more, rounded to a whole number.
+export const parseReorderInput = (value) => {
+  if (value === undefined || value === null || String(value).trim() === "") {
+    return { provided: false, invalid: false, value: null };
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return { provided: true, invalid: true, value: null };
+  }
+  return { provided: true, invalid: false, value: Math.round(parsed) };
+};
+
 const toCents = (value) => {
   const num = parseNumber(value, Number.NaN);
   if (!Number.isFinite(num)) return null;
@@ -1925,8 +1941,8 @@ export async function handler(event = {}) {
     const saleValueInput = payload.saleValue ?? payload.saleValueCents ?? payload.sale_value;
     const saleValue = toCents(saleValueInput);
     const parsedId = Number(payload.id);
-    const reorderLevelRaw = Number(payload.reorderLevel ?? payload.reorder_level);
-    const reorderQuantityRaw = Number(payload.reorderQuantity ?? payload.reorder_quantity);
+    const reorderLevelInput = parseReorderInput(payload.reorderLevel ?? payload.reorder_level);
+    const reorderQuantityInput = parseReorderInput(payload.reorderQuantity ?? payload.reorder_quantity);
     const hasVendorIdsInput = Object.prototype.hasOwnProperty.call(payload, "vendorIds");
     const hasVendorIdInput = Object.prototype.hasOwnProperty.call(payload, "vendorId");
     const hasVendorLinkInput = hasVendorIdsInput || hasVendorIdInput;
@@ -1938,16 +1954,18 @@ export async function handler(event = {}) {
     const { vendorIds: requestedVendorIds, invalid: hasInvalidVendorIds } =
       parseVendorIdsInput(vendorLinkInput);
     const isUpdate = Number.isFinite(parsedId) && parsedId > 0;
-    const reorderLevel = Number.isFinite(reorderLevelRaw)
-      ? Math.max(0, Math.round(reorderLevelRaw))
+    // A missing reorder value keeps the stored one on update (RB-40); NULL would
+    // violate the NOT NULL columns before the upsert's COALESCE could apply.
+    const reorderLevel = reorderLevelInput.provided
+      ? reorderLevelInput.value
       : isUpdate
         ? null
-        : 2;
-    const reorderQuantity = Number.isFinite(reorderQuantityRaw)
-      ? Math.max(0, Math.round(reorderQuantityRaw))
+        : DEFAULT_REORDER_LEVEL;
+    const reorderQuantity = reorderQuantityInput.provided
+      ? reorderQuantityInput.value
       : isUpdate
         ? null
-        : 0;
+        : DEFAULT_REORDER_QUANTITY;
 
     const authUser = authenticatedUser;
     const actor = buildActorFromUser(authUser);
@@ -2009,6 +2027,17 @@ export async function handler(event = {}) {
     let nextReorderLevel = reorderLevel;
     let nextReorderQuantity = reorderQuantity;
     let previousStock = null;
+
+    if (reorderLevelInput.invalid || reorderQuantityInput.invalid) {
+      return {
+        statusCode: 400,
+        headers: getCorsHeaders(event),
+        body: JSON.stringify({
+          error: "Reorder level and reorder quantity must be zero or more.",
+          code: "VALIDATION_ERROR",
+        }),
+      };
+    }
 
     if (hasVendorLinkInput && hasInvalidVendorIds) {
       return {
@@ -2073,6 +2102,12 @@ export async function handler(event = {}) {
       }
 
       const currentProduct = existing.rows[0];
+      if (nextReorderLevel === null) {
+        nextReorderLevel = Number(currentProduct.reorderLevel ?? DEFAULT_REORDER_LEVEL);
+      }
+      if (nextReorderQuantity === null) {
+        nextReorderQuantity = Number(currentProduct.reorderQuantity ?? DEFAULT_REORDER_QUANTITY);
+      }
       previousStock = Number(currentProduct.stock || 0);
       if (!hasStockInput) nextStock = previousStock;
       if (nextStock !== previousStock) {
