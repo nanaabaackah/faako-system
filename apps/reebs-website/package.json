@@ -11,7 +11,7 @@
     "sitemap": "ASTRO_TELEMETRY_DISABLED=1 astro build",
     "sitemap:check": "node scripts/validateSitemap.mjs",
     "sitemap:refresh": "pnpm run catalogue:refresh && pnpm run sitemap",
-    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/finalizeStaticHeaders.mjs",
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/finalizeStaticHeaders.mjs && node ../../scripts/vite/nonProductionNoindex.mjs dist",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
     "lint": "eslint .",
     "typecheck": "astro check",

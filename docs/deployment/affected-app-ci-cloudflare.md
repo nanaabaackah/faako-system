@@ -53,4 +53,10 @@ Cloudflare's wildcard `*` includes nested directories. In the event of an empty 
 - A runtime relationship doesn't necessarily mean an app must be redeployed: for example, the REEBS Portal to REEBS Water relationship is tested in CI, while Water's Pages build watches its own actual source dependencies.
 - Cloudflare Pages monorepo settings require supported Build System versions and repository-project limits; verify the actual Pages project configuration.
 
+## Keeping staging and previews out of search engines
+
+Cloudflare adds `X-Robots-Tag: noindex` to `*.pages.dev` preview addresses, but not to a separate staging project whose production branch is `develop`, or to a custom staging domain. Public sites must therefore decide for themselves.
+
+REEBS Website and Stroane finish their build with `node ../../scripts/vite/nonProductionNoindex.mjs dist`. On a Cloudflare Pages build (`CF_PAGES=1`) of any branch other than `main`, it adds `X-Robots-Tag: noindex, nofollow, noarchive` for every path and replaces `robots.txt` with `Disallow: /`. Builds of `main` and local builds are unchanged. If `CF_PAGES_BRANCH` is missing, the build fails rather than guessing. Every production Pages project must keep `main` as its production branch for this rule to hold. TTNGH and Travel With Ease have their own environment-based rule, and REEBS Portal, REEBS Water, the Travel With Ease portal, Dev ERP and Faako ERP always send `noindex`. Portfolio and Faako Website have no staging project or domain, so their only non-production copies are `*.pages.dev` previews; add this step if either gains one.
+
 Reference: https://developers.cloudflare.com/pages/configuration/build-watch-paths/ and https://developers.cloudflare.com/pages/configuration/monorepos/
