@@ -31,6 +31,15 @@
 .water-dashboard-stock dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .water-dashboard-activity { grid-template-columns: minmax(0, 1fr); } }
 
+.water-receipt-lines { display: grid; gap: 0.5rem; min-width: 0; margin: 0; padding: 0.75rem; border: 1px solid var(--admin-border); border-radius: 0.75rem; }
+.water-receipt-lines legend { padding: 0 0.25rem; font-weight: 700; }
+.water-receipt-lines ul { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.water-receipt-lines li { display: grid; grid-template-columns: minmax(0, 1fr) 8rem; align-items: center; gap: 0.75rem; }
+.water-receipt-lines li span { display: grid; gap: 0.15rem; min-width: 0; overflow-wrap: anywhere; }
+.water-receipt-lines li small { color: var(--admin-muted); }
+.water-receipt-total { margin: 0; font-weight: 700; }
+@media (max-width: 480px) { .water-receipt-lines li { grid-template-columns: minmax(0, 1fr); } }
+
 .water-module-kpi-stock-list { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
 .water-module-kpi-stock-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
 .water-module-kpi-stock-list span { min-width: 0; overflow-wrap: anywhere; color: var(--admin-muted); font-size: 0.86rem; }

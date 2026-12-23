@@ -7,11 +7,22 @@ export const loadWaterCollections = async (client, organizationId, productKey, c
             pr.source, pr."verificationStatus", pr.notes, pr."supersededAt",
             wc.reason AS "correctionReason", wc."replacementPaymentId",
             pa."amountCents", pr.currency, pr."paidAt", pa."appliedAt", pr.status, pa.status AS "applicationStatus",
-            CASE WHEN pa.id = (SELECT MIN(origin.id) FROM "paymentApplication" origin
+            -- A receipt's cash is counted once: each applied row counts its own
+            -- amount, and the first applied row also carries the unapplied
+            -- remainder (retained credit). Across a receipt's applied rows this
+            -- adds up to exactly the amount received, whichever products it paid.
+            CASE WHEN pa.status <> 'APPLIED' THEN 0
+              ELSE pa."amountCents" + CASE WHEN pa.id = (SELECT MIN(live.id) FROM "paymentApplication" live
+                  WHERE live."organizationId" = pr."organizationId" AND live."paymentId" = pr.id AND live.status = 'APPLIED')
+                THEN pr."amountCents" - (SELECT SUM(live."amountCents") FROM "paymentApplication" live
+                  WHERE live."organizationId" = pr."organizationId" AND live."paymentId" = pr.id AND live.status = 'APPLIED')
+                ELSE 0 END
+            END AS "cashReceivedCents",
+            -- Rows written with the receipt share its transaction time; a later
+            -- row spends retained credit.
+            (pa.id <> (SELECT MIN(origin.id) FROM "paymentApplication" origin
               WHERE origin."organizationId" = pr."organizationId" AND origin."paymentId" = pr.id)
-              THEN pr."amountCents" ELSE 0 END AS "cashReceivedCents",
-            pa.id <> (SELECT MIN(origin.id) FROM "paymentApplication" origin
-              WHERE origin."organizationId" = pr."organizationId" AND origin."paymentId" = pr.id) AS "isCreditApplication"
+              AND pa."createdAt" <> pr."createdAt") AS "isCreditApplication"
      FROM "paymentApplication" pa
      JOIN "paymentRecord" pr ON pr.id = pa."paymentId" AND pr."organizationId" = pa."organizationId"
      JOIN "waterSale" w ON w.id = pa."payableId" AND w."organizationId" = pa."organizationId"

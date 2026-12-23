@@ -16,3 +16,13 @@ test("new Water collections default to paid cash, unconfirmed MoMo and unpaid cr
     assert.equal(defaultNewWaterPaymentStatus(method), "unpaid");
   }
 });
+
+test("a receipt fills the chosen lines in order, each up to its balance, and reports the rest", async () => {
+  const { allocateWaterReceipt } = await import("./waterPayments.js");
+  const lines = [{ id: 4, balanceDueCents: 10000 }, { id: 3, balanceDueCents: 6000 }, { id: 9, balanceDueCents: 0 }];
+  assert.deepEqual(allocateWaterReceipt(15000, lines), {
+    allocations: [{ saleId: 4, amountCents: 10000 }, { saleId: 3, amountCents: 5000 }], remainderCents: 0,
+  });
+  assert.deepEqual(allocateWaterReceipt(20000, lines).remainderCents, 4000);
+  assert.deepEqual(allocateWaterReceipt(0, lines), { allocations: [], remainderCents: 0 });
+});

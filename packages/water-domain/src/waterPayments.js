@@ -24,3 +24,20 @@ export const getWaterCollectedCents = (sale = {}) => {
 
 export const getWaterBalanceDueCents = (sale = {}) =>
   Math.max(0, (Number(sale.totalAmount) || 0) - getWaterCollectedCents(sale));
+
+export const MAX_WATER_RECEIPT_ALLOCATIONS = 20;
+
+// Fills the chosen order lines in the order given (callers list oldest first),
+// each up to its balance. Amounts are integer pesewas; anything left over is
+// returned as remainder, which the API keeps only as consented customer credit.
+export const allocateWaterReceipt = (amountCents, lines = []) => {
+  let remaining = Math.max(0, Math.round(Number(amountCents) || 0));
+  const allocations = [];
+  for (const line of lines) {
+    const balance = Math.max(0, Math.round(Number(line?.balanceDueCents) || 0));
+    const amount = Math.min(remaining, balance);
+    if (amount > 0) allocations.push({ saleId: Number(line.id), amountCents: amount });
+    remaining -= amount;
+  }
+  return { allocations, remainderCents: remaining };
+};

@@ -576,32 +576,41 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
   });
 }
 
+// One pay-later order, dated today, with a 15pk line (#71) and a sachet line (#72).
+const mixedOrderDashboards = () => {
+  const today = new Date();
+  const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const line = (id, productKey, quantity, unitPrice) => ({
+    id, orderId: 70, productKey, quantity, unitPrice, standardUnitPrice: unitPrice, totalAmount: quantity * unitPrice,
+    unitCostAtSaleCents: 1000, customerId: 2, customerName: "Mixed buyer", saleChannel: "retail",
+    paymentMethod: "credit", paymentStatus: "unpaid", amountPaidCents: 0, collectedCents: 0,
+    balanceDueCents: quantity * unitPrice, applicationCount: 0, date, createdAt: `${date}T09:00:00Z`, updatedAt: `${date}T09:00:00Z`,
+  });
+  return {
+    "gwater-15pk": { ...waterDashboard, sales: [line(71, "gwater-15pk", 1, 2700)] },
+    "sachet-water-30pk": { ...waterDashboard, product: { ...waterDashboard.product, key: "sachet-water-30pk", name: "30pcs sachet water" },
+      sales: [line(72, "sachet-water-30pk", 2, 1200)] },
+  };
+};
+
+const routeMixedOrder = async (page, dashboards, mutations) => {
+  await page.route((url) => url.pathname.endsWith("/water"), async (route) => {
+    const request = route.request();
+    const body = request.method() === "POST" ? request.postDataJSON() : null;
+    if (body) mutations.push(body);
+    const key = body?.productKey || new URL(request.url()).searchParams.get("productKey") || "gwater-15pk";
+    return route.fulfill({ json: waterJson(request.url(), dashboards[key], dashboards) });
+  });
+};
+
 for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
   test(`a mixed order is one order with a row per product, and line edits go to that product at ${width}px`, async ({ page }, testInfo) => {
-    const today = new Date();
-    const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    const line = (id, productKey, quantity, unitPrice) => ({
-      id, orderId: 70, productKey, quantity, unitPrice, standardUnitPrice: unitPrice, totalAmount: quantity * unitPrice,
-      unitCostAtSaleCents: 1000, customerId: 2, customerName: "Mixed buyer", saleChannel: "retail",
-      paymentMethod: "credit", paymentStatus: "unpaid", amountPaidCents: 0, collectedCents: 0,
-      balanceDueCents: quantity * unitPrice, applicationCount: 0, date, createdAt: `${date}T09:00:00Z`, updatedAt: `${date}T09:00:00Z`,
-    });
-    const dashboards = {
-      "gwater-15pk": { ...waterDashboard, sales: [line(71, "gwater-15pk", 1, 2700)] },
-      "sachet-water-30pk": { ...waterDashboard, product: { ...waterDashboard.product, key: "sachet-water-30pk", name: "30pcs sachet water" },
-        sales: [line(72, "sachet-water-30pk", 2, 1200)] },
-    };
+    const dashboards = mixedOrderDashboards();
     const mutations: Record<string, unknown>[] = [];
     await installFixtures(page);
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme: theme });
-    await page.route((url) => url.pathname.endsWith("/water"), async (route) => {
-      const request = route.request();
-      const body = request.method() === "POST" ? request.postDataJSON() : null;
-      if (body) mutations.push(body);
-      const key = body?.productKey || new URL(request.url()).searchParams.get("productKey") || "gwater-15pk";
-      return route.fulfill({ json: waterJson(request.url(), dashboards[key], dashboards) });
-    });
+    await routeMixedOrder(page, dashboards, mutations);
 
     await page.goto("/");
     const orders = page.locator(".water-module-kpi").filter({ hasText: "Water orders" });
@@ -630,5 +639,46 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await dialog.getByRole("button", { name: "Save order", exact: true }).click();
     await expect.poll(() => mutations.length).toBe(1);
     expect(mutations[0]).toMatchObject({ action: "update_sale", saleId: 72, productKey: "sachet-water-30pk", quantity: "3" });
+  });
+}
+
+for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
+  test(`one payment covers both products of a mixed order and keeps the rest as consented credit at ${width}px`, async ({ page }, testInfo) => {
+    const mutations: Record<string, unknown>[] = [];
+    await installFixtures(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: theme });
+    await routeMixedOrder(page, mixedOrderDashboards(), mutations);
+    await page.goto("/orders");
+    await page.getByRole("button", { name: "Record payment for water order 70", exact: true }).click({ timeout: 30_000 });
+    const dialog = page.getByRole("dialog", { name: "Record payment · Order #70", exact: true });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel("Amount received (GHS)").fill("60");
+    await expect(dialog.getByLabel("Amount for Order #70 · 15pk Gwater")).toHaveValue("27.00");
+    await expect(dialog.getByLabel("Amount for Order #70 · 30pcs sachet water")).toHaveValue("24.00");
+    await expect(dialog.getByRole("status")).toHaveText("GH₵51.00 allocated of GH₵60.00 received");
+    const record = dialog.getByRole("button", { name: "Record payment", exact: true });
+    await expect(record).toBeDisabled();
+    await dialog.getByLabel("Keep the remainder as customer credit for future Water orders").check();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await injectAxe(page);
+    await checkA11y(page, "#water-receipt-title", { detailedReport: true });
+    await checkA11y(page, ".water-receipt-lines", { detailedReport: true });
+    await dialog.screenshot({ path: testInfo.outputPath(`water-receipt-${width}-${theme}.png`) });
+
+    await dialog.getByLabel("Amount for Order #70 · 30pcs sachet water").fill("30");
+    await expect(dialog.getByText("is allocated more than its balance")).toBeVisible();
+    await expect(record).toBeDisabled();
+    await dialog.getByLabel("Amount for Order #70 · 30pcs sachet water").fill("24");
+    // Changing an allocation clears consent to keep the remainder.
+    await expect(dialog.getByLabel("Keep the remainder as customer credit for future Water orders")).not.toBeChecked();
+    await dialog.getByLabel("Keep the remainder as customer credit for future Water orders").check();
+    await record.click();
+    await expect.poll(() => mutations.length).toBe(1);
+    expect(mutations[0]).toMatchObject({
+      action: "record_collection", amount: "60", method: "cash", retainCustomerCredit: true, productKey: "gwater-15pk",
+      allocations: [{ saleId: 71, amount: "27.00" }, { saleId: 72, amount: "24.00" }],
+    });
+    await expect(dialog).not.toBeVisible();
   });
 }

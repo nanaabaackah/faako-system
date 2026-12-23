@@ -30,6 +30,7 @@ export default function WaterLedgersSection({
   openOrderEditor,
   handleOrderDelete,
   openCollection,
+  openReceipt,
   canReconcilePayments,
   formatDate,
   formatCurrency,
@@ -262,7 +263,12 @@ export default function WaterLedgersSection({
                           </td>
                           <td data-label="Paid"><span className="water-module-table-value">{formatCurrency(order.amountPaidCents)}</span></td>
                           <td data-label="Balance"><span className="water-module-table-value">{formatCurrency(order.balanceDueCents)}</span></td>
-                          <td className="water-module-order-actions is-empty-cell" data-label="Action" />
+                          <td className="water-module-order-actions" data-label="Action">
+                            {canRecordSales && openReceipt ? <PortalAction icon={faMoneyCheckDollar}
+                              label={`Record payment for water order ${order.orderId}`}
+                              onClick={(event) => { event.stopPropagation(); openReceipt(order); }}
+                              disabled={saving || loading || order.balanceDueCents <= 0} /> : null}
+                          </td>
                         </tr>,
                         ...order.lines.map(lineRow),
                       ];

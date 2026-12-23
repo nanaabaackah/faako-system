@@ -22,11 +22,18 @@ the REEBS API, then the Water app.
   per order; an order with several products shows its total, then a row per
   product. The dashboard adds money across products and shows stock per
   product. (RW-03)
+- One payment can cover several order lines of the same customer, across
+  products. The receipt dialog fills the ticked lines oldest first, each up to
+  its balance; any remainder is kept as customer credit only with consent.
+  (RW-07)
 - Dashboard periods: Today, Last 7 days, This month (default) and All time.
   Restock windows remain under Stock. (D9)
 
 ### Changed
 
+- Cash is now counted on each line a receipt paid, with any remainder on the
+  first line. Totals are unchanged; per-product cash is now correct when one
+  receipt or its credit pays more than one product.
 - Navigation groups Orders, Customers and Stock under Operations. Page titles
   are the module name ("Dashboard", "Orders", …) instead of "GWater", and the
   one-level breadcrumb is gone. (RW-11)

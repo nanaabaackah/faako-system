@@ -35,7 +35,7 @@ globalThis[fixtureKey] = {
           : statement.includes('"waterRestock"') ? fixture.restocks : fixture.expenses || [];
         return { rows: structuredClone(list.filter((row) => row.id === values[2])), rowCount: 1 };
       }
-      if (statement.includes('FROM "paymentApplication" pa') && statement.includes('SUM(')) {
+      if (statement.includes('FROM "paymentApplication" pa') && statement.includes('AS "amountPaidCents"')) {
         const applied = (fixture.collections || []).filter((row) => row.saleId === values[1]);
         return { rows: [{ amountPaidCents: applied.reduce((sum, row) => sum + row.amountCents, 0), applicationCount: applied.length, lastPaidAt: applied.at(-1)?.paidAt }] };
       }

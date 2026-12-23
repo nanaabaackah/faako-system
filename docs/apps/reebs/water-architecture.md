@@ -152,6 +152,20 @@ prove payment. Shared settlement marks an order paid only when fully covered.
 Dashboard reads never persist these projections. Collection summaries follow
 the selected sale period, not a collection-date cashflow reporting period.
 
+One receipt can pay several order lines of one customer, across products
+(`record_collection` with `allocations: [{ saleId, amount }]`, up to 20 lines).
+The API locks every line in id order, caps each allocation at that line's
+balance, and keeps an unallocated remainder only as consented customer credit.
+The receipt is one `paymentRecord` with one `paymentApplication` per line.
+Without `allocations`, `record_collection` pays one line as before.
+
+A receipt's cash is counted once. Each applied application counts its own
+amount, and the receipt's first applied application also carries the
+unallocated remainder, so a receipt's applied rows add up to exactly the amount
+received, whichever products it paid. An application written in a later
+transaction than its receipt (`createdAt` differs) is a spend of retained
+credit.
+
 ## Core Dashboard boundary
 
 The Portal Core Dashboard uses `/api/dashboardOverview?scope=core`. That endpoint never returns Water sales, revenue, costs, customers, stock, payments, expenses or profit. Core order, booking and inventory queries exclude Water by business unit when available, Water source category and active `waterProductConfig` linkage. The Dashboard includes only a boundary notice and, for users with `water:read`, an external link to the Water app; it does not fetch Water data.

@@ -18,6 +18,7 @@ import WaterLedgersSection from "./components/WaterLedgersSection";
 import WaterLedgerEditorModal from "./components/WaterLedgerEditorModal";
 import WaterOperationsGrid from "./components/WaterOperationsGrid";
 import WaterCollectionModal from "./components/WaterCollectionModal.jsx";
+import WaterReceiptModal from "./components/WaterReceiptModal.jsx";
 import WaterOrderEditorModal from "./components/WaterOrderEditorModal";
 import WaterOrderFormCard from "./components/WaterOrderFormCard";
 import WaterPricingCard from "./components/WaterPricingCard";
@@ -437,6 +438,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   const [stockPeriodFilter, setStockPeriodFilter] = useState("current");
   const [activeOrderId, setActiveOrderId] = useState(null);
   const [collectionSaleId, setCollectionSaleId] = useState(null);
+  const [receiptOrderId, setReceiptOrderId] = useState(null);
   const [orderForm, setOrderForm] = useState(null);
   const [orderError, setOrderError] = useState("");
   const [orderCustomerMenuOpen, setOrderCustomerMenuOpen] = useState(false);
@@ -691,6 +693,26 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     };
   }), [productsSummary]);
   const collectionSale = orderLines.find((sale) => Number(sale.id) === Number(collectionSaleId));
+  // A receipt may pay any open line of the same customer's orders, oldest
+  // first; an order without a customer can only pay its own lines.
+  const receiptOrder = allOrders.find((order) => order.orderId === Number(receiptOrderId)) || null;
+  const receiptLines = useMemo(() => {
+    if (!receiptOrder) return [];
+    const customerId = Number(receiptOrder.customerId) || null;
+    return allOrders
+      .filter((order) => customerId ? Number(order.customerId) === customerId : order.orderId === receiptOrder.orderId)
+      .flatMap((order) => order.lines)
+      .filter((line) => Number(line.balanceDueCents) > 0 && !line.legacyPaymentCompatibility)
+      .sort((left, right) => (new Date(left.date).getTime() - new Date(right.date).getTime()) || Number(left.id) - Number(right.id));
+  }, [allOrders, receiptOrder]);
+  const openReceipt = (order) => {
+    if (!permissions.canRecordSales) return;
+    closeOrderEditor();
+    closeLedgerEditor();
+    setCollectionSaleId(null);
+    setError("");
+    setReceiptOrderId(order.orderId);
+  };
   const openCollection = (sale, event) => {
     event?.stopPropagation();
     if (!permissions.canRecordSales) return;
@@ -2291,6 +2313,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           openOrderEditor={openOrderEditor}
           handleOrderDelete={handleOrderDelete}
           openCollection={openCollection}
+          openReceipt={openReceipt}
           canReconcilePayments={permissions.canReconcilePayments === true}
           formatDate={formatDate}
           formatCurrency={formatCurrency}
@@ -2356,6 +2379,18 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
             if (await handleAction("record_collection", payload, "Water collection recorded.", collectionTarget)) setCollectionSaleId(null);
           }} onApplyCredit={async (payload) => {
             if (await handleAction("apply_customer_credit", payload, "Water customer credit applied. No new cash receipt created.", collectionTarget)) setCollectionSaleId(null);
+          }} /> : null}
+
+        {receiptOrder && permissions.canRecordSales ? <WaterReceiptModal key={receiptOrder.orderId}
+          title={`Record payment · Order #${receiptOrder.orderId}`}
+          customerId={Number(receiptOrder.customerId) || null}
+          lines={receiptLines}
+          initialLineIds={receiptLines.filter((line) => Number(line.orderId ?? line.id) === receiptOrder.orderId).map((line) => line.id)}
+          onClose={() => setReceiptOrderId(null)} saving={saving} error={error}
+          formatCurrency={formatCurrency} formatDate={formatDate}
+          onSubmit={async (payload) => {
+            if (await handleAction("record_collection", payload, "Water payment recorded.",
+              { productKey: receiptOrder.lines[0]?.productKey || product.key })) setReceiptOrderId(null);
           }} /> : null}
 
         <WaterOrderEditorModal

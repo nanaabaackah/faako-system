@@ -1058,14 +1058,16 @@ const buildDashboard = async (client, organizationId, options = {}) => {
   const latestRecordedUnitCost = Number(restocks[0]?.unitCost);
   // An order can hold every Water product, so the order form needs each
   // product's current selling prices (never costs) alongside the selected one.
-  const productPricing = includePricing
-    ? Object.fromEntries(await Promise.all(WATER_PRODUCTS.map(async (entry) => [
-      entry.key,
-      toDashboardPricing(entry.key === product.key
+  // One connection runs one query at a time, so products are read in turn.
+  let productPricing = null;
+  if (includePricing) {
+    productPricing = {};
+    for (const entry of WATER_PRODUCTS) {
+      productPricing[entry.key] = toDashboardPricing(entry.key === product.key
         ? commercialPricing
-        : await loadWaterDashboardPricing(client, organizationId, entry.key)),
-    ])))
-    : null;
+        : await loadWaterDashboardPricing(client, organizationId, entry.key));
+    }
+  }
 
   return withWaterBusinessContext({
     permissions: buildWaterPricingPermissions(options.role),
@@ -1421,10 +1423,17 @@ export async function handler(event = {}) {
       action, payload, idempotencyKey, actorName: createdByName, requestId: getEventHeader(event, "x-request-id"),
     }, async (command) => {
     if (action === "record_collection") {
-      const saleId = parsePositiveInteger(payload.saleId);
+      // allocations: [{ saleId, amount }] lets one receipt pay several order
+      // lines of one customer, across products (RW-07). Without it, saleId.
+      const allocations = Array.isArray(payload.allocations)
+        ? payload.allocations.map((allocation) => ({
+          saleId: parsePositiveInteger(allocation?.saleId), amountCents: parseMoney(allocation?.amount),
+        }))
+        : null;
+      const saleId = allocations ? allocations[0]?.saleId : parsePositiveInteger(payload.saleId);
       if (!saleId) return json(400, { error: "A valid Water sale is required." });
       await recordManualWaterPayment(client, {
-        organizationId, saleId, productKey: product.key,
+        organizationId, saleId, productKey: product.key, ...(allocations ? { allocations } : {}),
         amountCents: parseMoney(payload.amount), method: payload.method,
         providerReference: payload.transactionReference, paidAt: payload.paidAt,
         idempotencyKey, notes: payload.notes,
