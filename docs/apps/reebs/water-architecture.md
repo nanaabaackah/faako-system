@@ -53,7 +53,9 @@ Stock `/stock`. These render distinct content within the shared Water product
 workspace; navigation does not discard the selected product or sales drafts.
 Pricing and authorized corrections live under Stock. Customer reads use the
 existing Water-scoped directory, and creation uses `create_customer` on the
-Water API. No Core inventory or financial endpoints are introduced by these
+Water API. Orders always carry a `customerId`: a typed new name is created
+through `create_customer` before the order is saved, and the order path never
+creates customers by name or changes their contact details. No Core inventory or financial endpoints are introduced by these
 routes. Mobile navigation is an expandable inline sidebar.
 
 ## Data ownership
@@ -189,11 +191,27 @@ organisation with one current price per tier and a current Water discount rule;
 it returns status only. It does not certify the signed-in organisation, available
 stock, historical cost completeness, migration history, providers or concurrency.
 
+## Schema ownership
+
+Water tables and columns are created only by Prisma migrations, which the API
+applies before it starts. Water requests run no DDL and no backfills (since
+`0.9.1`); a missing column now fails the request instead of being added
+silently, so confirm `prisma migrate status` in each environment before
+deploying. The Portal vendors module owns `productVendorLink`; Water reads it
+only when it exists.
+
+## Release identity
+
+`apps/reebs-water/package.json` holds the Water SemVer. Each build publishes
+`/version.json` with that version and the Cloudflare commit (`CF_PAGES_COMMIT_SHA`,
+or `GITHUB_SHA` in CI). Changes are recorded in `water-changelog.md`. Release tags
+use the product prefix (`reebs-water-v<version>`) and are created only after the
+deployment is verified.
+
 ## Deferred work
 
 - Dedicated Water reporting exports and a labelled consolidated REEBS/Water report do not currently exist.
 - Direct Water payment state remains embedded in `waterSale`. The existing shared Payments application targets `WATER_ORDER`/`WATER`; it must not create Core order/journal/receipt entries. Selecting MoMo in the Water form does not itself initiate a provider charge.
 - The legacy MoMo callback locks the active target sale, validates exact amount/currency, and ignores exact replays. It no longer backfills unrelated sale references or settles archived sales. Real PostgreSQL/provider replay and race checks remain outstanding.
 - New Water sale/restock submissions have no durable request-idempotency key. After an ambiguous save failure, reload and inspect the ledger before manually retrying.
-- Runtime defensive DDL in the legacy Water handler should eventually be removed after migration adoption is verified in every environment.
 - The frontend remains a large page component and should be decomposed gradually without changing the domain contract.
