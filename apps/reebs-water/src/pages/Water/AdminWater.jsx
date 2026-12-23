@@ -26,7 +26,12 @@ import WaterRestockCard from "./components/WaterRestockCard";
 import { reebsApiResponse } from "../../api/client.js";
 import { buildWaterSummary } from "@faako/water-domain/waterReporting";
 import { postWaterCommand } from "../../api/waterCommands.js";
-import { normalizeWaterPaymentMethod as normalizeSalePaymentMethod } from "@faako/water-domain";
+import {
+  MAX_WATER_ORDER_LINES,
+  buildWaterOrderPreview,
+  normalizeWaterPaymentMethod as normalizeSalePaymentMethod,
+  toWaterOrderRequestLines,
+} from "@faako/water-domain";
 import { toMoneyInputValue } from "./waterPriceUtils.js";
 import {
   DEFAULT_WATER_PRODUCT_KEY,
@@ -230,6 +235,8 @@ const toNumber = (value, fallback = 0) => {
 };
 
 const CUSTOMER_REQUIRED_MESSAGE = "Choose or create the customer before saving the order.";
+let orderLineSequence = 0;
+const createOrderLine = (productKey) => ({ id: `line-${++orderLineSequence}`, productKey, quantity: "", unitPrice: "" });
 const customerFormFields = (customer) => ({
   customerId: String(customer.id),
   customerName: customer.name,
@@ -309,18 +316,6 @@ const getRecommendedWaterVendors = (vendors, productName) => {
       )
     );
   });
-};
-
-const getPreviewUnitPrice = (quantity, pricing, saleChannel) => {
-  const configuredPrice = saleChannel === "company"
-    ? pricing?.companyPrice
-    : pricing?.bulkPrice !== null && pricing?.bulkPrice !== undefined
-      && quantity >= Math.max(1, Number(pricing?.bulkThreshold) || 1)
-      ? pricing?.bulkPrice
-      : pricing?.retailPrice;
-  const numericPrice = Number(configuredPrice);
-  return configuredPrice !== null && configuredPrice !== undefined
-    && Number.isFinite(numericPrice) && numericPrice >= 0 ? numericPrice : null;
 };
 
 const normalizeChannel = (value) => {
@@ -447,11 +442,10 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     companyPrice: "",
     bulkPrice: "",
   });
-  const [saleForm, setSaleForm] = useState({
-    quantity: "",
+  const [saleForm, setSaleForm] = useState(() => ({
+    lines: [createOrderLine(product.key)],
     saleChannel: "retail",
     paymentMethod: "cash",
-    unitPrice: "",
     discountType: "none",
     discountValue: "",
     customerId: "",
@@ -459,7 +453,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     customerPhone: "",
     date: todayValue(),
     notes: "",
-  });
+  }));
   const [expenseForm, setExpenseForm] = useState({
     category: "",
     customCategory: "",
@@ -836,42 +830,17 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       ).length,
     [trackedSales]
   );
-  const salePreview = useMemo(() => {
-    const quantity = Math.max(0, Math.round(toNumber(saleForm.quantity, 0)));
-    const suggestedUnitPrice = getPreviewUnitPrice(quantity, pricing, saleForm.saleChannel);
-    const hasEnteredUnitPrice = String(saleForm.unitPrice || "").trim() !== "";
-    const enteredUnitPrice = hasEnteredUnitPrice
-      ? Math.max(0, Math.round((Number(saleForm.unitPrice) || 0) * 100))
-      : null;
-    const unitPrice = hasEnteredUnitPrice ? enteredUnitPrice : suggestedUnitPrice ?? 0;
-    const subtotal = quantity * unitPrice;
-    const discountType = normalizeSaleDiscountType(saleForm.discountType);
-    const parsedDiscountInput = Number(String(saleForm.discountValue || "").replace(/,/g, "").trim());
-    let discountAmount = 0;
-
-    if (subtotal > 0 && discountType !== "none" && Number.isFinite(parsedDiscountInput) && parsedDiscountInput > 0) {
-      if (discountType === "amount") {
-        discountAmount = Math.round(parsedDiscountInput * 100);
-      } else {
-        const percent = Math.min(parsedDiscountInput, 99.99);
-        discountAmount = Math.round((subtotal * percent) / 100);
-      }
-      if (discountAmount >= subtotal) {
-        discountAmount = Math.max(subtotal - 1, 0);
-      }
-    }
-
-    return {
-      quantity,
-      unitPrice,
-      suggestedUnitPrice,
-      pricingConfigured: suggestedUnitPrice !== null,
-      usesCustomUnitPrice: hasEnteredUnitPrice && enteredUnitPrice !== suggestedUnitPrice,
-      subtotal,
-      discountAmount,
-      total: Math.max(0, subtotal - discountAmount),
-    };
-  }, [pricing, saleForm.discountType, saleForm.discountValue, saleForm.quantity, saleForm.saleChannel, saleForm.unitPrice]);
+  const pricingByProduct = useMemo(
+    () => dashboard?.productPricing || { [product.key]: pricing },
+    [dashboard?.productPricing, pricing, product.key]
+  );
+  const newOrderPreview = useMemo(() => buildWaterOrderPreview({
+    lines: saleForm.lines,
+    pricingByProduct,
+    saleChannel: saleForm.saleChannel,
+    discountType: normalizeSaleDiscountType(saleForm.discountType),
+    discountValue: saleForm.discountValue,
+  }), [pricingByProduct, saleForm.discountType, saleForm.discountValue, saleForm.lines, saleForm.saleChannel]);
 
   const stockTimeline = useMemo(() => {
     const restockRows = trackedRestocks.map((item) => ({
@@ -1021,14 +990,6 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     || (product.key === DEFAULT_WATER_PRODUCT_KEY ? WATER_SUPPLIER_NAME : "");
   const restockSupplierLabel = restockVendorName || product.name;
   const saleCustomerLabel = saleForm.saleChannel === "company" ? "Company name" : "Customer name";
-  const saleRateLabel =
-    salePreview.usesCustomUnitPrice
-      ? "Custom rate"
-      : saleForm.saleChannel === "company"
-        ? "Company rate"
-        : salePreview.quantity >= pricing.bulkThreshold
-          ? `Bulk rate (${pricing.bulkThreshold}+)`
-          : "Retail rate";
   const salePaymentLabel = getSalePaymentLabel(saleForm.paymentMethod);
   const saleDiscountType = normalizeSaleDiscountType(saleForm.discountType);
   const resolvedExpenseCategory =
@@ -1080,16 +1041,37 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
         ? ledgerForm.customCategory.trim()
         : ledgerForm.category.trim();
 
-  const setSaleQuantityValue = (nextValue) => {
-    if (nextValue === "" || nextValue === null || nextValue === undefined) {
-      setSaleForm((prev) => ({ ...prev, quantity: "" }));
-      return;
-    }
-    const parsed = Math.round(toNumber(nextValue, 0));
+  const updateSaleLine = (lineId, patch) => {
     setSaleForm((prev) => ({
       ...prev,
-      quantity: parsed <= 0 ? "" : String(parsed),
+      lines: prev.lines.map((line) => (line.id === lineId ? { ...line, ...patch } : line)),
     }));
+  };
+
+  const setSaleLineQuantity = (lineId, nextValue) => {
+    const parsed = Math.round(toNumber(nextValue, 0));
+    updateSaleLine(lineId, { quantity: nextValue === "" || parsed <= 0 ? "" : String(parsed) });
+  };
+
+  const adjustSaleLineQuantity = (lineId, delta) => {
+    const line = saleForm.lines.find((entry) => entry.id === lineId);
+    const next = Math.max(0, Math.round(toNumber(line?.quantity, 0))) + delta;
+    setSaleLineQuantity(lineId, next <= 0 ? 1 : next);
+  };
+
+  const addSaleLine = () => {
+    setSaleForm((prev) => {
+      const used = new Set(prev.lines.map((line) => line.productKey));
+      const nextProduct = WATER_PRODUCTS.find((entry) => !used.has(entry.key));
+      if (!nextProduct || prev.lines.length >= MAX_WATER_ORDER_LINES) return prev;
+      return { ...prev, lines: [...prev.lines, createOrderLine(nextProduct.key)] };
+    });
+  };
+
+  const removeSaleLine = (lineId) => {
+    setSaleForm((prev) => (prev.lines.length <= 1
+      ? prev
+      : { ...prev, lines: prev.lines.filter((line) => line.id !== lineId) }));
   };
 
   const setRestockQuantityValue = (nextValue) => {
@@ -1108,12 +1090,6 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     const current = Math.max(0, Math.round(toNumber(restockForm.quantity, 0)));
     const next = current + delta;
     setRestockQuantityValue(next <= 0 ? 1 : next);
-  };
-
-  const adjustSaleQuantity = (delta) => {
-    const current = Math.max(0, Math.round(toNumber(saleForm.quantity, 0)));
-    const next = current + delta;
-    setSaleQuantityValue(next <= 0 ? 1 : next);
   };
 
   const setSaleDiscountValue = (nextValue) => {
@@ -1786,7 +1762,15 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     if (customerCreatePending.current) return;
     const shouldRefreshCustomers = true;
     const successMessage =
-      saleForm.paymentMethod === "credit" ? "Water sale recorded on credit." : "Water sale recorded.";
+      saleForm.paymentMethod === "credit" ? "Water order recorded on credit." : "Water order recorded.";
+    if (!newOrderPreview.complete) {
+      setError("Enter a quantity for each product in the order.");
+      return;
+    }
+    if (!newOrderPreview.pricingConfigured) {
+      setError("A current price is missing for a product in this order. Ask an owner or admin to update the product prices.");
+      return;
+    }
     const saleCustomer = await resolveFormCustomer(saleForm);
     if (!saleCustomer) {
       if (!String(saleForm.customerName || "").trim()) setError(CUSTOMER_REQUIRED_MESSAGE);
@@ -1796,14 +1780,15 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       setSaleForm((prev) => ({ ...prev, ...customerFormFields(saleCustomer.customer) }));
     }
     const saved = await handleAction(
-      "sale",
+      "create_order",
       {
-        quantity: saleForm.quantity,
         saleChannel: saleForm.saleChannel,
         paymentMethod: saleForm.paymentMethod,
-        unitPrice: saleForm.unitPrice || toMoneyInputValue(salePreview.suggestedUnitPrice),
-        discountType: saleForm.discountType,
-        discountValue: saleForm.discountValue,
+        lines: toWaterOrderRequestLines(newOrderPreview, {
+          discountType: normalizeSaleDiscountType(saleForm.discountType),
+          discountValue: saleForm.discountValue,
+          canOverridePrice: permissions.canOverridePrice === true,
+        }),
         customerId: saleCustomer.customerId,
         date: saleForm.date,
         notes: saleForm.notes,
@@ -1814,11 +1799,10 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       setSaleForm((prev) => ({
         ...prev,
         paymentMethod: "cash",
-        unitPrice: "",
+        lines: [createOrderLine(product.key)],
         discountType: "none",
         discountValue: "",
         customerId: "",
-        quantity: "",
         customerName: "",
         customerPhone: "",
         date: todayValue(),
@@ -1993,7 +1977,6 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     selectedCustomer: selectedOrderCustomer,
   };
 
-  const saleUnitPriceInputValue = saleForm.unitPrice || toMoneyInputValue(salePreview.suggestedUnitPrice);
   const netMovement = trackedSummary.unitsRestocked + trackedSummary.adjustmentUnits;
 
   return (
@@ -2019,10 +2002,11 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
               onChange={(event) => {
                 const currentPrices = dashboard?.product?.pricing || {};
                 const priceFields = ["retailPrice", "companyPrice", "bulkPrice"];
-                const hasDraft = [restockForm.quantity, restockForm.notes, saleForm.quantity,
+                const hasDraft = [restockForm.quantity, restockForm.notes,
+                  ...saleForm.lines.flatMap((line) => [line.quantity, line.unitPrice]),
                   saleForm.customerName, saleForm.notes, expenseForm.amount,
                   expenseForm.description, adjustmentForm.quantityDelta, adjustmentForm.notes,
-                  saleForm.unitPrice, saleForm.discountValue]
+                  saleForm.discountValue]
                   .some((value) => String(value || "").trim())
                   || restockForm.unitCost !== toMoneyInputValue(dashboard?.product?.purchaseCost)
                   || priceFields.some((field) => (
@@ -2115,21 +2099,24 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           setSaleForm={setSaleForm}
           saleCustomerLabel={saleCustomerLabel}
           customerPickerProps={saleCustomerPickerProps}
-          unitPriceInputValue={saleUnitPriceInputValue}
           canManageWaterPricing={permissions.canOverridePrice}
-          salePreview={salePreview}
-          saleRateLabel={saleRateLabel}
+          orderPreview={newOrderPreview}
+          products={WATER_PRODUCTS}
+          maxLines={MAX_WATER_ORDER_LINES}
           salePaymentLabel={salePaymentLabel}
           saleDiscountType={saleDiscountType}
           salePaymentOptions={SALE_PAYMENT_OPTIONS}
           saleDiscountOptions={SALE_DISCOUNT_OPTIONS}
-          onQuantityChange={setSaleQuantityValue}
-          onAdjustQuantity={adjustSaleQuantity}
+          onLineChange={updateSaleLine}
+          onLineQuantityChange={setSaleLineQuantity}
+          onAdjustLineQuantity={adjustSaleLineQuantity}
+          onAddLine={addSaleLine}
+          onRemoveLine={removeSaleLine}
           onDiscountChange={setSaleDiscountValue}
           formatCurrency={formatCurrency}
           saving={saving || creatingCustomer}
           loading={loading}
-          pricingAvailable={salePreview.pricingConfigured}
+          pricingAvailable={newOrderPreview.pricingConfigured}
         /> : !loading ? (
           <p className="water-module-inline-note" role="status">You have read-only access to Water sales.</p>
         ) : null)}

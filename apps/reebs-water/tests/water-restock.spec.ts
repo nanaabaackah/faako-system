@@ -294,7 +294,7 @@ test("a Water operator sees server prices but cannot edit them", async ({ page }
   await expect(page.getByRole("heading", { name: "Expenses", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Purchase cost per pack")).toHaveCount(0);
   await openWaterModule(page, "Sales");
-  await expect(page.getByLabel("Price Per Pack", { exact: true }))
+  await expect(page.getByLabel("15pk Gwater price per pack", { exact: true }))
     .toHaveAttribute("readonly", "");
   await openWaterModule(page, "Orders");
   await page.getByRole("row", { name: "Edit water order 9" }).click();

@@ -949,3 +949,20 @@ test("editing a one-product order keeps its order header in step", async () => {
   assert.equal(values[0], 71);
   assert.equal(values[6], "Gate 2");
 });
+
+test("the order form receives every product's selling prices, and staff receive nothing else", async () => {
+  for (const role of ["owner", "water"]) {
+    fixture = createFixture(role);
+    const dashboard = assertDashboard(await handler({ httpMethod: "GET", headers: {} }), role);
+    assert.deepEqual(Object.keys(dashboard.productPricing).sort(), ["gwater-15pk", sachetProductKey]);
+    assert.equal(dashboard.productPricing[sachetProductKey].retailPrice, 1200);
+    assert.equal(dashboard.productPricing["gwater-15pk"].companyPrice, 2500);
+    if (role === "water") {
+      for (const pricing of Object.values(dashboard.productPricing)) {
+        assert.deepEqual(Object.keys(pricing).sort(), [
+          "bulkPrice", "bulkThreshold", "companyPrice", "configurationErrorCode", "currency", "discountLimitBps", "retailPrice",
+        ]);
+      }
+    }
+  }
+});

@@ -42,11 +42,13 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
           const unitCost = Math.round(Number(body.unitCost) * 100);
           dashboard.product.purchaseCost = unitCost;
           dashboard.restocks.push({ id: 8, productKey: key, quantity: Number(body.quantity), unitCost, date: body.date });
-        } else if (body.action === "sale") {
-          dashboard.sales.push({ id: 9, productKey: key, quantity: Number(body.quantity),
-            unitPrice: 1200, standardUnitPrice: 1200, unitCostAtSaleCents: 850,
-            totalAmount: Number(body.quantity) * 1200, customerName: "Water Customer",
-            paymentMethod: "cash", paymentStatus: "paid", date: body.date } as never);
+        } else if (body.action === "create_order") {
+          for (const line of body.lines) {
+            dashboards[line.productKey].sales.push({ id: 9, orderId: 9, productKey: line.productKey, quantity: Number(line.quantity),
+              unitPrice: 1200, standardUnitPrice: 1200, unitCostAtSaleCents: 850,
+              totalAmount: Number(line.quantity) * 1200, customerName: "Water Customer",
+              paymentMethod: "cash", paymentStatus: "paid", date: body.date } as never);
+          }
         }
       }
       return route.fulfill({ json: dashboard });
@@ -69,12 +71,12 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await openWaterModule(page, "Sales");
     await page.getByRole("searchbox", { name: "Search or add customer name", exact: true }).fill("Water Customer");
     await page.getByRole("button", { name: /Water Customer/ }).first().click();
-    await page.getByLabel("Sale quantity", { exact: true }).fill("2");
+    await page.getByLabel("30pcs sachet water quantity", { exact: true }).fill("2");
     await page.getByRole("button", { name: /^Record / }).click();
     await expect.poll(() => mutations.length).toBe(2);
     await openWaterModule(page, "Stock");
     await expect(page.getByText("In stock", { exact: true }).locator("..").locator("strong")).toHaveText("3");
-    expect(mutations[1]).toMatchObject({ action: "sale", productKey: "sachet-water-30pk", quantity: "2" });
+    expect(mutations[1]).toMatchObject({ action: "create_order", lines: [{ productKey: "sachet-water-30pk", quantity: 2 }] });
     await expect(page.locator(".water-module-kpi").filter({ hasText: "Water net profit" }).locator("strong")).toContainText("7.00");
     await page.evaluate(() => window.scrollTo(0, 0));
     const pickerBounds = await picker.boundingBox();

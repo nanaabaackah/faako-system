@@ -82,7 +82,7 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto("/");
     await expect(page.locator(".water-module-kpis")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByLabel("Sale quantity", { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("15pk Gwater quantity", { exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Restock quantity", { exact: true })).toHaveCount(0);
     const toggle = page.getByRole("button", { name: "Water navigation", exact: true });
     if (await toggle.isVisible()) await toggle.click();
@@ -91,20 +91,20 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await expect(nav.getByRole("link")).toHaveText(["Dashboard", "Orders", "Customers", "Stock"]);
     await page.screenshot({ path: testInfo.outputPath(`water-sidebar-${width}.png`), fullPage: true });
     await openWaterModule(page, "Sales");
-    await page.getByLabel("Sale quantity", { exact: true }).fill("3");
+    await page.getByLabel("15pk Gwater quantity", { exact: true }).fill("3");
     await expect(page.getByLabel("Restock quantity", { exact: true })).toHaveCount(0);
     await openWaterModule(page, "Orders");
     await expect(page.getByRole("heading", { name: "Orders", exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Hide new order form", exact: true }).click();
-    await expect(page.getByLabel("Sale quantity", { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("15pk Gwater quantity", { exact: true })).toHaveCount(0);
     await openWaterModule(page, "Sales");
-    await expect(page.getByLabel("Sale quantity", { exact: true })).toHaveValue("3");
+    await expect(page.getByLabel("15pk Gwater quantity", { exact: true })).toHaveValue("3");
     await openWaterModule(page, "Customers");
     await expect(page.getByRole("heading", { name: "Customers", exact: true })).toBeVisible();
     await expect(page.getByLabel("Customer name", { exact: true })).toBeVisible();
     await openWaterModule(page, "Stock");
     await expect(page.getByLabel("Restock quantity", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Sale quantity", { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("15pk Gwater quantity", { exact: true })).toHaveCount(0);
     for (const disabled of [false, true]) {
       const opacities = await page.locator(".ui-dropdown-field__native, .ui-date-field__native").evaluateAll((nodes, nextDisabled) => nodes.map((node) => {
         (node as HTMLInputElement).disabled = nextDisabled;
@@ -300,8 +300,8 @@ test("authorized Water price overrides do not require a recorded reason", async 
   await expect(page.getByRole("heading", { level: 1, name: "GWater" })).toBeVisible({ timeout: 15_000 });
 
   await page.getByRole("searchbox", { name: "Search or add customer name" }).fill("Walk-in customer");
-  await page.getByRole("spinbutton", { name: "Sale quantity", exact: true }).fill("1");
-  await page.getByRole("spinbutton", { name: "Price Per Pack", exact: true }).fill("25.00");
+  await page.getByRole("spinbutton", { name: "15pk Gwater quantity", exact: true }).fill("1");
+  await page.getByRole("spinbutton", { name: "15pk Gwater price per pack", exact: true }).fill("25.00");
   await expect(page.getByText("Price override reason")).toHaveCount(0);
   await expect(page.getByText("Overrides are audited.")).toHaveCount(0);
   await page.getByRole("button", { name: "Record GH₵25.00" }).click();
@@ -309,7 +309,10 @@ test("authorized Water price overrides do not require a recorded reason", async 
   // A typed name that was not picked is created first; the sale then links by id.
   await expect.poll(() => mutations.length).toBe(2);
   expect(mutations[0]).toMatchObject({ action: "create_customer", name: "Walk-in customer" });
-  expect(mutations[1]).toMatchObject({ action: "sale", unitPrice: "25.00", customerId: 501 });
+  expect(mutations[1]).toMatchObject({
+    action: "create_order", customerId: 501,
+    lines: [{ productKey: "gwater-15pk", quantity: 1, unitPrice: "25.00" }],
+  });
   expect(mutations[1]).not.toHaveProperty("priceOverrideReason");
 });
 
@@ -513,3 +516,49 @@ test("Authorized Water owner can open paid history and submit audited manual cor
   expect(mutations[0]).toMatchObject({ action: "correct_collection", saleId: 99, paymentId: 51,
     mode: "replace", amount: "40", reason: "Wrong amount entered on the original receipt." });
 });
+
+for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
+  test(`one order records both products with a shared discount at ${width}px`, async ({ page }, testInfo) => {
+    const mutations = [];
+    const dashboard = {
+      ...waterDashboard,
+      productPricing: {
+        "gwater-15pk": { currency: "GHS", retailPrice: 2700, bulkPrice: 2600, companyPrice: 2500, bulkThreshold: 10, discountLimitBps: 9999 },
+        "sachet-water-30pk": { currency: "GHS", retailPrice: 1200, bulkPrice: 1100, companyPrice: 1000, bulkThreshold: 10, discountLimitBps: 9999 },
+      },
+    };
+    await installFixtures(page, adminUser, dashboard, mutations);
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/sales");
+    const form = page.locator("#water-sale");
+    await expect(form.getByLabel("15pk Gwater quantity", { exact: true })).toBeVisible({ timeout: 30_000 });
+
+    await form.getByRole("searchbox", { name: "Search or add customer name" }).fill("Mixed order buyer");
+    await form.getByLabel("15pk Gwater quantity", { exact: true }).fill("2");
+    await form.getByRole("button", { name: "Add product", exact: true }).click();
+    await expect(form.getByRole("button", { name: "Add product", exact: true })).toHaveCount(0);
+    await form.getByLabel("30pcs sachet water quantity", { exact: true }).fill("1");
+    await expect(form.getByLabel("15pk Gwater line total")).toHaveText("GH₵54.00");
+    await expect(form.getByLabel("30pcs sachet water line total")).toHaveText("GH₵12.00");
+    await form.getByRole("button", { name: "Amount", exact: true }).click();
+    await form.getByLabel("Discount amount (GHS)").fill("10");
+    await expect(form.getByRole("button", { name: "Record GH₵56.00" })).toBeVisible();
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await injectAxe(page);
+    await checkA11y(page, "#water-sale", { detailedReport: true });
+    await form.screenshot({ path: testInfo.outputPath(`water-mixed-order-${width}-${theme}.png`) });
+
+    await form.getByRole("button", { name: "Record GH₵56.00" }).click();
+    await expect.poll(() => mutations.length).toBe(2);
+    expect(mutations[0]).toMatchObject({ action: "create_customer", name: "Mixed order buyer" });
+    expect(mutations[1]).toMatchObject({
+      action: "create_order", customerId: 501, paymentMethod: "cash",
+      lines: [
+        { productKey: "gwater-15pk", quantity: 2, discountType: "amount", discountValue: "8.18" },
+        { productKey: "sachet-water-30pk", quantity: 1, discountType: "amount", discountValue: "1.82" },
+      ],
+    });
+  });
+}

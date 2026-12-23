@@ -908,6 +908,17 @@ const resolveLinkedWaterVendors = async (client, organizationId, productKey = PR
   };
 };
 
+const toDashboardPricing = (pricing) => ({
+  currency: pricing?.currency || null,
+  retailPrice: pricing?.retailPrice ?? null,
+  bulkPrice: pricing?.bulkPrice ?? null,
+  companyPrice: pricing?.companyPrice ?? null,
+  bulkThreshold: pricing?.bulkThreshold ?? null,
+  discountLimitBps: pricing?.discountLimitBps ?? null,
+  configurationError: pricing?.configurationError || null,
+  configurationErrorCode: pricing?.configurationErrorCode || null,
+});
+
 const buildDashboard = async (client, organizationId, options = {}) => {
   const product = getWaterProduct(options.productKey);
   const includeLinkedProduct = options.includeLinkedProduct !== false;
@@ -1044,6 +1055,16 @@ const buildDashboard = async (client, organizationId, options = {}) => {
   const sales = projectWaterSales(saleRows, collections);
 
   const latestRecordedUnitCost = Number(restocks[0]?.unitCost);
+  // An order can hold every Water product, so the order form needs each
+  // product's current selling prices (never costs) alongside the selected one.
+  const productPricing = includePricing
+    ? Object.fromEntries(await Promise.all(WATER_PRODUCTS.map(async (entry) => [
+      entry.key,
+      toDashboardPricing(entry.key === product.key
+        ? commercialPricing
+        : await loadWaterDashboardPricing(client, organizationId, entry.key)),
+    ])))
+    : null;
 
   return withWaterBusinessContext({
     permissions: buildWaterPricingPermissions(options.role),
@@ -1061,17 +1082,9 @@ const buildDashboard = async (client, organizationId, options = {}) => {
         Number.isFinite(latestRecordedUnitCost) && latestRecordedUnitCost > 0
           ? Math.round(latestRecordedUnitCost)
           : null,
-      pricing: {
-        currency: commercialPricing?.currency || null,
-        retailPrice: commercialPricing?.retailPrice ?? null,
-        bulkPrice: commercialPricing?.bulkPrice ?? null,
-        companyPrice: commercialPricing?.companyPrice ?? null,
-        bulkThreshold: commercialPricing?.bulkThreshold ?? null,
-        discountLimitBps: commercialPricing?.discountLimitBps ?? null,
-        configurationError: commercialPricing?.configurationError || null,
-        configurationErrorCode: commercialPricing?.configurationErrorCode || null,
-      },
+      pricing: toDashboardPricing(commercialPricing),
     },
+    ...(productPricing ? { productPricing } : {}),
     summary: buildWaterSummary({ restocks, sales, expenses, adjustments, collections }),
     collections,
     restocks,

@@ -108,10 +108,10 @@ test("an order with a typed new name creates the customer first and saves by id"
   await expect(search).toBeVisible({ timeout: 90000 });
   await search.fill("Typed Buyer");
   await page.getByLabel("Phone Number (Optional)").fill("0244000000");
-  await page.getByLabel("Sale quantity", { exact: true }).fill("1");
+  await page.getByLabel("15pk Gwater quantity", { exact: true }).fill("1");
   await page.getByRole("button", { name: /^Record / }).click();
   await expect.poll(() => writes.length).toBe(2);
   expect(writes[0]).toMatchObject({ action: "create_customer", name: "Typed Buyer", phone: "0244000000" });
-  expect(writes[1]).toMatchObject({ action: "sale", customerId: 77 });
+  expect(writes[1]).toMatchObject({ action: "create_order", customerId: 77, lines: [{ productKey: "gwater-15pk", quantity: 1 }] });
   expect(writes[1]).not.toHaveProperty("customerPhone");
 });
