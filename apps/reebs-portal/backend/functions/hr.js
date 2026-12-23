@@ -1,7 +1,7 @@
 /* eslint-disable no-undef */
 import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
-import { ensureAuditColumns, backfillAuditDefaults } from "./auditHelpers.js";
+import { ensureAuditColumns } from "./auditHelpers.js";
 import { hasAnyRole, normalizeRole, requireInternalUser, respond } from "./_shared/internalApi.js";
 
 const HR_METHODS = "GET,PUT,OPTIONS";
@@ -97,7 +97,6 @@ export async function handler(event = {}) {
     const { authUser, organizationId } = authResult;
     await ensureAuditColumns(client);
     await ensureEmployeeProfileTable(client);
-    await backfillAuditDefaults(client, authUser.id, organizationId);
 
     if (event.httpMethod === "GET") {
       const staff = await client.query(
