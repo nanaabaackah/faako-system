@@ -76,6 +76,7 @@ export default function WaterOrderEditorModal({
                 type="tel"
                 inputMode="tel"
                 value={orderForm.customerPhone}
+                readOnly={Boolean(orderForm.customerId)}
                 onChange={(event) =>
                   setOrderForm((prev) => (prev ? { ...prev, customerPhone: event.target.value } : prev))
                 }

@@ -54,7 +54,6 @@ const MAX_WATER_QUANTITY = 100000;
 const MAX_WATER_AMOUNT_CENTS = 100000000;
 const MAX_ACTION_LENGTH = 40;
 const MAX_NAME_LENGTH = 160;
-const MAX_PHONE_LENGTH = 40;
 const MAX_REFERENCE_LENGTH = 120;
 const MAX_REASON_LENGTH = 120;
 const MAX_CATEGORY_LENGTH = 80;
@@ -763,78 +762,27 @@ const lockWaterSaleCommercialTerms = (
   return lockCommercialConfigurationKeys(client, lockKeys);
 };
 
-const findCustomerByName = async (client, organizationId, name) => {
-  const normalizedName = cleanText(name, MAX_NAME_LENGTH);
-  if (!normalizedName) return null;
+// Orders link only to a customer chosen by id. New customers are created through
+// `create_customer` (duplicate-checked, normalised and audited); the order form
+// never creates customers by name or edits a customer's contact details.
+const findOrderCustomer = async (client, organizationId, customerId) => {
   const result = await client.query(
-    `SELECT id, name, phone
+    `SELECT id, name, "deletedAt"
      FROM "customer"
-     WHERE "organizationId" = $1
-       AND LOWER(regexp_replace(TRIM(name), '\\s+', ' ', 'g'))
-         = LOWER(regexp_replace(TRIM($2), '\\s+', ' ', 'g'))
-     LIMIT 1`,
-    [organizationId, normalizedName]
-  );
-  return result.rows?.[0] || null;
-};
-
-const updateCustomerPhone = async (client, organizationId, customerId, phone) => {
-  const normalizedPhone = cleanText(phone, MAX_PHONE_LENGTH);
-  if (!normalizedPhone) return null;
-  const result = await client.query(
-    `UPDATE "customer"
-     SET "phone" = $3,
-         "updatedAt" = NOW()
      WHERE id = $1 AND "organizationId" = $2
-     RETURNING id, name, phone`,
-    [customerId, organizationId, normalizedPhone]
+     LIMIT 1`,
+    [customerId, organizationId]
   );
   return result.rows?.[0] || null;
 };
 
-const insertCustomerByName = async (client, organizationId, name, phone = null) => {
-  const normalizedName = cleanText(name, MAX_NAME_LENGTH);
-  const normalizedPhone = cleanText(phone, MAX_PHONE_LENGTH) || null;
-  if (!normalizedName) return null;
-  const result = await client.query(
-    `INSERT INTO "customer" ("organizationId", "name", "phone", "createdAt", "updatedAt")
-     VALUES ($1, $2, $3, NOW(), NOW())
-     RETURNING id, name, phone`,
-    [organizationId, normalizedName, normalizedPhone]
-  );
-  return result.rows?.[0] || null;
+const CUSTOMER_REQUIRED_ERROR = {
+  error: "Choose or create the customer before saving the order.",
+  code: "WATER_CUSTOMER_REQUIRED",
 };
-
-const findOrCreateCustomerByName = async (client, organizationId, name, phone = null) => {
-  const normalizedName = cleanText(name, MAX_NAME_LENGTH);
-  const normalizedPhone = cleanText(phone, MAX_PHONE_LENGTH);
-  if (!normalizedName) return null;
-
-  const existing = await findCustomerByName(client, organizationId, normalizedName);
-  if (existing) {
-    if (normalizedPhone && cleanText(existing.phone) !== normalizedPhone) {
-      return (
-        (await updateCustomerPhone(client, organizationId, Number(existing.id), normalizedPhone)) ||
-        existing
-      );
-    }
-    return existing;
-  }
-  try {
-    return await insertCustomerByName(client, organizationId, normalizedName, normalizedPhone);
-  } catch (err) {
-    if (err?.code === "23505" && err?.constraint === "customer_pkey") {
-      const seqRes = await client.query(`SELECT pg_get_serial_sequence('"customer"', 'id') AS seq`);
-      const seqName = seqRes.rows?.[0]?.seq;
-      if (seqName) {
-        const nextRes = await client.query(`SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM "customer"`);
-        const nextId = Number(nextRes.rows?.[0]?.next_id) || 1;
-        await client.query(`SELECT setval($1::regclass, $2, false)`, [seqName, nextId]);
-        return await insertCustomerByName(client, organizationId, normalizedName, normalizedPhone);
-      }
-    }
-    throw err;
-  }
+const CUSTOMER_ARCHIVED_ERROR = {
+  error: "This customer is archived. Choose an active customer for the order.",
+  code: "WATER_CUSTOMER_ARCHIVED",
 };
 
 const selectRows = async (client, queryRef, columns, organizationId, extraWhere = "", productKey = PRODUCT_KEY) => {
@@ -1629,7 +1577,6 @@ export async function handler(event = {}) {
       let customerId =
         Number.isFinite(requestedCustomerId) && requestedCustomerId > 0 ? requestedCustomerId : null;
       let customerName = cleanText(payload.customerName, MAX_NAME_LENGTH) || null;
-      const customerPhone = cleanText(payload.customerPhone, MAX_PHONE_LENGTH) || null;
       const notes = cleanText(payload.notes, MAX_NOTES_LENGTH) || null;
       const providerReference = cleanText(payload.providerReference, MAX_REFERENCE_LENGTH) || null;
       const date = parseDate(payload.date);
@@ -1641,36 +1588,13 @@ export async function handler(event = {}) {
       if (hasSubmittedUnitPrice && submittedUnitPrice === null) {
         return json(400, { error: "Sale price must be zero or more with up to two decimal places." });
       }
-      if (!customerName && !customerId) {
-        return json(400, { error: "Customer name is required for every water sale." });
+      if (!customerId) return json(400, CUSTOMER_REQUIRED_ERROR);
+      const linkedCustomer = await findOrderCustomer(client, organizationId, customerId);
+      if (!linkedCustomer) {
+        return json(404, { error: "Linked REEBS customer not found." });
       }
-
-      if (customerId) {
-        const customerRes = await client.query(
-          `SELECT id, name, phone
-           FROM "customer"
-           WHERE id = $1 AND "organizationId" = $2
-           LIMIT 1`,
-          [customerId, organizationId]
-        );
-        if (customerRes.rowCount === 0) {
-          return json(404, { error: "Linked REEBS customer not found." });
-        }
-        const linkedCustomer = customerRes.rows[0] || null;
-        customerName = cleanText(linkedCustomer?.name, MAX_NAME_LENGTH) || customerName;
-        if (customerPhone && cleanText(linkedCustomer?.phone, MAX_PHONE_LENGTH) !== customerPhone) {
-          await updateCustomerPhone(client, organizationId, customerId, customerPhone);
-        }
-      } else if (customerName) {
-        const resolvedCustomer = await findOrCreateCustomerByName(
-          client,
-          organizationId,
-          customerName,
-          customerPhone
-        );
-        customerId = Number(resolvedCustomer?.id) || null;
-        customerName = cleanText(resolvedCustomer?.name, MAX_NAME_LENGTH) || customerName;
-      }
+      if (linkedCustomer.deletedAt) return json(409, CUSTOMER_ARCHIVED_ERROR);
+      customerName = cleanText(linkedCustomer.name, MAX_NAME_LENGTH) || customerName;
 
       const dashboard = await buildAuthorizedDashboard({
         includeLinkedProduct: false,
@@ -1932,7 +1856,6 @@ export async function handler(event = {}) {
           : existingSale.customerName,
         MAX_NAME_LENGTH
       ) || null;
-      const customerPhone = cleanText(payload.customerPhone, MAX_PHONE_LENGTH) || null;
       const providerReference = cleanText(
         Object.prototype.hasOwnProperty.call(payload, "providerReference")
           ? payload.providerReference
@@ -1948,35 +1871,23 @@ export async function handler(event = {}) {
       if (!quantity) return json(400, { error: "Sale quantity must be greater than zero." });
       if (!date) return json(400, { error: "A valid sale date is required." });
       const commercialAt = resolveWaterCommercialTimestamp(date);
-      if (!customerName && !customerId) {
-        return json(400, { error: "Customer name is required for every water order." });
-      }
+      // Orders saved before customers were required may carry only a name; they
+      // can still be edited as long as that name is left unchanged.
+      const keepsLegacyCustomerName = !customerId
+        && !Number(existingSale.customerId)
+        && Boolean(customerName)
+        && customerName === (cleanText(existingSale.customerName, MAX_NAME_LENGTH) || null);
+      if (!customerId && !keepsLegacyCustomerName) return json(400, CUSTOMER_REQUIRED_ERROR);
 
       if (customerId) {
-        const customerRes = await client.query(
-          `SELECT id, name, phone
-           FROM "customer"
-           WHERE id = $1 AND "organizationId" = $2
-           LIMIT 1`,
-          [customerId, organizationId]
-        );
-        if (customerRes.rowCount === 0) {
+        const linkedCustomer = await findOrderCustomer(client, organizationId, customerId);
+        if (!linkedCustomer) {
           return json(404, { error: "Linked REEBS customer not found." });
         }
-        const linkedCustomer = customerRes.rows?.[0] || null;
-        customerName = cleanText(linkedCustomer?.name, MAX_NAME_LENGTH) || customerName;
-        if (customerPhone && cleanText(linkedCustomer?.phone, MAX_PHONE_LENGTH) !== customerPhone) {
-          await updateCustomerPhone(client, organizationId, customerId, customerPhone);
+        if (linkedCustomer.deletedAt && customerId !== Number(existingSale.customerId)) {
+          return json(409, CUSTOMER_ARCHIVED_ERROR);
         }
-      } else if (customerName) {
-        const resolvedCustomer = await findOrCreateCustomerByName(
-          client,
-          organizationId,
-          customerName,
-          customerPhone
-        );
-        customerId = Number(resolvedCustomer?.id) || null;
-        customerName = cleanText(resolvedCustomer?.name, MAX_NAME_LENGTH) || customerName;
+        customerName = cleanText(linkedCustomer.name, MAX_NAME_LENGTH) || customerName;
       }
 
       const dashboard = await buildAuthorizedDashboard({
