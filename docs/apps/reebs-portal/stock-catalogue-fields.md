@@ -110,9 +110,12 @@ prices are recorded by field name only, because audit readers may not hold
 ## Stale edits (R4.2, RB-04)
 
 An update may send `expected`, an object of the field values the editor last loaded,
-exactly as the API returned them (prices in cedis). Note the save itself still sends a
-whole-number price in pesewas, as the Stock page does today, for example
-`{ "id": 7, "price": 1250, "expected": { "price": 10 } }`. If any stored value differs,
+exactly as the API returned them (prices in cedis). Note the save itself sends prices in
+pesewas, as the Stock page does today, for example
+`{ "id": 7, "priceCents": 1250, "expected": { "price": 10 } }`. Whole-number fields
+(category id, reorder level and quantity, attendants) compare by value, so `"19"` matches
+`19`. `imageUrl` is not a stale-check field from the editor's side: the list returns a
+fallback image when an item has none, so the editor leaves it out. If any stored value differs,
 the save is refused before anything is written, including a staff edit request:
 
 - `409`, legacy `code: "STALE_EDIT"`, shared `apiError.code: "conflict"`, `meta.requestId`;

@@ -150,3 +150,12 @@ test("RB-04: inventory.js refuses a stale save with 409 STALE_EDIT before any wr
   assert.ok(check < source.indexOf("const result = await client.query(insertQuery"), "before the save");
   assert.match(source, /parseExpectedValues\(payload, \{ includeCost: canViewCostPrices\(authUser\) \}\)/);
 });
+
+test("RB-04: whole-number fields compare by value, as editors hold them as text", () => {
+  const row = { ...stored, sourceCategoryId: 19, attendantsNeeded: 1 };
+  const same = findStaleFields(row, { sourceCategoryId: "19", reorderLevel: "2", attendantsNeeded: "1" });
+  assert.deepEqual(same.fields, []);
+  const changed = findStaleFields(row, { sourceCategoryId: "20", reorderLevel: "3" });
+  assert.deepEqual(changed.fields, ["sourceCategoryId", "reorderLevel"]);
+  assert.deepEqual(changed.current, { sourceCategoryId: 19, reorderLevel: 2 });
+});

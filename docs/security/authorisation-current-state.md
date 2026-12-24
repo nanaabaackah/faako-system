@@ -119,7 +119,8 @@ a user are left untouched and still grant nothing.
 - Without it, the Stock API removes the purchase prices (GHS, GBP, CAD→GBP) and the
   historical sales value from every product response, and a new item it creates
   stores no cost (RB-08). Retail stock value (price × stock) stays visible.
-- `GET /api/authSession` returns `capabilities.canViewCostPrices` for the UI. That
+- `GET /api/authSession` and the login response return
+  `capabilities.canViewCostPrices` for the UI, without the stored permissions. That
   flag is UX only: the API enforces the rule itself.
 
 ### Tenant isolation
