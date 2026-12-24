@@ -12,6 +12,7 @@
 ## Auth and roles
 
 - Verify login, session behavior, password reset, lockout behavior, and role-gated navigation.
+- Outside production, password reset email needs `EMAIL_FORCE_TO`: every email is sent to that one test inbox instead of the account's own address. Without it, `forgotPassword` answers 503 before looking up the account.
 - Check Owner, Admin, Manager, Staff, Warehouse, Driver, and Water access where relevant.
 
 ## API permissions
