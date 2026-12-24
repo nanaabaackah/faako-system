@@ -1,9 +1,10 @@
 import { InlineNotice } from "@faako/ui";
+import LoadingSkeleton from "../components/LoadingSkeleton.jsx";
 
 export function WaterLoading({ label }) {
   return (
     <main className="water-app-state">
-      <p role="status">{label}</p>
+      <LoadingSkeleton label={label} layout="detail" />
     </main>
   );
 }

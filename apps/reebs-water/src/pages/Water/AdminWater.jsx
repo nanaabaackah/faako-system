@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { InlineNotice, SelectField } from "@faako/ui";
+import { InlineNotice, SelectField, useToast } from "@faako/ui";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./AdminWater.css";
 import { AppIcon } from "../../components/AppIcon.jsx";
@@ -13,6 +13,7 @@ import { AddCircle, CloseCircle } from "iconsax-react";
 import WaterDashboardActivity from "./components/WaterDashboardActivity.jsx";
 import AdminPageHeader from "../../components/AdminPageHeader.jsx";
 import { InlineNoticeStack } from "../../components/InlineNotice.jsx";
+import { useConfirmDialog } from "../../components/useConfirmDialog.jsx";
 import WaterKpiGrid from "./components/WaterKpiGrid";
 import WaterLedgersSection from "./components/WaterLedgersSection";
 import WaterLedgerEditorModal from "./components/WaterLedgerEditorModal";
@@ -43,7 +44,7 @@ import {
   toWaterOrderRequestLines,
 } from "@faako/water-domain";
 import { toMoneyInputValue } from "./waterPriceUtils.js";
-import { getLineProductName, getWaterProductName, setWaterProductNames } from "./waterOrderDisplay.js";
+import { formatWaterDate, getLineProductName, getWaterProductName, setWaterProductNames } from "./waterOrderDisplay.js";
 import { getWaterPaymentOptions } from "@faako/water-domain/waterSettings";
 import {
   DEFAULT_WATER_PRODUCT_KEY,
@@ -152,16 +153,7 @@ const formatOptionalCurrency = (amount) =>
     ? formatCurrency(amount)
     : "Unavailable";
 
-const formatDate = (value) => {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-};
+const formatDate = formatWaterDate;
 
 const formatDateTime = (value) => {
   if (!value) return "-";
@@ -439,6 +431,14 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const { pushToast } = useToast();
+  const [confirmDialog, confirm] = useConfirmDialog();
+  // Success goes to a toast, bottom right; errors stay on the page (RW-15).
+  useEffect(() => {
+    if (!status) return;
+    pushToast({ tone: "success", title: "Saved", message: status });
+    setStatus("");
+  }, [status, pushToast]);
   const [, setVendorError] = useState("");
   const [customerError, setCustomerError] = useState("");
   const [creatingCustomer, setCreatingCustomer] = useState(false);
@@ -450,6 +450,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   const [stockPeriodFilter, setStockPeriodFilter] = useState("current");
   const [activeOrderId, setActiveOrderId] = useState(null);
   const [collectionSaleId, setCollectionSaleId] = useState(null);
+  // What the payment dialog is for: "credit", "legacy" or "correct" (with a payment).
+  const [collectionTask, setCollectionTask] = useState({ mode: null, paymentId: null });
   const [receiptOrderId, setReceiptOrderId] = useState(null);
   const [reallocationPaymentId, setReallocationPaymentId] = useState(null);
   const [orderForm, setOrderForm] = useState(null);
@@ -744,7 +746,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           : !line.customerId && originOrders.has(Number(line.orderId ?? line.id))))))
       .sort((left, right) => (new Date(left.date).getTime() - new Date(right.date).getTime()) || Number(left.id) - Number(right.id));
     return { paymentId: Number(rows[0].id), amountCents: Number(rows[0].receiptAmountCents), method: rows[0].method,
-      paidAt: rows[0].paidAt, reference: rows[0].providerReference || rows[0].reference, customerId, current, lines };
+      paidAt: rows[0].paidAt, reference: rows[0].reference || rows[0].providerReference,
+      providerReference: rows[0].providerReference !== rows[0].reference ? rows[0].providerReference || null : null, customerId, current, lines };
   }, [orderCollections, orderLines, reallocationPaymentId]);
   const openReceipt = (order) => {
     if (!permissions.canRecordSales) return;
@@ -754,13 +757,23 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     setError("");
     setReceiptOrderId(order.orderId);
   };
-  const openCollection = (sale, event) => {
-    event?.stopPropagation();
+  const openCollection = (sale, mode, payment = null) => {
     if (!permissions.canRecordSales) return;
     closeOrderEditor();
     closeLedgerEditor();
     setError("");
+    setCollectionTask({ mode, paymentId: payment ? Number(payment.id) : null });
     setCollectionSaleId(sale.id);
+  };
+  // The order a line belongs to, for recording one payment across the order.
+  const openReceiptForLine = (line) => {
+    const order = allOrders.find((entry) => entry.orderId === Number(line.orderId ?? line.id));
+    if (order) openReceipt(order);
+  };
+  const openReallocation = (payment) => {
+    closeOrderEditor();
+    setError("");
+    setReallocationPaymentId(payment.id);
   };
   const productPurchaseCost = Number(dashboard?.product?.purchaseCost) > 0
     ? Number(dashboard.product.purchaseCost)
@@ -1452,11 +1465,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     const saleId = Number(sale?.id);
     if (!Number.isFinite(saleId) || saleId <= 0) return;
     const customerLabel = String(sale?.customerName || "this order").trim();
-    const shouldDelete =
-      typeof window === "undefined"
-        ? true
-        : window.confirm(`Archive order #${saleId} for ${customerLabel}?`);
-    if (!shouldDelete) return;
+    if (!(await confirm({ title: `Archive order #${saleId}?`, message: `Order for ${customerLabel}.`, confirmLabel: "Archive" }))) return;
     setOrderError("");
     const deleted = await handleAction("delete_sale", { saleId, expectedUpdatedAt: sale.updatedAt || sale.createdAt },
       "Water order archived.", { productKey: sale.productKey || product.key });
@@ -1827,11 +1836,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     const expenseId = Number(expense?.id);
     if (!Number.isFinite(expenseId) || expenseId <= 0) return;
     const expenseLabel = String(expense?.description || expense?.category || "this expense").trim();
-    const shouldDelete =
-      typeof window === "undefined"
-        ? true
-        : window.confirm(`Archive expense #${expenseId} for ${expenseLabel}?`);
-    if (!shouldDelete) return;
+    if (!(await confirm({ title: `Archive expense #${expenseId}?`, message: expenseLabel, confirmLabel: "Archive" }))) return;
     setLedgerError("");
     const deleted = await handleAction("delete_expense", { expenseId, expectedUpdatedAt: expense.updatedAt || expense.createdAt }, "Water expense archived.");
     if (!deleted) {
@@ -1855,11 +1860,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     if (!isRestock && !isAdjustment) return;
     const entryLabel = isRestock ? "restock" : "stock correction";
     const detailLabel = String(entry?.detail || entry?.label || entryLabel).trim();
-    const shouldUndo =
-      typeof window === "undefined"
-        ? true
-        : window.confirm(`Undo ${entryLabel} #${sourceId} for ${detailLabel}? This cannot be undone.`);
-    if (!shouldUndo) return;
+    if (!(await confirm({ title: `Undo ${entryLabel} #${sourceId}?`, message: `${detailLabel}. This cannot be undone.`, confirmLabel: "Undo" }))) return;
     setLedgerError("");
     const deleted = await handleAction(
       isRestock ? "delete_restock" : "delete_adjustment",
@@ -2056,14 +2057,6 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           message: error,
         }
       : null,
-    status
-      ? {
-          key: "water-success",
-          tone: "success",
-          title: "Water update saved",
-          message: status,
-        }
-      : null,
   ];
 
   const saleCustomerPickerProps = {
@@ -2161,7 +2154,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
               fieldClassName="water-module-product-select"
               value={product.key}
               disabled={loading || saving || creatingCustomer || Boolean(activeOrderId) || Boolean(activeLedgerItem) || Boolean(collectionSaleId)}
-              onChange={(event) => {
+              onChange={async (event) => {
+                const nextKey = event.target.value;
                 const currentPrices = dashboard?.product?.pricing || {};
                 const priceFields = ["retailPrice", "companyPrice", "bulkPrice"];
                 const hasDraft = [restockForm.quantity, restockForm.notes,
@@ -2175,8 +2169,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
                     restockForm[field] !== toMoneyInputValue(currentPrices[field])
                     || pricingForm[field] !== toMoneyInputValue(currentPrices[field])
                   ));
-                if (hasDraft && !window.confirm("Switch Water product and discard the unsaved form entries?")) return;
-                onProductChange(event.target.value);
+                if (hasDraft && !(await confirm({ title: "Switch product?", message: "Unsaved entries on this page will be discarded.", confirmLabel: "Switch", tone: "primary" }))) return;
+                onProductChange(nextKey);
               }}
             >
               {productList.map((item) => <option key={item.key} value={item.key}>{item.name}</option>)}
@@ -2189,6 +2183,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
         />
 
         <InlineNoticeStack notices={notices} />
+        {confirmDialog}
 
         {activeModule === "dashboard" && <WaterKpiGrid
           expanded
@@ -2202,11 +2197,10 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           stockPeriodFilter={dashboardPeriod}
           setStockPeriodFilter={setDashboardPeriod}
           stockPeriodOptions={WATER_CALENDAR_PERIODS}
-          stockPeriodDetail={`All Water products · ${dashboardPeriodLabel}`}
+          stockPeriodDetail=""
           periodLabel="Period"
           periodAriaLabel="Select dashboard period"
           stockByProduct={stockByProduct}
-          soldDetail="All Water products"
           overdueOrders={allOrders.filter((order) => order.overdue)}
           formatCurrency={formatCurrency}
           formatOptionalCurrency={formatOptionalCurrency}
@@ -2382,10 +2376,6 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           orderStatusOptions={ORDER_LIST_FILTER_OPTIONS}
           activeOrderId={activeOrderId}
           openOrderEditor={openOrderEditor}
-          handleOrderDelete={handleOrderDelete}
-          openCollection={openCollection}
-          openReceipt={openReceipt}
-          canReconcilePayments={permissions.canReconcilePayments === true}
           formatDate={formatDate}
           formatCurrency={formatCurrency}
           normalizeSalePaymentStatus={normalizeSalePaymentStatus}
@@ -2395,12 +2385,10 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           netMovement={netMovement}
           activeLedgerItem={activeLedgerItem}
           openStockEntryEditor={openStockEntryEditor}
-          handleStockEntryUndo={handleStockEntryUndo}
           expenses={trackedExpenses}
           stockScopeLabel={stockScopeLabel}
           isAllTimeStockView={isAllTimeStockView}
           openExpenseEditor={openExpenseEditor}
-          handleExpenseDelete={handleExpenseDelete}
         />}
 
         <WaterLedgerEditorModal
@@ -2436,21 +2424,18 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           loading={loading}
         />
 
-        {collectionSale && permissions.canRecordSales ? <WaterCollectionModal key={collectionSale.id} sale={collectionSale}
-          collections={orderCollections.filter((row) => Number(row.saleId) === Number(collectionSale.id))}
+        {collectionSale && collectionTask.mode && permissions.canRecordSales ? <WaterCollectionModal key={`${collectionSale.id}-${collectionTask.mode}`}
+          sale={collectionSale} mode={collectionTask.mode}
+          payment={orderCollections.find((row) => Number(row.id) === collectionTask.paymentId && Number(row.saleId) === Number(collectionSale.id)) || null}
           onClose={() => setCollectionSaleId(null)} saving={saving} error={error} formatCurrency={formatCurrency}
-          canReconcilePayments={permissions.canReconcilePayments === true}
-          onReallocate={(entry) => { setCollectionSaleId(null); setError(""); setReallocationPaymentId(entry.id); }}
           onCorrect={async (payload) => {
-            if (await handleAction("correct_collection", payload, "Water payment corrected and original receipt preserved.", collectionTarget)) setCollectionSaleId(null);
+            if (await handleAction("correct_collection", payload, "Payment corrected. The original receipt is kept.", collectionTarget)) setCollectionSaleId(null);
           }}
           onReconcileLegacy={async (payload) => {
-            if (await handleAction("reconcile_legacy_payment", payload, "Legacy Water payment reconciled.", collectionTarget)) setCollectionSaleId(null);
+            if (await handleAction("reconcile_legacy_payment", payload, "Payment verified.", collectionTarget)) setCollectionSaleId(null);
           }}
-          onSubmit={async (payload) => {
-            if (await handleAction("record_collection", payload, "Water collection recorded.", collectionTarget)) setCollectionSaleId(null);
-          }} onApplyCredit={async (payload) => {
-            if (await handleAction("apply_customer_credit", payload, "Water customer credit applied. No new cash receipt created.", collectionTarget)) setCollectionSaleId(null);
+          onApplyCredit={async (payload) => {
+            if (await handleAction("apply_customer_credit", payload, "Customer credit used.", collectionTarget)) setCollectionSaleId(null);
           }} /> : null}
 
         {receiptOrder && permissions.canRecordSales ? <WaterReceiptModal key={receiptOrder.orderId}
@@ -2488,7 +2473,12 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           closeOrderEditor={closeOrderEditor}
           handleOrderSubmit={handleOrderSubmit}
           handleOrderDelete={handleOrderDelete}
-          openCollection={openCollection}
+          orderPayments={activeOrder ? orderCollections.filter((row) => Number(row.saleId) === Number(activeOrder.id)) : []}
+          onRecordPayment={openReceiptForLine}
+          onUseCredit={(line) => openCollection(line, "credit")}
+          onVerifyLegacy={(line) => openCollection(line, "legacy")}
+          onCorrectPayment={(payment) => activeOrder && openCollection(activeOrder, "correct", payment)}
+          onMovePayment={openReallocation}
           canReconcilePayments={permissions.canReconcilePayments === true}
           normalizeChannel={normalizeChannel}
           normalizeSalePaymentStatus={normalizeSalePaymentStatus}
@@ -2496,6 +2486,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           salePaymentOptions={SALE_PAYMENT_OPTIONS}
           orderStatusOptions={ORDER_STATUS_FILTER_OPTIONS}
           formatDateTime={formatDateTime}
+          formatDate={formatDate}
           formatCurrency={formatCurrency}
           saving={saving || creatingCustomer}
           loading={loading}

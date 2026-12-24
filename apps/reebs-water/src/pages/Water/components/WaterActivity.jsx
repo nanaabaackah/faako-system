@@ -4,6 +4,7 @@ import { WATER_ACTIVITY_GROUPS } from "@faako/water-domain/waterActivity";
 import PortalAction from "../../../components/PortalAction.jsx";
 import { faRotateRight } from "../../../icons/iconSet.js";
 import { reebsApiResponse } from "../../../api/client.js";
+import LoadingSkeleton from "../../../components/LoadingSkeleton.jsx";
 
 const activityUrl = (type, before) => {
   const params = new URLSearchParams({ activity: "1" });
@@ -56,7 +57,7 @@ export default function WaterActivity({ type, onTypeChange, formatDateTime }) {
           ))}
         </div>
         {state.error ? <InlineNotice tone="error" compact title="Activity unavailable" message={state.error} /> : null}
-        {state.loading ? <p className="water-module-empty water-module-loading-copy" role="status" aria-live="polite">Loading activity…</p>
+        {state.loading ? <LoadingSkeleton label="Loading activity…" />
           : state.entries.length ? <ol className="water-activity-list" aria-label={`${group.label} log`}>
             {state.entries.map((entry) => (
               <li key={entry.id} className="water-activity-entry">

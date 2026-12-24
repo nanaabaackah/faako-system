@@ -145,8 +145,8 @@ test("an existing Water restock cost can be corrected and recalculates Water pro
 
   await expect(page.getByRole("heading", { name: "Stock", exact: true })).toBeVisible();
   await expect(page.getByLabel("Purchase cost per pack")).toHaveValue("22.00");
-  await expect(page.getByText("Water stock costs").locator("..").locator("dd")).toContainText("44.00");
-  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water net profit" }).locator("strong")).toContainText("16.00");
+  await expect(page.getByText("Stock costs").locator("..").locator("dd")).toContainText("44.00");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Net profit" }).locator("strong")).toContainText("16.00");
 
   await page.getByRole("row", { name: "Edit restock 7" }).click();
   const dialog = page.getByRole("dialog", { name: "Restock #7" });
@@ -162,10 +162,10 @@ test("an existing Water restock cost can be corrected and recalculates Water pro
     quantity: "10",
     unitCost: "24.50",
   });
-  await expect(page.getByText("Water stock costs").locator("..").locator("dd")).toContainText("49.00");
+  await expect(page.getByText("Stock costs").locator("..").locator("dd")).toContainText("49.00");
   await expect(page.getByText("In stock").locator("..").locator("strong")).toHaveText("8");
   await expect(page.locator(".water-module-kpi")).toHaveCount(4);
-  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water net profit" }).locator("strong")).toContainText("11.00");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Net profit" }).locator("strong")).toContainText("11.00");
   await expect(page.getByLabel("Purchase cost per pack")).toBeVisible();
 });
 

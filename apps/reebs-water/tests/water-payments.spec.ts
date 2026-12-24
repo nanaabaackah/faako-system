@@ -97,7 +97,7 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await expect(card.locator("tbody tr")).toContainText("Overdue ·");
     await card.getByRole("button", { name: "Record payment for water order 82" }).click();
     await expect(page.getByRole("dialog", { name: "Record payment · Order #82", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Close payment" }).click();
+    await page.getByRole("dialog", { name: /^Record payment/ }).getByRole("button", { name: "Close", exact: true }).click();
 
     await card.getByRole("button", { name: "Credits", exact: true }).click();
     await expect(card.getByText("Available credit", { exact: true }).first().locator("..").locator("dd")).toHaveText("GH₵20.00 · 1 customer");

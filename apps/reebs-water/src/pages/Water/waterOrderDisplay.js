@@ -17,3 +17,11 @@ export const getLineProductName = (line) =>
 export const describeOrderItems = (order) => (order?.lines || [])
   .map((line) => `${Number(line.quantity) || 0} × ${getLineProductName(line)}`)
   .join(", ");
+
+// "24 Dec 2026"; a dash when there is no usable date.
+export const formatWaterDate = (value) => {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+};

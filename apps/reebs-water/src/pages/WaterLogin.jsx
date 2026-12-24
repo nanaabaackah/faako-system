@@ -20,7 +20,7 @@ export default function WaterLogin() {
     <main className="water-login-page">
       <section className="water-login-card" aria-labelledby="water-login-title">
         <div className="water-app-brand">
-          <span className="water-app-brand-mark">W</span>
+          <span className="water-app-brand-mark" aria-hidden="true"><img className="water-brand-logo" src="/imgs/reebs-logo.svg" alt="" /></span>
           <span><strong>REEBS Water</strong><small>Inventory &amp; sales</small></span>
         </div>
         <h1 id="water-login-title">Sign in to Water</h1>

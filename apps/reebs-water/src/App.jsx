@@ -6,7 +6,7 @@ import {
   clearAppliedAdminPreferences,
   readAdminPreferences,
 } from "@faako/theme/adminPreferences";
-import { AppUpdateNotice, UiSystemProvider } from "@faako/ui";
+import { AppUpdateNotice, ToastProvider, UiSystemProvider } from "@faako/ui";
 import { waterAppSystem } from "./appSystem.js";
 import { AuthProvider, useAuth } from "./auth/AuthContext.jsx";
 import "./styles/admin.css";
@@ -89,7 +89,9 @@ export default function App() {
       <BrowserRouter>
         <AuthProvider>
           <AdminPreferencesProvider>
-            <AppRoutes />
+            <ToastProvider>
+              <AppRoutes />
+            </ToastProvider>
           </AdminPreferencesProvider>
         </AuthProvider>
       </BrowserRouter>

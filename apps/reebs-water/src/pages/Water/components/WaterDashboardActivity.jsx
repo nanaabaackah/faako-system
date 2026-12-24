@@ -16,7 +16,7 @@ export default function WaterDashboardActivity({ orders, stockByProduct, periodL
       </article>
       <article className="admin-card bubble-card water-dashboard-panel">
         <header><h2>Stock overview</h2><Link className="water-dashboard-open" to="/stock" aria-label="Open Water stock" title="Open Water stock"><AppIcon icon={ArrowRight2} /></Link></header>
-        <p>All Water products · {periodLabel}</p>
+        <p>{periodLabel}</p>
         <dl className="water-dashboard-stock">
           {stockByProduct.map((item) => <div key={item.key}>
             <dt>{item.name}</dt>

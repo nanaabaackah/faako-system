@@ -7,6 +7,7 @@ import TablePagination from "../../../components/TablePagination.jsx";
 import { useTableView } from "../../../components/TableControls.jsx";
 import { DocumentDownload } from "iconsax-react";
 import { reebsApiResponse } from "../../../api/client.js";
+import LoadingSkeleton from "../../../components/LoadingSkeleton.jsx";
 
 // Calendar periods in Ghana time; "custom" uses the From and To fields.
 export const REPORT_PERIODS = [
@@ -61,7 +62,6 @@ function ReportTable({ report, formatCurrency, formatDate }) {
   if (!report.rows.length) return <p className="water-module-empty">Nothing to report for this period.</p>;
   return (
     <div className="water-module-table-wrap" role="region" aria-label={`${report.title} table`} tabIndex={0}>
-      <TablePagination {...table.pagination} header />
       <table className="water-module-table water-payments-table water-report-table">
         <thead><tr>{report.columns.map((column) => <th key={column.key} scope="col">{column.label}</th>)}</tr></thead>
         <tbody>{table.rows.map((row, index) => (
@@ -203,7 +203,7 @@ export default function WaterReports({ reportKey, onReportChange, formatCurrency
 
         {periodInvalid ? <InlineNotice tone="warning" compact title="Check the dates" message="The start date is after the end date." />
           : state.error ? <InlineNotice tone="error" compact title="Report unavailable" message={state.error} />
-            : state.loading || !report ? <p className="water-module-empty water-module-loading-copy" role="status" aria-live="polite">Loading report…</p>
+            : state.loading || !report ? <LoadingSkeleton label="Loading report…" />
               : <ReportTable report={report} formatCurrency={formatCurrency} formatDate={formatDate} />}
         {exportError ? <InlineNotice tone="error" compact title="Export failed" message={exportError} /> : null}
         {report?.notes?.map((note) => <p key={note} className="admin-modal-meta">{note}</p>)}

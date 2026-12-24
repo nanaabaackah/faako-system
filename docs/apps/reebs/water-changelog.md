@@ -82,6 +82,31 @@ before it is deployed (D3).
   search and the status filters to narrow it.
 - Customer and date belong to the whole order. On an order with several
   products they cannot be changed from one product line.
+- Payments live in the order window (R5). Opening an order shows its
+  payments, with Correct and Move for owners, and the buttons to record a
+  payment, use customer credit or verify an older paid order. Order, stock and
+  expense rows have no buttons of their own, and the "#" column is gone; the
+  whole row opens the record. Customers rows open the customer the same way.
+- Recording money always uses the payment window, for one line or several.
+  The old record-collection form is gone; the collection window now only uses
+  credit, verifies older paid orders or corrects one payment.
+- Layout follows the Faako UI rules (R5): spacing on the shared 4/8 tokens,
+  one heading style, one close button, neutral panels, one save icon, button
+  labels kept on phones, one pager under each table and only when there is a
+  second page, and 44px touch targets. Dark mode uses the REEBS Water orange
+  accent instead of teal; the login screen shows the REEBS Water logo.
+- Phones show less at once: totals two to a row, status filters in one
+  scrolling row, choices side by side, and order cards without Qty, Price and
+  Paid (they are in the order window).
+- Dashboard and Stock totals drop the "Water" prefix, use singular and plural
+  correctly ("1 order"), and the finance detail no longer repeats a total
+  already shown in a tile above it.
+- Success messages are toasts, bottom right; errors stay on the page. Archive,
+  undo, switching product with unsaved entries and closing a customer with
+  unsaved changes ask in the Faako confirm window instead of a browser pop-up.
+  Pages and sections show a skeleton while they load. (RW-15, RW-21)
+- Shared: a Faako dialog under a confirm window leaves Escape and Tab to the
+  confirm (`@faako/ui` ERPModal).
 
 ## 0.9.1 (unreleased)
 

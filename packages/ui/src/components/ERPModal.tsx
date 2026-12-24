@@ -50,6 +50,14 @@ type ERPDialogBaseProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   returnFocusRef?: { current: HTMLElement | null };
 };
 
+// A dialog opened on top of another (a confirm over an editor) owns the keys:
+// the one underneath ignores Escape and Tab while focus is in the top layer.
+const focusIsInAnotherDialog = (dialog?: HTMLElement | null) => {
+  const active = typeof document === "undefined" ? null : document.activeElement;
+  return Boolean(dialog && active instanceof HTMLElement && !dialog.contains(active)
+    && active.closest('[role="dialog"], [role="alertdialog"]'));
+};
+
 function useDialogEscape(
   open: boolean,
   closeOnEscape: boolean,
@@ -61,6 +69,7 @@ function useDialogEscape(
 
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (focusIsInAnotherDialog(dialogRef?.current)) return;
       // Faako field popovers own the first Escape. Do not discard the parent
       // form when the user only meant to close a select/date picker.
       if (dialogRef?.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
@@ -106,6 +115,7 @@ function useDialogFocus(
 
     const containFocus = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Tab" || event.defaultPrevented) return;
+      if (focusIsInAnotherDialog(dialog)) return;
       if (dialog.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
 
       const focusable = getFocusableElements();
