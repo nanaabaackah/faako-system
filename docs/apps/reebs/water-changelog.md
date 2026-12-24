@@ -14,6 +14,9 @@ before it is deployed (D3).
 
 ### Added
 
+- An "Update ready" prompt when a newer Water version is deployed while the app
+  is open, with Refresh now and Later. It never refreshes on its own. Portal
+  already had it; Water did not.
 - Orders with several products. One order now holds a line per product. Each
   line keeps its own price, discount, cost snapshot and stock check, and the
   whole order saves or nothing does. One order discount is split across the

@@ -398,6 +398,13 @@ or `GITHUB_SHA` in CI). Changes are recorded in `water-changelog.md`. Release ta
 use the product prefix (`reebs-water-v<version>`) and are created only after the
 deployment is verified.
 
+An open Water tab checks for a newer deployment every five minutes and when the
+tab comes back into view, using the shared `AppUpdateNotice` from `@faako/ui`.
+When the entry script has changed, it shows "Update ready" with Refresh now and
+Later. It never refreshes by itself, so nothing a person is typing is lost. It
+runs in production builds, and in other builds only with
+`VITE_ENABLE_APP_UPDATE_NOTICE=true` (the browser tests set it).
+
 ## Deferred work
 
 - Dedicated Water reporting exports and a labelled consolidated REEBS/Water report do not currently exist.

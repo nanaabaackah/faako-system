@@ -22,7 +22,7 @@ export default defineConfig({
   },
   webServer: {
     command: `node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${port} --strictPort`,
-    env: { REEBS_SKIP_ENV_FILES: "true", VITE_API_BASE_URL: `http://127.0.0.1:${port}`, VITE_API_PROXY_TARGET: "http://127.0.0.1:1" },
+    env: { REEBS_SKIP_ENV_FILES: "true", VITE_API_BASE_URL: `http://127.0.0.1:${port}`, VITE_API_PROXY_TARGET: "http://127.0.0.1:1", VITE_ENABLE_APP_UPDATE_NOTICE: "true" },
     port,
     reuseExistingServer: false,
     timeout: 120_000,
