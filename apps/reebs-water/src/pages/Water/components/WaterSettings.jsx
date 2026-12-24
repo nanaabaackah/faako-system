@@ -6,7 +6,8 @@ import {
   WATER_PRODUCT_NAME_LENGTH,
 } from "@faako/water-domain/waterSettings";
 import PortalAction from "../../../components/PortalAction.jsx";
-import { faCircleCheck } from "../../../icons/iconSet.js";
+import { faFloppyDisk } from "../../../icons/iconSet.js";
+import LoadingSkeleton from "../../../components/LoadingSkeleton.jsx";
 
 const toForm = (settings) => ({
   creditTermsDays: String(settings?.creditTermsDays ?? 14),
@@ -48,7 +49,7 @@ export default function WaterSettings({ settings, saving, loading, onSave }) {
   }));
 
   if (!settings) {
-    return <p className="water-module-empty" role="status">{loading ? "Loading Water settings…" : "Update the REEBS API to change Water settings."}</p>;
+    return loading ? <LoadingSkeleton label="Loading Water settings…" layout="form" /> : <p className="water-module-empty" role="status">Update the REEBS API to change Water settings.</p>;
   }
 
   return (
@@ -121,7 +122,7 @@ export default function WaterSettings({ settings, saving, loading, onSave }) {
         </dl>
 
         <div className="water-settings-actions">
-          <PortalAction type="submit" className="admin-primary" icon={faCircleCheck}
+          <PortalAction type="submit" className="admin-primary" icon={faFloppyDisk}
             label={saving ? "Saving…" : "Save settings"} disabled={!canSave} />
         </div>
       </form>

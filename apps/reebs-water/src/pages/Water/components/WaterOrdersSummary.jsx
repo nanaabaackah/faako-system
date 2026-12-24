@@ -5,7 +5,6 @@ export default function WaterOrdersSummary({ orders, loading, formatCurrency }) 
     open: sum.open + (Number(order.balanceDueCents) > 0 ? 1 : 0),
   }), { value: 0, outstanding: 0, open: 0 });
   return <section aria-label="Water order summary" aria-busy={loading}>
-    <p className="water-module-inline-note">All Water products · current search and status filters. Order value is not cash received.</p>
     <div className="water-module-kpis">
       {[["Orders", orders.length], ["Order value", formatCurrency(totals.value)],
         ["Outstanding", formatCurrency(totals.outstanding)], ["Open orders", totals.open]].map(([label, value]) => (

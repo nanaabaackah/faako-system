@@ -6,6 +6,7 @@ import PortalAction from "../../../components/PortalAction.jsx";
 import { faMoneyCheckDollar } from "../../../icons/iconSet.js";
 import { getLineProductName } from "../waterOrderDisplay.js";
 import { groupWaterReceipts } from "@faako/water-domain/waterReports";
+import LoadingSkeleton from "../../../components/LoadingSkeleton.jsx";
 
 export const PAYMENT_VIEWS = [
   { value: "all", label: "All payments" },
@@ -57,7 +58,6 @@ function AllPayments({ receipts, canReconcilePayments, onMovePayment, saving, fo
         placeholder="Search reference, customer, order #" aria-label="Search payments" className="water-module-orders-search" />
     </div>
     {filtered.length ? <div className="water-module-table-wrap" role="region" aria-label="Payments table" tabIndex={0}>
-      <TablePagination {...table.pagination} header />
       <table className="water-module-table water-payments-table">
         <thead><tr>
           <TableSortHeader {...table} column="date">Date</TableSortHeader>
@@ -133,7 +133,6 @@ function Outstanding({ orders, canRecordSales, openReceipt, saving, formatCurren
       ))}
     </div>
     {shown.length ? <div className="water-module-table-wrap" role="region" aria-label="Outstanding orders table" tabIndex={0}>
-      <TablePagination {...table.pagination} header />
       <table className="water-module-table water-payments-table">
         <thead><tr>
           <th>Order</th>
@@ -241,7 +240,7 @@ export default function WaterPayments({ view, onViewChange, loading, collections
           <div><h2 className="water-module-card-title">{current.label}</h2></div>
         </div>
         <ViewSwitch view={current.value} onViewChange={onViewChange} />
-        {loading ? <p className="water-module-empty water-module-loading-copy" role="status" aria-live="polite">Loading Water payments…</p>
+        {loading ? <LoadingSkeleton label="Loading Water payments…" />
           : current.value === "outstanding" ? <Outstanding orders={orders} canRecordSales={canRecordSales} openReceipt={openReceipt}
             saving={saving} formatCurrency={formatCurrency} formatDate={formatDate} />
             : current.value === "credits" ? <Credits credits={credits} formatCurrency={formatCurrency} formatDate={formatDate} />
