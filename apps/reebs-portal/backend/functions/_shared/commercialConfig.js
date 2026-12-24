@@ -22,6 +22,10 @@ export const COMMERCIAL_CONFIG_KEYS = Object.freeze({
   SERVICE_DEPOSIT_BPS: "service_deposit_bps",
   SERVICE_DEPOSIT_DUE_DAYS: "service_deposit_due_days",
   WATER_DISCOUNT_LIMIT_BPS: "water_discount_limit_bps",
+  // Water Settings (RW-10). Unset keys use the Water defaults.
+  WATER_CREDIT_TERMS_DAYS: "water_credit_terms_days",
+  WATER_MOMO_ENABLED: "water_momo_enabled",
+  WATER_PAY_LATER_ENABLED: "water_pay_later_enabled",
 });
 
 export const buildCommercialRuleLockKey = (organizationId, businessUnit, key) =>
@@ -94,6 +98,26 @@ const definitionList = [
     min: 0,
     // 9,999 preserves the existing rule that a Water discount must be below 100%.
     max: 9999,
+  },
+  {
+    businessUnit: COMMERCIAL_BUSINESS_UNITS.WATER,
+    key: COMMERCIAL_CONFIG_KEYS.WATER_CREDIT_TERMS_DAYS,
+    valueType: COMMERCIAL_VALUE_TYPES.INTEGER,
+    unit: "days",
+    min: 0,
+    max: 365,
+  },
+  {
+    businessUnit: COMMERCIAL_BUSINESS_UNITS.WATER,
+    key: COMMERCIAL_CONFIG_KEYS.WATER_MOMO_ENABLED,
+    valueType: COMMERCIAL_VALUE_TYPES.BOOLEAN,
+    unit: "flag",
+  },
+  {
+    businessUnit: COMMERCIAL_BUSINESS_UNITS.WATER,
+    key: COMMERCIAL_CONFIG_KEYS.WATER_PAY_LATER_ENABLED,
+    valueType: COMMERCIAL_VALUE_TYPES.BOOLEAN,
+    unit: "flag",
   },
 ];
 
@@ -471,3 +495,113 @@ export const resolveCommercialConfiguration = async (
 
 export const resolveCommercialValue = async (client, options = {}) =>
   (await resolveCommercialConfiguration(client, options)).value;
+
+const cloneCommercialRuleTail = async (client, source, effectiveFrom, effectiveTo, actorId) => {
+  await client.query(
+    `INSERT INTO "commercialConfiguration" (
+       "organizationId", "businessUnit", "key", value, "valueType",
+       "effectiveFrom", "effectiveTo", active, description,
+       "createdByUserId", "updatedByUserId", "createdAt", "updatedAt"
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9, $9, NOW(), NOW())`,
+    [
+      source.organizationId,
+      source.businessUnit,
+      source.key,
+      source.value,
+      source.valueType,
+      effectiveFrom,
+      effectiveTo,
+      source.description || null,
+      actorId,
+    ]
+  );
+};
+
+const applyCommercialRulePlan = async (client, plan, actorId) => {
+  for (const action of plan) {
+    if (action.operation === "close" || action.operation === "close_and_clone_tail") {
+      await client.query(
+        `UPDATE "commercialConfiguration"
+         SET "effectiveTo" = $2, "updatedByUserId" = $3, "updatedAt" = NOW()
+         WHERE id = $1`,
+        [action.id, action.effectiveTo, actorId]
+      );
+    } else {
+      await client.query(
+        `UPDATE "commercialConfiguration"
+         SET active = false, "updatedByUserId" = $2, "updatedAt" = NOW()
+         WHERE id = $1`,
+        [action.id, actorId]
+      );
+    }
+    if (action.tailEffectiveFrom) {
+      await cloneCommercialRuleTail(
+        client,
+        action.source,
+        action.tailEffectiveFrom,
+        action.tailEffectiveTo,
+        actorId
+      );
+    }
+  }
+};
+
+// Schedules a value from effectiveFrom (now when omitted, never in the past):
+// overlapping rows are closed or split, never rewritten, so history stays as it
+// was. Shared by the Portal commercial settings and Water Settings.
+export const scheduleCommercialRule = async (
+  client,
+  { organizationId, actorId, payload, now }
+) => {
+  const normalized = normalizeCommercialConfigValue(payload);
+  const window = normalizeEffectiveWindow(payload, { now });
+  const lockKey = buildCommercialRuleLockKey(
+    organizationId,
+    normalized.businessUnit,
+    normalized.key
+  );
+  await lockCommercialConfigurationKeys(client, [lockKey]);
+  const existingResult = await client.query(
+    `SELECT id, "organizationId", "businessUnit", "key", value, "valueType",
+            "effectiveFrom", "effectiveTo", active, description,
+            "createdByUserId", "updatedByUserId", "createdAt", "updatedAt"
+     FROM "commercialConfiguration"
+     WHERE "organizationId" = $1
+       AND "businessUnit" = $2
+       AND "key" = $3
+       AND active = true
+     ORDER BY "effectiveFrom", id
+     FOR UPDATE`,
+    [organizationId, normalized.businessUnit, normalized.key]
+  );
+  const existingRows = existingResult.rows || [];
+  existingRows.forEach(serializeCommercialConfiguration);
+  const plan = buildEffectiveDatedOverlapPlan(existingRows, window);
+  await applyCommercialRulePlan(client, plan, actorId);
+  const inserted = await client.query(
+    `INSERT INTO "commercialConfiguration" (
+       "organizationId", "businessUnit", "key", value, "valueType",
+       "effectiveFrom", "effectiveTo", active, description,
+       "createdByUserId", "updatedByUserId", "createdAt", "updatedAt"
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9, $9, NOW(), NOW())
+     RETURNING id, "organizationId", "businessUnit", "key", value, "valueType",
+               "effectiveFrom", "effectiveTo", active, description,
+               "createdByUserId", "updatedByUserId", "createdAt", "updatedAt"`,
+    [
+      organizationId,
+      normalized.businessUnit,
+      normalized.key,
+      normalized.storedValue,
+      normalized.valueType,
+      window.effectiveFrom.toISOString(),
+      window.effectiveTo?.toISOString() || null,
+      String(payload.description || "").trim().slice(0, 500) || null,
+      actorId,
+    ]
+  );
+  return {
+    record: serializeCommercialConfiguration(inserted.rows[0]),
+    plan,
+    previousRecords: existingRows.filter((row) => plan.some((action) => action.id === Number(row.id))),
+  };
+};

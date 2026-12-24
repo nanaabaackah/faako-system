@@ -13,6 +13,14 @@ function WaterLedgerLoading({ label }) {
   );
 }
 
+// Pay-later orders show their due date; past it, with money owed, "Overdue".
+function OrderDue({ order, formatDate }) {
+  if (!order?.dueDate) return null;
+  return order.overdue
+    ? <span className="water-module-order-pill is-overdue">Overdue · due {formatDate(order.dueDate)}</span>
+    : <span className="water-module-order-subnote">Due {formatDate(order.dueDate)}</span>;
+}
+
 export default function WaterLedgersSection({
   module = "orders",
   canRecordSales = false,
@@ -30,6 +38,7 @@ export default function WaterLedgersSection({
   openOrderEditor,
   handleOrderDelete,
   openCollection,
+  openReceipt,
   canReconcilePayments,
   formatDate,
   formatCurrency,
@@ -205,6 +214,7 @@ export default function WaterLedgersSection({
                                 <span className={`water-module-order-pill is-${paymentStatus}`}>
                                   {getSalePaymentStatusLabel(sale.paymentStatus, sale.paymentMethod)}
                                 </span>
+                                {mixed ? null : <OrderDue order={order} formatDate={formatDate} />}
                               </div>
                             </td>
                             <td data-label="Qty">
@@ -251,6 +261,7 @@ export default function WaterLedgersSection({
                               <span className={`water-module-order-pill is-${order.paymentStatus}`}>
                                 {getOrderStatusLabel(order.paymentStatus)}
                               </span>
+                              <OrderDue order={order} formatDate={formatDate} />
                             </div>
                           </td>
                           <td data-label="Qty" className="is-empty-cell" />
@@ -262,7 +273,12 @@ export default function WaterLedgersSection({
                           </td>
                           <td data-label="Paid"><span className="water-module-table-value">{formatCurrency(order.amountPaidCents)}</span></td>
                           <td data-label="Balance"><span className="water-module-table-value">{formatCurrency(order.balanceDueCents)}</span></td>
-                          <td className="water-module-order-actions is-empty-cell" data-label="Action" />
+                          <td className="water-module-order-actions" data-label="Action">
+                            {canRecordSales && openReceipt ? <PortalAction icon={faMoneyCheckDollar}
+                              label={`Record payment for water order ${order.orderId}`}
+                              onClick={(event) => { event.stopPropagation(); openReceipt(order); }}
+                              disabled={saving || loading || order.balanceDueCents <= 0} /> : null}
+                          </td>
                         </tr>,
                         ...order.lines.map(lineRow),
                       ];

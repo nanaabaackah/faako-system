@@ -4,7 +4,7 @@ import { DateField, InlineNotice, SelectField, useERPDialog } from "@faako/ui";
 import PortalAction from "../../../components/PortalAction.jsx";
 import { faFloppyDisk, faMoneyCheckDollar, faXmark } from "../../../icons/iconSet.js";
 
-export default function WaterCollectionModal({ sale, collections, onClose, onSubmit, onApplyCredit, onCorrect, onReconcileLegacy, canReconcilePayments = false, saving, error, formatCurrency }) {
+export default function WaterCollectionModal({ sale, collections, onClose, onSubmit, onApplyCredit, onCorrect, onReallocate, onReconcileLegacy, canReconcilePayments = false, saving, error, formatCurrency }) {
   const [form, setForm] = useState({ amount: "", method: "cash", transactionReference: "", paidAt: new Date().toISOString().slice(0, 10), notes: "" });
   const [retainCustomerCredit, setRetainCustomerCredit] = useState(false);
   const [applyExistingCredit, setApplyExistingCredit] = useState(false);
@@ -18,6 +18,12 @@ export default function WaterCollectionModal({ sale, collections, onClose, onSub
   const [availableCredit, setAvailableCredit] = useState(null);
   const [creditError, setCreditError] = useState("");
   const creditAmountCents = Math.min(availableCredit || 0, Number(sale.balanceDueCents));
+  // Part of the credit may be applied (RW-05): up to the order balance or the credit.
+  const [creditInput, setCreditInput] = useState(null);
+  const chosenCreditCents = creditInput === null
+    ? creditAmountCents
+    : Math.round((Number(String(creditInput).replace(/,/g, "")) || 0) * 100);
+  const creditAmountValid = chosenCreditCents > 0 && chosenCreditCents <= creditAmountCents;
   const excessCents = Math.max(0, Math.round(Number(form.amount || 0) * 100) - Number(sale.balanceDueCents));
   useEffect(() => {
     if (!sale.customerId) return;
@@ -112,16 +118,22 @@ export default function WaterCollectionModal({ sale, collections, onClose, onSub
             <p>{formatCurrency(availableCredit)} available across Water products. Applying it records no new money received.</p>
             {availableCredit > 0 && sale.balanceDueCents > 0 && <form className="water-module-form water-apply-credit-form" onSubmit={(event) => {
               event.preventDefault();
-              if (!saving && applyExistingCredit && creditAmountCents > 0) {
-                onApplyCredit({ saleId: sale.id, amount: (creditAmountCents / 100).toFixed(2) });
+              if (!saving && applyExistingCredit && creditAmountValid) {
+                onApplyCredit({ saleId: sale.id, amount: (chosenCreditCents / 100).toFixed(2) });
               }
             }}>
-              <label className="water-credit-checkbox">
-                <input type="checkbox" checked={applyExistingCredit} disabled={saving || creditAmountCents <= 0} onChange={(event) => setApplyExistingCredit(event.target.checked)} />
-                Apply {formatCurrency(creditAmountCents)} of this customer's available credit to Sale #{sale.id}
+              <label>Credit to apply (GHS)
+                <input type="number" min="0.01" max={(creditAmountCents / 100).toFixed(2)} step="0.01" inputMode="decimal"
+                  value={creditInput ?? (creditAmountCents / 100).toFixed(2)} disabled={saving}
+                  onChange={(event) => { setCreditInput(event.target.value); setApplyExistingCredit(false); }} />
               </label>
-              <p>{formatCurrency(creditAmountCents)} will be applied to this order only if selected. Any remaining credit stays available for future orders.</p>
-              <PortalAction type="submit" className="admin-primary water-credit-apply-action" icon={faMoneyCheckDollar} label={saving ? "Applying credit…" : "Apply customer credit"} disabled={saving || creditAmountCents <= 0 || !applyExistingCredit} />
+              {!creditAmountValid ? <p role="alert">Enter an amount up to {formatCurrency(creditAmountCents)}, the most that can be applied to this order.</p> : null}
+              <label className="water-credit-checkbox">
+                <input type="checkbox" checked={applyExistingCredit} disabled={saving || !creditAmountValid} onChange={(event) => setApplyExistingCredit(event.target.checked)} />
+                Apply {formatCurrency(creditAmountValid ? chosenCreditCents : 0)} of this customer's available credit to Sale #{sale.id}
+              </label>
+              <p>{formatCurrency(creditAmountValid ? chosenCreditCents : 0)} will be applied to this order only if selected. Any remaining credit stays available for future orders.</p>
+              <PortalAction type="submit" className="admin-primary water-credit-apply-action" icon={faMoneyCheckDollar} label={saving ? "Applying credit…" : "Apply customer credit"} disabled={saving || !creditAmountValid || !applyExistingCredit} />
             </form>}
           </>}
         </section>}
@@ -131,9 +143,13 @@ export default function WaterCollectionModal({ sale, collections, onClose, onSub
             {String(entry.isCreditApplication ? entry.appliedAt : entry.paidAt).slice(0, 10)} · {entry.isCreditApplication ? "Customer credit" : entry.method} · {formatCurrency(entry.amountCents)} · {entry.applicationStatus} · {entry.providerReference || entry.reference}
             {!entry.isCreditApplication && entry.cashReceivedCents > entry.amountCents ? ` · ${formatCurrency(entry.cashReceivedCents)} received; excess retained as Water credit` : ""}
             {entry.correctionReason ? ` · Corrected: ${entry.correctionReason}` : ""}
+            {entry.applicationStatus === "REVERSED" && !entry.supersededAt && entry.reallocationReason ? ` · Moved: ${entry.reallocationReason}` : ""}
             {canReconcilePayments && !entry.isCreditApplication && entry.applicationStatus === "APPLIED"
               && !entry.supersededAt && entry.source === "MANUAL" && entry.verificationStatus === "MANUAL"
               && <PortalAction icon={faMoneyCheckDollar} label="Correct payment" onClick={() => openCorrection(entry)} disabled={saving} />}
+            {canReconcilePayments && onReallocate && entry.applicationStatus === "APPLIED"
+              && !entry.supersededAt && entry.source === "MANUAL" && entry.verificationStatus === "MANUAL"
+              && <PortalAction icon={faMoneyCheckDollar} label="Move payment" onClick={() => onReallocate(entry)} disabled={saving} />}
           </li>)}</ul> : <p>No verified collections recorded.</p>}
         </section>
         {canReconcilePayments && correction && <form className="water-module-form water-order-modal-form" aria-label="Correct recorded payment" onSubmit={(event) => {

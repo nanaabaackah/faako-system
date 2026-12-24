@@ -861,7 +861,9 @@ model PaymentApplication {
   appliedAt       DateTime @default(now())
   createdAt       DateTime @default(now())
 
-  @@unique([organizationId, paymentId, payableType, payableId])
+  /// One applied row per receipt and payable: the partial unique index
+  /// paymentApplication_payment_payable_key (WHERE status = 'APPLIED') lives in
+  /// migration 20261224120000_water_payment_reallocation.
   @@index([organizationId, payableType, payableId, status])
   @@index([organizationId, customerId, appliedAt])
   @@map("paymentApplication")
@@ -904,6 +906,8 @@ model WaterPaymentCorrection {
   reason                    String
   actorId                   Int
   idempotencyKey            String
+  /// REALLOCATED only: { before, after, remainderCents } (RW-02).
+  allocationChange          Json?
   createdAt                 DateTime @default(now()) @db.Timestamptz
 
   @@unique([organizationId, idempotencyKey])
@@ -1037,6 +1041,9 @@ model WaterOrder {
   paymentMethod    String       @default("cash")
   notes            String?
   date             DateTime     @db.Timestamptz(6)
+  /// Set from credit terms for pay-later orders; NULL for legacy orders (D5).
+  /// The partial index waterOrder_org_due_idx lives in its migration.
+  dueDate          DateTime?    @db.Date
   createdByUserId  Int?
   createdByName    String?
   createdAt        DateTime     @default(now()) @db.Timestamptz(6)

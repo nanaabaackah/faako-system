@@ -156,6 +156,7 @@ export const groupWaterOrderLines = (lines = []) => {
       orderId,
       lines: sorted,
       date: first.date,
+      dueDate: first.dueDate ?? null,
       createdAt: first.createdAt,
       customerId: first.customerId ?? null,
       customerName: first.customerName || "",
