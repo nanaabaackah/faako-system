@@ -84,6 +84,8 @@ Only the low-risk audit backend adapter was moved behind a representative domain
   (`stock-catalogue-fields.md`). Website visibility is an explicit flag set by staff,
   not inferred from names or categories. Ownership is stored, not inferred from supplier
   links. Both are set from today's behaviour, so nothing changes until R4.2 reads them.
+- From R4.2 the public `GET /api/inventory` lists only items with `showOnWebsite = true`,
+  and its variants give `availableQty` instead of exact stock and reservations.
 
 ## Deferred refactors
 

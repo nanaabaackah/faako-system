@@ -135,6 +135,36 @@ export const parseReorderInput = (value) => {
   return { provided: true, invalid: false, value: Math.round(parsed) };
 };
 
+export const DEFAULT_STOCK_UNIT = "each";
+const STOCK_UNIT_PATTERN = /^[a-z][a-z0-9 -]{0,23}$/;
+const OWNERSHIP_VALUES = new Set(["owned", "outsourced"]);
+
+// Each field is undefined when not sent, so an update keeps the stored value.
+export const parseCatalogueFieldsInput = (payload = {}) => {
+  const result = { showOnWebsite: undefined, unit: undefined, ownership: undefined, error: "" };
+  if (hasOwn(payload, "showOnWebsite")) {
+    if (typeof payload.showOnWebsite !== "boolean") {
+      return { ...result, error: "Show on website must be true or false." };
+    }
+    result.showOnWebsite = payload.showOnWebsite;
+  }
+  if (hasOwn(payload, "unit")) {
+    const unit = String(payload.unit ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (!STOCK_UNIT_PATTERN.test(unit)) {
+      return { ...result, error: "Unit must be a short word such as each, pack or set." };
+    }
+    result.unit = unit;
+  }
+  if (hasOwn(payload, "ownership")) {
+    const ownership = String(payload.ownership ?? "").trim().toLowerCase();
+    if (!OWNERSHIP_VALUES.has(ownership)) {
+      return { ...result, error: "Ownership must be owned or outsourced." };
+    }
+    result.ownership = ownership;
+  }
+  return result;
+};
+
 const toCents = (value) => {
   const num = parseNumber(value, Number.NaN);
   if (!Number.isFinite(num)) return null;
@@ -459,6 +489,8 @@ export async function handler(event = {}) {
       }
 
       // Intentionally public: storefront inventory reads for the configured public organization only.
+      // Only items staff marked "Show on website" (owner decision D1, RB-09). Variants give the
+      // available quantity, not exact stock, reservations or reorder settings.
       const organizationId = await resolveConfiguredPublicOrganizationId(client);
       await applyRequestOrganizationContext(client, organizationId);
       await seedDefaultSourceCategories(client, organizationId);
@@ -500,10 +532,7 @@ export async function handler(event = {}) {
                  'variantNumber', v."variantNumber",
                  'color', v.color,
                  'size', v.size,
-                 'stockQty', v."stockQty",
-                 'reservedQty', v."reservedQty",
                  'availableQty', GREATEST(v."stockQty" - v."reservedQty", 0),
-                 'reorderLevel', v."reorderLevel",
                  'priceOverride', CASE WHEN v."priceOverride" IS NULL THEN NULL ELSE (v."priceOverride"::numeric / 100) END,
                  'status', v.status
                )
@@ -522,6 +551,7 @@ export async function handler(event = {}) {
            AND ${CORE_INVENTORY_SCOPE_SQL}
            AND COALESCE(p."isDeleted", false) = false
            AND COALESCE(p."isArchived", false) = false
+           AND p."showOnWebsite" = true
          ORDER BY p.id ASC`,
         [organizationId]
       );
@@ -617,6 +647,9 @@ export async function handler(event = {}) {
             p."deletedAt" AS "deletedAt",
             p."reorderLevel" AS "reorderLevel",
             p."reorderQuantity" AS "reorderQuantity",
+            p."showOnWebsite" AS "showOnWebsite",
+            p.unit,
+            p.ownership,
             p.currency,
             p."lastUpdatedAt",
             p."lastUpdatedByUserId",
@@ -778,6 +811,9 @@ export async function handler(event = {}) {
           p."deletedAt" AS "deletedAt",
           p."reorderLevel" AS "reorderLevel",
           p."reorderQuantity" AS "reorderQuantity",
+          p."showOnWebsite" AS "showOnWebsite",
+          p.unit,
+          p.ownership,
           p.currency,
           p."lastUpdatedAt",
           p."lastUpdatedByUserId",
@@ -1837,6 +1873,21 @@ export async function handler(event = {}) {
     let nextReorderLevel = reorderLevel;
     let nextReorderQuantity = reorderQuantity;
     let previousStock = null;
+    // Website visibility (D1), unit (RB-12) and ownership (owner decision #5).
+    // New items start hidden and counted in "each"; without an explicit choice,
+    // an item saved with a supplier is outsourced, as the Stock page inferred.
+    const catalogueFieldsInput = parseCatalogueFieldsInput(payload);
+    if (catalogueFieldsInput.error) {
+      return {
+        statusCode: 400,
+        headers: getCorsHeaders(event),
+        body: JSON.stringify({ error: catalogueFieldsInput.error, code: "VALIDATION_ERROR" }),
+      };
+    }
+    let nextShowOnWebsite = catalogueFieldsInput.showOnWebsite ?? false;
+    let nextUnit = catalogueFieldsInput.unit ?? DEFAULT_STOCK_UNIT;
+    let nextOwnership = catalogueFieldsInput.ownership
+      ?? (hasVendorLinkInput && requestedVendorIds.length ? "outsourced" : "owned");
 
     if (reorderLevelInput.invalid || reorderQuantityInput.invalid) {
       return {
@@ -1890,7 +1941,10 @@ export async function handler(event = {}) {
            "attendantsNeeded",
            "imageUrl",
            "reorderLevel",
-           "reorderQuantity"
+           "reorderQuantity",
+           "showOnWebsite",
+           unit,
+           ownership
          FROM "product"
          WHERE id = $1 AND "organizationId" = $2
            AND NOT EXISTS (
@@ -2057,6 +2111,15 @@ export async function handler(event = {}) {
         nextReorderLevel = currentProduct.reorderLevel;
         nextReorderQuantity = currentProduct.reorderQuantity;
       }
+      if (!canEditInventoryDirectly(actorRole) || catalogueFieldsInput.showOnWebsite === undefined) {
+        nextShowOnWebsite = currentProduct.showOnWebsite === true;
+      }
+      if (!canEditInventoryDirectly(actorRole) || catalogueFieldsInput.unit === undefined) {
+        nextUnit = currentProduct.unit || DEFAULT_STOCK_UNIT;
+      }
+      if (!canEditInventoryDirectly(actorRole) || catalogueFieldsInput.ownership === undefined) {
+        nextOwnership = currentProduct.ownership || "owned";
+      }
     } else {
       sku = generateSku(name, nextSourceCategoryCode);
       if (!canViewCostPrices(authUser)) {
@@ -2107,12 +2170,15 @@ export async function handler(event = {}) {
         "imageUrl",
         "reorderLevel",
         "reorderQuantity",
+        "showOnWebsite",
+        "unit",
+        "ownership",
         "isActive",
         "lastUpdatedByUserId",
         "lastUpdatedAt",
         "createdAt",
         "updatedAt"
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,true,$25,NOW(),NOW(),NOW())
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,true,$28,NOW(),NOW(),NOW())
       ON CONFLICT ("organizationId", "sku") DO UPDATE
       SET "barcode" = EXCLUDED."barcode",
           "name" = EXCLUDED."name",
@@ -2136,6 +2202,9 @@ export async function handler(event = {}) {
           "imageUrl" = COALESCE(EXCLUDED."imageUrl", "product"."imageUrl"),
           "reorderLevel" = COALESCE(EXCLUDED."reorderLevel", "product"."reorderLevel"),
           "reorderQuantity" = COALESCE(EXCLUDED."reorderQuantity", "product"."reorderQuantity"),
+          "showOnWebsite" = EXCLUDED."showOnWebsite",
+          "unit" = EXCLUDED."unit",
+          "ownership" = EXCLUDED."ownership",
           "isActive" = true,
           "lastUpdatedByUserId" = EXCLUDED."lastUpdatedByUserId",
           "lastUpdatedAt" = NOW(),
@@ -2165,6 +2234,9 @@ export async function handler(event = {}) {
         "attendantsNeeded" AS "attendantsNeeded",
         "reorderLevel",
         "reorderQuantity",
+        "showOnWebsite",
+        unit,
+        ownership,
         "isActive" AS status,
         CASE
           WHEN COALESCE("isActive", true) = false THEN 'Unavailable'
@@ -2206,6 +2278,9 @@ export async function handler(event = {}) {
         nextImageUrl,
         nextReorderLevel,
         nextReorderQuantity,
+        nextShowOnWebsite,
+        nextUnit,
+        nextOwnership,
         actor.userId,
       ]);
 
