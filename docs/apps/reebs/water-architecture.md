@@ -49,7 +49,8 @@ visibility is not authoritative.
 Standalone navigation uses the REEBS sidebar layout, whose unchanged styles are
 shared with Portal through `@faako/ui/reebs-sidebar.css`. Dashboard `/` comes
 first, then an Operations group with Orders `/orders`, Customers `/customers`
-and Stock `/stock`. Group headings are plain text. `/sales` redirects to
+and Stock `/stock`, then a Finance group with Payments `/payments` (owner and
+admin, `canViewFinance`). Group headings are plain text. `/sales` redirects to
 `/orders?new=1`. Each page's title is its module name; there is no breadcrumb.
 The product picker is a Stock filter only. These modules render within the
 shared Water workspace; navigation does not discard the selected Stock product
@@ -151,6 +152,97 @@ New MoMo orders default pending. Selecting MoMo does not initiate a charge or
 prove payment. Shared settlement marks an order paid only when fully covered.
 Dashboard reads never persist these projections. Collection summaries follow
 the selected sale period, not a collection-date cashflow reporting period.
+
+One receipt can pay several order lines of one customer, across products
+(`record_collection` with `allocations: [{ saleId, amount }]`, up to 20 lines).
+The API locks every line in id order, caps each allocation at that line's
+balance, and keeps an unallocated remainder only as consented customer credit.
+The receipt is one `paymentRecord` with one `paymentApplication` per line.
+Without `allocations`, `record_collection` pays one line as before.
+
+A receipt's cash is counted once. Each applied application counts its own
+amount, and the receipt's first applied application also carries the
+unallocated remainder, so a receipt's applied rows add up to exactly the amount
+received, whichever products it paid. An application written in a later
+transaction than its receipt (`createdAt` differs) is a spend of retained
+credit.
+
+Customer credit can be applied in part: `apply_customer_credit` takes any
+positive amount up to the smaller of the credit available and the order's
+balance (RW-05).
+
+Unapplied money on a receipt is spendable credit only under one rule
+(`loadWaterCustomerCredit`): every application is a GHS Water order line of
+the receipt's customer, and any reversed application is explained by a
+reallocation. Receipts holding money that fail the rule are listed as "Credit
+needing review" (`loadWaterCreditNeedingReview`, RW-06), the exact negation of
+the same SQL. Listing them never makes them spendable. The customer drawer
+shows them under the spendable amount.
+
+### Payments module
+
+`/payments` has four views, each a deep link: All payments (default),
+`?view=outstanding`, `?view=credits` and `?view=reconciliation`. It is built
+from the all-products read; it adds no write path, and every change still goes
+through the audited Water commands (record, move, correct, apply credit).
+
+- All payments: one row per receipt across products, where its money is now,
+  any amount kept as credit, and its status (Applied, Moved, Credit only,
+  Corrected). Corrected receipts stay listed and are left out of the total.
+- Outstanding: open orders oldest first, with due dates, the overdue total and
+  "Record payment".
+- Credits: spendable credit per customer and the credit needing review.
+- Reconciliation: legacy paid lines and credit needing review, then the
+  receipts that were corrected or moved, with their reasons.
+
+For owners and admins the all-products read adds `credits` (every customer's
+spendable credit and credit needing review) and each collection row carries
+`receiptAmountCents`. Staff responses never include either. Other roles see a
+notice on `/payments` and record payments from Orders.
+
+### Moving a payment
+
+Owners and admins can move a manual receipt's money between one customer's
+order lines, across products (`reallocate_payment`, RW-02). Without a customer,
+a receipt can only move within its own order. The receipt (amount, method,
+date, reference) never changes. Applications that change are reversed, new
+ones are written with the receipt's date, unchanged ones are left alone, and
+money no longer allocated stays as customer credit only with consent. A reason
+is required; a `waterPaymentCorrection` row of type `REALLOCATED` keeps the
+before and after allocations, and a receipt can be moved more than once.
+Provider-verified and superseded receipts cannot be moved. A move must leave
+at least one order line paid (`WATER_REALLOCATION_EMPTY`): a receipt counts
+as cash received through its applied rows, so moving all of it to credit would
+drop it from cash collected. Refunding or reversing a payment is Correct
+payment.
+
+The command locks the order lines in id order, then the customer's credit
+lock, then the receipt, the same order as spending credit. A move whose
+receipt changed between its first read and those locks is refused with
+`WATER_REALLOCATION_STALE`.
+
+Applications written by a move are not credit spends: a later application is
+a credit spend only when no reallocation of that receipt shares its
+transaction time. A receipt's reversed rows left by a move do not make its
+remaining credit unspendable, and do not stop the receipt being corrected.
+
+The shared unique key on `paymentApplication` (organisation, receipt, payable)
+now applies to `APPLIED` rows only (migration
+`20261224120000_water_payment_reallocation`), so a receipt can pay a line again
+after a move. REEBS Core only adds an application together with a new receipt,
+so Core behaviour is unchanged; the change still needs a Core review (D3).
+
+### Due dates
+
+`waterOrder."dueDate"` (a calendar date) is set when a pay-later (`credit`)
+order is created: the order date in UTC plus 14 days
+(`resolveWaterDueDate`, `WATER_DEFAULT_CREDIT_TERMS_DAYS`). Cash and MoMo
+orders, and every order created before migration
+`20261224090000_water_order_due_dates`, have no due date; the migration does
+not backfill one (D5). Correcting an order's date keeps its terms by moving the
+due date by the same number of days. An order is overdue when it has a due
+date before today and a balance due (`isWaterOrderOverdue`). The terms are a
+constant until Water settings exist (R4).
 
 ## Core Dashboard boundary
 

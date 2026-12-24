@@ -19,7 +19,7 @@ import {
 import { withWaterBusinessContext } from "@faako/api-contracts/reebs";
 import { buildWaterSummary } from "@faako/water-domain/waterReporting";
 export { buildWaterSummary } from "@faako/water-domain/waterReporting";
-import { normalizeWaterPaymentMethod as normalizePaymentMethod } from "@faako/water-domain";
+import { normalizeWaterPaymentMethod as normalizePaymentMethod, resolveWaterDueDate } from "@faako/water-domain";
 import { loadWaterCollections, projectWaterSales } from "../modules/water/reporting.js";
 import {
   buildWaterPricingPermissions,
@@ -32,8 +32,8 @@ import { getWaterActionError } from "../modules/water/actionErrors.js";
 import { assertWaterRevision } from "../modules/water/revisions.js";
 import { runWaterCommand, runWaterTransaction } from "../modules/water/commands.js";
 import { recordManualWaterPayment } from "../modules/payments/manualPaymentService.js";
-import { applyWaterCustomerCredit } from "../modules/water/customerCredit.js";
-import { correctManualWaterPayment, reconcileLegacyWaterPayment } from "../modules/water/paymentCorrections.js";
+import { applyWaterCustomerCredit, loadWaterCreditNeedingReview, loadWaterCustomerCredit } from "../modules/water/customerCredit.js";
+import { correctManualWaterPayment, reallocateWaterPayment, reconcileLegacyWaterPayment } from "../modules/water/paymentCorrections.js";
 import { mergeWaterDashboards } from "@faako/water-domain/waterProductsView";
 import { assertWaterCommercialEdit, loadWaterAppliedCollections, projectWaterSettlement, waterSettlementError } from "../modules/water/settlement.js";
 import { deriveWaterSettlement } from "../../shared/waterSettlement.js";
@@ -73,6 +73,7 @@ const WATER_ACTIONS = new Set([
   "apply_customer_credit",
   "record_collection",
   "correct_collection",
+  "reallocate_payment",
   "reconcile_legacy_payment",
   "create_customer",
   "restock",
@@ -959,6 +960,9 @@ const buildDashboard = async (client, organizationId, options = {}) => {
       `"waterSale"`,
       [
         "id",
+        // The due date belongs to the order (RW-08); NULL for legacy orders.
+        `(SELECT o."dueDate"::text FROM "waterOrder" o WHERE o.id = "waterSale"."orderId"
+          AND o."organizationId" = "waterSale"."organizationId") AS "dueDate"`,
         "\"productKey\"",
         "\"productName\"",
         "quantity",
@@ -1058,14 +1062,16 @@ const buildDashboard = async (client, organizationId, options = {}) => {
   const latestRecordedUnitCost = Number(restocks[0]?.unitCost);
   // An order can hold every Water product, so the order form needs each
   // product's current selling prices (never costs) alongside the selected one.
-  const productPricing = includePricing
-    ? Object.fromEntries(await Promise.all(WATER_PRODUCTS.map(async (entry) => [
-      entry.key,
-      toDashboardPricing(entry.key === product.key
+  // One connection runs one query at a time, so products are read in turn.
+  let productPricing = null;
+  if (includePricing) {
+    productPricing = {};
+    for (const entry of WATER_PRODUCTS) {
+      productPricing[entry.key] = toDashboardPricing(entry.key === product.key
         ? commercialPricing
-        : await loadWaterDashboardPricing(client, organizationId, entry.key)),
-    ])))
-    : null;
+        : await loadWaterDashboardPricing(client, organizationId, entry.key));
+    }
+  }
 
   return withWaterBusinessContext({
     permissions: buildWaterPricingPermissions(options.role),
@@ -1112,12 +1118,14 @@ const insertWaterOrderHeader = async (client, header) => {
   const result = await client.query(
     `INSERT INTO "waterOrder" (
        "organizationId", "customerId", "customerName", "saleChannel", "paymentMethod",
-       "notes", "date", "createdByUserId", "createdByName"
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       "notes", "date", "createdByUserId", "createdByName", "dueDate"
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      RETURNING id`,
     [
       header.organizationId, header.customerId, header.customerName, header.saleChannel,
       header.paymentMethod, header.notes, header.date, header.createdByUserId, header.createdByName,
+      // Pay-later orders are due after the credit terms (D5); others have none.
+      resolveWaterDueDate(header.date, header.paymentMethod),
     ]
   );
   const orderId = Number(result.rows?.[0]?.id);
@@ -1345,7 +1353,21 @@ export async function handler(event = {}) {
             includePricing: entry.key === WATER_PRODUCTS[0].key,
           }), authUser.role));
         }
-        return json(200, withWaterBusinessContext(mergeWaterDashboards(presented)));
+        const merged = mergeWaterDashboards(presented);
+        // Payments › Credits (owner and admin): every customer's spendable
+        // credit and the credit needing review (RW-06). Staff never get it.
+        if (merged.permissions?.canViewFinance && merged.permissions?.canViewCost) {
+          const available = await loadWaterCustomerCredit(client, organizationId, null);
+          const review = await loadWaterCreditNeedingReview(client, organizationId, null);
+          merged.credits = {
+            availableCents: available.availableCents,
+            available: available.credits.map((row) => ({ id: Number(row.id), reference: row.reference, paidAt: row.paidAt,
+              customerId: Number(row.customerId), customerName: row.customerName || null, availableCents: row.availableCents })),
+            needingReviewCents: review.heldCents,
+            needingReview: review.receipts,
+          };
+        }
+        return json(200, withWaterBusinessContext(merged));
       }
       return await respondWithDashboard();
     }
@@ -1421,10 +1443,17 @@ export async function handler(event = {}) {
       action, payload, idempotencyKey, actorName: createdByName, requestId: getEventHeader(event, "x-request-id"),
     }, async (command) => {
     if (action === "record_collection") {
-      const saleId = parsePositiveInteger(payload.saleId);
+      // allocations: [{ saleId, amount }] lets one receipt pay several order
+      // lines of one customer, across products (RW-07). Without it, saleId.
+      const allocations = Array.isArray(payload.allocations)
+        ? payload.allocations.map((allocation) => ({
+          saleId: parsePositiveInteger(allocation?.saleId), amountCents: parseMoney(allocation?.amount),
+        }))
+        : null;
+      const saleId = allocations ? allocations[0]?.saleId : parsePositiveInteger(payload.saleId);
       if (!saleId) return json(400, { error: "A valid Water sale is required." });
       await recordManualWaterPayment(client, {
-        organizationId, saleId, productKey: product.key,
+        organizationId, saleId, productKey: product.key, ...(allocations ? { allocations } : {}),
         amountCents: parseMoney(payload.amount), method: payload.method,
         providerReference: payload.transactionReference, paidAt: payload.paidAt,
         idempotencyKey, notes: payload.notes,
@@ -1455,6 +1484,23 @@ export async function handler(event = {}) {
       };
       if (action === "correct_collection") await correctManualWaterPayment(client, details);
       else await reconcileLegacyWaterPayment(client, details);
+      return { statusCode: 200 };
+    }
+
+    // Move a receipt's money between one customer's order lines (RW-02). The
+    // receipt is unchanged; owner and admin only, with a reason.
+    if (action === "reallocate_payment") {
+      const paymentId = parsePositiveInteger(payload.paymentId);
+      if (!paymentId) return json(400, { error: "A valid Water payment is required." });
+      if (!Array.isArray(payload.allocations)) return json(400, { error: "List the order lines this payment should pay." });
+      await reallocateWaterPayment(client, {
+        organizationId, productKey: product.key, paymentId,
+        allocations: payload.allocations.map((allocation) => ({
+          saleId: parsePositiveInteger(allocation?.saleId), amountCents: parseMoney(allocation?.amount),
+        })),
+        reason: payload.reason, retainCustomerCredit: payload.retainCustomerCredit === true,
+        idempotencyKey, actorId: createdByUserId, requestId: getEventHeader(event, "x-request-id"),
+      });
       return { statusCode: 200 };
     }
 
@@ -2282,7 +2328,10 @@ export async function handler(event = {}) {
           await client.query(
             `UPDATE "waterOrder"
              SET "customerId" = $3, "customerName" = $4, "saleChannel" = $5, "paymentMethod" = $6,
-                 "notes" = $7, "date" = $8, "updatedAt" = NOW(), "updatedByUserId" = $9, "updatedByName" = $10
+                 "notes" = $7, "date" = $8, "updatedAt" = NOW(), "updatedByUserId" = $9, "updatedByName" = $10,
+                 -- A corrected order date moves the due date by the same terms.
+                 "dueDate" = CASE WHEN "dueDate" IS NULL THEN NULL
+                   ELSE ($8::timestamptz AT TIME ZONE 'UTC')::date + ("dueDate" - ("date" AT TIME ZONE 'UTC')::date) END
              WHERE id = $1 AND "organizationId" = $2`,
             [orderId, organizationId, customerId, customerName, saleChannel, paymentMethod, notes, date,
               createdByUserId, createdByName]

@@ -25,7 +25,9 @@ export default function WaterKpiGrid({
   periodAriaLabel = "Select water stock period",
   stockByProduct = null,
   soldDetail,
+  overdueOrders = null,
 }) {
+  const overdueBalance = (overdueOrders || []).reduce((sum, order) => sum + Number(order.balanceDueCents || 0), 0);
   return (
     <section id="water-overview" tabIndex={-1} aria-label="Water overview" className="water-module-kpi-stack">
       <div className="water-module-kpi-toolbar">
@@ -72,7 +74,7 @@ export default function WaterKpiGrid({
             <AppIcon icon={faReceipt} />
             <strong>{salesCount}</strong>
           </div>
-          <span>{unpaidOrderCount} open</span>
+          <span>{unpaidOrderCount} open{overdueOrders ? ` · ${overdueOrders.length} overdue` : ""}</span>
         </article>
         {canViewFinance ? <><article className="water-module-kpi bubble-card">
           <p className="water-module-kpi-label">Water revenue</p>
@@ -120,6 +122,7 @@ export default function WaterKpiGrid({
             <div><dt>Extra expenses</dt><dd>{formatCurrency(trackingSummary.extraExpenses)}</dd></div>
             <div><dt>Cash position</dt><dd>{formatOptionalCurrency(trackingSummary.cashPosition)}</dd></div>
             <div><dt>Current outstanding balance</dt><dd>{formatCurrency(liveSummary.outstandingBalance)}</dd></div>
+            {overdueOrders ? <div><dt>Overdue balance</dt><dd>{formatCurrency(overdueBalance)} · {overdueOrders.length} orders</dd></div> : null}
             <div><dt>Pay-later outstanding</dt><dd>{formatCurrency(liveSummary.outstandingCredit)} · {totalCreditCount} sales</dd></div>
             <div><dt>Cash sales</dt><dd>{formatCurrency(trackingSummary.cashSalesTotal)} · {formatCurrency(trackingSummary.pendingCash)} pending</dd></div>
             <div><dt>MoMo sales</dt><dd>{formatCurrency(trackingSummary.momoSalesTotal)} · {formatCurrency(trackingSummary.pendingMomo)} pending</dd></div>

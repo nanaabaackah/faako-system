@@ -8,7 +8,11 @@ export {
   WATER_PRODUCTS,
   getWaterProduct,
 } from "./waterProducts.js";
-export { normalizeWaterPaymentMethod, defaultNewWaterPaymentStatus, getWaterCollectedCents, getWaterBalanceDueCents } from "./waterPayments.js";
+export {
+  MAX_WATER_RECEIPT_ALLOCATIONS, WATER_DEFAULT_CREDIT_TERMS_DAYS, allocateWaterReceipt,
+  isWaterOrderOverdue, resolveWaterDueDate,
+  normalizeWaterPaymentMethod, defaultNewWaterPaymentStatus, getWaterCollectedCents, getWaterBalanceDueCents,
+} from "./waterPayments.js";
 export {
   MAX_WATER_ORDER_LINES,
   allocateWaterOrderDiscount,

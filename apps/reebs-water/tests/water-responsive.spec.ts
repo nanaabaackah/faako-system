@@ -95,7 +95,7 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     if (await toggle.isVisible()) await toggle.click();
     const nav = page.getByRole("navigation", { name: "REEBS Water navigation", exact: true });
     await expect(nav).toBeVisible();
-    await expect(nav.getByRole("link")).toHaveText(["Dashboard", "Orders", "Customers", "Stock"]);
+    await expect(nav.getByRole("link")).toHaveText(["Dashboard", "Orders", "Customers", "Stock", "Payments"]);
     await page.screenshot({ path: testInfo.outputPath(`water-sidebar-${width}.png`), fullPage: true });
     await openWaterModule(page, "Sales");
     await page.getByLabel("15pk Gwater quantity", { exact: true }).fill("3");
@@ -231,7 +231,7 @@ for (const width of [320, 768, 1440]) {
     await expect(page.locator('a[href="/admin"]')).toHaveCount(0);
     const toggle = page.getByRole("button", { name: "Water navigation", exact: true });
     if (await toggle.isVisible()) await toggle.click();
-    await expect(page.locator(".water-sidebar .portal-sidebar__group-label")).toHaveText(["Operations"]);
+    await expect(page.locator(".water-sidebar .portal-sidebar__group-label")).toHaveText(["Operations", "Finance"]);
     await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
@@ -384,6 +384,12 @@ test("operational Water users cannot see internal cost or pricing controls", asy
   await expect(page.getByRole("heading", { level: 1, name: "Stock" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByLabel("Purchase cost per pack")).toHaveCount(0);
   await expect(page.getByText("Internal — never exposed to storefront customers.")).toHaveCount(0);
+  // Payments is for owners and admins; staff record payments from Orders.
+  await expect(page.locator(".water-sidebar .portal-sidebar__group-label")).toHaveText(["Operations"]);
+  await expect(page.locator('.water-sidebar a[href="/payments"]')).toHaveCount(0);
+  await page.goto("/payments");
+  await expect(page.getByText("Payments are available to Water owners and admins.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("#water-payments")).toHaveCount(0);
 });
 
 test("managers see a read-only sales ledger without sale or archive controls", async ({ page }) => {
@@ -576,32 +582,41 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
   });
 }
 
+// One pay-later order, dated today, with a 15pk line (#71) and a sachet line (#72).
+const mixedOrderDashboards = () => {
+  const today = new Date();
+  const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const line = (id, productKey, quantity, unitPrice) => ({
+    id, orderId: 70, productKey, quantity, unitPrice, standardUnitPrice: unitPrice, totalAmount: quantity * unitPrice,
+    unitCostAtSaleCents: 1000, customerId: 2, customerName: "Mixed buyer", saleChannel: "retail",
+    paymentMethod: "credit", paymentStatus: "unpaid", amountPaidCents: 0, collectedCents: 0,
+    balanceDueCents: quantity * unitPrice, applicationCount: 0, date, createdAt: `${date}T09:00:00Z`, updatedAt: `${date}T09:00:00Z`,
+  });
+  return {
+    "gwater-15pk": { ...waterDashboard, sales: [line(71, "gwater-15pk", 1, 2700)] },
+    "sachet-water-30pk": { ...waterDashboard, product: { ...waterDashboard.product, key: "sachet-water-30pk", name: "30pcs sachet water" },
+      sales: [line(72, "sachet-water-30pk", 2, 1200)] },
+  };
+};
+
+const routeMixedOrder = async (page, dashboards, mutations) => {
+  await page.route((url) => url.pathname.endsWith("/water"), async (route) => {
+    const request = route.request();
+    const body = request.method() === "POST" ? request.postDataJSON() : null;
+    if (body) mutations.push(body);
+    const key = body?.productKey || new URL(request.url()).searchParams.get("productKey") || "gwater-15pk";
+    return route.fulfill({ json: waterJson(request.url(), dashboards[key], dashboards) });
+  });
+};
+
 for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
   test(`a mixed order is one order with a row per product, and line edits go to that product at ${width}px`, async ({ page }, testInfo) => {
-    const today = new Date();
-    const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    const line = (id, productKey, quantity, unitPrice) => ({
-      id, orderId: 70, productKey, quantity, unitPrice, standardUnitPrice: unitPrice, totalAmount: quantity * unitPrice,
-      unitCostAtSaleCents: 1000, customerId: 2, customerName: "Mixed buyer", saleChannel: "retail",
-      paymentMethod: "credit", paymentStatus: "unpaid", amountPaidCents: 0, collectedCents: 0,
-      balanceDueCents: quantity * unitPrice, applicationCount: 0, date, createdAt: `${date}T09:00:00Z`, updatedAt: `${date}T09:00:00Z`,
-    });
-    const dashboards = {
-      "gwater-15pk": { ...waterDashboard, sales: [line(71, "gwater-15pk", 1, 2700)] },
-      "sachet-water-30pk": { ...waterDashboard, product: { ...waterDashboard.product, key: "sachet-water-30pk", name: "30pcs sachet water" },
-        sales: [line(72, "sachet-water-30pk", 2, 1200)] },
-    };
+    const dashboards = mixedOrderDashboards();
     const mutations: Record<string, unknown>[] = [];
     await installFixtures(page);
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme: theme });
-    await page.route((url) => url.pathname.endsWith("/water"), async (route) => {
-      const request = route.request();
-      const body = request.method() === "POST" ? request.postDataJSON() : null;
-      if (body) mutations.push(body);
-      const key = body?.productKey || new URL(request.url()).searchParams.get("productKey") || "gwater-15pk";
-      return route.fulfill({ json: waterJson(request.url(), dashboards[key], dashboards) });
-    });
+    await routeMixedOrder(page, dashboards, mutations);
 
     await page.goto("/");
     const orders = page.locator(".water-module-kpi").filter({ hasText: "Water orders" });
@@ -632,3 +647,131 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     expect(mutations[0]).toMatchObject({ action: "update_sale", saleId: 72, productKey: "sachet-water-30pk", quantity: "3" });
   });
 }
+
+for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
+  test(`one payment covers both products of a mixed order and keeps the rest as consented credit at ${width}px`, async ({ page }, testInfo) => {
+    const mutations: Record<string, unknown>[] = [];
+    await installFixtures(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: theme });
+    await routeMixedOrder(page, mixedOrderDashboards(), mutations);
+    await page.goto("/orders");
+    await page.getByRole("button", { name: "Record payment for water order 70", exact: true }).click({ timeout: 30_000 });
+    const dialog = page.getByRole("dialog", { name: "Record payment · Order #70", exact: true });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel("Amount received (GHS)").fill("60");
+    await expect(dialog.getByLabel("Amount for Order #70 · 15pk Gwater")).toHaveValue("27.00");
+    await expect(dialog.getByLabel("Amount for Order #70 · 30pcs sachet water")).toHaveValue("24.00");
+    await expect(dialog.getByRole("status")).toHaveText("GH₵51.00 allocated of GH₵60.00 received");
+    const record = dialog.getByRole("button", { name: "Record payment", exact: true });
+    await expect(record).toBeDisabled();
+    await dialog.getByLabel("Keep the remainder as customer credit for future Water orders").check();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await injectAxe(page);
+    await checkA11y(page, "#water-receipt-title", { detailedReport: true });
+    await checkA11y(page, ".water-receipt-lines", { detailedReport: true });
+    await dialog.screenshot({ path: testInfo.outputPath(`water-receipt-${width}-${theme}.png`) });
+
+    await dialog.getByLabel("Amount for Order #70 · 30pcs sachet water").fill("30");
+    await expect(dialog.getByText("is allocated more than its balance")).toBeVisible();
+    await expect(record).toBeDisabled();
+    await dialog.getByLabel("Amount for Order #70 · 30pcs sachet water").fill("24");
+    // Changing an allocation clears consent to keep the remainder.
+    await expect(dialog.getByLabel("Keep the remainder as customer credit for future Water orders")).not.toBeChecked();
+    await dialog.getByLabel("Keep the remainder as customer credit for future Water orders").check();
+    await record.click();
+    await expect.poll(() => mutations.length).toBe(1);
+    expect(mutations[0]).toMatchObject({
+      action: "record_collection", amount: "60", method: "cash", retainCustomerCredit: true, productKey: "gwater-15pk",
+      allocations: [{ saleId: 71, amount: "27.00" }, { saleId: 72, amount: "24.00" }],
+    });
+    await expect(dialog).not.toBeVisible();
+  });
+}
+
+test("an unpaid pay-later order past its due date is overdue; one not yet due and a legacy order are not", async ({ page }) => {
+  const day = (offset) => {
+    const value = new Date();
+    value.setUTCDate(value.getUTCDate() + offset);
+    return value.toISOString().slice(0, 10);
+  };
+  const order = (id, dueDate, date) => ({
+    id, orderId: id, productKey: "gwater-15pk", quantity: 1, unitPrice: 2700, standardUnitPrice: 2700, totalAmount: 2700,
+    unitCostAtSaleCents: 1000, customerId: 2, customerName: `Buyer ${id}`, saleChannel: "retail", paymentMethod: "credit",
+    paymentStatus: "unpaid", amountPaidCents: 0, collectedCents: 0, balanceDueCents: 2700, applicationCount: 0,
+    dueDate, date, createdAt: `${date}T09:00:00Z`, updatedAt: `${date}T09:00:00Z`,
+  });
+  await installFixtures(page, adminUser, { ...waterDashboard, sales: [
+    order(81, day(-1), day(-15)), order(82, day(5), day(-9)), order(83, null, day(-40)),
+  ] });
+  await page.goto("/orders");
+  const card = page.locator("#water-orders");
+  await expect(card.getByRole("row", { name: "Edit water order 81" })).toContainText("Overdue · due", { timeout: 30_000 });
+  await expect(card.getByRole("row", { name: "Edit water order 82" })).toContainText("Due ");
+  await expect(card.getByRole("row", { name: "Edit water order 82" })).not.toContainText("Overdue");
+  await expect(card.getByRole("row", { name: "Edit water order 83" })).not.toContainText("Due ");
+  await card.getByRole("button", { name: "Overdue", exact: true }).click();
+  await expect(card.locator(".water-module-card-tag")).toHaveText("1/3");
+  await expect(card.getByRole("row", { name: "Edit water order 81" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water orders" })).toContainText("1 overdue");
+  await expect(page.getByText("Overdue balance", { exact: true }).locator("..").locator("dd")).toHaveText("GH₵27.00 · 1 orders");
+});
+
+test("an owner moves a payment to another order of the same customer with a reason", async ({ page }, testInfo) => {
+  const line = (id, productKey, totalAmount, paid) => ({
+    id, orderId: id, productKey, quantity: 1, unitPrice: totalAmount, standardUnitPrice: totalAmount, totalAmount,
+    unitCostAtSaleCents: 1000, customerId: 2, customerName: "Moved buyer", saleChannel: "retail", paymentMethod: "credit",
+    paymentStatus: paid ? "paid" : "unpaid", amountPaidCents: paid ? totalAmount : 0, collectedCents: paid ? totalAmount : 0,
+    balanceDueCents: paid ? 0 : totalAmount, applicationCount: paid ? 1 : 0,
+    date: `2026-10-${id - 80}`, createdAt: `2026-10-${id - 80}T09:00:00Z`, updatedAt: `2026-10-${id - 80}T09:00:00Z`,
+  });
+  const receipt = { id: 51, applicationId: 61, saleId: 99, productKey: "gwater-15pk", customerId: 2,
+    amountCents: 6000, receiptAmountCents: 6000, cashReceivedCents: 6000, method: "Cash", source: "MANUAL",
+    verificationStatus: "MANUAL", reference: "WATER-TEST-51", applicationStatus: "APPLIED", status: "PAID",
+    paidAt: "2026-10-19T12:00:00.000Z" };
+  const permissions = { ...waterDashboard.permissions, canReconcilePayments: true };
+  const dashboards = {
+    "gwater-15pk": { ...waterDashboard, permissions, sales: [line(99, "gwater-15pk", 6000, true), line(91, "gwater-15pk", 6000, false)], collections: [receipt] },
+    "sachet-water-30pk": { ...waterDashboard, permissions, product: { ...waterDashboard.product, key: "sachet-water-30pk", name: "30pcs sachet water" },
+      sales: [line(95, "sachet-water-30pk", 2400, false)], collections: [] },
+  };
+  const mutations: Record<string, unknown>[] = [];
+  await installFixtures(page, adminUser);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await routeMixedOrder(page, dashboards, mutations);
+  await page.goto("/orders");
+  await page.getByRole("button", { name: "Payment history for sale 99" }).click({ timeout: 30_000 });
+  await page.getByRole("dialog", { name: "Record collection · Sale #99" }).getByRole("button", { name: "Move payment" }).click();
+  const dialog = page.getByRole("dialog", { name: "Move payment WATER-TEST-51", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("The receipt itself does not change")).toBeVisible();
+  // Oldest first: both open orders of this customer, across products, and the order it pays now.
+  await expect(dialog.locator(".water-receipt-lines li")).toHaveCount(3);
+  await expect(dialog.getByLabel("Amount for Order #99 · 15pk Gwater")).toHaveValue("60.00");
+  const move = dialog.getByRole("button", { name: "Move payment", exact: true });
+  await expect(move).toBeDisabled();
+  await expect(dialog.getByText("Change at least one line to move this payment.")).toBeVisible();
+
+  await dialog.getByRole("checkbox", { name: /Order #99/ }).uncheck();
+  // Moving all of it to credit would take the receipt out of cash received.
+  await expect(dialog.getByText("Keep at least part of this payment on an order. To refund it, use Correct payment.")).toBeVisible();
+  await expect(move).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: /Order #91/ }).check();
+  await expect(dialog.getByLabel("Amount for Order #91 · 15pk Gwater")).toHaveValue("60.00");
+  await expect(dialog.getByRole("status").filter({ hasText: "allocated" })).toHaveText("GH₵60.00 allocated of GH₵60.00 received");
+  await expect(move).toBeDisabled();
+  await dialog.getByLabel("Reason for moving this payment").fill("Recorded against the wrong order.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await injectAxe(page);
+  await checkA11y(page, ".water-receipt-lines", { detailedReport: true });
+  await dialog.screenshot({ path: testInfo.outputPath("water-move-payment-320-dark.png") });
+  await move.click();
+  await expect.poll(() => mutations.length).toBe(1);
+  expect(mutations[0]).toMatchObject({
+    action: "reallocate_payment", paymentId: 51, reason: "Recorded against the wrong order.", retainCustomerCredit: false,
+    allocations: [{ saleId: 91, amount: "60.00" }],
+  });
+  await expect(dialog).not.toBeVisible();
+});

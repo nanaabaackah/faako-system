@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { SelectField } from "@faako/ui";
-import { useLocation } from "react-router-dom";
+import { InlineNotice, SelectField } from "@faako/ui";
+import { useLocation, useNavigate } from "react-router-dom";
 import "./AdminWater.css";
 import { AppIcon } from "../../components/AppIcon.jsx";
 import { faRotateRight } from "../../icons/iconSet.js";
@@ -18,6 +18,8 @@ import WaterLedgersSection from "./components/WaterLedgersSection";
 import WaterLedgerEditorModal from "./components/WaterLedgerEditorModal";
 import WaterOperationsGrid from "./components/WaterOperationsGrid";
 import WaterCollectionModal from "./components/WaterCollectionModal.jsx";
+import WaterReceiptModal from "./components/WaterReceiptModal.jsx";
+import WaterPayments from "./components/WaterPayments.jsx";
 import WaterOrderEditorModal from "./components/WaterOrderEditorModal";
 import WaterOrderFormCard from "./components/WaterOrderFormCard";
 import WaterPricingCard from "./components/WaterPricingCard";
@@ -31,6 +33,7 @@ import {
   buildWaterOrderPreview,
   buildWaterProductsSummary,
   groupWaterOrderLines,
+  isWaterOrderOverdue,
   isWithinWaterRange,
   normalizeWaterPaymentMethod as normalizeSalePaymentMethod,
   resolveWaterCalendarRange,
@@ -61,7 +64,7 @@ const SALE_DISCOUNT_OPTIONS = [
   { value: "percent", label: "%" },
 ];
 // The page title is the module; the product is a line field and a Stock filter.
-const MODULE_TITLES = { dashboard: "Dashboard", orders: "Orders", customers: "Customers", stock: "Stock" };
+const MODULE_TITLES = { dashboard: "Dashboard", orders: "Orders", customers: "Customers", stock: "Stock", payments: "Payments" };
 const ORDER_STATUS_FILTER_OPTIONS = [
   { value: "all", label: "All" },
   { value: "paid", label: "Paid" },
@@ -356,6 +359,9 @@ const normalizeSalePaymentStatus = (value, paymentMethod = "cash") => {
   return "paid";
 };
 
+// The order list can also show overdue orders: pay-later orders past their due
+// date with money still owed. Legacy orders have no due date (D5).
+const ORDER_LIST_FILTER_OPTIONS = [...ORDER_STATUS_FILTER_OPTIONS, { value: "overdue", label: "Overdue" }];
 const ORDER_STATUS_LABELS = Object.fromEntries(ORDER_STATUS_FILTER_OPTIONS.map((option) => [option.value, option.label]));
 const getOrderStatusLabel = (status) => ORDER_STATUS_LABELS[status] || "Unpaid";
 
@@ -410,7 +416,9 @@ const buildOrderSearchIndex = (sale, linkedCustomer = null) => {
 
 function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   const { pathname, search } = useLocation();
+  const navigate = useNavigate();
   const activeModule = pathname.split("/")[1] || "dashboard";
+  const paymentsView = new URLSearchParams(search).get("view") || "all";
   const [showOrderForm, setShowOrderForm] = useState(() => new URLSearchParams(search).get("new") === "1");
   useEffect(() => {
     if (new URLSearchParams(search).get("new") === "1") setShowOrderForm(true);
@@ -437,6 +445,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   const [stockPeriodFilter, setStockPeriodFilter] = useState("current");
   const [activeOrderId, setActiveOrderId] = useState(null);
   const [collectionSaleId, setCollectionSaleId] = useState(null);
+  const [receiptOrderId, setReceiptOrderId] = useState(null);
+  const [reallocationPaymentId, setReallocationPaymentId] = useState(null);
   const [orderForm, setOrderForm] = useState(null);
   const [orderError, setOrderError] = useState("");
   const [orderCustomerMenuOpen, setOrderCustomerMenuOpen] = useState(false);
@@ -656,7 +666,9 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   const orderLines = allDashboard ? allSales : sales;
   const orderCollections = allDashboard ? allCollections : collections;
   const allOrders = useMemo(
-    () => groupWaterOrderLines(allSales).map((order) => ({ ...order, paymentStatus: getOrderPaymentStatus(order) })),
+    () => groupWaterOrderLines(allSales).map((order) => ({
+      ...order, paymentStatus: getOrderPaymentStatus(order), overdue: isWaterOrderOverdue(order),
+    })),
     [allSales]
   );
   const orderLineCounts = useMemo(
@@ -691,6 +703,43 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     };
   }), [productsSummary]);
   const collectionSale = orderLines.find((sale) => Number(sale.id) === Number(collectionSaleId));
+  // A receipt may pay any open line of the same customer's orders, oldest
+  // first; an order without a customer can only pay its own lines.
+  const receiptOrder = allOrders.find((order) => order.orderId === Number(receiptOrderId)) || null;
+  const receiptLines = useMemo(() => {
+    if (!receiptOrder) return [];
+    const customerId = Number(receiptOrder.customerId) || null;
+    return allOrders
+      .filter((order) => customerId ? Number(order.customerId) === customerId : order.orderId === receiptOrder.orderId)
+      .flatMap((order) => order.lines)
+      .filter((line) => Number(line.balanceDueCents) > 0 && !line.legacyPaymentCompatibility)
+      .sort((left, right) => (new Date(left.date).getTime() - new Date(right.date).getTime()) || Number(left.id) - Number(right.id));
+  }, [allOrders, receiptOrder]);
+  // Moving a receipt (RW-02): its applied lines, plus the open lines it could
+  // pay instead: the same customer's, or without a customer its own order's.
+  const reallocation = useMemo(() => {
+    const rows = orderCollections.filter((row) => Number(row.id) === Number(reallocationPaymentId));
+    if (!rows.length) return null;
+    const current = Object.fromEntries(rows.filter((row) => row.applicationStatus === "APPLIED")
+      .map((row) => [Number(row.saleId), Number(row.amountCents)]));
+    const customerId = Number(rows[0].customerId) || null;
+    const originOrders = new Set(orderLines.filter((line) => current[line.id]).map((line) => Number(line.orderId ?? line.id)));
+    const lines = orderLines
+      .filter((line) => !line.legacyPaymentCompatibility && (current[line.id] || (Number(line.balanceDueCents) > 0
+        && (customerId ? Number(line.customerId) === customerId
+          : !line.customerId && originOrders.has(Number(line.orderId ?? line.id))))))
+      .sort((left, right) => (new Date(left.date).getTime() - new Date(right.date).getTime()) || Number(left.id) - Number(right.id));
+    return { paymentId: Number(rows[0].id), amountCents: Number(rows[0].receiptAmountCents), method: rows[0].method,
+      paidAt: rows[0].paidAt, reference: rows[0].providerReference || rows[0].reference, customerId, current, lines };
+  }, [orderCollections, orderLines, reallocationPaymentId]);
+  const openReceipt = (order) => {
+    if (!permissions.canRecordSales) return;
+    closeOrderEditor();
+    closeLedgerEditor();
+    setCollectionSaleId(null);
+    setError("");
+    setReceiptOrderId(order.orderId);
+  };
   const openCollection = (sale, event) => {
     event?.stopPropagation();
     if (!permissions.canRecordSales) return;
@@ -890,7 +939,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   const filteredOrders = useMemo(() => {
     const queryTokens = getOrderSearchTokens(deferredOrderQuery);
     return allOrders.filter((order) => {
-      if (orderStatusFilter !== "all" && order.paymentStatus !== orderStatusFilter) return false;
+      if (orderStatusFilter === "overdue" ? !order.overdue
+        : orderStatusFilter !== "all" && order.paymentStatus !== orderStatusFilter) return false;
       if (!queryTokens.length) return true;
       // An order matches when any of its lines, or its order number, matches.
       const indexes = order.lines.map((line) => {
@@ -2142,6 +2192,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           periodAriaLabel="Select dashboard period"
           stockByProduct={stockByProduct}
           soldDetail="All Water products"
+          overdueOrders={allOrders.filter((order) => order.overdue)}
           formatCurrency={formatCurrency}
           formatOptionalCurrency={formatOptionalCurrency}
           canViewFinance={permissions.canViewFinance}
@@ -2268,6 +2319,16 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           loading={loading}
         /> : null}
 
+        {activeModule === "payments" && (permissions.canViewFinance ? <WaterPayments
+          view={paymentsView} onViewChange={(view) => navigate(view === "all" ? "/payments" : `/payments?view=${view}`)}
+          loading={loading && !allDashboard} collections={allCollections} lines={allSales} orders={allOrders}
+          credits={allDashboard?.credits || null} canRecordSales={permissions.canRecordSales}
+          canReconcilePayments={permissions.canReconcilePayments === true}
+          openReceipt={openReceipt}
+          onMovePayment={(paymentId) => { setError(""); setReallocationPaymentId(paymentId); }}
+          saving={saving} formatCurrency={formatCurrency} formatDate={formatDate} />
+          : <InlineNotice tone="info" title="Payments" message="Payments are available to Water owners and admins. Record payments from Orders." />)}
+
         {activeModule === "customers" && <WaterCustomers customers={customers} error={customerError}
           formatCurrency={formatCurrency}
           loading={customersLoading}
@@ -2286,11 +2347,12 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           setOrderQuery={setOrderQuery}
           orderStatusFilter={orderStatusFilter}
           setOrderStatusFilter={setOrderStatusFilter}
-          orderStatusOptions={ORDER_STATUS_FILTER_OPTIONS}
+          orderStatusOptions={ORDER_LIST_FILTER_OPTIONS}
           activeOrderId={activeOrderId}
           openOrderEditor={openOrderEditor}
           handleOrderDelete={handleOrderDelete}
           openCollection={openCollection}
+          openReceipt={openReceipt}
           canReconcilePayments={permissions.canReconcilePayments === true}
           formatDate={formatDate}
           formatCurrency={formatCurrency}
@@ -2346,6 +2408,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           collections={orderCollections.filter((row) => Number(row.saleId) === Number(collectionSale.id))}
           onClose={() => setCollectionSaleId(null)} saving={saving} error={error} formatCurrency={formatCurrency}
           canReconcilePayments={permissions.canReconcilePayments === true}
+          onReallocate={(entry) => { setCollectionSaleId(null); setError(""); setReallocationPaymentId(entry.id); }}
           onCorrect={async (payload) => {
             if (await handleAction("correct_collection", payload, "Water payment corrected and original receipt preserved.", collectionTarget)) setCollectionSaleId(null);
           }}
@@ -2356,6 +2419,28 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
             if (await handleAction("record_collection", payload, "Water collection recorded.", collectionTarget)) setCollectionSaleId(null);
           }} onApplyCredit={async (payload) => {
             if (await handleAction("apply_customer_credit", payload, "Water customer credit applied. No new cash receipt created.", collectionTarget)) setCollectionSaleId(null);
+          }} /> : null}
+
+        {receiptOrder && permissions.canRecordSales ? <WaterReceiptModal key={receiptOrder.orderId}
+          title={`Record payment · Order #${receiptOrder.orderId}`}
+          customerId={Number(receiptOrder.customerId) || null}
+          lines={receiptLines}
+          initialLineIds={receiptLines.filter((line) => Number(line.orderId ?? line.id) === receiptOrder.orderId).map((line) => line.id)}
+          onClose={() => setReceiptOrderId(null)} saving={saving} error={error}
+          formatCurrency={formatCurrency} formatDate={formatDate}
+          onSubmit={async (payload) => {
+            if (await handleAction("record_collection", payload, "Water payment recorded.",
+              { productKey: receiptOrder.lines[0]?.productKey || product.key })) setReceiptOrderId(null);
+          }} /> : null}
+
+        {reallocation && permissions.canReconcilePayments ? <WaterReceiptModal key={`move-${reallocation.paymentId}`}
+          title={`Move payment ${reallocation.reference}`}
+          customerId={reallocation.customerId} lines={reallocation.lines} initialLineIds={[]} reallocation={reallocation}
+          onClose={() => setReallocationPaymentId(null)} saving={saving} error={error}
+          formatCurrency={formatCurrency} formatDate={formatDate}
+          onSubmit={async (payload) => {
+            if (await handleAction("reallocate_payment", payload, "Water payment moved. The receipt is unchanged.",
+              { productKey: reallocation.lines[0]?.productKey || product.key })) setReallocationPaymentId(null);
           }} /> : null}
 
         <WaterOrderEditorModal

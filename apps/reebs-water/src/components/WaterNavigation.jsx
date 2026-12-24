@@ -1,15 +1,15 @@
 import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { SidebarEdgeToggle, useSidebarCollapsedState } from "@faako/ui";
-import { Category, Box, Receipt, People, Menu, SearchNormal1, Logout } from "iconsax-react";
+import { Category, Box, Receipt, People, CardReceive, Menu, SearchNormal1, Logout } from "iconsax-react";
 import { AppIcon } from "./AppIcon.jsx";
 import PortalAction from "./PortalAction.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 
-const icons = { dashboard: Category, orders: Receipt, stock: Box, customers: People };
+const icons = { dashboard: Category, orders: Receipt, stock: Box, customers: People, payments: CardReceive };
 
 // Grouped as in the v1.0.0 navigation plan. Group headings are plain text.
-// Payments, Reports, Settings and Activity join these groups when they exist.
+// Reports, Settings and Activity join these groups when they exist.
 // Hiding an item is presentation only: the API still checks every request.
 const NAVIGATION_GROUPS = [
   { label: null, items: [["dashboard", "Dashboard", () => true]] },
@@ -17,6 +17,9 @@ const NAVIGATION_GROUPS = [
     ["orders", "Orders", () => true],
     ["customers", "Customers", () => true],
     ["stock", "Stock", () => true],
+  ] },
+  { label: "Finance", items: [
+    ["payments", "Payments", (permissions) => permissions.canViewFinance === true],
   ] },
 ];
 
