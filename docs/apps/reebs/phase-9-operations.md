@@ -76,6 +76,30 @@ App registration rule: a deployable directory under `apps/` with its own `packag
 
 Database checks use `SELECT 1`, a one-connection pool, and a bounded timeout. Health output includes only service, safe build reference, timestamp, and dependency status. Set `REEBS_BUILD_REFERENCE` to a safe commit SHA or release identifier.
 
+### Request database connections
+
+Handlers that use `createDatabaseClient` (`backend/functions/_shared/databaseClient.js`)
+borrow a connection from one shared pool instead of opening a new one per request. The
+handler interface is unchanged: `connect`, `query`, `end` and `on`.
+
+- Size and timeouts: `REEBS_DB_POOL_MAX` (default 10), `REEBS_DB_POOL_IDLE_MS` (30000),
+  `REEBS_DB_POOL_CONNECT_TIMEOUT_MS` (10000). `REEBS_API_CONCURRENCY_LIMIT` now defaults
+  to 4 simultaneous requests (was 2).
+- A borrowed connection is rolled back before it is returned, so an unfinished
+  transaction never reaches the next request.
+- A connection on which a tenant-context statement succeeded
+  (`app.current_organization_id` or `set_org_context`) is closed, never reused. After the
+  setting has been used, Postgres reports an empty value instead of none, even after
+  `RESET ALL` or `DISCARD ALL`. The forced row-level security policies on payment and
+  commercial-configuration tables would then fail their integer cast instead of matching
+  no rows. Payments and Water therefore keep one connection per request.
+- A connection that hit a connection error is closed; the pool logs idle-connection failures.
+- The pool closes on shutdown with the health pool.
+- Rollback without a code revert: set `REEBS_DB_POOL_DISABLED=true`.
+
+Handlers that construct their own `pg` `Client` still open one connection per request.
+Moving them to `createDatabaseClient` is a later step.
+
 Dependency classification:
 
 | Dependency | Criticality | Behavior |

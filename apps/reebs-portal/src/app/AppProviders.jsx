@@ -4,6 +4,7 @@ import { UiSystemProvider } from "@faako/ui";
 import appSystem from "../../appSystem.js";
 import AuthProvider from "../components/AuthContext/AuthContext";
 import { CartProvider } from "../components/CartContext/CartContext";
+import ConfirmProvider from "../components/ConfirmProvider/ConfirmProvider";
 
 export default function AppProviders({ children }) {
   return (
@@ -11,7 +12,9 @@ export default function AppProviders({ children }) {
       <BrowserRouter>
         <CartProvider>
           <TemplateConfigProvider>
-            <AuthProvider>{children}</AuthProvider>
+            <AuthProvider>
+              <ConfirmProvider>{children}</ConfirmProvider>
+            </AuthProvider>
           </TemplateConfigProvider>
         </CartProvider>
       </BrowserRouter>
