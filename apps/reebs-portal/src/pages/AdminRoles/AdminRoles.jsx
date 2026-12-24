@@ -90,28 +90,15 @@ const describeSessionDevice = (userAgent = "") => {
   return `${device} · ${browser}`;
 };
 
-const buildDefaultPermissions = (role = "") => {
-  const normalized = normalizeRoleKey(role);
-  const isAdmin = normalized === "admin";
-  return {
-    inventoryView: true,
-    inventoryEdit: true,
-    inventoryAdjustStock: isAdmin,
-    bookingsView: true,
-    bookingsCreate: true,
-    financialViewDash: isAdmin,
-    crmView: true,
-    crmEditContacts: true,
-  };
-};
+// Access comes from the role, plus one per-user switch (owner decision RB-07). The API
+// accepts and enforces only this key; the older switches were never enforced.
+const COST_VIEW_PERMISSION = "inventory:cost_view";
+const ROLES_WITH_COST_VIEW = new Set(["owner", "admin", "manager"]);
+const roleIncludesCostView = (role) => ROLES_WITH_COST_VIEW.has(normalizeRoleKey(role));
 
-const normalizePermissions = (value, fallbackRole = "") => {
-  const defaults = buildDefaultPermissions(fallbackRole);
-  if (!value || typeof value !== "object") {
-    return defaults;
-  }
-  return { ...defaults, ...value };
-};
+const normalizePermissions = (value) => ({
+  [COST_VIEW_PERMISSION]: Boolean(value && typeof value === "object" && value[COST_VIEW_PERMISSION] === true),
+});
 
 function AdminRoles() {
   const [users, setUsers] = useState([]);
@@ -138,7 +125,7 @@ function AdminRoles() {
     detailUser &&
     (detailRole !== (detailUser.role || "Staff") ||
       JSON.stringify(detailPermissions) !==
-        JSON.stringify(normalizePermissions(detailUser.permissions, detailUser.role)))
+        JSON.stringify(normalizePermissions(detailUser.permissions)))
   );
   useUnsavedChanges((inviteDirty && !inviteSaving) || (permissionDirty && !permissionSaving));
   const openDetailModal = (user) => {
@@ -161,8 +148,8 @@ function AdminRoles() {
   const isSystemAdmin = normalizedAuthEmail === SYSTEM_ADMIN_EMAIL;
 
   useEffect(() => {
-    setDetailPermissions(normalizePermissions(detailUser?.permissions, detailUser?.role));
-  }, [detailUser?.id, detailUser?.permissions, detailUser?.role]);
+    setDetailPermissions(normalizePermissions(detailUser?.permissions));
+  }, [detailUser?.id, detailUser?.permissions]);
 
   useEffect(() => {
     document.body.classList.add("admin-theme");
@@ -373,10 +360,12 @@ function AdminRoles() {
       firstName: detailUser.firstName || detailUser.fullName?.split(" ")?.[0] || "",
       lastName:
         detailUser.lastName || detailUser.fullName?.split(" ").slice(1).join(" ") || "",
-      permissions: detailPermissions,
       };
+      // Only the system administrator may change roles or the per-user switch; the API
+      // refuses both from anyone else.
       if (isSystemAdmin) {
         body.role = detailRole;
+        body.permissions = detailPermissions;
       }
       const response = await reebsApiResponse("/api/users", {
         method: "PUT",
@@ -390,7 +379,7 @@ function AdminRoles() {
       );
       setDetailUser((prev) => (prev?.id === data.id ? { ...prev, ...data } : prev));
       setDetailRole(data.role || detailRole);
-      setDetailPermissions(normalizePermissions(data.permissions, data.role || detailRole));
+      setDetailPermissions(normalizePermissions(data.permissions));
       setPermissionStatus("Permissions saved.");
     } catch (err) {
       console.error("Permission save failed", err);
@@ -757,89 +746,27 @@ function AdminRoles() {
             </header>
             <div className="roles-matrix">
               <div className="roles-matrix-row">
-                <span>Inventory</span>
+                <span>Stock</span>
                 <div className="roles-matrix-perms">
                   <label>
                     <input
                       type="checkbox"
-                      checked={Boolean(detailPermissions.inventoryView)}
-                      onChange={() => togglePermission("inventoryView")}
+                      checked={roleIncludesCostView(detailRole) || detailPermissions[COST_VIEW_PERMISSION] === true}
+                      onChange={() => togglePermission(COST_VIEW_PERMISSION)}
+                      disabled={!isSystemAdmin || roleIncludesCostView(detailRole)}
                     />
-                    View
-                  </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.inventoryEdit)}
-                      onChange={() => togglePermission("inventoryEdit")}
-                    />
-                    Edit
-                  </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.inventoryAdjustStock)}
-                      onChange={() => togglePermission("inventoryAdjustStock")}
-                    />
-                    Adjust stock
+                    Can view cost prices
                   </label>
                 </div>
               </div>
-              <div className="roles-matrix-row">
-                <span>Bookings</span>
-                <div className="roles-matrix-perms">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.bookingsView)}
-                      onChange={() => togglePermission("bookingsView")}
-                    />
-                    View
-                  </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.bookingsCreate)}
-                      onChange={() => togglePermission("bookingsCreate")}
-                    />
-                    Create
-                  </label>
-                </div>
-              </div>
-              <div className="roles-matrix-row">
-                <span>Financials</span>
-                <div className="roles-matrix-perms">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.financialViewDash)}
-                      onChange={() => togglePermission("financialViewDash")}
-                    />
-                    View dashboards
-                  </label>
-                </div>
-              </div>
-              <div className="roles-matrix-row">
-                <span>CRM</span>
-                <div className="roles-matrix-perms">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.crmView)}
-                      onChange={() => togglePermission("crmView")}
-                    />
-                    View
-                  </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.crmEditContacts)}
-                      onChange={() => togglePermission("crmEditContacts")}
-                    />
-                    Edit contacts
-                  </label>
-                </div>
-              </div>
+              <p className="roles-note">
+                {roleIncludesCostView(detailRole)
+                  ? `Included with the ${formatRoleLabel(detailRole)} role.`
+                  : isSystemAdmin
+                    ? "Purchase prices and sales value stay hidden from this user unless this is on."
+                    : "Only the system administrator can change this."}
+                {" "}Everything else this user can do comes from their role.
+              </p>
             </div>
             <section className="glass-card roles-session-panel">
               <div className="roles-session-summary">
