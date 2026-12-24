@@ -4,7 +4,7 @@
 .water-module-page {
   box-sizing: border-box;
   min-height: 100%;
-  padding: clamp(1rem, 2vw, 1.6rem);
+  padding: clamp(var(--sys-space-4), 2vw, var(--sys-space-6));
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -12,36 +12,38 @@
 
 .water-module-shell {
   display: grid;
-  gap: 1.25rem;
+  gap: 20px;
   width: 100%;
   max-width: 100%;
   min-width: 0;
 }
 
-.water-dashboard-activity { order: 2; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1rem; }
-.water-module-kpi-stack .water-module-kpis--dashboard { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
-.water-dashboard-panel { padding: 1.25rem; min-width: 0; }
-.water-dashboard-panel header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.water-dashboard-activity { order: 2; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--sys-space-4); }
+/* Six dashboard totals: three per row on desktop, two on tablets and phones. */
+.water-module-kpi-stack .water-module-kpis--dashboard { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .water-module-kpi-stack .water-module-kpis--dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.water-dashboard-panel { padding: 20px; min-width: 0; }
+.water-dashboard-panel header { display: flex; align-items: center; justify-content: space-between; gap: var(--sys-space-4); }
 .water-dashboard-panel h2 { margin: 0; font-size: 1.15rem; }
 .water-dashboard-open { width: 44px; height: 44px; flex-shrink: 0; border: 1px solid var(--admin-border); border-radius: 999px; background: var(--sys-accent-soft); color: var(--sys-text); display: inline-flex; align-items: center; justify-content: center; }
-.water-dashboard-orders { list-style: none; margin: 1rem 0 0; padding: 0; }
-.water-dashboard-orders li, .water-dashboard-stock > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.8rem 0; border-bottom: 1px solid var(--admin-border); }
+.water-dashboard-orders { list-style: none; margin: var(--sys-space-4) 0 0; padding: 0; }
+.water-dashboard-orders li, .water-dashboard-stock > div { display: flex; justify-content: space-between; gap: var(--sys-space-4); padding: var(--sys-space-3) 0; border-bottom: 1px solid var(--admin-border); }
 .water-dashboard-orders li > div { min-width: 0; overflow-wrap: anywhere; }
-.water-dashboard-orders small { display: block; color: var(--admin-muted); margin-top: 0.25rem; }
+.water-dashboard-orders small { display: block; color: var(--admin-muted); margin-top: var(--sys-space-1); }
 .water-dashboard-stock dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .water-dashboard-activity { grid-template-columns: minmax(0, 1fr); } }
 
-.water-receipt-lines { display: grid; gap: 0.5rem; min-width: 0; margin: 0; padding: 0.75rem; border: 1px solid var(--admin-border); border-radius: 0.75rem; }
-.water-receipt-lines legend { padding: 0 0.25rem; font-weight: 700; }
-.water-receipt-lines ul { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
-.water-receipt-lines li { display: grid; grid-template-columns: minmax(0, 1fr) 8rem; align-items: center; gap: 0.75rem; }
-.water-receipt-lines li span { display: grid; gap: 0.15rem; min-width: 0; overflow-wrap: anywhere; }
+.water-receipt-lines { display: grid; gap: var(--sys-space-2); min-width: 0; margin: 0; padding: var(--sys-space-3); border: 1px solid var(--admin-border); border-radius: 0.75rem; }
+.water-receipt-lines legend { padding: 0 var(--sys-space-1); font-weight: 700; }
+.water-receipt-lines ul { display: grid; gap: var(--sys-space-2); margin: 0; padding: 0; list-style: none; }
+.water-receipt-lines li { display: grid; grid-template-columns: minmax(0, 1fr) 8rem; align-items: center; gap: var(--sys-space-3); }
+.water-receipt-lines li span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .water-receipt-lines li small { color: var(--admin-muted); }
 .water-receipt-total { margin: 0; font-weight: 700; }
 @media (max-width: 480px) { .water-receipt-lines li { grid-template-columns: minmax(0, 1fr); } }
 
-.water-module-kpi-stock-list { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
-.water-module-kpi-stock-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+.water-module-kpi-stock-list { display: grid; gap: var(--sys-space-1); margin: 0; padding: 0; list-style: none; }
+.water-module-kpi-stock-list li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sys-space-3); }
 .water-module-kpi-stock-list span { min-width: 0; overflow-wrap: anywhere; color: var(--admin-muted); font-size: 0.86rem; }
 .water-module-kpi-stock-list strong { font-size: 1.25rem; color: var(--admin-text); }
 
@@ -66,9 +68,9 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header {
   display: flex !important;
   flex-direction: row !important;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--sys-space-4);
   align-items: center;
-  padding: 2rem 0;
+  padding: var(--sys-space-8) 0;
   flex-wrap: nowrap !important;
 }
 
@@ -147,7 +149,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-hero h2,
 .water-module-card h3,
 .water-module-network-card h3 {
-  margin: 0.2rem 0 0;
+  margin: var(--sys-space-1) 0 0;
 }
 
 /* Section title one level below the page heading, sized as the card h3s. */
@@ -164,7 +166,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 }
 
 .water-module-card-title {
-  margin: 0.2rem 0 0;
+  margin: var(--sys-space-1) 0 0;
   font-size: 1.17em;
 }
 
@@ -173,13 +175,13 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-kpi span,
 .water-module-inline-note,
 .water-module-empty {
-  margin: 0.35rem 0 0;
+  margin: var(--sys-space-1) 0 0;
   color: var(--admin-muted);
 }
 
 .water-module-feedback {
   margin: 0;
-  padding: 0.85rem 1rem;
+  padding: var(--sys-space-3) var(--sys-space-4);
   border-radius: 1rem;
   border: 1px solid var(--admin-border);
 }
@@ -215,20 +217,20 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr);
-  gap: 1rem;
-  padding: clamp(1.1rem, 2vw, 1.6rem);
+  gap: var(--sys-space-4);
+  padding: clamp(var(--sys-space-4), 2vw, var(--sys-space-6));
 }
 
 .water-module-hero-copy {
   display: grid;
-  gap: 0.45rem;
+  gap: var(--sys-space-2);
   min-width: 0;
 }
 
 .water-module-hero-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.55rem;
+  gap: var(--sys-space-2);
 }
 
 .water-module-pill,
@@ -236,27 +238,27 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
+  gap: var(--sys-space-1);
   border-radius: 999px;
   border: 1px solid rgba(14, 116, 144, 0.2);
   background: rgba(14, 116, 144, 0.1);
   color: #0f766e;
   font-size: 0.82rem;
   font-weight: 700;
-  padding: 0.38rem 0.7rem;
+  padding: var(--sys-space-2) var(--sys-space-3);
 }
 
 .water-module-price-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.85rem;
+  gap: var(--sys-space-3);
   min-width: 0;
 }
 
 .water-module-price-card {
   display: grid;
-  gap: 0.35rem;
-  padding: 1rem;
+  gap: var(--sys-space-1);
+  padding: var(--sys-space-4);
   border-radius: 1rem;
   border: 1px solid rgba(14, 116, 144, 0.16);
   background: rgba(14, 116, 144, 0.08);
@@ -284,9 +286,9 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-price-history > summary {
   display: flex;
   align-items: center;
-  gap: 0.8rem;
+  gap: var(--sys-space-3);
   min-height: 4.25rem;
-  padding: 0.75rem 1rem;
+  padding: var(--sys-space-3) var(--sys-space-4);
   color: var(--admin-text);
   cursor: pointer;
   list-style: none;
@@ -324,7 +326,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-price-history__summary-copy {
   display: grid;
-  gap: 0.15rem;
+  gap: 2px;
   min-width: 0;
   flex: 1;
 }
@@ -344,7 +346,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   place-items: center;
   min-width: 1.65rem;
   height: 1.65rem;
-  padding: 0 0.4rem;
+  padding: 0 var(--sys-space-2);
   border-radius: 999px;
   background: rgba(14, 116, 144, 0.1);
   color: #0f766e;
@@ -357,7 +359,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   flex: 0 0 0.55rem;
   width: 0.55rem;
   height: 0.55rem;
-  margin: 0 0.2rem 0 0.1rem;
+  margin: 0 var(--sys-space-1) 0 2px;
   border-right: 2px solid var(--admin-muted);
   border-bottom: 2px solid var(--admin-muted);
   transform: rotate(45deg) translateY(-2px);
@@ -375,20 +377,20 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-price-history__list {
   display: grid;
-  gap: 0.65rem;
+  gap: var(--sys-space-3);
   max-height: 18rem;
   overflow-y: auto;
   margin: 0;
-  padding: 0.75rem;
+  padding: var(--sys-space-3);
   list-style: none;
   overscroll-behavior: contain;
 }
 
 .water-module-price-history__item {
   display: grid;
-  gap: 0.45rem;
+  gap: var(--sys-space-2);
   min-width: 0;
-  padding: 0.8rem 0.9rem;
+  padding: var(--sys-space-3) var(--sys-space-4);
   border: 1px solid rgba(14, 116, 144, 0.12);
   border-radius: 0.8rem;
   background: rgba(14, 116, 144, 0.035);
@@ -400,7 +402,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.35rem 0.75rem;
+  gap: var(--sys-space-1) var(--sys-space-3);
   min-width: 0;
 }
 
@@ -412,7 +414,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 }
 
 .water-module-price-history__source {
-  padding: 0.2rem 0.5rem;
+  padding: var(--sys-space-1) var(--sys-space-2);
   border: 1px solid rgba(14, 116, 144, 0.14);
   border-radius: 999px;
   background: var(--card);
@@ -424,7 +426,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-price-history__change {
   display: flex;
   align-items: baseline;
-  gap: 0.55rem;
+  gap: var(--sys-space-2);
   margin: 0;
   color: var(--admin-muted);
   font-size: 0.92rem;
@@ -472,8 +474,8 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 @media (max-width: 520px) {
   .water-module-price-history > summary {
-    gap: 0.55rem;
-    padding: 0.7rem;
+    gap: var(--sys-space-2);
+    padding: var(--sys-space-3);
   }
 
   .water-module-price-history__summary-copy small {
@@ -481,11 +483,11 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-price-history__list {
-    padding: 0.55rem;
+    padding: var(--sys-space-2);
   }
 
   .water-module-price-history__item {
-    padding: 0.7rem;
+    padding: var(--sys-space-3);
   }
 }
 
@@ -500,33 +502,33 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   order: 1;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.9rem;
+  gap: var(--sys-space-4);
   min-width: 0;
 }
 
 .water-module-finance-breakdown {
   order: 2;
   display: grid;
-  gap: 1rem;
-  padding: 1.1rem 1.15rem;
-  border: 1px solid rgba(13, 148, 136, 0.22);
+  gap: var(--sys-space-4);
+  padding: var(--sys-space-4) 20px;
+  border: 1px solid var(--admin-border);
   border-radius: 1.35rem;
-  background: rgba(13, 148, 136, 0.06);
+  background: var(--card);
 }
 
 .water-module-finance-breakdown__heading {
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: var(--sys-space-3);
 }
 
 .water-module-finance-breakdown__heading > .app-icon {
-  margin-top: 0.2rem;
+  margin-top: var(--sys-space-1);
   color: #0f766e;
 }
 
 .water-module-finance-breakdown h2 {
-  margin: 0.25rem 0 0;
+  margin: var(--sys-space-1) 0 0;
   font-size: 1rem;
 }
 
@@ -539,10 +541,10 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-finance-breakdown dl > div {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--sys-space-1);
   min-width: 0;
-  padding: 0.75rem;
-  border-top: 1px solid rgba(13, 148, 136, 0.16);
+  padding: var(--sys-space-3);
+  border-top: 1px solid var(--admin-border);
 }
 
 .water-module-finance-breakdown dt {
@@ -563,7 +565,8 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 }
 
-@media (max-width: 620px) {
+/* Phones keep two finance figures per row; only the narrowest screens stack them. */
+@media (max-width: 359px) {
   .water-module-finance-breakdown dl {
     grid-template-columns: 1fr;
   }
@@ -572,7 +575,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-kpi-stack {
   order: 1;
   display: grid;
-  gap: 0.9rem;
+  gap: var(--sys-space-4);
   min-width: 0;
 }
 
@@ -580,9 +583,9 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--sys-space-4);
   flex-wrap: wrap;
-  padding: 1rem 1.1rem;
+  padding: var(--sys-space-4) var(--sys-space-4);
   border: 1px solid var(--admin-border);
   border-radius: 1.25rem;
   background: var(--card);
@@ -596,7 +599,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-kpi-toolbar-copy span {
   display: block;
-  margin-top: 0.3rem;
+  margin-top: var(--sys-space-1);
   color: var(--admin-muted);
   font-size: 0.9rem;
   line-height: 1.45;
@@ -615,14 +618,14 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   order: 3;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: var(--sys-space-4);
   min-width: 0;
 }
 
 .water-module-kpi {
-  padding: 1.1rem 1.15rem;
+  padding: var(--sys-space-4) 20px;
   display: grid;
-  gap: 0.65rem;
+  gap: var(--sys-space-3);
   align-content: start;
   min-height: 9rem;
   min-width: 0;
@@ -631,7 +634,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-kpi-value {
   display: flex;
   align-items: flex-start;
-  gap: 0.55rem;
+  gap: var(--sys-space-2);
   min-width: 0;
 }
 
@@ -646,7 +649,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   flex: 0 0 auto;
   width: 1.05rem;
   height: 1.05rem;
-  margin-top: 0.1rem;
+  margin-top: 2px;
   color: #0f766e;
 }
 
@@ -659,21 +662,21 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   order: 4;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: var(--sys-space-4);
   min-width: 0;
 }
 
 .water-module-order-section {
   order: 2;
   display: grid;
-  gap: 1rem;
+  gap: var(--sys-space-4);
   min-width: 0;
 }
 
 .water-module-card,
 .water-module-table-card,
 .water-module-network-card {
-  padding: 1rem;
+  padding: var(--sys-space-4);
 }
 
 .water-module-shell > .admin-header,
@@ -693,21 +696,21 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--sys-space-3);
   flex-wrap: wrap;
-  margin-bottom: 1rem;
+  margin-bottom: var(--sys-space-4);
   min-width: 0;
 }
 
 .water-module-form {
   display: grid;
-  gap: 0.85rem;
+  gap: var(--sys-space-3);
   min-width: 0;
 }
 
 .water-module-order-form {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: var(--sys-space-4);
   align-items: start;
 }
 
@@ -721,7 +724,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
+  gap: 20px;
 }
 
 .water-module-order-form-columns::before {
@@ -737,7 +740,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-order-form-column {
   display: grid;
-  gap: 1rem;
+  gap: var(--sys-space-4);
   min-width: 0;
 }
 
@@ -748,19 +751,19 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-order-form-summary {
   display: flex;
   flex-wrap: nowrap;
-  gap: 0.85rem 1rem;
+  gap: var(--sys-space-3) var(--sys-space-4);
   align-self: stretch;
   align-items: center;
   justify-content: space-between;
-  padding: 1rem;
+  padding: var(--sys-space-4);
   border-radius: 1rem;
-  border: 1px solid rgba(12, 106, 96, 0.16);
-  background: rgba(12, 106, 96, 0.08);
+  border: 1px solid color-mix(in srgb, var(--sys-accent) 16%, transparent);
+  background: color-mix(in srgb, var(--sys-accent) 8%, transparent);
 }
 
 .water-module-order-form-summary > div {
   display: grid;
-  gap: 0.2rem;
+  gap: var(--sys-space-1);
 }
 
 .water-module-order-form-summary span {
@@ -784,7 +787,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 1rem;
+  gap: var(--sys-space-4);
   align-items: stretch;
 }
 
@@ -802,7 +805,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-form label {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--sys-space-1);
   font-size: 0.9rem;
 }
 
@@ -822,7 +825,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   border: 1px solid var(--admin-border);
   background: var(--admin-surface);
   color: var(--admin-text);
-  padding: 0.8rem 0.95rem;
+  padding: var(--sys-space-3) var(--sys-space-4);
   font: inherit;
   font-size: 0.95rem;
   font-weight: 500;
@@ -866,18 +869,18 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-sale-block,
 .water-module-adjustment-block {
   display: grid;
-  gap: 0.6rem;
+  gap: var(--sys-space-2);
 }
 
 .water-module-sale-inline-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem;
+  gap: var(--sys-space-3);
 }
 
 .water-module-customer-picker {
   display: grid;
-  gap: 0.6rem;
+  gap: var(--sys-space-2);
 }
 
 .water-module-picker-clear {
@@ -892,10 +895,10 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-customer-options {
   display: grid;
-  gap: 0.45rem;
+  gap: var(--sys-space-2);
   max-height: 14rem;
   overflow-y: auto;
-  padding: 0.25rem;
+  padding: var(--sys-space-1);
   border-radius: 1rem;
   border: 1px solid var(--admin-border);
   background: rgba(255, 255, 255, 0.06);
@@ -906,7 +909,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--sys-space-3);
   min-height: 2.85rem;
   border-radius: 0.9rem;
   border: 1px solid transparent;
@@ -914,7 +917,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   color: var(--admin-text);
   font: inherit;
   font-weight: 600;
-  padding: 0.7rem 0.85rem;
+  padding: var(--sys-space-3) var(--sys-space-3);
   text-align: left;
 }
 
@@ -930,8 +933,8 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 }
 
 .water-module-customer-option.is-active {
-  border-color: rgba(12, 106, 96, 0.24);
-  background: rgba(12, 106, 96, 0.14);
+  border-color: color-mix(in srgb, var(--sys-accent) 24%, transparent);
+  background: color-mix(in srgb, var(--sys-accent) 14%, transparent);
   color: #0c6a60;
 }
 
@@ -948,20 +951,20 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: var(--sys-space-3);
   min-width: 0;
 }
 
 .water-module-toggle-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem;
+  gap: var(--sys-space-2);
 }
 
 .water-module-quick-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
-  gap: 0.55rem;
+  gap: var(--sys-space-2);
 }
 
 .water-module-toggle-btn,
@@ -974,14 +977,14 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   color: var(--admin-text);
   font: inherit;
   font-weight: 700;
-  padding: 0.75rem 0.9rem;
+  padding: var(--sys-space-3) var(--sys-space-4);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .water-module-toggle-btn.is-active,
 .water-module-quick-btn.is-active {
-  background: rgba(12, 106, 96, 0.14);
-  border-color: rgba(12, 106, 96, 0.24);
+  background: color-mix(in srgb, var(--sys-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sys-accent) 24%, transparent);
   color: #0c6a60;
 }
 
@@ -1000,7 +1003,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-stepper {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.55rem;
+  gap: var(--sys-space-2);
   align-items: center;
 }
 
@@ -1016,7 +1019,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding-inline: 0.9rem;
+  padding-inline: var(--sys-space-4);
 }
 
 .water-module-stepper-btn .app-icon {
@@ -1028,13 +1031,13 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   border: 1px dashed var(--admin-border);
   border-radius: 1rem;
   background: rgba(255, 255, 255, 0.08);
-  padding: 0.15rem 0.9rem 0.9rem;
+  padding: 2px var(--sys-space-4) var(--sys-space-4);
 }
 
 .water-module-optional summary {
   cursor: pointer;
   font-weight: 700;
-  padding: 0.75rem 0 0.55rem;
+  padding: var(--sys-space-3) 0 var(--sys-space-2);
   list-style: none;
 }
 
@@ -1044,7 +1047,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-optional-body {
   display: grid;
-  gap: 0.85rem;
+  gap: var(--sys-space-3);
 }
 
 .water-module-sale-submit {
@@ -1052,15 +1055,15 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.55rem;
+  gap: var(--sys-space-2);
 }
 
 .water-module-inline-summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.8rem 0.9rem;
+  gap: var(--sys-space-3);
+  padding: var(--sys-space-3) var(--sys-space-4);
   border-radius: 0.95rem;
   border: 1px dashed var(--admin-border);
   background: rgba(255, 255, 255, 0.12);
@@ -1083,15 +1086,15 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-entity-list {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--sys-space-3);
 }
 
 .water-module-entity-item {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.85rem;
-  padding: 0.9rem 0.95rem;
+  gap: var(--sys-space-3);
+  padding: var(--sys-space-4) var(--sys-space-4);
   border-radius: 1rem;
   border: 1px solid var(--admin-border);
   background: rgba(255, 255, 255, 0.08);
@@ -1100,7 +1103,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-entity-item > div {
   display: grid;
-  gap: 0.22rem;
+  gap: var(--sys-space-1);
   min-width: 0;
 }
 
@@ -1120,7 +1123,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   order: 5;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 1rem;
+  gap: var(--sys-space-4);
   min-width: 0;
 }
 
@@ -1131,9 +1134,9 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-orders-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.75rem;
+  gap: var(--sys-space-3);
   align-items: center;
-  margin-bottom: 1rem;
+  margin-bottom: var(--sys-space-4);
 }
 
 .water-module-orders-search {
@@ -1154,7 +1157,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 }
 
 .water-module-orders-search.search-field:hover {
-  border-color: rgba(12, 106, 96, 0.22);
+  border-color: color-mix(in srgb, var(--sys-accent) 22%, transparent);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 12px 28px rgba(15, 23, 42, 0.08);
@@ -1165,7 +1168,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   background: var(--card);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 0 0 3px rgba(12, 106, 96, 0.12),
+    0 0 0 3px color-mix(in srgb, var(--sys-accent) 12%, transparent),
     0 14px 32px rgba(15, 23, 42, 0.08);
   transform: translateY(-1px);
 }
@@ -1182,7 +1185,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   border-radius: inherit;
   background: transparent;
   color: var(--admin-text);
-  padding: 0.8rem 3rem 0.8rem 3rem !important;
+  padding: var(--sys-space-3) var(--sys-space-12) var(--sys-space-3) var(--sys-space-12) !important;
   font: inherit;
   font-size: 0.95rem;
   font-weight: 500;
@@ -1213,7 +1216,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-orders-search .ui-search-field__clear:hover,
 .water-module-orders-search .ui-search-field__clear:focus-visible {
-  background: rgba(12, 106, 96, 0.12);
+  background: color-mix(in srgb, var(--sys-accent) 12%, transparent);
   color: #0f766e;
 }
 
@@ -1221,7 +1224,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: var(--sys-space-2);
 }
 
 .water-module-status-filter {
@@ -1234,7 +1237,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   font: inherit;
   font-size: 0.86rem;
   font-weight: 700;
-  padding: 0.65rem 0.9rem;
+  padding: var(--sys-space-3) var(--sys-space-4);
   transition:
     border-color 0.18s ease,
     background-color 0.18s ease,
@@ -1244,15 +1247,15 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-status-filter:hover,
 .water-module-status-filter:focus-visible {
-  border-color: rgba(12, 106, 96, 0.24);
-  background: rgba(12, 106, 96, 0.08);
+  border-color: color-mix(in srgb, var(--sys-accent) 24%, transparent);
+  background: color-mix(in srgb, var(--sys-accent) 8%, transparent);
   color: #0c6a60;
   transform: translateY(-1px);
 }
 
 .water-module-status-filter.is-active {
-  background: rgba(12, 106, 96, 0.14);
-  border-color: rgba(12, 106, 96, 0.24);
+  background: color-mix(in srgb, var(--sys-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sys-accent) 24%, transparent);
   color: #0c6a60;
 }
 
@@ -1276,7 +1279,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-module-table th,
 .water-module-table td {
-  padding: 0.75rem 0.8rem;
+  padding: var(--sys-space-3) var(--sys-space-3);
   text-align: left;
   border-bottom: 1px solid var(--admin-border);
   font-size: 0.9rem;
@@ -1307,7 +1310,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-click-row:hover td,
 .water-module-click-row:focus-visible td,
 .water-module-click-row.is-active td {
-  background: rgba(12, 106, 96, 0.08);
+  background: color-mix(in srgb, var(--sys-accent) 8%, transparent);
 }
 
 .water-module-table tbody tr:last-child td {
@@ -1320,7 +1323,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 }
 
 .water-module-order-row.is-order-line .water-module-order-primary {
-  padding-left: 0.75rem;
+  padding-left: var(--sys-space-3);
   border-left: 2px solid var(--admin-border);
 }
 
@@ -1328,7 +1331,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-order-status,
 .water-module-order-total {
   display: grid;
-  gap: 0.28rem;
+  gap: var(--sys-space-1);
 }
 
 .water-module-order-primary strong,
@@ -1357,7 +1360,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-row-delete {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: var(--sys-space-2);
   min-height: 2.25rem;
   border-radius: 999px;
   border: 1px solid rgba(248, 113, 113, 0.24);
@@ -1366,7 +1369,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   font: inherit;
   font-size: 0.82rem;
   font-weight: 700;
-  padding: 0.45rem 0.75rem;
+  padding: var(--sys-space-2) var(--sys-space-3);
 }
 
 .water-module-row-delete:hover,
@@ -1383,22 +1386,22 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-module-row-undo {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: var(--sys-space-2);
   min-height: 2.25rem;
   border-radius: 999px;
-  border: 1px solid rgba(12, 106, 96, 0.24);
-  background: rgba(12, 106, 96, 0.1);
+  border: 1px solid color-mix(in srgb, var(--sys-accent) 24%, transparent);
+  background: color-mix(in srgb, var(--sys-accent) 10%, transparent);
   color: #0c6a60;
   font: inherit;
   font-size: 0.82rem;
   font-weight: 700;
-  padding: 0.45rem 0.75rem;
+  padding: var(--sys-space-2) var(--sys-space-3);
 }
 
 .water-module-row-undo:hover,
 .water-module-row-undo:focus-visible {
-  border-color: rgba(12, 106, 96, 0.3);
-  background: rgba(12, 106, 96, 0.16);
+  border-color: color-mix(in srgb, var(--sys-accent) 30%, transparent);
+  background: color-mix(in srgb, var(--sys-accent) 16%, transparent);
 }
 
 .water-module-row-undo:disabled {
@@ -1417,7 +1420,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  padding: 0.34rem 0.65rem;
+  padding: var(--sys-space-1) var(--sys-space-3);
 }
 
 .water-module-order-pill.is-paid {
@@ -1447,18 +1450,18 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.55rem;
-  margin-top: 0.6rem;
+  gap: var(--sys-space-2);
+  margin-top: var(--sys-space-2);
 }
 
 .water-order-modal-form {
-  gap: 1rem;
+  gap: var(--sys-space-4);
 }
 
 .water-order-modal-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem;
+  gap: var(--sys-space-3);
 }
 
 .water-order-modal-field--wide {
@@ -1468,16 +1471,16 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-order-modal-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 0.85rem;
-  padding: 1rem;
+  gap: var(--sys-space-3);
+  padding: var(--sys-space-4);
   border-radius: 1rem;
-  border: 1px solid rgba(12, 106, 96, 0.16);
-  background: rgba(12, 106, 96, 0.08);
+  border: 1px solid color-mix(in srgb, var(--sys-accent) 16%, transparent);
+  background: color-mix(in srgb, var(--sys-accent) 8%, transparent);
 }
 
 .water-order-modal-summary > div {
   display: grid;
-  gap: 0.2rem;
+  gap: var(--sys-space-1);
 }
 
 .water-order-modal-summary span {
@@ -1495,7 +1498,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-order-modal-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.75rem;
+  gap: var(--sys-space-3);
 }
 
 .water-order-delete-btn {
@@ -1515,8 +1518,8 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-order-undo-btn {
   margin-right: auto;
   color: #0c6a60;
-  border-color: rgba(12, 106, 96, 0.24);
-  background: rgba(12, 106, 96, 0.08);
+  border-color: color-mix(in srgb, var(--sys-accent) 24%, transparent);
+  background: color-mix(in srgb, var(--sys-accent) 8%, transparent);
 }
 
 [data-admin-theme="dark"] .water-order-undo-btn {
@@ -1527,8 +1530,8 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
 .water-order-undo-btn:hover,
 .water-order-undo-btn:focus-visible {
-  border-color: rgba(12, 106, 96, 0.3);
-  background: rgba(12, 106, 96, 0.14);
+  border-color: color-mix(in srgb, var(--sys-accent) 30%, transparent);
+  background: color-mix(in srgb, var(--sys-accent) 14%, transparent);
   color: #075a52;
 }
 
@@ -1547,7 +1550,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 .water-order-editor-form .ui-dropdown-field__trigger {
   cursor: pointer;
   min-height: 0;
-  padding: 0.8rem 0.95rem;
+  padding: var(--sys-space-3) var(--sys-space-4);
   line-height: 1.4;
   border-color: var(--admin-border);
   background: var(--admin-surface);
@@ -1564,7 +1567,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   background: var(--card);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 0 0 3px rgba(12, 106, 96, 0.12);
+    0 0 0 3px color-mix(in srgb, var(--sys-accent) 12%, transparent);
 }
 
 .water-module-table .is-positive {
@@ -1615,7 +1618,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
   .water-module-order-form-columns {
     grid-template-columns: 1fr;
-    gap: 1rem;
+    gap: var(--sys-space-4);
   }
 
   .water-module-order-form-columns::before {
@@ -1635,19 +1638,19 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-page {
-    padding: 1rem;
+    padding: var(--sys-space-4);
   }
 
   .water-module-shell {
-    gap: 0.85rem;
+    gap: var(--sys-space-3);
   }
 
   body.admin-theme .water-module-shell > .admin-header.water-module-header {
-    padding: 0.35rem 0 0;
+    padding: var(--sys-space-1) 0 0;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     align-items: center !important;
-    gap: 0.75rem;
+    gap: var(--sys-space-3);
   }
 
   body.admin-theme .water-module-shell > .admin-header.water-module-header > .water-module-header-copy {
@@ -1672,11 +1675,11 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
   .water-module-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
+    gap: var(--sys-space-3);
   }
 
   .water-module-order-section {
-    scroll-margin-top: 0.75rem;
+    scroll-margin-top: var(--sys-space-3);
   }
 
   .water-module-network-grid {
@@ -1685,31 +1688,31 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
   .water-module-kpi {
     min-height: 0;
-    padding: 0.95rem;
+    padding: var(--sys-space-4);
   }
 
   .water-module-order-section > .water-module-card {
-    padding: 0.9rem;
+    padding: var(--sys-space-4);
   }
 
   .water-module-card,
   .water-module-table-card,
   .water-module-network-card {
-    padding: 0.9rem;
+    padding: var(--sys-space-4);
     border-radius: 1rem;
   }
 
   .water-module-order-section .water-module-card-head {
-    margin-bottom: 0.75rem;
+    margin-bottom: var(--sys-space-3);
   }
 
   .water-module-order-form {
-    gap: 0.75rem;
+    gap: var(--sys-space-3);
   }
 
   .water-module-order-form-columns,
   .water-module-sale-inline-grid {
-    gap: 0.75rem;
+    gap: var(--sys-space-3);
   }
 
   .water-module-customer-options {
@@ -1787,15 +1790,15 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   .water-payments-table tbody,
   .water-module-table--expenses tbody {
     display: grid;
-    gap: 0.75rem;
+    gap: var(--sys-space-3);
   }
 
   .water-module-table--orders tbody tr,
   .water-payments-table tbody tr,
   .water-module-table--expenses tbody tr {
     display: grid;
-    gap: 0.45rem;
-    padding: 0.8rem;
+    gap: var(--sys-space-2);
+    padding: var(--sys-space-3);
     border: 1px solid var(--admin-border);
     border-radius: 0.95rem;
     background: rgba(255, 255, 255, 0.08);
@@ -1807,8 +1810,8 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   .water-module-table--expenses .water-module-click-row:hover,
   .water-module-table--expenses .water-module-click-row:focus-visible,
   .water-module-table--expenses .water-module-click-row.is-active {
-    border-color: rgba(12, 106, 96, 0.24);
-    background: rgba(12, 106, 96, 0.12);
+    border-color: color-mix(in srgb, var(--sys-accent) 24%, transparent);
+    background: color-mix(in srgb, var(--sys-accent) 12%, transparent);
   }
 
   .water-module-table--orders tbody td,
@@ -1817,7 +1820,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: var(--sys-space-3);
     min-width: 0;
     padding: 0;
     border-bottom: 0;
@@ -1904,13 +1907,13 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
 
   .water-module-table--stock tbody {
     display: grid;
-    gap: 0.75rem;
+    gap: var(--sys-space-3);
   }
 
   .water-module-table--stock tbody tr {
     display: grid;
-    gap: 0.45rem;
-    padding: 0.8rem;
+    gap: var(--sys-space-2);
+    padding: var(--sys-space-3);
     border: 1px solid var(--admin-border);
     border-radius: 0.95rem;
     background: rgba(255, 255, 255, 0.08);
@@ -1919,15 +1922,15 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   .water-module-table--stock .water-module-click-row:hover,
   .water-module-table--stock .water-module-click-row:focus-visible,
   .water-module-table--stock .water-module-click-row.is-active {
-    border-color: rgba(12, 106, 96, 0.24);
-    background: rgba(12, 106, 96, 0.12);
+    border-color: color-mix(in srgb, var(--sys-accent) 24%, transparent);
+    background: color-mix(in srgb, var(--sys-accent) 12%, transparent);
   }
 
   .water-module-table--stock tbody td {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: var(--sys-space-3);
     min-width: 0;
     padding: 0;
     border-bottom: 0;
@@ -1958,7 +1961,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
     align-items: center;
     justify-content: stretch;
     width: 100%;
-    gap: 0.75rem;
+    gap: var(--sys-space-3);
   }
 
   .water-module-table--stock .water-module-order-actions::before {
@@ -1989,7 +1992,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   .water-module-table--expenses tfoot,
   .water-module-table--stock tfoot {
     display: none;
-    margin-top: 0.75rem;
+    margin-top: var(--sys-space-3);
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
@@ -2000,7 +2003,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   .water-module-table--stock tfoot tr {
     display: flex;
     align-items: stretch;
-    gap: 0.55rem;
+    gap: var(--sys-space-2);
     min-width: max-content;
   }
 
@@ -2013,9 +2016,9 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;
-    gap: 0.2rem;
+    gap: var(--sys-space-1);
     min-width: 5.75rem;
-    padding: 0.72rem 0.82rem;
+    padding: var(--sys-space-3) var(--sys-space-3);
     border: 1px solid var(--admin-border);
     border-bottom: 1px solid var(--admin-border) !important;
     border-radius: 0.9rem;
@@ -2057,8 +2060,8 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders tbody tr.is-order-line {
-    margin-top: -0.5rem;
-    margin-left: 1rem;
+    margin-top: calc(-1 * var(--sys-space-2));
+    margin-left: var(--sys-space-4);
   }
 }
 
@@ -2068,7 +2071,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-kpi-toolbar {
-    padding: 0.9rem;
+    padding: var(--sys-space-4);
     border-radius: 1rem;
   }
 
@@ -2215,9 +2218,8 @@ body.admin-theme .water-module-page .portal-action {
   min-height: 44px;
   border-radius: 999px;
 }
-body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding: 0.625rem; }
+body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding: var(--sys-space-2); }
 @media (max-width: 767px) {
-  body.admin-theme .water-module-page .portal-action { width: 44px; padding: 0.625rem; justify-self: end; }
   .water-order-modal-actions { flex-direction: row; flex-wrap: wrap; }
 }
 /* Customer detail uses the same opaque, scrollable Faako dialog surfaces. */
@@ -2227,23 +2229,23 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
 }
 .water-customer-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .water-customer-stats dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-.water-customer-orders { list-style: none; padding: 0; display: grid; gap: 1rem; }
-.water-customer-orders li { display: grid; gap: .25rem; overflow-wrap: anywhere; }
-.water-credit-confirmation { padding: 1rem; border-radius: var(--radius-md, 1rem); background: var(--admin-surface); }
-.water-module-form .water-credit-checkbox { display: flex; align-items: flex-start; gap: .75rem; }
-.water-module-form .water-credit-checkbox input[type="checkbox"] { width: 1.25rem; height: 1.25rem; min-height: 1.25rem; flex: 0 0 1.25rem; margin-top: .2rem; accent-color: var(--sys-accent); }
+.water-customer-orders { list-style: none; padding: 0; display: grid; gap: var(--sys-space-4); }
+.water-customer-orders li { display: grid; gap: var(--sys-space-1); overflow-wrap: anywhere; }
+.water-credit-confirmation { padding: var(--sys-space-4); border-radius: var(--radius-md, 1rem); background: var(--admin-surface); }
+.water-module-form .water-credit-checkbox { display: flex; align-items: flex-start; gap: var(--sys-space-3); }
+.water-module-form .water-credit-checkbox input[type="checkbox"] { width: 1.25rem; height: 1.25rem; min-height: 1.25rem; flex: 0 0 1.25rem; margin-top: var(--sys-space-1); accent-color: var(--sys-accent); }
 
 /* Collection actions must remain readable on phones. Sidebar and table toolbar
    controls can use icon-only affordances, but applying credit is a financial
    action that always requires a visible label and explicit selection. */
 .water-order-modal .water-apply-credit-section {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--sys-space-3);
   min-width: 0;
 }
 .water-order-modal .water-apply-credit-form {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--sys-space-3);
   min-width: 0;
 }
 .water-order-modal .water-apply-credit-form .water-credit-checkbox {
@@ -2253,7 +2255,7 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
   width: auto;
   min-width: 44px;
   max-width: 100%;
-  padding: 0.7rem 1rem;
+  padding: var(--sys-space-3) var(--sys-space-4);
   justify-self: start;
   white-space: normal;
 }
@@ -2264,7 +2266,7 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
 @media (max-width: 767px) {
   body.admin-theme .water-module-page .water-order-modal .portal-action:not(.portal-action--icon) {
     width: auto;
-    padding: 0.7rem 1rem;
+    padding: var(--sys-space-3) var(--sys-space-4);
     justify-self: start;
   }
   body.admin-theme .water-module-page .water-order-modal .portal-action:not(.portal-action--icon) .portal-action__label {
@@ -2280,7 +2282,7 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
 .water-module-order-lines {
   grid-column: 1 / -1;
   display: grid;
-  gap: 0.5rem;
+  gap: var(--sys-space-2);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -2288,22 +2290,22 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
 }
 
 .water-module-order-lines > legend {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--sys-space-2);
   padding: 0;
 }
 
 .water-module-order-line {
   display: grid;
   grid-template-columns: minmax(10rem, 1.4fr) minmax(10rem, 1fr) minmax(7rem, 0.8fr) minmax(6rem, auto) 2.85rem;
-  gap: 0.75rem;
+  gap: var(--sys-space-3);
   align-items: end;
-  padding: 0.75rem 0;
+  padding: var(--sys-space-3) 0;
   border-bottom: 1px solid var(--admin-border);
 }
 
 .water-module-order-line-price {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--sys-space-1);
   min-width: 0;
 }
 
@@ -2326,7 +2328,7 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
   justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--sys-space-2);
 }
 
 @media (max-width: 720px) {
@@ -2347,40 +2349,40 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
 }
 
 /* Payments (R3) */
-.water-payments-lines { display: grid; gap: 0.5rem; min-width: 10rem; margin: 0; padding: 0; list-style: none; }
-.water-payments-lines li { display: grid; gap: 0.25rem; }
+.water-payments-lines { display: grid; gap: var(--sys-space-2); min-width: 10rem; margin: 0; padding: 0; list-style: none; }
+.water-payments-lines li { display: grid; gap: var(--sys-space-1); }
 .water-payments-amount { white-space: nowrap; }
 .water-payments-table .water-module-order-subnote { display: block; }
-.water-payments-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; margin: 0 0 1rem; }
-.water-payments-totals div { display: grid; gap: 0.25rem; }
+.water-payments-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--sys-space-4); margin: 0 0 var(--sys-space-4); }
+.water-payments-totals div { display: grid; gap: var(--sys-space-1); }
 .water-payments-totals dt { font-size: 0.78rem; color: var(--admin-muted); }
 .water-payments-totals dd { margin: 0; font-weight: 700; }
-.water-payments-subtitle { margin: 1.5rem 0 0.5rem; font-size: 1rem; }
+.water-payments-subtitle { margin: var(--sys-space-6) 0 var(--sys-space-2); font-size: 1rem; }
 @media (max-width: 720px) {
   .water-payments-table td > .water-payments-lines { margin-left: auto; justify-items: end; text-align: right; }
 }
 
 /* Settings (RW-10) */
-.water-settings-form { display: grid; gap: 1.5rem; }
-.water-settings-group { display: grid; gap: 0.75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
-.water-settings-group legend { margin-bottom: 0.5rem; padding: 0; font-size: 1rem; font-weight: 700; }
+.water-settings-form { display: grid; gap: var(--sys-space-6); }
+.water-settings-group { display: grid; gap: var(--sys-space-3); min-width: 0; margin: 0; padding: 0; border: 0; }
+.water-settings-group legend { margin-bottom: var(--sys-space-2); padding: 0; font-size: 1rem; font-weight: 700; }
 .water-settings-group > label:not(.water-credit-checkbox) { max-width: 20rem; }
 .water-settings-hint { margin: 0; font-size: 0.85rem; color: var(--admin-muted); }
-.water-settings-products { display: grid; gap: 1rem; }
-.water-settings-product { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: end; }
+.water-settings-products { display: grid; gap: var(--sys-space-4); }
+.water-settings-product { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--sys-space-4); align-items: end; }
 .water-settings-fixed { margin: 0; }
 .water-settings-actions { display: flex; justify-content: flex-end; }
 @media (max-width: 767px) {
-  .water-settings-product { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  .water-settings-product { grid-template-columns: minmax(0, 1fr); gap: var(--sys-space-3); }
   /* Saving settings is a business change: the label stays visible on phones. */
-  body.admin-theme .water-module-page .water-settings-actions .portal-action { width: 100%; padding: 0.7rem 1rem; }
+  body.admin-theme .water-module-page .water-settings-actions .portal-action { width: 100%; padding: var(--sys-space-3) var(--sys-space-4); }
   body.admin-theme .water-module-page .water-settings-actions .portal-action__label { display: inline; }
 }
 
 /* Reports (RW-09) */
-.water-report-controls { display: grid; gap: 1rem; margin: 1rem 0; }
-.water-report-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 12rem)); gap: 1rem; }
-.water-report-export { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; }
+.water-report-controls { display: grid; gap: var(--sys-space-4); margin: var(--sys-space-4) 0; }
+.water-report-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 12rem)); gap: var(--sys-space-4); }
+.water-report-export { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sys-space-3) var(--sys-space-4); }
 .water-report-table .water-report-number { white-space: nowrap; }
 @media (max-width: 720px) {
   /* Other tables hide their totals on phones; a report's totals stay. */
@@ -2390,18 +2392,114 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
 @media (max-width: 767px) {
   .water-report-dates { grid-template-columns: minmax(0, 1fr); }
   /* Exporting is an explicit action: the label stays visible on phones. */
-  body.admin-theme .water-module-page .water-report-export .portal-action { width: 100%; padding: 0.7rem 1rem; }
+  body.admin-theme .water-module-page .water-report-export .portal-action { width: 100%; padding: var(--sys-space-3) var(--sys-space-4); }
   body.admin-theme .water-module-page .water-report-export .portal-action__label { display: inline; }
 }
 
 /* Activity (RW-12) */
-.water-activity-list { display: grid; gap: 0; margin: 0.5rem 0 0; padding: 0; list-style: none; }
-.water-activity-entry { display: grid; gap: 0.25rem; padding: 0.75rem 0; border-bottom: 1px solid var(--admin-border); }
+.water-activity-list { display: grid; gap: 0; margin: var(--sys-space-2) 0 0; padding: 0; list-style: none; }
+.water-activity-entry { display: grid; gap: var(--sys-space-1); padding: var(--sys-space-3) 0; border-bottom: 1px solid var(--admin-border); }
 .water-activity-entry:last-child { border-bottom: 0; }
-.water-activity-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; }
+.water-activity-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sys-space-1) var(--sys-space-4); }
 .water-activity-head time, .water-activity-meta { font-size: 0.85rem; color: var(--admin-muted); }
-.water-activity-details { display: grid; gap: 0.125rem; margin: 0.25rem 0 0; padding: 0 0 0 1rem; font-size: 0.9rem; }
+.water-activity-details { display: grid; gap: 2px; margin: var(--sys-space-1) 0 0; padding: 0 0 0 var(--sys-space-4); font-size: 0.9rem; }
 @media (max-width: 767px) {
-  body.admin-theme .water-module-page #water-activity .water-settings-actions .portal-action { width: 100%; padding: 0.7rem 1rem; }
+  body.admin-theme .water-module-page #water-activity .water-settings-actions .portal-action { width: 100%; padding: var(--sys-space-3) var(--sys-space-4); }
   body.admin-theme .water-module-page #water-activity .water-settings-actions .portal-action__label { display: inline; }
 }
+
+/* UI standards (R5): neutral summaries, one section title style, order payments. */
+.water-section-title { margin: 0; font-size: 1rem; font-weight: 700; line-height: 1.3; color: var(--admin-text); }
+.water-order-modal-summary,
+[data-admin-theme="dark"] .water-order-modal-summary {
+  margin: 0;
+  padding: var(--sys-space-3) var(--sys-space-4);
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: var(--sys-surface, transparent);
+  color: inherit;
+}
+.water-order-modal-summary dt { font-size: 0.75rem; font-weight: 600; color: var(--admin-muted); }
+.water-order-modal-summary dd { margin: 0; font-weight: 700; white-space: nowrap; }
+.water-order-payments { display: grid; gap: var(--sys-space-2); }
+.water-order-payments-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.water-order-payments-list li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: var(--sys-space-2) var(--sys-space-3); padding: var(--sys-space-3) 0; border-bottom: 1px solid var(--admin-border);
+}
+.water-order-payments-list li:last-child { border-bottom: 0; }
+.water-order-payments-list li.is-reversed .water-order-payment-main strong { text-decoration: line-through; color: var(--admin-muted); }
+.water-order-payment-main { display: grid; gap: 2px; min-width: 0; }
+.water-order-payment-main span, .water-order-payment-main small { font-size: 0.85rem; color: var(--admin-muted); overflow-wrap: anywhere; }
+.water-order-payment-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--sys-space-2); }
+.water-order-payment-buttons { display: flex; flex-wrap: wrap; gap: var(--sys-space-2); }
+.water-field-error { margin: 0; font-size: 0.85rem; color: var(--sys-danger, #b91c1c); }
+@media (min-width: 721px) { .water-module-order-pill { white-space: nowrap; } }
+.water-module-table .water-module-order-total strong,
+.water-module-table td[data-label="Paid"], .water-module-table td[data-label="Balance"],
+.water-module-table td[data-label="Price"], .water-module-table td[data-label="Date"] { white-space: nowrap; }
+
+/* Phones (R5): fewer, denser blocks. Choices stay side by side, filters scroll
+   sideways, totals sit two to a row, and order cards keep only what staff scan. */
+@media (max-width: 720px) {
+  .water-module-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sys-space-2); }
+  .water-module-kpi { min-height: 0; padding: var(--sys-space-3); gap: var(--sys-space-1); }
+  .water-module-kpi-value strong { font-size: 1.15rem; }
+  /* Choices sit side by side and wrap by their own width, never wider than the card. */
+  .water-module-quick-actions,
+  .water-module-toggle-row { display: flex; flex-wrap: wrap; gap: var(--sys-space-2); }
+  .water-module-quick-actions > *,
+  .water-module-toggle-row > * { flex: 1 1 auto; min-width: 0; }
+  .water-module-status-filters {
+    display: flex; flex-wrap: nowrap; justify-content: flex-start; width: 100%;
+    overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; padding-block: 2px;
+  }
+  .water-module-status-filters::-webkit-scrollbar { display: none; }
+  .water-module-status-filter { flex: 0 0 auto; scroll-snap-align: start; }
+  .water-module-table--orders tbody td:is([data-label="Qty"], [data-label="Price"], [data-label="Paid"]) { display: none; }
+  .water-module-table--orders tbody tr { gap: var(--sys-space-1); }
+}
+
+/* Touch targets (R5): 44px minimum on the brand link and the search clear button. */
+.water-sidebar .portal-sidebar__brand { min-height: 44px; }
+/* The shared clear button is already absolutely placed; this only widens its tap area. */
+.ui-search-field__clear::after { content: ""; position: absolute; inset: -9px; }
+/* Form inputs set their own padding; search fields keep room for the icon and clear button. */
+body.admin-theme .water-module-form input.ui-search-field__input { padding-left: 2.65rem; padding-right: 2.8rem; }
+
+/* One heading style for every section and card (R5). Page titles stay on h1. */
+body.admin-theme .water-module-page :is(
+  .water-section-title,
+  .water-module-card-title,
+  .water-module-card-head h3,
+  .water-dashboard-panel h2,
+  .water-module-finance-breakdown h2,
+  .water-payments-subtitle,
+  .water-module-card > h2,
+  .water-module-table-card > h2
+) {
+  margin-block: 0;
+  font-family: inherit;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--admin-text);
+}
+body.admin-theme .water-module-page .water-payments-subtitle { margin-top: var(--sys-space-6); margin-bottom: var(--sys-space-2); }
+body.admin-theme .admin-modal .ui-erp-dialog__header h2 { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.3; color: var(--admin-text); }
+.admin-modal .water-section-title { font-size: 1rem; }
+
+/* Finance detail: a neutral panel like every other card. */
+.water-module-finance-breakdown,
+[data-admin-theme="dark"] .water-module-finance-breakdown {
+  padding: var(--sys-space-4);
+  border: 1px solid var(--admin-border);
+  border-radius: 1.25rem;
+  background: var(--card);
+}
+
+/* Loading (RW-15): the shared skeleton, padded like the content it stands in for. */
+.water-loading-skeleton { padding-block: var(--sys-space-2); }
+.water-app-state .water-loading-skeleton { width: min(40rem, 100%); }
