@@ -1,7 +1,7 @@
 import { at, defineMigration, patch, setIfMissing } from "sanity/migrate";
 import { founderReferenceFrom } from "./plan.js";
 
-// Dry run: `pnpm --filter @faako/ttngh-studio exec sanity migration run set-founder-reference --dataset staging`
+// Dry run: `pnpm --dir apps/ttngh/studio exec sanity migration run set-founder-reference --project <project-id> --dataset staging`
 // Apply only after the dry run is reviewed, adding `--no-dry-run`.
 export default defineMigration({
   title: "Set the Site settings founder from the existing founder profile",
