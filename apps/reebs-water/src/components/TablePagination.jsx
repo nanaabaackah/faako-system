@@ -7,7 +7,6 @@ export default function TablePagination({
   pageCount,
   onPrevious,
   onNext,
-  header = false,
   className = "",
 }) {
   const safeTotal = Math.max(0, Number(total) || 0);
@@ -18,12 +17,9 @@ export default function TablePagination({
   const end = Math.min(safeTotal, (safePageIndex + 1) * safePageSize);
   const displayPage = safeTotal === 0 ? 0 : safePageIndex + 1;
   const displayCount = safeTotal === 0 ? 0 : safePageCount;
-  const classes = [
-    "table-pagination",
-    "inventory-register-pagination",
-    header ? "inventory-register-pagination-header" : "",
-    className,
-  ].filter(Boolean).join(" ");
+  // One pager, under the table, and only when there is another page to show.
+  if (safePageCount <= 1) return null;
+  const classes = ["table-pagination", "inventory-register-pagination", className].filter(Boolean).join(" ");
 
   return (
     <div className={classes}>
