@@ -25,7 +25,7 @@
     "iconsax-react": "^0.0.8",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
-    "react-router-dom": "^7.18.0"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.55.1",
