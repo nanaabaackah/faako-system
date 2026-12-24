@@ -268,6 +268,9 @@ model Product {
   attendantsNeeded     Int?
   lastUpdatedByUserId  Int?
   lastUpdatedAt        DateTime? @default(now())
+  showOnWebsite        Boolean  @default(false)
+  unit                 String   @default("each")
+  ownership            String   @default("owned") // "owned" | "outsourced" (CHECK constraint in SQL)
   
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
@@ -288,6 +291,7 @@ model Product {
   @@index([organizationId, itemType])
   @@index([organizationId, sourceCategoryCode])
   @@index([organizationId, isDeleted, isArchived])
+  @@index([organizationId, showOnWebsite])
   @@map("product")
 }
 
