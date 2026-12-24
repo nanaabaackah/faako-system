@@ -37,6 +37,22 @@ Only the low-risk audit backend adapter was moved behind a representative domain
 - Shared framework-neutral code stays in existing packages rather than new REEBS-specific packages.
 - Water follows the standalone rules in `docs/architecture/reebs-water-domain.md`.
 
+## Shared dialogs and notifications
+
+- Confirmations use `useConfirm()` (`src/hooks/useConfirm.js`), served by
+  `ConfirmProvider` over the shared `ERPConfirmDialog` and mounted once in
+  `src/app/AppProviders.jsx`. It mirrors Dev ERP's provider:
+  `if (!(await confirm({ title, message, confirmLabel, tone }))) return;`.
+  `tone: "primary"` is for safe actions such as restore, and the default is danger.
+- Outcomes use the shared `ToastProvider` from `UiSystemProvider` (`useToast().pushToast`),
+  which sits bottom-right on desktop and full-width above the bottom edge on mobile.
+  Successes are toasts. Errors stay inline when they belong to an open form.
+- `src/app/sharedFeedback.test.js` allows `window.confirm` and `alert` only in pages
+  switched off for v1.0.0, plus one editor that no route reaches. Each moves over when
+  its module is rebuilt.
+- Still native, and part of the Stock rebuild: the `window.prompt` rename and move
+  dialogs on Product setup (`/admin/inventory/products`).
+
 ## Deferred refactors
 
 - Split the largest page components into domain-local views, hooks and API adapters one workflow at a time.
