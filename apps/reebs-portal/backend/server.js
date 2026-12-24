@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_ENV, DATABASE_URL, isDeployedRuntime } from "../runtimeEnv.js";
 import { buildHealthPayload, checkDatabaseReadiness, checkWaterReadiness, closeHealthPool } from "./health.js";
 import { buildResponseHeaders, json } from "./functions/_shared/http.js";
-import { isDatabaseConnectionError } from "./functions/_shared/databaseClient.js";
+import { closeDatabasePool, isDatabaseConnectionError } from "./functions/_shared/databaseClient.js";
 import { createLogger } from "./functions/_shared/logger.js";
 import { REEBS_V1_HANDLER_ALIASES, resolveReebsV1Handler } from "./versionedRoutes.js";
 import { buildModuleInactiveBody, evaluateReebsModuleGate } from "./moduleGate.js";
@@ -26,7 +26,7 @@ const readIntegerSetting = (value, fallback) => {
 };
 const API_CONCURRENCY_LIMIT = Math.max(
   1,
-  readIntegerSetting(process.env.REEBS_API_CONCURRENCY_LIMIT, 2)
+  readIntegerSetting(process.env.REEBS_API_CONCURRENCY_LIMIT, 4)
 );
 const READ_RETRY_LIMIT = Math.max(
   0,
@@ -428,6 +428,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     await new Promise((resolve) => server.close(resolve));
     await closeHealthPool().catch((poolError) => {
       logger.error({ err: poolError }, "REEBS health pool close failed");
+      process.exitCode = 1;
+    });
+    await closeDatabasePool().catch((poolError) => {
+      logger.error({ err: poolError }, "REEBS database pool close failed");
       process.exitCode = 1;
     });
     clearTimeout(forceTimer);
