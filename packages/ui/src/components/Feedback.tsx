@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PropsWithChildren,
   type ReactNode,
 } from "react";
@@ -428,6 +429,36 @@ const PageSkeleton = ({
   return <CommercePageSkeleton variant={variant} heroClassName={heroClassName} />;
 };
 
+// Content-specific skeletons: each layout mirrors the structure it stands in for,
+// so the page keeps its shell and nothing shifts when the real content arrives.
+export type ContentSkeletonLayout = "list" | "cards" | "form" | "document" | "detail";
+const bar = (width: string, height = "0.875rem", key?: number | string) => (
+  <i key={key} className="ui-skeleton__bar" style={{ width, height } as CSSProperties} />
+);
+const repeat = (count: number, render: (index: number) => ReactNode) => Array.from({ length: count }, (_, index) => render(index));
+export function ContentSkeleton({ layout, count }: { layout: ContentSkeletonLayout; count?: number }) {
+  if (layout === "list") return <div className="ui-skeleton ui-skeleton--list" aria-hidden="true">
+    {repeat(count || 4, index => <span className="ui-skeleton__row" key={index}>
+      <span className="ui-skeleton__stack">{bar(index % 2 ? "48%" : "62%", "1rem")}{bar(index % 2 ? "70%" : "38%", "0.75rem")}</span>
+      <span className="ui-skeleton__stack is-end">{bar("4.5rem", "1.5rem")}{bar("3.5rem", "0.75rem")}</span>
+    </span>)}
+  </div>;
+  if (layout === "cards") return <div className="ui-skeleton ui-skeleton--cards" aria-hidden="true">
+    {repeat(count || 6, index => <span className="ui-skeleton__card" key={index}><i className="ui-skeleton__media" />{bar("72%", "0.875rem")}{bar("44%", "0.75rem")}</span>)}
+  </div>;
+  if (layout === "form") return <div className="ui-skeleton ui-skeleton--form" aria-hidden="true">
+    {repeat(count || 6, index => <span className="ui-skeleton__field" key={index}>{bar(index % 3 ? "34%" : "46%", "0.75rem")}<i className="ui-skeleton__control" /></span>)}
+  </div>;
+  if (layout === "document") return <div className="ui-skeleton ui-skeleton--document" aria-hidden="true">
+    <span className="ui-skeleton__stack">{bar("18%", "0.75rem")}{bar("68%", "2.5rem")}{bar("44%", "1rem")}</span>
+    {repeat(count || 3, index => <span className="ui-skeleton__stack" key={index}>{bar("30%", "1.5rem")}{bar("100%")}{bar("92%")}{bar("64%")}</span>)}
+  </div>;
+  return <div className="ui-skeleton ui-skeleton--detail" aria-hidden="true">
+    <span className="ui-skeleton__stack">{bar("46%", "1.75rem")}{bar("32%", "0.75rem")}</span>
+    {repeat(count || 4, index => <span className="ui-skeleton__stack" key={index}>{bar("22%", "0.75rem")}{bar(index % 2 ? "58%" : "40%", "1rem")}</span>)}
+  </div>;
+}
+
 export function AnimatedLoadingState({
   title = "Loading",
   message = "Pulling the latest information.",
@@ -438,6 +469,9 @@ export function AnimatedLoadingState({
   heroClassName = "",
   className = "",
   variant,
+  layout,
+  count,
+  delayMs = 160,
 }: {
   title?: string;
   message?: ReactNode;
@@ -448,7 +482,27 @@ export function AnimatedLoadingState({
   heroClassName?: string;
   className?: string;
   variant?: LoadingLayoutVariant;
+  /** Content-specific skeleton. The title is announced, not shown. */
+  layout?: ContentSkeletonLayout;
+  count?: number;
+  /** Fast and cached loads finish before the skeleton appears, so it never flashes. */
+  delayMs?: number;
 }) {
+  if (layout) {
+    return (
+      <div
+        className={joinClasses("ui-animated-loading-state", "is-content", className)}
+        data-layout={layout}
+        style={{ "--ui-loading-delay": `${delayMs}ms` } as CSSProperties}
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+      >
+        <ContentSkeleton layout={layout} count={count} />
+        <span className="sr-only">{title}</span>
+      </div>
+    );
+  }
   const resolvedVariant = variant || inferLoadingVariant(title);
   const skeleton = page ? (
     <PageSkeleton

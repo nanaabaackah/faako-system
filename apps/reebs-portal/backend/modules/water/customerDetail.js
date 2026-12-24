@@ -1,5 +1,5 @@
 import { deriveWaterSettlement } from "../../../shared/waterSettlement.js";
-import { loadWaterCustomerCredit } from "./customerCredit.js";
+import { loadWaterCreditNeedingReview, loadWaterCustomerCredit } from "./customerCredit.js";
 
 export const loadWaterCustomerDetail = async (client, organizationId, customerId) => {
   const salesResult = await client.query(`SELECT w.id, w."productName", w.quantity,
@@ -25,6 +25,9 @@ export const loadWaterCustomerDetail = async (client, organizationId, customerId
     legacyPaidCents: totals.legacyPaidCents + sale.legacyPaidCents,
   }), { sales: 0, revenue: 0, quantity: 0, outstandingCents: 0, legacyPaidCents: 0 });
   const credit = await loadWaterCustomerCredit(client, organizationId, customerId);
+  const review = await loadWaterCreditNeedingReview(client, organizationId, customerId);
   return { scope: "water", waterSales: sales.slice(0, 10), waterTotals,
-    waterCredit: { availableCents: credit.availableCents }, historyLimits: { waterSales: 10 } };
+    waterCredit: { availableCents: credit.availableCents, needingReviewCents: review.heldCents,
+      needingReview: review.receipts.map(({ id, reference, paidAt, heldCents, reason }) => ({ id, reference, paidAt, heldCents, reason })) },
+    historyLimits: { waterSales: 10 } };
 };

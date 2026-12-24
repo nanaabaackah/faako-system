@@ -1,6 +1,6 @@
 import { InlineNotice } from "@faako/ui";
 import PortalAction from "../../../components/PortalAction.jsx";
-import { faMoneyCheckDollar } from "../../../icons/iconSet.js";
+import { faFloppyDisk } from "../../../icons/iconSet.js";
 
 const priceTypes = [
   ["retailPrice", "Retail Price"],
@@ -63,7 +63,7 @@ export default function WaterPricingCard({
               </label>
             ))}
           </div>
-          <PortalAction type="submit" className="admin-primary" icon={faMoneyCheckDollar}
+          <PortalAction type="submit" className="admin-primary" icon={faFloppyDisk}
             label={saving ? "Saving..." : "Save current prices"} disabled={saving || loading} />
         </form>
       ) : (

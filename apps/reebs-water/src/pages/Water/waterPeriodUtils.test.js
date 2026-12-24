@@ -31,9 +31,10 @@ test("water API requests include the cross-origin session cookie", () => {
   const sharedRequests = source.match(/reebsApiResponse\(/g) || [];
 
   assert.equal(source.includes('credentials: "same-origin"'), false);
-  // Dashboard, vendors, customers and inline customer creation use the client
-  // directly; ledger mutations now use the durable-key command adapter.
-  assert.equal(sharedRequests.length, 4);
+  // The selected product's dashboard, the all-products view, vendors, customers
+  // and inline customer creation use the client directly; ledger mutations use
+  // the durable-key command adapter.
+  assert.equal(sharedRequests.length, 5);
   const commands = readFileSync(new URL("../../api/waterCommands.js", import.meta.url), "utf8");
   assert.match(source, /postWaterCommand\(/);
   assert.match(commands, /import \{ reebsApiResponse \} from "\.\/client.js"/);

@@ -1,6 +1,6 @@
-import { DateField } from "@faako/ui";
+import { DateField, SelectField } from "@faako/ui";
 import { AppIcon } from "../../../components/AppIcon.jsx";
-import { faMinus, faPlus, faReceipt } from "../../../icons/iconSet.js";
+import { faMinus, faPlus, faReceipt, faTrash } from "../../../icons/iconSet.js";
 import WaterCustomerPicker from "./WaterCustomerPicker";
 import PortalAction from "../../../components/PortalAction.jsx";
 
@@ -10,28 +10,36 @@ export default function WaterOrderFormCard({
   setSaleForm,
   saleCustomerLabel,
   customerPickerProps,
-  unitPriceInputValue,
   canManageWaterPricing,
-  salePreview,
-  saleRateLabel,
+  orderPreview,
+  products,
+  maxLines,
   salePaymentLabel,
   saleDiscountType,
   salePaymentOptions,
   saleDiscountOptions,
-  onQuantityChange,
-  onAdjustQuantity,
+  onLineChange,
+  onLineQuantityChange,
+  onAdjustLineQuantity,
+  onAddLine,
+  onRemoveLine,
   onDiscountChange,
   formatCurrency,
   saving,
   loading,
   pricingAvailable,
 }) {
+  const productName = (key) => products.find((entry) => entry.key === key)?.name || key;
+  const usedProducts = new Set(saleForm.lines.map((line) => line.productKey));
+  const canAddLine = saleForm.lines.length < maxLines && products.some((entry) => !usedProducts.has(entry.key));
+  const rateLabel = (line) => (line.usesCustomUnitPrice ? "Custom rate"
+    : line.rate === "company" ? "Company rate" : line.rate === "bulk" ? "Bulk rate" : "Retail rate");
   return (
     <section id="water-sale" tabIndex={-1} aria-label="Record Water sale" className="water-module-order-section">
       <article className="admin-card water-module-card">
         <div className="water-module-card-head">
           <div>
-            <h3>New order</h3>
+            <h2 className="water-module-card-title">New order</h2>
           </div>
         </div>
         <form className="water-module-form water-module-order-form" onSubmit={onSubmit}>
@@ -51,6 +59,7 @@ export default function WaterOrderFormCard({
                   type="tel"
                   inputMode="tel"
                   value={saleForm.customerPhone}
+                  readOnly={Boolean(saleForm.customerId)}
                   onChange={(event) =>
                     setSaleForm((prev) => ({ ...prev, customerPhone: event.target.value }))
                   }
@@ -70,6 +79,84 @@ export default function WaterOrderFormCard({
               </label>
             </div>
           </div>
+
+          <fieldset className="water-module-order-lines" aria-describedby="water-order-lines-total">
+            <legend className="water-module-field-label">Products</legend>
+            {orderPreview.lines.map((line, index) => {
+              const formLine = saleForm.lines[index];
+              const label = productName(line.productKey);
+              return (
+                <div className="water-module-order-line" key={formLine.id} role="group" aria-label={`Order line ${index + 1}: ${label}`}>
+                  <SelectField
+                    ariaLabel={`Product for line ${index + 1}`}
+                    fieldClassName="water-module-order-line-product"
+                    value={line.productKey}
+                    onChangeValue={(nextValue) => onLineChange(formLine.id, { productKey: String(nextValue), unitPrice: "" })}
+                  >
+                    {products.map((entry) => (
+                      <option key={entry.key} value={entry.key}
+                        disabled={entry.key !== line.productKey && usedProducts.has(entry.key)}>
+                        {entry.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <div className="water-module-stepper" aria-label={`${label} quantity control`}>
+                    <button type="button" className="water-module-stepper-btn"
+                      onClick={() => onAdjustLineQuantity(formLine.id, -1)} aria-label={`Reduce ${label} quantity`}>
+                      <AppIcon icon={faMinus} />
+                    </button>
+                    <input
+                      aria-label={`${label} quantity`}
+                      type="number"
+                      min="1"
+                      inputMode="numeric"
+                      value={formLine.quantity}
+                      onChange={(event) => onLineQuantityChange(formLine.id, event.target.value)}
+                      required
+                    />
+                    <button type="button" className="water-module-stepper-btn"
+                      onClick={() => onAdjustLineQuantity(formLine.id, 1)} aria-label={`Increase ${label} quantity`}>
+                      <AppIcon icon={faPlus} />
+                    </button>
+                  </div>
+                  <label className="water-module-order-line-price">
+                    <span className="water-module-field-label">{rateLabel(line)}</span>
+                    <input
+                      aria-label={`${label} price per pack`}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="decimal"
+                      value={formLine.unitPrice || (line.suggestedUnitPrice === null ? "" : (line.suggestedUnitPrice / 100).toFixed(2))}
+                      onChange={(event) => onLineChange(formLine.id, { unitPrice: event.target.value })}
+                      placeholder="0.00"
+                      readOnly={!canManageWaterPricing}
+                      required
+                    />
+                  </label>
+                  <strong className="water-module-order-line-total" aria-label={`${label} line total`}>
+                    {formatCurrency(line.total)}
+                  </strong>
+                  {saleForm.lines.length > 1 ? (
+                    <button type="button" className="water-module-stepper-btn water-module-order-line-remove"
+                      onClick={() => onRemoveLine(formLine.id)} aria-label={`Remove ${label}`}>
+                      <AppIcon icon={faTrash} />
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+            {canAddLine ? (
+              <button type="button" className="water-module-quick-btn water-module-order-line-add" onClick={onAddLine}>
+                <AppIcon icon={faPlus} /> Add product
+              </button>
+            ) : null}
+            {!pricingAvailable ? (
+              <p className="water-module-inline-note" role="alert">
+                A current price is missing for a product in this order. An administrator must update the product prices before sale.
+              </p>
+            ) : null}
+          </fieldset>
 
           <div className="water-module-order-form-columns">
             <div className="water-module-order-form-column">
@@ -94,7 +181,9 @@ export default function WaterOrderFormCard({
                   </button>
                 </div>
               </div>
+            </div>
 
+            <div className="water-module-order-form-column water-module-order-form-column--divided">
               <div className="water-module-sale-block water-module-order-form-block">
                 <div className="water-module-inline-head">
                   <span className="water-module-field-label">Payment</span>
@@ -120,67 +209,6 @@ export default function WaterOrderFormCard({
               </div>
             </div>
 
-            <div className="water-module-order-form-column water-module-order-form-column--divided">
-              <div className="water-module-sale-block water-module-order-form-block">
-                <div className="water-module-inline-head">
-                  <span className="water-module-field-label">Quantity</span>
-                </div>
-                <div className="water-module-stepper" aria-label="Sale quantity control">
-                  <button
-                    type="button"
-                    className="water-module-stepper-btn"
-                    onClick={() => onAdjustQuantity(-1)}
-                    aria-label="Reduce quantity"
-                  >
-                    <AppIcon icon={faMinus} />
-                  </button>
-                  <input
-                    aria-label="Sale quantity"
-                    type="number"
-                    min="1"
-                    inputMode="numeric"
-                    value={saleForm.quantity}
-                    onChange={(event) => onQuantityChange(event.target.value)}
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="water-module-stepper-btn"
-                    onClick={() => onAdjustQuantity(1)}
-                    aria-label="Increase quantity"
-                  >
-                    <AppIcon icon={faPlus} />
-                  </button>
-                </div>
-              </div>
-
-              <div className="water-module-sale-block water-module-order-form-block">
-                <label>
-                  <span className="water-module-field-label">Price Per Pack</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    inputMode="decimal"
-                  value={unitPriceInputValue}
-                  onChange={(event) => setSaleForm((prev) => ({ ...prev, unitPrice: event.target.value }))}
-                    placeholder="0.00"
-                    readOnly={!canManageWaterPricing}
-                    required
-                  />
-                </label>
-                {!canManageWaterPricing ? (
-                  <p className="water-module-inline-note">
-                    This is the active server-authoritative Water price.
-                  </p>
-                ) : null}
-                {!pricingAvailable ? (
-                  <p className="water-module-inline-note" role="alert">
-                    A current Water price is not configured. An administrator must update the product prices before sale.
-                  </p>
-                ) : null}
-              </div>
-            </div>
           </div>
 
           <div className="water-module-sale-block water-module-order-form-block water-module-order-form-block--full">
@@ -227,8 +255,8 @@ export default function WaterOrderFormCard({
           <div className="water-module-order-form-actions">
             <div className="water-module-order-form-summary">
               <div>
-                <span>{saleRateLabel}</span>
-                <strong>{formatCurrency(salePreview.unitPrice)}</strong>
+                <span>Packs</span>
+                <strong>{orderPreview.quantity}</strong>
               </div>
               <div>
                 <span>Payment</span>
@@ -236,16 +264,16 @@ export default function WaterOrderFormCard({
               </div>
               <div>
                 <span>Subtotal</span>
-                <strong>{formatCurrency(salePreview.subtotal)}</strong>
+                <strong>{formatCurrency(orderPreview.subtotal)}</strong>
               </div>
-              <div>
+              <div id="water-order-lines-total">
                 <span>Total</span>
-                <strong>{formatCurrency(salePreview.total)}</strong>
+                <strong>{formatCurrency(orderPreview.total)}</strong>
               </div>
-              {salePreview.discountAmount > 0 ? (
+              {orderPreview.discountAmount > 0 ? (
                 <div className="water-module-order-form-summary-item--full">
                   <span>Discount</span>
-                  <strong>{formatCurrency(salePreview.discountAmount)}</strong>
+                  <strong>{formatCurrency(orderPreview.discountAmount)}</strong>
                 </div>
               ) : null}
             </div>
@@ -254,7 +282,7 @@ export default function WaterOrderFormCard({
               type="submit"
               className="admin-primary"
               disabled={saving || loading || !pricingAvailable}
-              icon={faReceipt} label={saving ? "Saving..." : `Record ${formatCurrency(salePreview.total)}`}
+              icon={faReceipt} label={saving ? "Saving..." : `Record ${formatCurrency(orderPreview.total)}`}
             />
           </div>
         </form>

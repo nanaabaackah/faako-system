@@ -36,3 +36,9 @@ test("pending confirmations cannot dismiss through the close button, Escape or b
   assert.match(source, /getClientRects\(\)\.length > 0/);
   assert.doesNotMatch(source, /\bautoFocus\b/);
 });
+
+test("a dialog underneath leaves Escape and Tab to the dialog stacked on top", () => {
+  assert.match(source, /const focusIsInAnotherDialog = /);
+  assert.match(source, /if \(focusIsInAnotherDialog\(dialogRef\?\.current\)\) return;/);
+  assert.match(source, /if \(focusIsInAnotherDialog\(dialog\)\) return;/);
+});

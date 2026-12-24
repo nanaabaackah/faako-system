@@ -15,4 +15,5 @@ export {
   TickCircle as faCircleCheck,
   Trash as faTrash,
   Box as faBoxesStacked,
+  WalletMoney as faWallet,
 } from "iconsax-react";

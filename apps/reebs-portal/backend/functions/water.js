@@ -1,7 +1,5 @@
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import {
-  backfillProductVendorLinksFromProducts,
-  ensureProductVendorLinksTable,
   getProductVendorIdsMap,
 } from "./_shared/productVendors.js";
 import { hasPermission, requireInternalUser, respond } from "./_shared/internalApi.js";
@@ -21,7 +19,12 @@ import {
 import { withWaterBusinessContext } from "@faako/api-contracts/reebs";
 import { buildWaterSummary } from "@faako/water-domain/waterReporting";
 export { buildWaterSummary } from "@faako/water-domain/waterReporting";
-import { normalizeWaterPaymentMethod as normalizePaymentMethod } from "@faako/water-domain";
+import { normalizeWaterPaymentMethod as normalizePaymentMethod, resolveWaterDueDate } from "@faako/water-domain";
+import { WATER_PAYMENT_METHODS, isWaterPaymentMethodEnabled } from "@faako/water-domain/waterSettings";
+import { loadWaterSettings, updateWaterSettings, withWaterProductNames } from "../modules/water/settings.js";
+import { buildWaterReport, getWaterReport, toWaterReportCsv } from "@faako/water-domain/waterReports";
+import { loadWaterCorrectionHistory, loadWaterCustomerPhones, parseWaterReportPeriod } from "../modules/water/reports.js";
+import { loadWaterActivity, parseWaterActivityQuery } from "../modules/water/activity.js";
 import { loadWaterCollections, projectWaterSales } from "../modules/water/reporting.js";
 import {
   buildWaterPricingPermissions,
@@ -34,8 +37,9 @@ import { getWaterActionError } from "../modules/water/actionErrors.js";
 import { assertWaterRevision } from "../modules/water/revisions.js";
 import { runWaterCommand, runWaterTransaction } from "../modules/water/commands.js";
 import { recordManualWaterPayment } from "../modules/payments/manualPaymentService.js";
-import { applyWaterCustomerCredit } from "../modules/water/customerCredit.js";
-import { correctManualWaterPayment, reconcileLegacyWaterPayment } from "../modules/water/paymentCorrections.js";
+import { applyWaterCustomerCredit, loadWaterCreditNeedingReview, loadWaterCustomerCredit } from "../modules/water/customerCredit.js";
+import { correctManualWaterPayment, reallocateWaterPayment, reconcileLegacyWaterPayment } from "../modules/water/paymentCorrections.js";
+import { mergeWaterDashboards } from "@faako/water-domain/waterProductsView";
 import { assertWaterCommercialEdit, loadWaterAppliedCollections, projectWaterSettlement, waterSettlementError } from "../modules/water/settlement.js";
 import { deriveWaterSettlement } from "../../shared/waterSettlement.js";
 import { createLogger } from "./_shared/logger.js";
@@ -56,7 +60,6 @@ const MAX_WATER_QUANTITY = 100000;
 const MAX_WATER_AMOUNT_CENTS = 100000000;
 const MAX_ACTION_LENGTH = 40;
 const MAX_NAME_LENGTH = 160;
-const MAX_PHONE_LENGTH = 40;
 const MAX_REFERENCE_LENGTH = 120;
 const MAX_REASON_LENGTH = 120;
 const MAX_CATEGORY_LENGTH = 80;
@@ -75,12 +78,14 @@ const WATER_ACTIONS = new Set([
   "apply_customer_credit",
   "record_collection",
   "correct_collection",
+  "reallocate_payment",
   "reconcile_legacy_payment",
   "create_customer",
   "restock",
   "update_restock",
   "delete_restock",
   "sale",
+  "create_order",
   "update_sale",
   "delete_sale",
   "expense",
@@ -90,120 +95,12 @@ const WATER_ACTIONS = new Set([
   "update_adjustment",
   "delete_adjustment",
   "update_product_pricing",
+  "update_water_settings",
 ]);
 
-const tableStatements = [
-  `CREATE TABLE IF NOT EXISTS "waterRestock" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "productKey" TEXT NOT NULL DEFAULT '${PRODUCT_KEY}',
-    "productName" TEXT NOT NULL DEFAULT '${PRODUCT_NAME}',
-    "quantity" INTEGER NOT NULL,
-    "unitCost" INTEGER NOT NULL,
-    "vendorId" INTEGER,
-    "vendorName" TEXT,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `CREATE TABLE IF NOT EXISTS "waterSale" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "productKey" TEXT NOT NULL DEFAULT '${PRODUCT_KEY}',
-    "productName" TEXT NOT NULL DEFAULT '${PRODUCT_NAME}',
-    "quantity" INTEGER NOT NULL,
-    "saleChannel" TEXT NOT NULL,
-    "paymentMethod" TEXT NOT NULL DEFAULT 'cash',
-    "paymentStatus" TEXT NOT NULL DEFAULT 'paid',
-    "paymentReference" TEXT,
-    "providerReference" TEXT,
-    "discountType" TEXT NOT NULL DEFAULT 'none',
-    "discountValue" INTEGER NOT NULL DEFAULT 0,
-    "discountAmount" INTEGER NOT NULL DEFAULT 0,
-    "unitPrice" INTEGER NOT NULL,
-    "totalAmount" INTEGER NOT NULL,
-    "customerId" INTEGER,
-    "customerName" TEXT,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "paidAt" TIMESTAMPTZ,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "customerId" INTEGER`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paymentMethod" TEXT NOT NULL DEFAULT 'cash'`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paymentStatus" TEXT NOT NULL DEFAULT 'paid'`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paymentReference" TEXT`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "providerReference" TEXT`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "discountType" TEXT NOT NULL DEFAULT 'none'`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "discountValue" INTEGER NOT NULL DEFAULT 0`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "discountAmount" INTEGER NOT NULL DEFAULT 0`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paidAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "updatedByUserId" INTEGER`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "updatedByName" TEXT`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "archivedByUserId" INTEGER`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "archivedByName" TEXT`,
-  `CREATE TABLE IF NOT EXISTS "waterExpense" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "category" TEXT NOT NULL,
-    "amount" INTEGER NOT NULL,
-    "description" TEXT NOT NULL,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "productKey" TEXT NOT NULL DEFAULT 'gwater-15pk'`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "archivedByUserId" INTEGER`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "archivedByName" TEXT`,
-  `CREATE TABLE IF NOT EXISTS "waterAdjustment" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "productKey" TEXT NOT NULL DEFAULT '${PRODUCT_KEY}',
-    "productName" TEXT NOT NULL DEFAULT '${PRODUCT_NAME}',
-    "quantityDelta" INTEGER NOT NULL,
-    "reason" TEXT NOT NULL,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-];
-
-const productLinkStatements = [
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "organizationId" INTEGER DEFAULT 1`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "vendorId" INTEGER`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isDeleted" BOOLEAN DEFAULT false`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isArchived" BOOLEAN DEFAULT false`,
-];
-
-const ensureTables = async (client) => {
-  for (const statement of tableStatements) {
-    await client.query(statement);
-  }
-  // Payment facts are written only by their owning mutations/provider workflows.
-  // Never mark pending MoMo paid, downgrade collected credit, or invent dates and
-  // references during a read. Legacy corrections require a reviewed data repair.
-};
-
-const ensureProductLinkColumns = async (client) => {
-  for (const statement of productLinkStatements) {
-    try {
-      await client.query(statement);
-    } catch (error) {
-      console.warn("Water product link check failed:", error?.message || error);
-    }
-  }
-};
+// Water tables and columns are owned by Prisma migrations (applied before the
+// API starts). Requests must never run DDL: an ALTER on the shared "product"
+// table takes an ACCESS EXCLUSIVE lock that briefly blocks Portal inventory.
 
 const stripControlCharacters = (value) =>
   Array.from(String(value || ""))
@@ -688,6 +585,13 @@ const updateCurrentWaterPrices = async (
       ]
     );
   }
+  await writeAuditLog(client, {
+    organizationId, userId: actorId, actorLabel: actorName, action: "WATER_PRICES_UPDATED",
+    targetType: "waterProductConfig", targetId: productKey, category: "finance", status: "ok",
+    summary: "Water selling prices changed.",
+    metadata: { businessUnit: "WATER", productKey, source,
+      changes: changes.map(({ priceType, previousPriceCents, newPriceCents }) => ({ priceType, previousPriceCents, newPriceCents })) },
+  });
   return changes;
 };
 
@@ -874,78 +778,33 @@ const lockWaterSaleCommercialTerms = (
   return lockCommercialConfigurationKeys(client, lockKeys);
 };
 
-const findCustomerByName = async (client, organizationId, name) => {
-  const normalizedName = cleanText(name, MAX_NAME_LENGTH);
-  if (!normalizedName) return null;
+// Orders link only to a customer chosen by id. New customers are created through
+// `create_customer` (duplicate-checked, normalised and audited); the order form
+// never creates customers by name or edits a customer's contact details.
+const findOrderCustomer = async (client, organizationId, customerId) => {
   const result = await client.query(
-    `SELECT id, name, phone
+    `SELECT id, name, "deletedAt"
      FROM "customer"
-     WHERE "organizationId" = $1
-       AND LOWER(regexp_replace(TRIM(name), '\\s+', ' ', 'g'))
-         = LOWER(regexp_replace(TRIM($2), '\\s+', ' ', 'g'))
-     LIMIT 1`,
-    [organizationId, normalizedName]
-  );
-  return result.rows?.[0] || null;
-};
-
-const updateCustomerPhone = async (client, organizationId, customerId, phone) => {
-  const normalizedPhone = cleanText(phone, MAX_PHONE_LENGTH);
-  if (!normalizedPhone) return null;
-  const result = await client.query(
-    `UPDATE "customer"
-     SET "phone" = $3,
-         "updatedAt" = NOW()
      WHERE id = $1 AND "organizationId" = $2
-     RETURNING id, name, phone`,
-    [customerId, organizationId, normalizedPhone]
+     LIMIT 1`,
+    [customerId, organizationId]
   );
   return result.rows?.[0] || null;
 };
 
-const insertCustomerByName = async (client, organizationId, name, phone = null) => {
-  const normalizedName = cleanText(name, MAX_NAME_LENGTH);
-  const normalizedPhone = cleanText(phone, MAX_PHONE_LENGTH) || null;
-  if (!normalizedName) return null;
-  const result = await client.query(
-    `INSERT INTO "customer" ("organizationId", "name", "phone", "createdAt", "updatedAt")
-     VALUES ($1, $2, $3, NOW(), NOW())
-     RETURNING id, name, phone`,
-    [organizationId, normalizedName, normalizedPhone]
-  );
-  return result.rows?.[0] || null;
+const CUSTOMER_REQUIRED_ERROR = {
+  error: "Choose or create the customer before saving the order.",
+  code: "WATER_CUSTOMER_REQUIRED",
 };
+// Settings turn a method off for new orders only; existing orders keep theirs.
+const paymentMethodDisabledError = (method) => ({
+  error: `${WATER_PAYMENT_METHODS.find((option) => option.value === method)?.label || "This payment method"} is turned off in Water settings. Choose another payment method.`,
+  code: "WATER_PAYMENT_METHOD_DISABLED",
+});
 
-const findOrCreateCustomerByName = async (client, organizationId, name, phone = null) => {
-  const normalizedName = cleanText(name, MAX_NAME_LENGTH);
-  const normalizedPhone = cleanText(phone, MAX_PHONE_LENGTH);
-  if (!normalizedName) return null;
-
-  const existing = await findCustomerByName(client, organizationId, normalizedName);
-  if (existing) {
-    if (normalizedPhone && cleanText(existing.phone) !== normalizedPhone) {
-      return (
-        (await updateCustomerPhone(client, organizationId, Number(existing.id), normalizedPhone)) ||
-        existing
-      );
-    }
-    return existing;
-  }
-  try {
-    return await insertCustomerByName(client, organizationId, normalizedName, normalizedPhone);
-  } catch (err) {
-    if (err?.code === "23505" && err?.constraint === "customer_pkey") {
-      const seqRes = await client.query(`SELECT pg_get_serial_sequence('"customer"', 'id') AS seq`);
-      const seqName = seqRes.rows?.[0]?.seq;
-      if (seqName) {
-        const nextRes = await client.query(`SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM "customer"`);
-        const nextId = Number(nextRes.rows?.[0]?.next_id) || 1;
-        await client.query(`SELECT setval($1::regclass, $2, false)`, [seqName, nextId]);
-        return await insertCustomerByName(client, organizationId, normalizedName, normalizedPhone);
-      }
-    }
-    throw err;
-  }
+const CUSTOMER_ARCHIVED_ERROR = {
+  error: "This customer is archived. Choose an active customer for the order.",
+  code: "WATER_CUSTOMER_ARCHIVED",
 };
 
 const selectRows = async (client, queryRef, columns, organizationId, extraWhere = "", productKey = PRODUCT_KEY) => {
@@ -1017,12 +876,11 @@ const resolveLinkedWaterVendors = async (client, organizationId, productKey = PR
     };
   }
 
-  await ensureProductLinkColumns(client);
-  await ensureProductVendorLinksTable(client);
-  await backfillProductVendorLinksFromProducts(client, organizationId);
-
+  // Read only. The vendor-link table is created and backfilled by the Portal
+  // vendors module, so treat a missing table as "no links" and fall back to the
+  // product's own primary vendor.
   const productResult = await client.query(
-    `SELECT id, name
+    `SELECT id, name, "vendorId"
      FROM "product"
      WHERE "organizationId" = $1
        AND COALESCE("isDeleted", false) = false
@@ -1053,17 +911,34 @@ const resolveLinkedWaterVendors = async (client, organizationId, productKey = PR
     };
   }
 
-  const vendorIdsByProduct = await getProductVendorIdsMap(client, {
-    organizationId,
-    productIds: [matchedProduct.id],
-  });
-  const linkedVendorIds = vendorIdsByProduct.get(Number(matchedProduct.id)) || [];
+  const vendorIdsByProduct = (await hasTable(client, "productVendorLink"))
+    ? await getProductVendorIdsMap(client, {
+      organizationId,
+      productIds: [matchedProduct.id],
+    })
+    : new Map();
+  const primaryVendorId = Number(matchedProduct.vendorId);
+  const linkedVendorIds = [
+    ...(Number.isInteger(primaryVendorId) && primaryVendorId > 0 ? [primaryVendorId] : []),
+    ...(vendorIdsByProduct.get(Number(matchedProduct.id)) || []),
+  ].filter((vendorId, index, list) => list.indexOf(vendorId) === index);
 
   return {
     inventoryProductId: Number(matchedProduct.id) || null,
     linkedVendorIds,
   };
 };
+
+const toDashboardPricing = (pricing) => ({
+  currency: pricing?.currency || null,
+  retailPrice: pricing?.retailPrice ?? null,
+  bulkPrice: pricing?.bulkPrice ?? null,
+  companyPrice: pricing?.companyPrice ?? null,
+  bulkThreshold: pricing?.bulkThreshold ?? null,
+  discountLimitBps: pricing?.discountLimitBps ?? null,
+  configurationError: pricing?.configurationError || null,
+  configurationErrorCode: pricing?.configurationErrorCode || null,
+});
 
 const buildDashboard = async (client, organizationId, options = {}) => {
   const product = getWaterProduct(options.productKey);
@@ -1104,6 +979,9 @@ const buildDashboard = async (client, organizationId, options = {}) => {
       `"waterSale"`,
       [
         "id",
+        // The due date belongs to the order (RW-08); NULL for legacy orders.
+        `(SELECT o."dueDate"::text FROM "waterOrder" o WHERE o.id = "waterSale"."orderId"
+          AND o."organizationId" = "waterSale"."organizationId") AS "dueDate"`,
         "\"productKey\"",
         "\"productName\"",
         "quantity",
@@ -1124,6 +1002,7 @@ const buildDashboard = async (client, organizationId, options = {}) => {
         "\"totalAmount\"",
         "\"customerId\"",
         "\"customerName\"",
+        "COALESCE(\"orderId\", id) AS \"orderId\"",
         "notes",
         "date",
         "\"paidAt\"",
@@ -1198,14 +1077,28 @@ const buildDashboard = async (client, organizationId, options = {}) => {
       : Promise.resolve([]),
   ]);
   const sales = projectWaterSales(saleRows, collections);
+  const settings = includePricing ? await loadWaterSettings(client, organizationId) : null;
 
   const latestRecordedUnitCost = Number(restocks[0]?.unitCost);
+  // An order can hold every Water product, so the order form needs each
+  // product's current selling prices (never costs) alongside the selected one.
+  // One connection runs one query at a time, so products are read in turn.
+  let productPricing = null;
+  if (includePricing) {
+    productPricing = {};
+    for (const entry of WATER_PRODUCTS) {
+      productPricing[entry.key] = toDashboardPricing(entry.key === product.key
+        ? commercialPricing
+        : await loadWaterDashboardPricing(client, organizationId, entry.key));
+    }
+  }
 
   return withWaterBusinessContext({
     permissions: buildWaterPricingPermissions(options.role),
-    products: WATER_PRODUCTS,
+    products: withWaterProductNames(WATER_PRODUCTS, settings),
+    ...(settings ? { settings } : {}),
     product: {
-      ...product,
+      ...withWaterProductNames([product], settings)[0],
       pricingConfigured: [
         commercialPricing?.retailPrice,
         commercialPricing?.bulkPrice,
@@ -1217,17 +1110,9 @@ const buildDashboard = async (client, organizationId, options = {}) => {
         Number.isFinite(latestRecordedUnitCost) && latestRecordedUnitCost > 0
           ? Math.round(latestRecordedUnitCost)
           : null,
-      pricing: {
-        currency: commercialPricing?.currency || null,
-        retailPrice: commercialPricing?.retailPrice ?? null,
-        bulkPrice: commercialPricing?.bulkPrice ?? null,
-        companyPrice: commercialPricing?.companyPrice ?? null,
-        bulkThreshold: commercialPricing?.bulkThreshold ?? null,
-        discountLimitBps: commercialPricing?.discountLimitBps ?? null,
-        configurationError: commercialPricing?.configurationError || null,
-        configurationErrorCode: commercialPricing?.configurationErrorCode || null,
-      },
+      pricing: toDashboardPricing(commercialPricing),
     },
+    ...(productPricing ? { productPricing } : {}),
     summary: buildWaterSummary({ restocks, sales, expenses, adjustments, collections }),
     collections,
     restocks,
@@ -1243,6 +1128,208 @@ const getStoredDiscountInputValue = (discountType, discountValue) => {
   if (discountType === "amount") return storedValue / 100;
   if (discountType === "percent") return storedValue / 100;
   return "";
+};
+
+const MAX_WATER_ORDER_LINES = 10;
+
+const waterLineError = (message, statusCode = 400, code) =>
+  Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
+
+const insertWaterOrderHeader = async (client, header) => {
+  const result = await client.query(
+    `INSERT INTO "waterOrder" (
+       "organizationId", "customerId", "customerName", "saleChannel", "paymentMethod",
+       "notes", "date", "createdByUserId", "createdByName", "dueDate"
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     RETURNING id`,
+    [
+      header.organizationId, header.customerId, header.customerName, header.saleChannel,
+      header.paymentMethod, header.notes, header.date, header.createdByUserId, header.createdByName,
+      // Pay-later orders are due after the credit terms in effect when the
+      // order is recorded (D5, RW-10); others have none. Stored, never recomputed.
+      resolveWaterDueDate(header.date, header.paymentMethod, header.creditTermsDays),
+    ]
+  );
+  const orderId = Number(result.rows?.[0]?.id);
+  if (!Number.isSafeInteger(orderId) || orderId <= 0) throw new Error("Water order could not be recorded.");
+  return orderId;
+};
+
+// One product line of an order. Runs inside the caller's transaction and keeps
+// every single-product sale rule: locked current price, permissioned override,
+// capped discount, dated cost snapshot, locked stock check and cash collection.
+const insertWaterSaleLine = async (client, line) => {
+  const { organizationId, product, quantity, saleChannel, discountType } = line;
+  await lockWaterSaleCommercialTerms(client, {
+    organizationId,
+    productKey: product.key,
+    saleChannel,
+    includeDiscount: discountType !== "none",
+  });
+  await lockWaterInventory(client, organizationId, product.key);
+  const [standardPriceRecord, maximumDiscountBps, lockedUnitCostAtSaleCents] = await Promise.all([
+    resolveCurrentWaterSalePrice(client, {
+      organizationId,
+      productKey: product.key,
+      saleChannel,
+      quantity,
+      forUpdate: true,
+    }),
+    discountType !== "none"
+      ? resolveCommercialValue(client, {
+          organizationId,
+          businessUnit: COMMERCIAL_BUSINESS_UNITS.WATER,
+          key: COMMERCIAL_CONFIG_KEYS.WATER_DISCOUNT_LIMIT_BPS,
+          at: line.commercialAt,
+        })
+      : Promise.resolve(null),
+    resolveWaterUnitCostAtSale(client, organizationId, line.date, product.key),
+  ]);
+  const priceDecision = resolveWaterPriceDecision({
+    standardPriceCents: standardPriceRecord.priceCents,
+    submittedPriceCents: line.submittedUnitPrice,
+    hasSubmittedPrice: line.hasSubmittedUnitPrice,
+    canOverride: hasPermission(line.authUser, "water-pricing:manage"),
+  });
+  if (priceDecision.error) {
+    throw waterLineError(
+      priceDecision.error,
+      priceDecision.statusCode || 400,
+      priceDecision.statusCode === 403 ? "WATER_PRICE_OVERRIDE_FORBIDDEN" : undefined
+    );
+  }
+  const unitPrice = priceDecision.unitPrice;
+  const subtotalAmount = unitPrice * quantity;
+  const discountDetails = resolveSaleDiscount(discountType, line.discountValue, subtotalAmount, maximumDiscountBps);
+  if (discountDetails.error) throw waterLineError(discountDetails.error);
+  const totalAmount = subtotalAmount - discountDetails.discountAmount;
+  const lockedDashboard = await buildDashboard(client, organizationId, {
+    productKey: product.key,
+    role: line.authUser.role,
+    includeLinkedProduct: false,
+    includePricing: false,
+  });
+  if (quantity > lockedDashboard.summary.stockOnHand) {
+    throw waterLineError(`Not enough ${product.name} in stock for this sale.`, 400, "INSUFFICIENT_WATER_STOCK");
+  }
+  const insertResult = await client.query(
+    `INSERT INTO "waterSale" (
+      "organizationId",
+      "productKey",
+      "productName",
+      "quantity",
+      "saleChannel",
+      "paymentMethod",
+      "paymentStatus",
+      "discountType",
+      "discountValue",
+      "discountAmount",
+      "unitPrice",
+      "standardUnitPrice",
+      "priceOverrideReason",
+      "priceOverriddenByUserId",
+      "priceOverriddenAt",
+      "unitCostAtSaleCents",
+      "totalAmount",
+      "customerId",
+      "customerName",
+      "providerReference",
+      "notes",
+      "date",
+      "paidAt",
+      "createdByUserId",
+      "createdByName",
+      "orderId"
+    ) VALUES (
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+      $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+      $21, $22, $23, $24, $25, $26
+    )
+    RETURNING id`,
+    [
+      organizationId,
+      product.key,
+      product.name,
+      quantity,
+      saleChannel,
+      line.paymentMethod,
+      line.paymentStatus,
+      discountDetails.discountType,
+      discountDetails.discountValue,
+      discountDetails.discountAmount,
+      unitPrice,
+      priceDecision.standardUnitPrice,
+      priceDecision.overrideReason,
+      priceDecision.isOverride ? line.createdByUserId : null,
+      priceDecision.isOverride ? new Date().toISOString() : null,
+      lockedUnitCostAtSaleCents,
+      totalAmount,
+      line.customerId,
+      line.customerName,
+      line.providerReference,
+      line.notes,
+      line.date,
+      null,
+      line.createdByUserId,
+      line.createdByName,
+      line.orderId,
+    ]
+  );
+  const saleId = Number(insertResult.rows?.[0]?.id);
+  if (!Number.isSafeInteger(saleId) || saleId <= 0) throw new Error("Water sale could not be recorded.");
+  await client.query(
+    `UPDATE "waterSale"
+     SET "paymentReference" = $2
+     WHERE id = $1 AND "organizationId" = $3 AND "productKey" = $4`,
+    [saleId, buildPaymentReference(organizationId, saleId), organizationId, product.key]
+  );
+  if (line.collectCash) {
+    await recordManualWaterPayment(client, {
+      organizationId, saleId, productKey: product.key,
+      amountCents: totalAmount, method: "cash", paidAt: line.paidAt,
+      idempotencyKey: line.cashIdempotencyKey, actor: { userId: line.createdByUserId },
+      requestId: line.requestId,
+    });
+  }
+  await writeAuditLog(client, {
+    organizationId, userId: line.createdByUserId, action: "WATER_SALE_CREATED",
+    targetType: "waterSale", targetId: String(saleId), category: "finance",
+    summary: "Water sale recorded.", requestId: line.requestId,
+    metadata: {
+      businessUnit: "WATER", productKey: product.key, orderId: line.orderId, quantity, totalAmount,
+      waterProductPriceId: Number(standardPriceRecord.id),
+    },
+  });
+  return { saleId, totalAmount };
+};
+
+// The all-products view (RW-03): each product is presented (and filtered for
+// staff) before merging; owners and admins also get org-wide customer credit.
+const loadAllProductsView = async (client, organizationId, role) => {
+  const presented = [];
+  for (const entry of WATER_PRODUCTS) {
+    presented.push(presentWaterDashboard(await buildDashboard(client, organizationId, {
+      productKey: entry.key,
+      role,
+      includeLinkedProduct: false,
+      includePricing: entry.key === WATER_PRODUCTS[0].key,
+    }), role));
+  }
+  const merged = mergeWaterDashboards(presented);
+  // Payments › Credits (owner and admin): every customer's spendable
+  // credit and the credit needing review (RW-06). Staff never get it.
+  if (merged.permissions?.canViewFinance && merged.permissions?.canViewCost) {
+    const available = await loadWaterCustomerCredit(client, organizationId, null);
+    const review = await loadWaterCreditNeedingReview(client, organizationId, null);
+    merged.credits = {
+      availableCents: available.availableCents,
+      available: available.credits.map((row) => ({ id: Number(row.id), reference: row.reference, paidAt: row.paidAt,
+        customerId: Number(row.customerId), customerName: row.customerName || null, availableCents: row.availableCents })),
+      needingReviewCents: review.heldCents,
+      needingReview: review.receipts,
+    };
+  }
+  return merged;
 };
 
 export async function handler(event = {}) {
@@ -1306,7 +1393,53 @@ export async function handler(event = {}) {
         );
       }
 
-      await ensureTables(client);
+      const query = event.queryStringParameters || {};
+      if (query.activity !== undefined) {
+        // Activity (RW-12): owner and admin only, Water audit events, read only.
+        if (!buildWaterPricingPermissions(authUser.role).canViewFinance) {
+          return json(403, { error: "The Water activity log is available to owners and admins.", code: "WATER_ACTIVITY_FORBIDDEN" });
+        }
+        const parsed = parseWaterActivityQuery(query);
+        if (parsed.error) return json(400, { error: parsed.error, code: "WATER_ACTIVITY_QUERY_INVALID" });
+        return json(200, withWaterBusinessContext(await loadWaterActivity(client, organizationId, parsed)));
+      }
+
+      if (query.report !== undefined) {
+        // Reports (RW-09): owner and admin only, built from the all-products
+        // read with the dashboard's own definitions. Exports are audited.
+        if (!buildWaterPricingPermissions(authUser.role).canViewFinance) {
+          return json(403, { error: "Water reports are available to owners and admins.", code: "WATER_REPORTS_FORBIDDEN" });
+        }
+        const definition = getWaterReport(String(query.report));
+        if (!definition) return json(400, { error: "Unknown Water report.", code: "WATER_REPORT_UNKNOWN" });
+        const period = parseWaterReportPeriod(query);
+        if (period.error) return json(400, { error: period.error, code: "WATER_REPORT_PERIOD_INVALID" });
+        const includePhone = definition.phones === true && query.includePhone === "1";
+        const view = await loadAllProductsView(client, organizationId, authUser.role);
+        const corrections = definition.value === "reconciliation"
+          ? await loadWaterCorrectionHistory(client, organizationId, period) : [];
+        const customerIds = [...new Set([...(view.sales || []).map((row) => row.customerId),
+          ...(view.credits?.available || []).map((row) => row.customerId),
+          ...(view.credits?.needingReview || []).map((row) => row.customerId)].map(Number).filter((id) => id > 0))];
+        const phones = includePhone ? await loadWaterCustomerPhones(client, organizationId, customerIds) : null;
+        const report = buildWaterReport(definition.value, { ...view, corrections }, { ...period, phones });
+        if (query.format !== "csv") return json(200, withWaterBusinessContext({ report }));
+        await writeAuditLog(client, {
+          organizationId, userId: authUser.id, actorLabel: authUser.fullName || authUser.email,
+          action: "WATER_REPORT_EXPORTED", targetType: "waterReport", targetId: definition.value,
+          category: "finance", status: "ok", requestId: getEventHeader(event, "x-request-id"),
+          ipAddress: getEventIpAddress(event), summary: `Water report exported: ${definition.label}.`,
+          metadata: { businessUnit: "WATER", report: definition.value, from: period.from, to: period.to,
+            includePhone, rowCount: report.rows.length },
+        });
+        const filename = `reebs-water-${definition.value}-${period.from || "start"}-to-${period.to || report.period.asOf || "today"}.csv`;
+        return json(200, withWaterBusinessContext({ filename, csv: toWaterReportCsv(report), rowCount: report.rows.length }));
+      }
+
+      if (String(query.scope || "").toLowerCase() === "all") {
+        const merged = await loadAllProductsView(client, organizationId, authUser.role);
+        return json(200, withWaterBusinessContext(merged));
+      }
       return await respondWithDashboard();
     }
 
@@ -1369,7 +1502,6 @@ export async function handler(event = {}) {
       return json(result.created ? 201 : 200, withWaterBusinessContext(result));
     }
 
-    await ensureTables(client);
     const createdByUserId = Number.isFinite(Number(authUser.id)) ? Number(authUser.id) : null;
     const createdByName =
       cleanText(authUser.fullName, MAX_NAME_LENGTH)
@@ -1382,10 +1514,17 @@ export async function handler(event = {}) {
       action, payload, idempotencyKey, actorName: createdByName, requestId: getEventHeader(event, "x-request-id"),
     }, async (command) => {
     if (action === "record_collection") {
-      const saleId = parsePositiveInteger(payload.saleId);
+      // allocations: [{ saleId, amount }] lets one receipt pay several order
+      // lines of one customer, across products (RW-07). Without it, saleId.
+      const allocations = Array.isArray(payload.allocations)
+        ? payload.allocations.map((allocation) => ({
+          saleId: parsePositiveInteger(allocation?.saleId), amountCents: parseMoney(allocation?.amount),
+        }))
+        : null;
+      const saleId = allocations ? allocations[0]?.saleId : parsePositiveInteger(payload.saleId);
       if (!saleId) return json(400, { error: "A valid Water sale is required." });
       await recordManualWaterPayment(client, {
-        organizationId, saleId, productKey: product.key,
+        organizationId, saleId, productKey: product.key, ...(allocations ? { allocations } : {}),
         amountCents: parseMoney(payload.amount), method: payload.method,
         providerReference: payload.transactionReference, paidAt: payload.paidAt,
         idempotencyKey, notes: payload.notes,
@@ -1416,6 +1555,23 @@ export async function handler(event = {}) {
       };
       if (action === "correct_collection") await correctManualWaterPayment(client, details);
       else await reconcileLegacyWaterPayment(client, details);
+      return { statusCode: 200 };
+    }
+
+    // Move a receipt's money between one customer's order lines (RW-02). The
+    // receipt is unchanged; owner and admin only, with a reason.
+    if (action === "reallocate_payment") {
+      const paymentId = parsePositiveInteger(payload.paymentId);
+      if (!paymentId) return json(400, { error: "A valid Water payment is required." });
+      if (!Array.isArray(payload.allocations)) return json(400, { error: "List the order lines this payment should pay." });
+      await reallocateWaterPayment(client, {
+        organizationId, productKey: product.key, paymentId,
+        allocations: payload.allocations.map((allocation) => ({
+          saleId: parsePositiveInteger(allocation?.saleId), amountCents: parseMoney(allocation?.amount),
+        })),
+        reason: payload.reason, retainCustomerCredit: payload.retainCustomerCredit === true,
+        idempotencyKey, actorId: createdByUserId, requestId: getEventHeader(event, "x-request-id"),
+      });
       return { statusCode: 200 };
     }
 
@@ -1647,6 +1803,15 @@ export async function handler(event = {}) {
       return { statusCode: 200 };
     }
 
+    if (action === "update_water_settings") {
+      // Owner and admin only (canWriteWaterAction); validated and audited in the module.
+      await updateWaterSettings(client, {
+        organizationId, actorId: createdByUserId, actorName: createdByName,
+        requestId: getEventHeader(event, "x-request-id"), payload,
+      });
+      return { statusCode: 200 };
+    }
+
     if (action === "update_product_pricing") {
       const parsedPrices = parseCurrentWaterPrices(payload);
       if (parsedPrices.error) return json(400, { error: parsedPrices.error });
@@ -1722,6 +1887,10 @@ export async function handler(event = {}) {
       const quantity = parsePositiveInteger(payload.quantity);
       const saleChannel = normalizeChannel(payload.saleChannel);
       const paymentMethod = normalizePaymentMethod(payload.paymentMethod);
+      const waterSettings = await loadWaterSettings(client, organizationId);
+      if (!isWaterPaymentMethodEnabled(waterSettings, paymentMethod)) {
+        return json(400, paymentMethodDisabledError(paymentMethod));
+      }
       const requestedPaymentStatus = normalizePaymentStatus(payload.paymentStatus, paymentMethod);
       if (paymentMethod !== "cash" && requestedPaymentStatus === "paid") {
         return json(400, { error: "Record the sale first, then use Record Collection for confirmed electronic payments." });
@@ -1737,11 +1906,9 @@ export async function handler(event = {}) {
       let customerId =
         Number.isFinite(requestedCustomerId) && requestedCustomerId > 0 ? requestedCustomerId : null;
       let customerName = cleanText(payload.customerName, MAX_NAME_LENGTH) || null;
-      const customerPhone = cleanText(payload.customerPhone, MAX_PHONE_LENGTH) || null;
       const notes = cleanText(payload.notes, MAX_NOTES_LENGTH) || null;
       const providerReference = cleanText(payload.providerReference, MAX_REFERENCE_LENGTH) || null;
       const date = parseDate(payload.date);
-      const paidAt = null;
 
       if (!quantity) return json(400, { error: "Sale quantity must be greater than zero." });
       if (!date) return json(400, { error: "A valid sale date is required." });
@@ -1749,36 +1916,13 @@ export async function handler(event = {}) {
       if (hasSubmittedUnitPrice && submittedUnitPrice === null) {
         return json(400, { error: "Sale price must be zero or more with up to two decimal places." });
       }
-      if (!customerName && !customerId) {
-        return json(400, { error: "Customer name is required for every water sale." });
+      if (!customerId) return json(400, CUSTOMER_REQUIRED_ERROR);
+      const linkedCustomer = await findOrderCustomer(client, organizationId, customerId);
+      if (!linkedCustomer) {
+        return json(404, { error: "Linked REEBS customer not found." });
       }
-
-      if (customerId) {
-        const customerRes = await client.query(
-          `SELECT id, name, phone
-           FROM "customer"
-           WHERE id = $1 AND "organizationId" = $2
-           LIMIT 1`,
-          [customerId, organizationId]
-        );
-        if (customerRes.rowCount === 0) {
-          return json(404, { error: "Linked REEBS customer not found." });
-        }
-        const linkedCustomer = customerRes.rows[0] || null;
-        customerName = cleanText(linkedCustomer?.name, MAX_NAME_LENGTH) || customerName;
-        if (customerPhone && cleanText(linkedCustomer?.phone, MAX_PHONE_LENGTH) !== customerPhone) {
-          await updateCustomerPhone(client, organizationId, customerId, customerPhone);
-        }
-      } else if (customerName) {
-        const resolvedCustomer = await findOrCreateCustomerByName(
-          client,
-          organizationId,
-          customerName,
-          customerPhone
-        );
-        customerId = Number(resolvedCustomer?.id) || null;
-        customerName = cleanText(resolvedCustomer?.name, MAX_NAME_LENGTH) || customerName;
-      }
+      if (linkedCustomer.deletedAt) return json(409, CUSTOMER_ARCHIVED_ERROR);
+      customerName = cleanText(linkedCustomer.name, MAX_NAME_LENGTH) || customerName;
 
       const dashboard = await buildAuthorizedDashboard({
         includeLinkedProduct: false,
@@ -1789,160 +1933,20 @@ export async function handler(event = {}) {
       }
 
       const saleId = await runWaterTransaction(client, async () => {
-        await lockWaterSaleCommercialTerms(client, {
-          organizationId,
-          productKey: product.key,
-          saleChannel,
-          includeDiscount: discountType !== "none",
+        const orderId = await insertWaterOrderHeader(client, {
+          organizationId, customerId, customerName, saleChannel, paymentMethod, notes, date,
+          createdByUserId, createdByName, creditTermsDays: waterSettings.creditTermsDays,
         });
-        await lockWaterInventory(client, organizationId, product.key);
-        const [standardPriceRecord, maximumDiscountBps, lockedUnitCostAtSaleCents] =
-          await Promise.all([
-            resolveCurrentWaterSalePrice(client, {
-              organizationId,
-              productKey: product.key,
-              saleChannel,
-              quantity,
-              forUpdate: true,
-            }),
-            discountType !== "none"
-            ? resolveCommercialValue(client, {
-                organizationId,
-                businessUnit: COMMERCIAL_BUSINESS_UNITS.WATER,
-                key: COMMERCIAL_CONFIG_KEYS.WATER_DISCOUNT_LIMIT_BPS,
-                at: commercialAt,
-              })
-            : Promise.resolve(null),
-            resolveWaterUnitCostAtSale(client, organizationId, date, product.key),
-          ]);
-        const priceDecision = resolveWaterPriceDecision({
-          standardPriceCents: standardPriceRecord.priceCents,
-          submittedPriceCents: submittedUnitPrice,
-          hasSubmittedPrice: hasSubmittedUnitPrice,
-          canOverride: hasPermission(authUser, "water-pricing:manage"),
+        const line = await insertWaterSaleLine(client, {
+          organizationId, orderId, product, authUser, createdByUserId, createdByName,
+          customerId, customerName, saleChannel, paymentMethod, paymentStatus, collectCash,
+          providerReference, notes, date, commercialAt, paidAt: parseDate(payload.paidAt || payload.date),
+          quantity, discountType, discountValue: payload.discountValue,
+          hasSubmittedUnitPrice, submittedUnitPrice,
+          cashIdempotencyKey: `cash-sale:${idempotencyKey}`,
+          requestId: getEventHeader(event, "x-request-id"),
         });
-        if (priceDecision.error) {
-          const priceError = new Error(priceDecision.error);
-          priceError.statusCode = priceDecision.statusCode || 400;
-          if (priceDecision.statusCode === 403) {
-            priceError.code = "WATER_PRICE_OVERRIDE_FORBIDDEN";
-          }
-          throw priceError;
-        }
-        const unitPrice = priceDecision.unitPrice;
-        const subtotalAmount = unitPrice * quantity;
-        const discountDetails = resolveSaleDiscount(
-          discountType,
-          payload.discountValue,
-          subtotalAmount,
-          maximumDiscountBps
-        );
-        if (discountDetails.error) {
-          const discountError = new Error(discountDetails.error);
-          discountError.statusCode = 400;
-          throw discountError;
-        }
-        const totalAmount = subtotalAmount - discountDetails.discountAmount;
-        const lockedDashboard = await buildAuthorizedDashboard({
-          includeLinkedProduct: false,
-          includePricing: false,
-        });
-        if (quantity > lockedDashboard.summary.stockOnHand) {
-          const stockError = new Error(`Not enough ${product.name} in stock for this sale.`);
-          stockError.statusCode = 400;
-          stockError.code = "INSUFFICIENT_WATER_STOCK";
-          throw stockError;
-        }
-        const insertResult = await client.query(
-          `INSERT INTO "waterSale" (
-          "organizationId",
-          "productKey",
-          "productName",
-          "quantity",
-          "saleChannel",
-          "paymentMethod",
-          "paymentStatus",
-          "discountType",
-          "discountValue",
-          "discountAmount",
-          "unitPrice",
-          "standardUnitPrice",
-          "priceOverrideReason",
-          "priceOverriddenByUserId",
-          "priceOverriddenAt",
-          "unitCostAtSaleCents",
-          "totalAmount",
-          "customerId",
-          "customerName",
-          "providerReference",
-          "notes",
-          "date",
-          "paidAt",
-          "createdByUserId",
-          "createdByName"
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-          $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-          $21, $22, $23, $24, $25
-        )
-          RETURNING id`,
-          [
-          organizationId,
-          product.key,
-          product.name,
-          quantity,
-          saleChannel,
-          paymentMethod,
-          paymentStatus,
-          discountDetails.discountType,
-          discountDetails.discountValue,
-          discountDetails.discountAmount,
-          unitPrice,
-          priceDecision.standardUnitPrice,
-          priceDecision.overrideReason,
-          priceDecision.isOverride ? createdByUserId : null,
-          priceDecision.isOverride ? new Date().toISOString() : null,
-          lockedUnitCostAtSaleCents,
-          totalAmount,
-          customerId,
-          customerName,
-          providerReference,
-          notes,
-          date,
-          paidAt,
-          createdByUserId,
-            createdByName,
-          ]
-        );
-
-        const insertedSaleId = Number(insertResult.rows?.[0]?.id);
-        if (Number.isFinite(insertedSaleId) && insertedSaleId > 0) {
-          await client.query(
-            `UPDATE "waterSale"
-             SET "paymentReference" = $2
-             WHERE id = $1 AND "organizationId" = $3 AND "productKey" = $4`,
-            [
-              insertedSaleId,
-              buildPaymentReference(organizationId, insertedSaleId),
-              organizationId, product.key,
-            ]
-          );
-          if (collectCash) {
-            await recordManualWaterPayment(client, {
-              organizationId, saleId: insertedSaleId, productKey: product.key,
-              amountCents: totalAmount, method: "cash", paidAt: parseDate(payload.paidAt || payload.date),
-              idempotencyKey: `cash-sale:${idempotencyKey}`, actor: { userId: createdByUserId },
-              requestId: getEventHeader(event, "x-request-id"),
-            });
-          }
-          await writeAuditLog(client, {
-            organizationId, userId: createdByUserId, action: "WATER_SALE_CREATED",
-            targetType: "waterSale", targetId: String(insertedSaleId), category: "finance",
-            summary: "Water sale recorded.", requestId: getEventHeader(event, "x-request-id"),
-            metadata: { businessUnit: "WATER", productKey: product.key, quantity, totalAmount, waterProductPriceId: Number(standardPriceRecord.id) },
-          });
-        }
-        return insertedSaleId;
+        return line.saleId;
       });
 
       if (!Number.isFinite(saleId) || saleId <= 0) {
@@ -1950,6 +1954,132 @@ export async function handler(event = {}) {
       }
 
       command.recordId = Number(saleId);
+      return { statusCode: 200 };
+    }
+
+    if (action === "create_order") {
+      // One order, one customer, one payment method, one or more product lines.
+      // Every line keeps the single-product rules; all lines save or none do.
+      const saleChannel = normalizeChannel(payload.saleChannel);
+      const paymentMethod = normalizePaymentMethod(payload.paymentMethod);
+      const waterSettings = await loadWaterSettings(client, organizationId);
+      if (!isWaterPaymentMethodEnabled(waterSettings, paymentMethod)) {
+        return json(400, paymentMethodDisabledError(paymentMethod));
+      }
+      const requestedPaymentStatus = normalizePaymentStatus(payload.paymentStatus, paymentMethod);
+      if (paymentMethod !== "cash" && requestedPaymentStatus === "paid") {
+        return json(400, { error: "Record the order first, then use Record Collection for confirmed electronic payments." });
+      }
+      const collectCash = paymentMethod === "cash" && requestedPaymentStatus === "paid";
+      const paymentStatus = paymentMethod === "momo" ? "pending" : "unpaid";
+      const requestedCustomerId = Number(payload.customerId);
+      const customerId = Number.isSafeInteger(requestedCustomerId) && requestedCustomerId > 0 ? requestedCustomerId : null;
+      const notes = cleanText(payload.notes, MAX_NOTES_LENGTH) || null;
+      const providerReference = cleanText(payload.providerReference, MAX_REFERENCE_LENGTH) || null;
+      const date = parseDate(payload.date);
+      if (!date) return json(400, { error: "A valid order date is required." });
+      if (!customerId) return json(400, CUSTOMER_REQUIRED_ERROR);
+
+      const rawLines = Array.isArray(payload.lines) ? payload.lines : [];
+      if (!rawLines.length) {
+        return json(400, { error: "Add at least one product to the order.", code: "WATER_ORDER_LINES_REQUIRED" });
+      }
+      if (rawLines.length > MAX_WATER_ORDER_LINES) {
+        return json(400, { error: `An order can have at most ${MAX_WATER_ORDER_LINES} products.`, code: "WATER_ORDER_TOO_MANY_LINES" });
+      }
+      const lines = [];
+      for (const [index, rawLine] of rawLines.entries()) {
+        if (!rawLine || typeof rawLine !== "object" || Array.isArray(rawLine)) {
+          return json(400, { error: "Each order line must be an object.", code: "WATER_ORDER_LINE_INVALID", lineIndex: index });
+        }
+        const lineProduct = getWaterProduct(rawLine.productKey);
+        if (!lineProduct || !rawLine.productKey) {
+          return json(400, { error: "Unknown Water product.", code: "INVALID_WATER_PRODUCT", lineIndex: index });
+        }
+        if (lines.some((existing) => existing.product.key === lineProduct.key)) {
+          return json(400, {
+            error: `${lineProduct.name} appears twice. Combine it into one line.`,
+            code: "WATER_ORDER_DUPLICATE_PRODUCT", lineIndex: index,
+          });
+        }
+        const quantity = parsePositiveInteger(rawLine.quantity);
+        if (!quantity) {
+          return json(400, { error: `Enter a quantity for ${lineProduct.name}.`, code: "WATER_ORDER_LINE_INVALID", lineIndex: index });
+        }
+        const hasSubmittedUnitPrice = Object.prototype.hasOwnProperty.call(rawLine, "unitPrice")
+          && rawLine.unitPrice !== "" && rawLine.unitPrice !== null;
+        const submittedUnitPrice = hasSubmittedUnitPrice ? parseWaterPriceCents(rawLine.unitPrice) : null;
+        if (hasSubmittedUnitPrice && submittedUnitPrice === null) {
+          return json(400, {
+            error: "Sale price must be zero or more with up to two decimal places.",
+            code: "WATER_ORDER_LINE_INVALID", lineIndex: index,
+          });
+        }
+        lines.push({
+          index,
+          product: lineProduct,
+          quantity,
+          discountType: normalizeDiscountType(rawLine.discountType),
+          discountValue: rawLine.discountValue,
+          hasSubmittedUnitPrice,
+          submittedUnitPrice,
+        });
+      }
+
+      const linkedCustomer = await findOrderCustomer(client, organizationId, customerId);
+      if (!linkedCustomer) return json(404, { error: "Linked REEBS customer not found." });
+      if (linkedCustomer.deletedAt) return json(409, CUSTOMER_ARCHIVED_ERROR);
+      const customerName = cleanText(linkedCustomer.name, MAX_NAME_LENGTH) || null;
+      const commercialAt = resolveWaterCommercialTimestamp(date);
+      const requestId = getEventHeader(event, "x-request-id");
+
+      const order = await runWaterTransaction(client, async () => {
+        // Take every product's locks in one fixed order so two mixed orders can
+        // never wait on each other's products in opposite order.
+        const lockOrder = [...lines].sort((left, right) => left.product.key.localeCompare(right.product.key));
+        for (const line of lockOrder) {
+          await lockWaterSaleCommercialTerms(client, {
+            organizationId, productKey: line.product.key, saleChannel,
+            includeDiscount: line.discountType !== "none",
+          });
+          await lockWaterInventory(client, organizationId, line.product.key);
+        }
+        const orderId = await insertWaterOrderHeader(client, {
+          organizationId, customerId, customerName, saleChannel, paymentMethod, notes, date,
+          createdByUserId, createdByName, creditTermsDays: waterSettings.creditTermsDays,
+        });
+        let totalAmount = 0;
+        const saleIds = [];
+        for (const line of lines) {
+          const saved = await insertWaterSaleLine(client, {
+            organizationId, orderId, product: line.product, authUser, createdByUserId, createdByName,
+            customerId, customerName, saleChannel, paymentMethod, paymentStatus, collectCash,
+            providerReference, notes, date, commercialAt, paidAt: parseDate(payload.paidAt || payload.date),
+            quantity: line.quantity, discountType: line.discountType, discountValue: line.discountValue,
+            hasSubmittedUnitPrice: line.hasSubmittedUnitPrice, submittedUnitPrice: line.submittedUnitPrice,
+            cashIdempotencyKey: `cash-order:${idempotencyKey}:${line.product.key}`,
+            requestId,
+          }).catch((error) => {
+            throw Object.assign(error, { lineIndex: line.index });
+          });
+          totalAmount += saved.totalAmount;
+          saleIds.push(saved.saleId);
+        }
+        await writeAuditLog(client, {
+          organizationId, userId: createdByUserId, actorLabel: createdByName, action: "WATER_ORDER_CREATED",
+          targetType: "waterOrder", targetId: String(orderId), category: "finance", status: "ok",
+          summary: `Water order recorded with ${lines.length} product${lines.length === 1 ? "" : "s"}.`,
+          requestId,
+          metadata: {
+            businessUnit: "WATER", saleIds, totalAmount, paymentMethod,
+            lines: lines.map((line) => ({ productKey: line.product.key, quantity: line.quantity })),
+          },
+        });
+        return { orderId, saleIds, totalAmount };
+      });
+
+      command.recordId = order.orderId;
+      command.order = order;
       return { statusCode: 200 };
     }
 
@@ -1982,7 +2112,8 @@ export async function handler(event = {}) {
            notes,
            date,
            "paidAt",
-           "updatedAt"
+           "updatedAt",
+           COALESCE("orderId", id) AS "orderId"
          FROM "waterSale"
          WHERE id = $1 AND "organizationId" = $2 AND "productKey" = $3 AND "archivedAt" IS NULL
          LIMIT 1`,
@@ -2040,7 +2171,6 @@ export async function handler(event = {}) {
           : existingSale.customerName,
         MAX_NAME_LENGTH
       ) || null;
-      const customerPhone = cleanText(payload.customerPhone, MAX_PHONE_LENGTH) || null;
       const providerReference = cleanText(
         Object.prototype.hasOwnProperty.call(payload, "providerReference")
           ? payload.providerReference
@@ -2056,35 +2186,23 @@ export async function handler(event = {}) {
       if (!quantity) return json(400, { error: "Sale quantity must be greater than zero." });
       if (!date) return json(400, { error: "A valid sale date is required." });
       const commercialAt = resolveWaterCommercialTimestamp(date);
-      if (!customerName && !customerId) {
-        return json(400, { error: "Customer name is required for every water order." });
-      }
+      // Orders saved before customers were required may carry only a name; they
+      // can still be edited as long as that name is left unchanged.
+      const keepsLegacyCustomerName = !customerId
+        && !Number(existingSale.customerId)
+        && Boolean(customerName)
+        && customerName === (cleanText(existingSale.customerName, MAX_NAME_LENGTH) || null);
+      if (!customerId && !keepsLegacyCustomerName) return json(400, CUSTOMER_REQUIRED_ERROR);
 
       if (customerId) {
-        const customerRes = await client.query(
-          `SELECT id, name, phone
-           FROM "customer"
-           WHERE id = $1 AND "organizationId" = $2
-           LIMIT 1`,
-          [customerId, organizationId]
-        );
-        if (customerRes.rowCount === 0) {
+        const linkedCustomer = await findOrderCustomer(client, organizationId, customerId);
+        if (!linkedCustomer) {
           return json(404, { error: "Linked REEBS customer not found." });
         }
-        const linkedCustomer = customerRes.rows?.[0] || null;
-        customerName = cleanText(linkedCustomer?.name, MAX_NAME_LENGTH) || customerName;
-        if (customerPhone && cleanText(linkedCustomer?.phone, MAX_PHONE_LENGTH) !== customerPhone) {
-          await updateCustomerPhone(client, organizationId, customerId, customerPhone);
+        if (linkedCustomer.deletedAt && customerId !== Number(existingSale.customerId)) {
+          return json(409, CUSTOMER_ARCHIVED_ERROR);
         }
-      } else if (customerName) {
-        const resolvedCustomer = await findOrCreateCustomerByName(
-          client,
-          organizationId,
-          customerName,
-          customerPhone
-        );
-        customerId = Number(resolvedCustomer?.id) || null;
-        customerName = cleanText(resolvedCustomer?.name, MAX_NAME_LENGTH) || customerName;
+        customerName = cleanText(linkedCustomer.name, MAX_NAME_LENGTH) || customerName;
       }
 
       const dashboard = await buildAuthorizedDashboard({
@@ -2221,6 +2339,26 @@ export async function handler(event = {}) {
           stockError.code = "INSUFFICIENT_WATER_STOCK";
           throw stockError;
         }
+        // Customer, date and payment method belong to the whole order. A line of
+        // an order with other active lines cannot change them on its own.
+        const orderId = Number(existingSale.orderId) || saleId;
+        const siblingLines = await client.query(
+          `SELECT COUNT(*)::int AS count
+           FROM "waterSale"
+           WHERE "organizationId" = $1 AND COALESCE("orderId", id) = $2 AND id <> $3 AND "archivedAt" IS NULL`,
+          [organizationId, orderId, saleId]
+        );
+        const sharesOrder = Number(siblingLines.rows?.[0]?.count) > 0;
+        const changesOrderFields = (customerId || null) !== (Number(existingSale.customerId) || null)
+          || (customerName || null) !== (cleanText(existingSale.customerName, MAX_NAME_LENGTH) || null)
+          || new Date(date).getTime() !== new Date(existingSale.date).getTime()
+          || paymentMethod !== normalizePaymentMethod(existingSale.paymentMethod);
+        if (sharesOrder && changesOrderFields) {
+          throw waterSettlementError(
+            "This product is part of an order with other products. Change the customer, date or payment method for the whole order.",
+            "WATER_ORDER_SHARED_FIELDS"
+          );
+        }
         await client.query(
           `UPDATE "waterSale"
          SET "quantity" = $3,
@@ -2274,6 +2412,19 @@ export async function handler(event = {}) {
             createdByName, product.key,
           ]
         );
+        if (!sharesOrder) {
+          await client.query(
+            `UPDATE "waterOrder"
+             SET "customerId" = $3, "customerName" = $4, "saleChannel" = $5, "paymentMethod" = $6,
+                 "notes" = $7, "date" = $8, "updatedAt" = NOW(), "updatedByUserId" = $9, "updatedByName" = $10,
+                 -- A corrected order date moves the due date by the same terms.
+                 "dueDate" = CASE WHEN "dueDate" IS NULL THEN NULL
+                   ELSE ($8::timestamptz AT TIME ZONE 'UTC')::date + ("dueDate" - ("date" AT TIME ZONE 'UTC')::date) END
+             WHERE id = $1 AND "organizationId" = $2`,
+            [orderId, organizationId, customerId, customerName, saleChannel, paymentMethod, notes, date,
+              createdByUserId, createdByName]
+          );
+        }
 
         if (
           (pricingResolutionRequired || submittedPriceChanged)
@@ -2362,6 +2513,18 @@ export async function handler(event = {}) {
                "updatedByName" = $4
            WHERE id = $1 AND "organizationId" = $2 AND "productKey" = $5 AND "archivedAt" IS NULL`,
           [saleId, organizationId, createdByUserId, createdByName, product.key]
+        );
+        await client.query(
+          `UPDATE "waterOrder" o
+           SET "archivedAt" = NOW(), "archivedByUserId" = $3, "archivedByName" = $4,
+               "updatedAt" = NOW(), "updatedByUserId" = $3, "updatedByName" = $4
+           WHERE o."organizationId" = $1 AND o."archivedAt" IS NULL
+             AND o.id = (SELECT COALESCE(s."orderId", s.id) FROM "waterSale" s WHERE s.id = $2 AND s."organizationId" = $1)
+             AND NOT EXISTS (
+               SELECT 1 FROM "waterSale" line
+               WHERE line."organizationId" = $1 AND COALESCE(line."orderId", line.id) = o.id AND line."archivedAt" IS NULL
+             )`,
+          [organizationId, saleId, createdByUserId, createdByName]
         );
       });
 

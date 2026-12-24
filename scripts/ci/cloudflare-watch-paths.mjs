@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { findWorkspaceRoot, getWorkspaceGraph } from "../workspace-graph.mjs";
+import { findWorkspaceRoot, getWorkspaceGraph, getTransitiveProjects } from "../workspace-graph.mjs";
 
 const rootDir = findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url)));
 const sharedInputs = [
@@ -18,20 +18,10 @@ const sort = (values) => [...new Set(values)].sort((a, b) => a.localeCompare(b))
 export const getWatchPaths = (graph, appName) => {
   const app = graph.projectsByName.get(appName);
   if (!app || app.kind !== "app") throw new Error(`Unknown application workspace: ${appName}`);
-  const visited = new Set();
-  const queue = [appName];
-  while (queue.length) {
-    const current = queue.pop();
-    if (visited.has(current)) continue;
-    visited.add(current);
-    const project = graph.projectsByName.get(current);
-    if (!project) throw new Error(`Unresolved app dependency: ${current}`);
-    queue.push(...project.dependencies);
-  }
   return {
     appName,
     // Native Cloudflare watch paths use '*' across nested directories.
-    include: sort([...visited].map((name) => `${graph.projectsByName.get(name).dir}/*`).concat(sharedInputs)),
+    include: sort(getTransitiveProjects(graph, [appName]).map((project) => `${project.dir}/*`).concat(sharedInputs)),
     exclude: [],
     notes: [
       "Apply to this specific Git-connected Cloudflare Pages project under Settings > Build > Build watch paths.",

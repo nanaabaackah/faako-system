@@ -104,8 +104,8 @@ archive protections and Prisma relation correction, together with the five
 standalone modules and shared REEBS sidebar. Unrelated Travel With Ease work is
 excluded. This is not permission to merge main or deploy.
 
-- `Record collection` is available to authorized sales users on Orders. Manual
-  collection records money already received; it does not initiate a provider charge.
+- `Record payment` is available to authorized sales users in the order window on
+  Orders. It records money already received; it does not initiate a provider charge.
 - Shared `@faako/water-domain/waterSettlement` and `waterReporting` define payment
   projections and summaries for API/UI. Portal shared-path compatibility exports
   protect existing consumers; the standalone app does not import Portal business UI.
