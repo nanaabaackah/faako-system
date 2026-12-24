@@ -1,39 +1,34 @@
 # CI quality-gate gaps
 
-Date: 2026-07-26
-
-The existing GitHub Actions workflow is Stroane-specific. It detects only `apps/stroane-web/**`, shared-package changes, and a small set of root files. It does not enforce the repository-wide commands introduced by the quality-gate repair.
+Updated: 2026-12-24. This replaces the July 2026 version, which described a Stroane-only workflow that no longer exists.
 
 ## Current coverage
 
-- dependency install with a frozen pnpm lockfile;
-- Stroane Prisma generation and schema validation;
-- Stroane lint;
-- Stroane backend tests;
-- two Stroane builds using storefront and portal environment selections.
+Every pull request and every push to `develop` and `main` runs `.github/workflows/monorepo-ci.yml` and `.github/workflows/travel-with-ease-foundation.yml`. Branch rules on `main` and `develop` require their two aggregate checks, `Required monorepo checks` and `Required TWE checks`. Each aggregate fails if any job that applied to the change failed, and passes when a job was skipped because the change didn't affect it.
 
-## Material gaps
+`scripts/ci/affected-surfaces.mjs` decides which jobs apply, from the files changed and the workspace graph in `scripts/workspace-graph.mjs`. A change to a shared package selects every app and service that depends on it. Changes to root build configuration select everything, and so does a missing or unreachable base commit.
 
-1. Dev ERP, Faako API, Faako ERP, Faako Website, Portfolio, REEBS Portal, REEBS Website, System Starter, and UI Workbench changes can merge without their standard gates.
-2. Root `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm check` are not invoked.
-3. Shared-package changes trigger only Stroane validation, even when another application is the affected consumer.
-4. REEBS analytics has no Python 3.11 environment, dev dependency install, or pytest job.
-5. Playwright is not run and no per-application service/database fixture strategy exists.
-6. Dev ERP HTTP integration tests require loopback listener permission.
-7. Environment-dependent builds lack a CI-owned matrix and test-safe values.
-8. Vite reports `NODE_ENV=production` misuse in tracked environment configuration for Faako Website and Stroane.
-9. Portfolio reports a chunk-size warning; REEBS Portal emits very large repeated CSS chunks.
+| Job | Runs when | What it runs |
+| --- | --- | --- |
+| Repository hygiene | Always | Hygiene check and a secret scan of the change |
+| Affected JavaScript quality gates | Any JavaScript app, service or package is affected | `turbo run build`, then `lint typecheck test`, both `--affected`; security gate, monitoring, project registry and hosting checks |
+| Shared Analytics quality gates | The Python analytics service is affected | ruff, mypy and pytest |
+| Public-site browser smoke | Faako Website or REEBS Website is affected | Build, preview and a browser smoke test of each |
+| REEBS Water isolated browser regressions | REEBS Water is affected | Water browser suite |
+| Dev ERP browser regressions | Dev ERP is affected | Dev ERP browser suite |
+| TTNGH website and Studio | The TTNGH site or Studio is affected | Site build, SEO check, Studio build, and homepage, consistency and performance browser checks |
+| TTNGH API | TTNGH API is affected | API tests, and database tests against a disposable PostgreSQL |
+| TWE foundation | Any TWE workspace or dependency is affected | Lint, tests, builds, local workspace acceptance and PostgreSQL integration tests |
+| TWE browser acceptance (3 parallel jobs) | As above | All 10 TWE browser acceptance scripts |
 
-## Recommended CI sequence
+## Remaining gaps
 
-This task does not redesign CI. A follow-up should:
+1. **No browser suite runs in CI for Stroane, Portfolio, Faako ERP or REEBS Portal.** Stroane and REEBS Portal have Playwright suites (`test:e2e`), but they need isolated API and database fixtures before CI can run them.
+2. **REEBS Website's `sitemap:check` doesn't run in CI**, so a stale committed sitemap can still merge.
+3. **Dependency advisories aren't gated in CI.** `pnpm security:deps` runs locally but not in a required job. Triage the current advisories before making it blocking.
+4. **Deployments are checked after merging, not before.** Cloudflare and Railway build after GitHub CI finishes. Use `scripts/ci/deployment-report.mjs` and the providers' failure notifications; see `release-verification.md`.
+5. **Most hosting settings live outside the repository.** Cloudflare watch paths, preview environment variables and most Railway settings are dashboard-only; only TTNGH API's Railway watch paths are in a config file. A dashboard change isn't reviewed in a pull request.
 
-1. add a repository Node gate running install, lint, type-check, unit/integration tests, and build;
-2. add a separate Python 3.11 REEBS analytics job using `services/reebs-analytics[dev]`;
-3. retain application-specific Prisma/database preparation where needed;
-4. add E2E jobs one application at a time only after isolated services and fixtures are defined;
-5. run `sitemap:check` in the repository gate so a stale committed REEBS sitemap cannot merge.
+## Adding an app
 
-The first CI implementation should consume the root commands rather than reproduce workspace lists in workflow YAML.
-
-The former live-API sitemap build gap was resolved on 2026-07-26. The build now uses a tracked route snapshot; live inventory refresh is an explicit operation outside `pnpm build`.
+Add its workspace under `apps/` or `services/`, and `affected-surfaces.mjs` and the JavaScript gates pick it up automatically. A browser suite or database tests need their own job in `monorepo-ci.yml`, and that job must be added to `required-checks`: a job left out of `required-checks` can fail without blocking a merge.
