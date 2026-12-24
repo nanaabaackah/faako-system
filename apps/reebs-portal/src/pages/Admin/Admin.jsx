@@ -10,6 +10,13 @@ import ModuleTopbarMenu from "../../components/ModuleTopbarMenu/ModuleTopbarMenu
 import { useAuth } from "../../components/AuthContext/AuthContext";
 import { useCart } from "../../components/CartContext/CartContext";
 import { useConfirm } from "../../hooks/useConfirm";
+import {
+  buildExpectedValues,
+  describeStaleFields,
+  isStaleEditResponse,
+  mergeOwnEdits,
+  shouldScheduleAutosave,
+} from "./stockEditorSave.js";
 import SearchField from "../../components/SearchField/SearchField";
 import { archiveSequentially } from "../../components/TableControls/bulkArchive.js";
 import { InlineNotice } from "../../components/InlineNotice/InlineNotice";
@@ -605,6 +612,9 @@ function Admin() {
   });
   const detailAutosaveTimerRef = useRef(null);
   const detailAutosaveBaselineRef = useRef("");
+  // The form signature whose save just failed; autosave waits for a new edit (RB-04).
+  const detailAutosaveFailedSignatureRef = useRef("");
+  const [detailConflict, setDetailConflict] = useState(null);
   const [editRequests, setEditRequests] = useState([]);
   const [editRequestsLoading, setEditRequestsLoading] = useState(false);
   const [editRequestsError, setEditRequestsError] = useState("");
@@ -678,6 +688,11 @@ function Admin() {
   const canApproveInventoryEdits = isOwnerOrAdmin || userRole === "manager";
   const canSubmitInventoryEdits = isOwnerOrAdmin || userRole === "manager" || userRole === "staff";
   const canEditAllInventoryFields = isOwnerOrAdmin;
+  // UX only (RB-08): the API removes cost fields itself. Older stored sessions have no
+  // capabilities until the session check refreshes them, so fall back to the role.
+  const canViewCostPrices = user?.capabilities
+    ? user.capabilities.canViewCostPrices === true
+    : isOwnerOrAdmin || userRole === "manager";
   const canAdjustInventoryStockDirectly = isOwnerOrAdmin || userRole === "manager";
   const canCreateInventoryItems = canAdjustInventoryStockDirectly;
   const canCreateInventoryCategories = isOwnerOrAdmin;
@@ -3140,6 +3155,8 @@ function Admin() {
     if (!item) return;
     setDetailItem(item);
     setDetailError("");
+    setDetailConflict(null);
+    detailAutosaveFailedSignatureRef.current = "";
     setDetailAutosaveStatus("idle");
     setDetailAutosaveAt("");
     setMovementHistory({ items: [], pagination: null, loading: false, loaded: false, error: "" });
@@ -3162,6 +3179,8 @@ function Admin() {
     setDetailItem(null);
     setDetailForm(null);
     setDetailError("");
+    setDetailConflict(null);
+    detailAutosaveFailedSignatureRef.current = "";
     setDetailAutosaveStatus("idle");
     setDetailAutosaveAt("");
     setMovementHistory({ items: [], pagination: null, loading: false, loaded: false, error: "" });
@@ -3464,7 +3483,9 @@ function Admin() {
       getDetailCoreAutosaveSignature(formSnapshot) !== getDetailCoreAutosaveSignature(savedFormSnapshot);
     const hasVariantChanges =
       getDetailVariantAutosaveSignature(formSnapshot) !== getDetailVariantAutosaveSignature(savedFormSnapshot);
+    const failedSignature = getDetailAutosaveSignature(formSnapshot);
     const failDetailSave = (message) => {
+      detailAutosaveFailedSignatureRef.current = failedSignature;
       setDetailError(message);
       setDetailAutosaveStatus("error");
     };
@@ -3555,6 +3576,11 @@ function Admin() {
             age: formSnapshot.age || undefined,
             imageUrl: formSnapshot.imageUrl || undefined,
             rate: formSnapshot.rate || undefined,
+            // The values this editor loaded: the API refuses the save if they changed (RB-04).
+            expected: buildExpectedValues(detailItem, {
+              canViewCost: canViewCostPrices,
+              vendorIds: getItemVendorIds(detailItem),
+            }),
             userId: user?.id,
             userName:
               user?.fullName ||
@@ -3566,6 +3592,16 @@ function Admin() {
         });
 
         payload = await response.json();
+        if (isStaleEditResponse(response.status, payload)) {
+          detailAutosaveFailedSignatureRef.current = failedSignature;
+          setDetailConflict({
+            fields: Array.isArray(payload.fields) ? payload.fields : [],
+            loadedForm: savedFormSnapshot,
+            editedForm: formSnapshot,
+          });
+          setDetailAutosaveStatus("conflict");
+          return;
+        }
         if (!response.ok) {
           throw new Error(payload?.detail || payload?.error || "Failed to update item.");
         }
@@ -3590,13 +3626,12 @@ function Admin() {
         setDetailAutosaveAt(new Date().toISOString());
         setSuccess(payload?.message || "Changes sent for manager approval.");
 
-        // Reload the item from the database to prevent stale state since staff changes don't update immediately
+        // Reload this item, which a staff request leaves unchanged until a manager approves.
         try {
-          const refreshed = await fetch(`/api/inventory`);
+          const refreshed = await fetch(`/api/inventory?id=${encodeURIComponent(formSnapshot.id)}`);
           if (refreshed.ok) {
-            const allItems = await refreshed.json();
-            const updatedItem = allItems?.find((item) => Number(item.id) === Number(formSnapshot.id));
-            if (updatedItem) {
+            const updatedItem = await refreshed.json();
+            if (updatedItem && Number(updatedItem.id) === Number(formSnapshot.id)) {
               setDetailItem(updatedItem);
               applyCommittedDetailForm(
                 formSnapshot,
@@ -3621,14 +3656,55 @@ function Admin() {
       setItems((prev) => prev.map((row) => (row.id === mergedPayload.id ? { ...row, ...mergedPayload } : row)));
       setDetailItem((prev) => (prev && prev.id === mergedPayload.id ? { ...prev, ...mergedPayload } : prev));
       applyCommittedDetailForm(formSnapshot, committedForm);
+      detailAutosaveFailedSignatureRef.current = "";
       setDetailAutosaveStatus("saved");
       setDetailAutosaveAt(new Date().toISOString());
       // Autosave shows its own saved state in the editor; only explicit saves get a toast.
       if (!autosave) setSuccess(`Updated ${mergedPayload.name || "item"}.`);
     } catch (err) {
       console.error("Update item failed", err);
+      detailAutosaveFailedSignatureRef.current = failedSignature;
       setDetailError(err.message || "Failed to update item.");
       setDetailAutosaveStatus("error");
+    } finally {
+      setDetailSaving(false);
+    }
+  };
+
+  // After a conflict: load the latest version, keep this user's other edits, and show
+  // the other person's values on the fields they changed (RB-04).
+  const loadLatestAfterConflict = async () => {
+    if (!detailConflict || !detailForm?.id) return;
+    const itemId = detailForm.id;
+    setDetailSaving(true);
+    try {
+      const response = await fetch(`/api/inventory?id=${encodeURIComponent(itemId)}`);
+      const latestItem = await response.json();
+      if (!response.ok || Number(latestItem?.id) !== Number(itemId)) {
+        throw new Error(latestItem?.error || "Could not load the latest version.");
+      }
+      const latestForm = buildDetailFormState(latestItem);
+      const { form: mergedForm, kept } = mergeOwnEdits({
+        latestForm,
+        loadedForm: detailConflict.loadedForm,
+        editedForm: detailForm,
+        conflictFields: detailConflict.fields,
+      });
+      setItems((prev) => prev.map((row) => (row.id === latestItem.id ? { ...row, ...latestItem } : row)));
+      setDetailItem(latestItem);
+      detailAutosaveBaselineRef.current = getDetailAutosaveSignature(latestForm);
+      detailAutosaveFailedSignatureRef.current = "";
+      setDetailForm(mergedForm);
+      setDetailConflict(null);
+      setDetailError("");
+      setDetailAutosaveStatus("idle");
+      setSuccess(
+        kept.length
+          ? "Loaded the latest version. Your other changes are kept and will save."
+          : "Loaded the latest version."
+      );
+    } catch (err) {
+      setDetailError(err.message || "Could not load the latest version.");
     } finally {
       setDetailSaving(false);
     }
@@ -3650,6 +3726,14 @@ function Admin() {
 
     if (currentSignature === detailAutosaveBaselineRef.current) {
       if (detailAutosaveStatus === "pending") setDetailAutosaveStatus("idle");
+      return undefined;
+    }
+
+    if (!shouldScheduleAutosave({
+      signature: currentSignature,
+      baseline: detailAutosaveBaselineRef.current,
+      failedSignature: detailAutosaveFailedSignatureRef.current,
+    })) {
       return undefined;
     }
 
@@ -5523,8 +5607,10 @@ function Admin() {
                       : detailAutosaveStatus === "saved"
                         ? `Saved${detailAutosaveAt ? ` ${formatDateTime(detailAutosaveAt)}` : ""}`
                         : detailAutosaveStatus === "error"
-                          ? "Save failed"
-                          : "Autosave on"}
+                          ? "Not saved"
+                          : detailAutosaveStatus === "conflict"
+                            ? "Changed by someone else"
+                            : "Autosave on"}
                 </span>
                 <button
                   type="button"
@@ -5576,6 +5662,21 @@ function Admin() {
               }}
             >
               <p className="admin-form-tip">{detailAccessMessage}</p>
+              {detailConflict && (
+                <ERPFormNotice tone="warning" title="Someone else changed this item">
+                  {detailConflict.fields.length
+                    ? `Their changes to ${describeStaleFields(detailConflict.fields)} were saved while you were editing, so yours were not.`
+                    : "Their changes were saved while you were editing, so yours were not."}{" "}
+                  <button
+                    type="button"
+                    className="admin-secondary"
+                    onClick={loadLatestAfterConflict}
+                    disabled={detailSaving}
+                  >
+                    Load their changes
+                  </button>
+                </ERPFormNotice>
+              )}
               <div className="admin-detail-grid">
                 <label>
                   Name
