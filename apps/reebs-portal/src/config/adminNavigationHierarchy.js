@@ -1,5 +1,9 @@
+// REEBS v1.0.0 shows Overview, Stock, Water Business (Water roles only) and
+// Administration. The other groups are kept for modules that are switched off
+// (REEBS_ACTIVE_MODULES); a group renders only when it has a visible item.
 export const REEBS_NAVIGATION_GROUPS = Object.freeze([
   "Overview",
+  "Stock",
   "Sales & Rentals",
   "Operations",
   "Finance",
@@ -18,8 +22,8 @@ export const REEBS_NAVIGATION_GROUP_BY_KEY = Object.freeze({
   schedule: "Sales & Rentals",
   rentals: "Sales & Rentals",
   customers: "Sales & Rentals",
-  inventory: "Operations",
-  maintenance: "Operations",
+  inventory: "Stock",
+  maintenance: "Stock",
   delivery: "Operations",
   documents: "Operations",
   finance: "Finance",
