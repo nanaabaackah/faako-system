@@ -2,7 +2,26 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
     "builder": "RAILPACK",
-    "buildCommand": "pnpm --filter @faako/ttngh-api... install --frozen-lockfile"
+    "buildCommand": "pnpm --filter @faako/ttngh-api... install --frozen-lockfile",
+    "watchPatterns": [
+      "/.npmrc",
+      "/.pnpmfile.cjs",
+      "/nixpacks.toml",
+      "/package.json",
+      "/packages/api-contracts/**",
+      "/packages/logger/**",
+      "/packages/security/**",
+      "/packages/validation/**",
+      "/pnpm-lock.yaml",
+      "/pnpm-workspace.yaml",
+      "/scripts/railway-service.mjs",
+      "/scripts/vite/**",
+      "/scripts/workspace-graph.mjs",
+      "/services/ttngh-api/**",
+      "/tsconfig.package.json",
+      "/turbo.json",
+      "/workspace-links.json"
+    ]
   },
   "deploy": {
     "startCommand": "pnpm --filter @faako/ttngh-api start",

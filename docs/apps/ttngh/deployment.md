@@ -39,7 +39,7 @@ Studio requires its public project/dataset identifiers. API integration tests us
 
 Use repository root as build root; build `pnpm --filter @faako/ttngh build`; output `apps/ttngh/dist`. Keep preview separate from production. Canonical origin is `https://thethrivingnetworkgh.org`. Both the exact production origin and `PUBLIC_SITE_INDEXABLE=true` are required for indexing. Leave false until launch approval. `/cms` is always noindex and excluded from the sitemap.
 
-Static `_headers` and `_redirects` ship with the build. There is a real 404 fallback, not an SPA rewrite. The build adds only the configured exact HTTPS Railway origin to CSP connect-src. Verify actual deployed response headers: local Astro preview does not emulate Cloudflare headers.
+Static `_headers` and `_redirects` ship with the build. `_redirects` holds only a real 404 fallback (`/* /404.html 404`), not an SPA rewrite; it was added on 24 Dec 2026 when TTNGH's Cloudflare deferral was removed from `scripts/hosting-policy.mjs`. The build adds only the configured exact HTTPS Railway origin to CSP connect-src. Verify actual deployed response headers: local Astro preview does not emulate Cloudflare headers.
 
 The existing `scripts/hosting-policy.mjs` TTNGH deferral now has a stale rationale:
 Cloudflare is live. Review and remove that exemption with its regression test in
