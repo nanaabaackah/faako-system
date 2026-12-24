@@ -67,3 +67,15 @@ test("Railway launcher rejects missing or invalid selectors before running pnpm"
     assert.match(invalid.stderr, /Could not resolve Railway workspace/);
   }
 });
+
+test("TTNGH API's Railway config file watches exactly the generated paths", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const config = JSON.parse(await readFile(new URL("../../services/ttngh-api/railway.json", import.meta.url), "utf8"));
+  assert.deepEqual(config.build.watchPatterns, paths("ttngh-api"));
+  for (const file of ["/services/ttngh-api/src/app.js", "/packages/security/src/index.js", "/pnpm-lock.yaml"]) {
+    assert.ok(matches(config.build.watchPatterns, file), `${file} should redeploy TTNGH API`);
+  }
+  for (const file of ["/apps/ttngh/src/pages/index.astro", "/apps/dev-erp/src/main.tsx", "/docs/README.md"]) {
+    assert.ok(!matches(config.build.watchPatterns, file), `${file} should not redeploy TTNGH API`);
+  }
+});
