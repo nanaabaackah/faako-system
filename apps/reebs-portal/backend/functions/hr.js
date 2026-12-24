@@ -1,7 +1,6 @@
 /* eslint-disable no-undef */
 import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
-import { ensureAuditColumns } from "./auditHelpers.js";
 import { hasAnyRole, normalizeRole, requireInternalUser, respond } from "./_shared/internalApi.js";
 
 const HR_METHODS = "GET,PUT,OPTIONS";
@@ -37,41 +36,6 @@ const normalizeEmployeeRecord = (row = {}) => ({
   role: formatEmployeeRole(row.role),
 });
 
-const profileTableStatements = [
-  `CREATE TABLE IF NOT EXISTS "employeeProfile" (
-    "id" SERIAL PRIMARY KEY,
-    "userId" INTEGER NOT NULL,
-    "jobTitle" TEXT,
-    "phone" TEXT,
-    "emergencyContactName" TEXT,
-    "emergencyContactPhone" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "jobTitle" TEXT`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "phone" TEXT`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "emergencyContactName" TEXT`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "emergencyContactPhone" TEXT`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "userId" INTEGER`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "employeeProfile_userId_key" ON "employeeProfile" ("userId")`,
-  `ALTER TABLE "employeeProfile"
-    ADD CONSTRAINT "employeeProfile_userId_fkey"
-    FOREIGN KEY ("userId") REFERENCES "user"("id")
-    ON DELETE CASCADE ON UPDATE CASCADE`,
-];
-
-const ensureEmployeeProfileTable = async (client) => {
-  for (const statement of profileTableStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Employee profile table check failed:", err?.message || err);
-    }
-  }
-};
-
 const cleanString = (value) => (typeof value === "string" ? value.trim() : "");
 
 export async function handler(event = {}) {
@@ -95,8 +59,6 @@ export async function handler(event = {}) {
       return authResult.errorResponse;
     }
     const { authUser, organizationId } = authResult;
-    await ensureAuditColumns(client);
-    await ensureEmployeeProfileTable(client);
 
     if (event.httpMethod === "GET") {
       const staff = await client.query(

@@ -5,10 +5,8 @@ import { hashPassword } from "../../utils/passwords.js";
 import { isCrossSiteBrowserRequest, json } from "./_shared/http.js";
 import {
   consumePasswordResetToken,
-  ensurePasswordResetTokensTable,
 } from "./_shared/passwordReset.js";
 import {
-  ensureUserSessionsTable,
   revokeUserSessionsForUser,
 } from "./_shared/userSessions.js";
 import { clearLoginLockout } from "./_shared/loginLockout.js";
@@ -58,7 +56,6 @@ export async function handler(event = {}) {
 
   try {
     await client.connect();
-    await ensurePasswordResetTokensTable(client);
 
     const resetRequest = await consumePasswordResetToken(client, token);
     if (!resetRequest) {
@@ -87,7 +84,6 @@ export async function handler(event = {}) {
     // A new password must work straight away, even if the account was locked.
     await clearLoginLockout(client, Number(resetRequest.userId));
 
-    await ensureUserSessionsTable(client);
     await revokeUserSessionsForUser(
       client,
       Number(resetRequest.userId),

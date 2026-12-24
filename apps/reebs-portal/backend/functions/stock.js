@@ -1,7 +1,5 @@
-import { ensureAuditColumns } from "./auditHelpers.js";
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import { requireInternalUser, respond } from "./_shared/internalApi.js";
-import { ensureInventoryVariantSchema } from "./_shared/inventoryExtensions.js";
 import {
   INVENTORY_ERROR_CODES,
   normalizeInventoryAdjustment,
@@ -43,8 +41,6 @@ export async function handler(event = {}) {
   const client = createDatabaseClient({ component: "inventory-stock" });
   try {
     await client.connect();
-    await ensureAuditColumns(client);
-    await ensureInventoryVariantSchema(client);
     const access = await requireInternalUser(client, event, {
       methods: STOCK_METHODS,
       roles: ["owner", "admin", "manager"],

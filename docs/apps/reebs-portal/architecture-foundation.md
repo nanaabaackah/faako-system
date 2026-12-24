@@ -53,6 +53,31 @@ Only the low-risk audit backend adapter was moved behind a representative domain
 - Still native, and part of the Stock rebuild: the `window.prompt` rename and move
   dialogs on Product setup (`/admin/inventory/products`).
 
+## Schema ownership
+
+- Tables, columns and indexes are created by reviewed Prisma migrations only.
+  Request handlers do not run `CREATE`, `ALTER` or `DROP`, so a read never takes a
+  schema lock or stops on a missing privilege (RB-05).
+- `20261224160000_request_time_schema_baseline` took over the objects that requests
+  used to create: `apiRateLimitWindow`, `userPasswordResetToken`, `contactRequest`,
+  `customerActivity`, `inventoryEditRequest`, `productVendorLink`,
+  `inventoryVariant."variantName"` with its dimension key, and
+  `maintenanceLog_productId_idx`. Every statement is idempotent, so on staging and
+  production, where requests had already created them, it changes nothing.
+- `backend/requestTimeDdl.test.js` fails if a handler gains DDL. Its pending list
+  names the files that still have some: switched-off v1.0.0 modules (invoicing,
+  accounting, expenses, people, delivery, marketing, documents) and the Water
+  webhook. Move each file's DDL into a migration when its module is rebuilt.
+- Not yet modelled in `prisma/schema.prisma`: the six tables above. Add the models
+  before running `prisma migrate dev` against a database that has them, or Prisma
+  will propose dropping them. Deployed environments already refuse `migrate dev`.
+- Left in place on databases where requests created them: `product_barcode_org_unique`,
+  `userSession_user_idx` and `userSession_active_idx`. Each duplicates an index the
+  migrations already own; dropping them needs its own reviewed migration.
+- Still a data write on reads: Stock and category requests seed the default source
+  categories for the caller's organisation (`seedDefaultSourceCategories`). This
+  moves to organisation setup in the Stock rebuild.
+
 ## Deferred refactors
 
 - Split the largest page components into domain-local views, hooks and API adapters one workflow at a time.

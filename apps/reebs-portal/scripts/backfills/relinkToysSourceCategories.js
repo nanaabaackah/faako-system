@@ -3,7 +3,6 @@ import { Client } from "pg";
 import { DATABASE_URL, resolvePgSslConfig } from "../../runtimeEnv.js";
 import {
   createSourceCategory,
-  ensureInventoryVariantSchema,
   findSourceCategoryByName,
   seedDefaultSourceCategories,
 } from "../../backend/functions/_shared/inventoryExtensions.js";
@@ -58,7 +57,6 @@ const findMappedToyItems = async (names) => {
 
 try {
   await client.connect();
-  await ensureInventoryVariantSchema(client);
   await seedDefaultSourceCategories(client, organizationId);
 
   console.log(`${apply ? "Applying" : "Dry run for"} Toys source-category relink in organization ${organizationId}.`);

@@ -1,20 +1,10 @@
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
-import test, { after, beforeEach } from "node:test";
+import test, { beforeEach } from "node:test";
 
-// The schema check is replaced, and the client below is a fake: these tests
-// cannot reach a database or load environment files.
+// The client below is a fake: these tests cannot reach a database or load
+// environment files.
 const scriptUrl = new URL("./copyProductionCatalogueToStaging.mjs", import.meta.url).href;
-const key = "__stagingCatalogueCopyFixture";
 let state;
-globalThis[key] = { ensureInventoryVariantSchema: async () => { state.calls.push({ sql: "SCHEMA CHECK" }); } };
-const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
-  if (context.parentURL === scriptUrl && specifier === "../../backend/functions/_shared/inventoryExtensions.js") {
-    const source = `export const ensureInventoryVariantSchema = globalThis.${key}.ensureInventoryVariantSchema;`;
-    return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
-  }
-  return nextResolve(specifier, context);
-} });
 const {
   applyCatalogueCopy,
   buildCatalogueCopyPlan,
@@ -23,7 +13,6 @@ const {
   requireStagingTarget,
   summarizeCatalogueCopyPlan,
 } = await import(scriptUrl);
-after(() => { hooks.deregister(); delete globalThis[key]; });
 
 const fakeClient = {
   async query(sql, values = []) {
@@ -129,8 +118,8 @@ test("apply inserts missing items only and never touches existing ones", async (
   assert.equal(result.variants, 0, "variants of an existing item are not added");
   assert.equal(result.openingMovements, 1, "only items with stock get an opening entry");
   assert.equal(result.relationships, 1);
-  assert.equal(state.calls[0].sql, "SCHEMA CHECK", "the schema check runs before the transaction");
-  assert.equal(state.calls[1].sql, "BEGIN");
+  assert.equal(state.calls[0].sql, "BEGIN", "the schema is owned by migrations, so the copy starts with its transaction");
+  assert.equal(state.calls.some(({ sql }) => /^(CREATE|ALTER|DROP|DO)\b/.test(sql)), false, "no DDL");
   assert.equal(state.calls.at(-1).sql, "COMMIT");
   assert.equal(state.calls.some(({ sql }) => /^(UPDATE|DELETE)/.test(sql)), false);
   const movement = state.calls.find(({ sql }) => sql.startsWith('INSERT INTO "stockMovement"'));

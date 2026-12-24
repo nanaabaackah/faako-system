@@ -1,21 +1,5 @@
 const RATE_LIMIT_TABLE = "apiRateLimitWindow";
 
-const tableStatements = [
-  `CREATE TABLE IF NOT EXISTS "${RATE_LIMIT_TABLE}" (
-    "scope" TEXT NOT NULL,
-    "identifier" TEXT NOT NULL,
-    "windowStart" TIMESTAMPTZ NOT NULL,
-    "hitCount" INTEGER NOT NULL DEFAULT 0,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY ("scope", "identifier", "windowStart")
-  )`,
-  `CREATE INDEX IF NOT EXISTS "apiRateLimitWindow_updatedAt_idx"
-   ON "${RATE_LIMIT_TABLE}" ("updatedAt")`,
-];
-
-let tableEnsured = false;
-
 const stripControlCharacters = (value) =>
   Array.from(String(value || ""))
     .filter((character) => {
@@ -54,14 +38,6 @@ export const getRequestClientIp = (event) => {
   return "unknown";
 };
 
-export const ensureRequestRateLimitTable = async (client) => {
-  if (tableEnsured) return;
-  for (const statement of tableStatements) {
-    await client.query(statement);
-  }
-  tableEnsured = true;
-};
-
 export const applyWindowRateLimit = async (
   client,
   {
@@ -82,7 +58,6 @@ export const applyWindowRateLimit = async (
   const resetAtMs = windowStartMs + safeWindowMs;
   const purgeBefore = new Date(now - Math.max(safeWindowMs, purgeAfterMs)).toISOString();
 
-  await ensureRequestRateLimitTable(client);
   await client.query(
     `DELETE FROM "${RATE_LIMIT_TABLE}"
      WHERE "scope" = $1
@@ -119,7 +94,6 @@ export const applyWindowRateLimit = async (
 };
 
 export const clearWindowRateLimit = async (client, { scope = "default", identifier = "anonymous" } = {}) => {
-  await ensureRequestRateLimitTable(client);
   await client.query(
     `DELETE FROM "${RATE_LIMIT_TABLE}"
      WHERE "scope" = $1
