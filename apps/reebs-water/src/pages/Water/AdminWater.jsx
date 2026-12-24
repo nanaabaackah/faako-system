@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { SelectField } from "@faako/ui";
-import { useLocation } from "react-router-dom";
+import { InlineNotice, SelectField } from "@faako/ui";
+import { useLocation, useNavigate } from "react-router-dom";
 import "./AdminWater.css";
 import { AppIcon } from "../../components/AppIcon.jsx";
 import { faRotateRight } from "../../icons/iconSet.js";
@@ -19,6 +19,7 @@ import WaterLedgerEditorModal from "./components/WaterLedgerEditorModal";
 import WaterOperationsGrid from "./components/WaterOperationsGrid";
 import WaterCollectionModal from "./components/WaterCollectionModal.jsx";
 import WaterReceiptModal from "./components/WaterReceiptModal.jsx";
+import WaterPayments from "./components/WaterPayments.jsx";
 import WaterOrderEditorModal from "./components/WaterOrderEditorModal";
 import WaterOrderFormCard from "./components/WaterOrderFormCard";
 import WaterPricingCard from "./components/WaterPricingCard";
@@ -63,7 +64,7 @@ const SALE_DISCOUNT_OPTIONS = [
   { value: "percent", label: "%" },
 ];
 // The page title is the module; the product is a line field and a Stock filter.
-const MODULE_TITLES = { dashboard: "Dashboard", orders: "Orders", customers: "Customers", stock: "Stock" };
+const MODULE_TITLES = { dashboard: "Dashboard", orders: "Orders", customers: "Customers", stock: "Stock", payments: "Payments" };
 const ORDER_STATUS_FILTER_OPTIONS = [
   { value: "all", label: "All" },
   { value: "paid", label: "Paid" },
@@ -415,7 +416,9 @@ const buildOrderSearchIndex = (sale, linkedCustomer = null) => {
 
 function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
   const { pathname, search } = useLocation();
+  const navigate = useNavigate();
   const activeModule = pathname.split("/")[1] || "dashboard";
+  const paymentsView = new URLSearchParams(search).get("view") || "all";
   const [showOrderForm, setShowOrderForm] = useState(() => new URLSearchParams(search).get("new") === "1");
   useEffect(() => {
     if (new URLSearchParams(search).get("new") === "1") setShowOrderForm(true);
@@ -2315,6 +2318,16 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           saving={saving}
           loading={loading}
         /> : null}
+
+        {activeModule === "payments" && (permissions.canViewFinance ? <WaterPayments
+          view={paymentsView} onViewChange={(view) => navigate(view === "all" ? "/payments" : `/payments?view=${view}`)}
+          loading={loading && !allDashboard} collections={allCollections} lines={allSales} orders={allOrders}
+          credits={allDashboard?.credits || null} canRecordSales={permissions.canRecordSales}
+          canReconcilePayments={permissions.canReconcilePayments === true}
+          openReceipt={openReceipt}
+          onMovePayment={(paymentId) => { setError(""); setReallocationPaymentId(paymentId); }}
+          saving={saving} formatCurrency={formatCurrency} formatDate={formatDate} />
+          : <InlineNotice tone="info" title="Payments" message="Payments are available to Water owners and admins. Record payments from Orders." />)}
 
         {activeModule === "customers" && <WaterCustomers customers={customers} error={customerError}
           formatCurrency={formatCurrency}

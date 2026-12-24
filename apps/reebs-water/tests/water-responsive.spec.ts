@@ -95,7 +95,7 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     if (await toggle.isVisible()) await toggle.click();
     const nav = page.getByRole("navigation", { name: "REEBS Water navigation", exact: true });
     await expect(nav).toBeVisible();
-    await expect(nav.getByRole("link")).toHaveText(["Dashboard", "Orders", "Customers", "Stock"]);
+    await expect(nav.getByRole("link")).toHaveText(["Dashboard", "Orders", "Customers", "Stock", "Payments"]);
     await page.screenshot({ path: testInfo.outputPath(`water-sidebar-${width}.png`), fullPage: true });
     await openWaterModule(page, "Sales");
     await page.getByLabel("15pk Gwater quantity", { exact: true }).fill("3");
@@ -231,7 +231,7 @@ for (const width of [320, 768, 1440]) {
     await expect(page.locator('a[href="/admin"]')).toHaveCount(0);
     const toggle = page.getByRole("button", { name: "Water navigation", exact: true });
     if (await toggle.isVisible()) await toggle.click();
-    await expect(page.locator(".water-sidebar .portal-sidebar__group-label")).toHaveText(["Operations"]);
+    await expect(page.locator(".water-sidebar .portal-sidebar__group-label")).toHaveText(["Operations", "Finance"]);
     await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
@@ -384,6 +384,12 @@ test("operational Water users cannot see internal cost or pricing controls", asy
   await expect(page.getByRole("heading", { level: 1, name: "Stock" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByLabel("Purchase cost per pack")).toHaveCount(0);
   await expect(page.getByText("Internal — never exposed to storefront customers.")).toHaveCount(0);
+  // Payments is for owners and admins; staff record payments from Orders.
+  await expect(page.locator(".water-sidebar .portal-sidebar__group-label")).toHaveText(["Operations"]);
+  await expect(page.locator('.water-sidebar a[href="/payments"]')).toHaveCount(0);
+  await page.goto("/payments");
+  await expect(page.getByText("Payments are available to Water owners and admins.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("#water-payments")).toHaveCount(0);
 });
 
 test("managers see a read-only sales ledger without sale or archive controls", async ({ page }) => {

@@ -1770,6 +1770,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders,
+  .water-payments-table,
   .water-module-table--expenses {
     min-width: 0;
     border-collapse: separate;
@@ -1777,17 +1778,20 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders thead,
+  .water-payments-table thead,
   .water-module-table--expenses thead {
     display: none;
   }
 
   .water-module-table--orders tbody,
+  .water-payments-table tbody,
   .water-module-table--expenses tbody {
     display: grid;
     gap: 0.75rem;
   }
 
   .water-module-table--orders tbody tr,
+  .water-payments-table tbody tr,
   .water-module-table--expenses tbody tr {
     display: grid;
     gap: 0.45rem;
@@ -1808,6 +1812,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders tbody td,
+  .water-payments-table tbody td,
   .water-module-table--expenses tbody td {
     display: flex;
     align-items: flex-start;
@@ -1820,6 +1825,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders tbody td::before,
+  .water-payments-table tbody td::before,
   .water-module-table--expenses tbody td::before {
     content: attr(data-label);
     flex: 0 0 4.75rem;
@@ -1840,11 +1846,13 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders tbody td > *,
+  .water-payments-table tbody td > *,
   .water-module-table--expenses tbody td > * {
     min-width: 0;
   }
 
   .water-module-table--orders tbody td > .water-module-table-value,
+  .water-payments-table tbody td > .water-module-table-value,
   .water-module-table--expenses tbody td > .water-module-table-value,
   .water-module-table--stock tbody td > .water-module-table-value {
     flex: 1 1 auto;
@@ -1861,16 +1869,19 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders .water-module-order-actions,
+  .water-payments-table .water-module-order-actions,
   .water-module-table--expenses .water-module-order-actions {
     width: auto;
   }
 
   .water-module-table--orders .water-module-order-actions::before,
+  .water-payments-table .water-module-order-actions::before,
   .water-module-table--expenses .water-module-order-actions::before {
     flex-basis: 4.75rem;
   }
 
   .water-module-table--orders .water-module-order-actions button,
+  .water-payments-table .water-module-order-actions button,
   .water-module-table--expenses .water-module-order-actions button {
     margin-left: auto;
   }
@@ -1974,6 +1985,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders tfoot,
+  .water-payments-table tfoot,
   .water-module-table--expenses tfoot,
   .water-module-table--stock tfoot {
     display: none;
@@ -1983,6 +1995,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders tfoot tr,
+  .water-payments-table tfoot tr,
   .water-module-table--expenses tfoot tr,
   .water-module-table--stock tfoot tr {
     display: flex;
@@ -1992,6 +2005,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders tfoot td,
+  .water-payments-table tfoot td,
   .water-module-table--expenses tfoot td,
   .water-module-table--stock tfoot td {
     display: flex;
@@ -2010,6 +2024,7 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders tfoot td::before,
+  .water-payments-table tfoot td::before,
   .water-module-table--expenses tfoot td::before,
   .water-module-table--stock tfoot td::before {
     content: attr(data-label);
@@ -2021,12 +2036,14 @@ body.admin-theme .water-module-shell > .admin-header.water-module-header > .wate
   }
 
   .water-module-table--orders tfoot td.is-empty,
+  .water-payments-table tfoot td.is-empty,
   .water-module-table--expenses tfoot td.is-empty,
   .water-module-table--stock tfoot td.is-empty {
     display: none;
   }
 
   .water-module-table--orders tfoot .admin-table-summary-value,
+  .water-payments-table tfoot .admin-table-summary-value,
   .water-module-table--expenses tfoot .admin-table-summary-value,
   .water-module-table--stock tfoot .admin-table-summary-value {
     min-width: 0;
@@ -2327,4 +2344,18 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
   .water-module-order-line-total {
     justify-self: start;
   }
+}
+
+/* Payments (R3) */
+.water-payments-lines { display: grid; gap: 0.5rem; min-width: 10rem; margin: 0; padding: 0; list-style: none; }
+.water-payments-lines li { display: grid; gap: 0.25rem; }
+.water-payments-amount { white-space: nowrap; }
+.water-payments-table .water-module-order-subnote { display: block; }
+.water-payments-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; margin: 0 0 1rem; }
+.water-payments-totals div { display: grid; gap: 0.25rem; }
+.water-payments-totals dt { font-size: 0.78rem; color: var(--admin-muted); }
+.water-payments-totals dd { margin: 0; font-weight: 700; }
+.water-payments-subtitle { margin: 1.5rem 0 0.5rem; font-size: 1rem; }
+@media (max-width: 720px) {
+  .water-payments-table td > .water-payments-lines { margin-left: auto; justify-items: end; text-align: right; }
 }

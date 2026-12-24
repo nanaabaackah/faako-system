@@ -32,7 +32,7 @@ import { getWaterActionError } from "../modules/water/actionErrors.js";
 import { assertWaterRevision } from "../modules/water/revisions.js";
 import { runWaterCommand, runWaterTransaction } from "../modules/water/commands.js";
 import { recordManualWaterPayment } from "../modules/payments/manualPaymentService.js";
-import { applyWaterCustomerCredit } from "../modules/water/customerCredit.js";
+import { applyWaterCustomerCredit, loadWaterCreditNeedingReview, loadWaterCustomerCredit } from "../modules/water/customerCredit.js";
 import { correctManualWaterPayment, reallocateWaterPayment, reconcileLegacyWaterPayment } from "../modules/water/paymentCorrections.js";
 import { mergeWaterDashboards } from "@faako/water-domain/waterProductsView";
 import { assertWaterCommercialEdit, loadWaterAppliedCollections, projectWaterSettlement, waterSettlementError } from "../modules/water/settlement.js";
@@ -1353,7 +1353,21 @@ export async function handler(event = {}) {
             includePricing: entry.key === WATER_PRODUCTS[0].key,
           }), authUser.role));
         }
-        return json(200, withWaterBusinessContext(mergeWaterDashboards(presented)));
+        const merged = mergeWaterDashboards(presented);
+        // Payments › Credits (owner and admin): every customer's spendable
+        // credit and the credit needing review (RW-06). Staff never get it.
+        if (merged.permissions?.canViewFinance && merged.permissions?.canViewCost) {
+          const available = await loadWaterCustomerCredit(client, organizationId, null);
+          const review = await loadWaterCreditNeedingReview(client, organizationId, null);
+          merged.credits = {
+            availableCents: available.availableCents,
+            available: available.credits.map((row) => ({ id: Number(row.id), reference: row.reference, paidAt: row.paidAt,
+              customerId: Number(row.customerId), customerName: row.customerName || null, availableCents: row.availableCents })),
+            needingReviewCents: review.heldCents,
+            needingReview: review.receipts,
+          };
+        }
+        return json(200, withWaterBusinessContext(merged));
       }
       return await respondWithDashboard();
     }

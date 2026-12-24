@@ -14,6 +14,8 @@ const WATER_SCOPE_ONLY = `BOOL_AND(pa."businessUnit" = 'WATER'
 const REVERSALS_EXPLAINED = `(BOOL_AND(pa.status = 'APPLIED') OR EXISTS (SELECT 1 FROM "waterPaymentCorrection" re
         WHERE re."organizationId" = pr."organizationId" AND re."originalPaymentId" = pr.id
           AND re."correctionType" = 'REALLOCATED'))`;
+const CUSTOMER_NAME = `(SELECT c.name FROM "customer" c
+      WHERE c.id = pr."customerId" AND c."organizationId" = pr."organizationId") AS "customerName"`;
 const CREDIT_RECEIPTS = `FROM "paymentRecord" pr
     JOIN "paymentApplication" pa ON pa."paymentId" = pr.id AND pa."organizationId" = pr."organizationId"
     WHERE pr."organizationId" = $1 AND pr."customerId" IS NOT NULL
@@ -24,7 +26,7 @@ const CREDIT_RECEIPTS = `FROM "paymentRecord" pr
 
 export const loadWaterCustomerCredit = async (client, organizationId, customerId) => {
   const result = await client.query(`
-    SELECT pr.id, pr.reference, pr."paidAt", ${UNAPPLIED_CENTS} AS "availableCents"
+    SELECT pr.id, pr.reference, pr."paidAt", pr."customerId", ${CUSTOMER_NAME}, ${UNAPPLIED_CENTS} AS "availableCents"
     ${CREDIT_RECEIPTS}
     HAVING ${WATER_SCOPE_ONLY}
       AND ${REVERSALS_EXPLAINED}
@@ -39,7 +41,7 @@ export const loadWaterCustomerCredit = async (client, organizationId, customerId
 // lists every customer's.
 export const loadWaterCreditNeedingReview = async (client, organizationId, customerId = null) => {
   const result = await client.query(`
-    SELECT pr.id, pr.reference, pr."paidAt", pr."customerId", ${UNAPPLIED_CENTS} AS "heldCents",
+    SELECT pr.id, pr.reference, pr."paidAt", pr."customerId", ${CUSTOMER_NAME}, ${UNAPPLIED_CENTS} AS "heldCents",
       NOT ${WATER_SCOPE_ONLY} AS "outsideWater",
       NOT ${REVERSALS_EXPLAINED} AS "unexplainedReversal"
     ${CREDIT_RECEIPTS}
@@ -48,7 +50,7 @@ export const loadWaterCreditNeedingReview = async (client, organizationId, custo
     ORDER BY pr."paidAt", pr.id`, [organizationId, customerId]);
   const receipts = result.rows.map((row) => ({
     id: Number(row.id), reference: row.reference, paidAt: row.paidAt, customerId: Number(row.customerId),
-    heldCents: Number(row.heldCents),
+    customerName: row.customerName || null, heldCents: Number(row.heldCents),
     reason: row.outsideWater ? "This payment is also applied outside Water."
       : "Part of this payment was reversed without a recorded correction.",
   }));

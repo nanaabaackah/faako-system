@@ -191,6 +191,11 @@ globalThis[fixtureKey] = {
         const rows = statement.includes('FROM "waterExpense"') ? fixture.expenses || [] : [];
         return { rows: rows.filter((row) => (row.productKey || "gwater-15pk") === values[1]) };
       }
+      // Org-wide customer credit (Payments › Credits): every customer.
+      if (statement.includes('AS "availableCents"') || statement.includes('AS "heldCents"')) {
+        assert.deepEqual(values, [7, null]);
+        return { rows: statement.includes('AS "heldCents"') ? fixture.reviewCredits || [] : fixture.credits || [] };
+      }
       if (/^(?:CREATE TABLE|ALTER TABLE|UPDATE "waterSale"|WITH resolved_cost|BEGIN|COMMIT|ROLLBACK|SELECT pg_advisory_xact_lock)/.test(statement)) {
         return { rows: [], rowCount: 0 };
       }
@@ -990,7 +995,9 @@ test("the all-products view counts a mixed order once and shows staff no finance
       assert.equal(dashboard.summary.revenue, 10200);
       assert.ok(dashboard.restocks.every((restock) => Object.hasOwn(restock, "unitCost")));
       assert.ok(Object.hasOwn(dashboard.productCosts, sachetProductKey));
+      assert.deepEqual(dashboard.credits, { availableCents: 0, available: [], needingReviewCents: 0, needingReview: [] });
     } else {
+      assert.equal(Object.hasOwn(dashboard, "credits"), false, "staff never receive customer credit lists");
       assert.deepEqual(Object.keys(dashboard.summary), ["orderCount"]);
       assert.equal(dashboard.sales.some((sale) => Object.hasOwn(sale, "unitCostAtSaleCents")), false);
       // Restocks are listed for stock counts only: no cost, vendor or product cost.

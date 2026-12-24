@@ -49,7 +49,8 @@ visibility is not authoritative.
 Standalone navigation uses the REEBS sidebar layout, whose unchanged styles are
 shared with Portal through `@faako/ui/reebs-sidebar.css`. Dashboard `/` comes
 first, then an Operations group with Orders `/orders`, Customers `/customers`
-and Stock `/stock`. Group headings are plain text. `/sales` redirects to
+and Stock `/stock`, then a Finance group with Payments `/payments` (owner and
+admin, `canViewFinance`). Group headings are plain text. `/sales` redirects to
 `/orders?new=1`. Each page's title is its module name; there is no breadcrumb.
 The product picker is a Stock filter only. These modules render within the
 shared Water workspace; navigation does not discard the selected Stock product
@@ -177,6 +178,27 @@ reallocation. Receipts holding money that fail the rule are listed as "Credit
 needing review" (`loadWaterCreditNeedingReview`, RW-06), the exact negation of
 the same SQL. Listing them never makes them spendable. The customer drawer
 shows them under the spendable amount.
+
+### Payments module
+
+`/payments` has four views, each a deep link: All payments (default),
+`?view=outstanding`, `?view=credits` and `?view=reconciliation`. It is built
+from the all-products read; it adds no write path, and every change still goes
+through the audited Water commands (record, move, correct, apply credit).
+
+- All payments: one row per receipt across products, where its money is now,
+  any amount kept as credit, and its status (Applied, Moved, Credit only,
+  Corrected). Corrected receipts stay listed and are left out of the total.
+- Outstanding: open orders oldest first, with due dates, the overdue total and
+  "Record payment".
+- Credits: spendable credit per customer and the credit needing review.
+- Reconciliation: legacy paid lines and credit needing review, then the
+  receipts that were corrected or moved, with their reasons.
+
+For owners and admins the all-products read adds `credits` (every customer's
+spendable credit and credit needing review) and each collection row carries
+`receiptAmountCents`. Staff responses never include either. Other roles see a
+notice on `/payments` and record payments from Orders.
 
 ### Moving a payment
 
