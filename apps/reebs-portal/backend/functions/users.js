@@ -12,7 +12,6 @@ import {
 import { createLogger } from "./_shared/logger.js";
 import { requireUser } from "./_shared/userAuth.js";
 import {
-  ensureUserSessionsTable,
   revokeUserSessionsForUser,
 } from "./_shared/userSessions.js";
 import { getEventHeader, getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
@@ -349,10 +348,8 @@ export async function handler(event) {
         }
 
         if (password || wantsRoleChange || parsedPermissions !== null) {
-          await ensureUserSessionsTable(client);
           await revokeUserSessionsForUser(client, id, organizationId);
         }
-
 
         await writeAuditLog(client, {
           userId: authUser.id,
@@ -387,7 +384,6 @@ export async function handler(event) {
       return respond(event, 405, { error: "Method Not Allowed" });
     }
 
-    await ensureUserSessionsTable(client);
     const requestedRoleFilter = event.queryStringParameters?.role || "";
     const effectiveRoleFilterKeys =
       requesterRoleKey === "driver"

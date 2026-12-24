@@ -3,7 +3,6 @@ import { Client } from "pg";
 import { DATABASE_URL, resolvePgSslConfig } from "../../runtimeEnv.js";
 import {
   DEFAULT_SOURCE_CATEGORIES,
-  ensureInventoryVariantSchema,
   seedDefaultSourceCategories,
 } from "../../backend/functions/_shared/inventoryExtensions.js";
 
@@ -22,7 +21,6 @@ const getOrganizationIds = async () => {
 
 try {
   await client.connect();
-  await ensureInventoryVariantSchema(client);
   const organizationIds = await getOrganizationIds();
 
   for (const organizationId of organizationIds) {

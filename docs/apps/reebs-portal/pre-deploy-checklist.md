@@ -27,6 +27,8 @@
 - Run `pnpm --filter @faako/reebs-portal run predeploy:local` manually before deployment when Prisma migrations changed and you are not starting dev.
 - Root shortcut: `pnpm run predeploy:reebs-portal`.
 - Confirm backup or rollback strategy for any production data change.
+- New tables, columns and indexes go in a Prisma migration, never in a request handler
+  (`backend/requestTimeDdl.test.js` enforces this; see `architecture-foundation.md`).
 
 ## Customer/user data
 

@@ -1,37 +1,6 @@
-// Shared helpers for tagging records with a user and keeping audit columns in sync.
-// ensureAuditColumns runs defensive DDL until these columns move into a reviewed migration.
+// Shared helpers for tagging records with a user. The audit columns themselves
+// are owned by Prisma migrations (RB-05).
 import "../../runtimeEnv.js";
-
-const addColumnStatements = [
-  `ALTER TABLE "order" ADD COLUMN IF NOT EXISTS "assignedUserId" INTEGER`,
-  `ALTER TABLE "order" ADD COLUMN IF NOT EXISTS "createdByUserId" INTEGER`,
-  `ALTER TABLE "order" ADD COLUMN IF NOT EXISTS "updatedByUserId" INTEGER`,
-  `ALTER TABLE "order" ADD COLUMN IF NOT EXISTS "lastModifiedAt" TIMESTAMPTZ DEFAULT NOW()`,
-  `ALTER TABLE "booking" ADD COLUMN IF NOT EXISTS "assignedUserId" INTEGER`,
-  `ALTER TABLE "booking" ADD COLUMN IF NOT EXISTS "createdByUserId" INTEGER`,
-  `ALTER TABLE "booking" ADD COLUMN IF NOT EXISTS "updatedByUserId" INTEGER`,
-  `ALTER TABLE "booking" ADD COLUMN IF NOT EXISTS "lastModifiedAt" TIMESTAMPTZ DEFAULT NOW()`,
-  `ALTER TABLE "booking" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ DEFAULT NOW()`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "lastUpdatedByUserId" INTEGER`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "lastUpdatedAt" TIMESTAMPTZ DEFAULT NOW()`,
-  `ALTER TABLE "stockMovement" ADD COLUMN IF NOT EXISTS "performedByUserId" INTEGER`,
-  `ALTER TABLE "stockMovement" ADD COLUMN IF NOT EXISTS "performedByName" TEXT`,
-  `ALTER TABLE "stockMovement" ADD COLUMN IF NOT EXISTS "performedByEmail" TEXT`,
-  `ALTER TABLE "stockMovement" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMPTZ DEFAULT NOW()`,
-  `ALTER TABLE "stockMovement" ADD COLUMN IF NOT EXISTS "soldMonth" DATE`,
-];
-
-export const ensureAuditColumns = async (client) => {
-  // Run sequentially to avoid lock errors on some Postgres providers.
-  for (const statement of addColumnStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      // Keep going if a provider doesn't allow IF NOT EXISTS on a given column.
-      console.warn("Audit column check failed:", err?.message || err);
-    }
-  }
-};
 
 export const findDefaultAdmin = async (client, organizationId = null) => {
   const hasOrg = Number.isFinite(Number(organizationId));

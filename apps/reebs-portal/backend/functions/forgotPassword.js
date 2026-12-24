@@ -15,7 +15,6 @@ import {
 import { resolveConfiguredPublicOrganizationId } from "./_shared/organization.js";
 import {
   createPasswordResetToken,
-  ensurePasswordResetTokensTable,
   maybeCleanupPasswordResetTokens,
   PASSWORD_RESET_TTL_MS,
 } from "./_shared/passwordReset.js";
@@ -24,7 +23,6 @@ import {
   getRequestClientIp,
 } from "./_shared/requestRateLimit.js";
 import {
-  ensureUserPersonalEmailColumn,
   isValidPersonalEmail,
   normalizePersonalEmail,
 } from "./_shared/userPersonalEmail.js";
@@ -278,10 +276,6 @@ export async function handler(event = {}) {
 
   try {
     client = await pool.connect();
-    await Promise.all([
-      ensureUserPersonalEmailColumn(client),
-      ensurePasswordResetTokensTable(client),
-    ]);
     await maybeCleanupPasswordResetTokens(client).catch((error) => {
       logger.warn({ err: error }, "Password reset token cleanup skipped");
     });

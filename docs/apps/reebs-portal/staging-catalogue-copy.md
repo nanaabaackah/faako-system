@@ -31,8 +31,8 @@ not copied. Rental records for those items are skipped and listed in the output.
   `production-catalogue-copy-v1:<sku>`, and existing SKUs are skipped.
 - Each copied item with stock gets one `StockIn` opening entry (source type
   `PRODUCTION_CATALOGUE_COPY`), so the inventory reconciliation balances.
-- Before the transaction, the script runs the portal's own variant schema check
-  (`ensureInventoryVariantSchema`). The running API already runs the same check on stock reads.
+- The schema it writes to, including `inventoryVariant."variantName"`, is owned by
+  Prisma migrations, so the script runs no DDL. Run it after `migrate deploy`.
 - The staging organisation comes from `REEBS_PUBLIC_ORGANIZATION_ID`, or
   `PUBLIC_ORGANIZATION_ID` if that is unset. It must already exist.
 
