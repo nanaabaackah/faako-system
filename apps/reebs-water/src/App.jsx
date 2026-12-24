@@ -6,7 +6,7 @@ import {
   clearAppliedAdminPreferences,
   readAdminPreferences,
 } from "@faako/theme/adminPreferences";
-import { UiSystemProvider } from "@faako/ui";
+import { AppUpdateNotice, UiSystemProvider } from "@faako/ui";
 import { waterAppSystem } from "./appSystem.js";
 import { AuthProvider, useAuth } from "./auth/AuthContext.jsx";
 import "./styles/admin.css";
@@ -93,6 +93,12 @@ export default function App() {
           </AdminPreferencesProvider>
         </AuthProvider>
       </BrowserRouter>
+      {/* Prompt, never auto: a refresh mid-order would lose what staff typed. */}
+      <AppUpdateNotice
+        appName="REEBS Water"
+        mode="prompt"
+        enabled={import.meta.env.PROD || import.meta.env.VITE_ENABLE_APP_UPDATE_NOTICE === "true"}
+      />
     </UiSystemProvider>
   );
 }
