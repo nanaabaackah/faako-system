@@ -3,6 +3,7 @@ import { TableSortHeader, tableDate, useTableView } from "../../../components/Ta
 import TablePagination from "../../../components/TablePagination.jsx";
 import PortalAction from "../../../components/PortalAction.jsx";
 import { faRotateRight, faTrash, faMoneyCheckDollar } from "../../../icons/iconSet.js";
+import { getLineProductName } from "../waterOrderDisplay.js";
 
 function WaterLedgerLoading({ label }) {
   return (
@@ -17,8 +18,9 @@ export default function WaterLedgersSection({
   canRecordSales = false,
   loading,
   saving,
-  filteredSales,
-  sales,
+  filteredOrders = [],
+  orders = [],
+  getOrderStatusLabel,
   orderQuery,
   setOrderQuery,
   orderStatusFilter,
@@ -45,17 +47,17 @@ export default function WaterLedgersSection({
   openExpenseEditor,
   handleExpenseDelete,
 }) {
-  const ordersTable = useTableView(filteredSales, {
+  const ordersTable = useTableView(filteredOrders, {
     position: (_, index) => index,
-    date: (sale) => tableDate(sale.date),
-    customer: (sale) => sale.customerName || "Walk-in",
-    status: (sale) => getSalePaymentStatusLabel(sale.paymentStatus, sale.paymentMethod),
-    quantity: (sale) => Number(sale.quantity),
-    price: (sale) => Number(sale.unitPrice),
-    total: (sale) => Number(sale.totalAmount),
-    paid: (sale) => Number(sale.amountPaidCents),
-    balance: (sale) => Number(sale.balanceDueCents),
-  }, { resetKey: `${orderQuery}|${orderStatusFilter}|${stockScopeLabel}` });
+    date: (order) => tableDate(order.date),
+    customer: (order) => order.customerName || "Walk-in",
+    status: (order) => getOrderStatusLabel(order.paymentStatus),
+    quantity: (order) => order.lines.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0),
+    price: (order) => order.lines.length === 1 ? Number(order.lines[0].unitPrice) : null,
+    total: (order) => Number(order.totalAmount),
+    paid: (order) => Number(order.amountPaidCents),
+    balance: (order) => Number(order.balanceDueCents),
+  }, { resetKey: `${orderQuery}|${orderStatusFilter}` });
   const stockTable = useTableView(stockTimeline, {
     position: (_, index) => index,
     date: (entry) => tableDate(entry.date),
@@ -71,15 +73,15 @@ export default function WaterLedgersSection({
     description: (expense) => expense.description,
     amount: (expense) => Number(expense.amount),
   }, { resetKey: stockScopeLabel });
-  const orderSummary = filteredSales.reduce(
-    (accumulator, sale) => {
-      accumulator.count += 1;
-      accumulator.quantity += Number(sale.quantity) || 0;
-      accumulator.price += Number(sale.unitPrice) || 0;
-      accumulator.total += Number(sale.totalAmount) || 0;
-      return accumulator;
-    },
-    { count: 0, quantity: 0, price: 0, total: 0 }
+  // Pack quantities and prices differ by product, so the footer totals money only.
+  const orderSummary = filteredOrders.reduce(
+    (accumulator, order) => ({
+      count: accumulator.count + 1,
+      total: accumulator.total + (Number(order.totalAmount) || 0),
+      paid: accumulator.paid + (Number(order.amountPaidCents) || 0),
+      balance: accumulator.balance + (Number(order.balanceDueCents) || 0),
+    }),
+    { count: 0, total: 0, paid: 0, balance: 0 }
   );
   const stockSummary = stockTimeline.reduce(
     (accumulator, entry) => {
@@ -104,15 +106,15 @@ export default function WaterLedgersSection({
       {module === "orders" && <article id="water-orders" tabIndex={-1} aria-label="Water orders" className="admin-card water-module-table-card water-module-table-card--orders">
         <div className="water-module-card-head">
           <div>
-            <h3>Orders</h3>
+            <h2 className="water-module-card-title">Order list</h2>
           </div>
           <span className="water-module-card-tag">
-            {filteredSales.length}/{sales.length}
+            {filteredOrders.length}/{orders.length}
           </span>
         </div>
         {loading ? (
           <WaterLedgerLoading label="Loading Water orders…" />
-        ) : sales.length ? (
+        ) : orders.length ? (
           <>
             <div className="water-module-orders-toolbar">
               <SearchField
@@ -141,7 +143,7 @@ export default function WaterLedgersSection({
               </div>
             </div>
 
-            {filteredSales.length ? (
+            {filteredOrders.length ? (
               <div className="water-module-table-wrap">
                 <TablePagination {...ordersTable.pagination} header />
                 <table className="water-module-table water-module-table--orders">
@@ -156,71 +158,114 @@ export default function WaterLedgersSection({
                       <TableSortHeader {...ordersTable} column="total">Total</TableSortHeader>
                       <TableSortHeader {...ordersTable} column="paid">Paid</TableSortHeader>
                       <TableSortHeader {...ordersTable} column="balance">Balance</TableSortHeader>
-                      <th aria-label="Actions" />
+                      <th><span className="water-module-visually-hidden">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {ordersTable.rows.map((sale) => {
-                      const paymentStatus = normalizeSalePaymentStatus(sale.paymentStatus, sale.paymentMethod);
-                      const isActive = Number(activeOrderId) === Number(sale.id);
-                      return (
-                        <tr
-                          key={sale.id}
-                          className={`water-module-order-row ${isActive ? "is-active" : ""}`}
-                          onClick={canRecordSales ? () => openOrderEditor(sale) : undefined}
-                          onKeyDown={(event) => {
-                            if (canRecordSales && (event.key === "Enter" || event.key === " ")) {
-                              event.preventDefault();
-                              openOrderEditor(sale);
-                            }
-                          }}
-                          tabIndex={canRecordSales ? 0 : undefined}
-                          aria-label={canRecordSales ? `Edit water order ${sale.id}` : undefined}
-                        >
-                          <td data-label="#">
-                            <span className="water-module-table-value">{filteredSales.indexOf(sale) + 1}</span>
-                          </td>
-                          <td data-label="Date">
-                            <span className="water-module-table-value">{formatDate(sale.date)}</span>
-                          </td>
+                    {ordersTable.rows.flatMap((order) => {
+                      const position = filteredOrders.indexOf(order) + 1;
+                      const mixed = order.lines.length > 1;
+                      const lineRow = (sale) => {
+                        const paymentStatus = normalizeSalePaymentStatus(sale.paymentStatus, sale.paymentMethod);
+                        const isActive = Number(activeOrderId) === Number(sale.id);
+                        const productName = getLineProductName(sale);
+                        const editLabel = mixed
+                          ? `Edit ${productName} in water order ${order.orderId}`
+                          : `Edit water order ${sale.id}`;
+                        return (
+                          <tr
+                            key={`line-${sale.id}`}
+                            className={`water-module-order-row${mixed ? " is-order-line" : ""}${isActive ? " is-active" : ""}`}
+                            onClick={canRecordSales ? () => openOrderEditor(sale) : undefined}
+                            onKeyDown={(event) => {
+                              if (canRecordSales && (event.key === "Enter" || event.key === " ")) {
+                                event.preventDefault();
+                                openOrderEditor(sale);
+                              }
+                            }}
+                            tabIndex={canRecordSales ? 0 : undefined}
+                            aria-label={canRecordSales ? editLabel : undefined}
+                          >
+                            <td data-label="#" className={mixed ? "is-empty-cell" : undefined}>
+                              {mixed ? null : <span className="water-module-table-value">{position}</span>}
+                            </td>
+                            <td data-label="Date" className={mixed ? "is-empty-cell" : undefined}>
+                              {mixed ? null : <span className="water-module-table-value">{formatDate(sale.date)}</span>}
+                            </td>
+                            <td data-label={mixed ? "Product" : "Customer"}>
+                              <div className="water-module-order-primary water-module-table-value">
+                                {mixed ? <strong>{productName}</strong> : <>
+                                  <strong>{sale.customerName || "Walk-in"}</strong>
+                                  <span>{productName}</span>
+                                </>}
+                              </div>
+                            </td>
+                            <td data-label="Status">
+                              <div className="water-module-order-status water-module-table-value">
+                                <span className={`water-module-order-pill is-${paymentStatus}`}>
+                                  {getSalePaymentStatusLabel(sale.paymentStatus, sale.paymentMethod)}
+                                </span>
+                              </div>
+                            </td>
+                            <td data-label="Qty">
+                              <span className="water-module-table-value">{Number(sale.quantity) || 0}</span>
+                            </td>
+                            <td data-label="Price">
+                              <span className="water-module-table-value">{formatCurrency(sale.unitPrice)}</span>
+                            </td>
+                            <td data-label="Total">
+                              <div className="water-module-order-total water-module-table-value">
+                                <strong>{formatCurrency(sale.totalAmount)}</strong>
+                              </div>
+                            </td>
+                            <td data-label="Paid"><span className="water-module-table-value">{formatCurrency(sale.amountPaidCents)}{sale.legacyPaymentCompatibility ? " · Legacy" : ""}</span></td>
+                            <td data-label="Balance"><span className="water-module-table-value">{formatCurrency(sale.balanceDueCents)}</span></td>
+                            <td className="water-module-order-actions" data-label="Action">
+                              {canRecordSales && <PortalAction icon={faMoneyCheckDollar} label={`Payment history for sale ${sale.id}`} onClick={(event) => openCollection(sale, event)} onKeyDown={(event) => event.stopPropagation()} disabled={saving || loading || (!canReconcilePayments && (sale.legacyPaymentCompatibility || sale.balanceDueCents <= 0))} />}
+                              {canRecordSales ? <PortalAction
+                                type="button"
+                                className="water-module-row-delete"
+                                onClick={(event) => handleOrderDelete(sale, event)}
+                                onKeyDown={(event) => event.stopPropagation()}
+                                label={mixed ? `Archive ${productName} in water order ${order.orderId}` : `Archive water order ${sale.id}`}
+                                action="archive" icon={faTrash}
+                                disabled={saving || loading || sale.amountPaidCents > 0}
+                              /> : null}
+                            </td>
+                          </tr>
+                        );
+                      };
+                      if (!mixed) return [lineRow(order.lines[0])];
+                      return [
+                        <tr key={`order-${order.orderId}`} className="water-module-order-head" aria-label={`Water order ${order.orderId}, ${order.lines.length} products`}>
+                          <td data-label="#"><span className="water-module-table-value">{position}</span></td>
+                          <td data-label="Date"><span className="water-module-table-value">{formatDate(order.date)}</span></td>
                           <td data-label="Customer">
                             <div className="water-module-order-primary water-module-table-value">
-                              <strong>{sale.customerName || "Walk-in"}</strong>
+                              <strong>{order.customerName || "Walk-in"}</strong>
+                              <span>Order #{order.orderId} · {order.lines.length} products</span>
                             </div>
                           </td>
                           <td data-label="Status">
                             <div className="water-module-order-status water-module-table-value">
-                              <span className={`water-module-order-pill is-${paymentStatus}`}>
-                                {getSalePaymentStatusLabel(sale.paymentStatus, sale.paymentMethod)}
+                              <span className={`water-module-order-pill is-${order.paymentStatus}`}>
+                                {getOrderStatusLabel(order.paymentStatus)}
                               </span>
                             </div>
                           </td>
-                          <td data-label="Qty">
-                            <span className="water-module-table-value">{Number(sale.quantity) || 0}</span>
-                          </td>
-                          <td data-label="Price">
-                            <span className="water-module-table-value">{formatCurrency(sale.unitPrice)}</span>
-                          </td>
+                          <td data-label="Qty" className="is-empty-cell" />
+                          <td data-label="Price" className="is-empty-cell" />
                           <td data-label="Total">
                             <div className="water-module-order-total water-module-table-value">
-                              <strong>{formatCurrency(sale.totalAmount)}</strong>
+                              <strong>{formatCurrency(order.totalAmount)}</strong>
                             </div>
                           </td>
-                          <td data-label="Paid"><span className="water-module-table-value">{formatCurrency(sale.amountPaidCents)}{sale.legacyPaymentCompatibility ? " · Legacy" : ""}</span></td>
-                          <td data-label="Balance"><span className="water-module-table-value">{formatCurrency(sale.balanceDueCents)}</span></td>
-                          <td className="water-module-order-actions" data-label="Action">
-                            {canRecordSales && <PortalAction icon={faMoneyCheckDollar} label={`Payment history for sale ${sale.id}`} onClick={(event) => openCollection(sale, event)} onKeyDown={(event) => event.stopPropagation()} disabled={saving || loading || (!canReconcilePayments && (sale.legacyPaymentCompatibility || sale.balanceDueCents <= 0))} />}
-                            {canRecordSales ? <PortalAction
-                              type="button"
-                              className="water-module-row-delete"
-                              onClick={(event) => handleOrderDelete(sale, event)}
-                              onKeyDown={(event) => event.stopPropagation()}
-                              label={`Archive water order ${sale.id}`} action="archive" icon={faTrash}
-                              disabled={saving || loading || sale.amountPaidCents > 0}
-                            /> : null}
-                          </td>
-                        </tr>
-                      );
+                          <td data-label="Paid"><span className="water-module-table-value">{formatCurrency(order.amountPaidCents)}</span></td>
+                          <td data-label="Balance"><span className="water-module-table-value">{formatCurrency(order.balanceDueCents)}</span></td>
+                          <td className="water-module-order-actions is-empty-cell" data-label="Action" />
+                        </tr>,
+                        ...order.lines.map(lineRow),
+                      ];
                     })}
                   </tbody>
                   <tfoot className="admin-table-footer">
@@ -231,19 +276,13 @@ export default function WaterLedgersSection({
                       <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell is-empty" />
-                      <td className="admin-table-summary-cell" data-label="Qty">
-                        <span className="admin-table-summary-value">{orderSummary.quantity}</span>
-                      </td>
-                      <td className="admin-table-summary-cell" data-label="Price">
-                        <span className="admin-table-summary-value">
-                          {formatCurrency(orderSummary.count ? orderSummary.price / orderSummary.count : 0)}
-                        </span>
-                      </td>
+                      <td className="admin-table-summary-cell is-empty" />
+                      <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell" data-label="Total">
                         <span className="admin-table-summary-value">{formatCurrency(orderSummary.total)}</span>
                       </td>
-                      <td className="admin-table-summary-cell" data-label="Paid">{formatCurrency(filteredSales.reduce((sum, sale) => sum + (Number(sale.amountPaidCents) || 0), 0))}</td>
-                      <td className="admin-table-summary-cell" data-label="Balance">{formatCurrency(filteredSales.reduce((sum, sale) => sum + (Number(sale.balanceDueCents) || 0), 0))}</td>
+                      <td className="admin-table-summary-cell" data-label="Paid">{formatCurrency(orderSummary.paid)}</td>
+                      <td className="admin-table-summary-cell" data-label="Balance">{formatCurrency(orderSummary.balance)}</td>
                       <td className="admin-table-summary-cell is-empty" />
                     </tr>
                   </tfoot>
@@ -251,22 +290,18 @@ export default function WaterLedgersSection({
                 <TablePagination {...ordersTable.pagination} />
               </div>
             ) : (
-              <p className="water-module-empty">
-                {isAllTimeStockView ? "No orders match this filter." : `No orders in ${stockScopeLabel}.`}
-              </p>
+              <p className="water-module-empty">No orders match this filter.</p>
             )}
           </>
         ) : (
-          <p className="water-module-empty">
-            {isAllTimeStockView ? "No orders yet." : `No orders in ${stockScopeLabel}.`}
-          </p>
+          <p className="water-module-empty">No orders yet.</p>
         )}
       </article>}
 
       {module === "stock" && <article id="water-stock" tabIndex={-1} aria-label="Water stock movement" className="admin-card water-module-table-card">
         <div className="water-module-card-head">
           <div>
-            <h3>Stock Movement</h3>
+            <h2 className="water-module-card-title">Stock Movement</h2>
           </div>
           <span className="water-module-card-tag">Net movement {netMovement}</span>
         </div>
@@ -284,7 +319,7 @@ export default function WaterLedgersSection({
                   <TableSortHeader {...stockTable} column="details">Details</TableSortHeader>
                   <TableSortHeader {...stockTable} column="quantity">Qty</TableSortHeader>
                   <TableSortHeader {...stockTable} column="value">Value</TableSortHeader>
-                  <th aria-label="Actions" />
+                  <th><span className="water-module-visually-hidden">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -378,7 +413,7 @@ export default function WaterLedgersSection({
       {module === "stock" && canViewCost ? <article className="admin-card water-module-table-card">
         <div className="water-module-card-head">
           <div>
-            <h3>Expenses</h3>
+            <h2 className="water-module-card-title">Expenses</h2>
           </div>
         </div>
         {loading ? (
@@ -394,7 +429,7 @@ export default function WaterLedgersSection({
                   <TableSortHeader {...expensesTable} column="category">Category</TableSortHeader>
                   <TableSortHeader {...expensesTable} column="description">Description</TableSortHeader>
                   <TableSortHeader {...expensesTable} column="amount">Amount</TableSortHeader>
-                  <th aria-label="Actions" />
+                  <th><span className="water-module-visually-hidden">Actions</span></th>
                 </tr>
               </thead>
               <tbody>

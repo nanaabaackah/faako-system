@@ -1,0 +1,62 @@
+# REEBS Water changelog
+
+Versions follow SemVer in `apps/reebs-water/package.json`. A deployed build
+reports its version and commit at `/version.json`. Tags use
+`reebs-water-v<version>` and are created only after the deployment is verified.
+
+## Unreleased (towards 1.0.0)
+
+Merge after 0.9.1. Deploy migration `20261223120000_water_orders` first, then
+the REEBS API, then the Water app.
+
+### Added
+
+- Orders with several products. One order now holds a line per product. Each
+  line keeps its own price, discount, cost snapshot and stock check, and the
+  whole order saves or nothing does. One order discount is split across the
+  lines in proportion to their value. (RW-01)
+- `waterOrder` order records. Every existing sale became an order with the same
+  number, so payments, credit and corrections still point at the same records.
+  (RW-01)
+- Dashboard and Orders show every Water product together. Orders lists one row
+  per order; an order with several products shows its total, then a row per
+  product. The dashboard adds money across products and shows stock per
+  product. (RW-03)
+- Dashboard periods: Today, Last 7 days, This month (default) and All time.
+  Restock windows remain under Stock. (D9)
+
+### Changed
+
+- Navigation groups Orders, Customers and Stock under Operations. Page titles
+  are the module name ("Dashboard", "Orders", …) instead of "GWater", and the
+  one-level breadcrumb is gone. (RW-11)
+- The product picker appears only under Stock. Stock, pricing, restocks,
+  corrections and expenses stay per product.
+- Orders lists every order, not only those in the current restock window. Use
+  search and the status filters to narrow it.
+- Customer and date belong to the whole order. On an order with several
+  products they cannot be changed from one product line.
+
+## 0.9.1 (unreleased)
+
+Deploy the REEBS API before the Water app.
+
+### Fixed
+
+- Orders link only to a customer chosen by id. Saving an order no longer matches
+  a customer by name, overwrites that customer's phone or fails on a missing
+  customer reference. A typed new name is created through `create_customer`
+  first. (RW-04)
+- Water requests no longer run `CREATE`/`ALTER` statements or vendor-link
+  backfills. The `ALTER` on the shared `product` table briefly locked Portal
+  inventory on every Water read. (RW-13)
+- The Water app requests vendors only for users who can restock. (RW-13)
+
+### Added
+
+- `/version.json` release marker and this changelog. (RW-17)
+
+### Before deploying
+
+- Confirm `prisma migrate status` reports no pending migrations in the target
+  environment, because Water no longer adds missing columns at runtime.

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waterJson } from "./waterApi";
 import { injectAxe, checkA11y } from "axe-playwright";
 
 for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
@@ -30,7 +31,7 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
       }
       if (url.pathname.endsWith("/water")) {
         if (route.request().method() === "POST") writes.push(route.request().postDataJSON());
-        return route.fulfill({ json: dashboard });
+        return route.fulfill({ json: waterJson(route.request().url(), dashboard) });
       }
       return route.fulfill({ json: [] });
     });

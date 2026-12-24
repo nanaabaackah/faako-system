@@ -13,6 +13,7 @@ import {
   normalizeAdminRole,
 } from "../utils/adminAccess";
 import { routeConfig } from "./routeConfig";
+import { getInactiveRouteRedirect, isReebsRouteActive } from "./routeModules.js";
 
 export function RouteFallback() {
   return (
@@ -83,6 +84,7 @@ function DefaultRedirect() {
 }
 
 const renderRouteElement = (route) => {
+  if (!isReebsRouteActive(route)) return <Navigate to={getInactiveRouteRedirect(route)} replace />;
   if (route.externalRedirect) return <ExternalRedirect to={route.externalRedirect} />;
   if (route.redirect) {
     return entryRedirect(route.redirect);

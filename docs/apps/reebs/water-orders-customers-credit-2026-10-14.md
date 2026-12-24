@@ -19,6 +19,11 @@ replacement. No new database migration is required by this change.
   `customers:write` permission and validation/audit endpoint; Water operators
   retain existing creation/collection rights, not new contact-edit privileges.
   Contact edits do not rewrite historical sale-name snapshots.
+- Since `0.9.1`, every new order needs a chosen customer (`customerId`). Typing a
+  new name creates it through `create_customer` first. Saving or editing an order
+  never changes a customer's phone; the phone field is read-only once a customer
+  is chosen. Orders saved earlier with only a name stay editable while that name
+  is unchanged.
 
 ## Payment invariants
 

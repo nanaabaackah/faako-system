@@ -125,7 +125,7 @@ const buildVariantPersistPayload = (variant) => {
     variantNumber: normalizeVariantDraftText(variant?.variantNumber) || null,
     color: normalizeVariantDraftText(variant?.color) || null,
     size: normalizeVariantDraftText(variant?.size) || null,
-    stockQty: Number.parseInt(normalizeVariantDraftText(variant?.stockQty) || "0", 10) || 0,
+    // Variant quantities change only through Adjust stock (RB-03), never in this save.
     status:
       normalizeVariantDraftText(variant?.status || "active").toLowerCase() === "inactive"
         ? "inactive"
@@ -3266,9 +3266,6 @@ function Admin() {
       if (!payload.sku) {
         throw new Error(`${variantLabel} needs a SKU.`);
       }
-      if (!Number.isFinite(payload.stockQty) || payload.stockQty < 0) {
-        throw new Error(`${variantLabel} stock must be zero or higher.`);
-      }
       if (payload.priceOverride !== null && (!Number.isFinite(payload.priceOverride) || payload.priceOverride < 0)) {
         throw new Error(`${variantLabel} price override must be zero or higher.`);
       }
@@ -5674,7 +5671,7 @@ function Admin() {
                     disabled
                   />
                   {detailForm.itemType === "VARIANT_PARENT" && (
-                    <span className="admin-field-hint">Parent stock is the sum of its variants.</span>
+                    <span className="admin-field-hint">Parent stock is the sum of its variants. Use Adjust stock to change a variant.</span>
                   )}
                   {getInventorySegment(detailForm) === "rental" && detailForm.itemType !== "VARIANT_PARENT" && (
                     <span className="admin-field-hint">Capacity is changed with Adjust stock. Availability is calculated per booking date.</span>
@@ -6005,8 +6002,10 @@ function Admin() {
                                       min="0"
                                       step="1"
                                       value={variant.stockQty ?? 0}
-                                      onChange={(event) => updateDetailVariant(variant.id, "stockQty", event.target.value)}
-                                      disabled={!canAdjustInventoryStockDirectly}
+                                      readOnly
+                                      disabled
+                                      aria-label="Variant stock"
+                                      title="Use Adjust stock to change this quantity."
                                     />
                                   </td>
                                   <td>
