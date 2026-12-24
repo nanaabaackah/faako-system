@@ -107,8 +107,8 @@ To move existing data, run the migration as a dry run first, review it, then
 apply it, staging before production:
 
 ```sh
-pnpm --dir apps/ttngh/studio exec sanity migration run set-founder-reference --dataset staging
-pnpm --dir apps/ttngh/studio exec sanity migration run set-founder-reference --dataset staging --no-dry-run
+pnpm --dir apps/ttngh/studio exec sanity migration run set-founder-reference --project <project-id> --dataset staging
+pnpm --dir apps/ttngh/studio exec sanity migration run set-founder-reference --project <project-id> --dataset staging --no-dry-run
 ```
 
 The migration only sets the reference to the profile that already carries the

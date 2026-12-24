@@ -94,7 +94,21 @@ test("credit rejects wrong tenant/product, overapplication and stale amount befo
     [{ organizationId: 8 }, "WATER_SALE_NOT_FOUND"],
     [{ productKey: "sachet-water-30pk" }, "WATER_SALE_NOT_FOUND"],
     [{ amountCents: 5000 }, "PAYMENT_OVERAPPLICATION"],
-    [{ amountCents: 1000 }, "WATER_CREDIT_AMOUNT_CHANGED"],
+    [{ amountCents: 0 }, "INVALID_PAYMENT_AMOUNT"],
   ]) await assert.rejects(() => applyWaterCustomerCredit(f.client, { ...input, saleId: 3, amountCents: 4000, ...patch }), { code });
   assert.equal(f.applications.length, 1);
+});
+
+test("part of a customer's credit can be applied, leaving the rest of the credit and the balance", async () => {
+  const f = fixture();
+  await recordWaterCollection(f.client, input);
+  const partial = await applyWaterCustomerCredit(f.client, { ...input, saleId: 3, amountCents: 1000 });
+  assert.equal(partial.balanceDueCents, 3000);
+  assert.equal((await loadWaterCustomerCredit(f.client, 7, 2)).availableCents, 4000);
+  // The same receipt cannot pay one order twice, so the rest goes elsewhere.
+  await assert.rejects(() => applyWaterCustomerCredit(f.client, { ...input, saleId: 3, amountCents: 1000 }), { code: "WATER_CREDIT_UNAVAILABLE" });
+  const rest = await applyWaterCustomerCredit(f.client, { ...input, saleId: 2, productKey: "sachet-water-30pk", amountCents: 2500 });
+  assert.equal(rest.balanceDueCents, 500);
+  assert.equal((await loadWaterCustomerCredit(f.client, 7, 2)).availableCents, 1500);
+  assert.equal(f.payments.length, 1);
 });
