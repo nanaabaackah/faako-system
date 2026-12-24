@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable no-unused-vars */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatedLoadingState, ERPFormNotice, MonthField, SelectField } from "@faako/ui";
+import { AnimatedLoadingState, ERPFormNotice, MonthField, SelectField, useToast } from "@faako/ui";
 import "./Admin.css";
 import { Link, useLocation } from "react-router-dom";
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
@@ -9,6 +9,7 @@ import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import ModuleTopbarMenu from "../../components/ModuleTopbarMenu/ModuleTopbarMenu";
 import { useAuth } from "../../components/AuthContext/AuthContext";
 import { useCart } from "../../components/CartContext/CartContext";
+import { useConfirm } from "../../hooks/useConfirm";
 import SearchField from "../../components/SearchField/SearchField";
 import { archiveSequentially } from "../../components/TableControls/bulkArchive.js";
 import { InlineNotice } from "../../components/InlineNotice/InlineNotice";
@@ -570,6 +571,22 @@ function Admin() {
   });
   const [submitError, setSubmitError] = useState("");
   const [success, setSuccess] = useState("");
+  const confirm = useConfirm();
+  const { pushToast } = useToast();
+
+  // Outcomes were only drawn inside the stock adjustment form, so archive,
+  // restore, delete and bulk results were never seen. They are toasts now;
+  // errors stay inline while the adjustment form is open, next to its fields.
+  useEffect(() => {
+    if (!success) return;
+    pushToast({ tone: "success", title: "Stock updated", message: success });
+    setSuccess("");
+  }, [success, pushToast]);
+  useEffect(() => {
+    if (!submitError || activeItem) return;
+    pushToast({ tone: "error", title: "Stock not updated", message: submitError });
+    setSubmitError("");
+  }, [submitError, activeItem, pushToast]);
   const [submitting, setSubmitting] = useState(false);
   const [openMenuId, setOpenMenuId] = useState(null);
   const [menuPosition, setMenuPosition] = useState(null);
@@ -1379,7 +1396,11 @@ function Admin() {
       setSubmitError("Only owners and admins can archive inventory items.");
       return;
     }
-    if (!window.confirm(`Archive "${formatInventoryItemName(item.name, "This Item")}"?`)) return;
+    if (!(await confirm({
+      title: `Archive ${formatInventoryItemName(item.name, "this item")}?`,
+      message: "It leaves the stock list and the website. Its history is kept, and you can restore it from Archived items.",
+      confirmLabel: "Archive",
+    }))) return;
     setActionItemId(item.id);
     try {
       const response = await fetch("/api/inventory", {
@@ -1406,7 +1427,12 @@ function Admin() {
       setSubmitError("Only owners and admins can restore archived inventory items.");
       return;
     }
-    if (!window.confirm(`Restore ${archivedSelected.size} archived item(s)?`)) return;
+    if (!(await confirm({
+      title: `Restore ${archivedSelected.size} archived item${archivedSelected.size === 1 ? "" : "s"}?`,
+      message: "They return to the stock list.",
+      confirmLabel: "Restore",
+      tone: "primary",
+    }))) return;
     setArchivedBulkLoading(true);
     try {
       const restored = [];
@@ -1444,7 +1470,11 @@ function Admin() {
       setSubmitError("Only owners and admins can delete archived inventory items.");
       return;
     }
-    if (!window.confirm(`Delete ${archivedSelected.size} item(s)? This cannot be undone.`)) return;
+    if (!(await confirm({
+      title: `Delete ${archivedSelected.size} item${archivedSelected.size === 1 ? "" : "s"}?`,
+      message: "This cannot be undone.",
+      confirmLabel: "Delete",
+    }))) return;
     setArchivedBulkLoading(true);
     try {
       const deleted = [];
@@ -2297,9 +2327,11 @@ function Admin() {
       setSubmitError("No matching selected items found.");
       return;
     }
-    if (!window.confirm(`Archive ${selectedItems.length} selected item${selectedItems.length === 1 ? "" : "s"}?`)) {
-      return;
-    }
+    if (!(await confirm({
+      title: `Archive ${selectedItems.length} selected item${selectedItems.length === 1 ? "" : "s"}?`,
+      message: "They leave the stock list and the website. Their history is kept, and you can restore them from Archived items.",
+      confirmLabel: "Archive",
+    }))) return;
 
     setBulkArchiveSaving(true);
     setSubmitError("");
@@ -3591,7 +3623,8 @@ function Admin() {
       applyCommittedDetailForm(formSnapshot, committedForm);
       setDetailAutosaveStatus("saved");
       setDetailAutosaveAt(new Date().toISOString());
-      setSuccess(`${autosave ? "Autosaved" : "Updated"} ${mergedPayload.name || "item"}.`);
+      // Autosave shows its own saved state in the editor; only explicit saves get a toast.
+      if (!autosave) setSuccess(`Updated ${mergedPayload.name || "item"}.`);
     } catch (err) {
       console.error("Update item failed", err);
       setDetailError(err.message || "Failed to update item.");
@@ -6322,11 +6355,6 @@ function Admin() {
               {submitError && (
                 <ERPFormNotice tone="danger" title="Stock not updated" onDismiss={() => setSubmitError("")}>
                   {submitError}
-                </ERPFormNotice>
-              )}
-              {success && (
-                <ERPFormNotice tone="success" title="Stock updated" onDismiss={() => setSuccess("")}>
-                  {success}
                 </ERPFormNotice>
               )}
 
