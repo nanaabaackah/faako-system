@@ -4,22 +4,30 @@ import { fileURLToPath } from "node:url";
 import { findWorkspaceRoot, getAffectedApps } from "../workspace-graph.mjs";
 
 const rootDir = findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url)));
-const allAppNames = () => getAffectedApps({ rootDir, files: ["pnpm-workspace.yaml"] }).apps.map((app) => app.name);
+const allProjects = () => getAffectedApps({ rootDir, files: ["pnpm-workspace.yaml"] });
+const names = (projects) => projects.map((project) => project.name);
+// GitHub reports this as the "before" commit when a branch is first pushed.
+const isNewBranchBase = (base) => /^0{40}$/.test(base || "");
 
-export const classifyImpact = ({ changedFiles = [], affectedAppNames = [], isGlobalChange = false } = {}) => {
+export const classifyImpact = ({ changedFiles = [], affectedAppNames = [], affectedServiceNames = [], isGlobalChange = false } = {}) => {
   const files = changedFiles.map((name) => String(name).replaceAll("\\", "/"));
   const globalWorkflow = files.includes(".github/workflows/monorepo-ci.yml");
   const tweWorkflow = files.includes(".github/workflows/travel-with-ease-foundation.yml");
+  const ttnghSiteWorkflow = files.includes(".github/workflows/ttngh-site.yml");
+  const ttnghApiWorkflow = files.includes(".github/workflows/ttngh-api.yml");
   // Root scripts may be invoked at build time from any workspace. Fail closed on
   // these changes until script-to-app dependencies are explicitly registered.
-  const globalScript = files.some((file) => file.startsWith("scripts/") || file === "nixpacks.toml");
+  // Notebook scripts only run in the notebook workflows, which test themselves.
+  const globalScript = files.some((file) =>
+    (file.startsWith("scripts/") && !file.startsWith("scripts/notebook/")) || file === "nixpacks.toml"
+  );
   const global = isGlobalChange || globalWorkflow || globalScript;
-  const all = global ? allAppNames() : affectedAppNames;
-  const affected = new Set(all);
+  const everything = global ? allProjects() : null;
+  const affected = new Set(everything ? names(everything.apps) : affectedAppNames);
+  const services = new Set(everything ? names(everything.services) : affectedServiceNames);
   const has = (name) => affected.has(name);
-  const javascript = global || files.some((file) =>
-    file.startsWith("apps/") || file.startsWith("packages/") ||
-    ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "turbo.json", "workspace-links.json"].includes(file)
+  const javascript = global || services.size > 0 || files.some((file) =>
+    file.startsWith("apps/") || file.startsWith("packages/")
   );
   // REEBS Water browser tests cover its interactions with the portal/API. These
   // tests run on portal changes, but Water's Cloudflare deploy is independent.
@@ -34,7 +42,10 @@ export const classifyImpact = ({ changedFiles = [], affectedAppNames = [], isGlo
     dev_erp: has("@faako/dev-erp"),
     reebs_water: has("@faako/reebs-water") || has("@faako/reebs-portal"),
     twe: tweWorkflow || ["@faako/travel-with-ease-web", "@faako/travel-with-ease-portal", "@faako/travel-with-ease-api"].some(has),
+    ttngh: ttnghSiteWorkflow || has("@faako/ttngh"),
+    ttngh_api: ttnghApiWorkflow || services.has("@faako/ttngh-api"),
     affected_apps: [...affected].sort(),
+    affected_services: [...services].sort(),
     global,
   };
 };
@@ -56,16 +67,21 @@ const parseArgs = (args) => {
 
 export const run = (args = process.argv.slice(2)) => {
   const argsParsed = parseArgs(args);
-  const result = getAffectedApps({
-    rootDir,
-    baseRef: argsParsed.base,
-    headRef: argsParsed.head || "HEAD",
-    files: argsParsed.files,
-  });
+  // A new branch has no baseline to compare with, so check everything.
+  const newBranch = isNewBranchBase(argsParsed.base);
+  const result = newBranch
+    ? { ...allProjects(), baseRef: argsParsed.base, headRef: argsParsed.head || "HEAD" }
+    : getAffectedApps({
+      rootDir,
+      baseRef: argsParsed.base,
+      headRef: argsParsed.head || "HEAD",
+      files: argsParsed.files,
+    });
   if (result.reason) throw new Error(result.reason);
   const impact = classifyImpact({
     changedFiles: result.changedFiles,
-    affectedAppNames: result.apps.map((app) => app.name),
+    affectedAppNames: names(result.apps),
+    affectedServiceNames: names(result.services),
     isGlobalChange: result.isGlobalChange,
   });
   // The list is informative only. Deployment is separately controlled per

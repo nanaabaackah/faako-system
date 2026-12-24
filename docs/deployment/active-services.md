@@ -13,4 +13,4 @@
 | REEBS Portal/API | Static Vite portal + Railway Express/Prisma service | `reebs-portal.md` |
 | Faako Analytics | Railway/private containerised FastAPI service; REEBS compatibility path retained | `shared-analytics-service.md` |
 
-System Starter and UI Workbench are internal reference tooling and have no default production deployment. TTNGH has no tracked application and is not deployable.
+System Starter and UI Workbench are internal reference tooling and have no default production deployment. TTNGH public website and API are tracked under `apps/ttngh` and `services/ttngh-api`. TWE uses separate web, CMS portal, API and worker deployment surfaces. See [Railway dependency-aware watch paths](railway-watch-paths.md) for the live Git-connected service inventory.
