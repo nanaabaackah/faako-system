@@ -210,7 +210,11 @@ ones are written with the receipt's date, unchanged ones are left alone, and
 money no longer allocated stays as customer credit only with consent. A reason
 is required; a `waterPaymentCorrection` row of type `REALLOCATED` keeps the
 before and after allocations, and a receipt can be moved more than once.
-Provider-verified and superseded receipts cannot be moved.
+Provider-verified and superseded receipts cannot be moved. A move must leave
+at least one order line paid (`WATER_REALLOCATION_EMPTY`): a receipt counts
+as cash received through its applied rows, so moving all of it to credit would
+drop it from cash collected. Refunding or reversing a payment is Correct
+payment.
 
 The command locks the order lines in id order, then the customer's credit
 lock, then the receipt, the same order as spending credit. A move whose

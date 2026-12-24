@@ -187,6 +187,12 @@ export const reallocateWaterPayment = async (client, input) => {
     throw waterSettlementError("Select a valid recorded payment.", "WATER_PAYMENT_REQUIRED", 400);
   }
   const requested = normalizeReallocation(input.allocations);
+  // A receipt counts as cash received through its applied rows, so a move must
+  // leave at least one; refunding or reversing a payment is Correct payment.
+  if (!requested.length) {
+    throw waterSettlementError("Keep at least part of this payment on an order. To refund or reverse it, use Correct payment.",
+      "WATER_REALLOCATION_EMPTY", 400);
+  }
   const preview = await loadReceiptApplications(client, organizationId, paymentId);
   const previewApplied = preview.filter((row) => row.status === "APPLIED");
   const saleIds = [...new Set([...previewApplied.map((row) => Number(row.payableId)), ...requested.map((row) => row.saleId)])]

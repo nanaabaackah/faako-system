@@ -32,7 +32,8 @@ before it is deployed (D3).
 - Move a payment. Owners and admins can move a recorded payment to other
   orders of the same customer, across products, with a reason. The receipt is
   unchanged, the move is kept in the payment history, and money no longer
-  allocated is kept as credit only with consent. (RW-02)
+  allocated is kept as credit only with consent. A move must keep at least
+  one order line paid, so the receipt stays in cash collected. (RW-02)
 - Payments, under a new Finance group (owner and admin): All payments,
   Outstanding, Credits and Reconciliation, across every Water product. Moving
   a payment and recording one for an open order start from here too.

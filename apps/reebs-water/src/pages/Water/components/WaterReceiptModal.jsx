@@ -70,7 +70,8 @@ export default function WaterReceiptModal({ title, customerId, lines, initialLin
   const problem = !receivedCents ? null
     : overLine ? `${getLineProductName(overLine.line)} on order #${overLine.line.orderId ?? overLine.line.id} is allocated more than its balance.`
       : remainderCents < 0 ? `The lines add up to ${formatCurrency(allocatedCents)}, more than the ${formatCurrency(receivedCents)} received.`
-        : !allocations.length && !moving ? "Choose at least one order line to pay."
+        : !allocations.length ? (moving ? "Keep at least part of this payment on an order. To refund it, use Correct payment."
+          : "Choose at least one order line to pay.")
           : tooMany ? `One payment can cover up to ${MAX_WATER_RECEIPT_ALLOCATIONS} order lines.` : null;
   const reasonValid = !moving || form.reason.trim().length >= 5;
   const canSubmit = !saving && receivedCents > 0 && !problem && !unchanged && reasonValid

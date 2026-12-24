@@ -755,6 +755,9 @@ test("an owner moves a payment to another order of the same customer with a reas
   await expect(dialog.getByText("Change at least one line to move this payment.")).toBeVisible();
 
   await dialog.getByRole("checkbox", { name: /Order #99/ }).uncheck();
+  // Moving all of it to credit would take the receipt out of cash received.
+  await expect(dialog.getByText("Keep at least part of this payment on an order. To refund it, use Correct payment.")).toBeVisible();
+  await expect(move).toBeDisabled();
   await dialog.getByRole("checkbox", { name: /Order #91/ }).check();
   await expect(dialog.getByLabel("Amount for Order #91 · 15pk Gwater")).toHaveValue("60.00");
   await expect(dialog.getByRole("status").filter({ hasText: "allocated" })).toHaveText("GH₵60.00 allocated of GH₵60.00 received");

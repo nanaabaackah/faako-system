@@ -210,6 +210,7 @@ test("a move is refused without a reason, unchanged, too large, for another cust
     [setup(), moveInput([{ saleId: 4, amountCents: 4000 }, { saleId: 3, amountCents: 6000 }]), "WATER_REALLOCATION_UNCHANGED"],
     [setup(), moveInput([{ saleId: 3, amountCents: 6000 }, { saleId: 5, amountCents: 4001 }]), "PAYMENT_OVERAPPLICATION"],
     [setup(), moveInput([{ saleId: 3, amountCents: 6000 }, { saleId: 3, amountCents: 4000 }]), "INVALID_PAYMENT_ALLOCATION"],
+    [setup(), moveInput([], { retainCustomerCredit: true }), "WATER_REALLOCATION_EMPTY"],
     [setup({}, [...threeLines.slice(0, 2), { ...threeLines[2], customerId: 9 }]),
       moveInput([{ saleId: 3, amountCents: 6000 }, { saleId: 5, amountCents: 4000 }]), "WATER_ALLOCATION_CUSTOMER_MISMATCH"],
     [setup({ provider: "PAYSTACK" }), moveInput([{ saleId: 3, amountCents: 6000 }, { saleId: 5, amountCents: 4000 }]), "WATER_PROVIDER_CORRECTION_BLOCKED"],
