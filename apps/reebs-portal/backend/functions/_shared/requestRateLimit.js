@@ -117,3 +117,13 @@ export const applyWindowRateLimit = async (
     resetAt: new Date(resetAtMs).toISOString(),
   };
 };
+
+export const clearWindowRateLimit = async (client, { scope = "default", identifier = "anonymous" } = {}) => {
+  await ensureRequestRateLimitTable(client);
+  await client.query(
+    `DELETE FROM "${RATE_LIMIT_TABLE}"
+     WHERE "scope" = $1
+       AND "identifier" = $2`,
+    [cleanKeyPart(scope, 64, "default"), cleanKeyPart(identifier, 240, "anonymous")]
+  );
+};

@@ -4,6 +4,7 @@ import {
   canAccessPortalPayments,
   canAccessPortalRoute,
   canAccessWaterPortalArea,
+  getPortalAccessFallbackPath,
   getPortalEntryPath,
 } from "./adminAccess.js";
 
@@ -45,4 +46,9 @@ test("the standalone Water app uses its own origin and Water roles are redirecte
   assert.equal(getPortalEntryPath("WATER.REEBSPARTYTHEMES.COM"), "https://water.reebspartythemes.com");
   assert.equal(getPortalEntryPath("portal.reebspartythemes.com"), "/admin");
   assert.equal(getPortalEntryPath("portal.reebspartythemes.com", "water"), "https://water.reebspartythemes.com");
+});
+
+test("RB-10: drivers land on their profile while Bookings is switched off, so redirects cannot loop", () => {
+  assert.equal(getPortalAccessFallbackPath("driver"), "/admin/profile");
+  assert.equal(getPortalAccessFallbackPath("staff"), "/admin");
 });
