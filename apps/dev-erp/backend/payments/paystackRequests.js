@@ -1,3 +1,4 @@
+import { receiptResendState } from "./paystackReceipt.js";
 import crypto from "node:crypto";
 import { PaystackGatewayError, parseGhsPesewas } from "./paystackGateway.js";
 import { retryTransaction } from "../invoices/paymentLedger.js";
@@ -25,8 +26,11 @@ export const serializePaystackIntent = (intent) => ({
   standalonePaymentId: intent.standalonePaymentId, amountPesewas: Number(intent.amountPesewas),
   currency: intent.currency, status: intent.status, checkoutUrl: intent.status === "PENDING" ? intent.checkoutUrl : null,
   receiptEmailStatus: intent.receiptEmailStatus || "NOT_SENT",
+  receiptResend: receiptResendState(intent),
   lastProviderStatus: intent.lastProviderStatus || null,
   lastProviderCheckedAt: intent.lastProviderCheckedAt || null,
+  reviewReason: intent.status === "NEEDS_REVIEW" ? intent.reviewReason || null : null,
+  reviewRequiredAt: intent.status === "NEEDS_REVIEW" ? intent.reviewRequiredAt || null : null,
 });
 
 // Scope and actor must come from the authenticated server, not untrusted request data.
@@ -61,7 +65,7 @@ export const createPaystackPaymentLink = async ({ prisma, gateway, callbackUrl, 
         const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, organizationId, archivedAt: null } });
         if (!invoice) fail("Invoice not found.", 404);
         if (invoice.currency !== "GHS" || !["SENT", "ACCEPTED", "OVERDUE"].includes(invoice.status)) fail("Invoice is not eligible for Paystack.", 409);
-        const balance = balanceCents(invoice.total) - balanceCents(invoice.paidAmount);
+        const balance = balanceCents(invoice.total) - balanceCents(invoice.creditedAmount ?? 0) - balanceCents(invoice.paidAmount);
         if (requested > balance) fail("Payment exceeds the outstanding invoice balance.", 409);
         const pending = await tx.devErpPaystackPaymentIntent.findFirst({ where: { invoiceId, organizationId, status: "PENDING" } });
         if (pending) fail("An existing payment link requires settlement or reconciliation.", 409);
@@ -101,7 +105,15 @@ export const createPaystackPaymentLink = async ({ prisma, gateway, callbackUrl, 
   let checkout;
   try {
     checkout = await gateway.initialize({ reference, amountPesewas: Number(requested), email: prepared.intent.customerEmail, callbackUrl: callback.toString() });
-  } catch {
+  } catch (error) {
+    // A definitive refusal created no transaction, so the request must not
+    // block the invoice. An uncertain outcome stays PENDING until verified.
+    if (error?.rejected) {
+      await prisma.devErpPaystackPaymentIntent.updateMany({
+        where: { id: prepared.intent.id, status: "PENDING", checkoutUrl: null },
+        data: { status: "FAILED", lastProviderCheckedAt: new Date() },
+      });
+    }
     const current = await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { reference } });
     return serializePaystackIntent(current);
   }

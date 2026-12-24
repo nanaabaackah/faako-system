@@ -22,6 +22,8 @@ export function assertImageLayoutAuthority(previous, next, actor) {
     if ((previous?.branding?.logoSizes?.[key] ?? fallback) !== (next.branding?.logoSizes?.[key] ?? fallback))
       throw new ContentError(403, "permission_error", "Only Superadmin can change website logo placement dimensions.");
   }
+  if ((previous?.branding?.buttonRadius ?? null) !== (next.branding?.buttonRadius ?? null))
+    throw new ContentError(403, "permission_error", "Only Superadmin can set an exact button corner radius.");
   const oldSlots = previous?.imagePlacements || {};
   const newSlots = next.imagePlacements || {};
   for (const key of new Set([...Object.keys(oldSlots), ...Object.keys(newSlots)])) {

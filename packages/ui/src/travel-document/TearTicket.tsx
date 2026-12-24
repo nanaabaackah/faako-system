@@ -1,6 +1,6 @@
 // Adapted from the React Bits TearTicket JavaScript + CSS source supplied for
 // the Travel With Ease pack. SVG perforations, drag/keyboard tear and
-// restoration are visual only; no ticket state is sent to any API. The image
+// the automatic tear are visual only; no ticket state is sent to any API. The image
 // and parallax layer of the original is omitted because packs never use it.
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
@@ -62,6 +62,7 @@ export function TearTicket({
   const [inner, setInner] = useState(defaultTorn), used = controlled ? torn : inner;
   const [fit, setFit] = useState(1), [pull, setPull] = useState(0), [grabbing, setGrabbing] = useState(false);
   const [dropping, setDropping] = useState(false);
+  const [seen, setSeen] = useState(used), [byHand, setByHand] = useState(false);
   const root = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null), timeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const vertical = orientation === "vertical";
   const id = useId().replaceAll(":", "");
@@ -78,8 +79,19 @@ export function TearTicket({
     const ro = new ResizeObserver(measure); ro.observe(el); return () => ro.disconnect();
   }, [width]);
   useEffect(() => {
-    if (!used) { setPull(0); setDropping(false); }
+    if (!used) { setPull(0); setDropping(false); setByHand(false); }
   }, [used]);
+  // Torn by the owner while on screen: play the same drop. A ticket that is
+  // already torn when it first appears never animates.
+  if (seen !== used) {
+    setSeen(used);
+    if (used && !byHand && !reduce) setDropping(true);
+  }
+  useEffect(() => {
+    if (!used || !dropping) return undefined;
+    const timer = setTimeout(() => { setDropping(false); setPull(0); }, 320);
+    return () => clearTimeout(timer);
+  }, [used, dropping]);
   useEffect(() => () => clearTimeout(timeout.current), []);
   const resetTilt = () => { tx.set(0); ty.set(0); };
   const leanTo = (e: PointerEvent<HTMLDivElement>) => {
@@ -90,7 +102,7 @@ export function TearTicket({
   };
   const complete = () => {
     if (disabled || used || dropping) return;
-    const finish = () => { if (!controlled) setInner(true); setDropping(false); setPull(0); onTear?.(); };
+    const finish = () => { setByHand(true); if (!controlled) setInner(true); setDropping(false); setPull(0); onTear?.(); };
     if (reduce) { finish(); return; }
     setDropping(true); timeout.current = setTimeout(finish, 320);
   };
@@ -138,7 +150,7 @@ export function TearTicket({
           </div>
           {border && <svg className="tear-ticket__edge" viewBox={"0 0 " + width + " " + height} aria-hidden="true"><path d={geo.body}/></svg>}
         </div>
-        {!used && <motion.div className="tear-ticket__piece tear-ticket__piece--stub" role="button" tabIndex={disabled ? -1 : 0}
+        {(!used || dropping) && <motion.div className="tear-ticket__piece tear-ticket__piece--stub" role="button" tabIndex={disabled || used ? -1 : 0}
           aria-label={ariaLabel} aria-disabled={disabled || undefined} aria-describedby={id}
           animate={{ x: vertical ? 0 : (dropping ? width : pull), y: vertical ? (dropping ? height : pull) : 0, rotate: reduce ? 0 : (dropping ? 12 : Math.min(tearAngle, pull * .12)), opacity: dropping ? 0 : 1 }}
           transition={grabbing || reduce ? { duration: 0 } : { duration: dropping ? .3 : .16 }}
@@ -148,7 +160,7 @@ export function TearTicket({
         </motion.div>}
       </motion.div>
     </div>
-    <span id={id} className="tear-ticket__sr">Decorative stub. Drag or press Enter to detach.</span>
-    <span role="status" className="tear-ticket__sr">{used ? "Stub detached" : ""}</span>
+    {!used && <span id={id} className="tear-ticket__sr">Decorative stub. Drag or press Enter to detach.</span>}
+    <span role="status" className="tear-ticket__sr">{used && byHand ? "Stub detached" : ""}</span>
   </div>;
 }

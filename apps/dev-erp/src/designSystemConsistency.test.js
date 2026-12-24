@@ -59,7 +59,7 @@ test("DEV ERP uses the shared top-right expandable toast for transient module fe
     "pages/Projects/Projects.jsx",
     "pages/Rent/Rent.jsx",
     "pages/Reports/Reports.jsx",
-    "pages/Settings/Settings.jsx",
+    "pages/Settings/AlertSettings.jsx",
     "pages/UserControl/UserControl.jsx",
   ];
   for (const filename of adopters) {
@@ -73,4 +73,22 @@ test("DEV ERP uses the shared top-right expandable toast for transient module fe
   assert.doesNotMatch(accounting, /\{actionNotice \? \(\s*<div className="notice/);
   assert.doesNotMatch(paymentLinks, /AnimatedLoadingState/);
   assert.match(paymentLinks, /loading=\{busy === "more"\}/);
+});
+
+test("primary and danger actions keep their own colours instead of the older .button styles", async () => {
+  // .button and .button-ghost replace the action's background while its label stays
+  // light, so the text disappears. Only the matching .button-primary/.button-danger is safe.
+  const files = await findUiSources(srcRoot);
+  const failures = [];
+  for (const filename of files) {
+    const source = await readFile(filename, "utf8");
+    for (const match of source.matchAll(/<ERP(Primary|Danger)Action\b[^>]*?className=(?:"([^"]*)"|\{`([^`]*)`\})/gs)) {
+      const classes = (match[2] ?? match[3]).split(/\s+/);
+      const matching = match[1] === "Primary" ? "button-primary" : "button-danger";
+      if (classes.includes("button") && !classes.includes(matching)) {
+        failures.push(`${path.relative(srcRoot, filename)}:${source.slice(0, match.index).split("\n").length} ERP${match[1]}Action "${classes.join(" ")}"`);
+      }
+    }
+  }
+  assert.deepEqual(failures, []);
 });

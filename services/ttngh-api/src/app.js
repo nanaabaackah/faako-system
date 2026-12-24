@@ -8,12 +8,16 @@ import { buildApiSecurityHeaders } from "@faako/security";
 import { enquirySchema, verifyTurnstile } from "./enquiry.js";
 import { processPendingEnquiries } from "./contact/delivery.js";
 import { proxyDiagnostic } from "./proxy-diagnostics.js";
+import { trustedProxyList, visitorAddress, visitorKey } from "./visitor-address.js";
 
 const types = new Set(["siteSettings", "homePage", "pageContent", "programme", "event", "newsArticle", "resource", "teamMember", "impactStat", "partner", "galleryAlbum"]);
 export function createApp(config, { request = fetch, verifySignature = isValidSignature, enquiryStore, contactReady = () => Boolean(enquiryStore) } = {}) {
   const app = express();
   app.disable("x-powered-by");
-  app.set("trust proxy", config.trustedProxies.length ? config.trustedProxies : false);
+  // Visitors are identified by visitorAddress, never by Express reading X-Forwarded-For.
+  app.set("trust proxy", false);
+  const trusted = trustedProxyList(config.trustedProxies);
+  const keyGenerator = req => visitorKey(req, trusted);
   app.use(createRequestContextMiddleware({ application: "ttngh-api" }));
   app.use((req, res, next) => {
     res.set(buildApiSecurityHeaders({ allowedOrigins: config.origins, origin: req.headers.origin, allowCredentials: false, methods: "POST,OPTIONS", allowHeaders: "Content-Type,X-Request-Id" }));
@@ -24,13 +28,13 @@ export function createApp(config, { request = fetch, verifySignature = isValidSi
   const ok = (req, res, data) => res.json(createSuccessResponse(data, { requestId: req.requestId }));
   // Liveness is independent of optional contact database readiness.
   app.get("/health", (req, res, next) => {
-    if (config.proxyDiagnostics) { const diagnostic = proxyDiagnostic(req); if (diagnostic) console.info(JSON.stringify({ ...diagnostic, requestId: req.requestId })); }
+    if (config.proxyDiagnostics) { const diagnostic = proxyDiagnostic(req, visitorAddress(req, trusted)); if (diagnostic) console.info(JSON.stringify({ ...diagnostic, requestId: req.requestId })); }
     next();
   }, (req, res) => ok(req, res, {
     status: "ok",
     enquiries: !config.enabled ? "disabled" : contactReady() ? "ready" : "unavailable"
   }));
-  const limit = rateLimit({ windowMs: config.windowMs, limit: config.limit, standardHeaders: "draft-8", legacyHeaders: false, handler: (req, res) => fail(req, res, 429, "Too many attempts. Please try again later.") });
+  const limit = rateLimit({ windowMs: config.windowMs, limit: config.limit, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator, handler: (req, res) => fail(req, res, 429, "Too many attempts. Please try again later.") });
   app.use("/api/enquiries", (req, res, next) => {
     if (!config.origins.includes(req.headers.origin)) return fail(req, res, 403, "This origin is not permitted.");
     if (req.method === "OPTIONS") return res.sendStatus(204);
@@ -71,7 +75,7 @@ export function createApp(config, { request = fetch, verifySignature = isValidSi
     return ok(req, res, { accepted: true, reference: input.submissionId });
   });
   const received = new Map();
-  app.post("/api/webhooks/sanity", rateLimit({ windowMs: 60000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false, handler: (req, res) => fail(req, res, 429, "Please retry later.") }), express.text({ type: "application/json", limit: "16kb", inflate: false }), async (req, res) => {
+  app.post("/api/webhooks/sanity", rateLimit({ windowMs: 60000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator, handler: (req, res) => fail(req, res, 429, "Please retry later.") }), express.text({ type: "application/json", limit: "16kb", inflate: false }), async (req, res) => {
     if (!config.webhookSecret || !config.buildHook || !config.project || !config.dataset) return fail(req, res, 503, "Publishing is not configured.");
     if (!req.is("application/json") || typeof req.body !== "string") return fail(req, res, 415, "Send JSON content.");
     const signature = req.get("sanity-webhook-signature") || "";

@@ -1,6 +1,10 @@
 import { buildWaterPricingPermissions } from "../../functions/_shared/waterPricing.js";
 
-const SALES_ACTIONS = new Set(["sale", "update_sale", "delete_sale", "create_customer", "record_collection", "apply_customer_credit"]);
+const SALES_ACTIONS = new Set(["sale", "create_order", "update_sale", "delete_sale", "create_customer", "record_collection", "apply_customer_credit"]);
+const STAFF_PRICING_FIELDS = [
+  "currency", "retailPrice", "bulkPrice", "companyPrice", "bulkThreshold", "discountLimitBps",
+  "configurationErrorCode",
+];
 const pick = (record, fields) => Object.fromEntries(
   fields.filter((field) => Object.hasOwn(record || {}, field)).map((field) => [field, record[field]])
 );
@@ -24,21 +28,24 @@ export const presentWaterDashboard = (dashboard, role) => {
     return { ...dashboard, permissions };
   }
   return {
-    ...pick(dashboard, ["scope", "businessUnit", "includedInCoreMetrics", "products"]),
+    // Settings hold no money or cost: staff need the payment methods and terms.
+    ...pick(dashboard, ["scope", "businessUnit", "includedInCoreMetrics", "products", "settings"]),
     permissions,
     product: {
       ...pick(dashboard.product, ["key", "name", "packSize", "unit", "pricingConfigured"]),
-      pricing: pick(dashboard.product?.pricing, [
-        "currency", "retailPrice", "bulkPrice", "companyPrice", "bulkThreshold", "discountLimitBps",
-        "configurationErrorCode",
-      ]),
+      pricing: pick(dashboard.product?.pricing, STAFF_PRICING_FIELDS),
     },
+    ...(dashboard.productPricing ? {
+      productPricing: Object.fromEntries(Object.entries(dashboard.productPricing).map(([key, pricing]) => [
+        key, pick(pricing, STAFF_PRICING_FIELDS),
+      ])),
+    } : {}),
     summary: pick(dashboard.summary, ["stockOnHand", "unitsRestocked", "unitsSold", "adjustmentUnits"]),
     restocks: (dashboard.restocks || []).map((row) => pick(row, [
       "id", "productKey", "productName", "quantity", "date", "createdAt",
     ])),
     sales: (dashboard.sales || []).map((row) => pick(row, [
-      "id", "productKey", "productName", "quantity", "saleChannel", "paymentMethod",
+      "id", "orderId", "dueDate", "productKey", "productName", "quantity", "saleChannel", "paymentMethod",
       "paymentStatus", "paymentReference", "providerReference", "discountType", "discountValue",
       "discountAmount", "unitPrice", "standardUnitPrice", "totalAmount", "customerId",
       "customerName", "notes", "date", "paidAt", "createdAt", "updatedAt",

@@ -20,6 +20,15 @@ import {
   templateCandidates,
   renderEmailTemplate,
 } from "./template-catalogue.js";
+import {
+  activeTransactionalCopy,
+  isEditableTransactionalSlug,
+  isTransactionalSlug,
+  transactionalCopySchema,
+  transactionalDefaults,
+  transactionalTemplateOptions,
+} from "./transactional-templates.js";
+import { staffNotification } from "./resend.js";
 import approvedRelease from "../../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
 
 const singleLine = (max) =>
@@ -42,7 +51,11 @@ export const templateCopySchema = z
   .strict();
 const versionSchema = z.number().int().min(0).max(2147483646);
 const defaultSlug = "enquiry-acknowledgement";
-export const templateSlugSchema = z.string().refine(isTemplateSlug, "Unknown email template.");
+export const templateSlugSchema = z.string().refine(slug => isTemplateSlug(slug) || isTransactionalSlug(slug), "Unknown email template.");
+// Each email has its own fields: enquiry templates share one shape, the others
+// list theirs in the transactional catalogue.
+export const copySchemaFor = slug => isTransactionalSlug(slug) ? transactionalCopySchema(slug) : templateCopySchema;
+const notEditable = () => new ContentError(409, "conflict", "This email is set by the system.");
 
 export class EmailTemplates {
   constructor(pool, organisationId, testSenderFactory = null) {
@@ -73,7 +86,10 @@ export class EmailTemplates {
   }
   async catalogue(actor) {
     this.check(actor);
-    return [...emailTemplateOptions.filter(option => option.automated || hasPermission(actor, "templates.manage", this.organisationId)), ...await this.packageOptions()];
+    // One package template covers every package; earlier per-package versions
+    // stay in the database and their history, but are no longer sent.
+    return [...emailTemplateOptions, ...transactionalTemplateOptions]
+      .filter(option => option.automated || hasPermission(actor, "templates.manage", this.organisationId));
   }
   async requireKnownPackage(slug) {
     if (!packageTemplatePattern.test(slug)) return null;
@@ -84,7 +100,14 @@ export class EmailTemplates {
   async preview(actor, slug, copy) {
     this.check(actor, slug);
     const option = await this.requireKnownPackage(slug);
+    if (slug === "enquiry-staff-notification") {
+      const { subject, html, text } = staffNotification({ from: "", environment: "staging", portalOrigin: "https://portal.travelwitheasegh.com" }, "a1b2c3d4-0000-4000-8000-000000000000");
+      return { subject, html, text };
+    }
     return renderEmailTemplate(slug, copy, option?.label);
+  }
+  defaultCopy(slug) {
+    return isTransactionalSlug(slug) ? transactionalDefaults[slug] || null : defaultCopyForTemplate(slug);
   }
   async exportActiveCopies(packageIds) {
     const slugs = [...emailTemplateOptions.map(option => option.slug), ...packageIds.map(id => "enquiry-package-" + id).filter(isTemplateSlug)];
@@ -120,7 +143,9 @@ export class EmailTemplates {
     }
     const serviceTitle = emailTemplateOptions.find(option => option.serviceId === details.selectedServiceId && option.serviceId)?.label;
     return {
-      copy: await this.activeForEnquiry({ ...enquiry, details }, client),
+      copy: enquiry.notificationEvent === "questionnaire_submitted"
+        ? await activeTransactionalCopy(client, this.organisationId, "questionnaire-acknowledgement")
+        : await this.activeForEnquiry({ ...enquiry, details }, client),
       context: { serviceTitle, packageTitle },
     };
   }
@@ -128,7 +153,8 @@ export class EmailTemplates {
     const slug = templateSlugSchema.parse(templateSlug);
     this.check(actor, slug);
     await this.requireKnownPackage(slug);
-    const defaultCopy = packageTemplatePattern.test(slug) ? await this.activeCopy(packageTemplateSlug) : defaultCopyForTemplate(slug);
+    const defaultCopy = packageTemplatePattern.test(slug) ? await this.activeCopy(packageTemplateSlug) : this.defaultCopy(slug);
+    if (isTransactionalSlug(slug) && !isEditableTransactionalSlug(slug)) return { version: 0, active_version: null, draft: null, active: null, editable: false };
     const { rows } = await this.pool.query(
       "SELECT version,draft,active,active_version FROM twe.email_templates WHERE organisation_id=$1 AND slug=$2",
       [this.organisationId, slug],
@@ -168,7 +194,8 @@ export class EmailTemplates {
     const slug = templateSlugSchema.parse(templateSlug);
     this.check(actor, slug);
     const packageLabel = (await this.requireKnownPackage(slug))?.label;
-    const validated = templateCopySchema.parse(copy);
+    if (isTransactionalSlug(slug) && !isEditableTransactionalSlug(slug)) throw notEditable();
+    const validated = copySchemaFor(slug).parse(copy);
     const sender = this.testSenderFactory?.();
     if (!sender) throw new ContentError(503, "service_unavailable", "Test email delivery is not configured.");
     const attemptId = randomUUID();
@@ -213,9 +240,10 @@ export class EmailTemplates {
     const slug = templateSlugSchema.parse(templateSlug);
     this.check(actor, slug, activate);
     await this.requireKnownPackage(slug);
-    const inherited = packageTemplatePattern.test(slug) ? await this.activeCopy(packageTemplateSlug) : defaultCopyForTemplate(slug);
+    if (isTransactionalSlug(slug) && !isEditableTransactionalSlug(slug)) throw notEditable();
+    const inherited = packageTemplatePattern.test(slug) ? await this.activeCopy(packageTemplateSlug) : this.defaultCopy(slug);
     versionSchema.parse(expectedVersion);
-    const validated = activate ? null : templateCopySchema.parse(copy);
+    const validated = activate ? null : copySchemaFor(slug).parse(copy);
     return transaction(this.pool, async (client) => {
       await client.query(
         "INSERT INTO twe.email_templates (organisation_id,slug,updated_by) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
@@ -287,7 +315,7 @@ export function emailTemplateRoutes(service, auth) {
     send(req, res, { items: await service.history(req.staff, req.params.slug) }),
   );
   router.post("/:slug/test", auth.requireMutation, async (req, res) => {
-    send(req, res, await service.sendTest(req.staff, req.requestId, templateCopySchema.parse(req.body), req.params.slug));
+    send(req, res, await service.sendTest(req.staff, req.requestId, req.body, req.params.slug));
   });
   router.post("/:slug/restore", auth.requireMutation, async (req, res) => {
     const input = z.object({ expectedVersion: versionSchema, revision: versionSchema }).strict().parse(req.body);
@@ -299,7 +327,7 @@ export function emailTemplateRoutes(service, auth) {
     async (req, res) => {
       const slug = templateSlugSchema.parse(req.params.slug || defaultSlug);
       service.check(req.staff, slug);
-      const copy = templateCopySchema.parse(req.body);
+      const copy = isTransactionalSlug(slug) && !isEditableTransactionalSlug(slug) ? null : copySchemaFor(slug).parse(req.body);
       send(req, res, {
         ...await service.preview(req.staff, slug, copy),
         preview: true,
@@ -311,7 +339,7 @@ export function emailTemplateRoutes(service, auth) {
     auth.requireMutation,
     async (req, res) => {
       const input = z
-        .object({ expectedVersion: versionSchema, copy: templateCopySchema })
+        .object({ expectedVersion: versionSchema, copy: z.unknown() })
         .strict()
         .parse(req.body);
       send(

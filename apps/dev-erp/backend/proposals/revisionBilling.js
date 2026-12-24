@@ -30,7 +30,7 @@ export async function loadEarlierAcceptedVersions(db, version, organizationId) {
         where: { organizationId },
         select: {
           id: true, invoiceNumber: true, currency: true, status: true,
-          total: true, paidAmount: true, archivedAt: true,
+          total: true, creditedAmount: true, paidAmount: true, archivedAt: true,
           billingScheduleItem: { select: { type: true } },
         },
       },
@@ -77,18 +77,20 @@ export function calculateRevisionBilling(version, previousVersions, oneTimeTotal
         reconciliationRequired = true;
         continue;
       }
-      const total = cents(invoice.total);
+      // A credit note lowers what the invoice billed (e.g. a downward amendment).
+      const total = cents(invoice.total) - cents(invoice.creditedAmount);
       if (!Number.isSafeInteger(total) || !Number.isSafeInteger(settled) || settled < 0 || settled > total) {
         reconciliationRequired = true;
         continue;
       }
       billed += total;
       paid += settled;
-      invoices.push({ id: invoice.id, invoiceNumber: invoice.invoiceNumber, total: major(total), paidAmount: major(settled), balanceDue: major(total - settled) });
+      invoices.push({ id: invoice.id, invoiceNumber: invoice.invoiceNumber, total: major(total), creditedAmount: major(cents(invoice.creditedAmount)), paidAmount: major(settled), balanceDue: major(total - settled) });
     }
   }
   // Existing unpaid invoices cannot be silently reduced or voided. A downward
-  // amendment below issued charges requires reconciliation before acceptance.
+  // amendment below issued charges requires a credit note on the earlier
+  // invoice (POST /api/invoices/:id/credit-notes) before acceptance.
   if (billed > gross && billed > paid) reconciliationRequired = true;
   let coverage = billed;
   const adjustedSchedule = schedule.flatMap((entry) => {

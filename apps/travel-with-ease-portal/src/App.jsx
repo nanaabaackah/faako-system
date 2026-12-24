@@ -13,6 +13,7 @@ import {
   AppUpdateNotice,
   AppBottomBar,
 } from "@faako/ui";
+import LoadBoundary from "./components/LoadBoundary.jsx";
 import "@faako/ui/twe-feedback.css";
 import appSystem from "../appSystem.js";
 import { createSessionLoader, checkCurrentSession } from "./lib/session.js";
@@ -38,6 +39,7 @@ const ActivityView = lazy(() => import("./components/ActivityView.jsx"));
 const TutorialWorkspace = lazy(() => import("./components/TutorialWorkspace.jsx"));
 const AccountSettings = lazy(() => import("./components/AccountSettings.jsx"));
 const TravelPlans = lazy(() => import("./components/TravelPlans.jsx"));
+const FeedbackReviews = lazy(() => import("./components/FeedbackReviews.jsx"));
 
 // Staff authentication is same-origin in both Vite development and hosted mode.
 // Never embed an API origin that bypasses the Access-aware portal server.
@@ -243,6 +245,13 @@ function StaffWorkspace() {
       setSection(parameters.get("section"));
       setNavigationRevision(value => value + 1);
     }
+    // Staff feedback alerts link to one feedback record.
+    if (parameters.get("section") === "feedback" && session.user.permissions?.includes("feedback.read")) {
+      const feedbackId = parameters.get("feedback");
+      setDestination(/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(feedbackId || "") ? { feedbackId } : {});
+      setSection("feedback");
+      setNavigationRevision(value => value + 1);
+    }
     if (parameters.has("section") || parameters.has("enquiryId")) {
       window.history.replaceState({}, "", window.location.pathname + window.location.hash);
     }
@@ -324,6 +333,7 @@ function StaffWorkspace() {
     ],
     ["plans", "Proposals", session?.user.permissions?.includes("plans.read")],
     ["packs", "Travel Packs", session?.user.permissions?.includes("plans.read")],
+    ["feedback", "Feedback & Reviews", session?.user.permissions?.includes("feedback.read")],
     ["content", "Content", session?.user.permissions?.includes("content.read")],
     ["appearance", "Brand & Assets", session?.user.permissions?.includes("content.read")],
     ["media", "Media", session?.user.permissions?.includes("media.read")],
@@ -352,7 +362,7 @@ function StaffWorkspace() {
           <ErpShellTopbar className="session-toolbar twe-workspace-topbar" aria-label="Your session"
             title={<h1>{section === "overview" ? "Dashboard" : {
               settings: "Account settings", enquiries: "Enquiries", plans: "Travel Plans", packs: "Travel Plans", content: "Content",
-              appearance: "Brand & Assets", media: "Media library", templates: "Email templates",
+              appearance: "Brand & Assets", media: "Media library", templates: "Email templates", feedback: "Feedback & Reviews",
               forms: "Enquiry forms", questionnaire: "Detailed questionnaire", staff: "Staff access",
               activity: "Workspace activity", system: "System administration",
             }[section]}</h1>}
@@ -375,13 +385,10 @@ function StaffWorkspace() {
           <InlineNotice tone="warning"
             title={sessionStatus === "changed" ? "Session changed" : sessionStatus === "unavailable" ? "Session check unavailable" : "Session expired"}
             message={sessionStatus === "changed" ? "Reload to use the new session. Unsaved edits cannot be transferred to another session." : "Your work remains in this tab. Check your session before continuing."} />
-          {sessionStatus !== "changed" && <Button type="button" variant="ghost" icon="refresh" onClick={() => checkSessionRef.current?.()}>Check session</Button>}
+          {sessionStatus !== "changed" && <Button type="button" variant="ghost" onClick={() => checkSessionRef.current?.()}>Check session</Button>}
         </div>} 
         {state.loading ? (
-          <AnimatedLoadingState
-            compact
-            title="Signing you in…"
-          />
+          <AnimatedLoadingState layout="detail" count={3} title="Signing you in…" />
         ) : session ? null : activation && activation.status !== "active" ? (
           <Activation status={activation} api={baseApi} onActivated={load}
             onSwitchAccount={() => window.location.assign("/cdn-cgi/access/logout")} />
@@ -392,7 +399,7 @@ function StaffWorkspace() {
           >
             <h2 id="access-signin-heading">Welcome to Travel With Ease</h2>
             <p>Sign in with your approved work account.</p>
-            {state.error && <Button type="button" icon="refresh" onClick={load}>Retry session</Button>}
+            {state.error && <Button type="button" onClick={load}>Retry session</Button>}
             <a className="signin-link" href="/cdn-cgi/access/logout">
               Sign in again securely
             </a>
@@ -474,7 +481,7 @@ function StaffWorkspace() {
               )}
             </section>
           )}
-        <Suspense fallback={<AnimatedLoadingState compact title="Loading workspace" message="Preparing this section…" />}>
+        <LoadBoundary resetKey={`${section}-${navigationRevision}`}><Suspense fallback={<AnimatedLoadingState layout="detail" count={4} title="Loading workspace" message="Preparing this section…" />}>
         <div data-tour={section} inert={session && sessionStatus !== "active" ? true : undefined} hidden={sessionStatus === "changed"}>
           {!state.loading &&
             session &&
@@ -527,10 +534,13 @@ function StaffWorkspace() {
           {!state.loading &&
             session?.user.permissions?.includes("enquiries.read") &&
             section === "enquiries" && (
-              <Enquiries key={`enquiries-${navigationRevision}`} api={api} session={session} initialStatus={destination.status} initialEnquiryId={destination.enquiryId} onRefreshBlockedChange={setEditorBusy} />
+              <Enquiries key={`enquiries-${navigationRevision}`} api={api} session={session} initialStatus={destination.status} initialEnquiryId={destination.enquiryId} onCreateProposal={id => navigate("plans", { createFromEnquiryId: id })} onRefreshBlockedChange={setEditorBusy} />
             )}
           {!state.loading && session?.user.permissions?.includes("plans.read") && ["plans", "packs"].includes(section) && (
-            <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} initialStatus={destination.status} initialReference={destination.planReference} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
+            <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} initialStatus={destination.status} initialReference={destination.planReference} initialEnquiryId={destination.createFromEnquiryId} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
+          )}
+          {!state.loading && session?.user.permissions?.includes("feedback.read") && section === "feedback" && (
+            <FeedbackReviews key={`feedback-${navigationRevision}`} api={api} session={session} initialView={destination.view} initialFeedbackId={destination.feedbackId} />
           )}
           {!state.loading && session?.user.permissions?.includes("templates.draft") && section === "templates" && (
             <EmailTemplates key={`templates-${navigationRevision}`} api={api} session={session} initialWorkspace={destination.view} initialEmailStatus={destination.status} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy} />
@@ -560,9 +570,9 @@ function StaffWorkspace() {
             <AppBottomBar businessName="Travel With Ease" variant="footer" />
           </footer>
         )}
-        </Suspense>
+        </Suspense></LoadBoundary>
         {!state.loading && !session && !dirty && state.error && (
-          <Button icon="refresh" variant="ghost" type="button" onClick={load}>
+          <Button variant="ghost" type="button" onClick={load}>
             Retry connection
           </Button>
         )}

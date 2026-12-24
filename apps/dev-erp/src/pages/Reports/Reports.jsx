@@ -1,3 +1,4 @@
+import AlertSettings from "../Settings/AlertSettings";
 import { useInitialPageLoading } from "../../hooks/useInitialPageLoading";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatedLoadingState, ERPPrimaryAction, ERPSecondaryAction, SelectField } from "@faako/ui";
@@ -261,7 +262,7 @@ const Reports = () => {
       <header className="page-header">
         <div>
           
-          <h1>Reports</h1>
+          <h1>Notifications</h1>
           
         </div>
         <div className="header-actions">
@@ -299,6 +300,7 @@ const Reports = () => {
         </article>
       </div>
 
+      <h2>Scheduled emails</h2>
       <div id="reports-list" className="reports-grid">
         {reports.map((report) => {
           const isEditing = editingKey === report.key;
@@ -604,6 +606,9 @@ const Reports = () => {
           );
         })}
       </div>
+
+      <h2>Service alerts</h2>
+      <AlertSettings />
     </section>
   );
 };

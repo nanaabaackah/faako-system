@@ -20,7 +20,7 @@ const projects = [
     title: 'Odoo ERP Customization',
     summary: 'Automated cross-department workflows with Python, QWeb, and XML.',
     stack: 'Python · Odoo · QWeb · XML',
-    impact: '50% workflow gain',
+    impact: '80% workflow gain',
     href: '/projects/odoo',
     image: '/imgs/mockups/ineng/INENG_1.png',
     badge: 'ERP System',

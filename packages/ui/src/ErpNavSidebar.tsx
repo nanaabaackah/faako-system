@@ -25,6 +25,8 @@ interface ErpNavSidebarProps {
   hideBrandEyebrow?: boolean;
   navLabel?: string;
   className?: string;
+  /** Optional headings, keyed by `item.group`, shown where the group changes. */
+  groupLabels?: Record<string, string>;
 }
 
 const DESKTOP_QUERY = "(min-width: 901px)";
@@ -71,6 +73,7 @@ export function ErpNavSidebar({
   hideBrandEyebrow = false,
   navLabel,
   className,
+  groupLabels,
 }: ErpNavSidebarProps) {
   const searchFieldId = useId();
   const searchFieldRef = useRef<HTMLInputElement | null>(null);
@@ -145,6 +148,97 @@ export function ErpNavSidebar({
       </span>
     </>
   );
+
+  const renderItem = (item: ErpNavItem) => {
+          const isActive = isPathActive(currentPath, item, fallbackPath);
+          const icon = renderIcon
+            ? renderIcon(item.iconKey, item.label)
+            : renderFallbackIcon(item.label, item.iconKey);
+          const itemLabel =
+            item.description && collapsed ? `${item.label}: ${item.description}` : item.label;
+          const badges = Array.isArray(item.badges) ? item.badges : [];
+          const linkClassName = [
+            "erp-nav-sidebar__link",
+            isActive ? "is-active" : "",
+            item.enabled === false ? "is-disabled" : "",
+          ].filter(Boolean).join(" ");
+
+          const content = (
+            <span className="erp-nav-sidebar__link-main">
+              <span className="erp-nav-sidebar__icon" aria-hidden="true">
+                {icon}
+              </span>
+              <span className="erp-nav-sidebar__copy">
+                <span className="erp-nav-sidebar__label-row">
+                  <span className="erp-nav-sidebar__label">{item.label}</span>
+                  {badges.length > 0 ? (
+                    <span className="erp-nav-sidebar__badges" aria-label="Module state">
+                      {badges.map((badge) => (
+                        <ErpStatusBadge key={badge.key} badge={badge} />
+                      ))}
+                    </span>
+                  ) : null}
+                </span>
+                {item.description ? (
+                  <span className="erp-nav-sidebar__description">{item.description}</span>
+                ) : null}
+              </span>
+            </span>
+          );
+
+          if (item.external) {
+            return (
+              <a
+                key={item.id}
+                className={linkClassName}
+                href={item.path}
+                rel="noreferrer"
+                target="_blank"
+                data-module-group={item.group}
+                data-module-status={item.status}
+                data-module-state={item.state}
+                data-module-visibility={item.visibility}
+                data-module-status-label={item.statusLabel}
+                title={collapsed ? itemLabel : undefined}
+                aria-label={collapsed ? itemLabel : undefined}
+              >
+                {content}
+              </a>
+            );
+          }
+
+          if (onNavigate) {
+            return (
+              <Fragment key={item.id}>
+                <button type="button" className={linkClassName}
+                  disabled={item.enabled === false}
+                  aria-label={item.label} title={collapsed ? itemLabel : undefined}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => onNavigate(item.path)}>
+                  {content}
+                </button>
+                {isActive && !collapsed ? renderContext?.(item) : null}
+              </Fragment>
+            );
+          }
+
+          return (
+            <Link
+              key={item.id}
+              className={linkClassName}
+              to={item.path}
+              data-module-group={item.group}
+              data-module-status={item.status}
+              data-module-state={item.state}
+              data-module-visibility={item.visibility}
+              data-module-status-label={item.statusLabel}
+              title={collapsed ? itemLabel : undefined}
+              aria-label={collapsed ? itemLabel : undefined}
+            >
+              {content}
+            </Link>
+          );
+  };
   return (
     <aside className={["erp-nav-sidebar", collapsed ? "is-collapsed" : "", className].filter(Boolean).join(" ")}>
       <div className="erp-nav-sidebar__panel">
@@ -192,95 +286,12 @@ export function ErpNavSidebar({
 
         <nav className="erp-nav-sidebar__nav" aria-label={navLabel || `${brand.name} navigation`}>
           {filteredItems.length > 0 ? (
-            filteredItems.map((item) => {
-              const isActive = isPathActive(currentPath, item, fallbackPath);
-              const icon = renderIcon
-                ? renderIcon(item.iconKey, item.label)
-                : renderFallbackIcon(item.label, item.iconKey);
-              const itemLabel =
-                item.description && collapsed ? `${item.label}: ${item.description}` : item.label;
-              const badges = Array.isArray(item.badges) ? item.badges : [];
-              const linkClassName = [
-                "erp-nav-sidebar__link",
-                isActive ? "is-active" : "",
-                item.enabled === false ? "is-disabled" : "",
-              ].filter(Boolean).join(" ");
-
-              const content = (
-                <span className="erp-nav-sidebar__link-main">
-                  <span className="erp-nav-sidebar__icon" aria-hidden="true">
-                    {icon}
-                  </span>
-                  <span className="erp-nav-sidebar__copy">
-                    <span className="erp-nav-sidebar__label-row">
-                      <span className="erp-nav-sidebar__label">{item.label}</span>
-                      {badges.length > 0 ? (
-                        <span className="erp-nav-sidebar__badges" aria-label="Module state">
-                          {badges.map((badge) => (
-                            <ErpStatusBadge key={badge.key} badge={badge} />
-                          ))}
-                        </span>
-                      ) : null}
-                    </span>
-                    {item.description ? (
-                      <span className="erp-nav-sidebar__description">{item.description}</span>
-                    ) : null}
-                  </span>
-                </span>
-              );
-
-              if (item.external) {
-                return (
-                  <a
-                    key={item.id}
-                    className={linkClassName}
-                    href={item.path}
-                    rel="noreferrer"
-                    target="_blank"
-                    data-module-group={item.group}
-                    data-module-status={item.status}
-                    data-module-state={item.state}
-                    data-module-visibility={item.visibility}
-                    data-module-status-label={item.statusLabel}
-                    title={collapsed ? itemLabel : undefined}
-                    aria-label={collapsed ? itemLabel : undefined}
-                  >
-                    {content}
-                  </a>
-                );
-              }
-
-              if (onNavigate) {
-                return (
-                  <Fragment key={item.id}>
-                    <button type="button" className={linkClassName}
-                      disabled={item.enabled === false}
-                      aria-label={item.label} title={collapsed ? itemLabel : undefined}
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => onNavigate(item.path)}>
-                      {content}
-                    </button>
-                    {isActive && !collapsed ? renderContext?.(item) : null}
-                  </Fragment>
-                );
-              }
-
-              return (
-                <Link
-                  key={item.id}
-                  className={linkClassName}
-                  to={item.path}
-                  data-module-group={item.group}
-                  data-module-status={item.status}
-                  data-module-state={item.state}
-                  data-module-visibility={item.visibility}
-                  data-module-status-label={item.statusLabel}
-                  title={collapsed ? itemLabel : undefined}
-                  aria-label={collapsed ? itemLabel : undefined}
-                >
-                  {content}
-                </Link>
-              );
+            filteredItems.flatMap((item, index) => {
+              const group = groupLabels && item.group ? groupLabels[item.group] : undefined;
+              const heading = group && item.group !== filteredItems[index - 1]?.group
+                ? [<p key={"group-" + item.group} className="erp-nav-sidebar__group-heading" aria-hidden="true">{group}</p>]
+                : [];
+              return [...heading, renderItem(item)];
             })
           ) : (
             <p className="erp-nav-sidebar__empty" role="status" aria-live="polite">

@@ -71,7 +71,7 @@ test("Travel Plan permissions preserve approval and delivery boundaries", () => 
 test("protected portal routing allows only reviewed Travel Plan API shapes", () => {
   for (const [method, path] of [
     ["GET", "/api/agent/travel-plans"], ["GET", "/api/agent/travel-plans/summary"], ["POST", "/api/agent/travel-plans"],
-    ["GET", "/api/agent/travel-plans/TP-ABCDEF123456"], ["GET", "/api/agent/travel-plans/TP-ABCDEF123456/revisions"],
+    ["GET", "/api/agent/travel-plans/TP-ABCDEF123456"], ["GET", "/api/agent/travel-plans/TP-ABCDEF123456/revisions"], ["GET", "/api/agent/travel-plans/TP-ABCDEF123456/conversion"],
     ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/draft"], ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/submit-review"],
     ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/approve"], ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/return-draft"], ["POST", "/api/agent/travel-plans/TP-ABCDEF123456/convert"],
   ]) assert.equal(isAllowedPortalApiRoute(method, path), true);
@@ -149,4 +149,14 @@ test("creation supports direct travel packs and existing proposal requests",()=>
   assert.equal(createTravelPlanSchema.parse({stage:"pack",sourceKind:"scratch",body:body()}).stage,"pack");
   assert.equal(createTravelPlanSchema.parse({sourceKind:"scratch",body:body()}).stage,"proposal");
   assert.equal(createTravelPlanSchema.safeParse({stage:"accepted",sourceKind:"scratch",body:body()}).success,false);
+});
+
+test("a plan with stops always takes its destination headline from them", () => {
+  const plan = body();
+  const parsed = travelPlanBodySchema.parse({ ...plan, trip: { ...plan.trip, destination: "Old text", destinations: [{ countryCode: "TR", place: " Istanbul " }, { countryCode: "KE" }] } });
+  assert.equal(parsed.trip.destination, "Istanbul, Turkey · Kenya");
+  const blank = travelPlanBodySchema.parse({ ...plan, trip: { ...plan.trip, destination: "", destinations: [{ countryCode: "KE", place: "Nairobi" }] } });
+  assert.equal(blank.trip.destination, "Nairobi, Kenya");
+  assert.equal(travelPlanBodySchema.parse(plan).trip.destination, plan.trip.destination, "without stops the typed destination stays");
+  assert.throws(() => travelPlanBodySchema.parse({ ...plan, trip: { ...plan.trip, destinations: [{ countryCode: "ZZ" }] } }));
 });

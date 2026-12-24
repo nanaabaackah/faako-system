@@ -1,5 +1,336 @@
 # Dev ERP Progress Log
 
+### 2026-12-22 — Monitoring archival behind a restore check
+
+What changed: The nightly retention job can now archive. It runs only when `MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON` holds the date a backup restore was checked. It uses the existing tested archive and expiry functions in bounded batches, and Settings shows its status and last run.
+
+Data impact: Deletes individual monitoring checks older than the retention period, after summarising them. Also removes expired summaries, read notifications for resolved incidents and old suppressed alert events. Services with open incidents are untouched. No business, finance or client data is affected.
+
+Rollback notes: Remove the variable and redeploy. Records already archived remain as hourly and daily summaries.
+
+### 2026-12-21 — Version 1.0.0: settings, finance pages, notifications
+
+Feature/change name: v1.0.0 readiness Phases 9, 10 and 12.
+
+Settings:
+
+- Settings has pages for General, Organisation, Finance, Appointments, Notifications, Integrations, Modules, Users & permissions and All organisations. Every save is audited with the old and new values.
+- Organisation holds the business name, contact details and registration and tax numbers. Finance holds the default currency, tax rate, payment terms, invoice notes, payment instructions and invoice number prefix. An empty field uses the built-in default.
+- When those details change, every issued invoice without a copy first gets the old ones. So the client page, PDF and emails keep what was sent. Drafts use the current details.
+- A new invoice prefix starts its own numbering. Existing numbers never change.
+- Appointments has the usual length, start times, shortest notice and gap. They limit what clients can book; staff can still use any free time.
+- Integrations shows only whether each service is set up. Keys never reach the browser.
+
+Finance and notifications:
+
+- Finance is split into Overview, Invoices, Payments, Expenses, Transactions and Reports. Reports totals each currency for a period and exports the transactions.
+- An unused invoice builder in Finance, which nothing could open, is removed.
+- Notifications has the inbox and a history of sent emails. It records the type, recipients, time and result, never the subject or message. "Sent" means the provider accepted the email.
+- The dashboard shows active projects, open proposals, upcoming appointments, money owed, collected and spent.
+- An organisation Admin who is not a platform admin was refused by default on Finance, Invoices, Projects and dashboard totals. "All organisations" now means the ones they may see: their own.
+- Exported text that starts like a formula is escaped.
+
+Known limits:
+
+- The older 60-second status check still runs when alert emails or texts are on. Remove it only after confirming that production alert channels cover the same services.
+- Not configurable yet: logo, proposal sender and default terms, expense categories, meeting providers and monitoring thresholds.
+
+Data impact: Additive `OrganisationProfile` and `EmailDelivery` tables, `Invoice.senderSnapshot`, and four `BookingSettings` columns whose defaults match the previous behaviour.
+Testing done: Unit tests, browser tests at phone, tablet and desktop widths, all migrations on an empty PostgreSQL database, and the new routes against a running server. Not tested: production data, Railway, Paystack test mode, a database restore, or an iPhone.
+Rollback: Redeploy the previous version. The new tables and columns can stay.
+
+### 2026-12-21 — Clients
+
+Feature/change name: v1.0.0 readiness Phase 8.
+
+- A client has its own record: name, contact details, notes, projects, proposals, invoices, payment links and appointments, with what they owe per currency. Organisations are still the groups that use this system.
+- Existing records start with no client. Clients > Match records groups them by the name on them, and an admin confirms each group. A shared email address is shown as a hint and never links anything.
+- Invoices and projects have an optional client picker. Records made from a proposal or a payment link take its client.
+- An issued invoice keeps its own name, email and address when the client record changes.
+- Each kind of record needs its own module permission to appear on a client. The audit log records which fields changed, not the contact details.
+
+Data impact: Additive `Client` table and an empty `clientId` on five tables. No existing row changes until an admin links it.
+Rollback: Redeploy the previous version. The table and columns can stay.
+
+### 2026-12-21 — Grouped menu and module switch
+
+Feature/change name: v1.0.0 readiness Phase 7.
+
+- The menu has three groups: Business (Clients, Projects, Proposals, Finance, Appointments, Rent), System and Administration. Dashboard stays on top, and Profile sits with the account.
+- Finance holds Accounting and Invoicing. Settings holds Organisations, Users & permissions, and scheduled emails. Appointments no longer sits under Rent.
+- Old addresses, such as `/invoicing?invoiceId=`, open the new page and keep their details. API paths and permission keys are unchanged.
+- There is one search, in the top bar, and one submenu. The list of published apps is on System Health only.
+- An overdue invoice counts once in the Finance badge. It used to appear in two badges.
+- Settings > Modules can turn Rent off or on. While it is off, its API, emails, monthly summary and count stop for everyone in that organisation. Records stay, and the switch is audited. The page exports every tenant's balance.
+- Opening the user list no longer creates accounts for rent tenants.
+
+Data impact: Additive `ModuleSetting` table. Rent stays on until someone turns it off.
+Rollback: Redeploy the previous version. The unused table can stay.
+
+### 2026-12-21 — Safety, audit records and memory
+
+Feature/change name: v1.0.0 readiness Phase 6.
+
+Access:
+
+- Alert settings and report schedules apply to every organisation, so only a global admin (`GLOBAL_ADMIN_EMAILS`) can read or change them. Other Admins see a short explanation.
+- The menu now matches the server: Admin sees everything, and any other role sees only its assigned modules. A role with no known module used to see the whole menu; it now sees only Profile.
+
+Audit records:
+
+- New events cover role access, inviting, editing, re-inviting and deleting users, alert settings, appointment settings, disconnecting Google Calendar, staff appointments, and creating, editing, paying, archiving and deleting accounting entries.
+- They store what changed. They never store passwords, recipient lists or client contact details.
+- Paid and invoiced accounting entries can no longer be deleted. They can be archived.
+
+Security:
+
+- `body-parser` is 2.4.0, for a published advisory that a malformed compressed request can stop a server without signing in. We could not reproduce it on Node 22 with 2.2.2. The override covers every Express 5 app in the workspace.
+- `GET /api/public/trust-stats` returns only the organisation count. The revenue figure is gone.
+- Webhook secrets are compared in constant time. App activity accepts the secret in headers only. Railway cannot send headers, so its webhook may still use `?secret=`.
+- Google Analytics is removed from Dev ERP. The live content policy blocks inline scripts and allows API calls only to `nanaabaackah.com` hosts.
+
+Memory and releases:
+
+- `googleapis` loads only when a Google Calendar route is used.
+- On Railway the server runs inside the launcher process (`railwayRuntime` in `package.json`), so pnpm and a second Node process no longer stay in memory. Client generation and migrations still run first.
+- Railway builds use Node 22. Node 20 is past end of life. `nixpacks.toml` is shared, so this applies to every Railway service that uses it.
+- Ten unused packages are removed.
+- The version is 0.9.0. `/healthz` returns the version and commit, and Settings shows them.
+
+Known limits:
+
+- `zod` before 4.6.6 has an advisory about unlimited lists. Dev ERP's own request schemas contain no lists. Moving to zod 4 affects several apps, so it is separate work.
+- `deepmerge-ts` 7 is used only by the Prisma command line, on our own configuration.
+- The older 60-second status check still runs when alert emails are on. It goes when alert settings are merged, so that no alert is lost.
+
+Data impact: None. No migration.
+
+Rollback notes: Revert the code. To return to the old start command without a code change, set `RAILWAY_START_SCRIPT=server:with-migrate`.
+
+### 2026-12-21 — Appointment providers and reminders, receipt resend, one financial summary
+
+Feature/change name: v1.0.0 readiness Phase 5 (F-16, F-17, F-19, F-20 and owner decision N-5).
+
+Appointments:
+
+- Admins make active ERP users bookable, and set their weekly hours and time off, in Appointments > Settings.
+- Clients choose a provider or "Anyone available", and see only free times. "Anyone available" goes to the least busy free provider.
+- Two appointments conflict if they share a provider, or if either has no provider. The check runs inside the organisation's booking lock. Admins can book outside working hours but not over another appointment.
+- An organisation with no providers keeps one shared calendar.
+- Public bookings last 15 minutes to 4 hours, even when the request sends its own end time.
+- Weekends, holidays, hours and emails follow the organisation's timezone (`Africa/Accra` by default). Victoria Day is no longer a week late in years when 25 May is a Monday.
+- Client reminders go out 24 hours and 1 hour before. They are off until an admin turns them on. A missed send window is skipped. Appointments booked less than 24 hours ahead get only the 1-hour reminder.
+
+Payments:
+
+- An admin can resend a receipt whose delivery failed or stalled for 10 minutes. More than 24 hours after payment, the app warns that the client may receive it twice. Each resend is audited as `PAYSTACK_RECEIPT_RESENT`.
+
+Figures:
+
+- `GET /api/accounting/summary` totals the same rows as Accounting. The Dashboard, weekly report and public trust stats all use it.
+- The Dashboard has a period filter, starting at month to date. It used to show all time. Unpaid amounts always cover every date. CAD is converted at today's rate, labelled as such, and also shown unconverted.
+- Weekly report revenue now includes Faako subscriptions, as Accounting does.
+- The Invoicing badge, Accounting badge and both pages share one overdue rule: an unpaid balance after credit notes, from the day after the due date. Invoices with no due date are overdue only if staff mark them so.
+- "Primary DB" status is now a real query. It was always "ok".
+
+Known limits:
+
+- Clients cannot reschedule or cancel an appointment themselves.
+- The Dashboard calendar shows a time as booked when any provider is booked. Use Appointments to book another provider at that time.
+- Receipt emails remain disabled in production, like the rest of the Paystack integration.
+
+Data impact: Three additive migrations: `20261222090000_booking_settings_timezone`, `20261222100000_booking_providers` and `20261222110000_booking_reminders`. Deploy them before the code. Existing appointments have no provider and keep blocking every provider at their time.
+
+Security impact: The public slot list shows provider names and ids only. Provider changes are Admin only, tenant-scoped and audited.
+
+Testing done: Unit tests for timezones, clock changes, holidays, availability, receipts, totals and overdue rules. PostgreSQL tests for simultaneous bookings, tenant isolation and competing reminder workers. Playwright tests at 390, 820 and 1440px. No real email was sent.
+
+Rollback notes: Turn reminders off or revert the code. The new tables and columns can stay.
+
+### 2026-12-21 — Confirmation dialogs, bulk results and mobile finance fixes
+
+Feature/change name: v1.0.0 readiness Phase 4 (UX and mobile), including F-14.
+
+What changed:
+
+- Every browser confirmation pop-up is now the shared in-app dialog. Escape closes only the confirmation, so the record behind it stays open.
+- Voiding an invoice and declining a quotation now ask first. If money was already received, the void dialog shows the amount and says voiding does not refund it.
+- Bulk archive and delete in Invoicing and Accounting try every item, then name the ones that failed and why.
+- Pop-ups in Accounting, Invoicing and Projects open above the navigation. The page tabs used to cover the top of the pop-up, including the Accounting form's Close button.
+- Accounting summary cards keep their labels on small screens. They showed amounts with no names.
+- The dashboard weather widget can ask for location again. `Permissions-Policy` blocked it for every site; it now allows this site only.
+
+Known limits: Not checked in iOS Safari on a real device, including the notification panel.
+
+Data impact: None. No migration, API or permission change.
+
+Security impact: The browser may ask staff for their location on the dashboard. Camera, microphone, payment and USB stay blocked.
+
+Testing done: Unit tests for bulk results and the header. Playwright tests for Invoicing and Accounting at 390, 820 and 1440px, and for the updated confirmation flows.
+
+Rollback notes: Revert the change.
+
+### 2026-12-21 — Invoice links last until 30 days after the due date, and can be resent
+
+Feature/change name: Longer client invoice links and a "Resend link" action (owner decision, 21 Dec 2026).
+
+What changed:
+
+- Invoice links work through the 30th day after the due date. An invoice that is already overdue, or has no due date, gets 30 days from sending. Links were valid for 72 hours.
+- `POST /api/invoices/:id/resend-link` (Admin only, tenant-scoped) emails a new link for `SENT`, `ACCEPTED` and `OVERDUE` invoices. The previous link stops working. If the email fails, the previous link is restored. A double click sends one email.
+- Invoice emails show a credit line when the invoice has credit notes.
+- Quotation links still last 72 hours.
+
+Data impact: None. Links already sent keep their old expiry until resent. Changing a due date does not change an existing link; resend it.
+
+Security impact: Anyone holding an invoice link can view that invoice for longer. Resending revokes the previous link. `INVOICE_LINK_RESENT` is audited without the token or email address.
+
+Testing done: Unit tests for expiry, link rotation, double clicks, email failure, tenant scope and statuses. Playwright tests for the resend action.
+
+Rollback notes: Revert the change. Longer links already issued keep their expiry.
+
+### 2026-12-21 — Clients can pay from their invoice link (F-09)
+
+Feature/change name: "Pay now" on the client invoice page.
+
+What changed:
+
+- `POST /api/invoices/view/:token/pay` returns a Paystack checkout for the invoice behind the link. The token is the only input. The server sets the invoice, amount (`total - creditedAmount - paidAmount`), currency and customer email.
+- An open link is verified with Paystack and reused, including a partial link that staff created. If it was already paid, the payment is posted and the page shows it as paid. An unpaid link older than 24 hours is expired and replaced.
+- Payment is refused while a Paystack payment is in review or reversed.
+- The page shows the button only for GHS invoices in `SENT`, `ACCEPTED` or `OVERDUE` with a client email and at least GHS 1 owed, when Paystack is enabled.
+- `Invoice.viewTokenIssuedByUserId` records who sent the link. The payment is recorded under that staff member, and the audit event `PAYSTACK_LINK_CREATED_BY_CLIENT` has actor type `client`.
+
+Known limits:
+
+- Links sent before this release have no recorded issuer, so they do not offer online payment until staff resend the link.
+- After paying, Paystack shows the existing plain confirmation page, not the invoice.
+
+Data impact: Additive migration `20261221090000_invoice_link_issuer`. Deploy it before the code.
+
+Security impact: Adds an unauthenticated write path, bound to an unexpired link token and limited to 20 requests per 15 minutes. Provider errors are never shown to the client.
+
+Testing done: Unit tests for each payment state. Postgres harness: three simultaneous requests create one checkout, and a confirmed payment posts once. Playwright tests for the client page. Not yet tested against Paystack test mode.
+
+Rollback notes: Revert the code, then optionally drop the column.
+
+Next step: Paystack test-mode acceptance on a preview environment.
+
+### 2026-12-20 — Draft-only invoice deletion, one invoice-number allocator, invoice edit audit (F-04, F-05)
+
+Feature/change name: Financial documents can no longer be hard-deleted, invoice numbers can no longer collide, and staff invoice changes are audited.
+
+What changed:
+
+- **Deletion (F-04).** `DELETE /api/invoices/:id` removes only unused `DRAFT` invoices. It runs under an invoice row lock and is refused with a code when there is a proposal or schedule link, any paid or ledger amount, payments, ledger entries, idempotency claims, Paystack intents, accounting entries or credit notes. Everything else must be archived. A deletion audit event records a snapshot with no client contact details. In Invoicing, the delete action shows only for drafts, and bulk delete skips non-drafts and reports them.
+- **Numbering (F-05).** Every create path uses `allocateInvoiceNumber`: manual invoices, the accounting handoff, the legacy and structured proposal handoffs, and standalone receipt allocation. Each number is `INV-YYYYMM-OOO-NNNN`, taking the highest sequence + 1 under the organization row lock. This replaces `count + 1`, which repeated an existing number after any deletion. A staff-chosen duplicate returns `409 INVOICE_NUMBER_EXISTS`. An allocated number that collides with a manual one is retried.
+- **Audit.** Invoice edits, status changes (including voids), and staff accept and decline write `INVOICE_UPDATED` or `INVOICE_STATUS_CHANGED`. They record before and after values for number, organization, status, currency, dates and amounts, and the line-item count. Client name, email, address and notes are recorded only as changed. Unchanged saves write nothing. Staff accept now uses a conditional update.
+
+Data impact: None. No migration.
+
+Security impact: Narrows destructive operations. Adds financial audit coverage without personal data.
+
+Testing done: Unit tests for deletion blockers, numbering (allocation, conflict detection, retry) and the audit event builder. Postgres harness: 5 concurrent creates get 0001–0005; after deleting 0003, the next number is 0006; a real unique violation is detected; a requested duplicate returns 409; deletion is blocked by history.
+
+Rollback notes: Revert the commits. No data cleanup is needed.
+
+### 2026-12-20 — Invoice credit notes (F-07, owner decision N-4)
+
+Feature/change name: Staff can reduce what a client owes on an issued invoice with an immutable credit note.
+
+What changed:
+
+- New `InvoiceCreditNote` model and `Invoice.creditedAmount`. The client owes `total - creditedAmount - paidAmount`. See `invoice-credit-notes.md`.
+- `POST` and `GET /api/invoices/:id/credit-notes` are Admin only and tenant-scoped. They use idempotency keys, the invoice row lock, and a per-organization `CN-` number sequence.
+- The payment ledger, Paystack links, standalone allocation, the notification badge, invoice email balances and invoice responses all use the credited total.
+- Amendment carry-forward counts earlier invoices net of credit notes. The audit's scenario 3 (paid 1,000 of 1,500, revised to 1,200) is accepted after a 300 credit note. The staff workspace shows the credit needed.
+- After a credit note, an invoice's total, currency, organization and number are locked, and it cannot be deleted.
+- Invoice detail adds a "Credit notes" card and a "Credited" figure.
+
+Data impact: Additive migration `20261220120000_invoice_credit_notes`. Existing invoices get `creditedAmount = 0`, so no balance changes.
+
+Security impact: Admin-only routes. Tenant scope is applied server-side. No client contact data or free-text reason goes into audit metadata.
+
+Testing done: Unit tests for validation, balance limits including payments awaiting verification, link and review blocks, status transitions, tenant scoping, idempotent replay and conflict, numbering, and amendment carry-forward. Postgres harness: concurrent credits cannot exceed the balance, payments cannot exceed the credited total, and the database rejects a non-positive amount.
+
+Rollback notes: Revert the code first. Drop the table and column only if no credit note has been issued.
+
+Next step: Optional "link existing invoice to proposal" for invoices raised outside the proposal schedule. Until then, those still require reconciliation.
+
+### 2026-12-20 — Client invoice links respond to quotations only
+
+Feature/change name: An issued invoice can no longer be declined, or accepted, by the client through its link.
+
+What changed:
+
+- `POST /api/invoices/view/:token/accept` and `/decline` now accept only `QUOTATION` invoices. Previously they also accepted `SENT`, which let a client decline an issued invoice.
+- Answered quotations return "already been responded to". Any other status asks the client to contact the sender.
+- The update is conditional on the status that was read, so a concurrent response or staff change is never overwritten, and a pending payment link still blocks it.
+- Each response writes an `INVOICE_QUOTATION_ACCEPTED_BY_CLIENT` or `INVOICE_QUOTATION_DECLINED_BY_CLIENT` audit event. The link token and IP address are not logged.
+- The client page shows the buttons only for quotations and labels an issued invoice "Awaiting payment".
+- Staff accept and decline actions are unchanged.
+
+Data impact: None. No migration.
+
+Security impact: This narrows an unauthenticated, token-gated write path. Expiry and token checks are unchanged.
+
+Testing done: Unit tests for the handler (allowed and refused statuses, races, expiry, unknown links, audit contents). Playwright tests for the client page with a quotation and with issued invoices.
+
+Rollback notes: Revert the change. No data cleanup is needed.
+
+Next step: F-04 and F-05, protecting financial documents from hard deletion and giving every create path one invoice-number allocator.
+
+### 2026-12-20 — Double-collection guards and Paystack payments awaiting review
+
+Feature/change name: No second payment while a Paystack link can still be paid, and no verified payment left unrecorded.
+
+What changed:
+
+- Manual payment recording and verification, financial invoice edits, archive, delete, and staff and public decline are refused while a Paystack link is pending.
+- A Paystack-verified payment that the ledger refuses is now held as `NEEDS_REVIEW` with its reason. It produces one audit event and a badge count. The webhook stops retrying, and staff can retry posting or reconcile a refund.
+
+Data impact: Additive migration `20261220090000_paystack_payment_review` adds two nullable columns to `DevErpPaystackPaymentIntent`. Existing rows are unchanged.
+
+Security impact: All guards are enforced on the backend and scoped to the invoice's organization. The public decline response reveals no payment details. The review reason contains ledger messages only, with no customer data.
+
+Testing done:
+
+- Unit tests for the guard, the ledger fakes, the webhook acknowledgement and the notification badges.
+- The disposable-PostgreSQL ledger harness covering:
+  - review creation, concurrent replay without a duplicate alert, and blocked manual payments;
+  - refunding a payment in review without ledger changes;
+  - the database-level conditional update guard.
+- A Playwright review-state flow.
+
+Rollback notes: Revert the code first, then drop the two columns if required. Resolve any `NEEDS_REVIEW` links before rollback, because older code treats them as unrecognized.
+
+Next step: F-06, so that the public invoice link can decline quotations only.
+
+### 2026-12-20 — Paystack payment link cancellation, expiry and failed starts
+
+Feature/change name: Unpaid payment links no longer block an invoice permanently.
+
+What changed:
+
+- Staff can cancel a pending link from **More actions**. Paystack is checked first, and a paid or in-progress link is refused.
+- Verifying a link that is at least 24 hours old and that Paystack confirms is unpaid now marks it `EXPIRED`.
+- A link that Paystack explicitly refuses to create is marked `FAILED` instead of staying `PENDING` forever.
+- A payment that Paystack later verifies on a retired link is recorded, not rejected.
+
+Data impact: No migration. New status values `CANCELLED`, `EXPIRED` and `FAILED` are used in the existing `DevErpPaystackPaymentIntent.status` string column. Existing records are unchanged.
+
+Security impact: The new cancel route is authenticated, Admin-only, organization-scoped and covered by the existing `invoicing` capability route. Cancellation and expiry write audit events with no customer details.
+
+Testing done:
+
+- Unit tests for the gateway refusal and not-found classification, lifecycle rules, routes and settlement.
+- A disposable-PostgreSQL ledger scenario covering cancel, refused start, a replacement link, a late payment on a cancelled link, and overpayment refusal on a retired link.
+- A Playwright cancel flow.
+
+Rollback notes: Revert the change. Links already marked `CANCELLED`, `EXPIRED` or `FAILED` stop blocking new links. After a rollback they still won't block, because only `PENDING` blocks, but the old validator would again reject a late payment on them.
+
+Next step: P0-03, an exception queue for payments that are verified but cannot be posted, and a pending-link check for manual payments.
+
 ### 2026-10-17 — Proposal production-readiness re-audit
 
 Feature/change name: Post-implementation validation and release-gate refresh

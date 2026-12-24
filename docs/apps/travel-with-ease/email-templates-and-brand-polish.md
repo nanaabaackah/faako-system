@@ -110,3 +110,38 @@ details and stay short.
   in Email templates to adopt the new default wording.
 - Staff notices and invitations are unchanged. Staging still sends only to the
   testing mailbox.
+
+## One catalogue for every email — 21 December 2026
+
+**Email templates** lists every email the system sends, in six groups:
+
+| Group | Emails | Editable |
+|---|---|---|
+| Enquiries | Enquiry acknowledgement, the four services, Package enquiry, Travel gift, Group, Celebration | Yes |
+| Questionnaires | Questionnaire received | Yes |
+| Proposals | Proposal ready; Proposal sent (staff alert) | Client email only |
+| Travel Packs | Travel pack ready; Travel pack sent (staff alert) | Client email only |
+| Verification | Proposal code, Travel pack code | Yes |
+| Administration | Staff invitation; New enquiry and review alerts (staff) | Invitation only |
+
+- **One package template.** Every package uses **Package enquiry**, which names
+  the package with `{{package}}`. Earlier package-specific templates stay in the
+  database with their history but are no longer sent.
+- **Each email shows only its own fields.** Proposal and travel pack emails have
+  a separate subject and message for updates. Fill-ins are listed above the
+  message: `{{firstName}}`, `{{customer}}`, `{{trip}}`, `{{proposal}}`,
+  `{{travelPack}}` and `{{code}}`, as relevant.
+- **Protected parts.** The secure link button, link expiry, travel dates and
+  the small print are added by the system and can't be edited out. A
+  verification template can't be saved without `{{code}}` in its heading or
+  message; if a saved template ever lacks it, the code is still added.
+- **Defaults are today's wording,** so nothing changes until a template is
+  edited and activated. Saving, preview, test sends, activation and version
+  history work as for the enquiry templates.
+- **Staff alerts** can be previewed but not edited.
+- **Environments.** Production promotion copies the enquiry templates only.
+  Questionnaire, proposal, travel pack and code templates are edited and
+  activated in each environment.
+
+Migration `045_transactional_email_templates.sql` only adds the new names to
+the allowed list. Deploy the API (which runs migrations) before the CMS.

@@ -1,4 +1,4 @@
-import { ensureAuditColumns, backfillAuditDefaults } from "./auditHelpers.js";
+import { ensureAuditColumns } from "./auditHelpers.js";
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import { requireInternalUser, respond } from "./_shared/internalApi.js";
 import { ensureInventoryVariantSchema } from "./_shared/inventoryExtensions.js";
@@ -61,7 +61,6 @@ export async function handler(event = {}) {
       userName: authUser.fullName || authUser.email || "Internal user",
       userEmail: authUser.email || null,
     };
-    await backfillAuditDefaults(client, actor.userId, organizationId);
 
     const result = await adjustInventoryStock(client, {
       organizationId,

@@ -1,3 +1,5 @@
+import { staffDate } from "./staffDates.js";
+
 const privateMetadata = new Set([
   "submissionId", "submissionFingerprint", "continuationSubmissionId",
   "continuationSubmissionFingerprint", "source", "sourcePath", "entryType",
@@ -5,7 +7,27 @@ const privateMetadata = new Set([
 ]);
 const initialFields = new Set(["enquiryType", "service", "destination", "travelTimeframe", "travellers", "budget", "notes"]);
 
-export const formatEnquiryAnswer = (value) => Array.isArray(value) ? value.join(" · ") : String(value ?? "");
+const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+const isoRange = /^(\d{4}-\d{2}-\d{2})\s+(?:to|–|-)\s+(\d{4}-\d{2}-\d{2})$/;
+// Staff read dates in the CMS format, never as stored ISO strings.
+const readableValue = value => {
+  const text = String(value ?? "").trim();
+  if (isoDate.test(text)) return staffDate(text, text);
+  const range = text.match(isoRange);
+  return range ? `${staffDate(range[1], range[1])} – ${staffDate(range[2], range[2])}` : text;
+};
+export const formatEnquiryAnswer = (value) => Array.isArray(value) ? value.map(readableValue).join(" · ") : readableValue(value);
+
+// Older enquiries stored labels as keys ("TravelTimeframe", "Enquiry_Category").
+const knownLabels = { traveltimeframe: "Travel dates", enquirytype: "Enquiry type", enquirycategory: "Enquiry category", sourcepage: "Source page" };
+export function enquiryFieldLabel(key) {
+  const words = String(key).replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\s+/g, " ").trim();
+  const known = knownLabels[words.replaceAll(" ", "").toLowerCase()];
+  if (known) return known;
+  return words ? words[0].toUpperCase() + words.slice(1).toLowerCase() : "";
+}
+// Stored option values such as "general" read as "General".
+export const displayValue = value => { const text = String(value ?? ""); return text && text === text.toLowerCase() ? text[0].toUpperCase() + text.slice(1) : text; };
 
 export function enquiryAnswerSections(details = {}) {
   const snapshots = details.questionSnapshots || {};

@@ -1,6 +1,7 @@
 const escapeCsvValue = (value) => {
   if (value === null || value === undefined) return "";
-  const text = String(value);
+  // Text that starts like a formula would run when opened in a spreadsheet.
+  const text = typeof value === "string" && /^[=+\-@\t\r]/.test(value) && !Number.isFinite(Number(value)) ? `'${value}` : String(value);
   if (/[",\n]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }

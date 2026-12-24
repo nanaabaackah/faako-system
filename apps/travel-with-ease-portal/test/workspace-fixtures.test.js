@@ -104,20 +104,50 @@ test("demo mutations stay in memory and unsupported actions cannot report succes
   await assert.rejects(api.get("/api/auth/session"), { status: 401 });
 });
 
-test("contextual template catalogue exposes package-specific editing without changing shared acknowledgement", async () => {
+test("the email catalogue is grouped, has one package template and keeps staff alerts read-only", async () => {
   const api = createWorkspaceFixture();
   const { items } = await api.get("/api/agent/templates/catalogue");
-  const selected = items.find(item => item.context === "package");
-  assert.ok(selected);
-  const base = "/api/agent/templates/" + selected.slug;
-  const shared = await api.get("/api/agent/templates/enquiry-package");
+  assert.equal(items.some(item => item.context === "package"), false, "no per-package templates");
+  assert.deepEqual([...new Set(items.map(item => item.group))], ["enquiries", "administration", "questionnaires", "proposals", "packs", "verification", "feedback"]);
+  const base = "/api/agent/templates/proposal-client";
   const initial = await api.get(base);
-  const copy = { ...initial.draft, heading: "Custom package acknowledgement" };
-  const draft = await api.post(base + "/draft", { json: { expectedVersion: 0, copy } });
-  assert.notEqual(draft.active.heading, copy.heading);
+  const copy = { ...initial.draft, ctaLabel: "See your proposal" };
+  await api.post(base + "/draft", { json: { expectedVersion: 0, copy } });
   const activated = await api.post(base + "/activate", { json: { expectedVersion: 1 } });
-  assert.equal(activated.active.heading, copy.heading);
-  assert.deepEqual(await api.get("/api/agent/templates/enquiry-package"), shared);
+  assert.equal(activated.active.ctaLabel, "See your proposal");
+  const preview = await api.post(base + "/preview", { json: activated.active });
+  assert.match(preview.text, /See your proposal/);
+  assert.equal((await api.get("/api/agent/templates/staff-review")).editable, false);
+  await assert.rejects(api.post("/api/agent/templates/staff-review/draft", { json: { expectedVersion: 0, copy: {} } }), /set by the system/);
+  assert.match((await api.post("/api/agent/templates/enquiry-staff-notification/preview", { json: {} })).subject, /new enquiry/);
   const editor = createWorkspaceFixture({ role: "editor" });
   assert.equal((await editor.get("/api/agent/templates/catalogue")).items.some(item => item.slug === "staff-invitation"), false);
+});
+
+test("the demo conversion summary comes from the shared conversion rules", async () => {
+  const api = createWorkspaceFixture();
+  const summary = await api.get("/api/agent/travel-plans/TP-A10000000001/conversion");
+  assert.deepEqual(summary.carried.travellers, ["Demo Traveller"]);
+  assert.ok(summary.carried.sections.length > 0);
+  assert.ok(Array.isArray(summary.outstanding));
+});
+
+test("feedback demo keeps editor, owner and publishing permissions apart", async () => {
+  const editor = createWorkspaceFixture({ role: "editor" });
+  const list = await editor.get("/api/agent/feedback?view=follow_up");
+  assert.equal(list.total, 1);
+  assert.equal((await editor.get("/api/agent/feedback/summary")).followUp, 1);
+  const { settings } = await editor.get("/api/agent/feedback/settings");
+  await assert.rejects(editor.post("/api/agent/feedback/settings", { json: { ...settings, expectedVersion: settings.version } }), { status: 403 });
+  const awaiting = (await editor.get("/api/agent/feedback?view=awaiting_approval")).items[0];
+  await assert.rejects(editor.post(`/api/agent/feedback/${awaiting.id}/review/publish`, { json: {} }), { status: 403 });
+  await editor.post(`/api/agent/feedback/${list.items[0].id}/follow-ups`, { json: { status: "resolved", note: "Called and refunded." } });
+  assert.equal((await editor.get("/api/agent/feedback?view=follow_up")).total, 0);
+  const owner = createWorkspaceFixture();
+  const before = (await owner.get("/api/agent/feedback/reviews")).reviews.length;
+  await owner.post(`/api/agent/feedback/${awaiting.id}/review/publish`, { json: {} });
+  const after = await owner.get("/api/agent/feedback/reviews");
+  assert.equal(after.reviews.length, before + 1);
+  assert.equal(after.reviews[0].source, "feedback");
+  await assert.rejects(owner.post(`/api/agent/feedback/reviews/${after.reviews[0].key}/update`, { json: { fullReview: "Edited" } }), { status: 409 });
 });

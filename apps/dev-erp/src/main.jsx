@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { UiSystemProvider } from '@faako/ui'
 import App from './App.jsx'
+import ConfirmProvider from './components/ConfirmProvider.jsx'
 import appSystem from '../appSystem.js'
 import './index.css'
 import '@faako/ui/compat.css'
@@ -25,7 +26,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <UiSystemProvider appSystem={appSystem} toastPresentation="twe">
-      <App />
+      <ConfirmProvider>
+        <App />
+      </ConfirmProvider>
     </UiSystemProvider>
   </React.StrictMode>,
 )

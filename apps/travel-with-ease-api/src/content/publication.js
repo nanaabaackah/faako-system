@@ -39,6 +39,9 @@ const drivePolicyEntries = {
     "Google Drive retention, deletion and control", "Google API Limited Use", "Effective date"],
 };
 
+const canonical = value => Array.isArray(value) ? value.map(canonical)
+  : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
+
 export class ApprovedBaselineReviewRequired extends ContentError {
   constructor() {
     super(409, "conflict", "Review the published Terms and Privacy Drive disclosures before reconciling the approved baseline.");
@@ -72,6 +75,9 @@ const publicationMessage = (row) => row.status === "live" ? "Published and verif
   : row.status === "failed" ? (row.last_error === "cancelled_by_operator" ? "Publication cancelled." : "Publication did not complete. Review the saved version and retry when ready.")
     : row.needs_reconciliation ? "Verification is delayed. Publishing remains paused until the release is confirmed."
       : "Publication is in progress.";
+
+// Far longer than the 3-minute build command limit plus artifact preparation.
+const ABANDONED_BUILD_MINUTES = 15;
 
 export class PublicationRepository {
   constructor(pool, { organisationId, environment, sourceSha }) {
@@ -126,7 +132,10 @@ export class PublicationRepository {
       [`twe-publication:${this.environment}:${this.organisationId}`],
     );
   }
-  async enqueue(page, expectedVersion, unpublish, actor, requestId, recordSlug = null) {
+  // `reviewsOnly` publishes the saved Home traveller reviews on top of the live
+  // Home page. No other page or unpublished Home edit goes live with it.
+  async enqueue(page, expectedVersion, unpublish, actor, requestId, recordSlug = null, { reviewsOnly = false } = {}) {
+    if (reviewsOnly && (page !== "home" || unpublish || recordSlug)) throw new ContentError(400, "validation_error", "Only Home traveller reviews can be published on their own.");
     pageSchema.parse(page);
     if (actor.organisationId !== this.organisationId)
       throw new ContentError(
@@ -166,7 +175,7 @@ export class PublicationRepository {
           "This page changed. Reload before publishing.",
         );
       const pages = [];
-      const wholeWebsite = !unpublish && !recordSlug;
+      const wholeWebsite = !unpublish && !recordSlug && !reviewsOnly;
       const included = [];
       for (const item of rows) {
         // A never-published draft is not an instruction to remove the approved
@@ -192,6 +201,22 @@ export class PublicationRepository {
           const usesPublishedRevision = revisionId === item.published_revision_id;
           body = contentForPage(item.slug, usesPublishedRevision && item.published_body ? item.published_body : revision.rows[0]?.body);
         }
+        if (item.slug === page && reviewsOnly) {
+          if (!item.publication_initialized && !item.published_revision_id) throw new ContentError(409, "conflict", "Publish the Home page once before publishing reviews. Nothing was queued.");
+          let live = item.published_body;
+          if (!live && item.published_revision_id) {
+            const result = await client.query("SELECT body FROM twe.content_revisions WHERE organisation_id = $1 AND content_id = $2 AND id = $3", [this.organisationId, item.id, item.published_revision_id]);
+            live = result.rows[0]?.body;
+          }
+          if (!live) throw new ContentError(409, "conflict", "Publish the Home page once before publishing reviews. Nothing was queued.");
+          const draft = body;
+          body = contentForPage(page, { ...live, reviews: draft.reviews ?? [] });
+          // Point at the saved draft only when it is exactly what goes live,
+          // so Home still shows any other unpublished edits as unpublished.
+          if (JSON.stringify(canonical(body)) !== JSON.stringify(canonical(draft))) pages.push({ id: item.id, slug: item.slug, revisionId: item.published_revision_id, body });
+          else pages.push({ id: item.id, slug: item.slug, revisionId, body });
+          continue;
+        }
         if (item.slug === page && recordSlug) {
           const key = { packages: "packages", journal: "articles", "travel-tips": "tips" }[page];
           if (!key) throw new ContentError(400, "validation_error", "Choose a collection record.");
@@ -215,7 +240,7 @@ export class PublicationRepository {
         pages.push({ id: item.id, slug: item.slug, revisionId, body });
       }
       const liveBaseline = await client.query("SELECT manifest FROM twe.publication_jobs WHERE organisation_id=$1 AND environment=$2 AND status='live' ORDER BY completed_at DESC LIMIT 1", [this.organisationId,this.environment]);
-      const manifest = { version: 1, schemaVersion: 2, triggerType: "cms_publication", baseline: reconcileApprovedBaseline(liveBaseline.rows[0]?.manifest?.baseline, pages), pages, target: { page: wholeWebsite ? "website" : page, version: expectedVersion, recordSlug, unpublish, scope: wholeWebsite ? "all_saved_drafts" : recordSlug ? "record" : "page", included } };
+      const manifest = { version: 1, schemaVersion: 2, triggerType: "cms_publication", baseline: reconcileApprovedBaseline(liveBaseline.rows[0]?.manifest?.baseline, pages), pages, target: { page: wholeWebsite ? "website" : page, version: expectedVersion, recordSlug, unpublish, scope: wholeWebsite ? "all_saved_drafts" : recordSlug ? "record" : reviewsOnly ? "reviews" : "page", included } };
       const id = randomUUID();
       await client.query(
         "INSERT INTO twe.publication_jobs (id, organisation_id, environment, manifest, source_sha, requested_by) VALUES ($1, $2, $3, $4, $5, $6)",
@@ -237,20 +262,30 @@ export class PublicationRepository {
     if (!/^[a-f0-9]{40}$/.test(this.sourceSha || "")) throw new Error("A reviewed source revision is required.");
     return transaction(this.pool, async (client) => {
       await this.lockOrganisation(client);
+      // A build stopped mid-way (for example when Railway replaces the worker)
+      // stays 'building' forever and blocks every later release. Building never
+      // uploads anything: the move to 'deploying' is guarded by the job's build
+      // token, so a quiet 'building' job is safe to replace with its snapshot.
       const active = await client.query(
-        `SELECT * FROM twe.publication_jobs WHERE organisation_id=$1 AND environment=$2
+        `SELECT *, (status='building' AND updated_at <= now() - interval '${ABANDONED_BUILD_MINUTES} minutes') AS abandoned
+         FROM twe.publication_jobs WHERE organisation_id=$1 AND environment=$2
          AND status IN ('pending','building','deploying','verifying') ORDER BY created_at LIMIT 1 FOR UPDATE`,
         [this.organisationId, this.environment],
       );
       const current = active.rows[0];
       if (current) {
-        if (current.source_sha === this.sourceSha || current.status !== "pending") return { status: "unchanged", id: current.id };
+        const abandoned = current.abandoned === true;
+        if (!abandoned && (current.source_sha === this.sourceSha || current.status !== "pending")) return { status: "unchanged", id: current.id };
         const replacementId = randomUUID();
         const manifest = { ...current.manifest, schemaVersion: 2, baseline: reconcileApprovedBaseline(current.manifest.baseline, current.manifest.pages), triggerType: "coordinated_release", supersedes: current.id };
-        await client.query(
-          "UPDATE twe.publication_jobs SET status='failed', last_error='superseded_by_code_release', updated_at=now() WHERE id=$1 AND status='pending'",
+        const retired = await client.query(
+          abandoned
+            ? `UPDATE twe.publication_jobs SET status='failed', last_error='abandoned_build', updated_at=now()
+               WHERE id=$1 AND status='building' AND updated_at <= now() - interval '${ABANDONED_BUILD_MINUTES} minutes' RETURNING id`
+            : "UPDATE twe.publication_jobs SET status='failed', last_error='superseded_by_code_release', updated_at=now() WHERE id=$1 AND status='pending' RETURNING id",
           [current.id],
         );
+        if (!retired.rowCount) return { status: "unchanged", id: current.id };
         await client.query(
           `INSERT INTO twe.publication_jobs (id, organisation_id, environment, manifest, source_sha, requested_by)
            VALUES ($1,$2,$3,$4,$5,$6)`,

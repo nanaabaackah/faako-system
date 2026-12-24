@@ -1,5 +1,23 @@
 import type { z } from "zod";
 
+export declare function formatDate(value: string | Date | null | undefined): string;
+export declare function formatDateRange(start: string | Date | null | undefined, end: string | Date | null | undefined): string;
+export declare const countries: readonly { readonly code: string; readonly name: string }[];
+export declare const countryCodes: readonly string[];
+export declare function countryName(code: string): string | undefined;
+export declare function destinationLabel(destination: { place?: string; countryCode: string }): string;
+export declare function destinationsHeadline(destinations?: readonly { place?: string; countryCode: string }[], max?: number): string;
+
+type PlaceTime = { dateTime: string; timeZone?: string };
+export declare function isTimeZone(value: unknown): value is string;
+export declare function timeZoneOffset(instant: number, timeZone: string): number;
+export declare function formatOffset(minutes: number): string;
+export declare function wallTime(dateTime: string | undefined): string;
+export declare function zonedDateTime(wall: string, timeZone: string): string | null;
+export declare function matchesTimeZone(dateTime: string, timeZone: string): boolean;
+export declare function setPlaceTime<T extends PlaceTime>(place: T, wall: string): T;
+export declare function setPlaceTimeZone<T extends PlaceTime>(place: T, timeZone: string | undefined): T;
+
 export declare function approvedEditorCopy(
   source: Record<string, unknown>,
 ): Record<string, unknown>;

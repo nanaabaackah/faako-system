@@ -44,6 +44,15 @@ export default function WaterCustomerDrawer({ customerId, onClose, onSaved, form
             <div><dt>Available Water credit</dt><dd>{formatCurrency(detail.waterCredit?.availableCents || 0)}</dd></div>
           </dl>
           {totals.legacyPaidCents > 0 && <p className="admin-modal-meta">{formatCurrency(totals.legacyPaidCents)} marked paid on legacy orders still requires collection reconciliation.</p>}
+          {detail.waterCredit?.needingReviewCents > 0 && <section aria-label="Credit needing review">
+            <h3>Credit needing review</h3>
+            <p className="admin-modal-meta">{formatCurrency(detail.waterCredit.needingReviewCents)} is held on these payments and cannot be used as credit until an owner reviews them.</p>
+            <ul className="water-customer-orders">{(detail.waterCredit.needingReview || []).map((receipt) => <li key={receipt.id}>
+              <strong>{receipt.reference}</strong>
+              <span>{String(receipt.paidAt).slice(0, 10)} · {formatCurrency(receipt.heldCents)} held</span>
+              <span>{receipt.reason}</span>
+            </li>)}</ul>
+          </section>}
           <form className="water-module-form water-order-modal-form" onSubmit={async (event) => {
             event.preventDefault();
             if (saving || !canEdit || !dirty) return;

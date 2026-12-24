@@ -9,7 +9,7 @@ For earlier accepted versions of the same proposal, organization, currency and c
 - Existing unpaid invoice balance remains on the original invoices and is part of the outstanding balance.
 - Reduce the new schedule in billing order (deposit, milestones, balance) by prior billed amounts. On acceptance, save the net schedule and prior amounts in the new acceptance snapshot and cancel unfinished older one-time schedule entries in the same serializable transaction.
 - Fully paid amounts beyond the revised total are displayed as credit requiring reconciliation. No automatic refund, credit posting, cash transfer, or ledger alteration occurs.
-- Do not accept amendments below active billed amounts when prior invoices still have unpaid amounts, with mismatched customer/currency, when paid inactive invoices or unallocated invoices require review, or with unfinished prior recurring schedules. Staff must reconcile first.
+- A downward amendment below active billed amounts is resolved by issuing a credit note on the earlier invoice's unpaid balance (see `invoice-credit-notes.md`); carry-forward counts invoices net of credit notes. Until then, do not accept amendments below active billed amounts when prior invoices still have unpaid amounts, with mismatched customer/currency, when paid inactive invoices or unallocated invoices require review, or with unfinished prior recurring schedules. Staff must reconcile first.
 - If earlier billed amounts change after acceptance, stop additional one-time invoice generation pending reconciliation.
 - Older accepted links and historical acceptance snapshots remain intact. This change does not retroactively rewrite historical invoices or previously accepted amendments.
 

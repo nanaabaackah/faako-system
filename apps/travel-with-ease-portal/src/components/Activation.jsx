@@ -3,6 +3,7 @@ import { TextField, InlineNotice, FileUpload } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import Invitations from "./LazyInvitations.jsx";
 import "../styles/activation.css";
+import { staffDateTime } from "../lib/staffDates.js";
 
 export default function Activation({ status, api, onActivated, onSwitchAccount = () => {} }) {
   const [code, setCode] = useState("");
@@ -118,7 +119,7 @@ export default function Activation({ status, api, onActivated, onSwitchAccount =
           {invitation ? (
             <p role="status">
               <strong>{invitation.role === "owner" ? "Owner" : "Editor"} access</strong> · Expires{" "}
-              {new Date(invitation.expiresAt).toLocaleString()}
+              {staffDateTime(invitation.expiresAt)}
             </p>
           ) : (
             <TextField

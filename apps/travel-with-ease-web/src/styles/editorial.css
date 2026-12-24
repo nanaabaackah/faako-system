@@ -358,6 +358,11 @@ a:focus .link-arrow {
   color: inherit;
   text-underline-offset: 4px;
 }
+/* 44px hit area for standalone text links; the negative margin keeps the layout unchanged. */
+:where(.twe-content-link:not(.button), .journal-landing__text-link) {
+  padding-block: 9px;
+  margin-block: -9px;
+}
 .twe-content-link .link-arrow {
   display: inline-block;
   flex: 0 0 auto;
@@ -383,7 +388,7 @@ a:focus .link-arrow {
 }
 .twe-content-link.button-secondary {
   background: transparent;
-  color: #010c33;
+  color: var(--brand-navy);
 }
 
 .cream-footprint {

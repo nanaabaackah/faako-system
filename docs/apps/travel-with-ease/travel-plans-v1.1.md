@@ -655,6 +655,32 @@ compositions without changing content:
 - Immersive uses a deeper destination canvas, large cover composition and
   image overlays when approved media exists.
 
+### Phase 7 document redesign (22 Dec 2026)
+
+- Quick Access is a grid of clickable cards in the "Your trip at a glance" card
+  style, covering flights, accommodation, when you land, getting around and
+  emergency contacts. Each card is a native button with an Iconsax icon that
+  scrolls to its section. The first-night "show your driver" block stays
+  readable below the cards. Days at a glance are cards that link to each day.
+- Itinerary is a timeline. Stays are image-led cards. Dining and
+  recommendations are compact cards. Essentials show an icon per fact. The
+  recommended budget option has a neutral outline and a label. Inclusions and
+  Do/Don't use icon lists. Safety contacts are tap-to-call cards.
+- Classic, Editorial and Immersive differ in type, composition and imagery.
+  Classic has centred serif titles with a short gold rule. Editorial numbers its
+  sections and uses an asymmetric title column on wide screens. Immersive uses
+  navy title bands, dark cards and a photo cover with overlaid headings. Notes
+  keep Cedarville Cursive in every theme.
+- The renderer sizes itself with container queries (`travel-document`) and
+  `cqi` units, so the CMS Mobile frame matches a phone. Only the flight ticket
+  row scrolls sideways.
+- Card stagger, hover lift and smooth scrolling are off under
+  `prefers-reduced-motion`.
+- The generated PDF draws Quick Access as tiles and matches each theme
+  (Immersive navy cover, Editorial numbering, Classic gold rule). Contents rows
+  are compact and switch to two balanced columns, so a standard pack's contents
+  fits on one page.
+
 Vertical flight tickets, contents navigation, traveller notes, protected
 photos, checklists and source section order remain intact. Reduced-motion users
 receive the same content without entrance or image animation. Initial private
@@ -870,13 +896,98 @@ the signature and pack closing heading use Meow Script. Editorial and
 Immersive keep the brand fonts. Fonts are same-origin, so the existing
 `font-src 'self'` policies apply; no Google request is made for them.
 
-Save as PDF (owner decision 1): the travel pack has a "Save as PDF" button.
-It loads every photo (normally loaded on scroll) and the fonts, then opens the
-browser print dialog. The print stylesheet uses A4, starts each section on a
-new page, keeps colours, hides controls and prints link destinations.
+Save as PDF: replaced on 21 December 2026 by a generated file; see below.
 
 Evidence: API parity tests (projection, validation, booking-reference flag,
 amendment merge), UI format tests, portal schema test for new sections, the
 browser layout check across proposal/pack, three cover layouts and 320–1440 px,
 screenshots of every new block at 375 and 1200 px, and a print-emulated A4 PDF
 (17 pages for the demo pack) embedding all four font families.
+
+## Generated PDF, flight tickets, time zones and UI rules — 21 December 2026
+
+Opening block: proposal and pack covers sit directly on the page in every
+layout, with no panel, fill or outline. Classic places the photo beside the
+text, Editorial uses a wide photo and Immersive a taller one with the largest
+heading. Cards have no one-sided coloured borders in the shared document, the
+portal, the website enquiry panel or client emails. Full gold outlines that are
+part of the approved design stay, including flight tickets. Staff emails keep
+their markup because pinned outbox messages are matched against it exactly.
+
+Generated PDF: "Save as PDF" builds an A4 file in the traveller's browser with
+jsPDF (`packages/ui/src/travel-document/pdf.ts`). It is not a print of the page.
+It reads the same verified projection, so it adds no data access and no server
+work. Text is selectable; contents entries, phone, email and map links work.
+The library and fonts load only on request. Embedded OFL fonts are subsets for
+Latin (including Ghanaian and Turkish letters), Greek and Cyrillic; letters in
+other scripts print as "?" and emoji are omitted. Photos that cannot be loaded
+are left out and reported in a toast. Attached documents are listed, not merged.
+
+Flight time zones: departure and arrival have an optional IANA `timeZone`. The
+entered clock time is the source of truth and the offset is derived for that
+date (`packages/validation/src/zoned-time.js`). Previously the builder converted
+times with the staff member's computer time zone. The API rejects unknown zones
+and clock times skipped by daylight saving. Existing revisions are unchanged and
+no migration is needed. Confirming a zone is not a material proposal change, and
+a zone set in a pack survives a proposal update for the same airport. Rollback
+note: older builds reject revisions saved with `timeZone`, so roll forward once
+staff use it.
+
+Flight tickets: one horizontal row in departure order at every size. A ticket
+tears when the scheduled departure instant passes, calculated on the page from
+the departure time and airport zone. Nothing is stored and no worker runs. If it
+passes while the pack is open the tear plays once; otherwise the ticket opens
+already torn. Tickets without a confirmed departure zone never tear on their
+own. Dragging a stub off is still possible, lasts for that visit only and has no
+restore control. A torn ticket does not mean the flight left or was boarded. The
+state relies on the device clock being correct.
+
+## Creating a travel pack from an accepted proposal
+
+**Create travel pack** first shows a short summary, read from
+`GET /api/agent/travel-plans/:reference/conversion` (`plans.read`; nothing is
+changed):
+
+- **Moves across:** travellers who accepted, the pricing option(s) they chose,
+  and the visible sections.
+- **Left out:** pricing options nobody chose. Hidden sections move across but
+  stay hidden.
+- **Still needed before sending:** flights or stays without a booking
+  reference, and more than one pricing option still listed.
+
+Conversion keeps only the chosen pricing options. If anything is removed, the
+pack starts from a new revision; the accepted proposal stays unchanged as the
+pack's proposal snapshot. With no recorded choice, every option stays and the
+pack asks staff to keep the booked one. Applying an accepted proposal update to
+an existing pack follows the same rule. Payment terms and delivery conditions
+are unchanged.
+
+Until it is delivered, the pack shows the same **Before sending** list. When a
+proposal started from an enquiry, the group roster starts with that client's
+name and email.
+
+## Dining price levels follow the trip currency — 21 December 2026
+
+Dining price levels (1–4, stored as numbers) show the sign of the currency set
+at the start of the trip instead of a fixed cedi sign: ₵₵ for GHS, $$ for USD,
+€€ for EUR, ££ for GBP. Currencies without a single-character sign, such as KES
+or CHF, show "Price 2 of 4". The same helper (`travelPriceLevel` in
+`@faako/ui/travel-document`) drives the CMS editor, the CMS preview, the client
+link and the generated PDF. Changing the trip currency changes only the sign;
+no amount is converted. Saved levels are unchanged.
+
+List dates were audited at the same time. The list shows the dates of the
+version the client has; while an update is still a draft, the list keeps the
+published dates and refreshes when the update is published. No defect was
+found, so nothing changed there.
+
+## Post-trip feedback and reviews — 22 December 2026
+
+Added to v1.1.0 as P1. The audit of existing reviews, notifications, scheduling,
+client access and settings, the implementation plan, owner decisions D1–D13 and
+the release acceptance checklist are in
+[`post-trip-feedback-v1.1.md`](./post-trip-feedback-v1.1.md). The decisions were
+approved and the feature is built (implementation notes in section 14 of that
+document). Travel plans show a Feedback panel once the trip has ended, and staff
+can mark a trip cancelled so no request goes out. v1.1.0 release acceptance
+includes that checklist.

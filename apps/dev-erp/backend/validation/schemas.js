@@ -29,6 +29,7 @@ export const publicBookingSchema = z.object({
   meetingPlatform: z.enum(["GOOGLE_MEET", "ZOOM", "WHATSAPP", "FACETIME"]).optional(),
   durationMinutes: z.number().int().min(15).max(240).optional(),
   company: z.string().max(250).optional(),
+  providerId: z.number().int().positive().max(2147483647).nullable().optional(),
 });
 
 export const productivityEntrySchema = z.object({

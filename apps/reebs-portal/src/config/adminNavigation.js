@@ -84,6 +84,7 @@ const BOTTOM_ICONS_BY_KEY = {
   pos: faStore,
   payments: faMoneyCheckDollar,
   purchases: faReceipt,
+  settings: faSliders,
   water: faBoxesStacked,
 };
 
@@ -179,15 +180,17 @@ const buildBottomItem = (moduleKey, overrides = {}) => {
   };
 };
 
+// Modules switched off by the REEBS v1.0.0 policy resolve to null here and drop out.
 const BASE_BOTTOM_NAV_ITEMS = [
-  buildBottomItem("home", { label: "Home" }),
+  buildBottomItem("home", { label: "Dashboard" }),
   buildBottomItem("inventory", { label: "Stock" }),
   buildBottomItem("pos", { label: "POS" }),
   buildBottomItem("payments", { label: "Payments" }),
+  buildBottomItem("settings", { label: "Settings" }),
 ].filter(Boolean);
 
 const DRIVER_BOTTOM_NAV_ITEMS = [
-  buildBottomItem("home", { label: "Home" }),
+  buildBottomItem("home", { label: "Dashboard" }),
   buildBottomItem("bookings", { label: "Bookings" }),
   buildBottomItem("delivery", { label: "Delivery" }),
   buildBottomItem("directory", {

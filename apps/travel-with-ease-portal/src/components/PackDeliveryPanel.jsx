@@ -42,8 +42,8 @@ export default function PackDeliveryPanel({api,session,record,disabled,onBusyCha
     finally{lock.current=false;setOperation(null);}
   };
   return <section className="travel-plan-editor-panel travel-pack-delivery" aria-label="Travel pack delivery">
-    <div className="travel-plan-editor-panel__title"><h3>Delivery</h3><Button type="button" variant="secondary" icon="refresh" iconPosition="start" disabled={loading||busy} onClick={()=>setRefresh(v=>v+1)}>Refresh</Button></div>
-    {loading?<AnimatedLoadingState compact title="Loading delivery" message={null}/>:error?<p role="alert">{error}</p>:data&&<>
+    <div className="travel-plan-editor-panel__title"><h3>Delivery</h3><Button type="button" variant="secondary" disabled={loading||busy} onClick={()=>setRefresh(v=>v+1)}>Refresh</Button></div>
+    {loading?<AnimatedLoadingState layout="list" count={2} title="Loading delivery" message={null}/>:error?<p role="alert">{error}</p>:data&&<>
       <p>{data.fullyPaid?"Fully paid":"Balance outstanding"} · {data.status==="delivered"?"Sent":data.status==="approved"?"Approved":"Not approved"}</p>
       {!data.deliveryEnabled&&<p>Delivery unavailable</p>}
       {data.group&&data.recipients.map(item=><p key={item.email}>{item.name} · {item.email}</p>)}
@@ -56,9 +56,9 @@ export default function PackDeliveryPanel({api,session,record,disabled,onBusyCha
         const idle=!["pending","processing"].includes(share.delivery_status);
         return <div key={share.id} className="travel-pack-delivery__recipient"><strong>{share.recipient_name}</strong><p>{share.recipient_email}</p><small>{share.revoked_at?"Revoked":expired?"Expired":"Access through "+date(share.expires_at)} · {share.email_status}</small>
           {canDeliver&&<div className="travel-plan-builder__actions">
-            {idle&&!expired&&data.deliveryEnabled&&data.fullyPaid&&!share.revoked_at&&<Button type="button" variant="secondary" icon="refresh" iconPosition="start" loading={pending("resend",share.id)} loadingLabel="Resending…" disabled={disabled||busy} onClick={()=>setConfirmation({action:"resend",share})}>Resend</Button>}
-            {idle&&!expired&&data.deliveryEnabled&&data.fullyPaid&&<Button type="button" variant="secondary" icon="refresh" iconPosition="start" loading={pending("regenerate",share.id)} loadingLabel="Regenerating…" disabled={disabled||busy} onClick={()=>setConfirmation({action:"regenerate",share})}>Regenerate</Button>}
-            {!share.revoked_at&&share.delivery_status!=="processing"&&<Button type="button" variant="secondary" icon="close" iconPosition="start" loading={pending("revoke",share.id)} loadingLabel="Revoking…" disabled={disabled||busy} onClick={()=>setConfirmation({action:"revoke",share})}>Revoke</Button>}
+            {idle&&!expired&&data.deliveryEnabled&&data.fullyPaid&&!share.revoked_at&&<Button type="button" variant="secondary" loading={pending("resend",share.id)} loadingLabel="Resending…" disabled={disabled||busy} onClick={()=>setConfirmation({action:"resend",share})}>Resend</Button>}
+            {idle&&!expired&&data.deliveryEnabled&&data.fullyPaid&&<Button type="button" variant="secondary" loading={pending("regenerate",share.id)} loadingLabel="Regenerating…" disabled={disabled||busy} onClick={()=>setConfirmation({action:"regenerate",share})}>Regenerate</Button>}
+            {!share.revoked_at&&share.delivery_status!=="processing"&&<Button type="button" variant="secondary" loading={pending("revoke",share.id)} loadingLabel="Revoking…" disabled={disabled||busy} onClick={()=>setConfirmation({action:"revoke",share})}>Revoke</Button>}
           </div>}
         </div>;
       })}

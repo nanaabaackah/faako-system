@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { InlineNotice, StatusPill, ERPConfirmDialog, SelectField, TextField, FileUpload, useToast } from "@faako/ui";
 import { ADMIN_THEME_OPTIONS, readAdminPreferences, writeAdminPreferences } from "@faako/theme/adminPreferences";
 import "../styles/account-settings.css";
+import { staffDateTime } from "../lib/staffDates.js";
+import { imageAccept, imageProblem, isImageFile, prepareImage } from "../lib/phonePhoto.js";
 
 const roleLabel = role => role === "platform_admin" ? "Superadmin" : String(role || "staff").replaceAll("_", " ");
 const migrationMessages = {
@@ -85,8 +87,7 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
       applyProfile(result.profile); finishProfileAction("success", operation === "appearance" ? "Appearance saved" : "Profile updated"); return true;
     } catch(error) { finishProfileAction("error", operation === "appearance" ? "Appearance not saved" : "Profile not saved", error.message || "Your profile could not be saved."); return false; }
   };
-  const expires = session.expiresAt ? new Date(session.expiresAt) : null;
-  const expiresLabel = expires && !Number.isNaN(expires.getTime()) ? expires.toLocaleString() : "Check your session status";
+  const expiresLabel = staffDateTime(session.expiresAt, "Check your session status");
   return <section className="account-workspace" aria-labelledby="profile-settings-heading" data-tour="account-settings">
     <header className="workspace-intro"><h2 id="profile-settings-heading">Profile &amp; settings</h2></header>
     <div className="account-summary">
@@ -102,11 +103,14 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
       <div className="profile-photo-editor">
         <ProfileAvatar user={user} size="large" />
         <div><h3 id="my-profile-heading">My profile</h3><p>Your photograph is private to the staff workspace.</p>
-          <div className="editor-actions"><FileUpload className="profile-photo-picker" label="Choose photograph" accept="image/jpeg,image/png,image/webp" disabled={state.busy} onChange={async event=>{
-            const file=event.target.files?.[0]; if(!file || state.busy)return;
-            if(file.size>3*1024*1024){event.target.value="";finishProfileAction("warning", "Photograph too large", "Choose a photograph up to 3 MiB.");return;}
+          <div className="editor-actions"><FileUpload className="profile-photo-picker" label="Choose photograph" accept={imageAccept()} disabled={state.busy} onChange={async event=>{
+            let file=event.target.files?.[0]; if(!file || state.busy)return;
+            if(!isImageFile(file)){event.target.value="";finishProfileAction("warning", "Choose a photograph", "Choose a JPEG, PNG, WebP or HEIC photo.");return;}
             setPhotoProgress(null);
             setState({busy:true,operation:"photo",message:"",error:""});
+            // Avatars are small: any phone photo is resized to fit the 3 MiB limit.
+            try{file=await prepareImage(file,{maxBytes:3*1024*1024,maxEdge:1600});}
+            catch(error){event.target.value="";finishProfileAction("warning", "Photograph not saved", imageProblem(error, "3 MiB"));return;}
             try{const result=await api.upload("/api/auth/profile/photo",{body:file,onProgress:setPhotoProgress,headers:{"Content-Type":file.type,"X-CSRF-Token":session.csrfToken}});applyProfile(result.profile);finishProfileAction("success", "Profile photograph updated");}
             catch(error){finishProfileAction("error", "Photograph not saved", error.message || "The photograph could not be saved.");}
             event.target.value="";
@@ -136,8 +140,8 @@ export default function AccountSettings({ api, session, initialPane, onLogout, o
       <SelectField label="Colour theme" disabled={state.busy} value={form.appearance} options={ADMIN_THEME_OPTIONS.map(option=>({...option,label:option.value==="system"?"Use device setting":option.label}))} onChangeValue={async value=>{const next={...form,appearance:value};setForm(next);await saveProfile(next, "appearance");}}/>
       {state.operation === "appearance" && <p role="status"><span className="twe-action-spinner" aria-hidden="true"/> Saving appearance…</p>}
     </section>}
-    {pane==="security" && <section className="workspace-panel account-security" aria-labelledby="security-heading"><h3 id="security-heading">Sign-in and security</h3><p>Your verified identity and sign-in controls are managed through your approved work account.</p><p>Current session expires: {expiresLabel}</p><div className="editor-actions"><Button type="button" icon="logout" onClick={()=>onLogout(false)}>Sign out this device</Button><Button type="button" variant="danger" icon="logout" onClick={()=>setConfirmation({kind:"logout",title:"Sign out all devices?",message:"Every active Travel With Ease portal session for this account will end.",label:"Sign out all devices"})}>Sign out all devices</Button></div></section>}
-    {handover && <section className="workspace-panel account-security" aria-labelledby="handover-approval-heading"><h3 id="handover-approval-heading">Staging developer handover</h3><p>Approval reference: <strong>{handover.approval_reference}</strong></p><p>You become Owner; the developer becomes Superadmin. Both sessions end.</p><p>Expires {new Date(handover.expires_at).toLocaleString()}.</p>{handover.can_approve?<Button type="button" variant="primary" disabled={handoverBusy} loading={handoverBusy} onClick={()=>setConfirmation({kind:"handover",title:"Approve staging handover?",message:"You will become Owner, the developer will become Superadmin, and both application sessions will end.",label:"Approve and sign out"})}>Approve handover and sign out</Button>:<p>Awaiting approval from the selected client. Do not share sign-in codes.</p>}</section>}
+    {pane==="security" && <section className="workspace-panel account-security" aria-labelledby="security-heading"><h3 id="security-heading">Sign-in and security</h3><p>Your verified identity and sign-in controls are managed through your approved work account.</p><p>Current session expires: {expiresLabel}</p><div className="editor-actions"><Button type="button" onClick={()=>onLogout(false)}>Sign out this device</Button><Button type="button" variant="danger" onClick={()=>setConfirmation({kind:"logout",title:"Sign out all devices?",message:"Every active Travel With Ease portal session for this account will end.",label:"Sign out all devices"})}>Sign out all devices</Button></div></section>}
+    {handover && <section className="workspace-panel account-security" aria-labelledby="handover-approval-heading"><h3 id="handover-approval-heading">Staging developer handover</h3><p>Approval reference: <strong>{handover.approval_reference}</strong></p><p>You become Owner; the developer becomes Superadmin. Both sessions end.</p><p>Expires {staffDateTime(handover.expires_at)}.</p>{handover.can_approve?<Button type="button" variant="primary" disabled={handoverBusy} loading={handoverBusy} onClick={()=>setConfirmation({kind:"handover",title:"Approve staging handover?",message:"You will become Owner, the developer will become Superadmin, and both application sessions will end.",label:"Approve and sign out"})}>Approve handover and sign out</Button>:<p>Awaiting approval from the selected client. Do not share sign-in codes.</p>}</section>}
     <ERPConfirmDialog open={Boolean(confirmation)} title={confirmation?.title} message={confirmation?.message} confirmLabel={confirmation?.label} loading={handoverBusy} onCancel={()=>setConfirmation(null)} onConfirm={async()=>{const kind=confirmation?.kind;setConfirmation(null);if(kind==="logout"){onLogout(true);return;}if(kind==="handover"){setHandoverBusy(true);try{await api.post(`/api/agent/administration/handover/${handover.reference}/approve`,{json:{approved:true},responseMode:"data",headers:{"X-CSRF-Token":session.csrfToken}});onHandoverCompleted();}catch(error){finishProfileAction("error", "Handover not approved", error.message || "The approval was not completed.");}finally{setHandoverBusy(false);}}}}/>
   </section>;
 }

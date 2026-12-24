@@ -17,6 +17,7 @@ const DEFAULT_MODULE_STATE = {
   state: ERP_MODULE_STATES.ENABLED,
 };
 
+// One entry per main menu item. A list in requiredPermission means any one of them opens it.
 export const DEV_ERP_ADMIN_MODULES = [
   {
     key: "home",
@@ -40,6 +41,17 @@ export const DEV_ERP_ADMIN_MODULES = [
     requiredPermission: "dashboard",
   },
   {
+    key: "clients",
+    label: "Clients",
+    ...DEFAULT_MODULE_STATE,
+    path: "/clients",
+    legacyRoutes: [{ from: "/faako-onboarding", to: "/clients/enquiries" }],
+    group: ERP_MODULE_GROUPS.SALES,
+    status: ERP_MODULE_STATUSES.STABLE,
+    core: false,
+    requiredPermission: ["clients", "faako-onboarding"],
+  },
+  {
     key: "projects",
     label: "Projects",
     ...DEFAULT_MODULE_STATE,
@@ -60,14 +72,26 @@ export const DEV_ERP_ADMIN_MODULES = [
     requiredPermission: "proposals",
   },
   {
-    key: "faako-onboarding",
-    label: "Form Submissions",
+    key: "finance",
+    label: "Finance",
     ...DEFAULT_MODULE_STATE,
-    path: "/faako-onboarding",
-    group: ERP_MODULE_GROUPS.SALES,
+    path: "/finance",
+    legacyRoutes: [{ from: "/accounting", to: "/finance" }, { from: "/invoicing", to: "/finance/invoices" }],
+    group: ERP_MODULE_GROUPS.FINANCE,
+    status: ERP_MODULE_STATUSES.STABLE,
+    core: true,
+    requiredPermission: ["accounting", "invoicing"],
+  },
+  {
+    key: "appointments",
+    label: "Appointments",
+    ...DEFAULT_MODULE_STATE,
+    path: "/appointments",
+    legacyRoutes: [{ from: "/bookings", to: "/appointments" }],
+    group: ERP_MODULE_GROUPS.OPERATIONS,
     status: ERP_MODULE_STATUSES.STABLE,
     core: false,
-    requiredPermission: "faako-onboarding",
+    requiredPermission: "bookings",
   },
   {
     key: "rent",
@@ -76,61 +100,8 @@ export const DEV_ERP_ADMIN_MODULES = [
     path: "/rent",
     group: ERP_MODULE_GROUPS.OPERATIONS,
     status: ERP_MODULE_STATUSES.STABLE,
-    core: true,
+    core: false,
     requiredPermission: "rent",
-    children: [
-      {
-        key: "bookings",
-        label: "Appointments",
-        path: "/bookings",
-        requiredPermission: "bookings",
-      },
-    ],
-  },
-  {
-    key: "customers",
-    label: "Customers",
-    ...DEFAULT_MODULE_STATE,
-    navLabel: "Organizations",
-    path: "/organizations",
-    group: ERP_MODULE_GROUPS.TEAM,
-    status: ERP_MODULE_STATUSES.STABLE,
-    core: true,
-    requiredPermission: "organizations",
-  },
-  {
-    key: "payments",
-    label: "Payments",
-    ...DEFAULT_MODULE_STATE,
-    path: "/accounting",
-    matchPaths: ["/invoicing", "/invoice/view/:token"],
-    group: ERP_MODULE_GROUPS.FINANCE,
-    status: ERP_MODULE_STATUSES.STABLE,
-    core: true,
-    includeInNavigation: false,
-    children: [
-      {
-        key: "accounting",
-        label: "Accounting",
-        path: "/accounting",
-        requiredPermission: "accounting",
-      },
-      {
-        key: "invoicing",
-        label: "Invoicing",
-        path: "/invoicing",
-        requiredPermission: "invoicing",
-      },
-    ],
-  },
-  {
-    key: "reports",
-    label: "Reports",
-    ...DEFAULT_MODULE_STATE,
-    path: "/reports",
-    group: ERP_MODULE_GROUPS.INSIGHTS,
-    status: ERP_MODULE_STATUSES.STABLE,
-    requiredPermission: "reports",
   },
   {
     key: "system-health",
@@ -139,7 +110,29 @@ export const DEV_ERP_ADMIN_MODULES = [
     path: "/system-health",
     group: ERP_MODULE_GROUPS.INSIGHTS,
     status: ERP_MODULE_STATUSES.STABLE,
+    core: false,
     requiredPermission: "system-health",
+  },
+  {
+    key: "notifications",
+    label: "Notifications",
+    ...DEFAULT_MODULE_STATE,
+    path: "/notifications",
+    group: ERP_MODULE_GROUPS.INSIGHTS,
+    status: ERP_MODULE_STATUSES.STABLE,
+    core: false,
+    requiredPermission: ["reports", "system-health"],
+  },
+  {
+    key: "settings",
+    label: "Settings",
+    ...DEFAULT_MODULE_STATE,
+    path: "/settings",
+    legacyRoutes: [{ from: "/organizations", to: "/settings/organisations" }, { from: "/user-control", to: "/settings/users" }, { from: "/users", to: "/settings/users" }, { from: "/reports", to: "/settings/notifications" }],
+    group: ERP_MODULE_GROUPS.SYSTEM,
+    status: ERP_MODULE_STATUSES.STABLE,
+    core: true,
+    requiredPermission: ["settings", "organizations", "user-control", "reports"],
   },
   {
     key: "audit-logs",
@@ -148,36 +141,19 @@ export const DEV_ERP_ADMIN_MODULES = [
     path: "/audit-logs",
     group: ERP_MODULE_GROUPS.INSIGHTS,
     status: ERP_MODULE_STATUSES.STABLE,
+    core: false,
     requiredPermission: "audit-logs",
   },
   {
-    key: "users",
-    label: "Users",
+    key: "profile",
+    label: "Profile",
     ...DEFAULT_MODULE_STATE,
-    path: "/user-control",
-    legacyRoutes: [{ from: "/users", to: "/user-control" }],
+    path: "/profile",
     group: ERP_MODULE_GROUPS.TEAM,
     status: ERP_MODULE_STATUSES.STABLE,
-    core: true,
-    requiredPermission: "user-control",
-    children: [
-      {
-        key: "profile",
-        label: "Profile",
-        path: "/profile",
-        requiredPermission: "profile",
-      },
-    ],
-  },
-  {
-    key: "settings",
-    label: "Settings",
-    ...DEFAULT_MODULE_STATE,
-    path: "/settings",
-    group: ERP_MODULE_GROUPS.SYSTEM,
-    status: ERP_MODULE_STATUSES.STABLE,
-    core: true,
-    requiredPermission: "settings",
+    core: false,
+    includeInNavigation: false,
+    requiredPermission: "profile",
   },
 ];
 
@@ -188,5 +164,9 @@ export const getDevErpCoreAdminModules = () => getCoreModules(DEV_ERP_ADMIN_MODU
 export const getDevErpOptionalAdminModules = () => getOptionalModules(DEV_ERP_ADMIN_MODULES);
 export const getDevErpLegacyRouteTarget = (path) => getLegacyRouteTarget(DEV_ERP_ADMIN_MODULES, path);
 export const isDevErpCoreAdminModule = isCoreModule;
+
+// Old address -> new address, so bookmarks and emailed links keep working.
+export const DEV_ERP_LEGACY_ROUTES = DEV_ERP_ADMIN_MODULES.flatMap((module) => module.legacyRoutes ?? [])
+  .filter(({ from }) => from !== "/");
 
 export default DEV_ERP_ADMIN_MODULES;

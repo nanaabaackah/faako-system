@@ -9,9 +9,23 @@ Superadmin changes Owner/Editor roles with an approval reference; Owners manage
 Editors. At least one active Owner must remain. No portal control assigns
 Superadmin.
 
+## Menu and dashboard
+
+The menu has three groups. **Travel Management**: Overview, Enquiries (with
+enquiry forms and the detailed questionnaire) and Travel Plans (proposals and
+travel packs). **Website Management**: Pages, Brand & Assets, Media library and
+Email templates. **Administration**: Staff access, Activity and, for Superadmin
+only, System. Staff see only the entries their role allows.
+
+The Overview starts with **Needs attention**: new enquiries, proposals or updates
+waiting for approval, client responses (changes requested or accepted), planning
+fees still owed, and trips starting in the next 30 days. Each row opens the
+record and names the next step, such as "Review and approve" or "Create the
+travel pack". The proposal and travel pack lists show the same next step.
+
 1. Open your staff portal and sign in with the Google account invited to the
    workspace. Complete Cloudflare verification/MFA and account activation.
-2. Open **Content**. On desktop, choose a website page from the Content submenu;
+2. Open **Pages**. On desktop, choose a website page from the Pages submenu;
    on mobile, use the **Website Content** tab and then choose the section.
 3. Update text, choose approved library images and check alternative text.
 4. Drafts autosave after you pause typing. Wait for Saved before leaving. Save
@@ -60,7 +74,20 @@ A replacement is a new revision; existing published content is not overwritten.
 Images are held privately until a permitted editor selects them and publishes a
 saved content revision.
 
-Open the standalone **Brand & Assets** workspace from the desktop Content submenu
+Every image picker (trip photos, covers, section images, website images and
+logos) also offers **Upload from device**. A photo uploaded there is saved to the
+library and selected straight away; if a multi-photo picker is already full, the
+photo is saved but not selected.
+
+Phone photos in HEIC/HEIF are accepted from the device. On iPhone and iPad the
+browser hands over a JPEG itself. On other devices the CMS converts the photo to
+JPEG before upload, keeping it within 4096 px and 20 million pixels. The decoder
+(`heic-to`, LGPL-3.0) loads only when such a file is chosen (about 790 KB
+gzipped, with its own build budget). It decodes in a blob worker, so the CMS
+policy adds `worker-src 'self' blob:`; scripts still never use `eval`. Google
+Drive imports are decoded on the server and still accept JPG, PNG and WebP only.
+
+Open the standalone **Brand & Assets** workspace from Website Management
 or the mobile Content tabs. Select from the curated heading and body fonts or
 assign uploaded images to the header wordmark, scrolled logo, footer logo,
 favicon and default social preview. Logo and brand-image pickers require an
@@ -74,6 +101,29 @@ font, SVG, executable or document files is intentionally not supported by the
 image-only asset pipeline. Brand edits are drafts until previewed and published,
 like other content. Changing a logo or font does not bypass the verified
 Cloudflare deployment process.
+
+### Colours, buttons and fonts
+
+**Brand & Assets** also sets the website's **Primary**, **Accent**,
+**Background** and **Text** colours (picker or six-digit HEX) and the **Button
+shape** (Rounded, Pill or Square). A sample shows the result, and four contrast
+checks show whether text, white button text, the primary colour and the accent
+stay readable. A draft can't be saved while a check fails; the save error
+names the failing pair. **Use default**
+resets one colour; **Restore original brand** resets colours and buttons, but
+not logos or fonts. Only a Superadmin can set an exact button corner radius
+(and logo sizes); the API enforces this too.
+
+Unset values keep the approved TWE identity: navy `#010c33`, gold `#d8b56a`,
+cream `#f4ede3` and text `#091331`. The website's stylesheets read these
+through the `--brand-*` variables, so a published change applies across the
+public site. The CMS keeps its own Faako styling. By owner decision, proposals,
+travel packs and emails keep the fixed TWE styling and do not follow these
+settings, so documents already sent never change appearance.
+
+All website fonts are self-hosted from `/fonts` (SIL Open Font License); the
+site no longer loads Google Fonts, and the security policy allows fonts from
+this site only.
 
 ## Travel footprint
 
@@ -92,6 +142,29 @@ enquiry confirmation is not a booking confirmation. Do not copy personal details
 into public articles or analytics. Inbox lists show only the traveller name and
 an operational summary; email, phone and questionnaire details load only after
 an authorised staff member opens the individual enquiry.
+
+### Detailed questionnaire
+
+Choose a **Service** at the top to see the steps that service's clients are
+asked: Travel Readiness Session, Full Trip Planning, Premium Concierge, Group
+Trip Planning, Package enquiries, or Help me choose (clients who haven't picked
+a service yet). Preview opens on the same service.
+
+- A step marked **shared** is also asked for the services it names. Changes to
+  its title, questions or order apply to all of them.
+- **Edit for this service only** gives the chosen service its own copy of the
+  step in the same place. Its questions stay shared, so wording edits still
+  apply everywhere, but adding, removing or reordering questions in the copy
+  affects only this service.
+- **Remove step** takes the step away from this service only. A step no other
+  service uses is deleted.
+- **Add a step from another service** reuses an existing step.
+- **Show this question** can depend on an earlier answer in the same service.
+
+Contact, routing and group follow-up questions are fixed. Forms saved before
+Premium Concierge had its own steps keep asking it the Full Trip Planning
+questions until they're changed. Activation creates a new version; enquiries
+already submitted keep the questions they were asked.
 
 Use Account to manage available personal preferences and Tutorial Mode. Ask your
 Owner about staff access; application roles do not grant Cloudflare, Railway,

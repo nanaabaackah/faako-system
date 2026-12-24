@@ -37,6 +37,12 @@ driver navigation retain their existing specialized destinations. The desktop
 account link uses the authenticated user and existing profile route; appearance,
 logout and other account controls remain in Sidecar. No second session/menu model.
 
+**Update (REEBS v1.0.0, 24 Dec 2026):** the desktop Quick Access tabs are hidden
+because they duplicated the sidebar; only the account link remains there.
+Tablet and mobile show Dashboard, Stock, Settings, and Water for Water roles.
+POS and Payments are switched off by the module policy
+(`v1-module-policy.md`).
+
 ### 11–14. Metrics, integration, isolation and API
 
 All visible values come through authenticated `dashboardOverview` and existing

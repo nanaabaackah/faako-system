@@ -53,3 +53,24 @@ test("client documents apply the approved cover and section layout contract",()=
   for(const layout of ["classic","editorial","immersive"]) assert.match(styles,new RegExp(`data-layout=\\"${layout}\\"`));
   assert.match(styles,/@media\(prefers-reduced-motion:reduce\)/);
 });
+
+test("feedback links stay in the fragment and reach only the feedback API", async () => {
+  const { feedbackTokenFromHash, feedbackRequest, feedbackClosingDate } = await import("../src/lib/feedback-client.js");
+  const source = file => readFileSync(new URL("../" + file, import.meta.url), "utf8");
+  const token = "f1.6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b.1.1900000000." + "a".repeat(43);
+  assert.equal(feedbackTokenFromHash("#t=" + token), token);
+  assert.equal(feedbackTokenFromHash("#t=" + token + "&t=" + token), "");
+  assert.equal(feedbackTokenFromHash("#access=" + token), "");
+  assert.equal(feedbackTokenFromHash("?t=" + token), "");
+  let call;
+  const data = await feedbackRequest("https://api.example.test/", "context", { token }, undefined, async (url, init) => { call = { url, init }; return new Response(JSON.stringify({ data: { firstName: "Ama" } }), { status: 200 }); });
+  assert.equal(data.firstName, "Ama");
+  assert.equal(call.url, "https://api.example.test/api/public/feedback/context");
+  assert.equal(call.init.credentials, "omit");
+  assert.equal(call.init.referrerPolicy, "no-referrer");
+  await assert.rejects(feedbackRequest("", "delete", {}), /Unknown feedback action/);
+  await assert.rejects(feedbackRequest("", "submit", {}, undefined, async () => new Response(JSON.stringify({ error: { message: "This feedback link has expired or been replaced." } }), { status: 410 })), { status: 410 });
+  assert.equal(feedbackClosingDate("2027-03-22T00:00:00.000Z"), "21 March 2027");
+  assert.match(source("public/_headers"), /\/feedback\n\s+X-Robots-Tag: noindex/);
+  assert.match(source("src/pages/feedback.astro"), /noindex, nofollow, noarchive/);
+});

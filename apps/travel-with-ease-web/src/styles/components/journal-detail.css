@@ -27,7 +27,7 @@
   margin-right: 12px;
 }
 .journal-detail__category:hover { text-decoration: underline; }
-.journal-detail__series { font-size: .85rem; color: #77551b; font-weight: 600; }
+.journal-detail__series { font-size: .85rem; color: var(--brand-gold-deep); font-weight: 600; }
 .journal-detail__header h1 {
   max-width: 19ch;
   margin: clamp(16px, 2vw, 24px) 0 14px;
@@ -130,7 +130,7 @@
 .journal-detail__facts dt { color: #545d68; }
 .journal-detail__facts dd { margin: 0; color: var(--brand-navy); font-weight: 600; text-align: right; }
 .journal-detail__section-header { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; }
-.journal-detail__section-header .twe-content-link { font-size: .83rem; white-space: nowrap; color: #77551b; }
+.journal-detail__section-header .twe-content-link { font-size: .83rem; white-space: nowrap; color: var(--brand-gold-deep); }
 .journal-detail__side-list { display: grid; }
 .journal-detail__related-item {
   display: grid;
@@ -228,7 +228,7 @@ body main .journal-detail .journal-detail__planning p { color: #f1e9dd; }
   object-fit: cover;
 }
 .journal-detail__more-card > a > div { padding: 16px 0; }
-.journal-detail__more-card span { color: #77551b; font-size: .78rem; font-weight: 700; }
+.journal-detail__more-card span { color: var(--brand-gold-deep); font-size: .78rem; font-weight: 700; }
 .journal-detail__more-card h3 { font-size: clamp(1.2rem, 1.6vw, 1.5rem); margin: 9px 0 12px; }
 .journal-detail__more-card time { font-size: .8rem; color: #586071; }
 .journal-detail__more-card a:hover h3 { text-decoration: underline; text-underline-offset: 4px; }

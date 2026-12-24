@@ -1,0 +1,32 @@
+# Dev ERP changelog
+
+## Unreleased
+
+**Added**
+- Nightly archival of old System Health records, off until a checked backup restore date is set in `MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON`.
+
+**Fixed**
+- Settings > Finance saves the chosen currency.
+
+## 1.0.0 (21 December 2026)
+
+First stable release.
+
+**Added**
+- Client records linked to projects, proposals, invoices, appointments and payment links.
+- Finance pages for payments, expenses, transactions and reports, with an export.
+- Appointment providers, working hours, time off, booking rules and optional client reminders.
+- Business details, payment instructions and invoice defaults in Settings.
+- A Notifications page with an inbox and a history of sent emails.
+- A switch that turns Rent off without removing its records.
+- Credit notes, expiring invoice links and online invoice payment.
+
+**Changed**
+- The menu is grouped, and each module has one submenu. Old addresses still work.
+- Dashboard, Finance and the weekly report use the same totals.
+- Issued invoices keep the business details they were sent with.
+- Paid and invoiced ledger entries can be archived, but not deleted.
+- Alert settings and report schedules are limited to the platform administrator.
+
+**Not in this release**
+- Portfolio editor, project milestones and documents, and client self-rescheduling.

@@ -1,5 +1,6 @@
 /* eslint-disable jsx-a11y/no-noninteractive-element-to-interactive-role */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { FINANCE_RANGES, getRangeLabel } from "../Finance/financeRanges";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiArrowRight, FiChevronDown } from "react-icons/fi";
 import { AnimatedLoadingState, DateField, ERPPrimaryAction, ERPStatusBadge, SelectField } from "@faako/ui";
@@ -22,12 +23,11 @@ import { getAggregateSiteStatus } from "../../utils/siteStatus";
 import { formatStatusLabel, getStatusTone, isHealthyStatus } from "../../utils/status";
 import { buildUserScopedCacheKey, readOfflineCache, writeOfflineCache } from "../../utils/offlineCache";
 import { hasModuleAccess } from "../../utils/moduleAccess";
-import { convertAmountToDisplayGhs, formatGhsAmount } from "../../utils/displayCurrency";
+import { formatGhsAmount } from "../../utils/displayCurrency";
 import "./Dashboard.css";
 import "../SystemHealth/SystemHealth.css";
 
-const ACCOUNTING_RANGE = { value: "all", label: "All time" };
-const OPEN_RECEIVABLE_STATUSES = new Set(["PENDING", "SCHEDULED", "OVERDUE"]);
+// Same period names as Accounting, so the two pages can be compared.
 const DASHBOARD_ACTIVITY_REFRESH_INTERVAL_MS = 15000;
 const RANGE_OPTIONS = [
   { value: "24h", label: "24H", description: "Last 24 hours", hours: 24 },
@@ -63,45 +63,7 @@ const DEFAULT_SLOT_FORM = {
   location: "",
   status: "TENTATIVE",
   description: "",
-};
-
-const buildAccountingSummary = (entries = []) => {
-  const base = {
-    paidRevenueGhs: 0,
-    paidExpensesGhs: 0,
-    pendingPayablesGhs: 0,
-    pendingReceivablesGhs: 0,
-    counts: {
-      paidRevenue: 0,
-      paidExpenses: 0,
-      pendingPayables: 0,
-      pendingReceivables: 0,
-    },
-  };
-
-  entries.forEach((entry) => {
-    const amount = Number(entry.amount || 0);
-    if (!Number.isFinite(amount)) return;
-    const displayAmount = convertAmountToDisplayGhs(amount, entry.currency);
-    if (entry.type === "REVENUE" && entry.status === "PAID") {
-      base.paidRevenueGhs += displayAmount;
-      base.counts.paidRevenue += 1;
-    }
-    if (entry.type === "EXPENSE" && entry.status === "PAID") {
-      base.paidExpensesGhs += displayAmount;
-      base.counts.paidExpenses += 1;
-    }
-    if (entry.type === "EXPENSE" && entry.status === "PENDING") {
-      base.pendingPayablesGhs += displayAmount;
-      base.counts.pendingPayables += 1;
-    }
-    if (entry.type === "REVENUE" && OPEN_RECEIVABLE_STATUSES.has(entry.status)) {
-      base.pendingReceivablesGhs += displayAmount;
-      base.counts.pendingReceivables += 1;
-    }
-  });
-
-  return base;
+  providerId: "",
 };
 
 const buildTodayDate = () => toDateKey(new Date());
@@ -430,11 +392,14 @@ const Dashboard = () => {
   const [availabilityBookings, setAvailabilityBookings] = useState([]);
   const [availabilityLoading, setAvailabilityLoading] = useState(canUseBookings);
   const [availabilityError, setAvailabilityError] = useState("");
+  const [workCounts, setWorkCounts] = useState(null);
   const [accountingSummary, setAccountingSummary] = useState(null);
+  const [accountingRange, setAccountingRange] = useState("mtd");
   const [accountingLoading, setAccountingLoading] = useState(canUseAccounting);
   const [accountingError, setAccountingError] = useState("");
   const [slotModal, setSlotModal] = useState(null);
   const [slotForm, setSlotForm] = useState(DEFAULT_SLOT_FORM);
+  const [bookingProviders, setBookingProviders] = useState([]);
   const [slotStatus, setSlotStatus] = useState({ tone: "", message: "" });
   const [isSlotSaving, setIsSlotSaving] = useState(false);
   const [expandedSites, setExpandedSites] = useState({});
@@ -460,8 +425,8 @@ const Dashboard = () => {
     [briefDateKey]
   );
   const accountingCacheKey = useMemo(
-    () => buildUserScopedCacheKey("dashboard:accounting-summary"),
-    []
+    () => buildUserScopedCacheKey(`dashboard:accounting-summary:${accountingRange}`),
+    [accountingRange]
   );
   const verseCacheKey = useMemo(() => buildUserScopedCacheKey("dashboard:verse"), []);
   const weatherCacheKey = useMemo(() => buildUserScopedCacheKey("dashboard:weather"), []);
@@ -549,6 +514,7 @@ const Dashboard = () => {
       location: existing?.location ?? "",
       status: existing?.status ?? "CONFIRMED",
       description: existing?.description ?? "",
+      providerId: String(existing ? existing.provider?.id ?? "" : bookingProviders[0]?.id ?? ""),
     });
     setSlotStatus({ tone: "", message: "" });
   };
@@ -582,6 +548,7 @@ const Dashboard = () => {
       description: slotForm.description.trim() || null,
       startAt: slotModal.startAt.toISOString(),
       endAt: slotModal.endAt.toISOString(),
+      providerId: slotForm.providerId ? Number(slotForm.providerId) : null,
     };
 
     setIsSlotSaving(true);
@@ -649,6 +616,16 @@ const Dashboard = () => {
     loadAvailability();
   }, [loadAvailability]);
 
+  // Optional: without it, appointments are saved with no provider, as before.
+  useEffect(() => {
+    if (!canUseBookings) return undefined;
+    let active = true;
+    apiGet("/api/bookings/provider-options")
+      .then((payload) => { if (active) setBookingProviders(payload?.providers || []); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [canUseBookings]);
+
   useEffect(() => {
     if (!days.length) return;
     const validSelected = days.some((day) => day.key === selectedAvailabilityDayKey);
@@ -660,8 +637,11 @@ const Dashboard = () => {
     setSelectedAvailabilityDayKey((firstOpenDay || days[0]).key);
   }, [days, availabilityMatrix, selectedAvailabilityDayKey]);
 
+  // A slower reply for an earlier period must not replace the one now selected.
+  const accountingRequest = useRef(0);
   const loadAccountingSummary = useCallback(
     async ({ silent = false } = {}) => {
+      const request = ++accountingRequest.current;
       if (!canUseAccounting) {
         setAccountingSummary(null);
         setAccountingError("");
@@ -675,35 +655,43 @@ const Dashboard = () => {
       setAccountingError("");
 
       try {
-        const query = new URLSearchParams({ range: ACCOUNTING_RANGE.value });
+        const query = new URLSearchParams({ range: accountingRange });
         if (isAdmin) {
           query.set("organizationId", "all");
         }
-        const payload = await apiGet(`/api/accounting/entries?${query.toString()}`, {
+        const payload = await apiGet(`/api/accounting/summary?${query.toString()}`, {
           fallbackMessage: "Unable to load accounting summary",
         });
-        const entries = payload.entries || [];
-        setAccountingSummary(buildAccountingSummary(entries));
-        writeOfflineCache(accountingCacheKey, entries);
+        if (request !== accountingRequest.current) return;
+        setAccountingSummary(payload);
+        writeOfflineCache(accountingCacheKey, payload);
       } catch (err) {
+        if (request !== accountingRequest.current) return;
         const cached = readOfflineCache(accountingCacheKey);
-        if (Array.isArray(cached?.payload)) {
-          setAccountingSummary(buildAccountingSummary(cached.payload));
+        if (cached?.payload?.ghs) {
+          setAccountingSummary(cached.payload);
           setAccountingError("Offline mode: showing cached accounting summary.");
         } else {
           setAccountingError(err.message);
           setAccountingSummary(null);
         }
       } finally {
-        setAccountingLoading(false);
+        if (request === accountingRequest.current) setAccountingLoading(false);
       }
     },
-    [accountingCacheKey, canUseAccounting, isAdmin]
+    [accountingCacheKey, accountingRange, canUseAccounting, isAdmin]
   );
 
   useEffect(() => {
     loadAccountingSummary();
   }, [loadAccountingSummary]);
+
+  useEffect(() => {
+    let active = true;
+    // Without these counts the cards are left out; the rest of the page still works.
+    apiGet("/api/dashboard/work-counts").then(({ counts }) => { if (active) setWorkCounts(counts); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let isActive = true;
@@ -1134,9 +1122,19 @@ const Dashboard = () => {
     ...card,
     tone: getStatusTone(card.status),
   }));
+  const accountingRangeLabel = getRangeLabel(accountingRange);
+  const money = canUseAccounting ? accountingSummary : null;
+  const overviewCards = [
+    { label: "Active projects", value: workCounts?.projects, detail: "In progress or in review", to: "/projects" },
+    { label: "Open proposals", value: workCounts?.proposals, detail: "Awaiting a reply", to: "/proposals" },
+    { label: "Upcoming appointments", value: workCounts?.bookings, detail: "From now on", to: "/appointments" },
+    { label: "Owed to you", value: money ? formatGhsAmount(money.ghs.openReceivables) : undefined, detail: `${money?.counts.openReceivables ?? 0} awaiting payment`, to: "/finance" },
+    { label: "Collected", value: money ? formatGhsAmount(money.ghs.paidRevenue) : undefined, detail: accountingRangeLabel, to: "/finance/transactions" },
+    { label: "Spent", value: money ? formatGhsAmount(money.ghs.paidExpenses) : undefined, detail: accountingRangeLabel, to: "/finance/expenses" },
+  ];
   const accountingNetTotals = useMemo(() => {
     if (!accountingSummary) return null;
-    return accountingSummary.paidRevenueGhs - accountingSummary.paidExpensesGhs;
+    return accountingSummary.ghs.paidRevenue - accountingSummary.ghs.paidExpenses;
   }, [accountingSummary]);
   const verseTextLabel =
     verseOfDay.status === "ready" && verseOfDay.text
@@ -1248,31 +1246,14 @@ const Dashboard = () => {
           <h1>Operations overview</h1>
           
         </div>
-        <Link className="button button-primary" to="/reports">View reports <FiArrowRight aria-hidden="true" /></Link>
+        <Link className="button button-primary" to="/finance">View finance <FiArrowRight aria-hidden="true" /></Link>
       </div>
       <div className="dashboard-overview-metrics">
-        {canUseAccounting && accountingSummary ? (
-          <>
-            <Link to="/accounting" className="dashboard-overview-metric">
-              <span>Revenue collected</span><strong>{formatGhsAmount(accountingSummary.paidRevenueGhs)}</strong>
-              <small>{accountingSummary.counts.paidRevenue} paid entries</small>
-            </Link>
-            <Link to="/accounting" className="dashboard-overview-metric">
-              <span>Open receivables</span><strong>{formatGhsAmount(accountingSummary.pendingReceivablesGhs)}</strong>
-              <small>{accountingSummary.counts.pendingReceivables} awaiting payment</small>
-            </Link>
-          </>
-        ) : null}
-        {kpiData && (
-          <div className="dashboard-overview-metric">
-            <span>Active organizations</span><strong>{kpiData.totalOrganizations ?? "—"}</strong>
-            <small>In your monitored scope</small>
-          </div>
-        )}
-        <Link to="/system-health" className="dashboard-overview-metric">
-          <span>Monitored sites online</span><strong>{totalSites ? `${siteHealthPercent}%` : "—"}</strong>
-          <small>{onlineSites} of {totalSites} configured sites</small>
-        </Link>
+        {overviewCards.filter(({ value }) => value !== undefined).map(({ label, value, detail, to }) => (
+          <Link key={label} to={to} className="dashboard-overview-metric">
+            <span>{label}</span><strong>{value}</strong><small>{detail}</small>
+          </Link>
+        ))}
       </div>
       <div className="dashboard-hero availability-hero">
         <div className="dashboard-hero__intro">
@@ -1471,7 +1452,7 @@ const Dashboard = () => {
         </div>
 
         </>}
-        <ModulePanelLink to="/bookings" label="Open bookings module" />
+        <ModulePanelLink to="/appointments" label="Open appointments" />
         </section>
       ) : null}
 
@@ -1564,6 +1545,25 @@ const Dashboard = () => {
                   disabled={isExternalBooking || isSlotBlocked || isSlotSaving}
                 />
               </label>
+              {bookingProviders.length || slotModal.booking?.provider ? (
+                <SelectField
+                  fieldClassName="form-field"
+                  label="Provider"
+                  value={slotForm.providerId}
+                  onChange={(event) =>
+                    setSlotForm((prev) => ({ ...prev, providerId: event.target.value }))
+                  }
+                  disabled={isExternalBooking || isSlotBlocked || isSlotSaving}
+                >
+                  {slotModal.booking?.provider && !bookingProviders.some(({ id }) => id === slotModal.booking.provider.id) ? (
+                    <option value={String(slotModal.booking.provider.id)}>{slotModal.booking.provider.name}</option>
+                  ) : null}
+                  {bookingProviders.map((provider) => (
+                    <option key={provider.id} value={String(provider.id)}>{provider.name}</option>
+                  ))}
+                  <option value="">Not assigned (blocks every provider)</option>
+                </SelectField>
+              ) : null}
               <label className="form-field">
                 <span>Location</span>
                 <input
@@ -1628,8 +1628,13 @@ const Dashboard = () => {
           <div className="panel-header">
             <div>
               <h3>Accounting snapshot</h3>
-              <p className="muted">{ACCOUNTING_RANGE.label} financials</p>
+              {accountingSummary?.conversion?.applied ? (
+                <p>CAD converted to GHS at today&apos;s rate ({Number(accountingSummary.conversion.rate).toFixed(2)})</p>
+              ) : null}
             </div>
+            <SelectField fieldClassName="dashboard-module-panel__control" ariaLabel="Accounting period" value={accountingRange} onChange={(event) => setAccountingRange(event.target.value)}>
+              {FINANCE_RANGES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </SelectField>
           </div>
 
         {accountingError ? (
@@ -1646,12 +1651,12 @@ const Dashboard = () => {
           <div className="kpi-grid dashboard-accounting-kpis">
             <KPICard
               label="Paid revenue"
-              value={formatGhsAmount(accountingSummary.paidRevenueGhs)}
+              value={formatGhsAmount(accountingSummary.ghs.paidRevenue)}
               delta={`${accountingSummary.counts.paidRevenue} paid`}
             />
             <KPICard
               label="Paid expenses"
-              value={formatGhsAmount(accountingSummary.paidExpensesGhs)}
+              value={formatGhsAmount(accountingSummary.ghs.paidExpenses)}
               delta={`${accountingSummary.counts.paidExpenses} paid`}
             />
             <KPICard
@@ -1661,18 +1666,31 @@ const Dashboard = () => {
             />
             <KPICard
               label="Open receivables"
-              value={formatGhsAmount(accountingSummary.pendingReceivablesGhs)}
-              delta={`${accountingSummary.counts.pendingReceivables} open`}
+              value={formatGhsAmount(accountingSummary.ghs.openReceivables)}
+              delta={`${accountingSummary.counts.openReceivables} unpaid, any date`}
             />
             <KPICard
               label="Pending payables"
-              value={formatGhsAmount(accountingSummary.pendingPayablesGhs)}
-              delta={`${accountingSummary.counts.pendingPayables} pending`}
+              value={formatGhsAmount(accountingSummary.ghs.pendingPayables)}
+              delta={`${accountingSummary.counts.pendingPayables} unpaid, any date`}
             />
           </div>
         ) : null}
+        {!accountingLoading && accountingSummary?.currencies?.length > 1 ? (
+          <dl className="dashboard-currency-totals">
+            {accountingSummary.currencies.map((row) => (
+              <div key={row.currency}>
+                <dt>Before conversion, {row.currency}</dt>
+                <dd>{row.currency} {row.paidRevenue.toLocaleString("en-GH", { minimumFractionDigits: 2 })} received, {row.currency} {row.openReceivables.toLocaleString("en-GH", { minimumFractionDigits: 2 })} owed</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {!accountingLoading && accountingSummary?.faakoStatus === "error" ? (
+          <p className="notice is-warning">Faako subscription revenue could not be loaded, so it is missing from these totals.</p>
+        ) : null}
 
-          <ModulePanelLink to="/accounting" label="Open accounting module" />
+          <ModulePanelLink to="/finance" label="Open finance" />
         </section>
       ) : null}
 

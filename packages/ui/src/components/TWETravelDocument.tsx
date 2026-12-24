@@ -53,6 +53,6 @@ export function TWETravelDocumentSection({
     tabIndex={tabIndex}
   >
     <Heading>{title}</Heading>
-    {children}
+    <div className="twe-travel-document__body">{children}</div>
   </section>;
 }

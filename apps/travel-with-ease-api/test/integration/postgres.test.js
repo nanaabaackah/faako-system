@@ -24,6 +24,7 @@ import { DETAILED_FORM_ID, defaultDetailedDefinition } from "../../src/enquiries
 import { IntakeConfiguration } from "../../src/enquiries/intake-configuration.js";
 import { defaultIntakeDefinition, validateIntakeAdditionalAnswers } from "../../src/enquiries/intake-definition.js";
 import { EmailTemplates } from "../../src/notifications/templates.js";
+import { activeTransactionalCopy, transactionalDefaults } from "../../src/notifications/transactional-templates.js";
 import { defaultEnquiryCopy, defaultInvitationCopy } from "../../src/notifications/enquiry-template.js";
 import { configuredSmartEnquirySchema, configuredQuestionnaireSnapshot, smartEnquirySchema } from "../../src/enquiries/questionnaire-validation.js";
 import { QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, questions } from "../../src/enquiries/questionnaires/index.js";
@@ -42,6 +43,11 @@ import { ProposalClient } from "../../src/travel-plans/proposal-client.js";
 import { TravelPackClient } from "../../src/travel-plans/pack-client.js";
 import { TravelPlanPayments } from "../../src/travel-plans/payments.js";
 import approved from "../../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
+import express from "express";
+import { once } from "node:events";
+import { enquiriesRoutes } from "../../src/enquiries/routes.js";
+import { WebsiteReviews } from "../../src/feedback/reviews.js";
+import { feedbackChecks } from "./feedback-checks.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -390,15 +396,70 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     await pool.query("DELETE FROM twe.enquiries WHERE id=$1", [created.inquiryId]);
   });
 
+  await context.test("a private form can change the service once, keeps the first choice and never changes a package", async () => {
+    const repository = new PostgresLeadRepository(pool, options);
+    const contact = { name: "Synthetic Traveller", email: "synthetic@example.invalid", phone: "+233200000000" };
+    const intake = (extra) => ({
+      submissionId: randomUUID(), enquiryType: "trip", service: "not_sure", destination: "Nairobi",
+      travelTimeframe: "Next year", travellers: 2, budget: "", ...contact, consent: true, website: "",
+      entryType: "general", sourcePath: "/", context: {}, ...extra,
+    });
+    const premium = { serviceId: "premium", serviceTitle: "Premium Concierge" };
+    const answers = progressiveAnswers(contact);
+    delete answers["1428564940"];
+    const completion = smartEnquirySchema.parse({
+      submissionId: randomUUID(), turnstileToken: "", questionnaireId: QUESTIONNAIRE_ID,
+      questionnaireVersion: QUESTIONNAIRE_VERSION, entryType: "service",
+      sourcePath: "/plan-your-trip", context: premium, answers, contact, consent: true, website: "",
+    });
+    const service = await repository.createNativeEnquiry(intake({
+      service: "full_planning", entryType: "service",
+      context: { serviceId: "full_planning", serviceTitle: "Full Trip Planning" },
+    }));
+    const packaged = await repository.createNativeEnquiry(intake({
+      entryType: "package", context: { packageId: "zanzibar-escape", packageTitle: "Zanzibar Escape" },
+    }));
+    assert.equal((await repository.completeEnquiryContinuation(service.inquiryId, completion)).status, "completed");
+    assert.equal((await repository.completeEnquiryContinuation(service.inquiryId, completion)).replayed, true);
+    const { rows } = await pool.query(
+      "SELECT id, details->>'initialServiceId' AS initial FROM twe.enquiries WHERE organisation_id=$1 AND details->>'selectedServiceId'=$2",
+      [organisationId, "premium"]);
+    assert.deepEqual(rows, [{ id: service.inquiryId, initial: "full_planning" }]);
+    await assert.rejects(repository.completeEnquiryContinuation(packaged.inquiryId, { ...completion, submissionId: randomUUID() }),
+      { code: "enquiry_continuation_unavailable" });
+    // Staff find an enquiry by its questionnaire destination, first destination or email.
+    const pass = (_req, _res, next) => next();
+    const app = express();
+    app.use(enquiriesRoutes({ pool, organisationId, auth: { requirePermission: () => pass, requireMutation: pass } }));
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const search = async (text) => {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}/?search=${encodeURIComponent(text)}`);
+        assert.equal(response.status, 200);
+        return (await response.json()).data.items.map((item) => item.id);
+      };
+      assert.ok((await search(answers["541981576"])).includes(service.inquiryId));
+      assert.ok((await search("nairobi")).includes(packaged.inquiryId));
+      assert.ok((await search("SYNTHETIC@example")).includes(packaged.inquiryId));
+      assert.deepEqual(await search("no such traveller"), []);
+    } finally { server.close(); }
+    const ids = [service.inquiryId, packaged.inquiryId];
+    await pool.query("DELETE FROM twe.notification_outbox WHERE enquiry_id=ANY($1)", [ids]);
+    await pool.query("DELETE FROM twe.enquiries WHERE id=ANY($1)", [ids]);
+  });
+
   await context.test("Travel Plans preserve tenant scope, immutable revisions, optimistic writes and proposal conversion", async () => {
     const actor = { id: preservedUser, role: "editor", organisationId };
     const repository = new TravelPlanRepository(pool, organisationId);
-    const sectionId = randomUUID();
+    const sectionId = randomUUID(), budgetId = randomUUID(), standard = randomUUID(), upgraded = randomUUID();
+    const pricing = (optionId, name, amountMinor) => ({ id: optionId, name, recommended: optionId === standard, lines: [{ id: randomUUID(), label: "Package", amountMinor, quantity: 1 }] });
     const planBody = (title = "Synthetic Istanbul") => ({
       schemaVersion: 1,
       trip: { title, destination: "Istanbul", startDate: "2027-09-20", endDate: "2027-09-25", currency: "USD" },
       cover: { layout: "editorial", headline: title, heroMediaId: null },
-      sections: [{ id: sectionId, type: "overview", title: "Overview", visible: true, layout: "editorial", content: { summary: "Synthetic test trip", highlights: [] } }],
+      sections: [{ id: sectionId, type: "overview", title: "Overview", visible: true, layout: "editorial", content: { summary: "Synthetic test trip", highlights: [] } },
+        { id: budgetId, type: "budget", title: "Pricing", visible: true, layout: "comparison", content: { currency: "USD", basis: "per_person", options: [pricing(standard, "Standard", 100000), pricing(upgraded, "Upgraded", 150000)] } }],
       closing: { visible: true, heading: "Ready", message: "Synthetic closing", action: "confirm", mediaId: null },
     });
     const created = await repository.create({ sourceKind: "scratch", sourceId: null, body: planBody() }, actor, "plan-create");
@@ -425,20 +486,31 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     // Deliberately simulate an inconsistent plan status to prove conversion
     // still requires every participant's immutable decision for this revision.
     await pool.query("UPDATE twe.travel_plans SET status='accepted' WHERE organisation_id=$1 AND id=$2", [organisationId, created.id]);
-    const accept = participant => pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted','synthetic-test-v1')", [randomUUID(),organisationId,created.id,approvedRecord.approved_revision_id,participant.id]);
+    const accept = (participant, optionId = null) => pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,selected_option_id,terms_version) VALUES($1,$2,$3,$4,$5,'accepted',$6,'synthetic-test-v1')", [randomUUID(),organisationId,created.id,approvedRecord.approved_revision_id,participant.id,optionId]);
     await assert.rejects(repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert-empty"), { status: 409 });
     await accept(roster.items[0]);
     await assert.rejects(repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert-partial"), { status: 409 });
-    await accept(roster.items[1]);
+    await accept(roster.items[1], upgraded);
     assert.equal((await participants.get(created.reference)).allAccepted, true);
-    assert.equal((await repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert")).stage, "pack");
+    const summary = await repository.conversion(created.reference);
+    assert.deepEqual(summary.carried.options, ["Upgraded"]);
+    assert.deepEqual(summary.excluded.options, ["Standard"]);
+    assert.deepEqual(summary.carried.travellers, ["Synthetic participant A", "Synthetic participant B"]);
+    await assert.rejects(new TravelPlanRepository(pool, otherOrg).conversion(created.reference), { status: 404 });
+    const converted = await repository.convertAcceptedProposal(created.reference, 2, approver, "plan-convert");
+    assert.equal(converted.stage, "pack");
+    assert.equal(converted.version, 3);
     const pack = await repository.get(created.reference);
+    // The pack keeps the chosen option; the accepted proposal is unchanged.
+    assert.deepEqual(pack.body.sections[1].content.options.map(option => option.name), ["Upgraded"]);
+    const snapshot = (await pool.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND id=$2", [organisationId, pack.proposal_snapshot_revision_id])).rows[0].body;
+    assert.deepEqual(snapshot.sections[1].content.options.map(option => option.name), ["Standard", "Upgraded"]);
     assert.equal(pack.stage, "pack");
     assert.equal(pack.status, "draft");
     assert.equal(pack.approved_revision_id, null);
     assert.equal(pack.proposal_snapshot_revision_id, approvedRecord.approved_revision_id);
     assert.equal((await new TravelPlanRepository(pool, otherOrg).get(created.reference)), null);
-    assert.equal((await repository.history(created.reference)).length, 2);
+    assert.equal((await repository.history(created.reference)).length, 3);
     await assert.rejects(pool.query("UPDATE twe.travel_plan_revisions SET body='{}'::jsonb WHERE organisation_id=$1 AND plan_id=$2", [organisationId, created.id]), /append-only/);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND record_id=$2 AND action LIKE 'travel_plan.%'", [organisationId, created.id])).rows[0].n, 6);
   });
@@ -711,6 +783,35 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
       runtimeClient.release();
     }
     assert.equal((await payments.get(proposal.reference)).paidMinor,5000);
+  });
+
+  await context.test("the dashboard lists reviews, money owed and trips starting soon, for one organisation only",async()=>{
+    const editor={id:preservedUser,role:"editor",organisationId};
+    const owner={...editor,role:"owner"};
+    const repository=new TravelPlanRepository(pool,organisationId);
+    const day=offset=>new Date(Date.now()+offset*86400000).toISOString().slice(0,10);
+    const body=(title,start,end)=>({schemaVersion:1,trip:{title,destination:"Accra",startDate:start,endDate:end,currency:"GHS"},cover:{layout:"editorial",headline:title,heroMediaId:null},sections:[],closing:{visible:false,heading:"Closing",message:"Thanks",action:"none"}});
+    const review=await repository.create({sourceKind:"scratch",sourceId:null,body:body("Attention review",day(90),day(95))},editor,"attention-review");
+    await repository.submitForReview(review.reference,1,editor,"attention-review-submit");
+    const soon=await repository.create({sourceKind:"scratch",sourceId:null,stage:"pack",body:body("Attention soon",day(10),day(14))},editor,"attention-soon");
+    const later=await repository.create({sourceKind:"scratch",sourceId:null,stage:"pack",body:body("Attention later",day(60),day(64))},editor,"attention-later");
+    const payments=new TravelPlanPayments(pool,organisationId);
+    await payments.setTerms(soon.reference,{operationId:randomUUID(),expectedVersion:0,currency:"GHS",feeMinor:200000,depositMinor:100000},owner,"attention-terms");
+    await payments.record(soon.reference,{operationId:randomUUID(),expectedVersion:1,amountMinor:50000,receivedDate:day(0),paymentReference:"SYNTHETIC-ATTENTION",note:null},owner,"attention-payment");
+    await payments.setTerms(later.reference,{operationId:randomUUID(),expectedVersion:0,currency:"GHS",feeMinor:100000,depositMinor:50000},owner,"attention-paid-terms");
+    await payments.record(later.reference,{operationId:randomUUID(),expectedVersion:1,amountMinor:100000,receivedDate:day(0),paymentReference:"SYNTHETIC-PAID",note:null},owner,"attention-paid");
+    const attention=await repository.attention({limit:50});
+    const refs=list=>list.items.map(item=>item.reference);
+    assert.ok(refs(attention.reviews).includes(review.reference));
+    assert.ok(refs(attention.upcoming).includes(soon.reference));
+    assert.ok(!refs(attention.upcoming).includes(later.reference),"trips more than 30 days away wait");
+    const owed=attention.payments.items.find(item=>item.reference===soon.reference);
+    assert.deepEqual([owed.balanceMinor,owed.awaitingDeposit,owed.currency],[150000,true,"GHS"]);
+    assert.ok(!refs(attention.payments).includes(later.reference),"fully paid plans are not listed");
+    assert.ok(attention.reviews.total>=attention.reviews.items.length);
+    // Nothing from this organisation is visible to another one.
+    const other=await new TravelPlanRepository(pool,otherOrg).attention({limit:50});
+    for(const list of [other.reviews,other.responses,other.payments,other.upcoming])for(const reference of [review.reference,soon.reference,later.reference])assert.ok(!refs(list).includes(reference));
   });
 
   await context.test("activation is identity-bound, atomic, single-use and audited; tutorials survive service recreation", async () => {
@@ -1396,15 +1497,37 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
       assert.deepEqual(await templates.activeCopy(), defaultEnquiryCopy);
       assert.notEqual((await new EmailTemplates(runtimePool, otherOrg).activeCopy(contextualSlug)).heading, contextual.heading);
       assert.equal((await templates.history(owner, contextualSlug)).length, 2);
-      const packageSlug = (await templates.catalogue(owner)).find(option => option.context === "package")?.slug;
-      assert.ok(packageSlug, "Approved package catalogue must be editable");
-      const packageCopy = { ...(await templates.get(owner, packageSlug)).draft, heading: "Reviewed specific package" };
-      await templates.change(owner, "package-template-draft", 0, packageCopy, false, packageSlug);
-      await templates.change(owner, "package-template-active", 1, null, true, packageSlug);
-      assert.deepEqual(await templates.activeCopy(packageSlug), packageCopy);
-      assert.notEqual((await templates.activeCopy("enquiry-package")).heading, packageCopy.heading);
+      // One package template for every package; none is listed per package.
+      assert.equal((await templates.catalogue(owner)).some(option => option.context === "package"), false);
+      const packageCopy = { ...(await templates.get(owner, "enquiry-package")).draft, heading: "Reviewed package acknowledgement" };
+      await templates.change(owner, "package-template-draft", 0, packageCopy, false, "enquiry-package");
+      await templates.change(owner, "package-template-active", 1, null, true, "enquiry-package");
+      assert.deepEqual(await templates.activeCopy("enquiry-package"), packageCopy);
     } finally { await client.query("RESET ROLE"); client.release(); }
   });
+  await context.test("proposal, pack and code emails save, activate and send their wording under runtime grants", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("SET ROLE twe_test_runtime");
+      const query = (...args) => client.query(...args);
+      const runtimePool = { query, connect: async () => ({ query, release() {} }) };
+      const templates = new EmailTemplates(runtimePool, organisationId);
+      const owner = { ...actor, role: "owner" };
+      assert.deepEqual(await activeTransactionalCopy(runtimePool, organisationId, "proposal-verification"), transactionalDefaults["proposal-verification"]);
+      const copy = { ...transactionalDefaults["proposal-verification"], message: "Here is your code for the {{proposal}}: {{code}}." };
+      await templates.change(owner, "code-draft", 0, copy, false, "proposal-verification");
+      await templates.change(owner, "code-activate", 1, null, true, "proposal-verification");
+      assert.deepEqual(await activeTransactionalCopy(runtimePool, organisationId, "proposal-verification"), copy);
+      assert.deepEqual(await activeTransactionalCopy(runtimePool, otherOrg, "proposal-verification"), transactionalDefaults["proposal-verification"]);
+      await assert.rejects(templates.change(owner, "code-lost", 2, { ...copy, heading: "Hello", message: "No code here." }, false, "proposal-verification"), /Keep \{\{code\}\}/);
+      await assert.rejects(templates.change(owner, "staff-alert", 0, {}, false, "staff-review"), { status: 409 });
+      assert.equal((await templates.history(owner, "proposal-verification")).length, 2);
+    } finally {
+      await client.query("RESET ROLE");
+      client.release();
+    }
+  });
+
   await context.test("Drive sync uses runtime grants, keeps immutable revisions and isolates tenants", async () => {
     const client = await pool.connect();
     let version = "1", downloads = 0, description;
@@ -1656,6 +1779,64 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
       assert.deepEqual((await recreated.get(page, true)).body[key].map(item => item.slug), ["record-one"]);
     }
   });
+  await context.test("traveller reviews publish on their own, never with unrelated Home or sibling drafts", async () => {
+    const owner = { ...actor, role: "owner" };
+    const runtimeHome = new ContentRepository(publicationPool, organisationId);
+    const live = await runtimeHome.get("home", true);
+    assert.ok(live, "Home was published earlier in this drill");
+    const draft = await runtimeHome.get("home");
+    await runtimeHome.save("home", { ...draft.body, heading: "UNPUBLISHED home edit" }, draft.version, owner, "reviews-unrelated-home");
+    const tips = await runtimeHome.get("travel-tips");
+    const tipsDraft = await runtimeHome.save("travel-tips", { ...tips.body, heading: "UNPUBLISHED tips edit" }, tips.version, owner, "reviews-unrelated-tips");
+    const reviews = new WebsiteReviews({ pool: publicationPool, organisationId, environment: "test", content: runtimeHome, publication });
+    const before = (await reviews.list()).reviews.length;
+    await reviews.create({ fullReview: "Synthetic staff review", rating: 5, displayName: "Esi" }, owner, "reviews-create");
+    await assert.rejects(reviews.create({ fullReview: "Second while pending" }, owner, "reviews-pending"), { status: 409 });
+    const queued = await publication.claim();
+    assert.equal(queued.manifest.target.scope, "reviews");
+    const home = queued.manifest.pages.find(item => item.slug === "home").body;
+    assert.equal(home.heading, live.body.heading, "Unpublished Home edits stay unpublished");
+    assert.equal(home.reviews.length, before + 1);
+    assert.equal(home.reviews.at(-1).displayName, "Esi");
+    assert.ok(home.reviews.every(review => review.id), "Every review gets a stable id");
+    assert.notEqual(queued.manifest.pages.find(item => item.slug === "travel-tips")?.body?.heading, "UNPUBLISHED tips edit");
+    await publication.confirm(queued.id, queued.build_token, "synthetic-reviews", manifestDigest(queued.manifest));
+    assert.equal((await runtimeHome.get("home", true)).body.heading, live.body.heading);
+    assert.equal((await runtimeHome.get("home")).body.heading, "UNPUBLISHED home edit");
+    assert.equal((await runtimeHome.get("home")).body.reviews.length, before + 1, "The Home draft carries the review too");
+    assert.equal((await runtimeHome.get("travel-tips")).version, tipsDraft.version);
+    const added = (await reviews.list()).reviews.at(-1);
+    await reviews.feature(added.key, true, owner, "reviews-feature");
+    const featured = await publication.claim();
+    await publication.confirm(featured.id, featured.build_token, "synthetic-feature", manifestDigest(featured.manifest));
+    assert.equal((await reviews.list()).reviews.at(-1).featured, true);
+    await reviews.remove(added.key, owner, "reviews-remove");
+    const removal = await publication.claim();
+    await publication.confirm(removal.id, removal.build_token, "synthetic-review-removal", manifestDigest(removal.manifest));
+    assert.equal((await reviews.list()).reviews.length, before);
+  });
+
+  await context.test("a build stopped mid-way is replaced on the next source without uploading anything", async () => {
+    const owner = { ...actor, role: "owner" };
+    const runtimeHome = new ContentRepository(publicationPool, organisationId);
+    const reviews = new WebsiteReviews({ pool: publicationPool, organisationId, environment: "test", content: runtimeHome, publication });
+    await reviews.create({ fullReview: "Synthetic review stopped mid-build", rating: 4 }, owner, "abandoned-build-create");
+    const stopped = await publication.claim();
+    const nextSource = new PublicationRepository(publicationPool, { ...options, sourceSha: "b".repeat(40) });
+    assert.equal((await nextSource.coordinateSource()).status, "unchanged", "A recent build is left alone");
+    await pool.query("UPDATE twe.publication_jobs SET updated_at = now() - interval '16 minutes' WHERE id = $1", [stopped.id]);
+    const replaced = await nextSource.coordinateSource();
+    assert.equal(replaced.status, "queued");
+    const old = (await pool.query("SELECT status, last_error, deployment_id FROM twe.publication_jobs WHERE id = $1", [stopped.id])).rows[0];
+    assert.deepEqual(old, { status: "failed", last_error: "abandoned_build", deployment_id: null });
+    await assert.rejects(publication.transition(stopped.id, stopped.build_token, "building", "deploying"), /lease changed/, "The stopped worker can never upload");
+    const replacement = await nextSource.claim();
+    assert.equal(replacement.id, replaced.id);
+    assert.equal(replacement.manifest.supersedes, stopped.id);
+    assert.deepEqual(replacement.manifest.pages, stopped.manifest.pages, "The staff publish is kept");
+    await nextSource.confirm(replacement.id, replacement.build_token, "synthetic-replacement", manifestDigest(replacement.manifest));
+    assert.ok((await reviews.list()).reviews.some(review => review.text === "Synthetic review stopped mid-build"));
+  });
   } finally { await publicationClient.query("RESET ROLE"); publicationClient.release(); }
   await context.test("intake activation is tenant-scoped, immutable and blocks stale new submissions but not accepted retries", async () => {
     const client = await pool.connect();
@@ -1744,4 +1925,7 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     } finally { await client.query("RESET ROLE"); client.release(); }
   });
 
+  await context.test("post-trip feedback schedules once, accepts answers and keeps reviews unpublished until approved", async () => {
+    await feedbackChecks({ pool, organisationId, otherOrg, staffId: preservedUser });
+  });
 });

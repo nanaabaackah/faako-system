@@ -38,6 +38,7 @@ const fixture = ({ existingInvoice = false, intentStatus = "SETTLED", customerEm
       create: async ({ data }) => { const row = { id: 10, ...data }; state.invoices.push(row); return row; },
       update: async ({ where, data }) => Object.assign(invoiceById(where.id), data),
     },
+    organisationProfile: { findUnique: async () => null },
     invoicePayment: {
       findUnique: async ({ where }) => state.payments.find(row => matches(row, where.organizationId_externalReferenceKey)) || null,
       create: async ({ data }) => { const row = { id: 11, verificationStatus: "PENDING_VERIFICATION", ...data }; state.payments.push(row); return row; },

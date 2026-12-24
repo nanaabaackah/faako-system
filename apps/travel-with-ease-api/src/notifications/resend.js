@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { validateEnvironment } from "../config.js";
 import { enquiryTemplate } from "./enquiry-template.js";
+import { transactionalDefaults } from "./transactional-templates.js";
 import { renderEmailTemplate } from "./template-catalogue.js";
 
 const email = z.string().trim().email().max(254);
@@ -37,7 +38,7 @@ export function readNotificationConfig(env = process.env) {
 
 // Internal notice contains only an enquiry reference, not contact details,
 // itinerary answers, or the customer's private questionnaire capability.
-function staffNotification(config, enquiryId, { legacy = false } = {}) {
+export function staffNotification(config, enquiryId, { legacy = false } = {}) {
   const reference = uuid.parse(enquiryId).slice(0, 8).toUpperCase();
   const subject = "Travel With Ease — new enquiry " + reference;
   const enquiryUrl = new URL(`/?section=enquiries&enquiryId=${encodeURIComponent(enquiryId)}`, config.portalOrigin).href;
@@ -84,6 +85,8 @@ export class ResendSender {
     const production = this.config.environment === "production";
     const contact = enquiry.contact || enquiry;
     const questionnaireSubmitted = enquiry.notificationEvent === "questionnaire_submitted";
+    // Without the template service, the questionnaire email keeps its default wording.
+    if (questionnaireSubmitted && (!copy || copy === this.templateCopy)) copy = transactionalDefaults["questionnaire-acknowledgement"];
     const continuation = !test && !questionnaireSubmitted && enquiry.id && enquiry.kind !== "legacy_estimator" && this.continuationLinks
       ? this.continuationLinks.issue(enquiry.id, enquiry.createdAt)
       : null;

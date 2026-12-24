@@ -99,3 +99,44 @@ test("showing a booking reference is not a material proposal change", () => {
   after.sections[0] = { ...after.sections[0], summary: "Changed contents line" };
   assert.equal(proposalAmendmentImpact(before, after).material, false);
 });
+
+test("airport time zones are optional, checked against the entered time and kept through updates", () => {
+  const place = (timeZone, dateTime, location = "Accra", code = "ACC") => ({ location, code, dateTime, ...(timeZone ? { timeZone } : {}) });
+  const parse = (departure, arrival) => travelPlanBodySchema.safeParse({ ...base, sections: sections({ departure, arrival }) });
+  const accra = place("Africa/Accra", "2027-01-01T09:00:00Z");
+  const istanbul = place("Europe/Istanbul", "2027-01-01T19:00:00+03:00", "Istanbul", "IST");
+  assert.equal(parse(accra, istanbul).success, true);
+  assert.equal(parse(place("Mars/Base", accra.dateTime), istanbul).success, false);
+  assert.equal(parse(accra, { ...istanbul, dateTime: "2027-01-01T19:00:00Z" }).success, false, "offset must match the zone");
+  assert.equal(parse(place("Europe/London", "2027-03-28T01:30:00Z"), place("Europe/London", "2027-03-28T05:00:00+01:00")).success, false, "skipped clock time");
+  // Westward across the date line: earlier by the clock, later in fact.
+  assert.equal(parse(place("Pacific/Auckland", "2027-01-02T09:00:00+13:00"), place("Pacific/Honolulu", "2027-01-01T19:00:00-10:00")).success, true);
+  // One confirmed zone is not enough to compare the two clocks.
+  assert.equal(parse(accra, place(null, "2027-01-01T08:00:00Z")).success, true);
+  assert.equal(parse(place(null, "2027-01-01T09:00:00Z"), place(null, "2027-01-01T08:00:00Z")).success, false);
+
+  const zoned = travelPlanBodySchema.parse({ ...base, sections: sections({ departure: place("Africa/Accra", "2027-01-01T09:00:00Z", "London Heathrow", "LHR"), arrival: place("Asia/Tokyo", "2027-01-01T23:00:00+09:00") }) });
+  const plain = travelPlanBodySchema.parse({ ...base, sections: sections({ arrival: place(null, "2027-01-01T23:00:00Z") }) });
+  assert.equal(projectProposal(zoned).sections[0].content.items[0].arrival.timeZone, "Asia/Tokyo");
+  const strip = body => ({ ...body, sections: body.sections.map(s => s.type === "flights" ? { ...s, content: { items: s.content.items.map(i => ({ ...i, departure: { ...i.departure, terminal: undefined } })) } } : s) });
+  assert.equal(proposalAmendmentImpact(strip(plain), strip(zoned)).material, false, "confirming a zone is not a commercial change");
+  const merged = mergeProposalIntoPack(plain, zoned).sections[0].content.items[0];
+  assert.equal(merged.arrival.timeZone, "Asia/Tokyo");
+  assert.equal(merged.arrival.dateTime, "2027-01-01T23:00:00+09:00");
+  const moved = travelPlanBodySchema.parse({ ...base, sections: sections({ arrival: place(null, "2027-01-01T23:00:00Z", "Kumasi", "KMS") }) });
+  assert.equal(mergeProposalIntoPack(moved, zoned).sections[0].content.items[0].arrival.timeZone, undefined, "a different airport needs its own zone");
+});
+
+test("destinations are ordered, validated, shown to clients and kept in the pack", () => {
+  const destinations = [{ place: "Cape Town", countryCode: "ZA" }, { countryCode: "KE" }];
+  const body = travelPlanBodySchema.parse({ ...base, trip: { ...base.trip, destinations }, sections: sections() });
+  assert.deepEqual(projectProposal(body).trip.destinations, ["Cape Town, South Africa", "Kenya"]);
+  const legacy = travelPlanBodySchema.parse({ ...base, sections: sections() });
+  assert.equal("destinations" in projectProposal(legacy).trip, false);
+  assert.equal(proposalAmendmentImpact(legacy, body).material, false);
+  assert.deepEqual(mergeProposalIntoPack(legacy, body).trip.destinations, destinations);
+  const changed = { ...body, trip: { ...body.trip, destinations: [{ countryCode: "FR" }] } };
+  assert.deepEqual(mergeProposalIntoPack(changed, body).trip.destinations, [{ countryCode: "FR" }]);
+  for (const bad of [[{ countryCode: "ZZ" }], [{ place: "Paris" }], Array(21).fill({ countryCode: "FR" })])
+    assert.equal(travelPlanBodySchema.safeParse({ ...base, trip: { ...base.trip, destinations: bad }, sections: sections() }).success, false);
+});

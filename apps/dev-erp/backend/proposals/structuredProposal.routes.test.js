@@ -658,6 +658,7 @@ test("acceptance rejects version mismatch before writing", async () => {
 });
 
 test("billing invoice generation is idempotent and preserves accepted traceability", async () => {
+  const numberingLocks = [];
   const version = acceptedVersionFixture({
     status: "ACCEPTED",
     approvalSnapshot: { id: 61, status: "ACCEPTED" },
@@ -686,7 +687,10 @@ test("billing invoice generation is idempotent and preserves accepted traceabili
       count: async () => 0,
     },
     $transaction: async (callback) => callback({
+      organisationProfile: { findUnique: async () => null },
+      $queryRawUnsafe: async (sql, organizationId) => { numberingLocks.push({ sql, organizationId }); return []; },
       invoice: {
+        findMany: async () => [{ invoiceNumber: "INV-202612-002-0004" }],
         create: async ({ data }) => {
           createCount += 1;
           storedInvoice = { id: 71, ...data };
@@ -704,6 +708,10 @@ test("billing invoice generation is idempotent and preserves accepted traceabili
   assert.equal(storedInvoice.proposalVersionId, 8);
   assert.equal(storedInvoice.billingScheduleItemId, 51);
   assert.match(storedInvoice.generationKey, /proposal:8:billing:51/);
+  assert.match(storedInvoice.invoiceNumber, /^INV-\d{6}-002-\d{4}$/);
+  assert.equal(numberingLocks.length, 1);
+  assert.match(numberingLocks[0].sql, /FOR UPDATE/);
+  assert.equal(numberingLocks[0].organizationId, 2);
 
   const duplicate = createResponse();
   await handlers.generateBillingInvoice(input, duplicate);
@@ -737,8 +745,10 @@ test("failed invoice generation preserves acceptance and exposes a recoverable b
     },
     invoice: { findUnique: async () => null, count: async () => 0 },
     $transaction: async (callback) => callback({
+      organisationProfile: { findUnique: async () => null },
+      $queryRawUnsafe: async () => [],
       proposalBillingScheduleItem: { findUnique: async () => ({ status: "ACTIVE" }) },
-      invoice: { create: async () => { throw new Error("database unavailable"); } },
+      invoice: { findMany: async () => [], create: async () => { throw new Error("database unavailable"); } },
     }),
   };
   const handlers = createStructuredProposalHandlers({ prisma, isGlobalAdmin: () => false });

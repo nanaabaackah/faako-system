@@ -44,9 +44,11 @@ export function contentRoutes({ repository, publication, preview, auth }) {
     const page=pageSchema.parse(req.params.page);
     send(req, res, await repository.revert(page, await repository.resolveRevisionReference(page,req.params.revisionId,req.staff), expectedVersion, req.staff, req.requestId));
   });
+  // Brand contrast failures name the colour pair so staff know what to change.
+  const validationMessage = error => error.issues.find(issue => issue.code === z.ZodIssueCode.custom && issue.path.includes("branding") && issue.path.at(-1) === "colors")?.message || "Check the content fields.";
   router.use((error, req, res, next) => {
     if (!(error instanceof z.ZodError) && !(error instanceof ContentError)) return next(error);
-    return res.status(error.status || 400).json(createErrorResponse({ code: error.code || "validation_error", message: error instanceof z.ZodError ? "Check the content fields." : error.message }, { requestId: req.requestId }));
+    return res.status(error.status || 400).json(createErrorResponse({ code: error.code || "validation_error", message: error instanceof z.ZodError ? validationMessage(error) : error.message }, { requestId: req.requestId }));
   });
   return router;
 }

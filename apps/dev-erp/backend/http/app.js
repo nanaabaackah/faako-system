@@ -80,11 +80,12 @@ export const registerApiFallbackRoute = (app) => {
   });
 };
 
-export const registerHealthRoute = (app, { environment }) => {
+export const registerHealthRoute = (app, { environment, build = {} }) => {
   app.get("/healthz", (_req, res) => {
     res.json({
       ok: true,
       environment,
+      ...build,
       timestamp: new Date().toISOString(),
     });
   });

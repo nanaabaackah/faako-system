@@ -11,7 +11,7 @@ commit the complete intake: it includes private account and operational informat
   Omit the alternate legal name, business-registration identifier and street
   address from website copy, metadata, demos and email branding.
 - Business email: nana@travelwitheasegh.com.
-- Main telephone: +233 20 020 9170; distinct WhatsApp Business: +233 20 838 7020.
+- Telephone and WhatsApp Business: +233 20 838 7020 (020 838 7020), one number for both since 21 December 2026.
 - Services: travel planning, travel packages and group trips.
 - Instagram: https://www.instagram.com/travelwitheasegh/
 - TikTok: https://www.tiktok.com/@travelwitheaseghana

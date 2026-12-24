@@ -119,3 +119,6 @@
 }
 .twe-media-picker-count { margin-inline-end:auto; color:var(--sys-text-muted, inherit); font-size:14px; }
 @media (max-width:480px) { .twe-media-picker-count { flex:1 0 100%; order:-1; text-align:center; } .twe-media-picker-modal :has(> .twe-media-picker-count) { flex-wrap:wrap; } .twe-media-picker-modal :has(> .twe-media-picker-count) > button { flex:1 1 0; white-space:nowrap; } }
+/* The loading skeleton mirrors the asset grid at every width. */
+.media-workspace .ui-skeleton--cards { --ui-skeleton-card-min: 200px; gap: 10px; }
+@media (max-width: 600px) { .media-workspace .ui-skeleton--cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

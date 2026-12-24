@@ -1,7 +1,6 @@
 .activation-panel {
   max-width: 54rem;
   padding: clamp(1rem, 3vw, 2rem);
-  border-top: 4px solid #d8b56a;
   background: var(--sys-surface);
   color: var(--sys-text);
 }
@@ -27,12 +26,14 @@
   margin-block: 1rem;
 }
 .staff-invitations {
+  display: grid;
+  gap: var(--twe-space-grid);
   margin-block: 2rem;
   padding-block: 1.5rem;
   border-top: 1px solid #b6b1a9;
 }
 .invitation-secret {
-  border-left: 4px solid #d8b56a;
+  border-radius: 8px;
   padding: 1rem;
   background: var(--sys-surface-strong);
   color: var(--sys-text);

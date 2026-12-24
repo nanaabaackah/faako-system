@@ -8,7 +8,7 @@ const initialsFor = (name, email) => {
 
 export default function ProfileAvatar({ user, size = "medium" }) {
   const label = user?.displayName || user?.email || "Staff account";
-  return <span className={`twe-profile-avatar is-${size}`} aria-label={label}>
+  return <span className={`twe-profile-avatar is-${size}`} role="img" aria-label={label}>
     {user?.photoUrl ? <img src={user.photoUrl} alt="" /> : <span aria-hidden="true">{initialsFor(user?.displayName, user?.email)}</span>}
   </span>;
 }

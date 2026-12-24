@@ -249,6 +249,7 @@ test("createGetSessionHandler returns the server-authoritative session user", as
       fullName: "Ada Lovelace",
       organizationId: 9,
       allowedModules: ["rent"],
+      disabledModules: [],
       role: {
         id: 3,
         name: "Landlord",

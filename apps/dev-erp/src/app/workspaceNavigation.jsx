@@ -1,16 +1,27 @@
 import {
   FiActivity,
   FiBarChart2,
+  FiBell,
+  FiBriefcase,
   FiCalendar,
   FiCheckSquare,
   FiClock,
+  FiCreditCard,
   FiFileText,
   FiFilter,
   FiGrid,
+  FiHome,
+  FiInbox,
   FiLayers,
+  FiLink,
   FiList,
   FiServer,
+  FiShoppingBag,
+  FiSliders,
+  FiUsers,
 } from "react-icons/fi";
+import { canAccessPath, hasModuleAccess } from "../utils/moduleAccess";
+import { getModulePages } from "./modulePages";
 
 // Section links point only to real sections or routes. They do not represent
 // independent pages or introduce routes that DEV ERP does not implement.
@@ -27,29 +38,38 @@ const SECTIONS = {
     { label: "Board", anchor: "projects-board", Icon: FiLayers },
     { label: "Filters", anchor: "projects-filters", Icon: FiFilter },
   ],
-  bookings: [
+  appointments: [
     { label: "Overview", anchor: "bookings-summary", Icon: FiGrid },
     { label: "Schedule", anchor: "bookings-planner", Icon: FiCalendar },
     { label: "Appointments", anchor: "bookings-records", Icon: FiList },
     { label: "Holidays", anchor: "bookings-holidays", Icon: FiClock },
-  ],
-  accounting: [
-    { label: "Overview", anchor: "accounting-summary", Icon: FiGrid },
-    { label: "Ledger", anchor: "accounting-ledger", Icon: FiList },
-  ],
-  invoicing: [
-    { label: "Overview", anchor: "invoicing-summary", Icon: FiGrid },
-    { label: "Invoice ledger", anchor: "invoicing-ledger", Icon: FiFileText },
   ],
   "system-health": [
     { label: "Overview", anchor: "health-overview", Icon: FiGrid },
     { label: "Services", anchor: "health-services", Icon: FiServer },
     { label: "Published apps", anchor: "health-apps", Icon: FiLayers },
   ],
-  reports: [
-    { label: "Overview", anchor: "reports-overview", Icon: FiGrid },
-    { label: "Reports", anchor: "reports-list", Icon: FiFileText },
-  ],
+};
+
+const PAGE_ICONS = {
+  "/clients": FiUsers,
+  "/clients/enquiries": FiInbox,
+  "/clients/match": FiLink,
+  "/finance": FiGrid,
+  "/finance/invoices": FiFileText,
+  "/finance/payments": FiCreditCard,
+  "/finance/expenses": FiShoppingBag,
+  "/finance/transactions": FiList,
+  "/finance/reports": FiBarChart2,
+  "/settings": FiSliders,
+  "/settings/organisation": FiHome,
+  "/settings/finance": FiFileText,
+  "/settings/appointments": FiCalendar,
+  "/settings/integrations": FiLink,
+  "/settings/organisations": FiBriefcase,
+  "/settings/users": FiUsers,
+  "/settings/notifications": FiBell,
+  "/settings/modules": FiLayers,
 };
 
 const PROJECT_DETAIL_SECTIONS = [
@@ -61,19 +81,20 @@ const PROJECT_DETAIL_SECTIONS = [
 export function getWorkspaceModule(items, pathname) {
   const path = pathname || "/dashboard";
   return [...items]
-    .sort((a, b) => b.to.length - a.to.length)
-    .find((item) => path === item.to || path.startsWith(item.to + "/"))
+    .sort((a, b) => b.path.length - a.path.length)
+    .find((item) => path === item.path || path.startsWith(item.path + "/"))
     || null;
 }
 
-export function getWorkspaceSections(module, pathname, allowedItems = []) {
+export function getWorkspaceSections(module, pathname, user) {
   if (!module) return [];
+  const pages = getModulePages(module.key).filter((page) => canAccessPath(user, page.to));
+  if (pages.length) return pages.map((page) => ({ ...page, Icon: PAGE_ICONS[page.to] ?? FiFileText }));
   const entries = module.key === "projects" && pathname.startsWith("/projects/")
     ? PROJECT_DETAIL_SECTIONS : SECTIONS[module.key];
-  // Standalone modules have no contextual submenu. Do not invent a one-item menu.
+  // Modules without sections have no submenu. Do not invent a one-item menu.
   if (!entries?.length) return [];
-  const allowedKeys = new Set(allowedItems.map((item) => item.key));
-  return entries.filter((entry) => !entry.permission || allowedKeys.has(entry.permission));
+  return entries.filter((entry) => !entry.permission || hasModuleAccess(user, entry.permission));
 }
 
 export function getWorkspaceSectionLink(section, pathname) {
