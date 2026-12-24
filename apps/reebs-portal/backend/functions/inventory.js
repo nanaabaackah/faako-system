@@ -13,6 +13,7 @@ import {
   resolveConfiguredPublicOrganizationId,
 } from "./_shared/organization.js";
 import { requireInternalUser } from "./_shared/internalApi.js";
+import { canViewCostPrices, redactCostFields } from "./_shared/accessControl.js";
 import { requireUser } from "./_shared/userAuth.js";
 import {
   cleanInventoryText,
@@ -675,11 +676,11 @@ export async function handler(event = {}) {
         return {
           statusCode: 200,
           headers: getCorsHeaders(event),
-          body: JSON.stringify(withInventoryAliases({
+          body: JSON.stringify(redactCostFields(withInventoryAliases({
             ...singleRow,
             vendorId: primaryVendorId,
             vendorIds: primaryVendorId && !linkedVendorIds.length ? [primaryVendorId] : linkedVendorIds,
-          })),
+          }), canViewCostPrices(authenticatedUser))),
         };
       }
 
@@ -820,15 +821,16 @@ export async function handler(event = {}) {
         organizationId,
         productIds: rows.map((row) => row.id),
       });
+      const canViewCost = canViewCostPrices(authenticatedUser);
       const items = rows.map((row) => {
         const linkedVendorIds = vendorIdsByProduct.get(Number(row.id)) || [];
         const primaryVendorId = linkedVendorIds[0]
           ?? (Number.isFinite(Number(row.vendorId)) ? Number(row.vendorId) : null);
-        return withInventoryAliases({
+        return redactCostFields(withInventoryAliases({
           ...row,
           vendorId: primaryVendorId,
           vendorIds: primaryVendorId && !linkedVendorIds.length ? [primaryVendorId] : linkedVendorIds,
-        });
+        }), canViewCost);
       });
 
       return {
@@ -2057,6 +2059,13 @@ export async function handler(event = {}) {
       }
     } else {
       sku = generateSku(name, nextSourceCategoryCode);
+      if (!canViewCostPrices(authUser)) {
+        // Someone who cannot see cost prices cannot set them either (RB-08).
+        nextPurchasePriceGbp = null;
+        nextPurchasePriceGhs = null;
+        nextPurchasePriceCad = null;
+        nextSaleValue = null;
+      }
     }
 
     if (nextSpecificCategory) {
@@ -2237,7 +2246,7 @@ export async function handler(event = {}) {
     return {
       statusCode: isUpdate ? 200 : 201,
       headers: getCorsHeaders(event),
-      body: JSON.stringify(withInventoryAliases({
+      body: JSON.stringify(redactCostFields(withInventoryAliases({
         ...created,
         sourceCategoryName: selectedSourceCategory?.name || null,
         sourceCategorySlug: selectedSourceCategory?.slug || null,
@@ -2246,7 +2255,7 @@ export async function handler(event = {}) {
         vendorIds: syncedVendorIds,
         lastUpdatedByName: actor.userName,
         lastUpdatedByEmail: actor.userEmail,
-      })),
+      }), canViewCostPrices(authUser))),
     };
   } catch (err) {
     console.error("❌ Database error:", err);

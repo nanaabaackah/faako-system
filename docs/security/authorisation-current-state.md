@@ -105,6 +105,23 @@ configured system administrator may assign Owner, Admin, Manager or Water roles
 or custom permissions. Standard organisation administrators may create Staff,
 Warehouse and Driver users. Material access changes revoke the target sessions.
 
+### Per-user permissions and cost prices (REEBS v1.0.0, R4.2)
+
+Owner decision, 24 Dec 2026 (RB-07): access comes from roles, plus one per-user
+switch. The per-user permission switches were stored but never enforced, and they no
+longer grant or record anything except `inventory:cost_view`
+(`USER_GRANTABLE_PERMISSIONS` in `accessControl.js`). Other keys already stored on
+a user are left untouched and still grant nothing.
+
+- `inventory:cost_view` comes with the Owner, Admin and Manager roles. Any other user
+  gets it only if `"user".permissions` holds `true` under that key. As before, only
+  the configured system administrator may set it, and the change is audited.
+- Without it, the Stock API removes the purchase prices (GHS, GBP, CAD→GBP) and the
+  historical sales value from every product response, and a new item it creates
+  stores no cost (RB-08). Retail stock value (price × stock) stays visible.
+- `GET /api/authSession` returns `capabilities.canViewCostPrices` for the UI. That
+  flag is UX only: the API enforces the rule itself.
+
 ### Tenant isolation
 
 - Authenticated sessions bind a user ID and organisation ID to a database session

@@ -5,6 +5,7 @@ import { Client } from "pg";
 import { hashPassword } from "../../utils/passwords.js";
 import { isCrossSiteBrowserRequest, json } from "./_shared/http.js";
 import {
+  USER_GRANTABLE_PERMISSIONS,
   hasPermission,
   isSystemAdminUser,
   normalizeRole,
@@ -79,18 +80,30 @@ const normalizeUserRecord = (row = {}, { limited = false } = {}) => {
     updatedAt: normalized.updatedAt,
   };
 };
-const cleanPermissions = (value) => {
+const parsePermissionsInput = (value) => {
   if (!value) return null;
-  if (typeof value === "object") return value;
+  if (typeof value === "object" && !Array.isArray(value)) return value;
   if (typeof value === "string") {
     try {
       const parsed = JSON.parse(value);
-      if (parsed && typeof parsed === "object") return parsed;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
     } catch {
       return null;
     }
   }
   return null;
+};
+
+// Only the per-user switches in USER_GRANTABLE_PERMISSIONS are accepted (RB-07).
+// Returns null when the input names none of them, so nothing is changed.
+export const cleanPermissions = (value) => {
+  const parsed = parsePermissionsInput(value);
+  if (!parsed) return null;
+  const picked = {};
+  for (const key of USER_GRANTABLE_PERMISSIONS) {
+    if (Object.prototype.hasOwnProperty.call(parsed, key)) picked[key] = parsed[key] === true;
+  }
+  return Object.keys(picked).length ? picked : null;
 };
 
 export const requiredUsersPermission = (method) =>
@@ -178,7 +191,7 @@ export async function handler(event) {
         });
       }
 
-      if (Object.keys(permissions).length > 0 && !isSystemAdmin) {
+      if (Object.values(permissions).some((granted) => granted === true) && !isSystemAdmin) {
         return respond(event, 403, {
           error: "Only the system administrator can assign custom permissions.",
         });
@@ -316,8 +329,9 @@ export async function handler(event) {
       }
 
       if (parsedPermissions !== null) {
-        updates.push(`"permissions" = $${index++}`);
-        values.push(parsedPermissions);
+        // Merge, so other keys already stored on the user are kept as they are.
+        updates.push(`"permissions" = COALESCE("permissions", '{}'::jsonb) || $${index++}::jsonb`);
+        values.push(JSON.stringify(parsedPermissions));
       }
 
       if (password) {
@@ -367,6 +381,7 @@ export async function handler(event) {
           metadata: {
             roleChanged: Boolean(wantsRoleChange),
             permissionsChanged: parsedPermissions !== null,
+            ...(parsedPermissions ? { grants: parsedPermissions } : {}),
             passwordChanged: Boolean(password),
           },
         });

@@ -30,6 +30,7 @@ const ROLE_PERMISSIONS = {
     "inventory:read",
     "inventory:write",
     "inventory:approve",
+    "inventory:cost_view",
     "orders:read",
     "orders:write",
     "payments:read",
@@ -109,13 +110,54 @@ export const hasAnyRole = (user, roles = []) => {
   return roles.some((allowedRole) => role === normalizeRole(allowedRole));
 };
 
+// Owner decision (RB-07, 24 Dec 2026): access comes from roles, plus one
+// per-user switch. Only the permissions listed here can be granted to a single
+// user, by storing true under that key in "user".permissions. Every other key
+// stored there is ignored, as it always was.
+export const USER_GRANTABLE_PERMISSIONS = Object.freeze(["inventory:cost_view"]);
+
+const readUserPermissions = (user) => {
+  const value = user?.permissions;
+  if (value && typeof value === "object" && !Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+};
+
+export const hasUserGrant = (user, permission) =>
+  USER_GRANTABLE_PERMISSIONS.includes(permission) && readUserPermissions(user)[permission] === true;
+
 export const hasPermission = (user, permission) => {
   if (!permission) return true;
   if (isSystemAdminUser(user)) return true;
 
   const role = normalizeRole(user?.role);
   const permissions = ROLE_PERMISSIONS[role] || [];
-  return hasPermissionIdentifier(permissions, permission);
+  return hasPermissionIdentifier(permissions, permission) || hasUserGrant(user, permission);
+};
+
+// Cost prices and historical sales value (RB-08). Retail stock value is price
+// times stock, not cost, and stays visible.
+export const INVENTORY_COST_FIELDS = Object.freeze([
+  "purchasePriceGbp",
+  "purchasePriceGhs",
+  "purchasePriceCad",
+  "saleValue",
+]);
+
+export const canViewCostPrices = (user) => hasPermission(user, "inventory:cost_view");
+
+export const redactCostFields = (item, allowed) => {
+  if (allowed || !item || typeof item !== "object") return item;
+  const next = { ...item };
+  for (const field of INVENTORY_COST_FIELDS) delete next[field];
+  return next;
 };
 
 export const respond = (event, statusCode, payload = {}, options = {}) =>
