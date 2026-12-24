@@ -2359,3 +2359,49 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
 @media (max-width: 720px) {
   .water-payments-table td > .water-payments-lines { margin-left: auto; justify-items: end; text-align: right; }
 }
+
+/* Settings (RW-10) */
+.water-settings-form { display: grid; gap: 1.5rem; }
+.water-settings-group { display: grid; gap: 0.75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.water-settings-group legend { margin-bottom: 0.5rem; padding: 0; font-size: 1rem; font-weight: 700; }
+.water-settings-group > label:not(.water-credit-checkbox) { max-width: 20rem; }
+.water-settings-hint { margin: 0; font-size: 0.85rem; color: var(--admin-muted); }
+.water-settings-products { display: grid; gap: 1rem; }
+.water-settings-product { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: end; }
+.water-settings-fixed { margin: 0; }
+.water-settings-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 767px) {
+  .water-settings-product { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  /* Saving settings is a business change: the label stays visible on phones. */
+  body.admin-theme .water-module-page .water-settings-actions .portal-action { width: 100%; padding: 0.7rem 1rem; }
+  body.admin-theme .water-module-page .water-settings-actions .portal-action__label { display: inline; }
+}
+
+/* Reports (RW-09) */
+.water-report-controls { display: grid; gap: 1rem; margin: 1rem 0; }
+.water-report-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 12rem)); gap: 1rem; }
+.water-report-export { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; }
+.water-report-table .water-report-number { white-space: nowrap; }
+@media (max-width: 720px) {
+  /* Other tables hide their totals on phones; a report's totals stay. */
+  .water-payments-table.water-report-table tfoot { display: block; }
+  .water-payments-table.water-report-table tfoot tr { flex-wrap: wrap; min-width: 0; }
+}
+@media (max-width: 767px) {
+  .water-report-dates { grid-template-columns: minmax(0, 1fr); }
+  /* Exporting is an explicit action: the label stays visible on phones. */
+  body.admin-theme .water-module-page .water-report-export .portal-action { width: 100%; padding: 0.7rem 1rem; }
+  body.admin-theme .water-module-page .water-report-export .portal-action__label { display: inline; }
+}
+
+/* Activity (RW-12) */
+.water-activity-list { display: grid; gap: 0; margin: 0.5rem 0 0; padding: 0; list-style: none; }
+.water-activity-entry { display: grid; gap: 0.25rem; padding: 0.75rem 0; border-bottom: 1px solid var(--admin-border); }
+.water-activity-entry:last-child { border-bottom: 0; }
+.water-activity-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; }
+.water-activity-head time, .water-activity-meta { font-size: 0.85rem; color: var(--admin-muted); }
+.water-activity-details { display: grid; gap: 0.125rem; margin: 0.25rem 0 0; padding: 0 0 0 1rem; font-size: 0.9rem; }
+@media (max-width: 767px) {
+  body.admin-theme .water-module-page #water-activity .water-settings-actions .portal-action { width: 100%; padding: 0.7rem 1rem; }
+  body.admin-theme .water-module-page #water-activity .water-settings-actions .portal-action__label { display: inline; }
+}

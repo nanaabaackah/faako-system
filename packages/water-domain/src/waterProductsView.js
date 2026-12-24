@@ -56,6 +56,7 @@ export const mergeWaterDashboards = (presented = []) => {
     permissions: first?.permissions,
     products: first?.products || presented.map((dashboard) => dashboard.product),
     ...(first?.productPricing ? { productPricing: first.productPricing } : {}),
+    ...(first?.settings ? { settings: first.settings } : {}),
     ...(Object.keys(productCosts).length ? { productCosts } : {}),
     summary: { ...sumWaterSummaries(presented.map((dashboard) => dashboard.summary)), orderCount: activeOrderIds(sales).size },
     productSummaries: Object.fromEntries(presented.map((dashboard) => [dashboard.product?.key, dashboard.summary || {}])),

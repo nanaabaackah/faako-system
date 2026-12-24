@@ -28,7 +28,8 @@ export const presentWaterDashboard = (dashboard, role) => {
     return { ...dashboard, permissions };
   }
   return {
-    ...pick(dashboard, ["scope", "businessUnit", "includedInCoreMetrics", "products"]),
+    // Settings hold no money or cost: staff need the payment methods and terms.
+    ...pick(dashboard, ["scope", "businessUnit", "includedInCoreMetrics", "products", "settings"]),
     permissions,
     product: {
       ...pick(dashboard.product, ["key", "name", "packSize", "unit", "pricingConfigured"]),

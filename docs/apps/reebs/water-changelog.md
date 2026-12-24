@@ -43,13 +43,27 @@ before it is deployed (D3).
   until reviewed. (RW-06)
 - Part of a customer's credit can be used on an order. The credit dialog asks
   how much to apply, up to the order's balance or the credit available. (RW-05)
-- Due dates. A new pay-later order is due 14 days after its order date (D5);
+- Due dates. A new pay-later order is due after the credit terms, 14 days by
+  default (D5), from its order date;
   cash and MoMo orders and every existing order have none. Correcting the order
   date moves the due date with it. Orders shows the due date, an "Overdue" pill
   and an Overdue filter; the dashboard shows the overdue count and balance.
   (RW-08)
 - Dashboard periods: Today, Last 7 days, This month (default) and All time.
   Restock windows remain under Stock. (D9)
+- Reports, under Finance (owner and admin): sales by product, payments
+  received, outstanding and ageing, customer credit, and corrections and
+  moves, for a calendar period in Ghana time. Totals match the dashboard. Each
+  report exports to CSV; exports are audited and leave out phone numbers
+  unless asked for. (RW-09)
+- Activity, under Administration (owner and admin): Water's audit events,
+  newest first, by type, with who made each change and what changed. Read
+  only. Price changes are now audited too. (RW-12)
+- Settings, under a new Administration group (owner and admin): payment
+  methods for new orders (cash is always offered), credit terms for pay-later
+  orders, and each product's display name and bulk price threshold. Changes
+  are audited and apply from the moment they are saved. Recorded orders keep
+  their due date, payment method and prices. (RW-10)
 
 ### Changed
 

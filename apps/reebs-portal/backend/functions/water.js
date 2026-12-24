@@ -20,6 +20,11 @@ import { withWaterBusinessContext } from "@faako/api-contracts/reebs";
 import { buildWaterSummary } from "@faako/water-domain/waterReporting";
 export { buildWaterSummary } from "@faako/water-domain/waterReporting";
 import { normalizeWaterPaymentMethod as normalizePaymentMethod, resolveWaterDueDate } from "@faako/water-domain";
+import { WATER_PAYMENT_METHODS, isWaterPaymentMethodEnabled } from "@faako/water-domain/waterSettings";
+import { loadWaterSettings, updateWaterSettings, withWaterProductNames } from "../modules/water/settings.js";
+import { buildWaterReport, getWaterReport, toWaterReportCsv } from "@faako/water-domain/waterReports";
+import { loadWaterCorrectionHistory, loadWaterCustomerPhones, parseWaterReportPeriod } from "../modules/water/reports.js";
+import { loadWaterActivity, parseWaterActivityQuery } from "../modules/water/activity.js";
 import { loadWaterCollections, projectWaterSales } from "../modules/water/reporting.js";
 import {
   buildWaterPricingPermissions,
@@ -90,6 +95,7 @@ const WATER_ACTIONS = new Set([
   "update_adjustment",
   "delete_adjustment",
   "update_product_pricing",
+  "update_water_settings",
 ]);
 
 // Water tables and columns are owned by Prisma migrations (applied before the
@@ -579,6 +585,13 @@ const updateCurrentWaterPrices = async (
       ]
     );
   }
+  await writeAuditLog(client, {
+    organizationId, userId: actorId, actorLabel: actorName, action: "WATER_PRICES_UPDATED",
+    targetType: "waterProductConfig", targetId: productKey, category: "finance", status: "ok",
+    summary: "Water selling prices changed.",
+    metadata: { businessUnit: "WATER", productKey, source,
+      changes: changes.map(({ priceType, previousPriceCents, newPriceCents }) => ({ priceType, previousPriceCents, newPriceCents })) },
+  });
   return changes;
 };
 
@@ -783,6 +796,12 @@ const CUSTOMER_REQUIRED_ERROR = {
   error: "Choose or create the customer before saving the order.",
   code: "WATER_CUSTOMER_REQUIRED",
 };
+// Settings turn a method off for new orders only; existing orders keep theirs.
+const paymentMethodDisabledError = (method) => ({
+  error: `${WATER_PAYMENT_METHODS.find((option) => option.value === method)?.label || "This payment method"} is turned off in Water settings. Choose another payment method.`,
+  code: "WATER_PAYMENT_METHOD_DISABLED",
+});
+
 const CUSTOMER_ARCHIVED_ERROR = {
   error: "This customer is archived. Choose an active customer for the order.",
   code: "WATER_CUSTOMER_ARCHIVED",
@@ -1058,6 +1077,7 @@ const buildDashboard = async (client, organizationId, options = {}) => {
       : Promise.resolve([]),
   ]);
   const sales = projectWaterSales(saleRows, collections);
+  const settings = includePricing ? await loadWaterSettings(client, organizationId) : null;
 
   const latestRecordedUnitCost = Number(restocks[0]?.unitCost);
   // An order can hold every Water product, so the order form needs each
@@ -1075,9 +1095,10 @@ const buildDashboard = async (client, organizationId, options = {}) => {
 
   return withWaterBusinessContext({
     permissions: buildWaterPricingPermissions(options.role),
-    products: WATER_PRODUCTS,
+    products: withWaterProductNames(WATER_PRODUCTS, settings),
+    ...(settings ? { settings } : {}),
     product: {
-      ...product,
+      ...withWaterProductNames([product], settings)[0],
       pricingConfigured: [
         commercialPricing?.retailPrice,
         commercialPricing?.bulkPrice,
@@ -1124,8 +1145,9 @@ const insertWaterOrderHeader = async (client, header) => {
     [
       header.organizationId, header.customerId, header.customerName, header.saleChannel,
       header.paymentMethod, header.notes, header.date, header.createdByUserId, header.createdByName,
-      // Pay-later orders are due after the credit terms (D5); others have none.
-      resolveWaterDueDate(header.date, header.paymentMethod),
+      // Pay-later orders are due after the credit terms in effect when the
+      // order is recorded (D5, RW-10); others have none. Stored, never recomputed.
+      resolveWaterDueDate(header.date, header.paymentMethod, header.creditTermsDays),
     ]
   );
   const orderId = Number(result.rows?.[0]?.id);
@@ -1281,6 +1303,35 @@ const insertWaterSaleLine = async (client, line) => {
   return { saleId, totalAmount };
 };
 
+// The all-products view (RW-03): each product is presented (and filtered for
+// staff) before merging; owners and admins also get org-wide customer credit.
+const loadAllProductsView = async (client, organizationId, role) => {
+  const presented = [];
+  for (const entry of WATER_PRODUCTS) {
+    presented.push(presentWaterDashboard(await buildDashboard(client, organizationId, {
+      productKey: entry.key,
+      role,
+      includeLinkedProduct: false,
+      includePricing: entry.key === WATER_PRODUCTS[0].key,
+    }), role));
+  }
+  const merged = mergeWaterDashboards(presented);
+  // Payments › Credits (owner and admin): every customer's spendable
+  // credit and the credit needing review (RW-06). Staff never get it.
+  if (merged.permissions?.canViewFinance && merged.permissions?.canViewCost) {
+    const available = await loadWaterCustomerCredit(client, organizationId, null);
+    const review = await loadWaterCreditNeedingReview(client, organizationId, null);
+    merged.credits = {
+      availableCents: available.availableCents,
+      available: available.credits.map((row) => ({ id: Number(row.id), reference: row.reference, paidAt: row.paidAt,
+        customerId: Number(row.customerId), customerName: row.customerName || null, availableCents: row.availableCents })),
+      needingReviewCents: review.heldCents,
+      needingReview: review.receipts,
+    };
+  }
+  return merged;
+};
+
 export async function handler(event = {}) {
   const method = String(event.httpMethod || "GET").toUpperCase();
   const json = (statusCode, body, options = {}) =>
@@ -1342,31 +1393,51 @@ export async function handler(event = {}) {
         );
       }
 
-      if (String(event.queryStringParameters?.scope || "").toLowerCase() === "all") {
-        // Each product is presented (and filtered for staff) before merging.
-        const presented = [];
-        for (const entry of WATER_PRODUCTS) {
-          presented.push(presentWaterDashboard(await buildDashboard(client, organizationId, {
-            productKey: entry.key,
-            role: authUser.role,
-            includeLinkedProduct: false,
-            includePricing: entry.key === WATER_PRODUCTS[0].key,
-          }), authUser.role));
+      const query = event.queryStringParameters || {};
+      if (query.activity !== undefined) {
+        // Activity (RW-12): owner and admin only, Water audit events, read only.
+        if (!buildWaterPricingPermissions(authUser.role).canViewFinance) {
+          return json(403, { error: "The Water activity log is available to owners and admins.", code: "WATER_ACTIVITY_FORBIDDEN" });
         }
-        const merged = mergeWaterDashboards(presented);
-        // Payments › Credits (owner and admin): every customer's spendable
-        // credit and the credit needing review (RW-06). Staff never get it.
-        if (merged.permissions?.canViewFinance && merged.permissions?.canViewCost) {
-          const available = await loadWaterCustomerCredit(client, organizationId, null);
-          const review = await loadWaterCreditNeedingReview(client, organizationId, null);
-          merged.credits = {
-            availableCents: available.availableCents,
-            available: available.credits.map((row) => ({ id: Number(row.id), reference: row.reference, paidAt: row.paidAt,
-              customerId: Number(row.customerId), customerName: row.customerName || null, availableCents: row.availableCents })),
-            needingReviewCents: review.heldCents,
-            needingReview: review.receipts,
-          };
+        const parsed = parseWaterActivityQuery(query);
+        if (parsed.error) return json(400, { error: parsed.error, code: "WATER_ACTIVITY_QUERY_INVALID" });
+        return json(200, withWaterBusinessContext(await loadWaterActivity(client, organizationId, parsed)));
+      }
+
+      if (query.report !== undefined) {
+        // Reports (RW-09): owner and admin only, built from the all-products
+        // read with the dashboard's own definitions. Exports are audited.
+        if (!buildWaterPricingPermissions(authUser.role).canViewFinance) {
+          return json(403, { error: "Water reports are available to owners and admins.", code: "WATER_REPORTS_FORBIDDEN" });
         }
+        const definition = getWaterReport(String(query.report));
+        if (!definition) return json(400, { error: "Unknown Water report.", code: "WATER_REPORT_UNKNOWN" });
+        const period = parseWaterReportPeriod(query);
+        if (period.error) return json(400, { error: period.error, code: "WATER_REPORT_PERIOD_INVALID" });
+        const includePhone = definition.phones === true && query.includePhone === "1";
+        const view = await loadAllProductsView(client, organizationId, authUser.role);
+        const corrections = definition.value === "reconciliation"
+          ? await loadWaterCorrectionHistory(client, organizationId, period) : [];
+        const customerIds = [...new Set([...(view.sales || []).map((row) => row.customerId),
+          ...(view.credits?.available || []).map((row) => row.customerId),
+          ...(view.credits?.needingReview || []).map((row) => row.customerId)].map(Number).filter((id) => id > 0))];
+        const phones = includePhone ? await loadWaterCustomerPhones(client, organizationId, customerIds) : null;
+        const report = buildWaterReport(definition.value, { ...view, corrections }, { ...period, phones });
+        if (query.format !== "csv") return json(200, withWaterBusinessContext({ report }));
+        await writeAuditLog(client, {
+          organizationId, userId: authUser.id, actorLabel: authUser.fullName || authUser.email,
+          action: "WATER_REPORT_EXPORTED", targetType: "waterReport", targetId: definition.value,
+          category: "finance", status: "ok", requestId: getEventHeader(event, "x-request-id"),
+          ipAddress: getEventIpAddress(event), summary: `Water report exported: ${definition.label}.`,
+          metadata: { businessUnit: "WATER", report: definition.value, from: period.from, to: period.to,
+            includePhone, rowCount: report.rows.length },
+        });
+        const filename = `reebs-water-${definition.value}-${period.from || "start"}-to-${period.to || report.period.asOf || "today"}.csv`;
+        return json(200, withWaterBusinessContext({ filename, csv: toWaterReportCsv(report), rowCount: report.rows.length }));
+      }
+
+      if (String(query.scope || "").toLowerCase() === "all") {
+        const merged = await loadAllProductsView(client, organizationId, authUser.role);
         return json(200, withWaterBusinessContext(merged));
       }
       return await respondWithDashboard();
@@ -1732,6 +1803,15 @@ export async function handler(event = {}) {
       return { statusCode: 200 };
     }
 
+    if (action === "update_water_settings") {
+      // Owner and admin only (canWriteWaterAction); validated and audited in the module.
+      await updateWaterSettings(client, {
+        organizationId, actorId: createdByUserId, actorName: createdByName,
+        requestId: getEventHeader(event, "x-request-id"), payload,
+      });
+      return { statusCode: 200 };
+    }
+
     if (action === "update_product_pricing") {
       const parsedPrices = parseCurrentWaterPrices(payload);
       if (parsedPrices.error) return json(400, { error: parsedPrices.error });
@@ -1807,6 +1887,10 @@ export async function handler(event = {}) {
       const quantity = parsePositiveInteger(payload.quantity);
       const saleChannel = normalizeChannel(payload.saleChannel);
       const paymentMethod = normalizePaymentMethod(payload.paymentMethod);
+      const waterSettings = await loadWaterSettings(client, organizationId);
+      if (!isWaterPaymentMethodEnabled(waterSettings, paymentMethod)) {
+        return json(400, paymentMethodDisabledError(paymentMethod));
+      }
       const requestedPaymentStatus = normalizePaymentStatus(payload.paymentStatus, paymentMethod);
       if (paymentMethod !== "cash" && requestedPaymentStatus === "paid") {
         return json(400, { error: "Record the sale first, then use Record Collection for confirmed electronic payments." });
@@ -1851,7 +1935,7 @@ export async function handler(event = {}) {
       const saleId = await runWaterTransaction(client, async () => {
         const orderId = await insertWaterOrderHeader(client, {
           organizationId, customerId, customerName, saleChannel, paymentMethod, notes, date,
-          createdByUserId, createdByName,
+          createdByUserId, createdByName, creditTermsDays: waterSettings.creditTermsDays,
         });
         const line = await insertWaterSaleLine(client, {
           organizationId, orderId, product, authUser, createdByUserId, createdByName,
@@ -1878,6 +1962,10 @@ export async function handler(event = {}) {
       // Every line keeps the single-product rules; all lines save or none do.
       const saleChannel = normalizeChannel(payload.saleChannel);
       const paymentMethod = normalizePaymentMethod(payload.paymentMethod);
+      const waterSettings = await loadWaterSettings(client, organizationId);
+      if (!isWaterPaymentMethodEnabled(waterSettings, paymentMethod)) {
+        return json(400, paymentMethodDisabledError(paymentMethod));
+      }
       const requestedPaymentStatus = normalizePaymentStatus(payload.paymentStatus, paymentMethod);
       if (paymentMethod !== "cash" && requestedPaymentStatus === "paid") {
         return json(400, { error: "Record the order first, then use Record Collection for confirmed electronic payments." });
@@ -1958,7 +2046,7 @@ export async function handler(event = {}) {
         }
         const orderId = await insertWaterOrderHeader(client, {
           organizationId, customerId, customerName, saleChannel, paymentMethod, notes, date,
-          createdByUserId, createdByName,
+          createdByUserId, createdByName, creditTermsDays: waterSettings.creditTermsDays,
         });
         let totalAmount = 0;
         const saleIds = [];
