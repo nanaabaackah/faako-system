@@ -125,3 +125,11 @@ Allowed keys are the audited product fields plus `vendorIds`; an unknown key is 
 `400 VALIDATION_ERROR`. Cost fields are ignored for users without `inventory:cost_view`,
 so a guess cannot reveal a cost. A save without `expected` behaves as before, so current
 clients keep working; the Stock editor sends it from R4.3.
+
+## In the Stock editor (R4.3)
+
+Owners, admins and managers see **Ownership**, **Unit** and **Show on website** in the
+item editor; staff see them read-only. Changes autosave like the other fields and are
+audited. The Stock list's "Outsourced" filter uses the stored ownership, falling back to
+supplier links only for responses without it. New items still start hidden; open the item
+to show it on the website.

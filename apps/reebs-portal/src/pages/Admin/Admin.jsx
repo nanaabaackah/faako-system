@@ -257,7 +257,11 @@ const toNumber = (value, fallback = 0) => {
 const getInventorySegment = (item) => {
   const source = normalizeSourceCode(item);
   if (source === "WATER") return "water";
-  if (isVendorLinkedInventoryItem(item)) return "outsourced";
+  // Ownership is stored from R4.1 (decision #5); older responses fall back to supplier links.
+  const isOutsourced = item?.ownership
+    ? item.ownership === "outsourced"
+    : isVendorLinkedInventoryItem(item);
+  if (isOutsourced) return "outsourced";
   if (source === "RENTAL") return "rental";
   return "shop";
 };
@@ -347,6 +351,12 @@ const buildInventoryStats = (list = []) => {
 
 const MOBILE_VIEW_QUERY = "(max-width: 720px)";
 const LIMITED_INVENTORY_EDIT_FIELDS = new Set(["name", "price", "stock", "description"]);
+// Website visibility (D1), unit (RB-12) and ownership (decision #5): owners, admins and
+// managers, as the API allows. Staff edit requests do not carry them.
+const CATALOGUE_EDIT_FIELDS = new Set(["showOnWebsite", "unit", "ownership"]);
+const STOCK_UNIT_SUGGESTIONS = ["each", "pack", "set", "pair", "box", "roll", "bag", "metre"];
+const STOCK_UNIT_PATTERN = /^[a-z][a-z0-9 -]{0,23}$/;
+const normalizeStockUnit = (value) => String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 const getIsMobileView = () =>
   typeof window !== "undefined" && window.matchMedia(MOBILE_VIEW_QUERY).matches;
@@ -3007,6 +3017,9 @@ function Admin() {
       imageUrl: item.imageUrl || item.image || "",
       rate: item.rate || "",
       description: item.description || "",
+      showOnWebsite: item.showOnWebsite === true,
+      unit: item.unit || "each",
+      ownership: item.ownership || (isVendorLinkedInventoryItem(item) ? "outsourced" : "owned"),
       variants: getItemVariants(item),
       variantNames: "",
       variantNumbers: "1,2,3",
@@ -3046,6 +3059,9 @@ function Admin() {
       imageUrl: form.imageUrl || "",
       rate: form.rate || "",
       description: form.description || "",
+      showOnWebsite: form.showOnWebsite === true,
+      unit: form.unit || "",
+      ownership: form.ownership || "",
     });
   }, []);
 
@@ -3134,6 +3150,9 @@ function Admin() {
         nextForm.imageUrl = committedForm.imageUrl;
         nextForm.rate = committedForm.rate;
         nextForm.description = committedForm.description;
+        nextForm.showOnWebsite = committedForm.showOnWebsite;
+        nextForm.unit = committedForm.unit;
+        nextForm.ownership = committedForm.ownership;
 
         if (!getItemVariants(committedForm).length && getItemType(committedForm) !== "VARIANT_PARENT") {
           nextForm.stock = committedForm.stock;
@@ -3445,6 +3464,7 @@ function Admin() {
 
   const isDetailFieldEditable = (field) => {
     if (!canSubmitInventoryEdits) return false;
+    if (CATALOGUE_EDIT_FIELDS.has(field)) return canAdjustInventoryStockDirectly;
     if (canEditAllInventoryFields) return true;
     return LIMITED_INVENTORY_EDIT_FIELDS.has(field);
   };
@@ -3506,6 +3526,11 @@ function Admin() {
 
     if (!Number.isFinite(priceValue) || priceValue < 0) {
       failDetailSave("Price must be zero or higher.");
+      return;
+    }
+    const unitValue = normalizeStockUnit(formSnapshot.unit);
+    if (canAdjustInventoryStockDirectly && !STOCK_UNIT_PATTERN.test(unitValue)) {
+      failDetailSave("Unit must be a short word such as each, pack or set.");
       return;
     }
     if (
@@ -3576,6 +3601,13 @@ function Admin() {
             age: formSnapshot.age || undefined,
             imageUrl: formSnapshot.imageUrl || undefined,
             rate: formSnapshot.rate || undefined,
+            ...(canAdjustInventoryStockDirectly
+              ? {
+                showOnWebsite: formSnapshot.showOnWebsite === true,
+                unit: unitValue,
+                ownership: formSnapshot.ownership === "outsourced" ? "outsourced" : "owned",
+              }
+              : {}),
             // The values this editor loaded: the API refuses the save if they changed (RB-04).
             expected: buildExpectedValues(detailItem, {
               canViewCost: canViewCostPrices,
@@ -5772,6 +5804,49 @@ function Admin() {
                     ))}
                   </SelectField>
                   <span className="admin-field-hint">Select one or more suppliers for this item.</span>
+                </label>
+                <label>
+                  Ownership
+                  <SelectField
+                    value={detailForm.ownership}
+                    onChangeValue={(nextValue) => updateDetailForm("ownership", String(nextValue))}
+                    disabled={!isDetailFieldEditable("ownership")}
+                    ariaLabel="Ownership"
+                  >
+                    <option value="owned">Owned by REEBS</option>
+                    <option value="outsourced">Outsourced from a supplier</option>
+                  </SelectField>
+                </label>
+                <label>
+                  Unit
+                  <input
+                    type="text"
+                    list="stock-unit-suggestions"
+                    value={detailForm.unit}
+                    onChange={(event) => updateDetailForm("unit", event.target.value)}
+                    disabled={!isDetailFieldEditable("unit")}
+                    maxLength={24}
+                  />
+                  <datalist id="stock-unit-suggestions">
+                    {STOCK_UNIT_SUGGESTIONS.map((unit) => (
+                      <option key={unit} value={unit} />
+                    ))}
+                  </datalist>
+                  <span className="admin-field-hint">How this item is counted, such as each, pack or set.</span>
+                </label>
+                <label className="admin-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={detailForm.showOnWebsite === true}
+                    onChange={(event) => updateDetailForm("showOnWebsite", event.target.checked)}
+                    disabled={!isDetailFieldEditable("showOnWebsite")}
+                  />
+                  Show on website
+                  <span className="admin-field-hint">
+                    {detailForm.showOnWebsite
+                      ? "Listed in the website catalogue."
+                      : "Hidden from the website. Staff can still see and use it here."}
+                  </span>
                 </label>
                 <label>
                   Barcode
