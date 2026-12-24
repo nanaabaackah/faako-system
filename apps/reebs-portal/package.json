@@ -47,6 +47,7 @@
     "catalogue:copy:staging:plan": "node scripts/imports/copyProductionCatalogueToStaging.mjs",
     "catalogue:copy:staging:check": "node scripts/imports/copyProductionCatalogueToStaging.mjs --check-staging",
     "catalogue:copy:staging:apply": "node scripts/imports/copyProductionCatalogueToStaging.mjs --apply --confirm-staging",
+    "catalogue:visibility:plan": "node scripts/backfills/backfillShowOnWebsite.mjs",
     "payments:reconcile:dev": "node scripts/maintenance/reconcilePayments.mjs development",
     "payments:reconcile:staging": "node scripts/maintenance/reconcilePayments.mjs staging",
     "payments:reconcile:prod": "node scripts/maintenance/reconcilePayments.mjs production",
