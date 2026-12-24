@@ -198,9 +198,9 @@ test("Water never substitutes a current purchase price for missing historical sa
   });
   await page.goto("/");
   await showDashboardPeriod(page, "All time");
-  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water revenue" }).locator("strong")).toContainText("54.00");
-  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water net profit" }).locator("strong")).toHaveText("Unavailable");
-  await expect(page.getByText("Water stock costs", { exact: true }).locator("..").locator("dd")).toHaveText("Unavailable");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Revenue" }).locator("strong")).toContainText("54.00");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Net profit" }).locator("strong")).toHaveText("Unavailable");
+  await expect(page.getByText("Stock costs", { exact: true }).locator("..").locator("dd")).toHaveText("Unavailable");
   await expect(page.getByText("Gross profit", { exact: true }).locator("..").locator("dd")).toHaveText("Unavailable");
 });
 
@@ -460,24 +460,26 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
       return route.fulfill({ json: waterJson(request.url(), dashboard) });
     });
     await page.goto("/orders");
-    await page.getByRole("button", { name: "Payment history for sale 97", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Record collection · Sale #97", exact: true });
+    // Money is recorded from the order window, never from a row button.
+    await page.getByRole("row", { name: "Edit water order 97", exact: true }).click();
+    await page.getByRole("dialog", { name: "Order #97" }).getByRole("button", { name: "Record payment", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Record payment · Order #97", exact: true });
     await expect(dialog).toBeVisible();
     await dialog.getByLabel("Amount received (GHS)", { exact: true }).fill("25.00");
-    expect(await page.evaluate(() => Boolean(document.elementFromPoint(30, 200)?.closest('[aria-labelledby="water-collection-title"]')))).toBe(true);
-    await dialog.getByRole("button", { name: "Collection method", exact: true }).click();
-    await page.getByRole("option", { name: "Manual Mobile Money", exact: true }).click();
+    expect(await page.evaluate(() => Boolean(document.elementFromPoint(30, 200)?.closest('[aria-labelledby="water-receipt-title"]')))).toBe(true);
+    await dialog.getByRole("button", { name: "Payment method", exact: true }).click();
+    await page.getByRole("option", { name: "Mobile Money", exact: true }).click();
     await dialog.getByLabel("Transaction reference", { exact: true }).fill("TEST-COLLECTION-97");
-    const date = dialog.getByRole("button", { name: "Collection date", exact: true });
+    const date = dialog.getByRole("button", { name: "Payment date", exact: true });
     await date.click();
-    await expect(page.getByRole("dialog", { name: "Collection date", exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Payment date", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(date).toBeFocused();
     await injectAxe(page);
-    await checkA11y(page, '[aria-labelledby="water-collection-title"]', { detailedReport: true });
+    await checkA11y(page, '[aria-labelledby="water-receipt-title"]', { detailedReport: true });
     await dialog.screenshot({ path: testInfo.outputPath(`water-collection-${theme}-${width}.png`) });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    const submit = dialog.getByRole("button", { name: "Record collection", exact: true });
+    const submit = dialog.getByRole("button", { name: "Record payment", exact: true });
     await submit.click();
     await expect(dialog).toContainText("Temporary test failure");
     await submit.click();
@@ -486,7 +488,8 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     expect(attempts[0].key).toMatch(/^[A-Za-z0-9-]{12,}$/);
     expect(attempts[1].key).toBe(attempts[0].key);
     expect(attempts[0].body).toMatchObject({ action: "record_collection", productKey: "gwater-15pk",
-      saleId: 97, amount: "25.00", method: "momo", transactionReference: "TEST-COLLECTION-97" });
+      amount: "25.00", method: "momo", transactionReference: "TEST-COLLECTION-97",
+      allocations: [{ saleId: 97, amount: "25.00" }] });
   });
 }
 
@@ -500,14 +503,14 @@ test("Water finance shows partial collections without counting them as extra rev
   });
   await page.goto("/");
   // A September order is outside This month, the default period.
-  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water revenue" })).toContainText("0.00");
-  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water revenue" })).not.toContainText("60.00");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Revenue" })).toContainText("0.00");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Revenue" })).not.toContainText("60.00");
   await showDashboardPeriod(page, "All time");
   const finance = page.locator(".water-module-finance-breakdown");
-  await expect(finance.getByText("Collected by payment date", { exact: true }).locator("..")).toContainText("25.00");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Collected" })).toContainText("25.00");
   await expect(finance.getByText("MoMo sales", { exact: true }).locator("..")).toContainText("35.00 pending");
-  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water revenue" })).toContainText("60.00");
-  await expect(page.locator(".water-module-kpi").filter({ hasText: "Balance outstanding" })).toContainText("35.00");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Revenue" })).toContainText("60.00");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Outstanding" })).toContainText("35.00");
 });
 
 
@@ -526,11 +529,14 @@ test("Authorized Water owner can open paid history and submit audited manual cor
   const mutations: Record<string, unknown>[] = [];
   await installFixtures(page, adminUser, dashboard, mutations);
   await page.goto("/orders");
-  await page.getByRole("button", { name: "Payment history for sale 99" }).click();
-  const dialog = page.getByRole("dialog", { name: "Record collection · Sale #99" });
+  await page.getByRole("row", { name: "Edit water order 99" }).click();
+  const order = page.getByRole("dialog", { name: "Order #99" });
+  // Paid in full: the history is shown, and no new payment can be recorded.
+  await expect(order.getByRole("region", { name: "Payments" })).toContainText("WATER-TEST-51");
+  await expect(order.getByRole("button", { name: "Record payment", exact: true })).toHaveCount(0);
+  await order.getByRole("button", { name: "Correct payment WATER-TEST-51" }).click();
+  const dialog = page.getByRole("dialog", { name: "Correct payment WATER-TEST-51" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Record collection", exact: true })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Correct payment" }).click();
   const correction = dialog.getByRole("form", { name: "Correct recorded payment" });
   await correction.getByLabel("Corrected amount (GHS)").fill("40");
   await correction.getByLabel("Reason for correction").fill("Wrong amount entered on the original receipt.");
@@ -624,16 +630,15 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await routeMixedOrder(page, dashboards, mutations);
 
     await page.goto("/");
-    const orders = page.locator(".water-module-kpi").filter({ hasText: "Water orders" });
+    const orders = page.locator(".water-module-kpi").filter({ hasText: "Orders" });
     await expect(orders.locator("strong")).toHaveText("1", { timeout: 30_000 });
     await expect(page.locator(".water-dashboard-orders li")).toHaveCount(1);
     await expect(page.locator(".water-dashboard-orders li")).toContainText("1 × 15pk Gwater, 2 × 30pcs sachet water");
-    await expect(page.locator(".water-module-kpi").filter({ hasText: "Water revenue" })).toContainText("51.00");
+    await expect(page.locator(".water-module-kpi").filter({ hasText: "Revenue" })).toContainText("51.00");
     await expect(page.getByRole("button", { name: "Select Water product", exact: true })).toHaveCount(0);
 
     await page.goto("/orders");
     const card = page.locator("#water-orders");
-    await expect(card.locator(".water-module-card-tag")).toHaveText("1/1");
     await expect(card.getByRole("row", { name: "Water order 70, 2 products", exact: true })).toContainText("GH₵51.00");
     await expect(card.getByRole("row", { name: "Edit 15pk Gwater in water order 70", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -661,7 +666,8 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await routeMixedOrder(page, mixedOrderDashboards(), mutations);
     await page.goto("/orders");
-    await page.getByRole("button", { name: "Record payment for water order 70", exact: true }).click({ timeout: 30_000 });
+    await page.getByRole("row", { name: "Edit 15pk Gwater in water order 70", exact: true }).click({ timeout: 30_000 });
+    await page.getByRole("dialog", { name: "Order #70" }).getByRole("button", { name: "Record payment", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Record payment · Order #70", exact: true });
     await expect(dialog).toBeVisible();
     await dialog.getByLabel("Amount received (GHS)").fill("60");
@@ -670,7 +676,7 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await expect(dialog.getByRole("status")).toHaveText("GH₵51.00 allocated of GH₵60.00 received");
     const record = dialog.getByRole("button", { name: "Record payment", exact: true });
     await expect(record).toBeDisabled();
-    await dialog.getByLabel("Keep the remainder as customer credit for future Water orders").check();
+    await dialog.getByLabel(/^Keep .* as customer credit$/).check();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await injectAxe(page);
     await checkA11y(page, "#water-receipt-title", { detailedReport: true });
@@ -682,8 +688,8 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await expect(record).toBeDisabled();
     await dialog.getByLabel("Amount for Order #70 · 30pcs sachet water").fill("24");
     // Changing an allocation clears consent to keep the remainder.
-    await expect(dialog.getByLabel("Keep the remainder as customer credit for future Water orders")).not.toBeChecked();
-    await dialog.getByLabel("Keep the remainder as customer credit for future Water orders").check();
+    await expect(dialog.getByLabel(/^Keep .* as customer credit$/)).not.toBeChecked();
+    await dialog.getByLabel(/^Keep .* as customer credit$/).check();
     await record.click();
     await expect.poll(() => mutations.length).toBe(1);
     expect(mutations[0]).toMatchObject({
@@ -716,11 +722,11 @@ test("an unpaid pay-later order past its due date is overdue; one not yet due an
   await expect(card.getByRole("row", { name: "Edit water order 82" })).not.toContainText("Overdue");
   await expect(card.getByRole("row", { name: "Edit water order 83" })).not.toContainText("Due ");
   await card.getByRole("button", { name: "Overdue", exact: true }).click();
-  await expect(card.locator(".water-module-card-tag")).toHaveText("1/3");
+  await expect(card.getByRole("row", { name: /^Edit water order/ })).toHaveCount(1);
   await expect(card.getByRole("row", { name: "Edit water order 81" })).toBeVisible();
   await page.goto("/");
-  await expect(page.locator(".water-module-kpi").filter({ hasText: "Water orders" })).toContainText("1 overdue");
-  await expect(page.getByText("Overdue balance", { exact: true }).locator("..").locator("dd")).toHaveText("GH₵27.00 · 1 orders");
+  await expect(page.locator(".water-module-kpi").filter({ hasText: "Orders" })).toContainText("1 overdue");
+  await expect(page.getByText("Overdue balance", { exact: true }).locator("..").locator("dd")).toHaveText("GH₵27.00 · 1 order");
 });
 
 test("an owner moves a payment to another order of the same customer with a reason", async ({ page }, testInfo) => {
@@ -747,8 +753,8 @@ test("an owner moves a payment to another order of the same customer with a reas
   await page.emulateMedia({ colorScheme: "dark" });
   await routeMixedOrder(page, dashboards, mutations);
   await page.goto("/orders");
-  await page.getByRole("button", { name: "Payment history for sale 99" }).click({ timeout: 30_000 });
-  await page.getByRole("dialog", { name: "Record collection · Sale #99" }).getByRole("button", { name: "Move payment" }).click();
+  await page.getByRole("row", { name: "Edit water order 99" }).click({ timeout: 30_000 });
+  await page.getByRole("dialog", { name: "Order #99" }).getByRole("button", { name: "Move payment WATER-TEST-51" }).click();
   const dialog = page.getByRole("dialog", { name: "Move payment WATER-TEST-51", exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("The receipt itself does not change")).toBeVisible();

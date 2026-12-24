@@ -78,7 +78,7 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await openWaterModule(page, "Stock");
     await expect(page.getByText("In stock", { exact: true }).locator("..").locator("strong")).toHaveText("3");
     expect(mutations[1]).toMatchObject({ action: "create_order", lines: [{ productKey: "sachet-water-30pk", quantity: 2 }] });
-    await expect(page.locator(".water-module-kpi").filter({ hasText: "Water net profit" }).locator("strong")).toContainText("7.00");
+    await expect(page.locator(".water-module-kpi").filter({ hasText: "Net profit" }).locator("strong")).toContainText("7.00");
     await page.evaluate(() => window.scrollTo(0, 0));
     const pickerBounds = await picker.boundingBox();
     const refreshBounds = await page.getByRole("button", { name: "Refresh Water dashboard" }).boundingBox();
@@ -91,13 +91,16 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
 
     // A partially entered stock cost must not silently travel to another product.
     await page.getByLabel("Purchase cost per pack").fill("9.00");
-    page.once("dialog", (dialog) => dialog.dismiss());
+    // The shared confirm window, not a browser pop-up, guards the switch.
     await picker.click();
     await page.getByRole("option", { name: "15pk Gwater", exact: true }).click();
+    const confirmSwitch = page.getByRole("alertdialog", { name: "Switch product?" });
+    await confirmSwitch.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(confirmSwitch).toHaveCount(0);
     await expect(page.getByLabel("Purchase cost per pack")).toHaveValue("9.00");
-    page.once("dialog", (dialog) => dialog.accept());
     await picker.click();
     await page.getByRole("option", { name: "15pk Gwater", exact: true }).click();
+    await confirmSwitch.getByRole("button", { name: "Switch", exact: true }).click();
     await expect(page.getByLabel("Purchase cost per pack")).toHaveValue("22.00");
     await expect(page.getByText("In stock", { exact: true }).locator("..").locator("strong")).toHaveText("10");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
