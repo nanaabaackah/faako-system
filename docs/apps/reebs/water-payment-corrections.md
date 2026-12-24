@@ -1,10 +1,10 @@
 # Water payment corrections and legacy reconciliation
 
 ## Scope and UI
-- Water Owners and Admins can open **Payment history / collection** for an unpaid, partial, paid or legacy Water order.
-- **Record collection** still records new received funds only against an outstanding balance.
-- **Correct payment** in Collection history offers **Replace with corrected details** (amount, method, date, external reference and notes) or **Reverse incorrect entry**.
-- **Reconcile legacy payment** allows an older order with a paid flag but no collection application to be confirmed with a manual receipt or reset to unpaid. It does not assume a historical paid flag is proof of a receipt.
+- Opening a Water order shows its **Payments**. There is no separate payment-history button on the order row.
+- **Record payment** in the order window opens the payment window. It records new received funds only against an outstanding balance.
+- **Correct payment** on a payment in the order window (Owners and Admins) offers **Replace with corrected details** (amount, method, date, external reference and notes) or **Reverse this payment**.
+- **Verify payment** in the order window allows an older order with a paid flag but no collection application to be confirmed with a manual receipt or reset to unpaid. It does not assume a historical paid flag is proof of a receipt.
 - The UI uses the same Faako/REEBS Water modal, input, action button and icon components; no emoji buttons.
 
 ## Security and ledger behavior
