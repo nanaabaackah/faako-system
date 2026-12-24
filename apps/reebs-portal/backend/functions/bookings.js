@@ -5,7 +5,6 @@ import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
 import {
   ensureAuditColumns,
   resolveActor,
-  backfillAuditDefaults,
   normalizeActor,
 } from "./auditHelpers.js";
 import { createDatabaseClient } from "./_shared/databaseClient.js";
@@ -247,12 +246,6 @@ export async function handler(event) {
     }
     await ensureAuditColumns(client);
     await ensureInventoryVariantSchema(client);
-    const defaultActor = authUser
-      ? { userId: authUser.id, userName: authUser.fullName, userEmail: authUser.email }
-      : await resolveActor(client, normalizeActor({}), organizationId);
-    if (defaultActor.userId) {
-      await backfillAuditDefaults(client, defaultActor.userId, organizationId);
-    }
 
     if (event.httpMethod === "GET") {
       const bookingId = Number(event.queryStringParameters?.id);
