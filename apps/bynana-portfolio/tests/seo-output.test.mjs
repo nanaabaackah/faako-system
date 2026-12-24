@@ -36,7 +36,8 @@ test('the generated sitemap matches the current public content routes', () => {
   const sitemap = readFileSync(join(DIST_DIR, 'sitemap-0.xml'), 'utf8');
 
   for (const path of expectedPaths) {
-    const expectedUrl = path === '/' ? 'https://nanaabaackah.com' : `https://nanaabaackah.com${path}`;
+    // The home page entry keeps its trailing slash, matching its canonical URL.
+    const expectedUrl = `https://nanaabaackah.com${path}`;
     assert.ok(sitemap.includes(`<loc>${expectedUrl}</loc>`), `sitemap missing ${path}`);
   }
 

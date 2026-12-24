@@ -179,8 +179,9 @@ export const contentBodySchema = z
         footerDesktop: z.number().int().min(80).max(240).optional(),
         footerMobile: z.number().int().min(80).max(240).optional(),
       }).strict().optional(),
-    }).strict().default({}),
-    editorialCopy: z.record(text(2000).min(1)).default({}),
+    // prefault parses {} through the schema so the font and logo defaults apply.
+    }).strict().prefault({}),
+    editorialCopy: z.record(z.string(), text(2000).min(1)).default({}),
     reviews: z.array(z.object({
       fullReview: text(9000).min(1).optional(),
       preview: text(3000).min(1).optional(),
@@ -243,7 +244,7 @@ export const contentBodySchema = z
     contactEmail: z
       .union([z.literal(""), z.string().email().max(254)])
       .default(""),
-    imagePlacements:z.record(imagePlacementSchema).default({}),
+    imagePlacements:z.record(z.string(), imagePlacementSchema).default({}),
     contactPhone: text(40)
       .regex(/^[+0-9 ()-]*$/)
       .default(""),
