@@ -52,3 +52,8 @@ export {
   isWithinWaterDays,
   toWaterReportCsv,
 } from "./waterReports.js";
+export {
+  WATER_ACTIVITY_GROUPS,
+  getWaterActivityGroup,
+  presentWaterActivity,
+} from "./waterActivity.js";

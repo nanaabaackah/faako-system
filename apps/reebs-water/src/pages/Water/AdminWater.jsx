@@ -22,6 +22,7 @@ import WaterReceiptModal from "./components/WaterReceiptModal.jsx";
 import WaterPayments from "./components/WaterPayments.jsx";
 import WaterSettings from "./components/WaterSettings.jsx";
 import WaterReports from "./components/WaterReports.jsx";
+import WaterActivity from "./components/WaterActivity.jsx";
 import WaterOrderEditorModal from "./components/WaterOrderEditorModal";
 import WaterOrderFormCard from "./components/WaterOrderFormCard";
 import WaterPricingCard from "./components/WaterPricingCard";
@@ -68,7 +69,7 @@ const SALE_DISCOUNT_OPTIONS = [
 ];
 // The page title is the module; the product is a line field and a Stock filter.
 const MODULE_TITLES = { dashboard: "Dashboard", orders: "Orders", customers: "Customers", stock: "Stock", payments: "Payments",
-  reports: "Reports", settings: "Settings" };
+  reports: "Reports", settings: "Settings", activity: "Activity" };
 const ORDER_STATUS_FILTER_OPTIONS = [
   { value: "all", label: "All" },
   { value: "paid", label: "Paid" },
@@ -2348,6 +2349,12 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           onReportChange={(key) => navigate(key === "sales" ? "/reports" : `/reports?report=${key}`)}
           formatCurrency={formatCurrency} formatDate={formatDate} />
           : <InlineNotice tone="info" title="Reports" message="Reports are available to Water owners and admins." />)}
+
+        {activeModule === "activity" && (permissions.canViewFinance ? <WaterActivity
+          type={new URLSearchParams(search).get("type") || "all"}
+          onTypeChange={(type) => navigate(type === "all" ? "/activity" : `/activity?type=${type}`)}
+          formatDateTime={formatDateTime} />
+          : <InlineNotice tone="info" title="Activity" message="The Water activity log is available to owners and admins." />)}
 
         {activeModule === "settings" && (permissions.canManagePricing ? <WaterSettings settings={waterSettings}
           saving={saving} loading={loading && !allDashboard}

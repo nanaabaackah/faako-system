@@ -95,7 +95,7 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     if (await toggle.isVisible()) await toggle.click();
     const nav = page.getByRole("navigation", { name: "REEBS Water navigation", exact: true });
     await expect(nav).toBeVisible();
-    await expect(nav.getByRole("link")).toHaveText(["Dashboard", "Orders", "Customers", "Stock", "Payments", "Reports", "Settings"]);
+    await expect(nav.getByRole("link")).toHaveText(["Dashboard", "Orders", "Customers", "Stock", "Payments", "Reports", "Settings", "Activity"]);
     await page.screenshot({ path: testInfo.outputPath(`water-sidebar-${width}.png`), fullPage: true });
     await openWaterModule(page, "Sales");
     await page.getByLabel("15pk Gwater quantity", { exact: true }).fill("3");
@@ -389,6 +389,7 @@ test("operational Water users cannot see internal cost or pricing controls", asy
   await expect(page.locator('.water-sidebar a[href="/payments"]')).toHaveCount(0);
   await expect(page.locator('.water-sidebar a[href="/settings"]')).toHaveCount(0);
   await expect(page.locator('.water-sidebar a[href="/reports"]')).toHaveCount(0);
+  await expect(page.locator('.water-sidebar a[href="/activity"]')).toHaveCount(0);
   await page.goto("/payments");
   await expect(page.getByText("Payments are available to Water owners and admins.")).toBeVisible({ timeout: 15_000 });
   await page.goto("/settings");

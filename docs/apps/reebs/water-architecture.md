@@ -52,7 +52,8 @@ first, then an Operations group with Orders `/orders`, Customers `/customers`
 and Stock `/stock`, then a Finance group with Payments `/payments` (owner and
 admin, `canViewFinance`) and Reports `/reports` (owner and admin), then an
 Administration group with Settings
-`/settings` (owner and admin, `canManagePricing`). Group headings are plain text. `/sales` redirects to
+`/settings` (owner and admin, `canManagePricing`) and Activity `/activity`
+(owner and admin). Group headings are plain text. `/sales` redirects to
 `/orders?new=1`. Each page's title is its module name; there is no breadcrumb.
 The product picker is a Stock filter only. These modules render within the
 shared Water workspace; navigation does not discard the selected Stock product
@@ -276,6 +277,20 @@ as a spreadsheet formula prefixed with `'`) and records `WATER_REPORT_EXPORTED`
 with the report, period, row count and whether phone numbers were included.
 Phone numbers are read from `customer` only when `includePhone=1` is sent for
 a report that has a phone column.
+
+### Activity
+
+Owners and admins read Water's audit events under Administration › Activity
+(`GET /api/water?activity=1&type=&before=`, RW-12); anyone else gets 403
+`WATER_ACTIVITY_FORBIDDEN`. It reads `auditLog` for the organisation, only
+actions starting `WATER_` (the underscore is matched literally), 50 a page,
+newest first by id. Types narrow it to orders, payments, stock, customers, or
+settings and exports. `presentWaterActivity` turns each event into a label,
+who made it, the record and a few details (amounts, reasons, setting and price
+changes); the raw metadata, which can hold before and after records with
+costs, never leaves the API. The page is read only. Changing current prices
+now also writes `WATER_PRICES_UPDATED`, so price changes appear there as well
+as in the price history.
 
 ### Settings
 

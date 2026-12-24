@@ -24,6 +24,7 @@ import { WATER_PAYMENT_METHODS, isWaterPaymentMethodEnabled } from "@faako/water
 import { loadWaterSettings, updateWaterSettings, withWaterProductNames } from "../modules/water/settings.js";
 import { buildWaterReport, getWaterReport, toWaterReportCsv } from "@faako/water-domain/waterReports";
 import { loadWaterCorrectionHistory, loadWaterCustomerPhones, parseWaterReportPeriod } from "../modules/water/reports.js";
+import { loadWaterActivity, parseWaterActivityQuery } from "../modules/water/activity.js";
 import { loadWaterCollections, projectWaterSales } from "../modules/water/reporting.js";
 import {
   buildWaterPricingPermissions,
@@ -584,6 +585,13 @@ const updateCurrentWaterPrices = async (
       ]
     );
   }
+  await writeAuditLog(client, {
+    organizationId, userId: actorId, actorLabel: actorName, action: "WATER_PRICES_UPDATED",
+    targetType: "waterProductConfig", targetId: productKey, category: "finance", status: "ok",
+    summary: "Water selling prices changed.",
+    metadata: { businessUnit: "WATER", productKey, source,
+      changes: changes.map(({ priceType, previousPriceCents, newPriceCents }) => ({ priceType, previousPriceCents, newPriceCents })) },
+  });
   return changes;
 };
 
@@ -1386,6 +1394,16 @@ export async function handler(event = {}) {
       }
 
       const query = event.queryStringParameters || {};
+      if (query.activity !== undefined) {
+        // Activity (RW-12): owner and admin only, Water audit events, read only.
+        if (!buildWaterPricingPermissions(authUser.role).canViewFinance) {
+          return json(403, { error: "The Water activity log is available to owners and admins.", code: "WATER_ACTIVITY_FORBIDDEN" });
+        }
+        const parsed = parseWaterActivityQuery(query);
+        if (parsed.error) return json(400, { error: parsed.error, code: "WATER_ACTIVITY_QUERY_INVALID" });
+        return json(200, withWaterBusinessContext(await loadWaterActivity(client, organizationId, parsed)));
+      }
+
       if (query.report !== undefined) {
         // Reports (RW-09): owner and admin only, built from the all-products
         // read with the dashboard's own definitions. Exports are audited.

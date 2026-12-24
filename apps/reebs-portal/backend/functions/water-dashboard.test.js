@@ -63,6 +63,11 @@ globalThis[fixtureKey] = {
         assert.equal(values[0], 7);
         return { rows: values[1].map((id) => ({ id, phone: `02440000${String(id).padStart(2, "0")}` })) };
       }
+      if (statement.includes('FROM "auditLog" a')) {
+        assert.equal(values[0], 7);
+        (fixture.activityReads ||= []).push(values);
+        return { rows: (fixture.auditRows || []).filter((row) => values[2] === null || row.id < values[2]).slice(0, values[3]) };
+      }
       if (statement.includes('FROM "waterPaymentCorrection" wc')) {
         assert.equal(values[0], 7);
         (fixture.correctionReads ||= []).push(values);
@@ -1168,4 +1173,43 @@ test("phone numbers are read and exported only when asked, and corrections follo
   assert.deepEqual(fixture.correctionReads[0], [7, "2026-12-01", "2026-12-31", "Africa/Accra"]);
   assert.deepEqual(report.rows[0], { createdAt: "2026-12-12", type: "Moved", reference: "WATER-51", replacement: "",
     order: "#15 15pk Gwater", reason: "Wrong order.", actor: "Owner" });
+});
+
+// Activity (RW-12).
+test("the activity log is for owners and admins, Water events only, and never returns raw metadata", async () => {
+  for (const role of ["water", "manager"]) {
+    fixture = createFixture(role);
+    const response = await getReport({ activity: "1" });
+    assert.equal(response.statusCode, 403, role);
+    assert.equal(JSON.parse(response.body).code, "WATER_ACTIVITY_FORBIDDEN");
+  }
+  fixture = createFixture("owner");
+  let response = await getReport({ activity: "1", before: "abc" });
+  assert.equal(JSON.parse(response.body).code, "WATER_ACTIVITY_QUERY_INVALID");
+  fixture = createFixture("owner");
+  fixture.auditRows = Array.from({ length: 52 }, (_, index) => ({
+    id: 100 - index, action: "WATER_COLLECTION_RECORDED", targetType: "waterSale", targetId: "12", userId: 12,
+    userName: "Water test user", createdAt: "2026-12-24T09:00:00.000Z",
+    metadata: { amountCents: 500, before: { unitCostAtSaleCents: 1500 } },
+  }));
+  response = await getReport({ activity: "1", type: "payments" });
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  const page = JSON.parse(response.body);
+  assert.equal(page.entries.length, 50);
+  assert.equal(page.nextBefore, 51);
+  assert.equal(JSON.stringify(page).includes("unitCostAtSaleCents"), false, "raw metadata stays on the server");
+  assert.deepEqual(fixture.activityReads[0][1], ["WATER\\_COLLECTION\\_%", "WATER\\_CUSTOMER\\_CREDIT\\_%", "WATER\\_PAYMENT\\_%"]);
+  fixture.closed = false;
+  response = await getReport({ activity: "1", type: "payments", before: "51" });
+  assert.deepEqual(JSON.parse(response.body).entries.map((entry) => entry.id), [50, 49]);
+  assert.equal(JSON.parse(response.body).nextBefore, null);
+});
+
+test("a price change is audited so it appears in Water activity", async () => {
+  fixture = createFixture("admin");
+  const response = await postWater({ action: "update_product_pricing", retailPrice: "31.00" });
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  const audit = fixture.audits.find((entry) => entry.action === "WATER_PRICES_UPDATED");
+  assert.ok(audit, "price change audited");
+  assert.deepEqual(audit.metadata.changes, [{ priceType: "retail", previousPriceCents: 3000, newPriceCents: 3100 }]);
 });

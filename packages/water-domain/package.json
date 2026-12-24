@@ -12,7 +12,8 @@
     "./waterProductsView": "./src/waterProductsView.js",
     "./waterSettlement": "./src/waterSettlement.js",
     "./waterSettings": "./src/waterSettings.js",
-    "./waterReports": "./src/waterReports.js"
+    "./waterReports": "./src/waterReports.js",
+    "./waterActivity": "./src/waterActivity.js"
   },
   "scripts": {
     "test": "node --test"

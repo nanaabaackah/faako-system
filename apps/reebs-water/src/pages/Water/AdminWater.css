@@ -2393,3 +2393,15 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
   body.admin-theme .water-module-page .water-report-export .portal-action { width: 100%; padding: 0.7rem 1rem; }
   body.admin-theme .water-module-page .water-report-export .portal-action__label { display: inline; }
 }
+
+/* Activity (RW-12) */
+.water-activity-list { display: grid; gap: 0; margin: 0.5rem 0 0; padding: 0; list-style: none; }
+.water-activity-entry { display: grid; gap: 0.25rem; padding: 0.75rem 0; border-bottom: 1px solid var(--admin-border); }
+.water-activity-entry:last-child { border-bottom: 0; }
+.water-activity-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; }
+.water-activity-head time, .water-activity-meta { font-size: 0.85rem; color: var(--admin-muted); }
+.water-activity-details { display: grid; gap: 0.125rem; margin: 0.25rem 0 0; padding: 0 0 0 1rem; font-size: 0.9rem; }
+@media (max-width: 767px) {
+  body.admin-theme .water-module-page #water-activity .water-settings-actions .portal-action { width: 100%; padding: 0.7rem 1rem; }
+  body.admin-theme .water-module-page #water-activity .water-settings-actions .portal-action__label { display: inline; }
+}

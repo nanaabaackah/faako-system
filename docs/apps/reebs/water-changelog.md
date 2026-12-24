@@ -56,6 +56,9 @@ before it is deployed (D3).
   moves, for a calendar period in Ghana time. Totals match the dashboard. Each
   report exports to CSV; exports are audited and leave out phone numbers
   unless asked for. (RW-09)
+- Activity, under Administration (owner and admin): Water's audit events,
+  newest first, by type, with who made each change and what changed. Read
+  only. Price changes are now audited too. (RW-12)
 - Settings, under a new Administration group (owner and admin): payment
   methods for new orders (cash is always offered), credit terms for pay-later
   orders, and each product's display name and bulk price threshold. Changes
