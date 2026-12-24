@@ -19,6 +19,11 @@ replacement. No new database migration is required by this change.
   `customers:write` permission and validation/audit endpoint; Water operators
   retain existing creation/collection rights, not new contact-edit privileges.
   Contact edits do not rewrite historical sale-name snapshots.
+- Since `0.9.1`, every new order needs a chosen customer (`customerId`). Typing a
+  new name creates it through `create_customer` first. Saving or editing an order
+  never changes a customer's phone; the phone field is read-only once a customer
+  is chosen. Orders saved earlier with only a name stay editable while that name
+  is unchanged.
 
 ## Payment invariants
 
@@ -50,10 +55,11 @@ replacement. No new database migration is required by this change.
 
 1. In Orders, record the customer's order. If paying with retained credit, choose
    Pay later rather than recording a new cash payment at creation.
-2. Open Record collection. For money received above the outstanding balance,
-   enter the actual received amount and confirm retaining the excess as credit.
-3. On a future outstanding order for the same customer, open Record collection
-   and choose Apply customer credit. The displayed amount is capped at that
+2. Open the order and choose Record payment. For money received above the
+   outstanding balance, enter the actual received amount and confirm keeping
+   the excess as credit.
+3. On a future outstanding order for the same customer, open the order and
+   choose Use customer credit. The displayed amount is capped at that
    order's balance. This does not record another receipt.
 4. Open the customer in Customers to see remaining credit and all-Water totals.
 

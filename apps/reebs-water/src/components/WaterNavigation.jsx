@@ -1,27 +1,47 @@
 import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { SidebarEdgeToggle, useSidebarCollapsedState } from "@faako/ui";
-import { Category, Box, Receipt, People, Menu, SearchNormal1, Logout } from "iconsax-react";
+import { Category, Box, Receipt, People, CardReceive, Chart, Setting2, Activity, Menu, SearchNormal1, Logout } from "iconsax-react";
 import { AppIcon } from "./AppIcon.jsx";
 import PortalAction from "./PortalAction.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 
-const icons = { dashboard: Category, orders: Receipt, stock: Box, customers: People };
+const icons = { dashboard: Category, orders: Receipt, stock: Box, customers: People, payments: CardReceive, reports: Chart, settings: Setting2, activity: Activity };
 
-export default function WaterNavigation() {
+// Grouped as in the v1.0.0 navigation plan. Group headings are plain text.
+// Hiding an item is presentation only: the API still checks every request.
+const NAVIGATION_GROUPS = [
+  { label: null, items: [["dashboard", "Dashboard", () => true]] },
+  { label: "Operations", items: [
+    ["orders", "Orders", () => true],
+    ["customers", "Customers", () => true],
+    ["stock", "Stock", () => true],
+  ] },
+  { label: "Finance", items: [
+    ["payments", "Payments", (permissions) => permissions.canViewFinance === true],
+    ["reports", "Reports", (permissions) => permissions.canViewFinance === true],
+  ] },
+  { label: "Administration", items: [
+    ["settings", "Settings", (permissions) => permissions.canManagePricing === true],
+    ["activity", "Activity", (permissions) => permissions.canViewFinance === true],
+  ] },
+];
+
+export default function WaterNavigation({ permissions = {} }) {
   const { pathname } = useLocation();
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useSidebarCollapsedState({ storageKey: "reebs-water.sidebar-collapsed" });
   const toggleRef = useRef(null);
-  const items = [
-    ["dashboard", "Dashboard", true],
-    ["orders", "Orders", true],
-    ["customers", "Customers", true],
-    ["stock", "Stock", true],
-  ].filter(([, , allowed]) => allowed).map(([id, label]) => ({ id, label, path: id === "dashboard" ? "/" : `/${id}` }));
-  const visibleItems = items.filter((item) => item.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const search = query.trim().toLowerCase();
+  const groups = NAVIGATION_GROUPS.map((group) => ({
+    label: group.label,
+    items: group.items
+      .filter(([, label, allowed]) => allowed(permissions) && label.toLowerCase().includes(search))
+      .map(([id, label]) => ({ id, label, path: id === "dashboard" ? "/" : `/${id}` })),
+  })).filter((group) => group.items.length);
+  const visibleItems = groups.flatMap((group) => group.items);
   const followModule = () => {
     setOpen(false);
     requestAnimationFrame(() => {
@@ -56,7 +76,9 @@ export default function WaterNavigation() {
           </label>}
           <nav className="portal-sidebar__nav" aria-label="REEBS Water navigation">
             <ul className="portal-sidebar__list">
-              {visibleItems.map((item) => <li key={item.id} className={pathname === item.path ? "is-active" : undefined}>
+              {groups.flatMap((group) => [
+                group.label ? <li key={`group-${group.label}`} className="portal-sidebar__group-label" role="presentation">{group.label}</li> : null,
+                ...group.items.map((item) => <li key={item.id} className={pathname === item.path ? "is-active" : undefined}>
                 <Link to={item.path} className={`portal-sidebar__link ${pathname === item.path ? "is-active" : ""}`}
                   aria-current={pathname === item.path ? "page" : undefined} aria-label={item.label} title={item.label} onClick={followModule}>
                   <span className="portal-sidebar__link-main">
@@ -64,7 +86,8 @@ export default function WaterNavigation() {
                     <span className="portal-sidebar__link-label">{item.label}</span>
                   </span>
                 </Link>
-              </li>)}
+              </li>),
+              ])}
             </ul>
             {!visibleItems.length && <p role="status">No matching modules.</p>}
           </nav>

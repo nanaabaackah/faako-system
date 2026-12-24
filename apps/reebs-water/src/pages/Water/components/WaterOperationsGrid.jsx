@@ -1,10 +1,5 @@
 import { AppIcon } from "../../../components/AppIcon.jsx";
-import {
-  faBoxesStacked,
-  faMinus,
-  faMoneyCheckDollar,
-  faPlus,
-} from "../../../icons/iconSet.js";
+import { faMinus, faMoneyCheckDollar, faPlus, faFloppyDisk } from "../../../icons/iconSet.js";
 
 export default function WaterOperationsGrid({
   expenseCategoryOptions,
@@ -39,7 +34,7 @@ export default function WaterOperationsGrid({
       <article className="admin-card water-module-card">
         <div className="water-module-card-head">
           <div>
-            <h3>Expenses</h3>
+            <h3>Add expense</h3>
           </div>
         </div>
         <form className="water-module-form" onSubmit={onExpenseSubmit}>
@@ -155,7 +150,7 @@ export default function WaterOperationsGrid({
       <article className="admin-card water-module-card">
         <div className="water-module-card-head">
           <div>
-            <h3>Correction</h3>
+            <h3>Stock correction</h3>
           </div>
         </div>
         <form className="water-module-form" onSubmit={onAdjustmentSubmit}>
@@ -302,7 +297,7 @@ export default function WaterOperationsGrid({
           </div>
 
           <button type="submit" className="admin-primary water-module-sale-submit" disabled={saving || loading}>
-            <AppIcon icon={faBoxesStacked} /> {saving ? "Saving..." : "Save correction"}
+            <AppIcon icon={faFloppyDisk} /> {saving ? "Saving..." : "Save correction"}
           </button>
         </form>
       </article>

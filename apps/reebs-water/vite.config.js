@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
+import { waterVersionMarker } from "./release/versionMarker.js";
 
 export default defineConfig(({ mode }) => {
   // Local verification must never load real credentials from environment files.
@@ -13,7 +14,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     envDir: skipEnvFiles ? false : undefined,
-    plugins: [react()],
+    plugins: [react(), waterVersionMarker()],
     resolve: {
       alias: {
         "@faako/core": fileURLToPath(new URL("../../packages/core/src", import.meta.url)),

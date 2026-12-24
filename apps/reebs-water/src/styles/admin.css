@@ -16,15 +16,15 @@ body.admin-theme {
   background: var(--card);
 }
 
-.admin-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.admin-header-actions { display: flex; align-items: center; gap: 0.5rem; }
+.admin-header { display: flex; align-items: center; justify-content: space-between; gap: var(--sys-space-4); }
+.admin-header-actions { display: flex; align-items: center; gap: var(--sys-space-2); }
 .admin-primary,
 .admin-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  padding: 0.7rem 1rem;
+  gap: var(--sys-space-2);
+  padding: var(--sys-space-3) var(--sys-space-4);
   border: 1px solid var(--admin-border);
   border-radius: 999px;
   min-height: 44px;
@@ -42,7 +42,7 @@ body.admin-theme {
 
 .portal-action { white-space: nowrap; min-width: 44px; min-height: 44px; border-radius: 999px; }
 .portal-action__label { display: inline; }
-.portal-action--icon { width: 44px; padding: 0.625rem; }
+.portal-action--icon { width: 44px; padding: var(--sys-space-2); }
 .portal-action--icon .portal-action__label { display: none; }
 .portal-action svg { flex-shrink: 0; }
 .search-field { min-width: 0; }
@@ -63,23 +63,23 @@ body.admin-theme {
   overflow-x: auto !important;
 }
 .water-module-page .table-sort-control {
-  display: inline-flex; align-items: center; gap: 0.35rem;
-  min-height: 44px; padding: 0.25rem;
+  display: inline-flex; align-items: center; gap: var(--sys-space-1);
+  min-height: 44px; padding: var(--sys-space-1);
   border: 0; background: transparent; color: inherit;
   font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer;
 }
-.water-module-customers { display: grid; gap: 1rem; min-width: 0; }
+.water-module-customers { display: grid; gap: var(--sys-space-4); min-width: 0; }
 .water-module-customers .water-module-table--customers { min-width: 0; table-layout: fixed; }
 .water-module-customers td { overflow-wrap: anywhere; }
 .water-module-form .ui-search-field__input { border: 1px solid var(--admin-border); box-shadow: none; }
-.sort-header { display: inline-flex; align-items: center; gap: 0.35rem; }
-.table-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
-.table-pagination-controls { display: inline-flex; align-items: center; gap: 0.65rem; }
+.sort-header { display: inline-flex; align-items: center; gap: var(--sys-space-1); }
+.table-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sys-space-4); }
+.table-pagination-controls { display: inline-flex; align-items: center; gap: var(--sys-space-3); }
 .table-pagination-controls button {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.45rem 0.65rem;
+  gap: var(--sys-space-1);
+  padding: var(--sys-space-2) var(--sys-space-3);
   border: 1px solid var(--admin-border);
   border-radius: 999px;
   min-width: 44px;
@@ -90,7 +90,7 @@ body.admin-theme {
 body.admin-theme .table-pagination-controls button { border-radius: 999px !important; }
 .table-pagination-controls button:disabled { opacity: 0.5; cursor: not-allowed; }
 
-.water-app-state .inline-notice { margin-block: 0.5rem; }
+.water-app-state .inline-notice { margin-block: var(--sys-space-2); }
 
 body.admin-theme .water-order-modal.ui-erp-modal {
   background: var(--sys-bg-elevated) !important;
@@ -116,8 +116,6 @@ body.admin-theme .water-order-modal.ui-erp-modal {
 .water-order-modal .ui-erp-dialog__body { padding: max(16px, 1.1rem); }
 
 @media (max-width: 767px) {
-  .portal-action { width: 44px; padding: 0.625rem; }
-  .portal-action__label,
   .table-pagination-controls button > span { display: none; }
   .table-pagination-controls button { justify-content: center; }
 }

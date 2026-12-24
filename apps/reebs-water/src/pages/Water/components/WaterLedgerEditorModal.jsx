@@ -1,6 +1,7 @@
 import { DateField, InlineNotice, SelectField, useERPDialog } from "@faako/ui";
 import { AppIcon } from "../../../components/AppIcon.jsx";
-import { faRotateRight, faTrash, faXmark, faFloppyDisk } from "../../../icons/iconSet.js";
+import { faRotateRight, faTrash, faFloppyDisk, faXmark } from "../../../icons/iconSet.js";
+import DialogCloseButton from "../../../components/DialogCloseButton.jsx";
 import PortalAction from "../../../components/PortalAction.jsx";
 
 export default function WaterLedgerEditorModal({
@@ -47,19 +48,12 @@ export default function WaterLedgerEditorModal({
       : activeLedgerItem.type === "adjustment"
         ? "Correction"
         : "Expense";
-  const eyebrowLabel =
-    activeLedgerItem.type === "restock"
-      ? "Edit restock"
-      : activeLedgerItem.type === "adjustment"
-        ? "Edit correction"
-        : "Edit expense";
 
   return (
     <div ref={dialogRef} className="admin-modal ui-erp-dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="water-ledger-modal-title" tabIndex={-1}>
       <div className="admin-modal-panel ui-erp-modal ui-erp-modal--lg water-order-modal bubble-card">
         <header className="ui-erp-dialog__header" role="presentation">
           <div>
-            <p className="water-module-eyebrow">{eyebrowLabel}</p>
             <h2 id="water-ledger-modal-title">
               {titleLabel} #{activeLedgerItem.id}
             </h2>
@@ -69,9 +63,7 @@ export default function WaterLedgerEditorModal({
               </div>
             ) : null}
           </div>
-          <button type="button" className="admin-close ui-erp-dialog__close" onClick={closeLedgerEditor} aria-label="Close" disabled={saving}>
-            <AppIcon icon={faXmark} />
-          </button>
+          <DialogCloseButton onClick={closeLedgerEditor} disabled={saving} />
         </header>
 
         <form className="water-module-form ui-erp-dialog__body water-order-modal-form" onSubmit={handleLedgerSubmit}>
