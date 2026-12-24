@@ -7,10 +7,12 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_ENV, DATABASE_URL, isDeployedRuntime } from "../runtimeEnv.js";
 import { buildHealthPayload, checkDatabaseReadiness, checkWaterReadiness, closeHealthPool } from "./health.js";
-import { buildResponseHeaders } from "./functions/_shared/http.js";
+import { buildResponseHeaders, json } from "./functions/_shared/http.js";
 import { isDatabaseConnectionError } from "./functions/_shared/databaseClient.js";
 import { createLogger } from "./functions/_shared/logger.js";
 import { REEBS_V1_HANDLER_ALIASES, resolveReebsV1Handler } from "./versionedRoutes.js";
+import { buildModuleInactiveBody, evaluateReebsModuleGate } from "./moduleGate.js";
+import { getUserTokenFromEvent } from "./functions/_shared/userAuth.js";
 
 const backendDir = path.dirname(fileURLToPath(import.meta.url));
 const functionsDir = path.join(backendDir, "functions");
@@ -233,6 +235,15 @@ const dispatchFunctionRequest = async (req, res, functionNameInput) => {
         error: "API function not found.",
         functionName,
       }, { functionName });
+    }
+
+    const gate = evaluateReebsModuleGate(functionName, {
+      method: req.method,
+      query: event.queryStringParameters,
+      hasCredentials: Boolean(getUserTokenFromEvent(event)),
+    });
+    if (!gate.allowed) {
+      return sendFunctionResponse(res, json(event, 403, buildModuleInactiveBody(gate.module)));
     }
 
     const result = await withRequestSlot(async () => {

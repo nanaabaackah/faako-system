@@ -1,5 +1,5 @@
 // Shared helpers for tagging records with a user and keeping audit columns in sync.
-// These run lightweight defensive DDL so existing databases can be backfilled in-place.
+// ensureAuditColumns runs defensive DDL until these columns move into a reviewed migration.
 import "../../runtimeEnv.js";
 
 const addColumnStatements = [
@@ -77,57 +77,6 @@ export const resolveActor = async (client, rawActor, organizationId = null) => {
   };
 };
 
-export const backfillAuditDefaults = async (client, adminUserId, organizationId = null) => {
-  if (!adminUserId) return;
-  const hasOrg = Number.isFinite(Number(organizationId));
-  const orgClause = hasOrg ? ` AND "organizationId" = $2` : "";
-  const values = hasOrg ? [adminUserId, organizationId] : [adminUserId];
-
-  await client.query(
-    `UPDATE "order"
-     SET "assignedUserId" = COALESCE("assignedUserId", $1),
-         "createdByUserId" = COALESCE("createdByUserId", $1),
-         "updatedByUserId" = COALESCE("updatedByUserId", $1),
-         "lastModifiedAt" = COALESCE("lastModifiedAt", "updatedAt", NOW())
-     WHERE "assignedUserId" IS NULL
-        OR "createdByUserId" IS NULL
-        OR "updatedByUserId" IS NULL
-        OR "lastModifiedAt" IS NULL${orgClause}`,
-    values
-  );
-
-  await client.query(
-    `UPDATE "booking"
-     SET "assignedUserId" = COALESCE("assignedUserId", $1),
-         "createdByUserId" = COALESCE("createdByUserId", $1),
-         "updatedByUserId" = COALESCE("updatedByUserId", $1),
-         "lastModifiedAt" = COALESCE("lastModifiedAt", "updatedAt", NOW()),
-         "updatedAt" = COALESCE("updatedAt", NOW())
-     WHERE "assignedUserId" IS NULL
-        OR "createdByUserId" IS NULL
-        OR "updatedByUserId" IS NULL
-        OR "lastModifiedAt" IS NULL
-        OR "updatedAt" IS NULL${orgClause}`,
-    values
-  );
-
-  await client.query(
-    `UPDATE "product"
-     SET "lastUpdatedByUserId" = COALESCE("lastUpdatedByUserId", $1),
-         "lastUpdatedAt" = COALESCE("lastUpdatedAt", NOW())
-     WHERE "lastUpdatedByUserId" IS NULL
-        OR "lastUpdatedAt" IS NULL${orgClause}`,
-    values
-  );
-
-  await client.query(
-    `UPDATE "stockMovement"
-     SET "performedByUserId" = COALESCE("performedByUserId", $1),
-         "performedByName" = COALESCE("performedByName", 'Admin'),
-         "createdAt" = COALESCE("createdAt", NOW())
-     WHERE "performedByUserId" IS NULL
-        OR "performedByName" IS NULL
-        OR "createdAt" IS NULL${orgClause}`,
-    values
-  );
-};
+// Historical attribution is never inferred from whoever happens to read a page.
+// Missing createdBy/assigned/performedBy values stay missing: a backfilled value
+// would be indistinguishable from a genuine one (RB-01).

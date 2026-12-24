@@ -447,14 +447,16 @@ const updateVariant = async (client, organizationId, body, actor) => {
   if (Object.prototype.hasOwnProperty.call(body, "size")) {
     assign("size", cleanInventoryText(body.size || "", 80) || null);
   }
-  if (Object.prototype.hasOwnProperty.call(body, "stockQty")) {
-    const stockQty = parseNonnegativeWholeNumber(body.stockQty);
-    if (stockQty === null) {
-      const error = new Error("Variant stock must be a non-negative whole number.");
-      error.statusCode = 400;
-      throw error;
-    }
-    assign(`"stockQty"`, stockQty);
+  // Variant quantities change only through the audited, idempotent Adjust stock
+  // action (POST /api/stock with variantId). An absolute value from an editor
+  // that was opened earlier would silently undo receipts and removals (RB-03),
+  // so stockQty is accepted here only when it matches the current quantity.
+  const hasStockQty = Object.prototype.hasOwnProperty.call(body, "stockQty");
+  const expectedStockQty = hasStockQty ? parseNonnegativeWholeNumber(body.stockQty) : null;
+  if (hasStockQty && expectedStockQty === null) {
+    const error = new Error("Variant stock must be a non-negative whole number.");
+    error.statusCode = 400;
+    throw error;
   }
   if (Object.prototype.hasOwnProperty.call(body, "reservedQty")) {
     const error = new Error("Reserved quantity is managed by Bookings and cannot be edited here.");
@@ -474,7 +476,7 @@ const updateVariant = async (client, organizationId, body, actor) => {
     assign("status", cleanInventoryText(body.status || "active", 32).toLowerCase() || "active");
   }
 
-  if (!fields.length) {
+  if (!fields.length && !hasStockQty) {
     const error = new Error("No variant updates provided.");
     error.statusCode = 400;
     throw error;
@@ -506,20 +508,18 @@ const updateVariant = async (client, organizationId, body, actor) => {
     }
 
     const current = currentRes.rows[0];
-    const nextStockQty = Object.prototype.hasOwnProperty.call(body, "stockQty")
-      ? parseNonnegativeWholeNumber(body.stockQty)
-      : Number(current.stockQty || 0);
-    const nextReservedQty = Number(current.reservedQty || 0);
-    if (nextReservedQty > nextStockQty) {
-      const error = new Error("Reserved quantity cannot exceed stock quantity.");
+    if (hasStockQty && expectedStockQty !== Number(current.stockQty || 0)) {
+      const error = new Error("Variant stock changes must use the audited Adjust stock action.");
       error.statusCode = 409;
+      error.code = "INVALID_STOCK_ADJUSTMENT";
+      error.details = { currentStockQty: Number(current.stockQty || 0) };
       throw error;
     }
 
     params.push(variantId, organizationId);
     const result = await client.query(
       `UPDATE "inventoryVariant"
-       SET ${fields.join(", ")}, "updatedAt" = NOW()
+       SET ${[...fields, `"updatedAt" = NOW()`].join(", ")}
        WHERE id = $${params.length - 1}
          AND "organizationId" = $${params.length}
        RETURNING
@@ -542,38 +542,6 @@ const updateVariant = async (client, organizationId, body, actor) => {
       params
     );
     const updated = serializeVariant(result.rows[0]);
-    const stockDelta = Number(updated.stockQty || 0) - Number(current.stockQty || 0);
-    if (stockDelta !== 0) {
-      await client.query(
-        `INSERT INTO "stockMovement" (
-           "organizationId",
-           "productId",
-           "variantId",
-           "type",
-           "quantity",
-           "notes",
-           "reference",
-           "date",
-           "performedByUserId",
-           "performedByName",
-           "performedByEmail",
-           "createdAt"
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8, $9, $10, NOW())`,
-        [
-          organizationId,
-          updated.inventoryItemId,
-          updated.id,
-          stockDelta > 0 ? "StockIn" : "StockOut",
-          Math.abs(stockDelta),
-          "Variant stock adjusted from variant table.",
-          updated.sku || current.sku || `Variant ${updated.id}`,
-          actor?.userId || null,
-          actor?.userName || null,
-          actor?.userEmail || null,
-        ]
-      );
-    }
     await client.query(
       `UPDATE "product" p
        SET stock = COALESCE((
@@ -730,12 +698,14 @@ export async function handler(event = {}) {
     return json(event, 201, created);
   } catch (err) {
     console.error("inventoryVariants error", err);
-    const status = err?.statusCode || (err?.code === "23505" ? 409 : 500);
+    const isDuplicate = !err?.statusCode && err?.code === "23505";
+    const status = err?.statusCode || (isDuplicate ? 409 : 500);
     return json(event, status, {
-      error:
-        status === 409
-          ? "A matching variant already exists."
-          : err?.message || "Failed to process inventory variant.",
+      error: isDuplicate
+        ? "A matching variant already exists."
+        : err?.message || "Failed to process inventory variant.",
+      ...(err?.statusCode && typeof err?.code === "string" ? { code: err.code } : {}),
+      ...(err?.statusCode && err?.details ? { details: err.details } : {}),
       detail: err?.detail || null,
     });
   } finally {

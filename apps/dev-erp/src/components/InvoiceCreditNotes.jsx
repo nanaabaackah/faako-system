@@ -1,7 +1,7 @@
 import { useConfirm } from "../hooks/useConfirm";
 import React, { useEffect, useRef, useState } from "react";
 import { FiMinusCircle } from "react-icons/fi";
-import { ERPPrimaryAction } from "@faako/ui";
+import { ERPPrimaryAction, ERPSecondaryAction } from "@faako/ui";
 import { apiGet, apiPost } from "../api/client";
 
 const CREDITABLE = new Set(["SENT", "ACCEPTED", "OVERDUE"]);
@@ -84,9 +84,9 @@ export default function InvoiceCreditNotes({ invoice, balance = 0, onIssued, onE
         <div><h4>Credit notes</h4></div>
         {canIssue ? (
           <div className="header-actions">
-            <ERPPrimaryAction className="button button-ghost" icon={expanded ? undefined : <FiMinusCircle aria-hidden="true" />} disabled={busy} onClick={() => setExpanded((value) => !value)}>
+            <ERPSecondaryAction icon={expanded ? undefined : <FiMinusCircle aria-hidden="true" />} disabled={busy} onClick={() => setExpanded((value) => !value)}>
               {expanded ? "Cancel" : "Issue credit note"}
-            </ERPPrimaryAction>
+            </ERPSecondaryAction>
           </div>
         ) : null}
       </div>

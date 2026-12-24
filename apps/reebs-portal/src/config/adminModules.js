@@ -10,18 +10,28 @@ import {
   getModulesByGroup,
   getOptionalModules,
   isCoreModule,
+  isReebsModuleActive,
+  REEBS_MODULE_KEYS as K,
 } from "@faako/config";
 import { WATER_APP_URL } from "./appUrls.js";
+
+// Entries that are not a portal module of their own (external links such as the
+// public website and the separate Water app) stay governed by role access only.
+export const PLATFORM_MODULE = "platform";
+
+export const isReebsNavigationModuleActive = (entry) =>
+  entry?.reebsModule === PLATFORM_MODULE || isReebsModuleActive(entry?.reebsModule);
 
 const DEFAULT_MODULE_STATE = {
   visibility: ERP_MODULE_VISIBILITY.VISIBLE,
   state: ERP_MODULE_STATES.ENABLED,
 };
 
-export const REEBS_ADMIN_MODULES = [
+const REEBS_ADMIN_MODULE_DEFINITIONS = [
   {
     key: "home",
-    label: "Home",
+    reebsModule: K.DASHBOARD,
+    label: "Dashboard",
     ...DEFAULT_MODULE_STATE,
     path: "/admin",
     group: ERP_MODULE_GROUPS.CORE,
@@ -30,6 +40,7 @@ export const REEBS_ADMIN_MODULES = [
     children: [
       {
         key: "website",
+        reebsModule: PLATFORM_MODULE,
         label: "Website",
         path: "https://reebspartythemes.com",
         external: true,
@@ -40,6 +51,7 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "pos",
+    reebsModule: K.POS,
     label: "POS",
     ...DEFAULT_MODULE_STATE,
     path: "/admin/store-mode",
@@ -49,6 +61,7 @@ export const REEBS_ADMIN_MODULES = [
     children: [
       {
         key: "purchases",
+        reebsModule: K.POS,
         label: "Purchases",
         path: "/admin/purchases",
         sidebar: false,
@@ -59,6 +72,7 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "orders",
+    reebsModule: K.ORDERS,
     label: "Orders",
     ...DEFAULT_MODULE_STATE,
     path: "/admin/orders",
@@ -69,6 +83,7 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "bookings",
+    reebsModule: K.BOOKINGS,
     label: "Bookings",
     ...DEFAULT_MODULE_STATE,
     path: "/admin/bookings",
@@ -82,6 +97,7 @@ export const REEBS_ADMIN_MODULES = [
     children: [
       {
         key: "schedule",
+        reebsModule: K.BOOKINGS,
         label: "Scheduling",
         path: "/admin/schedule",
         requiredPermission: "privileged",
@@ -89,6 +105,7 @@ export const REEBS_ADMIN_MODULES = [
       },
       {
         key: "rentals",
+        reebsModule: K.BOOKINGS,
         label: "Rentals",
         path: "/admin/rentals",
         requiredPermission: "standard",
@@ -98,7 +115,8 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "inventory",
-    label: "Inventory",
+    reebsModule: K.STOCK,
+    label: "Stock",
     ...DEFAULT_MODULE_STATE,
     path: "/admin/inventory",
     group: ERP_MODULE_GROUPS.OPERATIONS,
@@ -107,6 +125,7 @@ export const REEBS_ADMIN_MODULES = [
     children: [
       {
         key: "maintenance",
+        reebsModule: K.STOCK,
         label: "Maintenance",
         path: "/admin/maintenance",
         requiredPermission: "standard",
@@ -115,6 +134,7 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "customers",
+    reebsModule: K.CUSTOMERS,
     label: "Customers",
     ...DEFAULT_MODULE_STATE,
     navLabel: "Customers",
@@ -126,6 +146,7 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "delivery",
+    reebsModule: K.DELIVERY,
     label: "Delivery",
     ...DEFAULT_MODULE_STATE,
     path: "/admin/delivery",
@@ -134,6 +155,7 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "finance",
+    reebsModule: K.PAYMENTS,
     label: "Finance",
     ...DEFAULT_MODULE_STATE,
     path: "/admin/accounting",
@@ -148,6 +170,7 @@ export const REEBS_ADMIN_MODULES = [
     children: [
       {
         key: "payments",
+        reebsModule: K.PAYMENTS,
         label: "Payments",
         path: "/admin/payments",
         requiredPermission: "payments",
@@ -155,6 +178,7 @@ export const REEBS_ADMIN_MODULES = [
       },
       {
         key: "accounting",
+        reebsModule: K.ACCOUNTING,
         label: "Accounting",
         path: "/admin/accounting",
         requiredPermission: "privileged",
@@ -162,6 +186,7 @@ export const REEBS_ADMIN_MODULES = [
       },
       {
         key: "invoicing",
+        reebsModule: K.INVOICING,
         label: "Receipts & Invoicing",
         navLabel: "Receipts & Invoicing",
         path: "/admin/invoicing",
@@ -170,6 +195,7 @@ export const REEBS_ADMIN_MODULES = [
       },
       {
         key: "expenses",
+        reebsModule: K.EXPENSES,
         label: "Expenses",
         path: "/admin/expenses",
         requiredPermission: "privileged",
@@ -177,6 +203,7 @@ export const REEBS_ADMIN_MODULES = [
       },
       {
         key: "vendors",
+        reebsModule: K.SUPPLIERS,
         label: "Vendors",
         path: "/admin/vendors",
         requiredPermission: "privileged",
@@ -185,6 +212,7 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "documents",
+    reebsModule: K.DOCUMENTS,
     label: "Documents",
     ...DEFAULT_MODULE_STATE,
     path: "/admin/documents",
@@ -194,6 +222,7 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "reports",
+    reebsModule: K.REPORTS,
     label: "Reports",
     ...DEFAULT_MODULE_STATE,
     path: "/admin/reports",
@@ -203,6 +232,7 @@ export const REEBS_ADMIN_MODULES = [
     children: [
       {
         key: "audit-log",
+        reebsModule: K.AUDIT_LOG,
         label: "Audit Log",
         path: "/admin/audit-logs",
         requiredPermission: "ownerAdmin",
@@ -211,6 +241,7 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "team",
+    reebsModule: K.USERS,
     label: "Team",
     ...DEFAULT_MODULE_STATE,
     path: "/admin/directory",
@@ -224,6 +255,7 @@ export const REEBS_ADMIN_MODULES = [
     children: [
       {
         key: "directory",
+        reebsModule: K.PEOPLE,
         label: "Directory",
         path: "/admin/directory",
         matchPaths: ["/admin/users", "/admin/employees"],
@@ -232,6 +264,7 @@ export const REEBS_ADMIN_MODULES = [
       },
       {
         key: "hr",
+        reebsModule: K.PEOPLE,
         label: "Human Resources",
         path: "/admin/hr",
         requiredPermission: "privileged",
@@ -239,6 +272,7 @@ export const REEBS_ADMIN_MODULES = [
       },
       {
         key: "timesheets",
+        reebsModule: K.PEOPLE,
         label: "Timesheets",
         path: "/admin/timesheets",
         requiredPermission: "standard",
@@ -246,7 +280,8 @@ export const REEBS_ADMIN_MODULES = [
       },
       {
         key: "roles",
-        label: "Users",
+        reebsModule: K.USERS,
+        label: "Users & Permissions",
         path: "/admin/roles",
         requiredPermission: "privileged",
         sidebar: true,
@@ -255,6 +290,7 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "water",
+    reebsModule: PLATFORM_MODULE,
     label: "Water",
     ...DEFAULT_MODULE_STATE,
     path: WATER_APP_URL,
@@ -265,6 +301,7 @@ export const REEBS_ADMIN_MODULES = [
   },
   {
     key: "settings",
+    reebsModule: K.SETTINGS,
     label: "Settings",
     ...DEFAULT_MODULE_STATE,
     path: "/admin/settings",
@@ -286,6 +323,7 @@ export const REEBS_ADMIN_MODULES = [
     children: [
       {
         key: "advanced-settings",
+        reebsModule: K.SETTINGS,
         label: "Advanced",
         path: "/admin/advanced",
         requiredPermission: "privileged",
@@ -293,6 +331,7 @@ export const REEBS_ADMIN_MODULES = [
       },
       {
         key: "inventory-products",
+        reebsModule: K.STOCK,
         label: "Inventory Products",
         path: "/admin/inventory/products",
         requiredPermission: "ownerAdmin",
@@ -300,6 +339,7 @@ export const REEBS_ADMIN_MODULES = [
       },
       {
         key: "inventory-templates",
+        reebsModule: K.STOCK,
         label: "Inventory Templates",
         path: "/admin/inventory/templates",
         requiredPermission: "ownerAdmin",
@@ -307,6 +347,7 @@ export const REEBS_ADMIN_MODULES = [
       },
       {
         key: "marketing",
+        reebsModule: K.MARKETING,
         label: "Marketing",
         path: "/admin/marketing",
         requiredPermission: "privileged",
@@ -314,6 +355,23 @@ export const REEBS_ADMIN_MODULES = [
     ],
   },
 ];
+
+// REEBS v1.0.0 module policy (RB-10): inactive modules and children are hidden
+// and disabled everywhere the registry is read (sidebar, quick access, search).
+const applyReebsModulePolicy = (entry) => {
+  const children = Array.isArray(entry.children)
+    ? entry.children.map(applyReebsModulePolicy)
+    : entry.children;
+  if (isReebsNavigationModuleActive(entry)) return { ...entry, children };
+  return {
+    ...entry,
+    children,
+    visibility: ERP_MODULE_VISIBILITY.HIDDEN,
+    state: ERP_MODULE_STATES.DISABLED,
+  };
+};
+
+export const REEBS_ADMIN_MODULES = REEBS_ADMIN_MODULE_DEFINITIONS.map(applyReebsModulePolicy);
 
 export const getReebsAdminModuleByKey = (key) => getModuleByKey(REEBS_ADMIN_MODULES, key);
 export const getReebsAdminModuleByPath = (path) => getModuleByPath(REEBS_ADMIN_MODULES, path);

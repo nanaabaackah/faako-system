@@ -179,7 +179,11 @@ const canAccessPortalNavigationItem = (role, item = {}) => {
 
 const getPortalAccessFallbackPath = (role) => {
   if (isWaterPortalRole(role)) return WATER_APP_URL;
-  if (isDriverPortalRole(role)) return "/admin/bookings";
+  // Drivers work from Bookings; while that module is switched off (REEBS v1.0.0)
+  // they land on their profile instead of bouncing between inactive pages.
+  if (isDriverPortalRole(role)) {
+    return isReebsModuleActive(REEBS_MODULE_KEYS.BOOKINGS) ? "/admin/bookings" : "/admin/profile";
+  }
   if (canAccessStandardPortalArea(role)) return "/admin";
   return "/admin/profile";
 };
@@ -212,4 +216,5 @@ export {
   normalizeAdminPath,
   roleMatchesAllowedRoles,
 };
+import { REEBS_MODULE_KEYS, isReebsModuleActive } from "@faako/config";
 import { WATER_APP_URL } from "../config/appUrls.js";
