@@ -51,6 +51,7 @@ export default function WaterOrderFormCard({
                   type="tel"
                   inputMode="tel"
                   value={saleForm.customerPhone}
+                  readOnly={Boolean(saleForm.customerId)}
                   onChange={(event) =>
                     setSaleForm((prev) => ({ ...prev, customerPhone: event.target.value }))
                   }

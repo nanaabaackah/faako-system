@@ -62,10 +62,11 @@ const installFixtures = async (page, user = adminUser, dashboard = waterDashboar
   }, user);
   await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
     const endpoint = new URL(route.request().url()).pathname.split("/").pop();
-    if (endpoint === "water" && route.request().method() !== "GET") {
-      mutations.push(route.request().postDataJSON());
-    }
-    const payload = ["authSession", "session"].includes(endpoint || "") ? user : endpoint === "water" ? dashboard : [];
+    const body = endpoint === "water" && route.request().method() !== "GET" ? route.request().postDataJSON() : null;
+    if (body) mutations.push(body);
+    const payload = body?.action === "create_customer"
+      ? { created: true, customer: { id: 501, name: body.name, phone: body.phone || null }, businessUnit: "WATER" }
+      : ["authSession", "session"].includes(endpoint || "") ? user : endpoint === "water" ? dashboard : [];
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -305,9 +306,11 @@ test("authorized Water price overrides do not require a recorded reason", async 
   await expect(page.getByText("Overrides are audited.")).toHaveCount(0);
   await page.getByRole("button", { name: "Record GH₵25.00" }).click();
 
-  await expect.poll(() => mutations.length).toBe(1);
-  expect(mutations[0]).toMatchObject({ action: "sale", unitPrice: "25.00" });
-  expect(mutations[0]).not.toHaveProperty("priceOverrideReason");
+  // A typed name that was not picked is created first; the sale then links by id.
+  await expect.poll(() => mutations.length).toBe(2);
+  expect(mutations[0]).toMatchObject({ action: "create_customer", name: "Walk-in customer" });
+  expect(mutations[1]).toMatchObject({ action: "sale", unitPrice: "25.00", customerId: 501 });
+  expect(mutations[1]).not.toHaveProperty("priceOverrideReason");
 });
 
 test("Water renders in its standalone app shell without the Portal navigation", async ({ page }) => {

@@ -1,7 +1,5 @@
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import {
-  backfillProductVendorLinksFromProducts,
-  ensureProductVendorLinksTable,
   getProductVendorIdsMap,
 } from "./_shared/productVendors.js";
 import { hasPermission, requireInternalUser, respond } from "./_shared/internalApi.js";
@@ -56,7 +54,6 @@ const MAX_WATER_QUANTITY = 100000;
 const MAX_WATER_AMOUNT_CENTS = 100000000;
 const MAX_ACTION_LENGTH = 40;
 const MAX_NAME_LENGTH = 160;
-const MAX_PHONE_LENGTH = 40;
 const MAX_REFERENCE_LENGTH = 120;
 const MAX_REASON_LENGTH = 120;
 const MAX_CATEGORY_LENGTH = 80;
@@ -92,118 +89,9 @@ const WATER_ACTIONS = new Set([
   "update_product_pricing",
 ]);
 
-const tableStatements = [
-  `CREATE TABLE IF NOT EXISTS "waterRestock" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "productKey" TEXT NOT NULL DEFAULT '${PRODUCT_KEY}',
-    "productName" TEXT NOT NULL DEFAULT '${PRODUCT_NAME}',
-    "quantity" INTEGER NOT NULL,
-    "unitCost" INTEGER NOT NULL,
-    "vendorId" INTEGER,
-    "vendorName" TEXT,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `CREATE TABLE IF NOT EXISTS "waterSale" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "productKey" TEXT NOT NULL DEFAULT '${PRODUCT_KEY}',
-    "productName" TEXT NOT NULL DEFAULT '${PRODUCT_NAME}',
-    "quantity" INTEGER NOT NULL,
-    "saleChannel" TEXT NOT NULL,
-    "paymentMethod" TEXT NOT NULL DEFAULT 'cash',
-    "paymentStatus" TEXT NOT NULL DEFAULT 'paid',
-    "paymentReference" TEXT,
-    "providerReference" TEXT,
-    "discountType" TEXT NOT NULL DEFAULT 'none',
-    "discountValue" INTEGER NOT NULL DEFAULT 0,
-    "discountAmount" INTEGER NOT NULL DEFAULT 0,
-    "unitPrice" INTEGER NOT NULL,
-    "totalAmount" INTEGER NOT NULL,
-    "customerId" INTEGER,
-    "customerName" TEXT,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "paidAt" TIMESTAMPTZ,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "customerId" INTEGER`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paymentMethod" TEXT NOT NULL DEFAULT 'cash'`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paymentStatus" TEXT NOT NULL DEFAULT 'paid'`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paymentReference" TEXT`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "providerReference" TEXT`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "discountType" TEXT NOT NULL DEFAULT 'none'`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "discountValue" INTEGER NOT NULL DEFAULT 0`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "discountAmount" INTEGER NOT NULL DEFAULT 0`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "paidAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "updatedByUserId" INTEGER`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "updatedByName" TEXT`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "archivedByUserId" INTEGER`,
-  `ALTER TABLE "waterSale" ADD COLUMN IF NOT EXISTS "archivedByName" TEXT`,
-  `CREATE TABLE IF NOT EXISTS "waterExpense" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "category" TEXT NOT NULL,
-    "amount" INTEGER NOT NULL,
-    "description" TEXT NOT NULL,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "productKey" TEXT NOT NULL DEFAULT 'gwater-15pk'`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "archivedByUserId" INTEGER`,
-  `ALTER TABLE "waterExpense" ADD COLUMN IF NOT EXISTS "archivedByName" TEXT`,
-  `CREATE TABLE IF NOT EXISTS "waterAdjustment" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "productKey" TEXT NOT NULL DEFAULT '${PRODUCT_KEY}',
-    "productName" TEXT NOT NULL DEFAULT '${PRODUCT_NAME}',
-    "quantityDelta" INTEGER NOT NULL,
-    "reason" TEXT NOT NULL,
-    "notes" TEXT,
-    "date" TIMESTAMPTZ NOT NULL,
-    "createdByUserId" INTEGER,
-    "createdByName" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-];
-
-const productLinkStatements = [
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "organizationId" INTEGER DEFAULT 1`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "vendorId" INTEGER`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isDeleted" BOOLEAN DEFAULT false`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isArchived" BOOLEAN DEFAULT false`,
-];
-
-const ensureTables = async (client) => {
-  for (const statement of tableStatements) {
-    await client.query(statement);
-  }
-  // Payment facts are written only by their owning mutations/provider workflows.
-  // Never mark pending MoMo paid, downgrade collected credit, or invent dates and
-  // references during a read. Legacy corrections require a reviewed data repair.
-};
-
-const ensureProductLinkColumns = async (client) => {
-  for (const statement of productLinkStatements) {
-    try {
-      await client.query(statement);
-    } catch (error) {
-      console.warn("Water product link check failed:", error?.message || error);
-    }
-  }
-};
+// Water tables and columns are owned by Prisma migrations (applied before the
+// API starts). Requests must never run DDL: an ALTER on the shared "product"
+// table takes an ACCESS EXCLUSIVE lock that briefly blocks Portal inventory.
 
 const stripControlCharacters = (value) =>
   Array.from(String(value || ""))
@@ -874,78 +762,27 @@ const lockWaterSaleCommercialTerms = (
   return lockCommercialConfigurationKeys(client, lockKeys);
 };
 
-const findCustomerByName = async (client, organizationId, name) => {
-  const normalizedName = cleanText(name, MAX_NAME_LENGTH);
-  if (!normalizedName) return null;
+// Orders link only to a customer chosen by id. New customers are created through
+// `create_customer` (duplicate-checked, normalised and audited); the order form
+// never creates customers by name or edits a customer's contact details.
+const findOrderCustomer = async (client, organizationId, customerId) => {
   const result = await client.query(
-    `SELECT id, name, phone
+    `SELECT id, name, "deletedAt"
      FROM "customer"
-     WHERE "organizationId" = $1
-       AND LOWER(regexp_replace(TRIM(name), '\\s+', ' ', 'g'))
-         = LOWER(regexp_replace(TRIM($2), '\\s+', ' ', 'g'))
-     LIMIT 1`,
-    [organizationId, normalizedName]
-  );
-  return result.rows?.[0] || null;
-};
-
-const updateCustomerPhone = async (client, organizationId, customerId, phone) => {
-  const normalizedPhone = cleanText(phone, MAX_PHONE_LENGTH);
-  if (!normalizedPhone) return null;
-  const result = await client.query(
-    `UPDATE "customer"
-     SET "phone" = $3,
-         "updatedAt" = NOW()
      WHERE id = $1 AND "organizationId" = $2
-     RETURNING id, name, phone`,
-    [customerId, organizationId, normalizedPhone]
+     LIMIT 1`,
+    [customerId, organizationId]
   );
   return result.rows?.[0] || null;
 };
 
-const insertCustomerByName = async (client, organizationId, name, phone = null) => {
-  const normalizedName = cleanText(name, MAX_NAME_LENGTH);
-  const normalizedPhone = cleanText(phone, MAX_PHONE_LENGTH) || null;
-  if (!normalizedName) return null;
-  const result = await client.query(
-    `INSERT INTO "customer" ("organizationId", "name", "phone", "createdAt", "updatedAt")
-     VALUES ($1, $2, $3, NOW(), NOW())
-     RETURNING id, name, phone`,
-    [organizationId, normalizedName, normalizedPhone]
-  );
-  return result.rows?.[0] || null;
+const CUSTOMER_REQUIRED_ERROR = {
+  error: "Choose or create the customer before saving the order.",
+  code: "WATER_CUSTOMER_REQUIRED",
 };
-
-const findOrCreateCustomerByName = async (client, organizationId, name, phone = null) => {
-  const normalizedName = cleanText(name, MAX_NAME_LENGTH);
-  const normalizedPhone = cleanText(phone, MAX_PHONE_LENGTH);
-  if (!normalizedName) return null;
-
-  const existing = await findCustomerByName(client, organizationId, normalizedName);
-  if (existing) {
-    if (normalizedPhone && cleanText(existing.phone) !== normalizedPhone) {
-      return (
-        (await updateCustomerPhone(client, organizationId, Number(existing.id), normalizedPhone)) ||
-        existing
-      );
-    }
-    return existing;
-  }
-  try {
-    return await insertCustomerByName(client, organizationId, normalizedName, normalizedPhone);
-  } catch (err) {
-    if (err?.code === "23505" && err?.constraint === "customer_pkey") {
-      const seqRes = await client.query(`SELECT pg_get_serial_sequence('"customer"', 'id') AS seq`);
-      const seqName = seqRes.rows?.[0]?.seq;
-      if (seqName) {
-        const nextRes = await client.query(`SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM "customer"`);
-        const nextId = Number(nextRes.rows?.[0]?.next_id) || 1;
-        await client.query(`SELECT setval($1::regclass, $2, false)`, [seqName, nextId]);
-        return await insertCustomerByName(client, organizationId, normalizedName, normalizedPhone);
-      }
-    }
-    throw err;
-  }
+const CUSTOMER_ARCHIVED_ERROR = {
+  error: "This customer is archived. Choose an active customer for the order.",
+  code: "WATER_CUSTOMER_ARCHIVED",
 };
 
 const selectRows = async (client, queryRef, columns, organizationId, extraWhere = "", productKey = PRODUCT_KEY) => {
@@ -1017,12 +854,11 @@ const resolveLinkedWaterVendors = async (client, organizationId, productKey = PR
     };
   }
 
-  await ensureProductLinkColumns(client);
-  await ensureProductVendorLinksTable(client);
-  await backfillProductVendorLinksFromProducts(client, organizationId);
-
+  // Read only. The vendor-link table is created and backfilled by the Portal
+  // vendors module, so treat a missing table as "no links" and fall back to the
+  // product's own primary vendor.
   const productResult = await client.query(
-    `SELECT id, name
+    `SELECT id, name, "vendorId"
      FROM "product"
      WHERE "organizationId" = $1
        AND COALESCE("isDeleted", false) = false
@@ -1053,11 +889,17 @@ const resolveLinkedWaterVendors = async (client, organizationId, productKey = PR
     };
   }
 
-  const vendorIdsByProduct = await getProductVendorIdsMap(client, {
-    organizationId,
-    productIds: [matchedProduct.id],
-  });
-  const linkedVendorIds = vendorIdsByProduct.get(Number(matchedProduct.id)) || [];
+  const vendorIdsByProduct = (await hasTable(client, "productVendorLink"))
+    ? await getProductVendorIdsMap(client, {
+      organizationId,
+      productIds: [matchedProduct.id],
+    })
+    : new Map();
+  const primaryVendorId = Number(matchedProduct.vendorId);
+  const linkedVendorIds = [
+    ...(Number.isInteger(primaryVendorId) && primaryVendorId > 0 ? [primaryVendorId] : []),
+    ...(vendorIdsByProduct.get(Number(matchedProduct.id)) || []),
+  ].filter((vendorId, index, list) => list.indexOf(vendorId) === index);
 
   return {
     inventoryProductId: Number(matchedProduct.id) || null,
@@ -1306,7 +1148,6 @@ export async function handler(event = {}) {
         );
       }
 
-      await ensureTables(client);
       return await respondWithDashboard();
     }
 
@@ -1369,7 +1210,6 @@ export async function handler(event = {}) {
       return json(result.created ? 201 : 200, withWaterBusinessContext(result));
     }
 
-    await ensureTables(client);
     const createdByUserId = Number.isFinite(Number(authUser.id)) ? Number(authUser.id) : null;
     const createdByName =
       cleanText(authUser.fullName, MAX_NAME_LENGTH)
@@ -1737,7 +1577,6 @@ export async function handler(event = {}) {
       let customerId =
         Number.isFinite(requestedCustomerId) && requestedCustomerId > 0 ? requestedCustomerId : null;
       let customerName = cleanText(payload.customerName, MAX_NAME_LENGTH) || null;
-      const customerPhone = cleanText(payload.customerPhone, MAX_PHONE_LENGTH) || null;
       const notes = cleanText(payload.notes, MAX_NOTES_LENGTH) || null;
       const providerReference = cleanText(payload.providerReference, MAX_REFERENCE_LENGTH) || null;
       const date = parseDate(payload.date);
@@ -1749,36 +1588,13 @@ export async function handler(event = {}) {
       if (hasSubmittedUnitPrice && submittedUnitPrice === null) {
         return json(400, { error: "Sale price must be zero or more with up to two decimal places." });
       }
-      if (!customerName && !customerId) {
-        return json(400, { error: "Customer name is required for every water sale." });
+      if (!customerId) return json(400, CUSTOMER_REQUIRED_ERROR);
+      const linkedCustomer = await findOrderCustomer(client, organizationId, customerId);
+      if (!linkedCustomer) {
+        return json(404, { error: "Linked REEBS customer not found." });
       }
-
-      if (customerId) {
-        const customerRes = await client.query(
-          `SELECT id, name, phone
-           FROM "customer"
-           WHERE id = $1 AND "organizationId" = $2
-           LIMIT 1`,
-          [customerId, organizationId]
-        );
-        if (customerRes.rowCount === 0) {
-          return json(404, { error: "Linked REEBS customer not found." });
-        }
-        const linkedCustomer = customerRes.rows[0] || null;
-        customerName = cleanText(linkedCustomer?.name, MAX_NAME_LENGTH) || customerName;
-        if (customerPhone && cleanText(linkedCustomer?.phone, MAX_PHONE_LENGTH) !== customerPhone) {
-          await updateCustomerPhone(client, organizationId, customerId, customerPhone);
-        }
-      } else if (customerName) {
-        const resolvedCustomer = await findOrCreateCustomerByName(
-          client,
-          organizationId,
-          customerName,
-          customerPhone
-        );
-        customerId = Number(resolvedCustomer?.id) || null;
-        customerName = cleanText(resolvedCustomer?.name, MAX_NAME_LENGTH) || customerName;
-      }
+      if (linkedCustomer.deletedAt) return json(409, CUSTOMER_ARCHIVED_ERROR);
+      customerName = cleanText(linkedCustomer.name, MAX_NAME_LENGTH) || customerName;
 
       const dashboard = await buildAuthorizedDashboard({
         includeLinkedProduct: false,
@@ -2040,7 +1856,6 @@ export async function handler(event = {}) {
           : existingSale.customerName,
         MAX_NAME_LENGTH
       ) || null;
-      const customerPhone = cleanText(payload.customerPhone, MAX_PHONE_LENGTH) || null;
       const providerReference = cleanText(
         Object.prototype.hasOwnProperty.call(payload, "providerReference")
           ? payload.providerReference
@@ -2056,35 +1871,23 @@ export async function handler(event = {}) {
       if (!quantity) return json(400, { error: "Sale quantity must be greater than zero." });
       if (!date) return json(400, { error: "A valid sale date is required." });
       const commercialAt = resolveWaterCommercialTimestamp(date);
-      if (!customerName && !customerId) {
-        return json(400, { error: "Customer name is required for every water order." });
-      }
+      // Orders saved before customers were required may carry only a name; they
+      // can still be edited as long as that name is left unchanged.
+      const keepsLegacyCustomerName = !customerId
+        && !Number(existingSale.customerId)
+        && Boolean(customerName)
+        && customerName === (cleanText(existingSale.customerName, MAX_NAME_LENGTH) || null);
+      if (!customerId && !keepsLegacyCustomerName) return json(400, CUSTOMER_REQUIRED_ERROR);
 
       if (customerId) {
-        const customerRes = await client.query(
-          `SELECT id, name, phone
-           FROM "customer"
-           WHERE id = $1 AND "organizationId" = $2
-           LIMIT 1`,
-          [customerId, organizationId]
-        );
-        if (customerRes.rowCount === 0) {
+        const linkedCustomer = await findOrderCustomer(client, organizationId, customerId);
+        if (!linkedCustomer) {
           return json(404, { error: "Linked REEBS customer not found." });
         }
-        const linkedCustomer = customerRes.rows?.[0] || null;
-        customerName = cleanText(linkedCustomer?.name, MAX_NAME_LENGTH) || customerName;
-        if (customerPhone && cleanText(linkedCustomer?.phone, MAX_PHONE_LENGTH) !== customerPhone) {
-          await updateCustomerPhone(client, organizationId, customerId, customerPhone);
+        if (linkedCustomer.deletedAt && customerId !== Number(existingSale.customerId)) {
+          return json(409, CUSTOMER_ARCHIVED_ERROR);
         }
-      } else if (customerName) {
-        const resolvedCustomer = await findOrCreateCustomerByName(
-          client,
-          organizationId,
-          customerName,
-          customerPhone
-        );
-        customerId = Number(resolvedCustomer?.id) || null;
-        customerName = cleanText(resolvedCustomer?.name, MAX_NAME_LENGTH) || customerName;
+        customerName = cleanText(linkedCustomer.name, MAX_NAME_LENGTH) || customerName;
       }
 
       const dashboard = await buildAuthorizedDashboard({

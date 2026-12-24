@@ -229,6 +229,13 @@ const toNumber = (value, fallback = 0) => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
+const CUSTOMER_REQUIRED_MESSAGE = "Choose or create the customer before saving the order.";
+const customerFormFields = (customer) => ({
+  customerId: String(customer.id),
+  customerName: customer.name,
+  customerPhone: customer.phone || "",
+});
+
 const normalizeCustomerName = (value) =>
   String(value || "")
     .trim()
@@ -484,6 +491,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       throw new Error("The API did not return the selected Water product. Refresh after the API deployment completes.");
     }
     setDashboard(data);
+    return data;
   };
 
   const loadVendors = async () => {
@@ -525,7 +533,13 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     setLoading(true);
     setError("");
     try {
-      await Promise.all([loadWater(), loadVendors(), loadCustomers()]);
+      const [water] = await Promise.all([loadWater(), loadCustomers()]);
+      // Vendors feed only the owner/admin restock form; Water staff are denied the endpoint.
+      if (water?.permissions?.canManagePricing) {
+        loadVendors();
+      } else {
+        setVendors([]);
+      }
     } catch (err) {
       console.error("Water module load failed", err);
       if (err.status === 403) onAccessDenied?.();
@@ -1180,6 +1194,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       customerId:
         Number.isFinite(linkedCustomerId) && linkedCustomerId > 0 ? String(linkedCustomerId) : "",
       customerName: sale?.customerName || "",
+      originalCustomerName: sale?.customerName || "",
       customerPhone: linkedCustomer?.phone || "",
       saleChannel: normalizeChannel(sale?.saleChannel),
       paymentMethod: normalizeSalePaymentMethod(sale?.paymentMethod),
@@ -1255,6 +1270,18 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       setOrderError("You do not have permission to change Water prices.");
       return;
     }
+    // Orders saved before customers were required may keep their name unchanged.
+    const keepsLegacyCustomer = !orderForm.customerId
+      && Boolean(String(orderForm.originalCustomerName || "").trim())
+      && String(orderForm.customerName || "").trim() === String(orderForm.originalCustomerName).trim();
+    const orderCustomer = keepsLegacyCustomer ? null : await resolveFormCustomer(orderForm);
+    if (!keepsLegacyCustomer && !orderCustomer) {
+      setOrderError(CUSTOMER_REQUIRED_MESSAGE);
+      return;
+    }
+    if (orderCustomer?.customer) {
+      setOrderForm((prev) => (prev ? { ...prev, ...customerFormFields(orderCustomer.customer) } : prev));
+    }
     const saved = await handleAction(
       "update_sale",
       {
@@ -1267,9 +1294,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
               unitPrice: orderForm.unitPrice,
             }
           : {}),
-        customerId: orderForm.customerId ? Number(orderForm.customerId) : null,
+        customerId: orderCustomer?.customerId ?? null,
         customerName: orderForm.customerName,
-        customerPhone: orderForm.customerPhone,
         date: orderForm.date,
         notes: orderForm.notes,
       },
@@ -1375,6 +1401,18 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       customerCreatePending.current = false;
       setCreatingCustomer(false);
     }
+  };
+
+  // Orders always carry a customer id. A typed name that was not picked from the
+  // list goes through create_customer, which reuses a matching record by name and
+  // phone or creates an audited one; the order itself never edits customers.
+  const resolveFormCustomer = async (form) => {
+    const customerId = Number(form?.customerId);
+    if (Number.isInteger(customerId) && customerId > 0) return { customerId };
+    const typedName = String(form?.customerName || "").trim();
+    if (!typedName) return null;
+    const customer = await saveWaterCustomer(typedName, form?.customerPhone);
+    return customer ? { customerId: Number(customer.id), customer } : null;
   };
 
   const commitOrderCustomerInput = async () => {
@@ -1749,6 +1787,14 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     const shouldRefreshCustomers = true;
     const successMessage =
       saleForm.paymentMethod === "credit" ? "Water sale recorded on credit." : "Water sale recorded.";
+    const saleCustomer = await resolveFormCustomer(saleForm);
+    if (!saleCustomer) {
+      if (!String(saleForm.customerName || "").trim()) setError(CUSTOMER_REQUIRED_MESSAGE);
+      return;
+    }
+    if (saleCustomer.customer) {
+      setSaleForm((prev) => ({ ...prev, ...customerFormFields(saleCustomer.customer) }));
+    }
     const saved = await handleAction(
       "sale",
       {
@@ -1758,9 +1804,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
         unitPrice: saleForm.unitPrice || toMoneyInputValue(salePreview.suggestedUnitPrice),
         discountType: saleForm.discountType,
         discountValue: saleForm.discountValue,
-        customerId: saleForm.customerId ? Number(saleForm.customerId) : null,
-        customerName: saleForm.customerName,
-        customerPhone: saleForm.customerPhone,
+        customerId: saleCustomer.customerId,
         date: saleForm.date,
         notes: saleForm.notes,
       },

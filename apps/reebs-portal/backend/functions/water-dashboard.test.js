@@ -58,8 +58,10 @@ globalThis[fixtureKey] = {
         assert.ok(["gwater-15pk", "sachet-water-30pk"].includes(values[1]));
         return { rows: fixture.collections || [] };
       }
-      if (/^SELECT id, name, phone FROM "customer"/.test(statement)) {
-        return { rows: [{ id: 1, name: "Water customer", phone: null }], rowCount: 1 };
+      if (/^SELECT id, name, "deletedAt" FROM "customer"/.test(statement)) {
+        const customer = fixture.customers?.get(Number(values?.[0]));
+        if (fixture.customers && !customer) return { rows: [], rowCount: 0 };
+        return { rows: [customer || { id: 1, name: "Water customer", deletedAt: null }], rowCount: 1 };
       }
       if (/^SELECT .* FROM "water(?:Restock|Sale|Expense|Adjustment)" WHERE id =/.test(statement)) {
         assert.match(statement, /AND "productKey" = \$3/);
@@ -394,6 +396,73 @@ test("a stale sale correction fails before changing prices or stock", async () =
   assert.equal(JSON.parse(response.body).code, "WATER_RECORD_CHANGED");
   assert.deepEqual(fixture.sales, before);
   assert.ok(fixture.queries.some(({ statement }) => statement === "ROLLBACK"));
+});
+
+const customerWrites = () => fixture.queries.filter(({ statement }) =>
+  /^(?:INSERT INTO|UPDATE|DELETE FROM) "customer"/.test(statement));
+const postWater = (body) => handler({ httpMethod: "POST", headers: {}, body: JSON.stringify(body) });
+
+test("an order without a chosen customer is rejected before creating or matching customers", async () => {
+  fixture = createFixture("water");
+  const response = await postWater({
+    action: "sale", quantity: 1, customerName: "Water customer", customerPhone: "0244000000",
+    paymentMethod: "cash", date: "2026-09-02",
+  });
+  assert.equal(response.statusCode, 400);
+  assert.equal(JSON.parse(response.body).code, "WATER_CUSTOMER_REQUIRED");
+  assert.deepEqual(fixture.sales || [], []);
+  assert.equal(fixture.queries.some(({ statement }) => statement.includes('"customer"')), false);
+});
+
+test("saving an order never changes the chosen customer's phone", async () => {
+  fixture = createFixture("water");
+  const response = await postWater({
+    action: "sale", quantity: 1, customerId: 1, customerName: "Someone else", customerPhone: "0200000000",
+    paymentMethod: "cash", date: "2026-09-02",
+  });
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.deepEqual(customerWrites(), []);
+  assert.equal(fixture.sales[0].customerId, 1);
+  assert.equal(fixture.sales[0].customerName, "Water customer");
+});
+
+test("an archived or unknown customer cannot be used for a new order", async () => {
+  for (const [customerId, statusCode] of [[5, 409], [6, 404]]) {
+    fixture = createFixture("water");
+    fixture.customers = new Map([[5, { id: 5, name: "Archived", deletedAt: "2026-01-01T00:00:00.000Z" }]]);
+    const response = await postWater({ action: "sale", quantity: 1, customerId, paymentMethod: "cash", date: "2026-09-02" });
+    assert.equal(response.statusCode, statusCode);
+    assert.deepEqual(fixture.sales || [], []);
+  }
+});
+
+test("an order saved with only a name stays editable until its name is changed", async () => {
+  const legacySale = () => [{ id: 9, productKey: "gwater-15pk", quantity: 2, saleChannel: "retail",
+    date: "2026-09-02T14:30:00.000Z", updatedAt: "2026-09-02T14:30:00.000Z",
+    unitPrice: 3000, standardUnitPrice: 3000, unitCostAtSaleCents: 2000, totalAmount: 6000,
+    customerId: null, customerName: "Walk-in Ama", paymentMethod: "cash", paymentStatus: "unpaid",
+    discountType: "none", discountValue: 0 }];
+
+  fixture = createFixture("admin");
+  fixture.sales = legacySale();
+  const kept = await postWater({
+    action: "update_sale", saleId: 9, notes: "Delivered", date: "2026-09-02",
+    expectedUpdatedAt: fixture.sales[0].updatedAt,
+  });
+  assert.equal(kept.statusCode, 200, fixture.lastError?.stack || kept.body);
+  assert.deepEqual(customerWrites(), []);
+  assert.equal(fixture.sales[0].customerName, "Walk-in Ama");
+
+  fixture = createFixture("admin");
+  fixture.sales = legacySale();
+  const renamed = await postWater({
+    action: "update_sale", saleId: 9, customerName: "Ama Mensah", date: "2026-09-02",
+    expectedUpdatedAt: fixture.sales[0].updatedAt,
+  });
+  assert.equal(renamed.statusCode, 400);
+  assert.equal(JSON.parse(renamed.body).code, "WATER_CUSTOMER_REQUIRED");
+  assert.equal(fixture.sales[0].customerName, "Walk-in Ama");
+  assert.deepEqual(customerWrites(), []);
 });
 
 test("Water dashboard includes partial collections once, separate from sales revenue and stock", async () => {
