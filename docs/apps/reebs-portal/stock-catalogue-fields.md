@@ -106,3 +106,19 @@ in the same transaction as the change, with the request ID:
 A save that changes nothing writes no entry. Prices are recorded before and after; cost
 prices are recorded by field name only, because audit readers may not hold
 `inventory:cost_view`. Stock quantities keep their own ledger in `stockMovement`.
+
+## Stale edits (R4.2, RB-04)
+
+An update may send `expected`, an object of the field values the editor last loaded,
+exactly as the API returned them (prices in cedis). Note the save itself still sends a
+whole-number price in pesewas, as the Stock page does today, for example
+`{ "id": 7, "price": 1250, "expected": { "price": 10 } }`. If any stored value differs,
+the save is refused before anything is written, including a staff edit request:
+
+- `409`, legacy `code: "STALE_EDIT"`, shared `apiError.code: "conflict"`, `meta.requestId`;
+- `fields`: the fields that changed; `current`: their stored values.
+
+Allowed keys are the audited product fields plus `vendorIds`; an unknown key is a
+`400 VALIDATION_ERROR`. Cost fields are ignored for users without `inventory:cost_view`,
+so a guess cannot reveal a cost. A save without `expected` behaves as before, so current
+clients keep working; the Stock editor sends it from R4.3.

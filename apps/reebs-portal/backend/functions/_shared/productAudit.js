@@ -130,3 +130,56 @@ export const writeProductAudit = async (
       ...metadata,
     },
   });
+
+// Stale-edit check (RB-04). A save may send `expected: { field: value }` with the values
+// the editor last loaded, in the API's units. Any field whose stored value differs means
+// someone else changed it, so the save is refused instead of overwriting their change.
+// Cost fields count only for users who can see costs; otherwise a guess could reveal one.
+export const STALE_CHECK_FIELDS = [...AUDITED_PRODUCT_FIELDS, "vendorIds"];
+
+export const parseExpectedValues = (payload = {}, { includeCost = false } = {}) => {
+  if (!hasOwn(payload, "expected") || payload.expected === undefined || payload.expected === null) {
+    return { expected: null, error: "" };
+  }
+  const { expected } = payload;
+  if (typeof expected !== "object" || Array.isArray(expected)) {
+    return { expected: null, error: "Expected values must be an object of field names." };
+  }
+  const unknown = Object.keys(expected).filter((field) => !STALE_CHECK_FIELDS.includes(field));
+  if (unknown.length) {
+    return { expected: null, error: `Expected values include unknown fields: ${unknown.join(", ")}.` };
+  }
+  const allowed = Object.fromEntries(
+    Object.entries(expected).filter(([field]) => includeCost || !INVENTORY_COST_FIELDS.includes(field))
+  );
+  return { expected: allowed, error: "" };
+};
+
+const toApiValue = (field, value) => {
+  const normalized = normalize(field, value);
+  return MONEY_FIELDS.has(field) && normalized !== null ? normalized / 100 : normalized;
+};
+
+/**
+ * Returns { fields, current }: the fields whose stored value differs from `expected`,
+ * and their stored values in the API's units. Empty when nothing is stale.
+ */
+export const findStaleFields = (stored = {}, expected = {}, { vendorIds = [] } = {}) => {
+  const fields = [];
+  const current = {};
+  for (const [field, value] of Object.entries(expected || {})) {
+    if (field === "vendorIds") {
+      const from = normalizeIds(vendorIds);
+      if (from.join(",") !== normalizeIds(value).join(",")) {
+        fields.push(field);
+        current[field] = from;
+      }
+      continue;
+    }
+    if (normalize(field, stored?.[field]) !== normalize(field, value, { fromApiRow: true })) {
+      fields.push(field);
+      current[field] = toApiValue(field, stored?.[field]);
+    }
+  }
+  return { fields, current };
+};

@@ -1,7 +1,7 @@
 // Filename: inventory.js (Now serving ALL Products from the unified 'product' table)
 
 import { createDatabaseClient } from "./_shared/databaseClient.js";
-import { buildResponseHeaders, isCrossSiteBrowserRequest } from "./_shared/http.js";
+import { buildResponseHeaders, isCrossSiteBrowserRequest, json } from "./_shared/http.js";
 import { notifyManager } from "./_shared/managerPush.js";
 import {
   getProductVendorIdsMap,
@@ -14,7 +14,13 @@ import {
 } from "./_shared/organization.js";
 import { requireInternalUser } from "./_shared/internalApi.js";
 import { canViewCostPrices, redactCostFields } from "./_shared/accessControl.js";
-import { describeProductChanges, hasProductChanges, writeProductAudit } from "./_shared/productAudit.js";
+import {
+  describeProductChanges,
+  findStaleFields,
+  hasProductChanges,
+  parseExpectedValues,
+  writeProductAudit,
+} from "./_shared/productAudit.js";
 import { requireUser } from "./_shared/userAuth.js";
 import {
   cleanInventoryText,
@@ -26,12 +32,19 @@ import {
   seedDefaultSourceCategories,
 } from "./_shared/inventoryExtensions.js";
 
+const INVENTORY_METHODS = "GET,POST,PATCH,DELETE,OPTIONS";
+
 const getCorsHeaders = (event) => ({
   "Content-Type": "application/json",
   ...buildResponseHeaders(event, {
-    methods: "GET,POST,PATCH,DELETE,OPTIONS",
+    methods: INVENTORY_METHODS,
   }),
 });
+
+// New errors use the shared envelope (apiError and meta.requestId) and keep the
+// legacy error and code fields for current consumers.
+const errorResponse = (event, statusCode, payload) =>
+  json(event, statusCode, payload, { methods: INVENTORY_METHODS });
 
 const DEFAULT_SOURCE_CATEGORY_CODE = "INVENTORY";
 const CORE_INVENTORY_SCOPE_SQL = `NOT EXISTS (
@@ -1923,11 +1936,11 @@ export async function handler(event = {}) {
     // an item saved with a supplier is outsourced, as the Stock page inferred.
     const catalogueFieldsInput = parseCatalogueFieldsInput(payload);
     if (catalogueFieldsInput.error) {
-      return {
-        statusCode: 400,
-        headers: getCorsHeaders(event),
-        body: JSON.stringify({ error: catalogueFieldsInput.error, code: "VALIDATION_ERROR" }),
-      };
+      return errorResponse(event, 400, { error: catalogueFieldsInput.error, code: "VALIDATION_ERROR" });
+    }
+    const expectedInput = parseExpectedValues(payload, { includeCost: canViewCostPrices(authUser) });
+    if (expectedInput.error) {
+      return errorResponse(event, 400, { error: expectedInput.error, code: "VALIDATION_ERROR" });
     }
     let nextShowOnWebsite = catalogueFieldsInput.showOnWebsite ?? false;
     let nextUnit = catalogueFieldsInput.unit ?? DEFAULT_STOCK_UNIT;
@@ -2039,6 +2052,17 @@ export async function handler(event = {}) {
             ? [Number(currentProduct.vendorId)]
             : []
       );
+      if (expectedInput.expected) {
+        const stale = findStaleFields(currentProduct, expectedInput.expected, { vendorIds: currentVendorIds });
+        if (stale.fields.length) {
+          return errorResponse(event, 409, {
+            error: "Someone else changed this item since you opened it. Review their changes, then save again.",
+            code: "STALE_EDIT",
+            fields: stale.fields,
+            current: stale.current,
+          });
+        }
+      }
       previousProduct = currentProduct;
       previousVendorIds = currentVendorIds;
       sku = currentProduct.sku;
