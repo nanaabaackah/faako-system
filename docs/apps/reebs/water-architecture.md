@@ -50,7 +50,8 @@ Standalone navigation uses the REEBS sidebar layout, whose unchanged styles are
 shared with Portal through `@faako/ui/reebs-sidebar.css`. Dashboard `/` comes
 first, then an Operations group with Orders `/orders`, Customers `/customers`
 and Stock `/stock`, then a Finance group with Payments `/payments` (owner and
-admin, `canViewFinance`), then an Administration group with Settings
+admin, `canViewFinance`) and Reports `/reports` (owner and admin), then an
+Administration group with Settings
 `/settings` (owner and admin, `canManagePricing`). Group headings are plain text. `/sales` redirects to
 `/orders?new=1`. Each page's title is its module name; there is no breadcrumb.
 The product picker is a Stock filter only. These modules render within the
@@ -245,6 +246,36 @@ not backfill one (D5). Correcting an order's date keeps its terms by moving the
 due date by the same number of days. An order is overdue when it has a due
 date before today and a balance due (`isWaterOrderOverdue`). Changing the
 terms never moves a stored due date.
+
+### Reports
+
+Owners and admins read reports under Finance › Reports
+(`GET /api/water?report=<name>`, RW-09); anyone else gets 403
+`WATER_REPORTS_FORBIDDEN`. Every report is built by
+`@faako/water-domain/waterReports` from the all-products read, the same rows
+the dashboard uses, and money totals go through the dashboard's own functions
+(`buildWaterSummary`, the cash-counted-once rule, the credit loaders). So a
+report's total and the matching dashboard figure agree; the integration run
+checks this against PostgreSQL.
+
+| Report | Period by | Rows |
+| --- | --- | --- |
+| Sales by product | Order date | Per product: orders, packs, sales, discounts, sales by method, paid, balance |
+| Payments received | Payment date | Per receipt: received (0 if corrected), on orders, kept as credit, status |
+| Outstanding and ageing | As of today | Per customer: balance, not yet due, 1–30/31–60/61–90/over 90 days overdue, no due date |
+| Customer credit | As of today | Per customer: spendable credit and credit needing review |
+| Corrections and moves | Correction date | Each `waterPaymentCorrection` row, with reason and who made it |
+
+Periods are inclusive Ghana calendar days (`from`, `to`, `YYYY-MM-DD`, at most
+ten years; either may be open) and use `Africa/Accra` explicitly. Packs are
+never added across products. Orders without a due date are never aged (D5).
+
+Reading a report is not audited. `format=csv` returns the same report as CSV
+(amounts in GHS with two decimals, a byte-order mark, and text that could run
+as a spreadsheet formula prefixed with `'`) and records `WATER_REPORT_EXPORTED`
+with the report, period, row count and whether phone numbers were included.
+Phone numbers are read from `customer` only when `includePhone=1` is sent for
+a report that has a phone column.
 
 ### Settings
 

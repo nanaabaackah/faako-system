@@ -5,6 +5,7 @@ import TablePagination from "../../../components/TablePagination.jsx";
 import PortalAction from "../../../components/PortalAction.jsx";
 import { faMoneyCheckDollar } from "../../../icons/iconSet.js";
 import { getLineProductName } from "../waterOrderDisplay.js";
+import { groupWaterReceipts } from "@faako/water-domain/waterReports";
 
 export const PAYMENT_VIEWS = [
   { value: "all", label: "All payments" },
@@ -16,35 +17,8 @@ export const PAYMENT_VIEWS = [
 const count = (value, word) => `${value} ${word}${value === 1 ? "" : "s"}`;
 const sum = (rows, pick) => rows.reduce((total, row) => total + (Number(pick(row)) || 0), 0);
 
-// One row per receipt, from the per-line collection rows the API returns.
-// Applied rows say where the money is now; the rest of the receipt is credit.
-export const groupWaterReceipts = (collections = [], lines = []) => {
-  const lineById = new Map(lines.map((line) => [Number(line.id), line]));
-  const receipts = new Map();
-  for (const row of collections) {
-    const id = Number(row.id);
-    if (!receipts.has(id)) {
-      receipts.set(id, {
-        id, reference: row.providerReference || row.reference, method: row.method, paidAt: row.paidAt,
-        customerName: row.customerName || "Walk-in", amountCents: Number(row.receiptAmountCents) || 0,
-        source: row.source, verificationStatus: row.verificationStatus, supersededAt: row.supersededAt || null,
-        correctionReason: row.correctionReason || null, reallocationReason: row.reallocationReason || null,
-        applied: [],
-      });
-    }
-    if (row.applicationStatus === "APPLIED" && row.status === "PAID") {
-      const line = lineById.get(Number(row.saleId)) || { id: row.saleId, productKey: row.productKey };
-      receipts.get(id).applied.push({ line, amountCents: Number(row.amountCents), viaCredit: Boolean(row.isCreditApplication) });
-    }
-  }
-  return [...receipts.values()].map((receipt) => {
-    const appliedCents = sum(receipt.applied, (entry) => entry.amountCents);
-    const status = receipt.supersededAt ? "Corrected"
-      : !receipt.applied.length ? "Credit only"
-        : receipt.reallocationReason ? "Moved" : "Applied";
-    return { ...receipt, appliedCents, creditCents: receipt.supersededAt ? 0 : Math.max(0, receipt.amountCents - appliedCents), status };
-  }).sort((left, right) => new Date(right.paidAt) - new Date(left.paidAt) || right.id - left.id);
-};
+// One row per receipt; shared with Reports so both count a receipt the same way.
+export { groupWaterReceipts };
 
 const orderLabel = (line) => `Order #${line.orderId ?? line.id} · ${getLineProductName(line)}`;
 

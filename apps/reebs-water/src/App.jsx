@@ -42,7 +42,7 @@ function AppRoutes() {
         element={user ? <Navigate to="/" replace /> : <WaterLogin />}
       />
       <Route path="/sales" element={<Navigate to="/orders?new=1" replace />} />
-      {["/", "/orders", "/customers", "/stock", "/payments", "/settings"].map((path) => (
+      {["/", "/orders", "/customers", "/stock", "/payments", "/reports", "/settings"].map((path) => (
         <Route key={path} path={path} element={<ProtectedWaterApp />} />
       ))}
       <Route path="*" element={<Navigate to="/" replace />} />

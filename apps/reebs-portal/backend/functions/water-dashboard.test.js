@@ -59,6 +59,15 @@ globalThis[fixtureKey] = {
         assert.ok(["gwater-15pk", "sachet-water-30pk"].includes(values[1]));
         return { rows: fixture.collections || [] };
       }
+      if (/^SELECT id, phone FROM "customer"/.test(statement)) {
+        assert.equal(values[0], 7);
+        return { rows: values[1].map((id) => ({ id, phone: `02440000${String(id).padStart(2, "0")}` })) };
+      }
+      if (statement.includes('FROM "waterPaymentCorrection" wc')) {
+        assert.equal(values[0], 7);
+        (fixture.correctionReads ||= []).push(values);
+        return { rows: fixture.corrections || [] };
+      }
       if (/^SELECT id, name, "deletedAt" FROM "customer"/.test(statement)) {
         const customer = fixture.customers?.get(Number(values?.[0]));
         if (fixture.customers && !customer) return { rows: [], rowCount: 0 };
@@ -1084,4 +1093,79 @@ test("only an owner or admin can change Water settings", async () => {
     assert.equal(fixture.queries.some(({ statement }) => /commercialConfiguration|waterProductConfig" \(/.test(statement)
       && /^(INSERT|UPDATE)/.test(statement)), false, `${role} writes nothing`);
   }
+});
+
+// Reports (RW-09).
+const getReport = (query) => handler({ httpMethod: "GET", headers: {}, queryStringParameters: query });
+
+test("reports are for owners and admins only", async () => {
+  for (const role of ["water", "manager"]) {
+    fixture = createFixture(role);
+    const response = await getReport({ report: "sales" });
+    assert.equal(response.statusCode, 403, role);
+    assert.equal(JSON.parse(response.body).code, "WATER_REPORTS_FORBIDDEN");
+  }
+});
+
+test("a report needs a known name and a valid period", async () => {
+  for (const [query, code] of [
+    [{ report: "profit" }, "WATER_REPORT_UNKNOWN"],
+    [{ report: "sales", from: "2026-12-31", to: "2026-12-01" }, "WATER_REPORT_PERIOD_INVALID"],
+    [{ report: "sales", from: "2026-02-30" }, "WATER_REPORT_PERIOD_INVALID"],
+  ]) {
+    fixture = createFixture("owner");
+    const response = await getReport(query);
+    assert.equal(response.statusCode, 400, response.body);
+    assert.equal(JSON.parse(response.body).code, code);
+  }
+});
+
+test("viewing a report is not audited; exporting it is, without phone numbers unless asked", async () => {
+  fixture = createFixture("owner");
+  fixture.sales = [{ id: 15, orderId: 15, productKey: "gwater-15pk", productName: "15pk Gwater", quantity: 2, totalAmount: 6000,
+    discountAmount: 0, paymentMethod: "credit", paymentStatus: "unpaid", customerId: 1, customerName: "Water customer",
+    date: "2026-12-10T09:00:00.000Z", dueDate: "2026-12-01" }];
+  let response = await getReport({ report: "outstanding" });
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  const { report } = JSON.parse(response.body);
+  assert.equal(report.rows[0].balanceCents, 6000);
+  assert.equal(report.columns.some((column) => column.key === "phone"), false);
+  assert.equal((fixture.audits || []).length, 0, "reading is not an export");
+  assert.equal(fixture.queries.some(({ statement }) => /FROM "customer" WHERE "organizationId" = \$1 AND id = ANY/.test(statement)), false);
+
+  fixture.closed = false;
+  response = await getReport({ report: "outstanding", format: "csv" });
+  const exported = JSON.parse(response.body);
+  assert.match(exported.filename, /^reebs-water-outstanding-start-to-\d{4}-\d{2}-\d{2}\.csv$/);
+  assert.match(exported.csv, /Water customer,1,60\.00/);
+  assert.equal(fixture.audits.at(-1).action, "WATER_REPORT_EXPORTED");
+  assert.deepEqual(fixture.audits.at(-1).metadata, { businessUnit: "WATER", report: "outstanding", from: null, to: null,
+    includePhone: false, rowCount: 1 });
+});
+
+test("phone numbers are read and exported only when asked, and corrections follow the period", async () => {
+  fixture = createFixture("admin");
+  fixture.sales = [{ id: 15, orderId: 15, productKey: "gwater-15pk", productName: "15pk Gwater", quantity: 2, totalAmount: 6000,
+    discountAmount: 0, paymentMethod: "credit", paymentStatus: "unpaid", customerId: 1, customerName: "Water customer",
+    date: "2026-12-10T09:00:00.000Z", dueDate: null }];
+  let response = await getReport({ report: "outstanding", format: "csv", includePhone: "1" });
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.match(JSON.parse(response.body).csv, /Customer,Phone,/);
+  assert.match(JSON.parse(response.body).csv, /Water customer,0244000001,1,60\.00/);
+  assert.equal(fixture.audits.at(-1).metadata.includePhone, true);
+
+  // Sales has no phone column, so includePhone is ignored there.
+  fixture = createFixture("admin");
+  response = await getReport({ report: "sales", format: "csv", includePhone: "1" });
+  assert.equal(fixture.queries.some(({ statement }) => /^SELECT id, phone FROM "customer"/.test(statement)), false);
+  assert.equal(fixture.audits.at(-1).metadata.includePhone, false);
+
+  fixture = createFixture("owner");
+  fixture.corrections = [{ id: 3, createdAt: "2026-12-12T10:00:00.000Z", correctionType: "REALLOCATED", reason: "Wrong order.",
+    saleId: 15, orderId: 15, productKey: "gwater-15pk", originalReference: "WATER-51", replacementReference: null, actorName: "Owner" }];
+  response = await getReport({ report: "reconciliation", from: "2026-12-01", to: "2026-12-31" });
+  const { report } = JSON.parse(response.body);
+  assert.deepEqual(fixture.correctionReads[0], [7, "2026-12-01", "2026-12-31", "Africa/Accra"]);
+  assert.deepEqual(report.rows[0], { createdAt: "2026-12-12", type: "Moved", reference: "WATER-51", replacement: "",
+    order: "#15 15pk Gwater", reason: "Wrong order.", actor: "Owner" });
 });

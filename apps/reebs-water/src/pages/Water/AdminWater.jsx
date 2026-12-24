@@ -21,6 +21,7 @@ import WaterCollectionModal from "./components/WaterCollectionModal.jsx";
 import WaterReceiptModal from "./components/WaterReceiptModal.jsx";
 import WaterPayments from "./components/WaterPayments.jsx";
 import WaterSettings from "./components/WaterSettings.jsx";
+import WaterReports from "./components/WaterReports.jsx";
 import WaterOrderEditorModal from "./components/WaterOrderEditorModal";
 import WaterOrderFormCard from "./components/WaterOrderFormCard";
 import WaterPricingCard from "./components/WaterPricingCard";
@@ -67,7 +68,7 @@ const SALE_DISCOUNT_OPTIONS = [
 ];
 // The page title is the module; the product is a line field and a Stock filter.
 const MODULE_TITLES = { dashboard: "Dashboard", orders: "Orders", customers: "Customers", stock: "Stock", payments: "Payments",
-  settings: "Settings" };
+  reports: "Reports", settings: "Settings" };
 const ORDER_STATUS_FILTER_OPTIONS = [
   { value: "all", label: "All" },
   { value: "paid", label: "Paid" },
@@ -2341,6 +2342,12 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           onMovePayment={(paymentId) => { setError(""); setReallocationPaymentId(paymentId); }}
           saving={saving} formatCurrency={formatCurrency} formatDate={formatDate} />
           : <InlineNotice tone="info" title="Payments" message="Payments are available to Water owners and admins. Record payments from Orders." />)}
+
+        {activeModule === "reports" && (permissions.canViewFinance ? <WaterReports
+          reportKey={new URLSearchParams(search).get("report") || "sales"}
+          onReportChange={(key) => navigate(key === "sales" ? "/reports" : `/reports?report=${key}`)}
+          formatCurrency={formatCurrency} formatDate={formatDate} />
+          : <InlineNotice tone="info" title="Reports" message="Reports are available to Water owners and admins." />)}
 
         {activeModule === "settings" && (permissions.canManagePricing ? <WaterSettings settings={waterSettings}
           saving={saving} loading={loading && !allDashboard}

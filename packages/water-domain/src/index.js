@@ -43,3 +43,12 @@ export {
   isWaterPaymentMethodEnabled,
   toWaterBusinessDay,
 } from "./waterSettings.js";
+export {
+  WATER_CORRECTION_LABELS,
+  WATER_REPORTS,
+  buildWaterReport,
+  getWaterReport,
+  groupWaterReceipts,
+  isWithinWaterDays,
+  toWaterReportCsv,
+} from "./waterReports.js";

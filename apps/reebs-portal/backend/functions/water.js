@@ -22,6 +22,8 @@ export { buildWaterSummary } from "@faako/water-domain/waterReporting";
 import { normalizeWaterPaymentMethod as normalizePaymentMethod, resolveWaterDueDate } from "@faako/water-domain";
 import { WATER_PAYMENT_METHODS, isWaterPaymentMethodEnabled } from "@faako/water-domain/waterSettings";
 import { loadWaterSettings, updateWaterSettings, withWaterProductNames } from "../modules/water/settings.js";
+import { buildWaterReport, getWaterReport, toWaterReportCsv } from "@faako/water-domain/waterReports";
+import { loadWaterCorrectionHistory, loadWaterCustomerPhones, parseWaterReportPeriod } from "../modules/water/reports.js";
 import { loadWaterCollections, projectWaterSales } from "../modules/water/reporting.js";
 import {
   buildWaterPricingPermissions,
@@ -1293,6 +1295,35 @@ const insertWaterSaleLine = async (client, line) => {
   return { saleId, totalAmount };
 };
 
+// The all-products view (RW-03): each product is presented (and filtered for
+// staff) before merging; owners and admins also get org-wide customer credit.
+const loadAllProductsView = async (client, organizationId, role) => {
+  const presented = [];
+  for (const entry of WATER_PRODUCTS) {
+    presented.push(presentWaterDashboard(await buildDashboard(client, organizationId, {
+      productKey: entry.key,
+      role,
+      includeLinkedProduct: false,
+      includePricing: entry.key === WATER_PRODUCTS[0].key,
+    }), role));
+  }
+  const merged = mergeWaterDashboards(presented);
+  // Payments › Credits (owner and admin): every customer's spendable
+  // credit and the credit needing review (RW-06). Staff never get it.
+  if (merged.permissions?.canViewFinance && merged.permissions?.canViewCost) {
+    const available = await loadWaterCustomerCredit(client, organizationId, null);
+    const review = await loadWaterCreditNeedingReview(client, organizationId, null);
+    merged.credits = {
+      availableCents: available.availableCents,
+      available: available.credits.map((row) => ({ id: Number(row.id), reference: row.reference, paidAt: row.paidAt,
+        customerId: Number(row.customerId), customerName: row.customerName || null, availableCents: row.availableCents })),
+      needingReviewCents: review.heldCents,
+      needingReview: review.receipts,
+    };
+  }
+  return merged;
+};
+
 export async function handler(event = {}) {
   const method = String(event.httpMethod || "GET").toUpperCase();
   const json = (statusCode, body, options = {}) =>
@@ -1354,31 +1385,41 @@ export async function handler(event = {}) {
         );
       }
 
-      if (String(event.queryStringParameters?.scope || "").toLowerCase() === "all") {
-        // Each product is presented (and filtered for staff) before merging.
-        const presented = [];
-        for (const entry of WATER_PRODUCTS) {
-          presented.push(presentWaterDashboard(await buildDashboard(client, organizationId, {
-            productKey: entry.key,
-            role: authUser.role,
-            includeLinkedProduct: false,
-            includePricing: entry.key === WATER_PRODUCTS[0].key,
-          }), authUser.role));
+      const query = event.queryStringParameters || {};
+      if (query.report !== undefined) {
+        // Reports (RW-09): owner and admin only, built from the all-products
+        // read with the dashboard's own definitions. Exports are audited.
+        if (!buildWaterPricingPermissions(authUser.role).canViewFinance) {
+          return json(403, { error: "Water reports are available to owners and admins.", code: "WATER_REPORTS_FORBIDDEN" });
         }
-        const merged = mergeWaterDashboards(presented);
-        // Payments › Credits (owner and admin): every customer's spendable
-        // credit and the credit needing review (RW-06). Staff never get it.
-        if (merged.permissions?.canViewFinance && merged.permissions?.canViewCost) {
-          const available = await loadWaterCustomerCredit(client, organizationId, null);
-          const review = await loadWaterCreditNeedingReview(client, organizationId, null);
-          merged.credits = {
-            availableCents: available.availableCents,
-            available: available.credits.map((row) => ({ id: Number(row.id), reference: row.reference, paidAt: row.paidAt,
-              customerId: Number(row.customerId), customerName: row.customerName || null, availableCents: row.availableCents })),
-            needingReviewCents: review.heldCents,
-            needingReview: review.receipts,
-          };
-        }
+        const definition = getWaterReport(String(query.report));
+        if (!definition) return json(400, { error: "Unknown Water report.", code: "WATER_REPORT_UNKNOWN" });
+        const period = parseWaterReportPeriod(query);
+        if (period.error) return json(400, { error: period.error, code: "WATER_REPORT_PERIOD_INVALID" });
+        const includePhone = definition.phones === true && query.includePhone === "1";
+        const view = await loadAllProductsView(client, organizationId, authUser.role);
+        const corrections = definition.value === "reconciliation"
+          ? await loadWaterCorrectionHistory(client, organizationId, period) : [];
+        const customerIds = [...new Set([...(view.sales || []).map((row) => row.customerId),
+          ...(view.credits?.available || []).map((row) => row.customerId),
+          ...(view.credits?.needingReview || []).map((row) => row.customerId)].map(Number).filter((id) => id > 0))];
+        const phones = includePhone ? await loadWaterCustomerPhones(client, organizationId, customerIds) : null;
+        const report = buildWaterReport(definition.value, { ...view, corrections }, { ...period, phones });
+        if (query.format !== "csv") return json(200, withWaterBusinessContext({ report }));
+        await writeAuditLog(client, {
+          organizationId, userId: authUser.id, actorLabel: authUser.fullName || authUser.email,
+          action: "WATER_REPORT_EXPORTED", targetType: "waterReport", targetId: definition.value,
+          category: "finance", status: "ok", requestId: getEventHeader(event, "x-request-id"),
+          ipAddress: getEventIpAddress(event), summary: `Water report exported: ${definition.label}.`,
+          metadata: { businessUnit: "WATER", report: definition.value, from: period.from, to: period.to,
+            includePhone, rowCount: report.rows.length },
+        });
+        const filename = `reebs-water-${definition.value}-${period.from || "start"}-to-${period.to || report.period.asOf || "today"}.csv`;
+        return json(200, withWaterBusinessContext({ filename, csv: toWaterReportCsv(report), rowCount: report.rows.length }));
+      }
+
+      if (String(query.scope || "").toLowerCase() === "all") {
+        const merged = await loadAllProductsView(client, organizationId, authUser.role);
         return json(200, withWaterBusinessContext(merged));
       }
       return await respondWithDashboard();

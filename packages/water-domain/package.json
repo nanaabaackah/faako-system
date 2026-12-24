@@ -11,7 +11,8 @@
     "./waterOrders": "./src/waterOrders.js",
     "./waterProductsView": "./src/waterProductsView.js",
     "./waterSettlement": "./src/waterSettlement.js",
-    "./waterSettings": "./src/waterSettings.js"
+    "./waterSettings": "./src/waterSettings.js",
+    "./waterReports": "./src/waterReports.js"
   },
   "scripts": {
     "test": "node --test"

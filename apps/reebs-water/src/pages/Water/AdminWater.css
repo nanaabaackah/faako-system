@@ -2376,3 +2376,20 @@ body.admin-theme .water-module-page .portal-action--icon { width: 44px; padding:
   body.admin-theme .water-module-page .water-settings-actions .portal-action { width: 100%; padding: 0.7rem 1rem; }
   body.admin-theme .water-module-page .water-settings-actions .portal-action__label { display: inline; }
 }
+
+/* Reports (RW-09) */
+.water-report-controls { display: grid; gap: 1rem; margin: 1rem 0; }
+.water-report-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 12rem)); gap: 1rem; }
+.water-report-export { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; }
+.water-report-table .water-report-number { white-space: nowrap; }
+@media (max-width: 720px) {
+  /* Other tables hide their totals on phones; a report's totals stay. */
+  .water-payments-table.water-report-table tfoot { display: block; }
+  .water-payments-table.water-report-table tfoot tr { flex-wrap: wrap; min-width: 0; }
+}
+@media (max-width: 767px) {
+  .water-report-dates { grid-template-columns: minmax(0, 1fr); }
+  /* Exporting is an explicit action: the label stays visible on phones. */
+  body.admin-theme .water-module-page .water-report-export .portal-action { width: 100%; padding: 0.7rem 1rem; }
+  body.admin-theme .water-module-page .water-report-export .portal-action__label { display: inline; }
+}

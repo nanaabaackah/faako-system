@@ -51,6 +51,11 @@ before it is deployed (D3).
   (RW-08)
 - Dashboard periods: Today, Last 7 days, This month (default) and All time.
   Restock windows remain under Stock. (D9)
+- Reports, under Finance (owner and admin): sales by product, payments
+  received, outstanding and ageing, customer credit, and corrections and
+  moves, for a calendar period in Ghana time. Totals match the dashboard. Each
+  report exports to CSV; exports are audited and leave out phone numbers
+  unless asked for. (RW-09)
 - Settings, under a new Administration group (owner and admin): payment
   methods for new orders (cash is always offered), credit terms for pay-later
   orders, and each product's display name and bulk price threshold. Changes
