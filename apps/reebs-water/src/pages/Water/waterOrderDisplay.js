@@ -1,8 +1,18 @@
 import { getWaterProduct } from "@faako/water-domain/waterProducts";
 
-// The catalogue name, so every screen names a product the same way.
+// Display names from Water Settings (RW-10), set by the Water workspace when
+// its data loads. Keys, pack sizes and units stay in code.
+let productNames = new Map();
+export const setWaterProductNames = (products = []) => {
+  productNames = new Map((products || []).filter((product) => product?.key && product?.name)
+    .map((product) => [product.key, product.name]));
+};
+
+export const getWaterProductName = (key) => productNames.get(key) || getWaterProduct(key)?.name || null;
+
+// The current product name, so every screen names a product the same way.
 export const getLineProductName = (line) =>
-  getWaterProduct(line?.productKey)?.name || line?.productName || "Water";
+  getWaterProductName(line?.productKey) || line?.productName || "Water";
 
 export const describeOrderItems = (order) => (order?.lines || [])
   .map((line) => `${Number(line.quantity) || 0} × ${getLineProductName(line)}`)

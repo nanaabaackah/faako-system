@@ -5,13 +5,9 @@ import {
   COMMERCIAL_BUSINESS_UNITS,
   COMMERCIAL_CONFIG_DEFINITIONS,
   CommercialConfigurationError,
-  buildCommercialRuleLockKey,
-  buildEffectiveDatedOverlapPlan,
   getCommercialConfigDefinition,
   normalizeCommercialBusinessUnit,
-  normalizeCommercialConfigValue,
-  normalizeEffectiveWindow,
-  lockCommercialConfigurationKeys,
+  scheduleCommercialRule,
   selectSingleEffectiveRecord,
   serializeCommercialConfiguration,
 } from "./_shared/commercialConfig.js";
@@ -163,113 +159,6 @@ export const listCommercialRules = async (
   );
 };
 
-const cloneCommercialRuleTail = async (client, source, effectiveFrom, effectiveTo, actorId) => {
-  await client.query(
-    `INSERT INTO "commercialConfiguration" (
-       "organizationId", "businessUnit", "key", value, "valueType",
-       "effectiveFrom", "effectiveTo", active, description,
-       "createdByUserId", "updatedByUserId", "createdAt", "updatedAt"
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9, $9, NOW(), NOW())`,
-    [
-      source.organizationId,
-      source.businessUnit,
-      source.key,
-      source.value,
-      source.valueType,
-      effectiveFrom,
-      effectiveTo,
-      source.description || null,
-      actorId,
-    ]
-  );
-};
-
-const applyCommercialRulePlan = async (client, plan, actorId) => {
-  for (const action of plan) {
-    if (action.operation === "close" || action.operation === "close_and_clone_tail") {
-      await client.query(
-        `UPDATE "commercialConfiguration"
-         SET "effectiveTo" = $2, "updatedByUserId" = $3, "updatedAt" = NOW()
-         WHERE id = $1`,
-        [action.id, action.effectiveTo, actorId]
-      );
-    } else {
-      await client.query(
-        `UPDATE "commercialConfiguration"
-         SET active = false, "updatedByUserId" = $2, "updatedAt" = NOW()
-         WHERE id = $1`,
-        [action.id, actorId]
-      );
-    }
-    if (action.tailEffectiveFrom) {
-      await cloneCommercialRuleTail(
-        client,
-        action.source,
-        action.tailEffectiveFrom,
-        action.tailEffectiveTo,
-        actorId
-      );
-    }
-  }
-};
-
-const createCommercialRule = async (
-  client,
-  { organizationId, actorId, payload, now }
-) => {
-  const normalized = normalizeCommercialConfigValue(payload);
-  const window = normalizeEffectiveWindow(payload, { now });
-  const lockKey = buildCommercialRuleLockKey(
-    organizationId,
-    normalized.businessUnit,
-    normalized.key
-  );
-  await lockCommercialConfigurationKeys(client, [lockKey]);
-  const existingResult = await client.query(
-    `SELECT id, "organizationId", "businessUnit", "key", value, "valueType",
-            "effectiveFrom", "effectiveTo", active, description,
-            "createdByUserId", "updatedByUserId", "createdAt", "updatedAt"
-     FROM "commercialConfiguration"
-     WHERE "organizationId" = $1
-       AND "businessUnit" = $2
-       AND "key" = $3
-       AND active = true
-     ORDER BY "effectiveFrom", id
-     FOR UPDATE`,
-    [organizationId, normalized.businessUnit, normalized.key]
-  );
-  const existingRows = existingResult.rows || [];
-  existingRows.forEach(serializeCommercialConfiguration);
-  const plan = buildEffectiveDatedOverlapPlan(existingRows, window);
-  await applyCommercialRulePlan(client, plan, actorId);
-  const inserted = await client.query(
-    `INSERT INTO "commercialConfiguration" (
-       "organizationId", "businessUnit", "key", value, "valueType",
-       "effectiveFrom", "effectiveTo", active, description,
-       "createdByUserId", "updatedByUserId", "createdAt", "updatedAt"
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9, $9, NOW(), NOW())
-     RETURNING id, "organizationId", "businessUnit", "key", value, "valueType",
-               "effectiveFrom", "effectiveTo", active, description,
-               "createdByUserId", "updatedByUserId", "createdAt", "updatedAt"`,
-    [
-      organizationId,
-      normalized.businessUnit,
-      normalized.key,
-      normalized.storedValue,
-      normalized.valueType,
-      window.effectiveFrom.toISOString(),
-      window.effectiveTo?.toISOString() || null,
-      String(payload.description || "").trim().slice(0, 500) || null,
-      actorId,
-    ]
-  );
-  return {
-    record: serializeCommercialConfiguration(inserted.rows[0]),
-    plan,
-    previousRecords: existingRows.filter((row) => plan.some((action) => action.id === Number(row.id))),
-  };
-};
-
 const auditCreatedRecord = async (
   client,
   event,
@@ -350,7 +239,7 @@ const handlePost = async (client, event, { organizationId, authUser, payload }) 
   const now = new Date();
   await client.query("BEGIN");
   try {
-    const result = await createCommercialRule(client, {
+    const result = await scheduleCommercialRule(client, {
       organizationId,
       actorId: Number(authUser.id),
       payload,
