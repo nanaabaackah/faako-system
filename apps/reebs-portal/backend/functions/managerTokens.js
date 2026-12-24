@@ -2,7 +2,6 @@
 import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
 import { getManagerFromEvent } from "./_shared/managerAuth.js";
-import { ensureManagerDeviceTable } from "./_shared/managerPush.js";
 
 const MANAGER_ORIGIN = String(process.env.MANAGER_APP_ORIGIN || process.env.URL || "").trim();
 const allowedOrigin = MANAGER_ORIGIN || null;
@@ -60,7 +59,6 @@ export async function handler(event = {}) {
 
   try {
     await client.connect();
-    await ensureManagerDeviceTable(client);
     const result = await client.query(
       `INSERT INTO "managerDevice" ("organizationId", "token", "platform", "deviceId", "lastSeenAt", "createdAt", "updatedAt")
        VALUES ($1, $2, $3, $4, NOW(), NOW(), NOW())

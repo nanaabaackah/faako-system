@@ -1,10 +1,11 @@
 /* eslint-disable no-unused-vars */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { SelectField } from "@faako/ui";
+import { SelectField, useToast } from "@faako/ui";
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import { InlineNotice } from "../../components/InlineNotice/InlineNotice";
+import { useConfirm } from "../../hooks/useConfirm";
 import { AppIcon } from "../../components/Icon/Icon";
 import { reebsApiResponse } from "../../api/client.js";
 import {
@@ -82,6 +83,14 @@ function AdminInventoryProducts() {
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const confirm = useConfirm();
+  const { pushToast } = useToast();
+
+  useEffect(() => {
+    if (!success) return;
+    pushToast({ tone: "success", title: "Product setup updated", message: success });
+    setSuccess("");
+  }, [success, pushToast]);
   const [selectedProductData, setSelectedProductData] = useState(null);
 
   const activeSourceCategories = useMemo(
@@ -221,10 +230,16 @@ function AdminInventoryProducts() {
     );
   };
 
-  const handleToggleSource = (category) => {
+  const handleToggleSource = async (category) => {
     const nextActive = category.isActive === false;
-    const verb = nextActive ? "restore" : "disable";
-    if (!window.confirm(`Do you want to ${verb} ${categoryLabel(category)}?`)) return;
+    if (!(await confirm({
+      title: `${nextActive ? "Restore" : "Disable"} ${categoryLabel(category)}?`,
+      message: nextActive
+        ? "It can be chosen for stock items again."
+        : "It can no longer be chosen for stock items. Items already in it keep it.",
+      confirmLabel: nextActive ? "Restore" : "Disable",
+      tone: nextActive ? "primary" : "danger",
+    }))) return;
     runAction(
       `source:${category.id}`,
       () => apiRequest("/api/sourceCategories", {
@@ -237,15 +252,23 @@ function AdminInventoryProducts() {
 
   const handleDeleteSource = async (category) => {
     if (category.itemCount && category.itemCount > 0) {
-      const moveToAnother = window.confirm(
-        `This product has ${category.itemCount} item(s). Move them to another product before deleting?`
-      );
+      const moveToAnother = await confirm({
+        title: `${categoryLabel(category)} still has ${category.itemCount} item${category.itemCount === 1 ? "" : "s"}`,
+        message: "Move them to another product before deleting it?",
+        confirmLabel: "Move items",
+        cancelLabel: "Delete instead",
+        tone: "primary",
+      });
       if (moveToAnother) {
         handleMoveSourceItems(category);
         return;
       }
     }
-    if (!window.confirm(`Delete "${categoryLabel(category)}" permanently? This cannot be undone.`)) return;
+    if (!(await confirm({
+      title: `Delete ${categoryLabel(category)} permanently?`,
+      message: "This cannot be undone.",
+      confirmLabel: "Delete",
+    }))) return;
     runAction(
       `source:${category.id}`,
       () => apiRequest("/api/sourceCategories", {
@@ -331,7 +354,7 @@ function AdminInventoryProducts() {
     );
   };
 
-  const handleMoveSpecific = (category) => {
+  const handleMoveSpecific = async (category) => {
     const currentSource = sourceById.get(String(category.sourceCategoryId));
     const nextName = window.prompt(
       "Move to product",
@@ -360,9 +383,11 @@ function AdminInventoryProducts() {
       // If moving to a source where the same category name already exists,
       // merge by moving items to the existing category and deleting this one
       if (category.itemCount && category.itemCount > 0) {
-        if (!window.confirm(
-          `A "${categoryLabel(category)}" category already exists under ${nextSource.name}. Move its ${category.itemCount} item(s) there and delete this one?`
-        )) {
+        if (!(await confirm({
+          title: `Merge into ${nextSource.name}?`,
+          message: `A "${categoryLabel(category)}" category already exists under ${nextSource.name}. Its ${category.itemCount} item${category.itemCount === 1 ? "" : "s"} move there, and this one is deleted.`,
+          confirmLabel: "Merge",
+        }))) {
           return;
         }
       }
@@ -397,10 +422,16 @@ function AdminInventoryProducts() {
     );
   };
 
-  const handleToggleSpecific = (category) => {
+  const handleToggleSpecific = async (category) => {
     const nextActive = category.isActive === false;
-    const verb = nextActive ? "restore" : "disable";
-    if (!window.confirm(`Do you want to ${verb} ${categoryLabel(category)}?`)) return;
+    if (!(await confirm({
+      title: `${nextActive ? "Restore" : "Disable"} ${categoryLabel(category)}?`,
+      message: nextActive
+        ? "It can be chosen for stock items again."
+        : "It can no longer be chosen for stock items. Items already in it keep it.",
+      confirmLabel: nextActive ? "Restore" : "Disable",
+      tone: nextActive ? "primary" : "danger",
+    }))) return;
     runAction(
       `specific:${category.id}`,
       () => apiRequest(specificCategoriesUrl, {
@@ -411,17 +442,25 @@ function AdminInventoryProducts() {
     );
   };
 
-  const handleDeleteSpecific = (category) => {
+  const handleDeleteSpecific = async (category) => {
     if (category.itemCount && category.itemCount > 0) {
-      const moveToAnother = window.confirm(
-        `This category has ${category.itemCount} item(s). Move them to another category before deleting?`
-      );
+      const moveToAnother = await confirm({
+        title: `${categoryLabel(category)} still has ${category.itemCount} item${category.itemCount === 1 ? "" : "s"}`,
+        message: "Move them to another category before deleting it?",
+        confirmLabel: "Move items",
+        cancelLabel: "Delete instead",
+        tone: "primary",
+      });
       if (moveToAnother) {
         handleMoveSpecificItems(category);
         return;
       }
     }
-    if (!window.confirm(`Delete "${categoryLabel(category)}" permanently? This cannot be undone.`)) return;
+    if (!(await confirm({
+      title: `Delete ${categoryLabel(category)} permanently?`,
+      message: "This cannot be undone.",
+      confirmLabel: "Delete",
+    }))) return;
     runAction(
       `specific:${category.id}`,
       () => apiRequest(specificCategoriesUrl, {
@@ -486,7 +525,6 @@ function AdminInventoryProducts() {
 
         {loading && <InlineNotice tone="loading" message="Loading inventory setup data." />}
         {error && <InlineNotice tone="error" message={error} />}
-        {success && <InlineNotice tone="success" message={success} />}
 
         <section className="inventory-admin-settings-grid" aria-label="Inventory product setup">
           <article className="settings-panel inventory-admin-settings-panel">

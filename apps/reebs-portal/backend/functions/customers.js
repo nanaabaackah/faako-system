@@ -2,7 +2,6 @@ import { createDatabaseClient } from "./_shared/databaseClient.js";
 import { getEventHeader, getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
 import { createLogger } from "./_shared/logger.js";
 import { hasPermission, requirePermission, respond } from "./_shared/internalApi.js";
-import { ensureCrmContactTables } from "./_shared/crmContact.js";
 import { getDeliveryFeeDetails } from "./_shared/deliveryFee.js";
 import { loadWaterCustomerDetail } from "../modules/water/customerDetail.js";
 import { buildCustomerInput, getCustomerIdentitySearchTerms } from "../modules/customers/customerIdentity.js";
@@ -222,7 +221,6 @@ export async function handler(event = {}) {
 
   try {
     await client.connect();
-    await ensureCrmContactTables(client);
     const permission = method === "GET"
       ? scope === "water" ? "water:read" : "customers:read"
       : "customers:write";

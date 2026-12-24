@@ -37,6 +37,54 @@ Only the low-risk audit backend adapter was moved behind a representative domain
 - Shared framework-neutral code stays in existing packages rather than new REEBS-specific packages.
 - Water follows the standalone rules in `docs/architecture/reebs-water-domain.md`.
 
+## Shared dialogs and notifications
+
+- Confirmations use `useConfirm()` (`src/hooks/useConfirm.js`), served by
+  `ConfirmProvider` over the shared `ERPConfirmDialog` and mounted once in
+  `src/app/AppProviders.jsx`. It mirrors Dev ERP's provider:
+  `if (!(await confirm({ title, message, confirmLabel, tone }))) return;`.
+  `tone: "primary"` is for safe actions such as restore, and the default is danger.
+- Outcomes use the shared `ToastProvider` from `UiSystemProvider` (`useToast().pushToast`),
+  which sits bottom-right on desktop and full-width above the bottom edge on mobile.
+  Successes are toasts. Errors stay inline when they belong to an open form.
+- `src/app/sharedFeedback.test.js` allows `window.confirm` and `alert` only in pages
+  switched off for v1.0.0, plus one editor that no route reaches. Each moves over when
+  its module is rebuilt.
+- Still native, and part of the Stock rebuild: the `window.prompt` rename and move
+  dialogs on Product setup (`/admin/inventory/products`).
+
+## Schema ownership
+
+- Tables, columns and indexes are created by reviewed Prisma migrations only.
+  Request handlers do not run `CREATE`, `ALTER` or `DROP`, so a read never takes a
+  schema lock or stops on a missing privilege (RB-05).
+- `20261224160000_request_time_schema_baseline` took over the objects that requests
+  used to create: `apiRateLimitWindow`, `userPasswordResetToken`, `contactRequest`,
+  `customerActivity`, `inventoryEditRequest`, `productVendorLink`,
+  `inventoryVariant."variantName"` with its dimension key, and
+  `maintenanceLog_productId_idx`. Every statement is idempotent, so on staging and
+  production, where requests had already created them, it changes nothing.
+- `backend/requestTimeDdl.test.js` fails if a handler gains DDL. Its pending list
+  names the files that still have some: switched-off v1.0.0 modules (invoicing,
+  accounting, expenses, people, delivery, marketing, documents) and the Water
+  webhook. Move each file's DDL into a migration when its module is rebuilt.
+- Not yet modelled in `prisma/schema.prisma`: the six tables above. Add the models
+  before running `prisma migrate dev` against a database that has them, or Prisma
+  will propose dropping them. Deployed environments already refuse `migrate dev`.
+- Left in place on databases where requests created them: `product_barcode_org_unique`,
+  `userSession_user_idx` and `userSession_active_idx`. Each duplicates an index the
+  migrations already own; dropping them needs its own reviewed migration.
+- Still a data write on reads: Stock and category requests seed the default source
+  categories for the caller's organisation (`seedDefaultSourceCategories`). This
+  moves to organisation setup in the Stock rebuild.
+
+## Stock catalogue fields
+
+- `product."showOnWebsite"`, `"unit"` and `"ownership"` are added in R4.1
+  (`stock-catalogue-fields.md`). Website visibility is an explicit flag set by staff,
+  not inferred from names or categories. Ownership is stored, not inferred from supplier
+  links. Both are set from today's behaviour, so nothing changes until R4.2 reads them.
+
 ## Deferred refactors
 
 - Split the largest page components into domain-local views, hooks and API adapters one workflow at a time.

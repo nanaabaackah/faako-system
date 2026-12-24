@@ -1,31 +1,3 @@
-const linkTableStatements = [
-  `CREATE TABLE IF NOT EXISTS "productVendorLink" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL DEFAULT 1,
-    "productId" INTEGER NOT NULL,
-    "vendorId" INTEGER NOT NULL,
-    "isPrimary" BOOLEAN NOT NULL DEFAULT false,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "productVendorLink_org_product_vendor_unique"
-    ON "productVendorLink" ("organizationId", "productId", "vendorId")`,
-  `CREATE INDEX IF NOT EXISTS "productVendorLink_org_product_idx"
-    ON "productVendorLink" ("organizationId", "productId")`,
-  `CREATE INDEX IF NOT EXISTS "productVendorLink_org_vendor_idx"
-    ON "productVendorLink" ("organizationId", "vendorId")`,
-];
-
-export const ensureProductVendorLinksTable = async (client) => {
-  for (const statement of linkTableStatements) {
-    try {
-      await client.query(statement);
-    } catch (error) {
-      console.warn("Product vendor link check failed:", error?.message || error);
-    }
-  }
-};
-
 export const backfillProductVendorLinksFromProducts = async (client, organizationId = null) => {
   const params = [];
   const where = [`p."vendorId" IS NOT NULL`];

@@ -107,4 +107,8 @@
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
     scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
+  /* Shared toasts render at the bottom of the page body; keep them above this bar. */
+  body:has(.reebs-quick-access) .ui-toast-viewport {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
 }

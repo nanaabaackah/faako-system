@@ -37,9 +37,9 @@
     "express": "^5.2.1",
     "jose": "6.2.12",
     "pg": "8.20.0",
-    "sharp": "0.34.5",
+    "sharp": "0.35.5",
     "wrangler": "4.156.1",
-    "zod": "^3.24.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",

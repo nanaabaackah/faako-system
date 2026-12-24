@@ -10,6 +10,10 @@ node --test scripts/ci/*.test.mjs
 
 The generator does not mutate Railway. Railway patterns use gitignore syntax, anchored at the repository root even when a service has its own root directory. Apply the generated watchPatterns in each Git-connected service's Settings > Build > Watch Paths after reviewing the currently deployed branch/config. Preserve existing build/start/predeploy commands, secrets, volumes and healthchecks. Never accept unrelated staged changes.
 
+## Watch paths in config files
+
+TTNGH API keeps its watch paths in `services/ttngh-api/railway.json` (`build.watchPatterns`), where a test keeps them equal to the generator's output. Railway applies a config file over the dashboard settings, and each environment reads the file from the branch it deploys. A change therefore reaches staging when it merges into `develop`, and production only when it reaches `main`. After a merge, confirm in the commit's GitHub statuses that an unrelated commit shows "No deployment needed" for TTNGH API, and that a TTNGH API change still deploys. If Railway does not read this file for a service, the setting has no effect, and the dashboard value still applies.
+
 ## Inventory (2026-12-14)
 
 | Project | Service | Environment | Profile |

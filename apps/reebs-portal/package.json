@@ -8,7 +8,7 @@
     "dev": "pnpm run predeploy:local && pnpm run dev:frontend",
     "dev:frontend": "VITE_API_BASE_URL=http://localhost:8888 vite --host 0.0.0.0 --port 5174",
     "dev:backend": "APP_ENV=development NODE_ENV=development node backend/server.js",
-    "build": "vite build",
+    "build": "node ../../scripts/vite/requireNonProductionApi.mjs --production-host api.reebspartythemes.com VITE_API_BASE_URL VITE_BACKEND_BASE_URL && vite build",
     "db:generate": "prisma generate",
     "db:generate:dev": "node scripts/runPrismaCommand.mjs development generate",
     "db:generate:staging": "node scripts/runPrismaCommand.mjs staging generate",
@@ -47,6 +47,7 @@
     "catalogue:copy:staging:plan": "node scripts/imports/copyProductionCatalogueToStaging.mjs",
     "catalogue:copy:staging:check": "node scripts/imports/copyProductionCatalogueToStaging.mjs --check-staging",
     "catalogue:copy:staging:apply": "node scripts/imports/copyProductionCatalogueToStaging.mjs --apply --confirm-staging",
+    "catalogue:visibility:plan": "node scripts/backfills/backfillShowOnWebsite.mjs",
     "payments:reconcile:dev": "node scripts/maintenance/reconcilePayments.mjs development",
     "payments:reconcile:staging": "node scripts/maintenance/reconcilePayments.mjs staging",
     "payments:reconcile:prod": "node scripts/maintenance/reconcilePayments.mjs production",
@@ -108,7 +109,7 @@
     "react": "^19.1.1",
     "react-cookie-consent": "^9.0.0",
     "react-dom": "^19.1.1",
-    "react-router-dom": "^7.18.0"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",
@@ -136,6 +137,6 @@
     "prisma": "^7.2.0",
     "tailwindcss": "^4.1.10",
     "typescript": "^5.9.2",
-    "vite": "^6.4.3"
+    "vite": "^6.4.6"
   }
 }

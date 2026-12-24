@@ -1,9 +1,7 @@
 import { createDatabaseClient } from "./_shared/databaseClient.js";
-import { ensureAuditColumns } from "./auditHelpers.js";
 import { requireInternalUser, respond } from "./_shared/internalApi.js";
 import {
   cleanInventoryText,
-  ensureInventoryVariantSchema,
   slugifySourceCategory,
 } from "./_shared/inventoryExtensions.js";
 
@@ -649,7 +647,6 @@ export async function handler(event = {}) {
 
   try {
     await client.connect();
-    await ensureAuditColumns(client);
     const auth = await requireInternalUser(client, event, {
       methods: METHODS,
       roles: ["GET"].includes(method) ? [] : ["owner", "admin", "manager"],
@@ -660,7 +657,6 @@ export async function handler(event = {}) {
     if (auth.errorResponse) return auth.errorResponse;
 
     const { organizationId } = auth;
-    await ensureInventoryVariantSchema(client);
 
     if (method === "GET") {
       const itemId = event.queryStringParameters?.itemId

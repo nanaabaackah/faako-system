@@ -31,21 +31,29 @@ not copied. Rental records for those items are skipped and listed in the output.
   `production-catalogue-copy-v1:<sku>`, and existing SKUs are skipped.
 - Each copied item with stock gets one `StockIn` opening entry (source type
   `PRODUCTION_CATALOGUE_COPY`), so the inventory reconciliation balances.
-- Before the transaction, the script runs the portal's own variant schema check
-  (`ensureInventoryVariantSchema`). The running API already runs the same check on stock reads.
+- The schema it writes to, including `inventoryVariant."variantName"`, is owned by
+  Prisma migrations, so the script runs no DDL. Run it after `migrate deploy`.
 - The staging organisation comes from `REEBS_PUBLIC_ORGANIZATION_ID`, or
   `PUBLIC_ORGANIZATION_ID` if that is unset. It must already exist.
 
 ## Running it
 
-In the Railway shell of the **staging** REEBS API service, from `apps/reebs-portal`:
+In the Railway shell of the **staging** REEBS API service. The shell has no `pnpm`,
+and `node` is not on its PATH, so add the build's Node folders first and call the
+scripts with `node`:
 
 ```sh
-pnpm run catalogue:copy:staging:plan    # fetches and summarises; no database
-pnpm run catalogue:copy:staging:check   # read-only: what staging already has and what would be added
-pnpm run catalogue:copy:staging:apply   # writes the missing items
-pnpm run inventory:reconcile:staging    # read-only check afterwards
+export PATH="$PATH:/nix/var/nix/profiles/default/bin:/root/.nix-profile/bin:/mise/shims"
+cd /app/apps/reebs-portal
+node scripts/imports/copyProductionCatalogueToStaging.mjs                              # plan: fetches and summarises; no database
+node scripts/imports/copyProductionCatalogueToStaging.mjs --check-staging              # read-only: what staging has and what would be added
+node scripts/imports/copyProductionCatalogueToStaging.mjs --apply --confirm-staging    # writes the missing items
+node scripts/maintenance/reconcileInventory.mjs staging                                # read-only check afterwards
 ```
+
+If `node --version` still fails after the PATH line, find it with
+`find / -xdev -type f -name node -perm -u+x 2>/dev/null | grep -v node_modules` and use the full path.
+Locally, the same steps are `pnpm run catalogue:copy:staging:plan|check|apply`.
 
 `--source=<origin>` or `REEBS_CATALOGUE_SOURCE_URL` changes the source API, and
 `--source-dir=<folder>` reads saved JSON files instead.
@@ -61,6 +69,10 @@ production's catalogue of 1,167 items and 77 variants:
 - The inventory reconciliation passed with no blocking findings.
 
 Three production bouncy castles are switched off, so they were skipped.
+
+Run on staging on 24 Dec 2026: staging's public catalogue then matched production
+exactly (1,167 items, 77 variants, 4,722 units; 2 bouncy castles, 10 indoor games and
+6 machines).
 
 ## Relationship to the CSV import
 

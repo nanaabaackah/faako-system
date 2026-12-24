@@ -3,7 +3,6 @@
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
 
 import {
-  ensureAuditColumns,
   resolveActor,
   normalizeActor,
 } from "./auditHelpers.js";
@@ -21,7 +20,7 @@ import {
   sendNotificationEmail,
 } from "./_shared/email.js";
 import { sanitizePaymentPreference } from "./_shared/paymentInstructions.js";
-import { ensureInventoryVariantSchema, formatVariantLabel } from "./_shared/inventoryExtensions.js";
+import { formatVariantLabel } from "./_shared/inventoryExtensions.js";
 import { calculateAttendantChargeCents } from "./_shared/bookingCharges.js";
 import {
   applyWindowRateLimit,
@@ -244,8 +243,6 @@ export async function handler(event) {
         return json(event, 429, { error: "Too many booking attempts. Try again later." });
       }
     }
-    await ensureAuditColumns(client);
-    await ensureInventoryVariantSchema(client);
 
     if (event.httpMethod === "GET") {
       const bookingId = Number(event.queryStringParameters?.id);

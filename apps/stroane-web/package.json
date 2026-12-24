@@ -9,7 +9,7 @@
     "dev:storefront": "STROANE_BUILD_SURFACE=storefront VITE_APP_SURFACE=storefront vite --host 0.0.0.0 --port 5175",
     "dev:admin": "STROANE_BUILD_SURFACE=portal VITE_APP_SURFACE=portal vite --host 0.0.0.0 --port 5176",
     "dev:with-backend": "pnpm run predeploy:local && concurrently -k -n backend,frontend -c magenta,cyan \"pnpm run server:dev\" \"pnpm run dev:frontend\"",
-    "build": "pnpm run build:compat && pnpm run build:storefront && pnpm run build:admin",
+    "build": "node ../../scripts/vite/requireNonProductionApi.mjs --production-host api.stroanesolutions.com --production-host stroane-api-production.up.railway.app VITE_API_BASE_URL VITE_BACKEND_BASE_URL && pnpm run build:compat && pnpm run build:storefront && pnpm run build:admin && node ../../scripts/vite/nonProductionNoindex.mjs dist",
     "build:compat": "STROANE_BUILD_SURFACE=combined VITE_APP_SURFACE=combined vite build --outDir dist",
     "build:storefront": "STROANE_BUILD_SURFACE=storefront VITE_APP_SURFACE=storefront vite build --outDir dist/storefront && node scripts/finalize-storefront.mjs",
     "build:admin": "STROANE_BUILD_SURFACE=portal VITE_APP_SURFACE=portal vite build --outDir dist/admin && node scripts/finalize-admin.mjs",
@@ -81,7 +81,7 @@
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-icons": "^5.6.0",
-    "react-router-dom": "^7.18.0"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",
@@ -101,10 +101,10 @@
     "globals": "^16.0.0",
     "postcss": "^8.5.18",
     "prisma": "^7.2.0",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.5",
     "tailwindcss": "^4.1.10",
     "typescript": "^5.9.2",
     "typescript-eslint": "^8.59.3",
-    "vite": "^6.3.6"
+    "vite": "^6.4.6"
   }
 }

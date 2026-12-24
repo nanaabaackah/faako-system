@@ -8,7 +8,6 @@ import {
   requireUser,
   verifyUserToken,
 } from "./_shared/userAuth.js";
-import { ensureUserPersonalEmailColumn } from "./_shared/userPersonalEmail.js";
 
 const respond = (event, statusCode, body = {}, extraHeaders = {}) =>
   json(event, statusCode, body, { methods: "GET, OPTIONS", extraHeaders });
@@ -33,7 +32,6 @@ export async function handler(event = {}) {
 
   try {
     await client.connect();
-    await ensureUserPersonalEmailColumn(client);
 
     const authUser = await requireUser(client, event);
     if (!authUser) {

@@ -362,11 +362,8 @@ export const applyCatalogueCopy = async (client, organizationId, plan) => {
     openingMovements: 0,
     relationships: 0,
   };
-  // The portal's own variant schema check: adds "variantName" and the unique index
-  // that includes it, exactly as the running API does. It runs before BEGIN because
-  // it logs and skips failed statements, which would abort an open transaction.
-  const { ensureInventoryVariantSchema } = await import("../../backend/functions/_shared/inventoryExtensions.js");
-  await ensureInventoryVariantSchema(client);
+  // "variantName" and the unique index that includes it are owned by the
+  // 20261224160000_request_time_schema_baseline migration (RB-05).
   await client.query("BEGIN");
   try {
     await assertOrganization(client, organizationId);

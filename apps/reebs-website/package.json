@@ -11,7 +11,7 @@
     "sitemap": "ASTRO_TELEMETRY_DISABLED=1 astro build",
     "sitemap:check": "node scripts/validateSitemap.mjs",
     "sitemap:refresh": "pnpm run catalogue:refresh && pnpm run sitemap",
-    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/finalizeStaticHeaders.mjs",
+    "build": "node ../../scripts/vite/requireNonProductionApi.mjs --production-host api.reebspartythemes.com VITE_API_BASE_URL VITE_BACKEND_BASE_URL && ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/finalizeStaticHeaders.mjs && node ../../scripts/vite/nonProductionNoindex.mjs dist",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
     "lint": "eslint .",
     "typecheck": "astro check",
@@ -26,8 +26,8 @@
     "test:e2e:all": "concurrently \"pnpm --dir ../reebs-portal run dev:backend\" \"pnpm --dir ../reebs-portal run dev:frontend\" \"pnpm run dev:frontend\" \"pnpm run test:e2e\""
   },
   "dependencies": {
-    "@astrojs/react": "^6.0.1",
-    "@astrojs/sitemap": "^3.7.3",
+    "@astrojs/react": "^6.0.4",
+    "@astrojs/sitemap": "^3.7.8",
     "@faako/api-client": "workspace:*",
     "@faako/config": "workspace:*",
     "@faako/core": "workspace:*",
@@ -44,8 +44,8 @@
     "react": "^19.1.1",
     "react-cookie-consent": "^9.0.0",
     "react-dom": "^19.1.1",
-    "react-router-dom": "^7.18.0",
-    "astro": "^7.1.3"
+    "react-router-dom": "^7.18.8",
+    "astro": "^7.4.13"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.6",

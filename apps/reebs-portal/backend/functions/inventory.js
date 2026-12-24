@@ -1,11 +1,9 @@
 // Filename: inventory.js (Now serving ALL Products from the unified 'product' table)
 
-import { ensureAuditColumns } from "./auditHelpers.js";
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import { buildResponseHeaders, isCrossSiteBrowserRequest } from "./_shared/http.js";
 import { notifyManager } from "./_shared/managerPush.js";
 import {
-  ensureProductVendorLinksTable,
   getProductVendorIdsMap,
   parseVendorIdsInput,
   setProductVendorLinks,
@@ -20,7 +18,6 @@ import {
   cleanInventoryText,
   createSourceCategory,
   createSpecificCategory,
-  ensureInventoryVariantSchema,
   findSourceCategoryById,
   findSourceCategoryByName,
   normalizeInventoryItemType,
@@ -114,116 +111,11 @@ const INVENTORY_OPERATIONAL_STATE_SQL = `
     WHEN UPPER(COALESCE(p."sourceCategoryCode", '')) = 'RENTAL' THEN 'DATE_BASED'
     ELSE 'ON_HAND'
   END AS "availabilityMode"`;
-const statusColumnStatements = [
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isArchived" BOOLEAN DEFAULT false`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "archivedByUserId" INTEGER`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isDeleted" BOOLEAN DEFAULT false`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "deletedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "deletedByUserId" INTEGER`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "reorderLevel" INTEGER DEFAULT 2`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "reorderQuantity" INTEGER DEFAULT 0`,
-];
-const barcodeColumnStatements = [
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "barcode" TEXT`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "product_barcode_org_unique"
-    ON "product" ("organizationId", "barcode")`,
-];
-const inventoryAuditColumnStatements = [
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "lastUpdatedByUserId" INTEGER`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "lastUpdatedAt" TIMESTAMPTZ DEFAULT NOW()`,
-];
-const vendorColumnStatements = [`ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "vendorId" INTEGER`];
-const inventoryEditRequestStatements = [
-  `CREATE TABLE IF NOT EXISTS "inventoryEditRequest" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "productId" INTEGER NOT NULL,
-    "status" TEXT NOT NULL DEFAULT 'pending',
-    "requestedFields" JSONB NOT NULL DEFAULT '{}'::jsonb,
-    "submittedByUserId" INTEGER,
-    "submittedByName" TEXT,
-    "submittedByEmail" TEXT,
-    "submittedByRole" TEXT,
-    "reviewedByUserId" INTEGER,
-    "reviewedByName" TEXT,
-    "reviewedByEmail" TEXT,
-    "reviewedAt" TIMESTAMPTZ,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "organizationId" INTEGER`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "productId" INTEGER`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "status" TEXT DEFAULT 'pending'`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "requestedFields" JSONB DEFAULT '{}'::jsonb`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "submittedByUserId" INTEGER`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "submittedByName" TEXT`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "submittedByEmail" TEXT`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "submittedByRole" TEXT`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "reviewedByUserId" INTEGER`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "reviewedByName" TEXT`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "reviewedByEmail" TEXT`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "reviewedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-  `CREATE INDEX IF NOT EXISTS "inventoryEditRequest_org_status_idx"
-    ON "inventoryEditRequest" ("organizationId", "status", "createdAt")`,
-];
 const EDITABLE_FIELDS_BY_MANAGER = new Set(["name", "description", "priceCents"]);
-
-let hasEnsuredInventoryReadSchema = false;
-let inventoryReadSchemaPromise = null;
-let hasEnsuredInventoryWriteSchema = false;
-let inventoryWriteSchemaPromise = null;
 
 const parseNumber = (value, fallback = 0) => {
   const num = Number(value);
   return Number.isFinite(num) ? num : fallback;
-};
-
-const ensureInventoryReadSchema = async (client) => {
-  if (hasEnsuredInventoryReadSchema) return;
-
-  if (!inventoryReadSchemaPromise) {
-    inventoryReadSchemaPromise = (async () => {
-      for (const statement of inventoryAuditColumnStatements) {
-        try {
-          await client.query(statement);
-        } catch (err) {
-          console.warn("Inventory audit column check failed:", err?.message || err);
-        }
-      }
-      await ensureProductStatusColumns(client);
-      await ensureProductBarcodeColumn(client);
-      await ensureProductVendorColumn(client);
-      await ensureProductVendorLinksTable(client);
-      await ensureInventoryVariantSchema(client);
-      hasEnsuredInventoryReadSchema = true;
-    })().finally(() => {
-      inventoryReadSchemaPromise = null;
-    });
-  }
-
-  await inventoryReadSchemaPromise;
-};
-
-const ensureInventoryWriteSchema = async (client) => {
-  await ensureInventoryReadSchema(client);
-  if (hasEnsuredInventoryWriteSchema) return;
-
-  if (!inventoryWriteSchemaPromise) {
-    inventoryWriteSchemaPromise = (async () => {
-      await ensureAuditColumns(client);
-      await ensureInventoryEditRequestTable(client);
-      await ensureSourceCategoryValue(client, "WATER");
-      await ensureInventoryVariantSchema(client);
-      hasEnsuredInventoryWriteSchema = true;
-    })().finally(() => {
-      inventoryWriteSchemaPromise = null;
-    });
-  }
-
-  await inventoryWriteSchemaPromise;
 };
 
 const DEFAULT_REORDER_LEVEL = 2;
@@ -375,77 +267,6 @@ const resolveSourceCategoryCodeForCategory = (category) => {
   return normalizeSourceCategoryCodeValue(
     category?.sourceCategoryCode || category?.slug || category?.name
   ) || DEFAULT_SOURCE_CATEGORY_CODE;
-};
-
-const ensureSourceCategoryValue = async (client, value) => {
-  try {
-    const typeRes = await client.query(
-      `SELECT t.typname AS enum_name
-       FROM pg_attribute a
-       JOIN pg_class c ON c.oid = a.attrelid
-       JOIN pg_type t ON t.oid = a.atttypid
-       WHERE c.relname = 'product'
-         AND a.attname = 'sourceCategoryCode'
-         AND t.typtype = 'e'
-       LIMIT 1`
-    );
-    if (typeRes.rowCount === 0) return;
-    const enumName = typeRes.rows[0]?.enum_name;
-    if (!enumName) return;
-    const existsRes = await client.query(
-      `SELECT 1
-       FROM pg_enum
-       WHERE enumtypid = (SELECT oid FROM pg_type WHERE typname = $1)
-         AND enumlabel = $2
-       LIMIT 1`,
-      [enumName, value]
-    );
-    if (existsRes.rowCount === 0) {
-      await client.query(`ALTER TYPE "${enumName}" ADD VALUE '${value}'`);
-    }
-  } catch (err) {
-    console.warn("Product enum check failed:", err?.message || err);
-  }
-};
-
-const ensureProductStatusColumns = async (client) => {
-  for (const statement of statusColumnStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Product status column check failed:", err?.message || err);
-    }
-  }
-};
-
-const ensureProductBarcodeColumn = async (client) => {
-  for (const statement of barcodeColumnStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Product barcode column check failed:", err?.message || err);
-    }
-  }
-};
-
-const ensureProductVendorColumn = async (client) => {
-  for (const statement of vendorColumnStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Product vendor column check failed:", err?.message || err);
-    }
-  }
-};
-
-const ensureInventoryEditRequestTable = async (client) => {
-  for (const statement of inventoryEditRequestStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Inventory edit request table check failed:", err?.message || err);
-    }
-  }
 };
 
 const isSystemAdmin = async (client, userId, organizationId = null) => {
@@ -639,7 +460,6 @@ export async function handler(event = {}) {
       // Intentionally public: storefront inventory reads for the configured public organization only.
       const organizationId = await resolveConfiguredPublicOrganizationId(client);
       await applyRequestOrganizationContext(client, organizationId);
-      await ensureInventoryReadSchema(client);
       await seedDefaultSourceCategories(client, organizationId);
       const result = await client.query(
         `SELECT
@@ -730,12 +550,6 @@ export async function handler(event = {}) {
       return access.errorResponse;
     }
     const { authUser: authenticatedUser, organizationId } = access;
-    const needsWriteSchema = method !== "GET" || requestedView === "edit-requests";
-    if (needsWriteSchema) {
-      await ensureInventoryWriteSchema(client);
-    } else {
-      await ensureInventoryReadSchema(client);
-    }
     await seedDefaultSourceCategories(client, organizationId);
 
     if (
@@ -1319,7 +1133,6 @@ export async function handler(event = {}) {
         };
       }
 
-
       if (await isWaterScopedInventoryProduct(client, organizationId, parsedId)) {
         return waterScopeConflictResponse(event);
       }
@@ -1484,7 +1297,6 @@ export async function handler(event = {}) {
           getPayloadProductCode(payload)
         );
         sourceCategoryCode = requestedSourceCategoryCode || resolveSourceCategoryCodeForCategory(sourceCategory);
-        await ensureSourceCategoryValue(client, sourceCategoryCode);
       }
 
       if (specificCategory) {
@@ -1500,11 +1312,9 @@ export async function handler(event = {}) {
           ) || await createSourceCategory(client, organizationId, resolvedSpecificSource.sourceName);
           sourceCategory = linkedSourceCategory;
           sourceCategoryCode = resolvedSpecificSource.sourceCode;
-          await ensureSourceCategoryValue(client, sourceCategoryCode);
         }
         if (sourceCategory && !sourceCategoryCode) {
           sourceCategoryCode = resolveSourceCategoryCodeForCategory(sourceCategory);
-          await ensureSourceCategoryValue(client, sourceCategoryCode);
         }
         if (sourceCategory) {
           await createSpecificCategory(client, organizationId, {
@@ -1655,7 +1465,6 @@ export async function handler(event = {}) {
       const resolvedSourceCode = normalizeSourceCategoryCodeValue(
         getPayloadProductCode(payload)
       ) || resolveSourceCategoryCodeForCategory(category);
-      await ensureSourceCategoryValue(client, resolvedSourceCode);
       await createSpecificCategory(client, organizationId, {
         name: specificCategory,
         sourceCategoryId: category.id,
@@ -1772,7 +1581,6 @@ export async function handler(event = {}) {
         };
       }
       const sourceCategoryCode = resolveSourceCategoryCodeForCategory(category);
-      await ensureSourceCategoryValue(client, sourceCategoryCode);
 
       const actor = buildActorFromUser(authUser);
       const beforeRes = await client.query(
@@ -2251,7 +2059,6 @@ export async function handler(event = {}) {
       sku = generateSku(name, nextSourceCategoryCode);
     }
 
-    await ensureSourceCategoryValue(client, nextSourceCategoryCode);
     if (nextSpecificCategory) {
       await createSpecificCategory(client, organizationId, {
         name: nextSpecificCategory,
