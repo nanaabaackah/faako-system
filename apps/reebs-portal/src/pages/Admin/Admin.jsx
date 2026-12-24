@@ -713,7 +713,7 @@ function Admin() {
   const detailAccessMessage = canEditAllInventoryFields
     ? "Admins can update every editable field on this item."
     : userRole === "manager"
-      ? "Managers can update the name, stock, price, and description."
+      ? "Managers can update the name, price, description, ownership, unit and website visibility. Stock changes use Adjust stock."
       : userRole === "staff"
         ? "Staff can edit the name, stock, price, and description. A manager must approve the changes before they apply."
         : "This item is read only for your role.";
