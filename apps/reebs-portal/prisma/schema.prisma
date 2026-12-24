@@ -38,6 +38,7 @@ model Organization {
   shopItems       ShopItem[]
   waterRestocks   WaterRestock[]
   waterSales      WaterSale[]
+  waterOrders     WaterOrder[]
   waterExpenses   WaterExpense[]
   waterAdjustments WaterAdjustment[]
   waterProductConfigs WaterProductConfig[]
@@ -860,7 +861,9 @@ model PaymentApplication {
   appliedAt       DateTime @default(now())
   createdAt       DateTime @default(now())
 
-  @@unique([organizationId, paymentId, payableType, payableId])
+  /// One applied row per receipt and payable: the partial unique index
+  /// paymentApplication_payment_payable_key (WHERE status = 'APPLIED') lives in
+  /// migration 20261224120000_water_payment_reallocation.
   @@index([organizationId, payableType, payableId, status])
   @@index([organizationId, customerId, appliedAt])
   @@map("paymentApplication")
@@ -903,6 +906,8 @@ model WaterPaymentCorrection {
   reason                    String
   actorId                   Int
   idempotencyKey            String
+  /// REALLOCATED only: { before, after, remainderCents } (RW-02).
+  allocationChange          Json?
   createdAt                 DateTime @default(now()) @db.Timestamptz
 
   @@unique([organizationId, idempotencyKey])
@@ -981,6 +986,8 @@ model WaterSale {
   id              Int          @id @default(autoincrement())
   organizationId  Int          @default(1)
   organization    Organization @relation(fields: [organizationId], references: [id])
+  orderId         Int?
+  order           WaterOrder?  @relation(fields: [orderId], references: [id], onDelete: Restrict)
   productKey      String       @default("gwater-15pk")
   productName     String       @default("15pk Gwater")
   quantity        Int
@@ -1018,7 +1025,39 @@ model WaterSale {
   archivedByUserId Int?
   archivedByName  String?
 
+  @@index([organizationId, orderId], map: "waterSale_org_order_idx")
   @@map("waterSale")
+}
+
+// Water order header (RW-01). Existing sales were backfilled with orders of the
+// same id; each "waterSale" row is one product line of an order.
+model WaterOrder {
+  id               Int          @id @default(autoincrement())
+  organizationId   Int
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customerId       Int?
+  customerName     String?
+  saleChannel      String       @default("retail")
+  paymentMethod    String       @default("cash")
+  notes            String?
+  date             DateTime     @db.Timestamptz(6)
+  /// Set from credit terms for pay-later orders; NULL for legacy orders (D5).
+  /// The partial index waterOrder_org_due_idx lives in its migration.
+  dueDate          DateTime?    @db.Date
+  createdByUserId  Int?
+  createdByName    String?
+  createdAt        DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime?    @db.Timestamptz(6)
+  updatedByUserId  Int?
+  updatedByName    String?
+  archivedAt       DateTime?    @db.Timestamptz(6)
+  archivedByUserId Int?
+  archivedByName   String?
+  lines            WaterSale[]
+
+  @@index([organizationId, date(sort: Desc), id(sort: Desc)], map: "waterOrder_org_date_idx")
+  @@index([organizationId, customerId], map: "waterOrder_org_customer_idx")
+  @@map("waterOrder")
 }
 
 model WaterExpense {
