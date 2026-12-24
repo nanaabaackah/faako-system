@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { DateField, InlineNotice, SelectField, useERPDialog } from "@faako/ui";
 import { MAX_WATER_RECEIPT_ALLOCATIONS, allocateWaterReceipt } from "@faako/water-domain";
 import PortalAction from "../../../components/PortalAction.jsx";
+import DialogCloseButton from "../../../components/DialogCloseButton.jsx";
 import { faFloppyDisk, faXmark } from "../../../icons/iconSet.js";
 import { getLineProductName } from "../waterOrderDisplay.js";
 
@@ -81,7 +82,7 @@ export default function WaterReceiptModal({ title, customerId, lines, initialLin
     <div ref={dialogRef} className="admin-modal ui-erp-dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="water-receipt-title" tabIndex={-1}>
       <div className="admin-modal-panel ui-erp-modal ui-erp-modal--lg water-order-modal bubble-card">
         <header className="ui-erp-dialog__header"><h2 id="water-receipt-title">{title}</h2>
-          <PortalAction icon={faXmark} action="close" className="portal-action--icon" label="Close payment" onClick={onClose} disabled={saving} />
+          <DialogCloseButton onClick={onClose} disabled={saving} />
         </header>
         <form className="water-module-form ui-erp-dialog__body water-order-modal-form" onSubmit={(event) => {
           event.preventDefault();
@@ -93,22 +94,19 @@ export default function WaterReceiptModal({ title, customerId, lines, initialLin
             : { ...form, retainCustomerCredit: keepCredit, allocations: chosen });
         }}>
           {moving ? <p className="admin-modal-meta">
-            {formatCurrency(reallocation.amountCents)} · {reallocation.method} · {formatDate(reallocation.paidAt)} · {reallocation.reference}.
+            {formatCurrency(reallocation.amountCents)} · {reallocation.method} · {formatDate(reallocation.paidAt)} · {reallocation.reference}{reallocation.providerReference ? ` · ${reallocation.providerReference}` : ""}.
             The receipt itself does not change; only the orders it pays.
           </p> : <div className="water-order-modal-grid">
-            <label>Amount received (GHS)<input type="number" min="0.01" max="1000000" step="0.01" inputMode="decimal" required value={form.amount} disabled={saving} onChange={(event) => changeAmount(event.target.value)} /></label>
+            <label>Amount received (GHS)<input type="number" placeholder="0.00" min="0.01" max="1000000" step="0.01" inputMode="decimal" required value={form.amount} disabled={saving} onChange={(event) => changeAmount(event.target.value)} /></label>
             <label>Method<SelectField ariaLabel="Payment method" value={form.method} onChangeValue={(value) => update("method", String(value))}>
-              <option value="cash">Cash</option><option value="momo">Manual Mobile Money</option><option value="bank transfer">Bank transfer</option><option value="card">Card</option>
+              <option value="cash">Cash</option><option value="momo">Mobile Money</option><option value="bank transfer">Bank transfer</option><option value="card">Card</option>
             </SelectField></label>
             <label>Collected on<DateField ariaLabel="Payment date" required value={form.paidAt} onChangeValue={(value) => update("paidAt", value)} /></label>
             <label>Transaction reference<input value={form.transactionReference} required={form.method !== "cash"} maxLength={160} onChange={(event) => update("transactionReference", event.target.value)} /></label>
           </div>}
 
           <fieldset className="water-receipt-lines">
-            <legend>Pay these order lines</legend>
-            <p className="admin-modal-meta">{moving
-              ? "Oldest first. Untick a line to take the payment off it, or change its amount."
-              : "Oldest first. The amount fills the ticked lines in this order; change any amount to set it yourself."}</p>
+            <legend>Orders to pay</legend>
             <ul>
               {lines.map((line) => {
                 const checked = selected.has(Number(line.id));
@@ -119,7 +117,7 @@ export default function WaterReceiptModal({ title, customerId, lines, initialLin
                     <span>{label}<small>{formatDate(line.date)} · balance {formatCurrency(line.balanceDueCents)}
                       {current[line.id] ? ` · this payment ${formatCurrency(current[line.id])}` : ""}</small></span>
                   </label>
-                  <input type="number" min="0.01" step="0.01" inputMode="decimal" aria-label={`Amount for ${label}`}
+                  <input type="number" min="0.01" step="0.01" inputMode="decimal" aria-label={`Amount for ${label}`} placeholder="0.00"
                     value={amounts[line.id] ?? ""} disabled={saving || !checked}
                     onChange={(event) => {
                       setManual(true);
@@ -137,14 +135,12 @@ export default function WaterReceiptModal({ title, customerId, lines, initialLin
           {problem ? <InlineNotice tone="error" title="Check the allocation" message={problem} /> : null}
           {!problem && unchanged ? <p className="admin-modal-meta" role="status">Change at least one line to move this payment.</p> : null}
           {!problem && remainderCents > 0 && (customerId ? <div className="water-credit-confirmation">
-            <p>{formatCurrency(remainderCents)} is not allocated. It will remain as this customer's Water credit, not extra order revenue.</p>
-            <label className="water-credit-checkbox"><input type="checkbox" checked={retainCustomerCredit} disabled={saving} onChange={(event) => setRetainCustomerCredit(event.target.checked)} />Keep the remainder as customer credit for future Water orders</label>
+            <label className="water-credit-checkbox"><input type="checkbox" checked={retainCustomerCredit} disabled={saving} onChange={(event) => setRetainCustomerCredit(event.target.checked)} />Keep {formatCurrency(remainderCents)} as customer credit</label>
           </div> : <InlineNotice tone="error" title="Customer required" message="Allocate the whole amount, or select a customer on the order before keeping a remainder as credit." />)}
           {moving
             ? <label className="water-order-modal-field--wide">Reason for moving this payment<textarea rows={2} minLength={5} maxLength={500} required value={form.reason} onChange={(event) => update("reason", event.target.value)} /></label>
             : <>
               <label className="water-order-modal-field--wide">Notes<textarea rows={2} maxLength={500} value={form.notes} onChange={(event) => update("notes", event.target.value)} /></label>
-              <p className="admin-modal-meta">Record only money already received. This does not initiate a Mobile Money charge.</p>
             </>}
           {error ? <InlineNotice tone="error" title={moving ? "Payment not moved" : "Payment not saved"} message={error} /> : null}
           <div className="water-order-modal-actions">

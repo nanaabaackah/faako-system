@@ -1,8 +1,10 @@
 import { DateField, InlineNotice, SelectField, useERPDialog } from "@faako/ui";
 import WaterCustomerPicker from "./WaterCustomerPicker";
 import { AppIcon } from "../../../components/AppIcon.jsx";
-import { faBoxArchive, faXmark, faFloppyDisk, faMoneyCheckDollar } from "../../../icons/iconSet.js";
+import { faBoxArchive, faFloppyDisk, faMoneyCheckDollar, faWallet, faXmark } from "../../../icons/iconSet.js";
+import DialogCloseButton from "../../../components/DialogCloseButton.jsx";
 import PortalAction from "../../../components/PortalAction.jsx";
+import WaterOrderPayments from "./WaterOrderPayments.jsx";
 
 export default function WaterOrderEditorModal({
   activeOrderId,
@@ -16,12 +18,18 @@ export default function WaterOrderEditorModal({
   closeOrderEditor,
   handleOrderSubmit,
   handleOrderDelete,
-  openCollection,
+  orderPayments = [],
+  onRecordPayment,
+  onUseCredit,
+  onVerifyLegacy,
+  onCorrectPayment,
+  onMovePayment,
   canReconcilePayments,
   normalizeChannel,
   normalizeSalePaymentStatus,
   getSalePaymentStatusLabel,
   formatDateTime,
+  formatDate,
   formatCurrency,
   saving,
   loading,
@@ -37,7 +45,6 @@ export default function WaterOrderEditorModal({
       <div className="admin-modal-panel ui-erp-modal ui-erp-modal--lg water-order-modal water-order-editor-modal bubble-card">
         <header className="ui-erp-dialog__header" role="presentation">
           <div>
-            <p className="water-module-eyebrow">Edit order</p>
             <h2 id="water-order-modal-title">Order #{orderForm.orderId || activeOrderId}</h2>
             {orderForm.productName ? <p className="admin-modal-meta">{orderForm.productName}</p> : null}
             <div className="water-order-modal-meta">
@@ -49,6 +56,7 @@ export default function WaterOrderEditorModal({
               >
                 {getSalePaymentStatusLabel(orderForm.paymentStatus, orderForm.paymentMethod)}
               </span>
+              <span className="admin-modal-meta">{orderForm.paymentReference || `WATER-${orderForm.id}`}</span>
               {activeOrder?.createdAt ? (
                 <span className="admin-modal-meta">Created {formatDateTime(activeOrder.createdAt)}</span>
               ) : null}
@@ -60,9 +68,7 @@ export default function WaterOrderEditorModal({
               ) : null}
             </div>
           </div>
-          <button type="button" className="admin-close ui-erp-dialog__close" onClick={closeOrderEditor} aria-label="Close" disabled={saving}>
-            <AppIcon icon={faXmark} />
-          </button>
+          <DialogCloseButton onClick={closeOrderEditor} disabled={saving} />
         </header>
 
         <form className="water-module-form ui-erp-dialog__body water-order-modal-form water-order-editor-form" onSubmit={handleOrderSubmit}>
@@ -159,38 +165,34 @@ export default function WaterOrderEditorModal({
             </label>
           </div>
 
-          <div className="water-order-modal-summary bubble-card">
-            <div>
-              <span>Reference</span>
-              <strong>{orderForm.paymentReference || `WATER-${orderForm.id}`}</strong>
-            </div>
-            <div>
-              <span>Subtotal</span>
-              <strong>{formatCurrency(orderPreview?.subtotal)}</strong>
-            </div>
+          <dl className="water-order-modal-summary">
             {orderPreview?.discountAmount ? (
-              <div>
-                <span>Discount</span>
-                <strong>{formatCurrency(orderPreview.discountAmount)}</strong>
-              </div>
+              <div><dt>Discount</dt><dd>{formatCurrency(orderPreview.discountAmount)}</dd></div>
             ) : null}
-            <div>
-              <span>Total</span>
-              <strong>{formatCurrency(orderPreview?.total)}</strong>
-            </div>
-          </div>
+            <div><dt>Total</dt><dd>{formatCurrency(orderPreview?.total)}</dd></div>
+            <div><dt>{activeOrder?.legacyPaymentCompatibility ? "Marked paid (unverified)" : "Paid"}</dt><dd>{formatCurrency(activeOrder?.amountPaidCents)}</dd></div>
+            <div><dt>Balance</dt><dd>{formatCurrency(activeOrder?.balanceDueCents)}</dd></div>
+          </dl>
 
-          <div className="water-order-modal-summary">
-            <div><span>{activeOrder?.legacyPaymentCompatibility ? "Legacy paid (unverified)" : "Collected"}</span><strong>{formatCurrency(activeOrder?.amountPaidCents)}</strong></div>
-            <div><span>Balance</span><strong>{formatCurrency(activeOrder?.balanceDueCents)}</strong></div>
-          </div>
-          <p className="admin-modal-meta">Payment history is separate. Use Record collection for money received; this form changes sale details only.</p>
+          <WaterOrderPayments payments={orderPayments} canReconcilePayments={canReconcilePayments}
+            onCorrect={onCorrectPayment} onMove={onMovePayment} saving={saving}
+            formatCurrency={formatCurrency} formatDate={formatDate} />
+          {activeOrder && !activeOrder.legacyPaymentCompatibility && activeOrder.balanceDueCents > 0 ? (
+            <div className="water-order-payment-buttons">
+              <PortalAction icon={faMoneyCheckDollar} label="Record payment" onClick={() => onRecordPayment(activeOrder)} disabled={saving || loading} />
+              {activeOrder.customerId ? <PortalAction icon={faWallet} label="Use customer credit" onClick={() => onUseCredit(activeOrder)} disabled={saving || loading} /> : null}
+            </div>
+          ) : null}
+          {activeOrder?.legacyPaymentCompatibility && canReconcilePayments ? (
+            <div className="water-order-payment-buttons">
+              <PortalAction icon={faMoneyCheckDollar} label="Verify payment" onClick={() => onVerifyLegacy(activeOrder)} disabled={saving || loading} />
+            </div>
+          ) : null}
           {orderError ? <InlineNotice tone="error" compact title="Order not saved" message={orderError} /> : null}
 
           <div className="water-order-modal-actions">
-            <PortalAction icon={faMoneyCheckDollar} label="Payment history / collection" onClick={() => openCollection(activeOrder)} disabled={saving || loading || (!canReconcilePayments && (activeOrder?.legacyPaymentCompatibility || activeOrder?.balanceDueCents <= 0))} />
             <PortalAction
-              action="archive" icon={faBoxArchive} label="Archive order"
+              icon={faBoxArchive} label="Archive order"
               className="admin-secondary water-order-delete-btn"
               onClick={(event) => handleOrderDelete(activeOrder, event)}
               disabled={saving || loading || activeOrder?.amountPaidCents > 0}
