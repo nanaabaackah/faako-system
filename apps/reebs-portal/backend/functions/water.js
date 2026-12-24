@@ -20,6 +20,8 @@ import { withWaterBusinessContext } from "@faako/api-contracts/reebs";
 import { buildWaterSummary } from "@faako/water-domain/waterReporting";
 export { buildWaterSummary } from "@faako/water-domain/waterReporting";
 import { normalizeWaterPaymentMethod as normalizePaymentMethod, resolveWaterDueDate } from "@faako/water-domain";
+import { WATER_PAYMENT_METHODS, isWaterPaymentMethodEnabled } from "@faako/water-domain/waterSettings";
+import { loadWaterSettings, updateWaterSettings, withWaterProductNames } from "../modules/water/settings.js";
 import { loadWaterCollections, projectWaterSales } from "../modules/water/reporting.js";
 import {
   buildWaterPricingPermissions,
@@ -90,6 +92,7 @@ const WATER_ACTIONS = new Set([
   "update_adjustment",
   "delete_adjustment",
   "update_product_pricing",
+  "update_water_settings",
 ]);
 
 // Water tables and columns are owned by Prisma migrations (applied before the
@@ -783,6 +786,12 @@ const CUSTOMER_REQUIRED_ERROR = {
   error: "Choose or create the customer before saving the order.",
   code: "WATER_CUSTOMER_REQUIRED",
 };
+// Settings turn a method off for new orders only; existing orders keep theirs.
+const paymentMethodDisabledError = (method) => ({
+  error: `${WATER_PAYMENT_METHODS.find((option) => option.value === method)?.label || "This payment method"} is turned off in Water settings. Choose another payment method.`,
+  code: "WATER_PAYMENT_METHOD_DISABLED",
+});
+
 const CUSTOMER_ARCHIVED_ERROR = {
   error: "This customer is archived. Choose an active customer for the order.",
   code: "WATER_CUSTOMER_ARCHIVED",
@@ -1058,6 +1067,7 @@ const buildDashboard = async (client, organizationId, options = {}) => {
       : Promise.resolve([]),
   ]);
   const sales = projectWaterSales(saleRows, collections);
+  const settings = includePricing ? await loadWaterSettings(client, organizationId) : null;
 
   const latestRecordedUnitCost = Number(restocks[0]?.unitCost);
   // An order can hold every Water product, so the order form needs each
@@ -1075,9 +1085,10 @@ const buildDashboard = async (client, organizationId, options = {}) => {
 
   return withWaterBusinessContext({
     permissions: buildWaterPricingPermissions(options.role),
-    products: WATER_PRODUCTS,
+    products: withWaterProductNames(WATER_PRODUCTS, settings),
+    ...(settings ? { settings } : {}),
     product: {
-      ...product,
+      ...withWaterProductNames([product], settings)[0],
       pricingConfigured: [
         commercialPricing?.retailPrice,
         commercialPricing?.bulkPrice,
@@ -1124,8 +1135,9 @@ const insertWaterOrderHeader = async (client, header) => {
     [
       header.organizationId, header.customerId, header.customerName, header.saleChannel,
       header.paymentMethod, header.notes, header.date, header.createdByUserId, header.createdByName,
-      // Pay-later orders are due after the credit terms (D5); others have none.
-      resolveWaterDueDate(header.date, header.paymentMethod),
+      // Pay-later orders are due after the credit terms in effect when the
+      // order is recorded (D5, RW-10); others have none. Stored, never recomputed.
+      resolveWaterDueDate(header.date, header.paymentMethod, header.creditTermsDays),
     ]
   );
   const orderId = Number(result.rows?.[0]?.id);
@@ -1732,6 +1744,15 @@ export async function handler(event = {}) {
       return { statusCode: 200 };
     }
 
+    if (action === "update_water_settings") {
+      // Owner and admin only (canWriteWaterAction); validated and audited in the module.
+      await updateWaterSettings(client, {
+        organizationId, actorId: createdByUserId, actorName: createdByName,
+        requestId: getEventHeader(event, "x-request-id"), payload,
+      });
+      return { statusCode: 200 };
+    }
+
     if (action === "update_product_pricing") {
       const parsedPrices = parseCurrentWaterPrices(payload);
       if (parsedPrices.error) return json(400, { error: parsedPrices.error });
@@ -1807,6 +1828,10 @@ export async function handler(event = {}) {
       const quantity = parsePositiveInteger(payload.quantity);
       const saleChannel = normalizeChannel(payload.saleChannel);
       const paymentMethod = normalizePaymentMethod(payload.paymentMethod);
+      const waterSettings = await loadWaterSettings(client, organizationId);
+      if (!isWaterPaymentMethodEnabled(waterSettings, paymentMethod)) {
+        return json(400, paymentMethodDisabledError(paymentMethod));
+      }
       const requestedPaymentStatus = normalizePaymentStatus(payload.paymentStatus, paymentMethod);
       if (paymentMethod !== "cash" && requestedPaymentStatus === "paid") {
         return json(400, { error: "Record the sale first, then use Record Collection for confirmed electronic payments." });
@@ -1851,7 +1876,7 @@ export async function handler(event = {}) {
       const saleId = await runWaterTransaction(client, async () => {
         const orderId = await insertWaterOrderHeader(client, {
           organizationId, customerId, customerName, saleChannel, paymentMethod, notes, date,
-          createdByUserId, createdByName,
+          createdByUserId, createdByName, creditTermsDays: waterSettings.creditTermsDays,
         });
         const line = await insertWaterSaleLine(client, {
           organizationId, orderId, product, authUser, createdByUserId, createdByName,
@@ -1878,6 +1903,10 @@ export async function handler(event = {}) {
       // Every line keeps the single-product rules; all lines save or none do.
       const saleChannel = normalizeChannel(payload.saleChannel);
       const paymentMethod = normalizePaymentMethod(payload.paymentMethod);
+      const waterSettings = await loadWaterSettings(client, organizationId);
+      if (!isWaterPaymentMethodEnabled(waterSettings, paymentMethod)) {
+        return json(400, paymentMethodDisabledError(paymentMethod));
+      }
       const requestedPaymentStatus = normalizePaymentStatus(payload.paymentStatus, paymentMethod);
       if (paymentMethod !== "cash" && requestedPaymentStatus === "paid") {
         return json(400, { error: "Record the order first, then use Record Collection for confirmed electronic payments." });
@@ -1958,7 +1987,7 @@ export async function handler(event = {}) {
         }
         const orderId = await insertWaterOrderHeader(client, {
           organizationId, customerId, customerName, saleChannel, paymentMethod, notes, date,
-          createdByUserId, createdByName,
+          createdByUserId, createdByName, creditTermsDays: waterSettings.creditTermsDays,
         });
         let totalAmount = 0;
         const saleIds = [];

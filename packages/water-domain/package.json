@@ -10,7 +10,8 @@
     "./waterReporting": "./src/waterReporting.js",
     "./waterOrders": "./src/waterOrders.js",
     "./waterProductsView": "./src/waterProductsView.js",
-    "./waterSettlement": "./src/waterSettlement.js"
+    "./waterSettlement": "./src/waterSettlement.js",
+    "./waterSettings": "./src/waterSettings.js"
   },
   "scripts": {
     "test": "node --test"

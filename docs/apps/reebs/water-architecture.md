@@ -50,7 +50,8 @@ Standalone navigation uses the REEBS sidebar layout, whose unchanged styles are
 shared with Portal through `@faako/ui/reebs-sidebar.css`. Dashboard `/` comes
 first, then an Operations group with Orders `/orders`, Customers `/customers`
 and Stock `/stock`, then a Finance group with Payments `/payments` (owner and
-admin, `canViewFinance`). Group headings are plain text. `/sales` redirects to
+admin, `canViewFinance`), then an Administration group with Settings
+`/settings` (owner and admin, `canManagePricing`). Group headings are plain text. `/sales` redirects to
 `/orders?new=1`. Each page's title is its module name; there is no breadcrumb.
 The product picker is a Stock filter only. These modules render within the
 shared Water workspace; navigation does not discard the selected Stock product
@@ -235,14 +236,40 @@ so Core behaviour is unchanged; the change still needs a Core review (D3).
 ### Due dates
 
 `waterOrder."dueDate"` (a calendar date) is set when a pay-later (`credit`)
-order is created: the order date in UTC plus 14 days
-(`resolveWaterDueDate`, `WATER_DEFAULT_CREDIT_TERMS_DAYS`). Cash and MoMo
+order is created: the order date in UTC plus the credit terms in effect at
+that moment (`resolveWaterDueDate`; 14 days, `WATER_DEFAULT_CREDIT_TERMS_DAYS`,
+until Settings changes them). Cash and MoMo
 orders, and every order created before migration
 `20261224090000_water_order_due_dates`, have no due date; the migration does
 not backfill one (D5). Correcting an order's date keeps its terms by moving the
 due date by the same number of days. An order is overdue when it has a due
-date before today and a balance due (`isWaterOrderOverdue`). The terms are a
-constant until Water settings exist (R4).
+date before today and a balance due (`isWaterOrderOverdue`). Changing the
+terms never moves a stored due date.
+
+### Settings
+
+Owners and admins change Water settings under Administration › Settings
+(`update_water_settings`, RW-10). The API checks every field before saving
+anything, writes only the values that changed and records one
+`WATER_SETTINGS_UPDATED` audit event listing each change with its old and new
+value.
+
+| Setting | Stored in | Effect |
+| --- | --- | --- |
+| Credit terms (0–365 days) | `commercialConfiguration`, WATER `water_credit_terms_days` | Due date of new pay-later orders |
+| MoMo, pay later on or off | WATER `water_momo_enabled`, `water_pay_later_enabled` | Methods a new order can use (`WATER_PAYMENT_METHOD_DISABLED` otherwise). Cash is always on. |
+| Product display name | `waterProductConfig."productName"` | Name shown on every screen and report. Keys, pack sizes and units stay in code. |
+| Bulk price threshold | `waterProductConfig."bulkThreshold"` | Pack count at which new sales use the bulk price |
+| Currency, time zone | Code (`GHS`, `Africa/Accra`) | Shown read-only |
+
+Terms and methods reuse the Portal's effective-dated commercial configuration
+(`scheduleCommercialRule`): a change starts now, the previous value's row is
+closed rather than edited, and a key that was never set uses the Water default.
+Nothing is retroactive. Orders keep their stored due date, payment method and
+prices, and an existing order keeps a method that has since been turned off.
+Receipts can still be recorded by MoMo for any order. No migration is needed.
+Staff receive the settings with the dashboard (they contain no money or cost)
+so the order form offers only the enabled methods.
 
 ## Core Dashboard boundary
 

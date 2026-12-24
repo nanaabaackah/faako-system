@@ -76,6 +76,16 @@ globalThis[fixtureKey] = {
           && new Date(row.date) <= new Date(values[2]));
         return { rows: rows.slice(0, 1) };
       }
+      // Water Settings (RW-10): unset keys fall back to the Water defaults.
+      if (statement.includes('FROM "commercialConfiguration"')) {
+        assert.equal(values[0], 7);
+        return { rows: (fixture.commercialRows || []).filter((row) => row.key === values[2]) };
+      }
+      if (/^SELECT "productKey", "productName", "bulkThreshold" FROM "waterProductConfig"/.test(statement)) {
+        assert.equal(values[0], 7);
+        return { rows: [...fixture.productConfigs].filter(([key]) => key.startsWith("7:"))
+          .map(([key, config]) => ({ productKey: key.slice(2), productName: config.productName || null, bulkThreshold: config.bulkThreshold })) };
+      }
       if (/^SELECT id, "inventoryProductId", "retailPrice"/.test(statement)) {
         const config = fixture.productConfigs.get(`${values[0]}:${values[1]}`);
         return { rows: config ? [structuredClone(config)] : [], rowCount: config ? 1 : 0 };
@@ -1022,4 +1032,56 @@ test("a pay-later order is due 14 days after its date and a cash order has no du
   // The selected due date reaches staff with each line.
   const select = fixture.queries.find(({ statement }) => /FROM "waterSale"/.test(statement) && /AS "dueDate"/.test(statement));
   assert.ok(select, "sales are read with their order's due date");
+});
+
+// Water Settings (RW-10).
+const waterSetting = (key, value, valueType) => ({
+  id: 90, organizationId: 7, businessUnit: "WATER", key, value: String(value), valueType,
+  effectiveFrom: "2026-01-01T00:00:00.000Z", effectiveTo: null, active: true,
+});
+
+test("every role gets the Water settings; unset settings use the defaults", async () => {
+  for (const role of ["owner", "water"]) {
+    fixture = createFixture(role);
+    fixture.productConfigs.get("7:sachet-water-30pk").productName = "Sachet bag";
+    const response = await handler({ httpMethod: "GET", headers: {}, queryStringParameters: { scope: "all" } });
+    assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+    const dashboard = JSON.parse(response.body);
+    assert.deepEqual(dashboard.settings.paymentMethods, { cash: true, momo: true, credit: true }, role);
+    assert.equal(dashboard.settings.creditTermsDays, 14);
+    assert.equal(dashboard.settings.timeZone, "Africa/Accra");
+    assert.equal(dashboard.settings.currency, "GHS");
+    assert.deepEqual(dashboard.products.map((product) => product.name), ["15pk Gwater", "Sachet bag"], "display names reach every screen");
+    assert.equal(dashboard.settings.products[1].defaultName, "30pcs sachet water");
+  }
+});
+
+test("a turned-off payment method is refused on new orders, and pay-later uses the current terms", async () => {
+  fixture = createFixture("water");
+  fixture.restocks.push(structuredClone(sachetRestock));
+  fixture.commercialRows = [waterSetting("water_momo_enabled", false, "BOOLEAN"), waterSetting("water_credit_terms_days", 30, "INTEGER")];
+  let response = await postWater(mixedOrder({ paymentMethod: "momo" }));
+  assert.equal(response.statusCode, 400, response.body);
+  assert.equal(JSON.parse(response.body).code, "WATER_PAYMENT_METHOD_DISABLED");
+  assert.match(JSON.parse(response.body).error, /MoMo is turned off/);
+  assert.equal((fixture.orders || []).length, 0, "nothing is saved");
+  fixture.closed = false;
+  response = await postWater(mixedOrder({ paymentMethod: "credit" }));
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.equal(fixture.orders.at(-1).dueDate, "2026-10-24", "30-day terms from the settings");
+  fixture.commercialRows = [waterSetting("water_pay_later_enabled", false, "BOOLEAN")];
+  fixture.closed = false;
+  response = await postWater(mixedOrder({ paymentMethod: "credit" }));
+  assert.equal(JSON.parse(response.body).code, "WATER_PAYMENT_METHOD_DISABLED");
+});
+
+test("only an owner or admin can change Water settings", async () => {
+  for (const role of ["water", "manager"]) {
+    fixture = createFixture(role);
+    const response = await postWater({ action: "update_water_settings", creditTermsDays: 7,
+      paymentMethods: { momo: true, credit: true }, products: [] });
+    assert.notEqual(response.statusCode, 200, role);
+    assert.equal(fixture.queries.some(({ statement }) => /commercialConfiguration|waterProductConfig" \(/.test(statement)
+      && /^(INSERT|UPDATE)/.test(statement)), false, `${role} writes nothing`);
+  }
 });

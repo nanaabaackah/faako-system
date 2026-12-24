@@ -20,6 +20,7 @@ import WaterOperationsGrid from "./components/WaterOperationsGrid";
 import WaterCollectionModal from "./components/WaterCollectionModal.jsx";
 import WaterReceiptModal from "./components/WaterReceiptModal.jsx";
 import WaterPayments from "./components/WaterPayments.jsx";
+import WaterSettings from "./components/WaterSettings.jsx";
 import WaterOrderEditorModal from "./components/WaterOrderEditorModal";
 import WaterOrderFormCard from "./components/WaterOrderFormCard";
 import WaterPricingCard from "./components/WaterPricingCard";
@@ -40,7 +41,8 @@ import {
   toWaterOrderRequestLines,
 } from "@faako/water-domain";
 import { toMoneyInputValue } from "./waterPriceUtils.js";
-import { getLineProductName } from "./waterOrderDisplay.js";
+import { getLineProductName, getWaterProductName, setWaterProductNames } from "./waterOrderDisplay.js";
+import { getWaterPaymentOptions } from "@faako/water-domain/waterSettings";
 import {
   DEFAULT_WATER_PRODUCT_KEY,
   WATER_PRODUCTS,
@@ -64,7 +66,8 @@ const SALE_DISCOUNT_OPTIONS = [
   { value: "percent", label: "%" },
 ];
 // The page title is the module; the product is a line field and a Stock filter.
-const MODULE_TITLES = { dashboard: "Dashboard", orders: "Orders", customers: "Customers", stock: "Stock", payments: "Payments" };
+const MODULE_TITLES = { dashboard: "Dashboard", orders: "Orders", customers: "Customers", stock: "Stock", payments: "Payments",
+  settings: "Settings" };
 const ORDER_STATUS_FILTER_OPTIONS = [
   { value: "all", label: "All" },
   { value: "paid", label: "Paid" },
@@ -634,6 +637,15 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     }));
   };
 
+  // Water Settings (RW-10): methods for new orders, terms and product names.
+  const waterSettings = allDashboard?.settings || dashboard?.settings || null;
+  const productList = useMemo(() => {
+    const named = allDashboard?.products || dashboard?.products || [];
+    return WATER_PRODUCTS.map((item) => ({ ...item, name: named.find((entry) => entry.key === item.key)?.name || item.name }));
+  }, [allDashboard, dashboard]);
+  // Children render after this, so every screen reads the current names.
+  setWaterProductNames(productList);
+  const salePaymentOptions = useMemo(() => getWaterPaymentOptions(waterSettings), [waterSettings]);
   const pricing = dashboard?.product?.pricing || buildDefaultDashboard().product.pricing;
   const permissions = dashboard?.permissions || buildDefaultDashboard().permissions;
   const dashboardRestocks = Array.isArray(dashboard?.restocks) ? dashboard.restocks : [];
@@ -695,13 +707,13 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
     const { live, tracked } = productsSummary.byProduct[item.key] || {};
     return {
       key: item.key,
-      name: item.name,
+      name: getWaterProductName(item.key),
       stockOnHand: live?.stockOnHand ?? 0,
       unitsSold: tracked?.unitsSold ?? 0,
       unitsRestocked: tracked?.unitsRestocked ?? 0,
       adjustmentUnits: tracked?.adjustmentUnits ?? 0,
     };
-  }), [productsSummary]);
+  }), [productsSummary, productList]);
   const collectionSale = orderLines.find((sale) => Number(sale.id) === Number(collectionSaleId));
   // A receipt may pay any open line of the same customer's orders, oldest
   // first; an order without a customer can only pay its own lines.
@@ -891,7 +903,8 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       ),
     [expenses]
   );
-  const productName = dashboard?.product?.name || product.name;
+  // Vendor matching uses the catalogue name, not the display name from Settings.
+  const productName = product.name;
   const hardLinkedVendorIds = useMemo(() => {
     const source = Array.isArray(dashboard?.product?.linkedVendorIds)
       ? dashboard.product.linkedVendorIds
@@ -2027,7 +2040,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
       ? {
           key: "water-pricing-unavailable",
           tone: "info",
-          title: `Set up selling prices for ${product.name}`,
+          title: `Set up selling prices for ${getWaterProductName(product.key)}`,
           message: permissions.canManagePricing
             ? "Set all three current prices in the Pricing section. Stock can be recorded even if a selling price is not configured."
             : "Some current price types are not configured. Ask an owner or admin to review this product's prices.",
@@ -2164,7 +2177,7 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
                 onProductChange(event.target.value);
               }}
             >
-              {WATER_PRODUCTS.map((item) => <option key={item.key} value={item.key}>{item.name}</option>)}
+              {productList.map((item) => <option key={item.key} value={item.key}>{item.name}</option>)}
             </SelectField> : null}
             <button type="button" className="admin-secondary" onClick={loadModule} disabled={loading || saving} aria-label="Refresh Water dashboard">
               <AppIcon icon={faRotateRight} />
@@ -2270,11 +2283,11 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           customerPickerProps={saleCustomerPickerProps}
           canManageWaterPricing={permissions.canOverridePrice}
           orderPreview={newOrderPreview}
-          products={WATER_PRODUCTS}
+          products={productList}
           maxLines={MAX_WATER_ORDER_LINES}
           salePaymentLabel={salePaymentLabel}
           saleDiscountType={saleDiscountType}
-          salePaymentOptions={SALE_PAYMENT_OPTIONS}
+          salePaymentOptions={salePaymentOptions}
           saleDiscountOptions={SALE_DISCOUNT_OPTIONS}
           onLineChange={updateSaleLine}
           onLineQuantityChange={setSaleLineQuantity}
@@ -2328,6 +2341,11 @@ function WaterProductWorkspace({ product, onProductChange, onAccessDenied }) {
           onMovePayment={(paymentId) => { setError(""); setReallocationPaymentId(paymentId); }}
           saving={saving} formatCurrency={formatCurrency} formatDate={formatDate} />
           : <InlineNotice tone="info" title="Payments" message="Payments are available to Water owners and admins. Record payments from Orders." />)}
+
+        {activeModule === "settings" && (permissions.canManagePricing ? <WaterSettings settings={waterSettings}
+          saving={saving} loading={loading && !allDashboard}
+          onSave={(values) => handleAction("update_water_settings", values, "Water settings saved. They apply to new orders from now on.")} />
+          : <InlineNotice tone="info" title="Settings" message="Water settings are managed by owners and admins." />)}
 
         {activeModule === "customers" && <WaterCustomers customers={customers} error={customerError}
           formatCurrency={formatCurrency}
