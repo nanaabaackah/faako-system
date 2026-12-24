@@ -17,6 +17,8 @@ export const getWaterActionError = (error) => {
     payload: {
       error: message || (statusCode >= 500 ? "Failed to process water module request." : error.message),
       ...(error?.code ? { code: error.code } : {}),
+      // Order lines report which line failed so the form can point at it.
+      ...(statusCode < 500 && Number.isSafeInteger(error?.lineIndex) ? { lineIndex: error.lineIndex } : {}),
     },
     options: { exposeServerMessage: Boolean(message) },
   };
