@@ -355,12 +355,9 @@ function AdminRoles() {
     setPermissionStatus("");
     setPermissionError("");
     try {
-      const body = {
-      id: targetUserId,
-      firstName: detailUser.firstName || detailUser.fullName?.split(" ")?.[0] || "",
-      lastName:
-        detailUser.lastName || detailUser.fullName?.split(" ").slice(1).join(" ") || "",
-      };
+      // No names: this panel does not edit them, and the API rebuilds the login email
+      // from any names it receives, which would change the user's sign-in.
+      const body = { id: targetUserId };
       // Only the system administrator may change roles or the per-user switch; the API
       // refuses both from anyone else.
       if (isSystemAdmin) {
@@ -815,7 +812,7 @@ function AdminRoles() {
                   type="button"
                   className="customers-primary"
                   onClick={savePermissions}
-                  disabled={permissionSaving}
+                  disabled={permissionSaving || !isSystemAdmin || !permissionDirty}
                 >
                   {permissionSaving ? "Saving..." : "Save changes"}
                 </button>
