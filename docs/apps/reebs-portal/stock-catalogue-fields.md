@@ -90,3 +90,19 @@ separate reviewed migration.
 **Deploy order.** R4.2 must not reach an environment before that environment has R4.1
 and the visibility backfill. Otherwise the public catalogue would be empty. Staging has
 both (24 Dec). Production needs the R4.1 release and step 3 above first.
+
+## Product audit trail (R4.2, RB-11)
+
+Every product change writes one audit entry (category `inventory`, target `product`)
+in the same transaction as the change, with the request ID:
+
+| Action | When | Metadata |
+| --- | --- | --- |
+| `PRODUCT_CREATED` | a new item | SKU, visibility, unit, ownership, opening stock |
+| `PRODUCT_UPDATED` | a save or an approved staff edit request that changed something | `changes` (field → before/after), `costFieldsChanged`, `editRequestId` |
+| `PRODUCT_ARCHIVED` / `PRODUCT_RESTORED` | archive or restore | SKU |
+| `PRODUCT_DELETED` | soft delete (severity `warning`) | SKU |
+
+A save that changes nothing writes no entry. Prices are recorded before and after; cost
+prices are recorded by field name only, because audit readers may not hold
+`inventory:cost_view`. Stock quantities keep their own ledger in `stockMovement`.

@@ -14,6 +14,7 @@ import {
 } from "./_shared/organization.js";
 import { requireInternalUser } from "./_shared/internalApi.js";
 import { canViewCostPrices, redactCostFields } from "./_shared/accessControl.js";
+import { describeProductChanges, hasProductChanges, writeProductAudit } from "./_shared/productAudit.js";
 import { requireUser } from "./_shared/userAuth.js";
 import {
   cleanInventoryText,
@@ -315,6 +316,23 @@ const isSystemAdmin = async (client, userId, organizationId = null) => {
 const normalizeRole = (value) => String(value || "").trim().toLowerCase();
 
 const isAdminRole = (role) => ["owner", "admin"].includes(normalizeRole(role));
+
+// Archive, restore and delete: the change and its audit entry commit together (RB-11).
+// No matching row means nothing changed and nothing is recorded.
+const runProductLifecycleChange = async (client, { event, user, organizationId, action, sql, params }) => {
+  await client.query("BEGIN");
+  try {
+    const result = await client.query(sql, params);
+    if (result.rows[0]) {
+      await writeProductAudit(client, { event, user, organizationId, action, product: result.rows[0] });
+    }
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  }
+};
 
 const canApproveInventoryEditRequests = (role) => {
   const normalized = normalizeRole(role);
@@ -1063,6 +1081,19 @@ export async function handler(event = {}) {
             reference: `Inventory edit request #${requestId}`,
           });
 
+          const approvalDiff = describeProductChanges(currentProduct, productUpdateRes.rows[0]);
+          if (hasProductChanges(approvalDiff)) {
+            await writeProductAudit(client, {
+              event,
+              user: authenticatedUser,
+              organizationId,
+              action: "PRODUCT_UPDATED",
+              product: { ...currentProduct, ...productUpdateRes.rows[0] },
+              diff: approvalDiff,
+              metadata: { editRequestId: requestId },
+            });
+          }
+
           await client.query("COMMIT");
 
           return {
@@ -1106,8 +1137,12 @@ export async function handler(event = {}) {
             body: JSON.stringify({ error: "Only owners and admins can archive inventory items." }),
           };
         }
-        const result = await client.query(
-          `UPDATE "product"
+        const result = await runProductLifecycleChange(client, {
+          event,
+          user: authenticatedUser,
+          organizationId,
+          action: "PRODUCT_ARCHIVED",
+          sql: `UPDATE "product"
            SET "isArchived" = true,
                "isActive" = false,
                "archivedAt" = NOW(),
@@ -1117,8 +1152,8 @@ export async function handler(event = {}) {
                "updatedAt" = NOW()
            WHERE id = $1 AND "organizationId" = $3
            RETURNING id, sku, name, stock, "isArchived" AS "isArchived", "archivedAt" AS "archivedAt"`,
-          [parsedId, actor.userId, organizationId]
-        );
+          params: [parsedId, actor.userId, organizationId],
+        });
         return {
           statusCode: 200,
           headers: getCorsHeaders(event),
@@ -1134,8 +1169,12 @@ export async function handler(event = {}) {
             body: JSON.stringify({ error: "Only owners and admins can restore archived inventory items." }),
           };
         }
-        const result = await client.query(
-          `UPDATE "product"
+        const result = await runProductLifecycleChange(client, {
+          event,
+          user: authenticatedUser,
+          organizationId,
+          action: "PRODUCT_RESTORED",
+          sql: `UPDATE "product"
            SET "isArchived" = false,
                "isActive" = true,
                "archivedAt" = NULL,
@@ -1145,8 +1184,8 @@ export async function handler(event = {}) {
                "updatedAt" = NOW()
            WHERE id = $1 AND "organizationId" = $3
            RETURNING id, sku, name, stock, "isArchived" AS "isArchived"`,
-          [parsedId, actor.userId, organizationId]
-        );
+          params: [parsedId, actor.userId, organizationId],
+        });
         return {
           statusCode: 200,
           headers: getCorsHeaders(event),
@@ -1221,8 +1260,12 @@ export async function handler(event = {}) {
         };
       }
 
-      const result = await client.query(
-        `UPDATE "product"
+      const result = await runProductLifecycleChange(client, {
+        event,
+        user: authenticatedUser,
+        organizationId,
+        action: "PRODUCT_DELETED",
+        sql: `UPDATE "product"
          SET "isDeleted" = true,
              "isArchived" = false,
              "isActive" = false,
@@ -1235,8 +1278,8 @@ export async function handler(event = {}) {
              "updatedAt" = NOW()
          WHERE id = $1 AND "organizationId" = $3
          RETURNING id, sku, name, stock, "deletedAt" AS "deletedAt"`,
-        [parsedId, actor.userId, organizationId]
-      );
+        params: [parsedId, actor.userId, organizationId],
+      });
       return {
         statusCode: 200,
         headers: getCorsHeaders(event),
@@ -1873,6 +1916,8 @@ export async function handler(event = {}) {
     let nextReorderLevel = reorderLevel;
     let nextReorderQuantity = reorderQuantity;
     let previousStock = null;
+    let previousProduct = null;
+    let previousVendorIds = [];
     // Website visibility (D1), unit (RB-12) and ownership (owner decision #5).
     // New items start hidden and counted in "each"; without an explicit choice,
     // an item saved with a supplier is outsourced, as the Stock page inferred.
@@ -1994,6 +2039,8 @@ export async function handler(event = {}) {
             ? [Number(currentProduct.vendorId)]
             : []
       );
+      previousProduct = currentProduct;
+      previousVendorIds = currentVendorIds;
       sku = currentProduct.sku;
       nextVendorIds = hasVendorLinkInput ? requestedVendorIds : currentVendorIds;
       nextItemType = requestedItemType || currentProduct.itemType || "STANDARD";
@@ -2309,6 +2356,36 @@ export async function handler(event = {}) {
           reference: "Opening stock",
           sourceType: "OPENING_STOCK",
           idempotencyKey: `opening-stock-${created?.id}`,
+        });
+      }
+
+      if (isUpdate) {
+        const diff = describeProductChanges(previousProduct, created, {
+          vendorIds: { from: previousVendorIds, to: syncedVendorIds },
+        });
+        if (hasProductChanges(diff)) {
+          await writeProductAudit(client, {
+            event,
+            user: authUser,
+            organizationId,
+            action: "PRODUCT_UPDATED",
+            product: created,
+            diff,
+          });
+        }
+      } else if (created) {
+        await writeProductAudit(client, {
+          event,
+          user: authUser,
+          organizationId,
+          action: "PRODUCT_CREATED",
+          product: created,
+          metadata: {
+            showOnWebsite: created.showOnWebsite === true,
+            unit: created.unit,
+            ownership: created.ownership,
+            openingStock: nextStock,
+          },
         });
       }
 
