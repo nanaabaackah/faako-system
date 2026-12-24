@@ -33,6 +33,10 @@ before it is deployed (D3).
   orders of the same customer, across products, with a reason. The receipt is
   unchanged, the move is kept in the payment history, and money no longer
   allocated is kept as credit only with consent. (RW-02)
+- Credit needing review. Money held on a payment that cannot safely be used as
+  credit (part reversed without a recorded correction, or applied outside
+  Water) is listed in the customer drawer with the reason. It stays unusable
+  until reviewed. (RW-06)
 - Part of a customer's credit can be used on an order. The credit dialog asks
   how much to apply, up to the order's balance or the credit available. (RW-05)
 - Due dates. A new pay-later order is due 14 days after its order date (D5);

@@ -27,7 +27,9 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
           return route.fulfill({ json: customer });
         }
         return route.fulfill({ json: url.searchParams.has("id") ? { scope: "water", customer, permissions: { canEditCustomer: true },
-          waterTotals: { sales: 1, revenue: 6000, outstandingCents: 6000, legacyPaidCents: 0 }, waterCredit: { availableCents: 2500 }, waterSales: [sale] } : [customer] });
+          waterTotals: { sales: 1, revenue: 6000, outstandingCents: 6000, legacyPaidCents: 0 }, waterCredit: { availableCents: 2500, needingReviewCents: 700,
+            needingReview: [{ id: 41, reference: "WATER-REVIEW-41", paidAt: "2026-11-02T10:00:00Z", heldCents: 700,
+              reason: "Part of this payment was reversed without a recorded correction." }] }, waterSales: [sale] } : [customer] });
       }
       if (url.pathname.endsWith("/water")) {
         if (route.request().method() === "POST") writes.push(route.request().postDataJSON());
@@ -40,6 +42,11 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await open.click();
     const drawer = page.getByRole("dialog", { name: "Credit Customer", exact: true });
     await expect(drawer.getByText("Available Water credit", { exact: true })).toBeVisible();
+    // Held credit is listed for review, apart from the spendable amount.
+    const review = drawer.getByRole("region", { name: "Credit needing review" });
+    await expect(review).toContainText("7.00 is held on these payments");
+    await expect(review.getByRole("listitem")).toHaveText(/WATER-REVIEW-41.*2026-11-02.*7\.00 held.*reversed without a recorded correction/);
+    await expect(drawer.getByText("Available Water credit", { exact: true }).locator("..").locator("dd")).toContainText("25.00");
     await drawer.getByLabel("Phone", { exact: true }).fill("0247654321");
     await drawer.getByRole("button", { name: "Save customer", exact: true }).click();
     await expect(drawer.getByRole("status")).toHaveText("Customer details saved.");

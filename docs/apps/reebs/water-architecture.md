@@ -170,6 +170,14 @@ Customer credit can be applied in part: `apply_customer_credit` takes any
 positive amount up to the smaller of the credit available and the order's
 balance (RW-05).
 
+Unapplied money on a receipt is spendable credit only under one rule
+(`loadWaterCustomerCredit`): every application is a GHS Water order line of
+the receipt's customer, and any reversed application is explained by a
+reallocation. Receipts holding money that fail the rule are listed as "Credit
+needing review" (`loadWaterCreditNeedingReview`, RW-06), the exact negation of
+the same SQL. Listing them never makes them spendable. The customer drawer
+shows them under the spendable amount.
+
 ### Moving a payment
 
 Owners and admins can move a manual receipt's money between one customer's

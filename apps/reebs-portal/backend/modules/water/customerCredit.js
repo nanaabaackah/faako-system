@@ -2,29 +2,57 @@ import { deriveWaterSettlement } from "../../../shared/waterSettlement.js";
 import { writeAuditLog } from "../../functions/_shared/auditLog.js";
 import { loadWaterAppliedCollections, projectWaterSettlement, waterSettlementError } from "./settlement.js";
 
-// Only explicit manual Water overpayments are spendable. Mixed-scope records,
-// and reversed rows not explained by a reallocation (RW-02), fail closed
-// pending reconciliation, rather than minting new credit.
-export const loadWaterCustomerCredit = async (client, organizationId, customerId) => {
-  const result = await client.query(`
-    SELECT pr.id, pr.reference, pr."paidAt",
-      pr."amountCents" - COALESCE(SUM(pa."amountCents") FILTER (WHERE pa.status = 'APPLIED'), 0) AS "availableCents"
-    FROM "paymentRecord" pr
+// One rule decides whether a receipt's unapplied money is spendable credit.
+// Only explicit manual Water overpayments are. Mixed-scope records, and
+// reversed rows not explained by a reallocation (RW-02), fail closed pending
+// reconciliation rather than minting new credit; they are listed for review
+// instead (RW-06), never spent.
+const UNAPPLIED_CENTS = `pr."amountCents" - COALESCE(SUM(pa."amountCents") FILTER (WHERE pa.status = 'APPLIED'), 0)`;
+const WATER_SCOPE_ONLY = `BOOL_AND(pa."businessUnit" = 'WATER'
+      AND pa."payableType" = 'WATER_ORDER' AND pa.currency = 'GHS'
+      AND pa."customerId" IS NOT DISTINCT FROM pr."customerId")`;
+const REVERSALS_EXPLAINED = `(BOOL_AND(pa.status = 'APPLIED') OR EXISTS (SELECT 1 FROM "waterPaymentCorrection" re
+        WHERE re."organizationId" = pr."organizationId" AND re."originalPaymentId" = pr.id
+          AND re."correctionType" = 'REALLOCATED'))`;
+const CREDIT_RECEIPTS = `FROM "paymentRecord" pr
     JOIN "paymentApplication" pa ON pa."paymentId" = pr.id AND pa."organizationId" = pr."organizationId"
-    WHERE pr."organizationId" = $1 AND pr."customerId" = $2
+    WHERE pr."organizationId" = $1 AND pr."customerId" IS NOT NULL
+      AND ($2::int IS NULL OR pr."customerId" = $2)
       AND pr."businessUnit" = 'WATER' AND pr.currency = 'GHS' AND pr.status = 'PAID'
       AND pr.provider = 'MANUAL_WATER' AND pr.source = 'MANUAL' AND pr."supersededAt" IS NULL
-    GROUP BY pr.id
-    HAVING BOOL_AND(pa."businessUnit" = 'WATER'
-      AND pa."payableType" = 'WATER_ORDER' AND pa.currency = 'GHS'
-      AND pa."customerId" IS NOT DISTINCT FROM pr."customerId")
-      AND (BOOL_AND(pa.status = 'APPLIED') OR EXISTS (SELECT 1 FROM "waterPaymentCorrection" re
-        WHERE re."organizationId" = pr."organizationId" AND re."originalPaymentId" = pr.id
-          AND re."correctionType" = 'REALLOCATED'))
-      AND pr."amountCents" > COALESCE(SUM(pa."amountCents") FILTER (WHERE pa.status = 'APPLIED'), 0)
+    GROUP BY pr.id`;
+
+export const loadWaterCustomerCredit = async (client, organizationId, customerId) => {
+  const result = await client.query(`
+    SELECT pr.id, pr.reference, pr."paidAt", ${UNAPPLIED_CENTS} AS "availableCents"
+    ${CREDIT_RECEIPTS}
+    HAVING ${WATER_SCOPE_ONLY}
+      AND ${REVERSALS_EXPLAINED}
+      AND ${UNAPPLIED_CENTS} > 0
     ORDER BY pr."paidAt", pr.id`, [organizationId, customerId]);
   const credits = result.rows.map((row) => ({ ...row, availableCents: Number(row.availableCents) }));
   return { availableCents: credits.reduce((sum, row) => sum + row.availableCents, 0), credits };
+};
+
+// RW-06: receipts holding unapplied money that the rule above refuses to
+// spend. Read-only: listing them never makes them spendable. customerId null
+// lists every customer's.
+export const loadWaterCreditNeedingReview = async (client, organizationId, customerId = null) => {
+  const result = await client.query(`
+    SELECT pr.id, pr.reference, pr."paidAt", pr."customerId", ${UNAPPLIED_CENTS} AS "heldCents",
+      NOT ${WATER_SCOPE_ONLY} AS "outsideWater",
+      NOT ${REVERSALS_EXPLAINED} AS "unexplainedReversal"
+    ${CREDIT_RECEIPTS}
+    HAVING NOT (${WATER_SCOPE_ONLY} AND ${REVERSALS_EXPLAINED})
+      AND ${UNAPPLIED_CENTS} > 0
+    ORDER BY pr."paidAt", pr.id`, [organizationId, customerId]);
+  const receipts = result.rows.map((row) => ({
+    id: Number(row.id), reference: row.reference, paidAt: row.paidAt, customerId: Number(row.customerId),
+    heldCents: Number(row.heldCents),
+    reason: row.outsideWater ? "This payment is also applied outside Water."
+      : "Part of this payment was reversed without a recorded correction.",
+  }));
+  return { heldCents: receipts.reduce((sum, row) => sum + row.heldCents, 0), receipts };
 };
 
 // Must run inside runWaterCommand: its durable fingerprint protects retries and
