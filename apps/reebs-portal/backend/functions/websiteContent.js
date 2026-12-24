@@ -13,38 +13,6 @@ export const isInternalWebsiteContentSection = (section) =>
 const json = (event, statusCode, payload) =>
   respond(event, statusCode, payload, { methods: METHODS });
 
-const ensureWebsiteContentSchema = async (client) => {
-  await client.query(`
-    CREATE TABLE IF NOT EXISTS "websiteContent" (
-      "id" SERIAL PRIMARY KEY,
-      "organizationId" INTEGER NOT NULL DEFAULT 1,
-      "section" TEXT NOT NULL,
-      "key" TEXT NOT NULL,
-      "payload" JSONB NOT NULL,
-      "sortOrder" INTEGER NOT NULL DEFAULT 0,
-      "isActive" BOOLEAN NOT NULL DEFAULT true,
-      "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-  await client.query(`ALTER TABLE "websiteContent" ADD COLUMN IF NOT EXISTS "organizationId" INTEGER NOT NULL DEFAULT 1`);
-  await client.query(`ALTER TABLE "websiteContent" ADD COLUMN IF NOT EXISTS "section" TEXT NOT NULL DEFAULT 'general'`);
-  await client.query(`ALTER TABLE "websiteContent" ADD COLUMN IF NOT EXISTS "key" TEXT NOT NULL DEFAULT 'content'`);
-  await client.query(`ALTER TABLE "websiteContent" ADD COLUMN IF NOT EXISTS "payload" JSONB NOT NULL DEFAULT '{}'::jsonb`);
-  await client.query(`ALTER TABLE "websiteContent" ADD COLUMN IF NOT EXISTS "sortOrder" INTEGER NOT NULL DEFAULT 0`);
-  await client.query(`ALTER TABLE "websiteContent" ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true`);
-  await client.query(`ALTER TABLE "websiteContent" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`);
-  await client.query(`ALTER TABLE "websiteContent" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`);
-  await client.query(`
-    CREATE UNIQUE INDEX IF NOT EXISTS "websiteContent_org_section_key_key"
-      ON "websiteContent" ("organizationId", "section", "key")
-  `);
-  await client.query(`
-    CREATE INDEX IF NOT EXISTS "websiteContent_org_section_active_sort_idx"
-      ON "websiteContent" ("organizationId", "section", "isActive", "sortOrder")
-  `);
-};
-
 const parseBody = (event) => {
   try {
     return JSON.parse(event.body || "{}");
@@ -191,7 +159,6 @@ export async function handler(event = {}) {
 
   try {
     await client.connect();
-    await ensureWebsiteContentSchema(client);
 
     if (method === "GET") {
       const section = normalizeToken(event.queryStringParameters?.section || event.queryStringParameters?.group);

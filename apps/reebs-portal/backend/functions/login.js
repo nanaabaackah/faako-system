@@ -7,13 +7,11 @@ import { Client } from "pg";
 import { hashPassword, verifyPassword } from "../../utils/passwords.js";
 import { isCrossSiteBrowserRequest, json } from "./_shared/http.js";
 import { buildUserSessionCookie, signUserToken } from "./_shared/userAuth.js";
-import { ensureUserPersonalEmailColumn } from "./_shared/userPersonalEmail.js";
 import { getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
 import { toReebsSessionUserDto } from "@faako/api-contracts/reebs";
 import { reebsLoginInputSchema, validationIssues } from "@faako/validation";
 import {
   createUserSession,
-  ensureUserSessionsTable,
   USER_SESSION_TTL_MS,
 } from "./_shared/userSessions.js";
 import { applyWindowRateLimit, getRequestClientIp } from "./_shared/requestRateLimit.js";
@@ -99,7 +97,6 @@ export async function handler(event) {
         retryAfterSeconds: requestLimit.retryAfterSeconds,
       }, { "Retry-After": String(requestLimit.retryAfterSeconds) });
     }
-    await ensureUserPersonalEmailColumn(client);
     const result = isUsernameOnly
       ? await client.query(
         `SELECT id, "firstName", "lastName", "fullName", email, "personalEmail", role, "organizationId", password, "loginAttempts", "lockedUntil"
@@ -163,7 +160,6 @@ export async function handler(event) {
 
     await clearLoginLockout(client, user.id);
 
-    await ensureUserSessionsTable(client);
     const session = await createUserSession(client, {
       organizationId: user.organizationId,
       userId: user.id,

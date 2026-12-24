@@ -2,7 +2,6 @@
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import {
-  ensureCrmContactTables,
   upsertCrmCustomerFromContact,
 } from "./_shared/crmContact.js";
 import {
@@ -252,7 +251,6 @@ export async function handler(event = {}) {
         retryAfterSeconds: rateLimit.retryAfterSeconds,
       }, { methods: METHODS });
     }
-    await ensureCrmContactTables(client);
 
     await client.query("BEGIN");
     try {

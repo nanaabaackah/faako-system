@@ -3,7 +3,6 @@ import { Client } from "pg";
 import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import {
   buildRailwayAuditEvent,
-  ensureExtendedAuditLogSchema,
   extractRailwayWebhookSecret,
   getRailwayWebhookSecret,
   timingSafeSecretEqual,
@@ -67,7 +66,6 @@ export async function handler(event = {}) {
 
   try {
     await client.connect();
-    await ensureExtendedAuditLogSchema(client);
     await writeAuditLog(client, buildRailwayAuditEvent(payload));
     return respond(event, 202, { ok: true }, RESPONSE_OPTIONS);
   } catch (error) {
