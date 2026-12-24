@@ -4055,12 +4055,14 @@ function Admin() {
               </div>
             </article>
             <article className="inventory-kpi-card bubble-card">
-              <p className="inventory-kpi-label">Inventory value</p>
+              <p className="inventory-kpi-label">{canViewCostPrices ? "Inventory value" : "Stock value"}</p>
               <h2 className="inventory-kpi-value inventory-kpi-value--money">
-                {formatMoney(primaryInventoryStats.costValue)}
+                {formatMoney(canViewCostPrices ? primaryInventoryStats.costValue : primaryInventoryStats.saleValue)}
               </h2>
               <p className="inventory-kpi-meta">
-                {formatMoney(primaryInventoryStats.saleValue)} at selling price
+                {canViewCostPrices
+                  ? `${formatMoney(primaryInventoryStats.saleValue)} at selling price`
+                  : "At selling price"}
               </p>
             </article>
             <article className="inventory-kpi-card bubble-card">
@@ -4979,7 +4981,9 @@ function Admin() {
 	                    <div className="inventory-card-footer">
 	                      <div className="inventory-card-meta">
 	                        <p className="inventory-card-sub inventory-card-subtle">
-                            Cost {formatMoney(getInventoryCostValue(item))} · Sell {formatMoney(getInventorySaleValue(item))}
+                            {canViewCostPrices
+                              ? `Cost ${formatMoney(getInventoryCostValue(item))} · Sell ${formatMoney(getInventorySaleValue(item))}`
+                              : `Sell ${formatMoney(getInventorySaleValue(item))}`}
 	                        </p>
 	                        <p className="inventory-card-sub inventory-card-subtle">
 	                          Updated {formatDateTime(item.lastUpdatedAt || item.updatedAt)}
@@ -5911,39 +5915,44 @@ function Admin() {
                     disabled={!isDetailFieldEditable("reorderQuantity")}
                   />
                 </label>
-                <label>
-                  Purchase price (GBP)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={detailForm.purchasePriceGbp}
-                    onChange={(event) => updateDetailForm("purchasePriceGbp", event.target.value)}
-                    disabled={!isDetailFieldEditable("purchasePriceGbp")}
-                  />
-                </label>
-                <label>
-                  Purchase price (GHS)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={detailForm.purchasePriceGhs}
-                    readOnly
-                    disabled={!canEditAllInventoryFields}
-                  />
-                </label>
-                <label>
-                  Sales value (GHS)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={detailForm.saleValue}
-                    onChange={(event) => updateDetailForm("saleValue", event.target.value)}
-                    disabled={!isDetailFieldEditable("saleValue")}
-                  />
-                </label>
+                {/* Cost fields only for users who can see costs (RB-08). The API removes them too. */}
+                {canViewCostPrices && (
+                  <>
+                    <label>
+                      Purchase price (GBP)
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={detailForm.purchasePriceGbp}
+                        onChange={(event) => updateDetailForm("purchasePriceGbp", event.target.value)}
+                        disabled={!isDetailFieldEditable("purchasePriceGbp")}
+                      />
+                    </label>
+                    <label>
+                      Purchase price (GHS)
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={detailForm.purchasePriceGhs}
+                        readOnly
+                        disabled={!canEditAllInventoryFields}
+                      />
+                    </label>
+                    <label>
+                      Sales value (GHS)
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={detailForm.saleValue}
+                        onChange={(event) => updateDetailForm("saleValue", event.target.value)}
+                        disabled={!isDetailFieldEditable("saleValue")}
+                      />
+                    </label>
+                  </>
+                )}
                 <label>
                   Attendants needed
                   <input
