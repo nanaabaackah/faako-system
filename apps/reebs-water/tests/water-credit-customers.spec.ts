@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waterJson } from "./waterApi";
 import { injectAxe, checkA11y } from "axe-playwright";
 
 for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
@@ -26,11 +27,13 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
           return route.fulfill({ json: customer });
         }
         return route.fulfill({ json: url.searchParams.has("id") ? { scope: "water", customer, permissions: { canEditCustomer: true },
-          waterTotals: { sales: 1, revenue: 6000, outstandingCents: 6000, legacyPaidCents: 0 }, waterCredit: { availableCents: 2500 }, waterSales: [sale] } : [customer] });
+          waterTotals: { sales: 1, revenue: 6000, outstandingCents: 6000, legacyPaidCents: 0 }, waterCredit: { availableCents: 2500, needingReviewCents: 700,
+            needingReview: [{ id: 41, reference: "WATER-REVIEW-41", paidAt: "2026-11-02T10:00:00Z", heldCents: 700,
+              reason: "Part of this payment was reversed without a recorded correction." }] }, waterSales: [sale] } : [customer] });
       }
       if (url.pathname.endsWith("/water")) {
         if (route.request().method() === "POST") writes.push(route.request().postDataJSON());
-        return route.fulfill({ json: dashboard });
+        return route.fulfill({ json: waterJson(route.request().url(), dashboard) });
       }
       return route.fulfill({ json: [] });
     });
@@ -39,6 +42,11 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await open.click();
     const drawer = page.getByRole("dialog", { name: "Credit Customer", exact: true });
     await expect(drawer.getByText("Available Water credit", { exact: true })).toBeVisible();
+    // Held credit is listed for review, apart from the spendable amount.
+    const review = drawer.getByRole("region", { name: "Credit needing review" });
+    await expect(review).toContainText("7.00 is held on these payments");
+    await expect(review.getByRole("listitem")).toHaveText(/WATER-REVIEW-41.*2026-11-02.*7\.00 held.*reversed without a recorded correction/);
+    await expect(drawer.getByText("Available Water credit", { exact: true }).locator("..").locator("dd")).toContainText("25.00");
     await drawer.getByLabel("Phone", { exact: true }).fill("0247654321");
     await drawer.getByRole("button", { name: "Save customer", exact: true }).click();
     await expect(drawer.getByRole("status")).toHaveText("Customer details saved.");
@@ -73,8 +81,18 @@ for (const [width, theme] of [[320, "dark"], [1440, "light"]] as const) {
     await creditOptIn.check();
     await expect(applyCredit).toBeEnabled();
     await expect(dialog).toContainText("GH₵25.00 will be applied to this order only if selected.");
+    // Part of the credit can be applied; changing the amount clears the opt-in.
+    const creditAmount = dialog.getByLabel("Credit to apply (GHS)", { exact: true });
+    await creditAmount.fill("30");
+    await expect(dialog.getByRole("alert").filter({ hasText: "the most that can be applied" })).toBeVisible();
+    await expect(applyCredit).toBeDisabled();
+    await creditAmount.fill("10");
+    const partialOptIn = dialog.getByRole("checkbox", { name: "Apply GH₵10.00 of this customer's available credit to Sale #5" });
+    await expect(partialOptIn).not.toBeChecked();
+    await partialOptIn.check();
+    await expect(dialog).toContainText("GH₵10.00 will be applied to this order only if selected.");
     await applyCredit.click();
     await expect(dialog).not.toBeVisible();
-    expect(writes[2]).toMatchObject({ action: "apply_customer_credit", amount: "25.00", saleId: 5 });
+    expect(writes[2]).toMatchObject({ action: "apply_customer_credit", amount: "10.00", saleId: 5 });
   });
 }
