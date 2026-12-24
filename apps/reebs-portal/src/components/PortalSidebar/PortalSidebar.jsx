@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { ErpStatusBadge, SidebarEdgeToggle, useSidebarCollapsedState } from "@faako/ui";
+import { REEBS_MODULE_KEYS, isReebsModuleActive } from "@faako/config";
 import "./PortalSidebar.css";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -237,11 +238,18 @@ function PortalSidebar({ apps = DEFAULT_APPS }) {
   const isAuthenticated = Boolean(user);
   const userRole = normalizeAdminRole(user?.role);
   const isWaterUser = isWaterPortalRole(userRole);
-  const canSearchInvoices = canAccessPrivilegedPortalArea(userRole);
-  const canAccessCustomers = canAccessPortalCustomerDirectory(userRole);
-  const canAccessInventoryRecords = canAccessPortalInventory(userRole);
-  const canAccessOrdersModule = canAccessPortalOrders(userRole);
-  const canAccessBookingsModule = canAccessPortalBookings(userRole);
+  // Role access and the REEBS v1.0.0 module policy must both allow a module
+  // before search or notifications request its records (RB-10).
+  const canSearchInvoices =
+    canAccessPrivilegedPortalArea(userRole) && isReebsModuleActive(REEBS_MODULE_KEYS.INVOICING);
+  const canAccessCustomers =
+    canAccessPortalCustomerDirectory(userRole) && isReebsModuleActive(REEBS_MODULE_KEYS.CUSTOMERS);
+  const canAccessInventoryRecords =
+    canAccessPortalInventory(userRole) && isReebsModuleActive(REEBS_MODULE_KEYS.STOCK);
+  const canAccessOrdersModule =
+    canAccessPortalOrders(userRole) && isReebsModuleActive(REEBS_MODULE_KEYS.ORDERS);
+  const canAccessBookingsModule =
+    canAccessPortalBookings(userRole) && isReebsModuleActive(REEBS_MODULE_KEYS.BOOKINGS);
   const canViewNotifications = canAccessOrdersModule || canAccessBookingsModule;
   const authLabel = isAuthenticated ? "Sign out" : "Sign in";
   const authIcon = isAuthenticated ? faArrowRightFromBracket : faArrowRightToBracket;
