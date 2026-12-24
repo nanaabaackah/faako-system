@@ -1,8 +1,8 @@
 # Stock catalogue fields (REEBS v1.0.0, R4.1)
 
 Migration `20261224180000_stock_catalogue_fields` adds three product fields for
-the Stock rebuild. Nothing reads them until R4.2, so this release changes no
-behaviour.
+the Stock rebuild. R4.1 only adds and backfills them, so it changes no behaviour.
+R4.2 starts using them (see the end of this page).
 
 | Field | Values | Starts as | Decision |
 | --- | --- | --- | --- |
@@ -69,3 +69,56 @@ marked and 100 left hidden. A second run marked 0, and stock, price and timestam
 Redeploy the previous code, which ignores these columns. The backfill only sets a
 flag that nothing reads until R4.2. If the columns are not wanted at all, drop them in a
 separate reviewed migration.
+
+## How the API uses the fields (R4.2)
+
+- **Public catalogue.** The unauthenticated `GET /api/inventory` lists only active,
+  non-archived items with `showOnWebsite = true`. Its variants give `availableQty`
+  (stock minus reservations, never below 0). They no longer give `stockQty`,
+  `reservedQty` or `reorderLevel`; the website reads `availableQty` first. Cost,
+  supplier and ownership were never public and still are not. The rental endpoints
+  (`bouncy_castles`, `indoor_games`, `machines`) read their own tables and are not
+  filtered yet; that comes with the website work (R7).
+- **Staff reads** return all three fields.
+- **Saves.** Owners, admins and managers may send `showOnWebsite` (a boolean), `unit`
+  (a short lowercase word such as `each`, `pack` or `pack of 6`) and `ownership`
+  (`owned` or `outsourced`). Anything else is a `400 VALIDATION_ERROR`. A field that is
+  not sent keeps its stored value. A new item starts hidden, in `each`, and is
+  `outsourced` only if it is saved with a supplier and no explicit ownership. Staff
+  edit requests do not carry these fields.
+
+**Deploy order.** R4.2 must not reach an environment before that environment has R4.1
+and the visibility backfill. Otherwise the public catalogue would be empty. Staging has
+both (24 Dec). Production needs the R4.1 release and step 3 above first.
+
+## Product audit trail (R4.2, RB-11)
+
+Every product change writes one audit entry (category `inventory`, target `product`)
+in the same transaction as the change, with the request ID:
+
+| Action | When | Metadata |
+| --- | --- | --- |
+| `PRODUCT_CREATED` | a new item | SKU, visibility, unit, ownership, opening stock |
+| `PRODUCT_UPDATED` | a save or an approved staff edit request that changed something | `changes` (field → before/after), `costFieldsChanged`, `editRequestId` |
+| `PRODUCT_ARCHIVED` / `PRODUCT_RESTORED` | archive or restore | SKU |
+| `PRODUCT_DELETED` | soft delete (severity `warning`) | SKU |
+
+A save that changes nothing writes no entry. Prices are recorded before and after; cost
+prices are recorded by field name only, because audit readers may not hold
+`inventory:cost_view`. Stock quantities keep their own ledger in `stockMovement`.
+
+## Stale edits (R4.2, RB-04)
+
+An update may send `expected`, an object of the field values the editor last loaded,
+exactly as the API returned them (prices in cedis). Note the save itself still sends a
+whole-number price in pesewas, as the Stock page does today, for example
+`{ "id": 7, "price": 1250, "expected": { "price": 10 } }`. If any stored value differs,
+the save is refused before anything is written, including a staff edit request:
+
+- `409`, legacy `code: "STALE_EDIT"`, shared `apiError.code: "conflict"`, `meta.requestId`;
+- `fields`: the fields that changed; `current`: their stored values.
+
+Allowed keys are the audited product fields plus `vendorIds`; an unknown key is a
+`400 VALIDATION_ERROR`. Cost fields are ignored for users without `inventory:cost_view`,
+so a guess cannot reveal a cost. A save without `expected` behaves as before, so current
+clients keep working; the Stock editor sends it from R4.3.

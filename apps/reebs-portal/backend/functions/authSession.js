@@ -2,6 +2,7 @@
 import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
 import { isCrossSiteBrowserRequest, json } from "./_shared/http.js";
+import { canViewCostPrices } from "./_shared/accessControl.js";
 import {
   buildUserSessionCookie,
   getBearerUserTokenFromEvent,
@@ -76,6 +77,8 @@ export async function handler(event = {}) {
       authenticatedAt: authUser.sessionCreatedAt || null,
       sessionCreatedAt: authUser.sessionCreatedAt || null,
       sessionLastSeenAt: authUser.sessionLastSeenAt || null,
+      // UX only: the API strips cost fields itself (RB-08).
+      capabilities: { canViewCostPrices: canViewCostPrices(authUser) },
     }, extraHeaders);
   } catch (error) {
     console.error("Auth session check failed:", error);
