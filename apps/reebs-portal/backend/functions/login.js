@@ -17,6 +17,7 @@ import {
   USER_SESSION_TTL_MS,
 } from "./_shared/userSessions.js";
 import { applyWindowRateLimit, getRequestClientIp } from "./_shared/requestRateLimit.js";
+import { clearLoginLockout, recordFailedLogin } from "./_shared/loginLockout.js";
 const SESSION_ONLY_TTL_MS = 1000 * 60 * 60 * 12;
 
 const respond = (event, statusCode, payload = {}, extraHeaders = {}) =>
@@ -129,14 +130,7 @@ export async function handler(event) {
 
     const { isValid, needsRehash } = await verifyPassword(normalizedPassword, user.password);
     if (!isValid) {
-      const maxAttempts = 5;
-      const lockoutMs = 15 * 60 * 1000;
-      const newAttempts = (user.loginAttempts || 0) + 1;
-      const shouldLock = newAttempts >= maxAttempts;
-      await client.query(
-        `UPDATE "user" SET "loginAttempts" = $1, "lockedUntil" = $2 WHERE id = $3`,
-        [newAttempts, shouldLock ? new Date(Date.now() + lockoutMs) : null, user.id]
-      );
+      const { attempts: newAttempts, locked: shouldLock } = await recordFailedLogin(client, user.id);
       await writeAuditLog(client, {
         userId: user.id,
         organizationId: user.organizationId ?? null,
@@ -167,12 +161,7 @@ export async function handler(event) {
       }
     }
 
-    if (user.loginAttempts > 0 || user.lockedUntil) {
-      await client.query(
-        `UPDATE "user" SET "loginAttempts" = 0, "lockedUntil" = NULL WHERE id = $1`,
-        [user.id]
-      );
-    }
+    await clearLoginLockout(client, user.id);
 
     await ensureUserSessionsTable(client);
     const session = await createUserSession(client, {

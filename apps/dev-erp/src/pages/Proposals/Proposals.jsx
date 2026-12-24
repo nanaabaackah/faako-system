@@ -613,7 +613,7 @@ function ProposalSetupPanel({
         
         actions={(
           <>
-            <ERPPrimaryAction className="button" onClick={onSave} loading={isSaving} loadingLabel="Saving">
+            <ERPPrimaryAction onClick={onSave} loading={isSaving} loadingLabel="Saving">
               {proposal.savedId ? "Save version" : "Save draft"}
             </ERPPrimaryAction>
             <button
@@ -1528,7 +1528,7 @@ function Proposals() {
             <span className={`status-pill ${hasUnsavedChanges ? "is-warning" : "is-success"}`}>
               {hasUnsavedChanges ? "Unsaved changes" : "Saved draft"}
             </span>
-            <ERPPrimaryAction className="button" onClick={saveProposal} disabled={isLoadingProposal} loading={isSaving} loadingLabel="Saving">
+            <ERPPrimaryAction onClick={saveProposal} disabled={isLoadingProposal} loading={isSaving} loadingLabel="Saving">
               {proposal.savedId ? "Save version" : "Save draft"}
             </ERPPrimaryAction>
             <button type="button" className="button button-ghost" onClick={printProposal}>

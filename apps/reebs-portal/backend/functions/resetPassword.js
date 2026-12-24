@@ -11,6 +11,7 @@ import {
   ensureUserSessionsTable,
   revokeUserSessionsForUser,
 } from "./_shared/userSessions.js";
+import { clearLoginLockout } from "./_shared/loginLockout.js";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -82,6 +83,9 @@ export async function handler(event = {}) {
     if (result.rowCount === 0) {
       return respond(event, 400, { error: "This reset link is invalid or has expired." });
     }
+
+    // A new password must work straight away, even if the account was locked.
+    await clearLoginLockout(client, Number(resetRequest.userId));
 
     await ensureUserSessionsTable(client);
     await revokeUserSessionsForUser(

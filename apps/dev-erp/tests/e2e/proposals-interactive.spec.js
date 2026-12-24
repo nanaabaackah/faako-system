@@ -32,6 +32,24 @@ const baseVersion = {
   ],
 };
 
+// Contrast between a control's text and the first solid background behind it.
+const textContrast = (locator) => locator.evaluate((element) => {
+  const parse = (value) => (value.match(/[\d.]+/g) || []).map(Number);
+  const luminance = ([r, g, b]) => {
+    const channel = (value) => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  };
+  const label = element.querySelector(".ui-erp-action__label") || element;
+  let node = element;
+  let background = parse(getComputedStyle(node).backgroundColor);
+  while (node && (background.length < 3 || background[3] === 0)) {
+    node = node.parentElement;
+    background = node ? parse(getComputedStyle(node).backgroundColor) : [255, 255, 255];
+  }
+  const [lighter, darker] = [luminance(parse(getComputedStyle(label).color)), luminance(background)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+});
+
 const installProposalApi = async (page) => {
   const writes = [];
   let selections = [];
@@ -88,6 +106,9 @@ test("client configures, requests revision, and accepts only after backend confi
   await expect(page.getByText(/7,000\.00/).first()).toBeVisible();
   await page.getByText("SEO", { exact: true }).click();
   await page.getByLabel("Include this option").check();
+  for (const name of ["Save my configuration", "Accept proposal"]) {
+    expect(await textContrast(page.getByRole("button", { name })), name).toBeGreaterThanOrEqual(4.5);
+  }
   await page.getByRole("button", { name: "Save my configuration" }).click();
   await expect(page.getByText(/8,000\.00/).first()).toBeVisible();
 
@@ -192,4 +213,11 @@ test("admin selects a form client, configures tiers, and generates editable prop
   await expect(page.getByLabel("Scope")).toHaveValue(/Design and deliver/);
   await page.getByLabel("Scope").fill("Edited scope approved by the administrator.");
   await expect(page.getByText("AI requests left: 8")).toBeVisible();
+
+  // The review shows the summary in place; only the side summary stays pinned.
+  await page.getByRole("button", { name: /6 Review/ }).click();
+  await expect(page.locator(".structured-builder-panel .structured-pricing")).toHaveCSS("position", "static");
+  for (const name of ["Save draft", "Publish immutable version"]) {
+    expect(await textContrast(page.getByRole("button", { name, exact: true }).first()), name).toBeGreaterThanOrEqual(4.5);
+  }
 });
