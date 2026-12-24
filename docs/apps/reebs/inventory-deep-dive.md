@@ -46,7 +46,7 @@ After this pass:
 | Inventory type | Invariant | Verified | Remaining issue |
 |---|---|---:|---|
 | Standard/shop product | `stock >= 0`; availability is on-hand stock | Yes, service/tests/schema check | Historic movements may not reconstruct opening stock |
-| Variant product | Parent stock equals sum of active variant `stockQty` | Service/reconciliation | Some legacy direct variant edits remain supported but audited |
+| Variant product | Parent stock equals sum of active variant `stockQty` | Service/reconciliation | Variant `stockQty` changes only through `/api/stock`; `PATCH /api/inventoryVariants` refuses a changed `stockQty` with `INVALID_STOCK_ADJUSTMENT` (RB-03, 23 Dec 2026) |
 | Variant availability | `max(stockQty - reservedQty, 0)` | View model/repository | One shared reservation service is deferred |
 | Rental product | `stock` is owned capacity; availability is evaluated for booking dates | Service/query/docs | Inventory detail does not yet list related booking windows |
 | Maintenance item | Any open maintenance record keeps the product unavailable | Handler/reconciliation | Per-unit maintenance is not modelled |

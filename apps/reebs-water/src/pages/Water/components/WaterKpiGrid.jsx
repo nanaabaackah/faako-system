@@ -21,16 +21,22 @@ export default function WaterKpiGrid({
   formatOptionalCurrency,
   canViewFinance,
   expanded = false,
+  periodLabel = "Stock period",
+  periodAriaLabel = "Select water stock period",
+  stockByProduct = null,
+  soldDetail,
+  overdueOrders = null,
 }) {
+  const overdueBalance = (overdueOrders || []).reduce((sum, order) => sum + Number(order.balanceDueCents || 0), 0);
   return (
     <section id="water-overview" tabIndex={-1} aria-label="Water overview" className="water-module-kpi-stack">
       <div className="water-module-kpi-toolbar">
         <div className="water-module-kpi-toolbar-copy">
-          <p className="water-module-kpi-label">Stock period</p>
+          <p className="water-module-kpi-label">{periodLabel}</p>
           <span>{stockPeriodDetail}</span>
         </div>
         <SelectField
-          ariaLabel="Select water stock period"
+          ariaLabel={periodAriaLabel}
           fieldClassName="water-module-stock-period-field"
           value={stockPeriodFilter}
           onChange={(event) => setStockPeriodFilter(String(event.target.value))}
@@ -46,10 +52,20 @@ export default function WaterKpiGrid({
       <section className={`water-module-kpis${expanded ? " water-module-kpis--dashboard" : ""}`} aria-label="Water business summary">
         <article className="water-module-kpi bubble-card">
           <p className="water-module-kpi-label">In stock</p>
-          <div className="water-module-kpi-value">
-            <AppIcon icon={faBoxesStacked} />
-            <strong>{liveSummary.stockOnHand}</strong>
-          </div>
+          {stockByProduct ? (
+            // Pack sizes differ, so stock is shown per product and never added up.
+            <ul className="water-module-kpi-stock-list">
+              {stockByProduct.map((item) => <li key={item.key}>
+                <span>{item.name}</span>
+                <strong>{item.stockOnHand}</strong>
+              </li>)}
+            </ul>
+          ) : (
+            <div className="water-module-kpi-value">
+              <AppIcon icon={faBoxesStacked} />
+              <strong>{liveSummary.stockOnHand}</strong>
+            </div>
+          )}
           <span>{canViewFinance ? `Live value ${formatOptionalCurrency(liveSummary.inventoryValue)}` : "Live Water inventory"}</span>
         </article>
         <article className="water-module-kpi bubble-card">
@@ -58,7 +74,7 @@ export default function WaterKpiGrid({
             <AppIcon icon={faReceipt} />
             <strong>{salesCount}</strong>
           </div>
-          <span>{unpaidOrderCount} open</span>
+          <span>{unpaidOrderCount} open{overdueOrders ? ` · ${overdueOrders.length} overdue` : ""}</span>
         </article>
         {canViewFinance ? <><article className="water-module-kpi bubble-card">
           <p className="water-module-kpi-label">Water revenue</p>
@@ -66,7 +82,7 @@ export default function WaterKpiGrid({
             <AppIcon icon={faReceipt} />
             <strong>{formatCurrency(trackingSummary.revenue)}</strong>
           </div>
-          <span>{trackingSummary.unitsSold} packs sold</span>
+          <span>{soldDetail ?? `${trackingSummary.unitsSold} packs sold`}</span>
         </article>
         <article className="water-module-kpi bubble-card">
           <p className="water-module-kpi-label">Water net profit</p>
@@ -106,6 +122,7 @@ export default function WaterKpiGrid({
             <div><dt>Extra expenses</dt><dd>{formatCurrency(trackingSummary.extraExpenses)}</dd></div>
             <div><dt>Cash position</dt><dd>{formatOptionalCurrency(trackingSummary.cashPosition)}</dd></div>
             <div><dt>Current outstanding balance</dt><dd>{formatCurrency(liveSummary.outstandingBalance)}</dd></div>
+            {overdueOrders ? <div><dt>Overdue balance</dt><dd>{formatCurrency(overdueBalance)} · {overdueOrders.length} orders</dd></div> : null}
             <div><dt>Pay-later outstanding</dt><dd>{formatCurrency(liveSummary.outstandingCredit)} · {totalCreditCount} sales</dd></div>
             <div><dt>Cash sales</dt><dd>{formatCurrency(trackingSummary.cashSalesTotal)} · {formatCurrency(trackingSummary.pendingCash)} pending</dd></div>
             <div><dt>MoMo sales</dt><dd>{formatCurrency(trackingSummary.momoSalesTotal)} · {formatCurrency(trackingSummary.pendingMomo)} pending</dd></div>

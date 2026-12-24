@@ -14,3 +14,4 @@ export * from "./environments/appEnvironment.js";
 export * from "./monorepoApps/appRegistry.js";
 export * from "./projectRegistry/projectRegistry.js";
 export * from "./publicCommerce/reebsPublicCommerce.js";
+export * from "./publicCommerce/reebsModulePolicy.js";

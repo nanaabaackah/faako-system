@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waterJson } from "./waterApi";
 import { openWaterModule } from "./navigation";
 
 const adminUser = {
@@ -103,7 +104,7 @@ const blockExternalTelemetry = async (page) => {
 
 const openWaterPage = async (page, canManageStock = true) => {
   await page.goto("/stock", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "GWater", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Stock", exact: true })).toBeVisible({ timeout: 15_000 });
   if (canManageStock) await expect(page.getByRole("row", { name: "Edit restock 7" })).toBeVisible({ timeout: 15_000 });
 };
 
@@ -130,7 +131,7 @@ test("an existing Water restock cost can be corrected and recalculates Water pro
         updatePayload = request.postDataJSON();
         dashboard = buildDashboard(2450);
       }
-      await route.fulfill({ status: 200, json: dashboard });
+      await route.fulfill({ status: 200, json: waterJson(request.url(), dashboard) });
       return;
     }
     if (pathname.endsWith("/vendors") || pathname.endsWith("/customers")) {
@@ -142,7 +143,7 @@ test("an existing Water restock cost can be corrected and recalculates Water pro
 
   await openWaterPage(page);
 
-  await expect(page.getByRole("heading", { name: "GWater", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Stock", exact: true })).toBeVisible();
   await expect(page.getByLabel("Purchase cost per pack")).toHaveValue("22.00");
   await expect(page.getByText("Water stock costs").locator("..").locator("dd")).toContainText("44.00");
   await expect(page.locator(".water-module-kpi").filter({ hasText: "Water net profit" }).locator("strong")).toContainText("16.00");
@@ -201,7 +202,7 @@ test("new Water stock saves its entered cost and keeps finance visible after sav
           ],
         };
       }
-      await route.fulfill({ status: 200, json: dashboard });
+      await route.fulfill({ status: 200, json: waterJson(request.url(), dashboard) });
       return;
     }
     await route.fulfill({ status: 200, json: [] });
@@ -237,7 +238,7 @@ test("an admin Water price change does not require an override reason", async ({
     }
     if (pathname.endsWith("/water")) {
       if (request.method() === "POST") updatePayload = request.postDataJSON();
-      await route.fulfill({ status: 200, json: buildDashboard() });
+      await route.fulfill({ status: 200, json: waterJson(route.request().url(), buildDashboard()) });
       return;
     }
     if (pathname.endsWith("/vendors") || pathname.endsWith("/customers")) {
@@ -276,7 +277,7 @@ test("a Water operator sees server prices but cannot edit them", async ({ page }
       return;
     }
     if (pathname.endsWith("/water")) {
-      await route.fulfill({ status: 200, json: buildWaterUserDashboard() });
+      await route.fulfill({ status: 200, json: waterJson(route.request().url(), buildWaterUserDashboard()) });
       return;
     }
     if (pathname.endsWith("/vendors") || pathname.endsWith("/customers")) {
@@ -294,7 +295,7 @@ test("a Water operator sees server prices but cannot edit them", async ({ page }
   await expect(page.getByRole("heading", { name: "Expenses", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Purchase cost per pack")).toHaveCount(0);
   await openWaterModule(page, "Sales");
-  await expect(page.getByLabel("Price Per Pack", { exact: true }))
+  await expect(page.getByLabel("15pk Gwater price per pack", { exact: true }))
     .toHaveAttribute("readonly", "");
   await openWaterModule(page, "Orders");
   await page.getByRole("row", { name: "Edit water order 9" }).click();
@@ -321,7 +322,7 @@ test.describe("mobile Water route", () => {
         return;
       }
       if (pathname.endsWith("/water")) {
-        await route.fulfill({ status: 200, json: buildDashboard() });
+        await route.fulfill({ status: 200, json: waterJson(route.request().url(), buildDashboard()) });
         return;
       }
       if (pathname.endsWith("/vendors") || pathname.endsWith("/customers")) {

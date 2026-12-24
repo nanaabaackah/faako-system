@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waterJson } from "./waterApi";
 
 const user = { id: 1, fullName: "Water Admin", role: "admin", email: "admin@reebs.test" };
 const permissions = { canRecordSales: true, canManagePricing: true, canOverridePrice: true, canViewCost: true, canViewFinance: true };
@@ -53,7 +54,7 @@ test("Water shows current prices and restock can update selected prices", async 
       };
       return route.fulfill({ json: dashboard });
     }
-    if (endpoint === "water") return route.fulfill({ json: dashboard });
+    if (endpoint === "water") return route.fulfill({ json: waterJson(request.url(), dashboard) });
     return route.fulfill({ json: [] });
   });
 

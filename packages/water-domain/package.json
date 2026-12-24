@@ -8,7 +8,12 @@
     "./waterFinancials": "./src/waterFinancials.js",
     "./waterProducts": "./src/waterProducts.js",
     "./waterReporting": "./src/waterReporting.js",
-    "./waterSettlement": "./src/waterSettlement.js"
+    "./waterOrders": "./src/waterOrders.js",
+    "./waterProductsView": "./src/waterProductsView.js",
+    "./waterSettlement": "./src/waterSettlement.js",
+    "./waterSettings": "./src/waterSettings.js",
+    "./waterReports": "./src/waterReports.js",
+    "./waterActivity": "./src/waterActivity.js"
   },
   "scripts": {
     "test": "node --test"
