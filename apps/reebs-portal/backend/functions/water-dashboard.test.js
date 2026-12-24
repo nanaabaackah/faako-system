@@ -11,6 +11,7 @@ let fixture;
 const fixtureKey = "__reebsWaterDashboardTest";
 globalThis[fixtureKey] = {
   captureError: (error) => { fixture.lastError = error; },
+  audit: (entry) => { (fixture.audits ||= []).push(entry); },
   hasAnyRole,
   hasPermission,
   Client: class {
@@ -34,7 +35,7 @@ globalThis[fixtureKey] = {
           : statement.includes('"waterRestock"') ? fixture.restocks : fixture.expenses || [];
         return { rows: structuredClone(list.filter((row) => row.id === values[2])), rowCount: 1 };
       }
-      if (statement.includes('FROM "paymentApplication" pa') && statement.includes('SUM(')) {
+      if (statement.includes('FROM "paymentApplication" pa') && statement.includes('AS "amountPaidCents"')) {
         const applied = (fixture.collections || []).filter((row) => row.saleId === values[1]);
         return { rows: [{ amountPaidCents: applied.reduce((sum, row) => sum + row.amountCents, 0), applicationCount: applied.length, lastPaidAt: applied.at(-1)?.paidAt }] };
       }
@@ -58,8 +59,24 @@ globalThis[fixtureKey] = {
         assert.ok(["gwater-15pk", "sachet-water-30pk"].includes(values[1]));
         return { rows: fixture.collections || [] };
       }
-      if (/^SELECT id, name, phone FROM "customer"/.test(statement)) {
-        return { rows: [{ id: 1, name: "Water customer", phone: null }], rowCount: 1 };
+      if (/^SELECT id, phone FROM "customer"/.test(statement)) {
+        assert.equal(values[0], 7);
+        return { rows: values[1].map((id) => ({ id, phone: `02440000${String(id).padStart(2, "0")}` })) };
+      }
+      if (statement.includes('FROM "auditLog" a')) {
+        assert.equal(values[0], 7);
+        (fixture.activityReads ||= []).push(values);
+        return { rows: (fixture.auditRows || []).filter((row) => values[2] === null || row.id < values[2]).slice(0, values[3]) };
+      }
+      if (statement.includes('FROM "waterPaymentCorrection" wc')) {
+        assert.equal(values[0], 7);
+        (fixture.correctionReads ||= []).push(values);
+        return { rows: fixture.corrections || [] };
+      }
+      if (/^SELECT id, name, "deletedAt" FROM "customer"/.test(statement)) {
+        const customer = fixture.customers?.get(Number(values?.[0]));
+        if (fixture.customers && !customer) return { rows: [], rowCount: 0 };
+        return { rows: [customer || { id: 1, name: "Water customer", deletedAt: null }], rowCount: 1 };
       }
       if (/^SELECT .* FROM "water(?:Restock|Sale|Expense|Adjustment)" WHERE id =/.test(statement)) {
         assert.match(statement, /AND "productKey" = \$3/);
@@ -72,6 +89,16 @@ globalThis[fixtureKey] = {
         const rows = fixture.restocks.filter((row) => row.productKey === values[1]
           && new Date(row.date) <= new Date(values[2]));
         return { rows: rows.slice(0, 1) };
+      }
+      // Water Settings (RW-10): unset keys fall back to the Water defaults.
+      if (statement.includes('FROM "commercialConfiguration"')) {
+        assert.equal(values[0], 7);
+        return { rows: (fixture.commercialRows || []).filter((row) => row.key === values[2]) };
+      }
+      if (/^SELECT "productKey", "productName", "bulkThreshold" FROM "waterProductConfig"/.test(statement)) {
+        assert.equal(values[0], 7);
+        return { rows: [...fixture.productConfigs].filter(([key]) => key.startsWith("7:"))
+          .map(([key, config]) => ({ productKey: key.slice(2), productName: config.productName || null, bulkThreshold: config.bulkThreshold })) };
       }
       if (/^SELECT id, "inventoryProductId", "retailPrice"/.test(statement)) {
         const config = fixture.productConfigs.get(`${values[0]}:${values[1]}`);
@@ -105,9 +132,26 @@ globalThis[fixtureKey] = {
       if (/^SELECT .* FROM "waterPriceChange"/.test(statement)) {
         return { rows: structuredClone(fixture.priceHistory) };
       }
+      if (/^SELECT COUNT\(\*\)::int AS count FROM "waterSale" WHERE "organizationId" = \$1 AND COALESCE\("orderId", id\) = \$2/.test(statement)) {
+        const count = (fixture.sales || []).filter((row) => (row.orderId ?? row.id) === values[1]
+          && row.id !== values[2] && !row.archivedAt).length;
+        return { rows: [{ count }], rowCount: 1 };
+      }
+      if (/^UPDATE "waterOrder"/.test(statement)) {
+        (fixture.orderUpdates ||= []).push({ statement, values });
+        return { rows: [], rowCount: 1 };
+      }
+      if (/^INSERT INTO "waterOrder"/.test(statement)) {
+        const columns = [...statement.split("VALUES")[0].matchAll(/"([A-Za-z]+)"/g)].slice(1).map((match) => match[1]);
+        fixture.nextOrderId ??= 500;
+        const order = { id: fixture.nextOrderId++, ...Object.fromEntries(columns.map((column, index) => [column, values[index]])) };
+        (fixture.orders ||= []).push(order);
+        return { rows: [{ id: order.id }], rowCount: 1 };
+      }
       if (/^INSERT INTO "waterSale"/.test(statement)) {
         const columns = [...statement.split("VALUES")[0].matchAll(/"([A-Za-z]+)"/g)].slice(1).map((match) => match[1]);
-        const sale = { id: 12, ...Object.fromEntries(columns.map((column, index) => [column, values[index]])) };
+        fixture.nextSaleId ??= 12;
+        const sale = { id: fixture.nextSaleId++, ...Object.fromEntries(columns.map((column, index) => [column, values[index]])) };
         (fixture.sales ||= []).unshift(sale);
         return { rows: [{ id: sale.id }], rowCount: 1 };
       }
@@ -171,6 +215,11 @@ globalThis[fixtureKey] = {
         const rows = statement.includes('FROM "waterExpense"') ? fixture.expenses || [] : [];
         return { rows: rows.filter((row) => (row.productKey || "gwater-15pk") === values[1]) };
       }
+      // Org-wide customer credit (Payments › Credits): every customer.
+      if (statement.includes('AS "availableCents"') || statement.includes('AS "heldCents"')) {
+        assert.deepEqual(values, [7, null]);
+        return { rows: statement.includes('AS "heldCents"') ? fixture.reviewCredits || [] : fixture.credits || [] };
+      }
       if (/^(?:CREATE TABLE|ALTER TABLE|UPDATE "waterSale"|WITH resolved_cost|BEGIN|COMMIT|ROLLBACK|SELECT pg_advisory_xact_lock)/.test(statement)) {
         return { rows: [], rowCount: 0 };
       }
@@ -225,7 +274,7 @@ const mockedModules = new Map([
   ["./_shared/auditLog.js", `
     export const getEventHeader = (_event, name) => name === "idempotency-key" ? "water-dashboard-fixture-key" : "";
     export const getEventIpAddress = () => null;
-    export const writeAuditLog = async () => {};
+    export const writeAuditLog = async (_client, entry) => { globalThis.${fixtureKey}.audit?.(entry); };
   `],
   ["./_shared/commercialConfig.js", `
     export * from ${JSON.stringify(commercialUrl)};
@@ -394,6 +443,73 @@ test("a stale sale correction fails before changing prices or stock", async () =
   assert.equal(JSON.parse(response.body).code, "WATER_RECORD_CHANGED");
   assert.deepEqual(fixture.sales, before);
   assert.ok(fixture.queries.some(({ statement }) => statement === "ROLLBACK"));
+});
+
+const customerWrites = () => fixture.queries.filter(({ statement }) =>
+  /^(?:INSERT INTO|UPDATE|DELETE FROM) "customer"/.test(statement));
+const postWater = (body) => handler({ httpMethod: "POST", headers: {}, body: JSON.stringify(body) });
+
+test("an order without a chosen customer is rejected before creating or matching customers", async () => {
+  fixture = createFixture("water");
+  const response = await postWater({
+    action: "sale", quantity: 1, customerName: "Water customer", customerPhone: "0244000000",
+    paymentMethod: "cash", date: "2026-09-02",
+  });
+  assert.equal(response.statusCode, 400);
+  assert.equal(JSON.parse(response.body).code, "WATER_CUSTOMER_REQUIRED");
+  assert.deepEqual(fixture.sales || [], []);
+  assert.equal(fixture.queries.some(({ statement }) => statement.includes('"customer"')), false);
+});
+
+test("saving an order never changes the chosen customer's phone", async () => {
+  fixture = createFixture("water");
+  const response = await postWater({
+    action: "sale", quantity: 1, customerId: 1, customerName: "Someone else", customerPhone: "0200000000",
+    paymentMethod: "cash", date: "2026-09-02",
+  });
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.deepEqual(customerWrites(), []);
+  assert.equal(fixture.sales[0].customerId, 1);
+  assert.equal(fixture.sales[0].customerName, "Water customer");
+});
+
+test("an archived or unknown customer cannot be used for a new order", async () => {
+  for (const [customerId, statusCode] of [[5, 409], [6, 404]]) {
+    fixture = createFixture("water");
+    fixture.customers = new Map([[5, { id: 5, name: "Archived", deletedAt: "2026-01-01T00:00:00.000Z" }]]);
+    const response = await postWater({ action: "sale", quantity: 1, customerId, paymentMethod: "cash", date: "2026-09-02" });
+    assert.equal(response.statusCode, statusCode);
+    assert.deepEqual(fixture.sales || [], []);
+  }
+});
+
+test("an order saved with only a name stays editable until its name is changed", async () => {
+  const legacySale = () => [{ id: 9, productKey: "gwater-15pk", quantity: 2, saleChannel: "retail",
+    date: "2026-09-02T14:30:00.000Z", updatedAt: "2026-09-02T14:30:00.000Z",
+    unitPrice: 3000, standardUnitPrice: 3000, unitCostAtSaleCents: 2000, totalAmount: 6000,
+    customerId: null, customerName: "Walk-in Ama", paymentMethod: "cash", paymentStatus: "unpaid",
+    discountType: "none", discountValue: 0 }];
+
+  fixture = createFixture("admin");
+  fixture.sales = legacySale();
+  const kept = await postWater({
+    action: "update_sale", saleId: 9, notes: "Delivered", date: "2026-09-02",
+    expectedUpdatedAt: fixture.sales[0].updatedAt,
+  });
+  assert.equal(kept.statusCode, 200, fixture.lastError?.stack || kept.body);
+  assert.deepEqual(customerWrites(), []);
+  assert.equal(fixture.sales[0].customerName, "Walk-in Ama");
+
+  fixture = createFixture("admin");
+  fixture.sales = legacySale();
+  const renamed = await postWater({
+    action: "update_sale", saleId: 9, customerName: "Ama Mensah", date: "2026-09-02",
+    expectedUpdatedAt: fixture.sales[0].updatedAt,
+  });
+  assert.equal(renamed.statusCode, 400);
+  assert.equal(JSON.parse(renamed.body).code, "WATER_CUSTOMER_REQUIRED");
+  assert.equal(fixture.sales[0].customerName, "Walk-in Ama");
+  assert.deepEqual(customerWrites(), []);
 });
 
 test("Water dashboard includes partial collections once, separate from sales revenue and stock", async () => {
@@ -715,4 +831,385 @@ test("correcting an existing sachet restock cost leaves the 15-pack unchanged", 
   assert.deepEqual(fixture.restocks[0], legacy);
   const restatement = fixture.queries.find(({ statement }) => statement.startsWith("SELECT COUNT(*)::int AS count"));
   assert.deepEqual(restatement.values, [7, sachetProductKey]);
+});
+
+const mixedOrder = (overrides = {}) => ({
+  action: "create_order", customerId: 1, saleChannel: "retail", paymentMethod: "cash", date: "2026-09-24",
+  lines: [
+    { productKey: sachetProductKey, quantity: 1 },
+    { productKey: "gwater-15pk", quantity: 2 },
+  ],
+  ...overrides,
+});
+
+test("one order holds both products, with each line priced, costed and stocked as its own product", async () => {
+  fixture = createFixture("water");
+  fixture.restocks.push(structuredClone(sachetRestock));
+  const response = await postWater(mixedOrder());
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.equal(fixture.orders.length, 1);
+  const [order] = fixture.orders;
+  assert.equal(order.customerId, 1);
+  assert.equal(order.customerName, "Water customer");
+  assert.equal(order.paymentMethod, "cash");
+  const lines = fixture.sales.filter((sale) => sale.orderId === order.id);
+  assert.equal(lines.length, 2);
+  const byProduct = Object.fromEntries(lines.map((line) => [line.productKey, line]));
+  assert.equal(byProduct[sachetProductKey].totalAmount, 1200);
+  assert.equal(byProduct[sachetProductKey].unitCostAtSaleCents, 800);
+  assert.equal(byProduct["gwater-15pk"].totalAmount, 6000);
+  assert.equal(byProduct["gwater-15pk"].unitCostAtSaleCents, 2000);
+  // Cash is collected for the whole order: every line is settled.
+  assert.deepEqual(lines.map((line) => line.paymentStatus).sort(), ["paid", "paid"]);
+  const orderAudit = fixture.audits.find((entry) => entry.action === "WATER_ORDER_CREATED");
+  assert.equal(orderAudit.targetId, String(order.id));
+  assert.equal(orderAudit.metadata.totalAmount, 7200);
+  assert.deepEqual([...orderAudit.metadata.saleIds].sort(), lines.map((line) => line.id).sort());
+  assert.deepEqual(customerWrites(), []);
+});
+
+test("order locks are always taken in product order, whatever order the lines arrive in", async () => {
+  fixture = createFixture("admin");
+  fixture.restocks.push(structuredClone(sachetRestock));
+  const response = await postWater(mixedOrder({ paymentMethod: "credit" }));
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  const inventoryLocks = fixture.queries
+    .filter(({ statement }) => statement.includes("pg_advisory_xact_lock"))
+    .map(({ values }) => String(values?.[0] || ""))
+    .filter((key) => /gwater-15pk|sachet-water-30pk/.test(key));
+  const firstSachet = inventoryLocks.findIndex((key) => key.includes(sachetProductKey));
+  const firstPack = inventoryLocks.findIndex((key) => key.includes("gwater-15pk"));
+  assert.ok(firstPack >= 0 && firstSachet > firstPack, inventoryLocks.join(", "));
+});
+
+test("an order fails as a whole, naming the line, when one product is short of stock", async () => {
+  fixture = createFixture("water");
+  fixture.restocks.push(structuredClone(sachetRestock));
+  const response = await postWater(mixedOrder({
+    lines: [{ productKey: "gwater-15pk", quantity: 1 }, { productKey: sachetProductKey, quantity: 6 }],
+  }));
+  assert.equal(response.statusCode, 400);
+  const body = JSON.parse(response.body);
+  assert.equal(body.code, "INSUFFICIENT_WATER_STOCK");
+  assert.equal(body.lineIndex, 1);
+  assert.ok(fixture.queries.some(({ statement }) => statement === "ROLLBACK"));
+  assert.equal(fixture.queries.some(({ statement }) => statement === "COMMIT"), false);
+});
+
+test("an order is rejected before any write without a customer, lines, or with a repeated product", async () => {
+  for (const [overrides, code] of [
+    [{ customerId: null }, "WATER_CUSTOMER_REQUIRED"],
+    [{ lines: [] }, "WATER_ORDER_LINES_REQUIRED"],
+    [{ lines: [{ productKey: "gwater-15pk", quantity: 1 }, { productKey: "gwater-15pk", quantity: 2 }] }, "WATER_ORDER_DUPLICATE_PRODUCT"],
+    [{ lines: [{ productKey: "unknown", quantity: 1 }] }, "INVALID_WATER_PRODUCT"],
+    [{ lines: [{ productKey: "gwater-15pk", quantity: 0 }] }, "WATER_ORDER_LINE_INVALID"],
+    [{ lines: Array.from({ length: 11 }, () => ({ productKey: "gwater-15pk", quantity: 1 })) }, "WATER_ORDER_TOO_MANY_LINES"],
+  ]) {
+    fixture = createFixture("water");
+    const response = await postWater(mixedOrder(overrides));
+    assert.equal(response.statusCode, 400, `${code}: ${response.body}`);
+    assert.equal(JSON.parse(response.body).code, code);
+    assert.equal(fixture.orders, undefined);
+    assert.deepEqual(fixture.sales || [], []);
+  }
+});
+
+test("an order line price override still needs pricing permission", async () => {
+  fixture = createFixture("water");
+  fixture.restocks.push(structuredClone(sachetRestock));
+  const response = await postWater(mixedOrder({
+    paymentMethod: "credit",
+    lines: [{ productKey: "gwater-15pk", quantity: 1, unitPrice: "20.00" }],
+  }));
+  assert.equal(response.statusCode, 403);
+  assert.equal(JSON.parse(response.body).code, "WATER_PRICE_OVERRIDE_FORBIDDEN");
+});
+
+test("a Water manager cannot create orders", async () => {
+  fixture = createFixture("manager");
+  const response = await postWater(mixedOrder());
+  assert.equal(response.statusCode, 403);
+  assert.equal(fixture.orders, undefined);
+});
+
+const orderLine = (id, productKey, extra = {}) => ({
+  id, orderId: 70, productKey, quantity: 1, saleChannel: "retail",
+  date: "2026-09-02T14:30:00.000Z", updatedAt: "2026-09-02T14:30:00.000Z",
+  unitPrice: 3000, standardUnitPrice: 3000, unitCostAtSaleCents: 2000, totalAmount: 3000,
+  customerId: 1, customerName: "Water customer", paymentMethod: "credit", paymentStatus: "unpaid",
+  discountType: "none", discountValue: 0, ...extra,
+});
+
+test("a line of a mixed order keeps its quantity editable but not the order's customer, date or payment method", async () => {
+  for (const [change, expected, code = "WATER_ORDER_SHARED_FIELDS"] of [
+    [{ quantity: 2 }, 200],
+    [{ customerId: 2 }, 409],
+    [{ date: "2026-09-05" }, 409],
+    // Payment facts were already locked to Record Collection.
+    [{ paymentMethod: "cash" }, 409, "WATER_COLLECTION_REQUIRED"],
+  ]) {
+    fixture = createFixture("admin");
+    fixture.customers = new Map([[1, { id: 1, name: "Water customer", deletedAt: null }], [2, { id: 2, name: "Other", deletedAt: null }]]);
+    fixture.sales = [orderLine(71, "gwater-15pk"), orderLine(72, sachetProductKey, { unitPrice: 1200, standardUnitPrice: 1200, totalAmount: 1200, unitCostAtSaleCents: 800 })];
+    const response = await postWater({
+      action: "update_sale", saleId: 71, date: "2026-09-02", expectedUpdatedAt: "2026-09-02T14:30:00.000Z", ...change,
+    });
+    assert.equal(response.statusCode, expected, `${JSON.stringify(change)}: ${fixture.lastError?.stack || response.body}`);
+    if (expected === 409) {
+      assert.equal(JSON.parse(response.body).code, code);
+      assert.equal(fixture.orderUpdates, undefined);
+    } else {
+      // The header is shared, so it is not rewritten from one line.
+      assert.equal(fixture.orderUpdates, undefined);
+    }
+  }
+});
+
+test("editing a one-product order keeps its order header in step", async () => {
+  fixture = createFixture("admin");
+  fixture.sales = [orderLine(71, "gwater-15pk", { orderId: 71 })];
+  const response = await postWater({
+    action: "update_sale", saleId: 71, quantity: 2, notes: "Gate 2", date: "2026-09-03",
+    expectedUpdatedAt: "2026-09-02T14:30:00.000Z",
+  });
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.equal(fixture.orderUpdates.length, 1);
+  const [{ values }] = fixture.orderUpdates;
+  assert.equal(values[0], 71);
+  assert.equal(values[6], "Gate 2");
+});
+
+test("the order form receives every product's selling prices, and staff receive nothing else", async () => {
+  for (const role of ["owner", "water"]) {
+    fixture = createFixture(role);
+    const dashboard = assertDashboard(await handler({ httpMethod: "GET", headers: {} }), role);
+    assert.deepEqual(Object.keys(dashboard.productPricing).sort(), ["gwater-15pk", sachetProductKey]);
+    assert.equal(dashboard.productPricing[sachetProductKey].retailPrice, 1200);
+    assert.equal(dashboard.productPricing["gwater-15pk"].companyPrice, 2500);
+    if (role === "water") {
+      for (const pricing of Object.values(dashboard.productPricing)) {
+        assert.deepEqual(Object.keys(pricing).sort(), [
+          "bulkPrice", "bulkThreshold", "companyPrice", "configurationErrorCode", "currency", "discountLimitBps", "retailPrice",
+        ]);
+      }
+    }
+  }
+});
+
+test("the all-products view counts a mixed order once and shows staff no finance totals", async () => {
+  for (const role of ["owner", "water"]) {
+    fixture = createFixture(role);
+    fixture.restocks.push(structuredClone(sachetRestock));
+    fixture.sales = [
+      orderLine(71, "gwater-15pk", { quantity: 2, totalAmount: 6000 }),
+      orderLine(72, sachetProductKey, { unitPrice: 1200, standardUnitPrice: 1200, totalAmount: 1200, unitCostAtSaleCents: 800 }),
+      orderLine(9, "gwater-15pk", { orderId: 9, totalAmount: 3000 }),
+    ];
+    const response = await handler({ httpMethod: "GET", headers: {}, queryStringParameters: { scope: "all" } });
+    assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+    const dashboard = JSON.parse(response.body);
+    assert.equal(dashboard.view, "all-products");
+    assert.equal(dashboard.summary.orderCount, 2);
+    assert.deepEqual(dashboard.sales.map((sale) => sale.orderId).sort(), [70, 70, 9].sort());
+    assert.equal(dashboard.productSummaries["gwater-15pk"].unitsSold, 3);
+    assert.equal(dashboard.productSummaries[sachetProductKey].unitsSold, 1);
+    assert.ok(dashboard.productPricing[sachetProductKey]);
+    assert.ok(dashboard.restocks.some((restock) => restock.productKey === sachetProductKey));
+    if (role === "owner") {
+      assert.equal(dashboard.summary.revenue, 10200);
+      assert.ok(dashboard.restocks.every((restock) => Object.hasOwn(restock, "unitCost")));
+      assert.ok(Object.hasOwn(dashboard.productCosts, sachetProductKey));
+      assert.deepEqual(dashboard.credits, { availableCents: 0, available: [], needingReviewCents: 0, needingReview: [] });
+    } else {
+      assert.equal(Object.hasOwn(dashboard, "credits"), false, "staff never receive customer credit lists");
+      assert.deepEqual(Object.keys(dashboard.summary), ["orderCount"]);
+      assert.equal(dashboard.sales.some((sale) => Object.hasOwn(sale, "unitCostAtSaleCents")), false);
+      // Restocks are listed for stock counts only: no cost, vendor or product cost.
+      assert.equal(dashboard.restocks.some((restock) => Object.hasOwn(restock, "unitCost") || Object.hasOwn(restock, "vendorName")), false);
+      assert.equal(Object.hasOwn(dashboard, "productCosts"), false);
+      assert.deepEqual(dashboard.expenses, []);
+    }
+  }
+});
+
+test("a pay-later order is due 14 days after its date and a cash order has no due date", async () => {
+  fixture = createFixture("water");
+  fixture.restocks.push(structuredClone(sachetRestock));
+  let response = await postWater(mixedOrder({ paymentMethod: "credit" }));
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.equal(fixture.orders.at(-1).dueDate, "2026-10-08");
+  fixture = createFixture("water");
+  fixture.restocks.push(structuredClone(sachetRestock));
+  response = await postWater(mixedOrder());
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.equal(fixture.orders.at(-1).dueDate, null);
+  // The selected due date reaches staff with each line.
+  const select = fixture.queries.find(({ statement }) => /FROM "waterSale"/.test(statement) && /AS "dueDate"/.test(statement));
+  assert.ok(select, "sales are read with their order's due date");
+});
+
+// Water Settings (RW-10).
+const waterSetting = (key, value, valueType) => ({
+  id: 90, organizationId: 7, businessUnit: "WATER", key, value: String(value), valueType,
+  effectiveFrom: "2026-01-01T00:00:00.000Z", effectiveTo: null, active: true,
+});
+
+test("every role gets the Water settings; unset settings use the defaults", async () => {
+  for (const role of ["owner", "water"]) {
+    fixture = createFixture(role);
+    fixture.productConfigs.get("7:sachet-water-30pk").productName = "Sachet bag";
+    const response = await handler({ httpMethod: "GET", headers: {}, queryStringParameters: { scope: "all" } });
+    assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+    const dashboard = JSON.parse(response.body);
+    assert.deepEqual(dashboard.settings.paymentMethods, { cash: true, momo: true, credit: true }, role);
+    assert.equal(dashboard.settings.creditTermsDays, 14);
+    assert.equal(dashboard.settings.timeZone, "Africa/Accra");
+    assert.equal(dashboard.settings.currency, "GHS");
+    assert.deepEqual(dashboard.products.map((product) => product.name), ["15pk Gwater", "Sachet bag"], "display names reach every screen");
+    assert.equal(dashboard.settings.products[1].defaultName, "30pcs sachet water");
+  }
+});
+
+test("a turned-off payment method is refused on new orders, and pay-later uses the current terms", async () => {
+  fixture = createFixture("water");
+  fixture.restocks.push(structuredClone(sachetRestock));
+  fixture.commercialRows = [waterSetting("water_momo_enabled", false, "BOOLEAN"), waterSetting("water_credit_terms_days", 30, "INTEGER")];
+  let response = await postWater(mixedOrder({ paymentMethod: "momo" }));
+  assert.equal(response.statusCode, 400, response.body);
+  assert.equal(JSON.parse(response.body).code, "WATER_PAYMENT_METHOD_DISABLED");
+  assert.match(JSON.parse(response.body).error, /MoMo is turned off/);
+  assert.equal((fixture.orders || []).length, 0, "nothing is saved");
+  fixture.closed = false;
+  response = await postWater(mixedOrder({ paymentMethod: "credit" }));
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.equal(fixture.orders.at(-1).dueDate, "2026-10-24", "30-day terms from the settings");
+  fixture.commercialRows = [waterSetting("water_pay_later_enabled", false, "BOOLEAN")];
+  fixture.closed = false;
+  response = await postWater(mixedOrder({ paymentMethod: "credit" }));
+  assert.equal(JSON.parse(response.body).code, "WATER_PAYMENT_METHOD_DISABLED");
+});
+
+test("only an owner or admin can change Water settings", async () => {
+  for (const role of ["water", "manager"]) {
+    fixture = createFixture(role);
+    const response = await postWater({ action: "update_water_settings", creditTermsDays: 7,
+      paymentMethods: { momo: true, credit: true }, products: [] });
+    assert.notEqual(response.statusCode, 200, role);
+    assert.equal(fixture.queries.some(({ statement }) => /commercialConfiguration|waterProductConfig" \(/.test(statement)
+      && /^(INSERT|UPDATE)/.test(statement)), false, `${role} writes nothing`);
+  }
+});
+
+// Reports (RW-09).
+const getReport = (query) => handler({ httpMethod: "GET", headers: {}, queryStringParameters: query });
+
+test("reports are for owners and admins only", async () => {
+  for (const role of ["water", "manager"]) {
+    fixture = createFixture(role);
+    const response = await getReport({ report: "sales" });
+    assert.equal(response.statusCode, 403, role);
+    assert.equal(JSON.parse(response.body).code, "WATER_REPORTS_FORBIDDEN");
+  }
+});
+
+test("a report needs a known name and a valid period", async () => {
+  for (const [query, code] of [
+    [{ report: "profit" }, "WATER_REPORT_UNKNOWN"],
+    [{ report: "sales", from: "2026-12-31", to: "2026-12-01" }, "WATER_REPORT_PERIOD_INVALID"],
+    [{ report: "sales", from: "2026-02-30" }, "WATER_REPORT_PERIOD_INVALID"],
+  ]) {
+    fixture = createFixture("owner");
+    const response = await getReport(query);
+    assert.equal(response.statusCode, 400, response.body);
+    assert.equal(JSON.parse(response.body).code, code);
+  }
+});
+
+test("viewing a report is not audited; exporting it is, without phone numbers unless asked", async () => {
+  fixture = createFixture("owner");
+  fixture.sales = [{ id: 15, orderId: 15, productKey: "gwater-15pk", productName: "15pk Gwater", quantity: 2, totalAmount: 6000,
+    discountAmount: 0, paymentMethod: "credit", paymentStatus: "unpaid", customerId: 1, customerName: "Water customer",
+    date: "2026-12-10T09:00:00.000Z", dueDate: "2026-12-01" }];
+  let response = await getReport({ report: "outstanding" });
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  const { report } = JSON.parse(response.body);
+  assert.equal(report.rows[0].balanceCents, 6000);
+  assert.equal(report.columns.some((column) => column.key === "phone"), false);
+  assert.equal((fixture.audits || []).length, 0, "reading is not an export");
+  assert.equal(fixture.queries.some(({ statement }) => /FROM "customer" WHERE "organizationId" = \$1 AND id = ANY/.test(statement)), false);
+
+  fixture.closed = false;
+  response = await getReport({ report: "outstanding", format: "csv" });
+  const exported = JSON.parse(response.body);
+  assert.match(exported.filename, /^reebs-water-outstanding-start-to-\d{4}-\d{2}-\d{2}\.csv$/);
+  assert.match(exported.csv, /Water customer,1,60\.00/);
+  assert.equal(fixture.audits.at(-1).action, "WATER_REPORT_EXPORTED");
+  assert.deepEqual(fixture.audits.at(-1).metadata, { businessUnit: "WATER", report: "outstanding", from: null, to: null,
+    includePhone: false, rowCount: 1 });
+});
+
+test("phone numbers are read and exported only when asked, and corrections follow the period", async () => {
+  fixture = createFixture("admin");
+  fixture.sales = [{ id: 15, orderId: 15, productKey: "gwater-15pk", productName: "15pk Gwater", quantity: 2, totalAmount: 6000,
+    discountAmount: 0, paymentMethod: "credit", paymentStatus: "unpaid", customerId: 1, customerName: "Water customer",
+    date: "2026-12-10T09:00:00.000Z", dueDate: null }];
+  let response = await getReport({ report: "outstanding", format: "csv", includePhone: "1" });
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  assert.match(JSON.parse(response.body).csv, /Customer,Phone,/);
+  assert.match(JSON.parse(response.body).csv, /Water customer,0244000001,1,60\.00/);
+  assert.equal(fixture.audits.at(-1).metadata.includePhone, true);
+
+  // Sales has no phone column, so includePhone is ignored there.
+  fixture = createFixture("admin");
+  response = await getReport({ report: "sales", format: "csv", includePhone: "1" });
+  assert.equal(fixture.queries.some(({ statement }) => /^SELECT id, phone FROM "customer"/.test(statement)), false);
+  assert.equal(fixture.audits.at(-1).metadata.includePhone, false);
+
+  fixture = createFixture("owner");
+  fixture.corrections = [{ id: 3, createdAt: "2026-12-12T10:00:00.000Z", correctionType: "REALLOCATED", reason: "Wrong order.",
+    saleId: 15, orderId: 15, productKey: "gwater-15pk", originalReference: "WATER-51", replacementReference: null, actorName: "Owner" }];
+  response = await getReport({ report: "reconciliation", from: "2026-12-01", to: "2026-12-31" });
+  const { report } = JSON.parse(response.body);
+  assert.deepEqual(fixture.correctionReads[0], [7, "2026-12-01", "2026-12-31", "Africa/Accra"]);
+  assert.deepEqual(report.rows[0], { createdAt: "2026-12-12", type: "Moved", reference: "WATER-51", replacement: "",
+    order: "#15 15pk Gwater", reason: "Wrong order.", actor: "Owner" });
+});
+
+// Activity (RW-12).
+test("the activity log is for owners and admins, Water events only, and never returns raw metadata", async () => {
+  for (const role of ["water", "manager"]) {
+    fixture = createFixture(role);
+    const response = await getReport({ activity: "1" });
+    assert.equal(response.statusCode, 403, role);
+    assert.equal(JSON.parse(response.body).code, "WATER_ACTIVITY_FORBIDDEN");
+  }
+  fixture = createFixture("owner");
+  let response = await getReport({ activity: "1", before: "abc" });
+  assert.equal(JSON.parse(response.body).code, "WATER_ACTIVITY_QUERY_INVALID");
+  fixture = createFixture("owner");
+  fixture.auditRows = Array.from({ length: 52 }, (_, index) => ({
+    id: 100 - index, action: "WATER_COLLECTION_RECORDED", targetType: "waterSale", targetId: "12", userId: 12,
+    userName: "Water test user", createdAt: "2026-12-24T09:00:00.000Z",
+    metadata: { amountCents: 500, before: { unitCostAtSaleCents: 1500 } },
+  }));
+  response = await getReport({ activity: "1", type: "payments" });
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  const page = JSON.parse(response.body);
+  assert.equal(page.entries.length, 50);
+  assert.equal(page.nextBefore, 51);
+  assert.equal(JSON.stringify(page).includes("unitCostAtSaleCents"), false, "raw metadata stays on the server");
+  assert.deepEqual(fixture.activityReads[0][1], ["WATER\\_COLLECTION\\_%", "WATER\\_CUSTOMER\\_CREDIT\\_%", "WATER\\_PAYMENT\\_%"]);
+  fixture.closed = false;
+  response = await getReport({ activity: "1", type: "payments", before: "51" });
+  assert.deepEqual(JSON.parse(response.body).entries.map((entry) => entry.id), [50, 49]);
+  assert.equal(JSON.parse(response.body).nextBefore, null);
+});
+
+test("a price change is audited so it appears in Water activity", async () => {
+  fixture = createFixture("admin");
+  const response = await postWater({ action: "update_product_pricing", retailPrice: "31.00" });
+  assert.equal(response.statusCode, 200, fixture.lastError?.stack || response.body);
+  const audit = fixture.audits.find((entry) => entry.action === "WATER_PRICES_UPDATED");
+  assert.ok(audit, "price change audited");
+  assert.deepEqual(audit.metadata.changes, [{ priceType: "retail", previousPriceCents: 3000, newPriceCents: 3100 }]);
 });
