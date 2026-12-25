@@ -15,6 +15,7 @@ import {
 import { requireInternalUser } from "./_shared/internalApi.js";
 import { canViewCostPrices, redactCostFields } from "./_shared/accessControl.js";
 import { isSuperuserRole } from "./_shared/superuser.js";
+import { STOCK_UNIT_PATTERN, readStockDefaults } from "./_shared/stockUnits.js";
 import {
   describeProductChanges,
   findStaleFields,
@@ -151,7 +152,6 @@ export const parseReorderInput = (value) => {
 };
 
 export const DEFAULT_STOCK_UNIT = "each";
-const STOCK_UNIT_PATTERN = /^[a-z][a-z0-9 -]{0,23}$/;
 const OWNERSHIP_VALUES = new Set(["owned", "outsourced"]);
 
 // Each field is undefined when not sent, so an update keeps the stored value.
@@ -1937,11 +1937,12 @@ export async function handler(event = {}) {
     const isUpdate = Number.isFinite(parsedId) && parsedId > 0;
     // A missing reorder value keeps the stored one on update (RB-40); NULL would
     // violate the NOT NULL columns before the upsert's COALESCE could apply.
+    // A new item without a level takes the default from Settings (RB-17).
     const reorderLevel = reorderLevelInput.provided
       ? reorderLevelInput.value
       : isUpdate
         ? null
-        : DEFAULT_REORDER_LEVEL;
+        : (await readStockDefaults(client, organizationId)).lowStockLevel;
     const reorderQuantity = reorderQuantityInput.provided
       ? reorderQuantityInput.value
       : isUpdate

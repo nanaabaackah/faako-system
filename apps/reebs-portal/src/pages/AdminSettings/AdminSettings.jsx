@@ -7,6 +7,7 @@ import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import PortalAction from "../../components/PortalAction/PortalAction";
 import { faCalendarDays } from "../../icons/iconSet";
+import { REEBS_MODULE_KEYS, isReebsModuleActive } from "@faako/config";
 import { useAuth } from "../../components/AuthContext/AuthContext";
 import { getAdminQuickActions } from "../../utils/adminQuickActions";
 import {
@@ -151,6 +152,12 @@ const getInitials = (firstName, lastName, fallback = "") => {
   return "TM";
 };
 
+// Mirrors backend/functions/_shared/stockUnits.js (a test checks they match).
+const STOCK_UNIT_PATTERN = /^[a-z][a-z0-9 -]{0,23}$/;
+const DEFAULT_STOCK_UNITS = ["each", "pack", "set", "pair", "box", "roll", "bag", "metre"];
+const DEFAULT_LOW_STOCK_LEVEL = 2;
+const MAX_STOCK_UNITS = 30;
+
 function AdminSettings({ profileOnly = false }) {
   const { user, updateUser } = useAuth();
   const location = useLocation();
@@ -193,6 +200,17 @@ function AdminSettings({ profileOnly = false }) {
   const [portalSettingsLoading, setPortalSettingsLoading] = useState(false);
   const [portalSettingsError, setPortalSettingsError] = useState("");
   const [canManageDocumentIdentity, setCanManageDocumentIdentity] = useState(false);
+  // Stock defaults (RB-17): the low-stock level new items start with, and the unit list.
+  const [stockDefaultsForm, setStockDefaultsForm] = useState({
+    lowStockLevel: String(DEFAULT_LOW_STOCK_LEVEL),
+    units: [...DEFAULT_STOCK_UNITS],
+  });
+  const [unitDraft, setUnitDraft] = useState("");
+  const [stockDefaultsSaving, setStockDefaultsSaving] = useState(false);
+  const [stockDefaultsStatus, setStockDefaultsStatus] = useState("");
+  const [stockDefaultsError, setStockDefaultsError] = useState("");
+  const [canManageStockDefaults, setCanManageStockDefaults] = useState(false);
+  const [regionalSettings, setRegionalSettings] = useState(null);
   const [commercialSchedule, setCommercialSchedule] = useState(null);
   const [commercialLoading, setCommercialLoading] = useState(false);
   const [commercialLoadError, setCommercialLoadError] = useState("");
@@ -217,12 +235,14 @@ function AdminSettings({ profileOnly = false }) {
   const commercialScheduleAccess = getCommercialScheduleAccess(roleKey);
   const canManageCommercialSchedule = commercialScheduleAccess.canManage;
   const canViewCoreCommercialSchedule = commercialScheduleAccess.canViewCore;
-  const canViewCommercialSchedule = canViewCoreCommercialSchedule;
+  // Booking, delivery and deposit rules only matter while Bookings is switched on (R6).
+  const showCommercialRules = isReebsModuleActive(REEBS_MODULE_KEYS.BOOKINGS);
+  const canViewCommercialSchedule = canViewCoreCommercialSchedule && showCommercialRules;
   const showTabs = !profileOnly;
   const pageTitle = profileOnly ? "My Profile" : "Settings";
   const pageSubtitle = profileOnly
     ? "Update your name, username, delivery email, password, photo, and system preferences."
-    : "Manage your profile, staff access, commercial configuration, and portal controls.";
+    : "Manage your profile, staff access, business details and stock defaults.";
   const breadcrumbItems = [{ label: profileOnly ? "Profile" : "Settings" }];
   const legacyModuleLinks = useMemo(() => getAdminQuickActions(roleKey), [roleKey]);
 
@@ -380,6 +400,16 @@ function AdminSettings({ profileOnly = false }) {
         }
         setCanManageDocumentIdentity(
           Boolean(data?.capabilities?.canManageDocumentIdentity) && canManageIdentityForRole,
+        );
+        if (data?.stockDefaults) {
+          setStockDefaultsForm({
+            lowStockLevel: String(data.stockDefaults.lowStockLevel ?? DEFAULT_LOW_STOCK_LEVEL),
+            units: Array.isArray(data.stockDefaults.units) ? data.stockDefaults.units : [...DEFAULT_STOCK_UNITS],
+          });
+        }
+        if (data?.regional) setRegionalSettings(data.regional);
+        setCanManageStockDefaults(
+          Boolean(data?.capabilities?.canManageStockDefaults) && canManageIdentityForRole,
         );
       } catch (error) {
         if (error?.name !== "AbortError" && !ignore) {
@@ -653,6 +683,63 @@ function AdminSettings({ profileOnly = false }) {
     }
   };
 
+  const addStockUnit = () => {
+    const unit = unitDraft.trim().toLowerCase().replace(/\s+/g, " ");
+    setStockDefaultsError("");
+    if (!STOCK_UNIT_PATTERN.test(unit)) {
+      setStockDefaultsError("Use a short word for the unit, such as each, pack or set.");
+      return;
+    }
+    if (stockDefaultsForm.units.includes(unit)) {
+      setUnitDraft("");
+      return;
+    }
+    if (stockDefaultsForm.units.length >= MAX_STOCK_UNITS) {
+      setStockDefaultsError(`Keep the list to ${MAX_STOCK_UNITS} units or fewer.`);
+      return;
+    }
+    setStockDefaultsForm((previous) => ({ ...previous, units: [...previous.units, unit] }));
+    setUnitDraft("");
+  };
+
+  const removeStockUnit = (unit) => {
+    if (unit === "each") return;
+    setStockDefaultsForm((previous) => ({
+      ...previous,
+      units: previous.units.filter((entry) => entry !== unit),
+    }));
+  };
+
+  const saveStockDefaults = async (event) => {
+    event.preventDefault();
+    if (!canManageStockDefaults) return;
+    setStockDefaultsStatus("");
+    setStockDefaultsError("");
+    const level = Number(stockDefaultsForm.lowStockLevel);
+    if (!Number.isInteger(level) || level < 0) {
+      setStockDefaultsError("The low-stock level must be a whole number, 0 or more.");
+      return;
+    }
+    setStockDefaultsSaving(true);
+    try {
+      const data = await savePortalSettingsSection("stockDefaults", {
+        lowStockLevel: level,
+        units: stockDefaultsForm.units,
+      });
+      if (data?.stockDefaults) {
+        setStockDefaultsForm({
+          lowStockLevel: String(data.stockDefaults.lowStockLevel),
+          units: data.stockDefaults.units,
+        });
+      }
+      setStockDefaultsStatus("Stock defaults saved. New items will use them; existing items keep their own limits.");
+    } catch (error) {
+      setStockDefaultsError(error.message || "Stock defaults could not be saved.");
+    } finally {
+      setStockDefaultsSaving(false);
+    }
+  };
+
   const savePreferences = async (event) => {
     event.preventDefault();
     setPreferencesStatus("");
@@ -737,7 +824,7 @@ function AdminSettings({ profileOnly = false }) {
               className={activeTab === "config" ? "is-active" : ""}
               onClick={() => selectSettingsTab("config")}
             >
-              Commercial Config
+              Business
             </button>
             <button
               type="button"
@@ -1090,6 +1177,7 @@ function AdminSettings({ profileOnly = false }) {
 
         {activeTab === "config" && (
           <>
+            {showCommercialRules && (<>
             {commercialSaveError && (
               <ERPFormNotice
                 tone="danger"
@@ -1241,23 +1329,26 @@ function AdminSettings({ profileOnly = false }) {
                 </div>
               )}
             </section>
+            </>)}
 
             <section className="glass-card settings-panel">
               <div className="settings-panel-head settings-panel-head--split">
                 <div>
-                  <h3>Organization document identity</h3>
+                  <h3>Business details</h3>
                   <p className="settings-muted">
-                    Shared business contact details used when preparing REEBS documents.
+                    The name and contact details used on REEBS documents and emails.
                   </p>
                 </div>
                 {!canManageDocumentIdentity && (
                   <span className="settings-commercial-access">Read only</span>
                 )}
               </div>
-              <div className="settings-commercial-retired" role="note">
-                Legacy browser-only currency, tax and transport controls remain retired. They are not used as
-                shared commercial policy and are not migrated into the schedules above.
-              </div>
+              {showCommercialRules && (
+                <div className="settings-commercial-retired" role="note">
+                  Legacy browser-only currency, tax and transport controls remain retired. They are not used as
+                  shared commercial policy and are not migrated into the schedules above.
+                </div>
+              )}
               {portalSettingsLoading && (
                 <p className="settings-muted" role="status">Loading shared document identity…</p>
               )}
@@ -1325,7 +1416,112 @@ function AdminSettings({ profileOnly = false }) {
                     className="settings-primary"
                     disabled={!canManageDocumentIdentity || configSaving || portalSettingsLoading}
                   >
-                    {configSaving ? "Saving…" : canManageDocumentIdentity ? "Save document identity" : "Read only"}
+                    {configSaving ? "Saving…" : canManageDocumentIdentity ? "Save business details" : "Read only"}
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <section className="glass-card settings-panel" aria-labelledby="settings-stock-defaults-title">
+              <div className="settings-panel-head settings-panel-head--split">
+                <div>
+                  <h3 id="settings-stock-defaults-title">Stock defaults</h3>
+                  <p className="settings-muted">
+                    Used when a stock item is added. Existing items keep their own low-stock limit and unit.
+                  </p>
+                </div>
+                {!canManageStockDefaults && (
+                  <span className="settings-commercial-access">Read only</span>
+                )}
+              </div>
+              <form className="settings-form" onSubmit={saveStockDefaults}>
+                <div className="settings-grid">
+                  <label className="settings-stock-level">
+                    Low-stock level for new items
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="numeric"
+                      value={stockDefaultsForm.lowStockLevel}
+                      onChange={(e) => setStockDefaultsForm((prev) => ({ ...prev, lowStockLevel: e.target.value }))}
+                      disabled={!canManageStockDefaults || stockDefaultsSaving}
+                      required
+                    />
+                  </label>
+                </div>
+                <fieldset className="settings-stock-units" disabled={!canManageStockDefaults || stockDefaultsSaving}>
+                  <legend>Units</legend>
+                  <p className="settings-muted">Offered when an item&apos;s unit is chosen. &ldquo;each&rdquo; is always kept.</p>
+                  <ul className="settings-stock-unit-list">
+                    {stockDefaultsForm.units.map((unit) => (
+                      <li key={unit}>
+                        <span>{unit}</span>
+                        {unit !== "each" && canManageStockDefaults && (
+                          <button type="button" onClick={() => removeStockUnit(unit)} aria-label={`Remove ${unit}`}>
+                            Remove
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {canManageStockDefaults && (
+                    <div className="settings-stock-unit-add">
+                      <input
+                        type="text"
+                        value={unitDraft}
+                        onChange={(e) => setUnitDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addStockUnit();
+                          }
+                        }}
+                        placeholder="e.g. carton"
+                        aria-label="New unit"
+                        maxLength={24}
+                      />
+                      <button type="button" className="settings-advanced-refresh" onClick={addStockUnit}>
+                        Add unit
+                      </button>
+                    </div>
+                  )}
+                </fieldset>
+                {regionalSettings && (
+                  <dl className="settings-regional">
+                    <div>
+                      <dt>Currency</dt>
+                      <dd>{regionalSettings.currencyLabel}</dd>
+                    </div>
+                    <div>
+                      <dt>Time zone</dt>
+                      <dd>{regionalSettings.timezoneLabel}</dd>
+                    </div>
+                    <p className="settings-muted">Fixed for this release. Prices, documents and dates all use them.</p>
+                  </dl>
+                )}
+                {stockDefaultsStatus && (
+                  <ERPFormNotice tone="success" title="Stock defaults saved" onDismiss={() => setStockDefaultsStatus("")}>
+                    {stockDefaultsStatus}
+                  </ERPFormNotice>
+                )}
+                {stockDefaultsError && (
+                  <ERPFormNotice tone="danger" title="Stock defaults not saved" onDismiss={() => setStockDefaultsError("")}>
+                    {stockDefaultsError}
+                  </ERPFormNotice>
+                )}
+                <div className="settings-actions">
+                  {canManageIdentityForRole && (
+                    <button type="button" className="settings-advanced-refresh" onClick={() => navigate("/admin/inventory/products")}>
+                      Manage categories
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="settings-primary"
+                    disabled={!canManageStockDefaults || stockDefaultsSaving || portalSettingsLoading}
+                  >
+                    {stockDefaultsSaving ? "Saving…" : canManageStockDefaults ? "Save stock defaults" : "Read only"}
                   </button>
                 </div>
               </form>

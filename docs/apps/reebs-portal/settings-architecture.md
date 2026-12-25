@@ -56,3 +56,29 @@ and is no longer advertised as a Settings feature. Inventory template drafts are
 not shown in the active inventory menu because no outgoing message or document
 consumer uses them yet. They must not be described as live templates until a
 reviewed consumer, preview, and send/render test exist.
+
+## REEBS v1.0.0 Business tab (R6, RB-17)
+
+The "Commercial Config" tab is now **Business**:
+
+- **Business details.** This is the former document identity, unchanged in storage
+  (`portal.documentIdentity`).
+- **Stock defaults.** These are stored as `portal.stockDefaults` and changed through
+  `PUT /api/portal-settings` `{section: "stockDefaults"}`. Only Owners and Admins can
+  change them, and each change writes a `PORTAL_STOCK_DEFAULTS_UPDATED` audit entry
+  with the previous and new values.
+  - *Low-stock level for new items.* A new item created without a level takes this
+    value (default 2). Existing items keep their own stored limit, so no counts
+    change when it is edited.
+  - *Units.* This list feeds the unit suggestions in the Stock editor. "each" is
+    always kept, because it is the column default. Each unit must match the Stock
+    API's unit rule (`_shared/stockUnits.js`), and the list holds at most 30 units.
+- **Currency and time zone.** These are shown as fixed values (Ghana cedi,
+  Africa/Accra). Prices, documents, reports and dates assume them throughout, so
+  offering a choice would be untrue.
+- **Booking, delivery and deposit rules.** These are shown only while the Bookings
+  module is switched on.
+- **Manage categories.** This opens Product setup in Stock.
+
+The Advanced tab's quick links now leave out switched-off modules, which leaves only
+the Water app link in v1.

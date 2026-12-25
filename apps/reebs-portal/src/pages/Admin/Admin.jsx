@@ -79,6 +79,7 @@ import {
   faChevronLeft,
   faChevronRight,
 } from "../../icons/iconSet";
+import { loadPortalSettings } from "../../utils/portalSettings";
 
 const getCategory = (item) =>
   item?.specificCategory ||
@@ -685,6 +686,8 @@ function Admin() {
   const [bulkArchiveSaving, setBulkArchiveSaving] = useState(false);
   const [bulkVisibilitySaving, setBulkVisibilitySaving] = useState(false);
   const [websiteFilter, setWebsiteFilter] = useState("all");
+  // Units come from Settings → Stock defaults (RB-17); the built-in list covers a failed load.
+  const [stockUnitOptions, setStockUnitOptions] = useState(STOCK_UNIT_SUGGESTIONS);
   const [variantActionId, setVariantActionId] = useState(null);
   const [variantGenerateSaving, setVariantGenerateSaving] = useState(false);
   const newItemTemplate = {
@@ -901,6 +904,17 @@ function Admin() {
   useEffect(() => {
     refreshInventory();
   }, [refreshInventory]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadPortalSettings({ signal: controller.signal })
+      .then((data) => {
+        const units = data?.stockDefaults?.units;
+        if (Array.isArray(units) && units.length) setStockUnitOptions(units);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const loadVendors = useCallback(async () => {
     try {
@@ -6059,7 +6073,7 @@ function Admin() {
                     maxLength={24}
                   />
                   <datalist id="stock-unit-suggestions">
-                    {STOCK_UNIT_SUGGESTIONS.map((unit) => (
+                    {stockUnitOptions.map((unit) => (
                       <option key={unit} value={unit} />
                     ))}
                   </datalist>

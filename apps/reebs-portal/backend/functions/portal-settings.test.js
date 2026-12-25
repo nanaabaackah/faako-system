@@ -12,7 +12,13 @@ import {
   sanitizeDocumentIdentity,
   sanitizePortalPreferences,
   upsertPortalSetting,
+  FIXED_REGIONAL_SETTINGS,
 } from "./portal-settings.js";
+
+const DEFAULT_STOCK_DEFAULTS_VALUE = {
+  lowStockLevel: 2,
+  units: ["each", "pack", "set", "pair", "box", "roll", "bag", "metre"],
+};
 
 test("portal preference sanitizer normalizes supported options and defaults corrupt storage", () => {
   assert.deepEqual(
@@ -123,13 +129,15 @@ test("settings reads are tenant-scoped and return the exact public contract", as
       storePhone: "+233 20 000 0000",
       storeAddress: "Tema, Ghana",
     },
-    capabilities: { canManageDocumentIdentity: true },
+    stockDefaults: DEFAULT_STOCK_DEFAULTS_VALUE,
+    regional: FIXED_REGIONAL_SETTINGS,
+    capabilities: { canManageDocumentIdentity: true, canManageStockDefaults: true },
   });
   assert.match(calls[0].sql, /"organizationId" = \$1/);
   assert.match(calls[0].sql, /key = ANY\(\$2::text\[\]\)/);
   assert.deepEqual(calls[0].params, [
     7,
-    ["portal.preferences.user.42", PORTAL_DOCUMENT_IDENTITY_CONFIG_KEY],
+    ["portal.preferences.user.42", PORTAL_DOCUMENT_IDENTITY_CONFIG_KEY, "portal.stockDefaults"],
   ]);
 });
 
@@ -151,7 +159,9 @@ test("missing or malformed stored JSON safely returns defaults", async () => {
   assert.deepEqual(result, {
     preferences: DEFAULT_PORTAL_PREFERENCES,
     documentIdentity: DEFAULT_DOCUMENT_IDENTITY,
-    capabilities: { canManageDocumentIdentity: false },
+    stockDefaults: DEFAULT_STOCK_DEFAULTS_VALUE,
+    regional: FIXED_REGIONAL_SETTINGS,
+    capabilities: { canManageDocumentIdentity: false, canManageStockDefaults: false },
   });
 });
 
