@@ -1494,6 +1494,7 @@ enum AccountingSource {
   INVOICE_PAYMENT
   PAYSTACK_STANDALONE
   FAAKO_SUBSCRIPTION
+  PAYSTACK_FEE
 }
 
 enum AccountingInterval {

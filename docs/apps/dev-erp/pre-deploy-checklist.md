@@ -45,6 +45,7 @@
 
 - Verify rent, invoice, accounting, payment-adjacent, and reporting calculations before deploy.
 - For invoices, verify total, payment received, balance due, and manual status behavior for unpaid, partially paid, and fully paid records.
+- Deploy migration `20261225100000_paystack_fee_accounting_source` before the code that records Paystack fees. After the first live Paystack payment, confirm a "Paystack fee" expense appears in Finance > Expenses and matches the fee on Paystack's transaction page.
 
 ## Inventory/bookings/orders if relevant
 
