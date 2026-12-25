@@ -24,6 +24,7 @@ import { resendWebhookRoutes } from "./notifications/resend-webhook.js";
 import { proposalPublicRoutes } from "./travel-plans/proposal-public-routes.js";
 import { packPublicRoutes } from "./travel-plans/pack-public-routes.js";
 import { feedbackPublicRoutes, feedbackStaffRoutes } from "./feedback/routes.js";
+import { retentionRoutes } from "./retention/routes.js";
 import { communicationRoutes } from "./notifications/communication-routes.js";
 import packageManifest from "../package.json" with { type: "json" };
 
@@ -64,7 +65,7 @@ export const createLimiter = ({ limit, windowMs, maxClients = 10_000, clock = Da
 
 const issuesFor = (error) => error.issues.map((issue) => ({ field: issue.path.join("."), code: issue.code, message: issue.message }));
 
-export const createApp = ({ repository, estimatorService, currencyService, contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, resendWebhook = null, proposalClient = null, packClient = null, feedbackRepository = null, feedbackReviews = null, allowedOrigins = [], agentToken = "", staffAuth, startupReceipt, portal = null, environment = "test", trustedProxyHops = 0, turnstileVerifier = null, continuationLinks = null, templateTestSenderFactory = null, logger = createLogger("travel-with-ease-api") }) => {
+export const createApp = ({ repository, estimatorService, currencyService, contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, resendWebhook = null, proposalClient = null, packClient = null, feedbackRepository = null, feedbackReviews = null, retentionService = null, allowedOrigins = [], agentToken = "", staffAuth, startupReceipt, portal = null, environment = "test", trustedProxyHops = 0, turnstileVerifier = null, continuationLinks = null, templateTestSenderFactory = null, logger = createLogger("travel-with-ease-api") }) => {
   assertApiStartup({ environment, repository, staffAuth, allowedOrigins, agentToken, startupReceipt });
   if (contentRepository && !staffAuth) throw new Error("CMS requires staff sessions.");
   if (mediaService && !staffAuth) throw new Error("Media requires staff sessions.");
@@ -107,6 +108,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
   if (repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/search", portalSearchRoutes({ pool: repository.pool, organisationId: repository.organisationId }));
   if(repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/communications",communicationRoutes({pool:repository.pool,organisationId:repository.organisationId,environment}));
   if (travelPlanRepository) app.use("/api/agent/travel-plans", travelPlanRoutes({ repository: travelPlanRepository, auth: staffAuth }));
+  if (retentionService && staffAuth) app.use("/api/agent/retention", retentionRoutes({ service: retentionService, auth: staffAuth }));
   if (feedbackRepository && staffAuth) app.use("/api/agent/feedback", feedbackStaffRoutes({ repository: feedbackRepository, reviews: feedbackReviews, auth: staffAuth }));
 
   const intakeConfiguration = repository?.pool && repository?.organisationId
