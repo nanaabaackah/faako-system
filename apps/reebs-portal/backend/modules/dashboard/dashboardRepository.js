@@ -81,6 +81,135 @@ const CORE_PRODUCT_FILTER = `
       AND water_config."isActive" = TRUE
   )`;
 
+// The Stock list's own scope (inventory.js): not archived or deleted, Water excluded.
+// Inactive items stay in, because the Stock list shows them, so every Dashboard count
+// matches the Stock view its card opens.
+const STOCK_LIST_FILTER = `
+  p."organizationId" = $1
+  AND COALESCE(p."isArchived", FALSE) = FALSE
+  AND COALESCE(p."isDeleted", FALSE) = FALSE
+  AND UPPER(COALESCE(p."sourceCategoryCode", '')) <> 'WATER'
+  AND NOT EXISTS (
+    SELECT 1
+    FROM "waterProductConfig" water_config
+    WHERE water_config."organizationId" = p."organizationId"
+      AND water_config."inventoryProductId" = p.id
+      AND water_config."isActive" = TRUE
+  )`;
+
+// Same segments as getInventorySegment on the Stock page: ownership first (R4.1),
+// then the RENTAL source category; everything else is retail.
+const STOCK_SEGMENT_SQL = `CASE
+  WHEN LOWER(COALESCE(p.ownership, 'owned')) = 'outsourced' THEN 'outsourced'
+  WHEN UPPER(COALESCE(p."sourceCategoryCode", '')) = 'RENTAL' THEN 'rental'
+  ELSE 'shop'
+END`;
+
+// Matches COST_COVERAGE_THRESHOLD in src/domains/inventory/stockValuation.js (a test checks).
+const COST_COVERAGE_THRESHOLD = 0.8;
+
+const todayInAccra = () => new Date().toISOString().slice(0, 10); // Africa/Accra is UTC+0.
+
+const buildRetailValuation = (row, canViewCostPrices) => {
+  const inStockItems = numberValue(row.retail_in_stock);
+  const sellingValueCents = numberValue(row.retail_selling_cents);
+  // Without the cost permission nothing about cost leaves the server, not even coverage.
+  if (!canViewCostPrices) return { basis: "selling", valueCents: sellingValueCents, inStockItems };
+  const costedItems = numberValue(row.retail_costed);
+  const coverage = inStockItems ? costedItems / inStockItems : 0;
+  const costIsReliable = inStockItems > 0 && coverage >= COST_COVERAGE_THRESHOLD;
+  return {
+    basis: costIsReliable ? "cost" : "selling",
+    valueCents: costIsReliable ? numberValue(row.retail_cost_cents) : sellingValueCents,
+    sellingValueCents,
+    inStockItems,
+    costedItems,
+    coverage,
+    costIsReliable,
+  };
+};
+
+const fetchStockSummary = async ({ client, organizationId, today = todayInAccra(), canViewCostPrices = false }) => {
+  const result = await client.query(
+    `WITH core AS (
+       SELECT
+         COALESCE(p.stock, 0) AS stock,
+         COALESCE(p."reorderLevel", 2) AS reorder_level,
+         GREATEST(COALESCE(p.price, 0), 0) AS price_cents,
+         COALESCE(p."purchasePriceGhs", 0) AS cost_cents,
+         COALESCE(p."showOnWebsite", FALSE) AS on_website,
+         ${STOCK_SEGMENT_SQL} AS segment
+       FROM "product" p
+       WHERE ${STOCK_LIST_FILTER}
+     )
+     SELECT
+       COUNT(*) AS items,
+       COUNT(*) FILTER (WHERE segment = 'shop') AS retail_items,
+       COALESCE(SUM(GREATEST(stock, 0)) FILTER (WHERE segment = 'shop'), 0) AS retail_units,
+       COUNT(*) FILTER (WHERE segment = 'rental') AS rental_items,
+       COALESCE(SUM(GREATEST(stock, 0)) FILTER (WHERE segment = 'rental'), 0) AS rental_capacity,
+       COUNT(*) FILTER (WHERE segment = 'outsourced') AS outsourced_items,
+       COUNT(*) FILTER (WHERE segment <> 'rental' AND stock > 0 AND stock <= reorder_level) AS low_stock,
+       COUNT(*) FILTER (WHERE stock <= 0) AS out_of_stock,
+       COUNT(*) FILTER (WHERE on_website) AS on_website,
+       COUNT(*) FILTER (WHERE NOT on_website) AS hidden_from_website,
+       COUNT(*) FILTER (WHERE price_cents <= 0) AS missing_price,
+       COALESCE(SUM(GREATEST(stock, 0)::bigint * price_cents) FILTER (WHERE segment = 'shop'), 0) AS retail_selling_cents,
+       COUNT(*) FILTER (WHERE segment = 'shop' AND stock > 0) AS retail_in_stock,
+       COUNT(*) FILTER (WHERE segment = 'shop' AND stock > 0 AND cost_cents > 0) AS retail_costed,
+       COALESCE(SUM(stock::bigint * cost_cents) FILTER (WHERE segment = 'shop' AND stock > 0 AND cost_cents > 0), 0) AS retail_cost_cents
+     FROM core`,
+    [organizationId]
+  );
+  const row = result.rows[0] || {};
+
+  // Open bookings that hold rental items (decision D3). Only counts and units: no
+  // customer, venue or amount is read.
+  const commitments = await client.query(
+    `SELECT
+       COUNT(DISTINCT b.id) FILTER (
+         WHERE COALESCE(b."eventEndDate", b."eventDate")::date < $2::date
+       ) AS past_open_bookings,
+       COALESCE(SUM(bi.quantity) FILTER (
+         WHERE b."eventDate"::date <= $2::date
+           AND COALESCE(b."eventEndDate", b."eventDate")::date >= $2::date
+       ), 0) AS held_today
+     FROM "bookingItem" bi
+     JOIN "booking" b
+       ON b.id = bi."bookingId"
+      AND b."organizationId" = bi."organizationId"
+     JOIN "product" p
+       ON p.id = bi."productId"
+      AND p."organizationId" = bi."organizationId"
+     WHERE ${STOCK_LIST_FILTER}
+       AND ${STOCK_SEGMENT_SQL} = 'rental'
+       AND LOWER(COALESCE(b.status, '')) IN ('pending', 'confirmed')`,
+    [organizationId, today]
+  );
+  const held = commitments.rows[0] || {};
+  const rentalCapacity = numberValue(row.rental_capacity);
+  const heldToday = numberValue(held.held_today);
+
+  return {
+    today,
+    items: numberValue(row.items),
+    retail: { items: numberValue(row.retail_items), units: numberValue(row.retail_units) },
+    rental: {
+      items: numberValue(row.rental_items),
+      capacity: rentalCapacity,
+      heldToday,
+      availableToday: Math.max(rentalCapacity - heldToday, 0),
+    },
+    outsourced: { items: numberValue(row.outsourced_items) },
+    lowStock: numberValue(row.low_stock),
+    outOfStock: numberValue(row.out_of_stock),
+    website: { shown: numberValue(row.on_website), hidden: numberValue(row.hidden_from_website) },
+    missingPrice: numberValue(row.missing_price),
+    bookingsPastEnd: numberValue(held.past_open_bookings),
+    valuation: buildRetailValuation(row, canViewCostPrices),
+  };
+};
+
 const fetchOrderSummary = async ({ client, columns, organizationId, window }) => {
   const coreFilter = buildCoreOrderFilter(columns);
   const grandTotal = hasColumn(columns, "order", "grandTotalCents")
@@ -186,29 +315,6 @@ const fetchBookingSummary = async ({ client, organizationId, window }) => {
     upcoming: numberValue(row.upcoming),
     completionDue: numberValue(row.completion_due),
     inWindow: numberValue(row.bookings_in_window),
-  };
-};
-
-const fetchInventorySummary = async ({ client, organizationId }) => {
-  const result = await client.query(
-    `SELECT
-       COUNT(*) AS active_products,
-       COUNT(*) FILTER (WHERE COALESCE(p.stock, 0) <= 0) AS unavailable,
-       COUNT(*) FILTER (
-         WHERE COALESCE(p.stock, 0) > 0
-           AND COALESCE(p.stock, 0) <= GREATEST(COALESCE(p."reorderLevel", 2), 0)
-       ) AS low_stock,
-       COUNT(*) FILTER (WHERE COALESCE(p.price, 0) <= 0) AS missing_price
-     FROM "product" p
-     WHERE ${CORE_PRODUCT_FILTER}`,
-    [organizationId]
-  );
-  const row = result.rows[0] || {};
-  return {
-    activeProducts: numberValue(row.active_products),
-    unavailable: numberValue(row.unavailable),
-    lowStock: numberValue(row.low_stock),
-    missingPrice: numberValue(row.missing_price),
   };
 };
 
@@ -332,7 +438,7 @@ const fetchInventoryActivity = async ({ client, organizationId, window }) => {
   }));
 };
 
-const buildAttention = ({ orders, bookings, inventory, delivery, permissions }) => sortAttentionItems([
+const buildAttention = ({ orders, bookings, stock, delivery, permissions }) => sortAttentionItems([
   permissions.canReadOrders && createAttentionItem({
     id: "overdue-fulfillment",
     severity: "critical",
@@ -379,20 +485,38 @@ const buildAttention = ({ orders, bookings, inventory, delivery, permissions }) 
     actionLabel: "Review bookings",
   }),
   permissions.canReadInventory && createAttentionItem({
+    id: "out-of-stock",
+    severity: "warning",
+    count: stock?.outOfStock,
+    label: "Items are out of stock",
+    detail: "Nothing is left on hand. Water stock is excluded.",
+    href: "/admin/inventory?stock=out",
+    actionLabel: "View out of stock",
+  }),
+  permissions.canReadInventory && createAttentionItem({
     id: "low-stock",
     severity: "warning",
-    count: Number(inventory?.lowStock || 0) + Number(inventory?.unavailable || 0),
-    label: "Core inventory needs attention",
-    detail: "Items are at their reorder level or unavailable. Water stock is excluded.",
-    href: "/admin/inventory?stock=low&reorder=1",
-    actionLabel: "Review stock",
+    count: stock?.lowStock,
+    label: "Items are at their reorder level",
+    detail: "Retail and outsourced items at or below their low-stock limit.",
+    href: "/admin/inventory?stock=low",
+    actionLabel: "View low stock",
+  }),
+  permissions.canReadInventory && createAttentionItem({
+    id: "bookings-past-end",
+    severity: "info",
+    count: stock?.bookingsPastEnd,
+    label: "Past bookings still hold rental stock",
+    detail: "Their end date has passed but they are still open. Owners and admins can close them from the item's Booking windows.",
+    href: "/admin/inventory?scope=rental",
+    actionLabel: "View rentals",
   }),
   permissions.canConfigureInventory && createAttentionItem({
     id: "missing-price",
     severity: "warning",
-    count: inventory?.missingPrice,
-    label: "Pricing configuration needs attention",
-    detail: "Active Core products do not have a positive selling price.",
+    count: stock?.missingPrice,
+    label: "Items have no selling price",
+    detail: "Stock items without a positive selling price.",
     href: "/admin/inventory",
     actionLabel: "Configure prices",
   }),
@@ -426,9 +550,18 @@ const fetchDashboardOverview = async ({ client, organizationId, window, permissi
   const bookings = permissions.canReadBookings
     ? await readWidget("bookings", () => fetchBookingSummary({ client, organizationId, window }))
     : null;
-  const inventory = permissions.canReadInventory
-    ? await readWidget("inventory", () => fetchInventorySummary({ client, organizationId }))
+  const stock = permissions.canReadInventory
+    ? await readWidget("stock", () => fetchStockSummary({
+      client, organizationId, canViewCostPrices: Boolean(permissions.canViewCostPrices),
+    }))
     : null;
+  // Older consumers read summary.inventory; it now carries the Stock-list figures.
+  const inventory = stock && {
+    activeProducts: stock.items,
+    unavailable: stock.outOfStock,
+    lowStock: stock.lowStock,
+    missingPrice: stock.missingPrice,
+  };
   const delivery = permissions.canReadDelivery
     ? await readWidget("delivery", () => fetchDeliverySummary({ client, organizationId }))
     : null;
@@ -460,14 +593,18 @@ const fetchDashboardOverview = async ({ client, organizationId, window, permissi
 
   return {
     unavailable,
-    attention: buildAttention({ orders, bookings, inventory, delivery, permissions }),
-    summary: { orders: visibleOrders, bookings, inventory, delivery, payments },
+    attention: buildAttention({ orders, bookings, stock, delivery, permissions }),
+    summary: { orders: visibleOrders, bookings, inventory, stock, delivery, payments },
     activity,
   };
 };
 
 export {
+  COST_COVERAGE_THRESHOLD,
   CORE_PRODUCT_FILTER,
+  STOCK_LIST_FILTER,
+  buildRetailValuation,
+  fetchStockSummary,
   buildCoreBookingFilter,
   buildCoreOrderFilter,
   fetchDashboardOverview,

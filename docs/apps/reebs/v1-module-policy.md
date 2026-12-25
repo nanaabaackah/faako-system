@@ -54,6 +54,12 @@ On desktop the quick-access tabs are hidden because they duplicated the sidebar.
 Tablet and mobile keep the bar: Dashboard, Stock, Settings, and Water for Water
 roles.
 
+The Dashboard follows the same policy on the server (R5). `dashboardOverview`
+does not read or return figures from a switched-off module: Orders, Bookings,
+Delivery, Payments and Customers send nothing while they are off, whatever the
+user's role allows. See `dashboard-quick-access-revamp.md`, "REEBS v1.0.0 stock
+dashboard".
+
 ## Before releasing the policy to an environment
 
 1. On every POS device, open Sync Review and confirm nothing is queued. Queued
