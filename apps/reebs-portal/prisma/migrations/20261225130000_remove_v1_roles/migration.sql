@@ -1,6 +1,9 @@
 -- Owner decision (25 Dec 2026): REEBS v1.0.0 has four roles: Owner, Admin, Staff and
 -- Water (plus the Superuser account). The Manager, Warehouse and Driver roles are
 -- removed, and the owner chose to move every account holding one of them to Staff.
+-- The old "Sales" label is moved to Staff too (owner, 25 Dec 2026). Permissions
+-- already treated Sales as Staff, but Stock only accepts the label "Staff", so a
+-- Sales account could not send stock edits for approval. After this it can.
 --
 -- Data only: no table or column changes. Each moved account gets an audit entry
 -- with its previous role. Invitations not yet accepted or revoked are moved too,
@@ -8,9 +11,9 @@
 -- holds a removed role, so it is safe to run again.
 --
 -- Staff can view stock and send edit requests for approval, so a former Driver
--- gains that access (the owner accepted this). A former Manager or Warehouse user
--- loses access, including cost prices; an owner can give the cost switch back per
--- user in Users & Permissions.
+-- or Sales account gains that access (the owner accepted this). A former Manager
+-- or Warehouse account loses access, including cost prices; an owner can give the
+-- cost switch back per user in Users & Permissions.
 --
 -- Rollback (docs/security/authorisation-current-state.md, "Roles in v1"):
 --   UPDATE "user" u
@@ -27,7 +30,7 @@
 WITH target AS (
   SELECT u.id, u."organizationId", u.role AS previous_role
   FROM "user" u
-  WHERE LOWER(BTRIM(COALESCE(u.role, ''))) IN ('manager', 'warehouse', 'driver')
+  WHERE LOWER(BTRIM(COALESCE(u.role, ''))) IN ('manager', 'warehouse', 'driver', 'sales')
   FOR UPDATE
 ),
 moved AS (
@@ -51,14 +54,14 @@ SELECT
   jsonb_build_object(
     'previousRole', t.previous_role,
     'newRole', 'Staff',
-    'reason', 'REEBS v1.0.0 removes the Manager, Warehouse and Driver roles (owner decision, 25 Dec 2026)',
+    'reason', 'REEBS v1.0.0 removes the Manager, Warehouse and Driver roles and the Sales label (owner decision, 25 Dec 2026)',
     'migration', '20261225130000_remove_v1_roles'
   ),
   'migration',
   'access',
   'warning',
   'ok',
-  'Moved the account from ' || t.previous_role || ' to Staff: that role was removed in v1.0.0.',
+  'Moved the account from ' || t.previous_role || ' to Staff: v1.0.0 has Owner, Admin, Staff and Water roles.',
   'system',
   'Database migration',
   NOW()
@@ -67,6 +70,6 @@ JOIN moved m ON m.id = t.id;
 
 UPDATE "userInvitation"
    SET role = 'Staff'
- WHERE LOWER(BTRIM(COALESCE(role, ''))) IN ('manager', 'warehouse', 'driver')
+ WHERE LOWER(BTRIM(COALESCE(role, ''))) IN ('manager', 'warehouse', 'driver', 'sales')
    AND "acceptedAt" IS NULL
    AND "revokedAt" IS NULL;

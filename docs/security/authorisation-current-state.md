@@ -162,8 +162,11 @@ the role replaces that.)
   role to Staff (the owner's choice), with an audited `USER_ACCESS_UPDATED` entry that
   records the previous role. It moves pending invitations too. It does nothing on a
   second run. Its header holds the rollback SQL; roll the code back first.
-  - Production had one Driver account on 24 Dec. It gains Staff access: it can view
-    stock and send edit requests for approval. A former Manager or Warehouse account
+  - The old "Sales" label moves to Staff too. Permissions already read Sales as
+    Staff, but Stock's own checks accept only the label "Staff", so a Sales account
+    could not send stock edits for approval.
+  - Production had one Driver and one Sales account on 24 Dec. Both gain Staff access:
+    they can view stock and send edit requests for approval. A former Manager or Warehouse account
     loses access, including cost prices. An owner can give the cost switch back per user.
 - The API refuses a removed role on create, update and invite (400, "Manager,
   Warehouse and Driver roles were removed in v1.0.0"); it does not quietly save them
@@ -172,7 +175,8 @@ the role replaces that.)
   It never gets more than Staff: allowed-role lists are compared by name, without the
   aliases (`hasAnyRole`, and `roleMatchesAllowedRoles` in the portal), so a list that
   still names `manager` or `driver` matches no one. Stock's own role helpers in
-  `inventory.js` read the label as written, so such a label is read only in Stock.
+  `inventory.js` read the label as written, so such a label is read only in Stock
+  (Viewer and Custodian labels too; production had none on 24 Dec).
 - Stock adjustments (`POST /api/stock`, `inventory:adjust`) and direct item edits are
   now Owner and Admin only. Staff send edit requests that an Owner or Admin approves.
 - Code in switched-off modules (Delivery, HR, Orders, Accounting) still names the
