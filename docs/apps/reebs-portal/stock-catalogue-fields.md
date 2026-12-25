@@ -191,3 +191,34 @@ In the Stock list, owners, admins and managers can select rows. The bulk bar the
 those two; Move and Archive stay with owners and admins. Larger selections go in batches
 of 200. A **Website** filter lists items shown or hidden, and the row note under each
 name says "On website" for shown items.
+
+## Booking windows and the housekeeping close (R4.3c, decision D3)
+
+The Stock editor shows a **Booking windows** section for rental items. It lists every open
+booking (pending or confirmed) that holds the item, with its dates, reference, status,
+quantity and any variant SKUs. It comes from `GET /api/stockBookings?productId=` and needs
+`inventory:read`. It returns no customer name, contact, venue, notes or amounts. At most 100
+windows are returned, and the list says when there are more.
+
+Availability is still worked out per booking date (`bookingAvailability`), so this list
+explains the numbers rather than changing them. A booking that ended before today but was
+never closed is marked **Past its end date**.
+
+Owners and admins get one action on each past booking, through
+`POST /api/stockBookings` `{productId, bookingId, action}`:
+
+- a past **confirmed** booking can be marked **completed**;
+- a past **pending** booking can be marked **cancelled**.
+
+Nothing else is offered. Cancelling a confirmed booking is left to the Bookings module,
+because it may involve a refund. A booking that is still running or ahead is refused
+(`BOOKING_NOT_PAST`), as is one already closed (`BOOKING_LOCKED`). There is no bulk close,
+and reservations are never reset. Each close runs in one transaction:
+
+1. lock the booking row and check it holds the item;
+2. release its variant reservations;
+3. set the status;
+4. write a `BOOKING_COMPLETED` or `BOOKING_CANCELLED` audit entry with
+   `metadata.source = "stock_housekeeping"` and the previous status.
+
+Payments, invoices and the booking's other fields are not changed.

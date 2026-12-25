@@ -643,6 +643,32 @@ body.admin-theme .inventory-menu-trigger[aria-expanded="true"] {
   text-align: right;
 }
 
+/* Booking windows (R4.3c): past bookings that still hold stock read as a warning, not a border. */
+.inventory-booking-window .inventory-detail-history-quantity {
+  gap: 8px;
+}
+
+.inventory-booking-window .inventory-detail-history-quantity button {
+  white-space: nowrap;
+}
+
+@media (max-width: 540px) {
+  .inventory-booking-window {
+    flex-wrap: wrap;
+  }
+
+  .inventory-booking-window.is-past .inventory-detail-history-quantity {
+    flex: 1 0 100%;
+    grid-auto-flow: column;
+    justify-content: space-between;
+    align-items: center;
+  }
+}
+
+.inventory-booking-window.is-past > div:first-child span {
+  color: var(--sys-warning);
+}
+
 @media (max-width: 540px) {
   .inventory-detail-history-head,
   .inventory-detail-history-pagination {
