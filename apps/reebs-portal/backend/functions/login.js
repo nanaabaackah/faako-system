@@ -9,6 +9,7 @@ import { isCrossSiteBrowserRequest, json } from "./_shared/http.js";
 import { buildUserSessionCookie, signUserToken } from "./_shared/userAuth.js";
 import { getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
 import { toReebsSessionUserDto } from "@faako/api-contracts/reebs";
+import { canViewCostPrices } from "./_shared/accessControl.js";
 import { reebsLoginInputSchema, validationIssues } from "@faako/validation";
 import {
   createUserSession,
@@ -32,6 +33,8 @@ export const buildSuccessfulLoginResponse = (
   sessionCreatedAt: session.createdAt,
   sessionLastSeenAt: session.lastSeenAt,
   expiresInHours: Math.round(sessionTtlMs / (1000 * 60 * 60)),
+  // UX only, as in authSession: the API strips cost fields itself (RB-08).
+  capabilities: { canViewCostPrices: canViewCostPrices(user) },
 }, {
   "Set-Cookie": buildUserSessionCookie(event, token, { ttlMs: sessionTtlMs }),
 });
@@ -99,14 +102,14 @@ export async function handler(event) {
     }
     const result = isUsernameOnly
       ? await client.query(
-        `SELECT id, "firstName", "lastName", "fullName", email, "personalEmail", role, "organizationId", password, "loginAttempts", "lockedUntil"
+        `SELECT id, "firstName", "lastName", "fullName", email, "personalEmail", role, "organizationId", permissions, password, "loginAttempts", "lockedUntil"
          FROM "user"
          WHERE SPLIT_PART(LOWER(email), '@', 1) = $1
          LIMIT 1`,
         [normalizedEmail]
       )
       : await client.query(
-        `SELECT id, "firstName", "lastName", "fullName", email, "personalEmail", role, "organizationId", password, "loginAttempts", "lockedUntil"
+        `SELECT id, "firstName", "lastName", "fullName", email, "personalEmail", role, "organizationId", permissions, password, "loginAttempts", "lockedUntil"
          FROM "user"
          WHERE LOWER(email) = $1
          LIMIT 1`,

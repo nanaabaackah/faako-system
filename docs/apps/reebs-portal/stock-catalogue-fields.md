@@ -110,9 +110,12 @@ prices are recorded by field name only, because audit readers may not hold
 ## Stale edits (R4.2, RB-04)
 
 An update may send `expected`, an object of the field values the editor last loaded,
-exactly as the API returned them (prices in cedis). Note the save itself still sends a
-whole-number price in pesewas, as the Stock page does today, for example
-`{ "id": 7, "price": 1250, "expected": { "price": 10 } }`. If any stored value differs,
+exactly as the API returned them (prices in cedis). Note the save itself sends prices in
+pesewas, as the Stock page does today, for example
+`{ "id": 7, "priceCents": 1250, "expected": { "price": 10 } }`. Whole-number fields
+(category id, reorder level and quantity, attendants) compare by value, so `"19"` matches
+`19`. `imageUrl` is not a stale-check field from the editor's side: the list returns a
+fallback image when an item has none, so the editor leaves it out. If any stored value differs,
 the save is refused before anything is written, including a staff edit request:
 
 - `409`, legacy `code: "STALE_EDIT"`, shared `apiError.code: "conflict"`, `meta.requestId`;
@@ -122,3 +125,51 @@ Allowed keys are the audited product fields plus `vendorIds`; an unknown key is 
 `400 VALIDATION_ERROR`. Cost fields are ignored for users without `inventory:cost_view`,
 so a guess cannot reveal a cost. A save without `expected` behaves as before, so current
 clients keep working; the Stock editor sends it from R4.3.
+
+## In the Stock editor (R4.3)
+
+Owners, admins and managers see **Ownership**, **Unit** and **Show on website** in the
+item editor; staff see them read-only. Changes autosave like the other fields and are
+audited. The Stock list's "Outsourced" filter uses the stored ownership, falling back to
+supplier links only for responses without it. New items still start hidden; open the item
+to show it on the website.
+
+From R4.3b the editor is the shared `ERPDrawer` on the right (full width on phones).
+The footer holds the autosave status, **Adjust stock** (for roles that adjust stock
+directly) and **Save changes** / **Send for approval**. Closing the drawer, pressing
+Escape, moving to the previous or next item, or choosing Adjust stock while an edit has
+not been stored asks "Leave without saving?" first; before R4.3b those edits were
+dropped without a word.
+
+## Stock value (R4.3b, RB-15/RB-45)
+
+The Stock page works out values from each item; it no longer reads the stored
+`stockValue` column, which is selling price × stock and is only refreshed on some writes.
+The rules live in `src/domains/inventory/stockValuation.js` so the Dashboard (R5) can
+reuse them.
+
+- **Selling value** is stock on hand × selling price.
+- **Cost value** is stock on hand × the cedi purchase price. GBP and CAD purchase prices
+  are another currency with no stored rate, so they do not count as a cedi cost. Items
+  without a cedi cost are left out of the cost total; they are not counted at selling
+  price.
+- The "Stock value" card shows the cost total only to people who can see cost prices
+  **and** only when at least 80% of the items in stock have a cedi cost
+  (`COST_COVERAGE_THRESHOLD`). Otherwise it shows the selling value, labelled "At selling
+  price". People who can see costs also get a line such as "Cost price known for 2 of
+  907 items in stock".
+- Item cards show "No cost price" instead of repeating the selling value as a cost.
+
+## Stock list layout (R4.3b, RB-13)
+
+On desktop the list shows each item's SKU, and its supplier if it has one, under the
+name instead of in separate SKU and Vendor columns, which were mostly "-". Every column
+but Product has a fixed width (in `src/styles/admin.css`, beside the table-layout rules),
+so names get the spare room and the actions button keeps its size; below 56rem the table
+scrolls sideways. Search still matches SKU and barcode. The breadcrumbs say "Stock".
+
+On phones (720px and narrower) the list is one compact row per item: name and category
+on the left, price and quantity on the right, with "Low" or "Out of stock" beside the
+quantity. Tapping a row opens the editor drawer, which has Adjust stock and, for owners
+and admins, Archive item. Bulk selection, Copy SKU and Copy barcode stay in the row menu
+on wider screens.

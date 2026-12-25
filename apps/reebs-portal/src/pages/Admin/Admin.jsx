@@ -1,7 +1,17 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable no-unused-vars */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatedLoadingState, ERPFormNotice, MonthField, SelectField, useToast } from "@faako/ui";
+import {
+  AnimatedLoadingState,
+  ERPActionBar,
+  ERPDrawer,
+  ERPFormNotice,
+  ERPPrimaryAction,
+  ERPSecondaryAction,
+  MonthField,
+  SelectField,
+  useToast,
+} from "@faako/ui";
 import "./Admin.css";
 import { Link, useLocation } from "react-router-dom";
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
@@ -10,6 +20,13 @@ import ModuleTopbarMenu from "../../components/ModuleTopbarMenu/ModuleTopbarMenu
 import { useAuth } from "../../components/AuthContext/AuthContext";
 import { useCart } from "../../components/CartContext/CartContext";
 import { useConfirm } from "../../hooks/useConfirm";
+import {
+  buildExpectedValues,
+  describeStaleFields,
+  isStaleEditResponse,
+  mergeOwnEdits,
+  shouldScheduleAutosave,
+} from "./stockEditorSave.js";
 import SearchField from "../../components/SearchField/SearchField";
 import { archiveSequentially } from "../../components/TableControls/bulkArchive.js";
 import { InlineNotice } from "../../components/InlineNotice/InlineNotice";
@@ -43,6 +60,12 @@ import {
   isInactiveVariant,
   isVariantParentItem,
 } from "../../domains/inventory/inventoryViewModel";
+import {
+  describeCostCoverage,
+  getCostValue,
+  getSellingValue,
+  summarizeStockValuation,
+} from "../../domains/inventory/stockValuation.js";
 import {
   faEllipsisHorizontal,
   faFolderOpen,
@@ -247,10 +270,32 @@ const toNumber = (value, fallback = 0) => {
   return Number.isFinite(num) ? num : fallback;
 };
 
+const formatDetailAutosaveStatus = (status, savedAt) => {
+  switch (status) {
+    case "saving":
+    case "manual-saving":
+      return "Saving...";
+    case "pending":
+      return "Autosave pending";
+    case "saved":
+      return `Saved${savedAt ? ` ${formatDateTime(savedAt)}` : ""}`;
+    case "error":
+      return "Not saved";
+    case "conflict":
+      return "Changed by someone else";
+    default:
+      return "Autosave on";
+  }
+};
+
 const getInventorySegment = (item) => {
   const source = normalizeSourceCode(item);
   if (source === "WATER") return "water";
-  if (isVendorLinkedInventoryItem(item)) return "outsourced";
+  // Ownership is stored from R4.1 (decision #5); older responses fall back to supplier links.
+  const isOutsourced = item?.ownership
+    ? item.ownership === "outsourced"
+    : isVendorLinkedInventoryItem(item);
+  if (isOutsourced) return "outsourced";
   if (source === "RENTAL") return "rental";
   return "shop";
 };
@@ -277,27 +322,6 @@ const formatInventorySegment = (segment) => {
   }
 };
 
-const getInventoryCostValue = (item) => {
-  const explicit = toNumber(item?.stockValue, NaN);
-  if (Number.isFinite(explicit) && explicit > 0) return explicit;
-  const quantity = Math.max(0, getQuantity(item));
-  const unitCost =
-    toNumber(item?.purchasePriceGhs, NaN) ||
-    toNumber(item?.purchasePriceCad, NaN) ||
-    toNumber(item?.purchasePriceGbp, NaN) ||
-    0;
-  return quantity * (Number.isFinite(unitCost) ? unitCost : 0);
-};
-
-const getInventorySaleValue = (item) => {
-  const explicit = toNumber(item?.saleValue, NaN);
-  if (Number.isFinite(explicit) && explicit > 0) return explicit;
-  return Math.max(0, getQuantity(item)) * Math.max(0, toNumber(item?.price, 0));
-};
-
-const getInventoryStockValue = (item) =>
-  Math.max(0, getQuantity(item)) * Math.max(0, toNumber(item?.price, 0));
-
 const isRecentlyUpdated = (item, windowHours = 24) => {
   const timestamp = new Date(item?.lastUpdatedAt || item?.updatedAt || 0).getTime();
   if (!Number.isFinite(timestamp) || timestamp <= 0) return false;
@@ -310,8 +334,7 @@ const buildInventoryStats = (list = []) => {
   const lowStock = list.filter(isLowStockItem).length;
   const outOfStock = list.filter((item) => getQuantity(item) <= 0).length;
   const healthyItems = Math.max(0, totalItems - lowStock - outOfStock);
-  const costValue = list.reduce((sum, item) => sum + getInventoryCostValue(item), 0);
-  const saleValue = list.reduce((sum, item) => sum + getInventorySaleValue(item), 0);
+  const valuation = summarizeStockValuation(list);
   const missingBarcodes = list.filter((item) => !String(item?.barcode || "").trim()).length;
   const missingReorderRules = list.filter(
     (item) => supportsLowStockLimit(item) && (getReorderLevel(item) <= 0 || getReorderQuantity(item) <= 0)
@@ -329,8 +352,7 @@ const buildInventoryStats = (list = []) => {
     lowStockRate: totalItems ? Math.round((lowStock / totalItems) * 100) : 0,
     outOfStockRate: totalItems ? Math.round((outOfStock / totalItems) * 100) : 0,
     avgUnitsPerSku,
-    costValue,
-    saleValue,
+    valuation,
     missingBarcodes,
     missingReorderRules,
     vendorLinked,
@@ -340,6 +362,12 @@ const buildInventoryStats = (list = []) => {
 
 const MOBILE_VIEW_QUERY = "(max-width: 720px)";
 const LIMITED_INVENTORY_EDIT_FIELDS = new Set(["name", "price", "stock", "description"]);
+// Website visibility (D1), unit (RB-12) and ownership (decision #5): owners, admins and
+// managers, as the API allows. Staff edit requests do not carry them.
+const CATALOGUE_EDIT_FIELDS = new Set(["showOnWebsite", "unit", "ownership"]);
+const STOCK_UNIT_SUGGESTIONS = ["each", "pack", "set", "pair", "box", "roll", "bag", "metre"];
+const STOCK_UNIT_PATTERN = /^[a-z][a-z0-9 -]{0,23}$/;
+const normalizeStockUnit = (value) => String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 const getIsMobileView = () =>
   typeof window !== "undefined" && window.matchMedia(MOBILE_VIEW_QUERY).matches;
@@ -605,6 +633,9 @@ function Admin() {
   });
   const detailAutosaveTimerRef = useRef(null);
   const detailAutosaveBaselineRef = useRef("");
+  // The form signature whose save just failed; autosave waits for a new edit (RB-04).
+  const detailAutosaveFailedSignatureRef = useRef("");
+  const [detailConflict, setDetailConflict] = useState(null);
   const [editRequests, setEditRequests] = useState([]);
   const [editRequestsLoading, setEditRequestsLoading] = useState(false);
   const [editRequestsError, setEditRequestsError] = useState("");
@@ -678,6 +709,11 @@ function Admin() {
   const canApproveInventoryEdits = isOwnerOrAdmin || userRole === "manager";
   const canSubmitInventoryEdits = isOwnerOrAdmin || userRole === "manager" || userRole === "staff";
   const canEditAllInventoryFields = isOwnerOrAdmin;
+  // UX only (RB-08): the API removes cost fields itself. Older stored sessions have no
+  // capabilities until the session check refreshes them, so fall back to the role.
+  const canViewCostPrices = user?.capabilities
+    ? user.capabilities.canViewCostPrices === true
+    : isOwnerOrAdmin || userRole === "manager";
   const canAdjustInventoryStockDirectly = isOwnerOrAdmin || userRole === "manager";
   const canCreateInventoryItems = canAdjustInventoryStockDirectly;
   const canCreateInventoryCategories = isOwnerOrAdmin;
@@ -688,7 +724,7 @@ function Admin() {
   const detailAccessMessage = canEditAllInventoryFields
     ? "Admins can update every editable field on this item."
     : userRole === "manager"
-      ? "Managers can update the name, stock, price, and description."
+      ? "Managers can update the name, price, description, ownership, unit and website visibility. Stock changes use Adjust stock."
       : userRole === "staff"
         ? "Staff can edit the name, stock, price, and description. A manager must approve the changes before they apply."
         : "This item is read only for your role.";
@@ -930,46 +966,6 @@ function Admin() {
     setSourceCategoryError("");
     return createdCategory;
   }, [canCreateInventoryCategories, sourceCategories]);
-
-  const renameSourceCategory = useCallback(async (category) => {
-    if (!canCreateInventoryCategories || !category?.id) return;
-    const nextName = window.prompt("Rename inventory type", category.name || "");
-    const categoryName = normalizeInventoryCategoryName(nextName);
-    if (!categoryName || categoryName.toLowerCase() === String(category.name || "").toLowerCase()) return;
-
-    const response = await fetch("/api/sourceCategories", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: category.id, name: categoryName }),
-    });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok) {
-      const message = payload?.error || "Failed to update inventory type.";
-      setSourceCategoryError(message);
-      throw new Error(message);
-    }
-    setSourceCategories((prev) =>
-      prev.map((entry) => (Number(entry.id) === Number(payload.id) ? { ...entry, ...payload } : entry))
-    );
-    setItems((prev) =>
-      prev.map((item) =>
-        Number(getSourceCategoryId(item)) === Number(payload.id)
-          ? {
-              ...item,
-              sourceCategoryName: payload.name,
-              sourceCategorySlug: payload.slug,
-            }
-          : item
-      )
-    );
-    setDetailForm((prev) =>
-      prev && Number(prev.sourceCategoryId) === Number(payload.id)
-        ? { ...prev, sourceCategoryName: payload.name }
-        : prev
-    );
-    setSourceCategoryError("");
-    setSuccess(`Renamed inventory type to ${payload.name}.`);
-  }, [canCreateInventoryCategories]);
 
   const vendorNameById = useMemo(
     () =>
@@ -1413,9 +1409,11 @@ function Admin() {
       setItems((prev) => prev.filter((row) => row.id !== item.id));
       setArchivedItems((prev) => [data, ...prev]);
       setSuccess(`${formatInventoryItemName(item.name, "Item")} archived.`);
+      return true;
     } catch (err) {
       console.error("Archive failed", err);
       setSubmitError(err.message || "Archive failed.");
+      return false;
     } finally {
       setActionItemId(null);
     }
@@ -1564,11 +1562,11 @@ function Admin() {
       case "reorderLevel":
         return getReorderLevel(item);
       case "costValue":
-        return getInventoryCostValue(item);
+        return getCostValue(item) ?? -1;
       case "inventoryValue":
-        return getInventoryStockValue(item);
+        return getSellingValue(item);
       case "saleValue":
-        return getInventorySaleValue(item);
+        return getSellingValue(item);
       case "lastUpdatedAt":
         return new Date(item.lastUpdatedAt || item.updatedAt || 0).getTime();
       case "lastUpdatedByName":
@@ -1639,7 +1637,7 @@ function Admin() {
         accumulator.count += 1;
         accumulator.stockTotal += getQuantity(item);
         accumulator.priceTotal += Math.max(0, toNumber(item?.price, 0));
-        accumulator.inventoryValueTotal += getInventoryStockValue(item);
+        accumulator.inventoryValueTotal += getSellingValue(item);
         return accumulator;
       },
       { count: 0, stockTotal: 0, priceTotal: 0, inventoryValueTotal: 0 }
@@ -1702,6 +1700,9 @@ function Admin() {
     return inventory.filter((item) => getInventorySegment(item) !== "water");
   }, [inventory, scopeFilter]);
   const primaryInventoryStats = useMemo(() => buildInventoryStats(coreInventory), [coreInventory]);
+  const primaryValuation = primaryInventoryStats.valuation;
+  // A cost total is only the headline when enough items in stock have a cedi cost (RB-45).
+  const showCostValuation = canViewCostPrices && primaryValuation.costIsReliable;
   const stockHealthInventory = coreInventory;
   const scopeSummaries = useMemo(() => {
     const summaryMap = new Map(
@@ -1815,10 +1816,11 @@ function Admin() {
   const detailHasPrev = detailIndex > 0;
   const detailHasNext = detailIndex >= 0 && detailIndex < inventory.length - 1;
 
-  const navigateDetailItem = (direction) => {
+  const navigateDetailItem = async (direction) => {
     if (detailIndex === -1) return;
     const nextIndex = detailIndex + direction;
     if (nextIndex < 0 || nextIndex >= inventory.length) return;
+    if (!(await confirmLeaveItemDetails())) return;
     setDetailFromItem(inventory[nextIndex]);
   };
 
@@ -2992,6 +2994,9 @@ function Admin() {
       imageUrl: item.imageUrl || item.image || "",
       rate: item.rate || "",
       description: item.description || "",
+      showOnWebsite: item.showOnWebsite === true,
+      unit: item.unit || "each",
+      ownership: item.ownership || (isVendorLinkedInventoryItem(item) ? "outsourced" : "owned"),
       variants: getItemVariants(item),
       variantNames: "",
       variantNumbers: "1,2,3",
@@ -3031,6 +3036,9 @@ function Admin() {
       imageUrl: form.imageUrl || "",
       rate: form.rate || "",
       description: form.description || "",
+      showOnWebsite: form.showOnWebsite === true,
+      unit: form.unit || "",
+      ownership: form.ownership || "",
     });
   }, []);
 
@@ -3119,6 +3127,9 @@ function Admin() {
         nextForm.imageUrl = committedForm.imageUrl;
         nextForm.rate = committedForm.rate;
         nextForm.description = committedForm.description;
+        nextForm.showOnWebsite = committedForm.showOnWebsite;
+        nextForm.unit = committedForm.unit;
+        nextForm.ownership = committedForm.ownership;
 
         if (!getItemVariants(committedForm).length && getItemType(committedForm) !== "VARIANT_PARENT") {
           nextForm.stock = committedForm.stock;
@@ -3140,6 +3151,8 @@ function Admin() {
     if (!item) return;
     setDetailItem(item);
     setDetailError("");
+    setDetailConflict(null);
+    detailAutosaveFailedSignatureRef.current = "";
     setDetailAutosaveStatus("idle");
     setDetailAutosaveAt("");
     setMovementHistory({ items: [], pagination: null, loading: false, loaded: false, error: "" });
@@ -3154,6 +3167,38 @@ function Admin() {
     setDetailFromItem(item);
   };
 
+  // Closing or moving away discards edits autosave has not stored yet, so ask first.
+  const hasUnsavedItemDetails = () => {
+    if (!detailForm || !detailAutosaveBaselineRef.current) return false;
+    return getDetailAutosaveSignature(detailForm) !== detailAutosaveBaselineRef.current;
+  };
+
+  const confirmLeaveItemDetails = async () => {
+    if (!hasUnsavedItemDetails()) return true;
+    return confirm({
+      title: "Leave without saving?",
+      message: `Your latest changes to ${detailForm?.name || "this item"} have not been saved.`,
+      confirmLabel: "Discard changes",
+      cancelLabel: "Keep editing",
+    });
+  };
+
+  const requestCloseItemDetails = async () => {
+    if (!(await confirmLeaveItemDetails())) return;
+    closeItemDetails();
+  };
+
+  const adjustStockFromItemDetails = async () => {
+    const item = detailItem;
+    if (!item || !(await confirmLeaveItemDetails())) return;
+    closeItemDetails();
+    openAdjustForm(item);
+  };
+
+  const archiveFromItemDetails = async () => {
+    if (await archiveItem(detailItem)) closeItemDetails();
+  };
+
   const closeItemDetails = () => {
     if (detailAutosaveTimerRef.current) {
       clearTimeout(detailAutosaveTimerRef.current);
@@ -3162,6 +3207,8 @@ function Admin() {
     setDetailItem(null);
     setDetailForm(null);
     setDetailError("");
+    setDetailConflict(null);
+    detailAutosaveFailedSignatureRef.current = "";
     setDetailAutosaveStatus("idle");
     setDetailAutosaveAt("");
     setMovementHistory({ items: [], pagination: null, loading: false, loaded: false, error: "" });
@@ -3426,6 +3473,7 @@ function Admin() {
 
   const isDetailFieldEditable = (field) => {
     if (!canSubmitInventoryEdits) return false;
+    if (CATALOGUE_EDIT_FIELDS.has(field)) return canAdjustInventoryStockDirectly;
     if (canEditAllInventoryFields) return true;
     return LIMITED_INVENTORY_EDIT_FIELDS.has(field);
   };
@@ -3464,7 +3512,9 @@ function Admin() {
       getDetailCoreAutosaveSignature(formSnapshot) !== getDetailCoreAutosaveSignature(savedFormSnapshot);
     const hasVariantChanges =
       getDetailVariantAutosaveSignature(formSnapshot) !== getDetailVariantAutosaveSignature(savedFormSnapshot);
+    const failedSignature = getDetailAutosaveSignature(formSnapshot);
     const failDetailSave = (message) => {
+      detailAutosaveFailedSignatureRef.current = failedSignature;
       setDetailError(message);
       setDetailAutosaveStatus("error");
     };
@@ -3485,6 +3535,11 @@ function Admin() {
 
     if (!Number.isFinite(priceValue) || priceValue < 0) {
       failDetailSave("Price must be zero or higher.");
+      return;
+    }
+    const unitValue = normalizeStockUnit(formSnapshot.unit);
+    if (canAdjustInventoryStockDirectly && !STOCK_UNIT_PATTERN.test(unitValue)) {
+      failDetailSave("Unit must be a short word such as each, pack or set.");
       return;
     }
     if (
@@ -3555,6 +3610,18 @@ function Admin() {
             age: formSnapshot.age || undefined,
             imageUrl: formSnapshot.imageUrl || undefined,
             rate: formSnapshot.rate || undefined,
+            ...(canAdjustInventoryStockDirectly
+              ? {
+                showOnWebsite: formSnapshot.showOnWebsite === true,
+                unit: unitValue,
+                ownership: formSnapshot.ownership === "outsourced" ? "outsourced" : "owned",
+              }
+              : {}),
+            // The values this editor loaded: the API refuses the save if they changed (RB-04).
+            expected: buildExpectedValues(detailItem, {
+              canViewCost: canViewCostPrices,
+              vendorIds: getItemVendorIds(detailItem),
+            }),
             userId: user?.id,
             userName:
               user?.fullName ||
@@ -3566,6 +3633,16 @@ function Admin() {
         });
 
         payload = await response.json();
+        if (isStaleEditResponse(response.status, payload)) {
+          detailAutosaveFailedSignatureRef.current = failedSignature;
+          setDetailConflict({
+            fields: Array.isArray(payload.fields) ? payload.fields : [],
+            loadedForm: savedFormSnapshot,
+            editedForm: formSnapshot,
+          });
+          setDetailAutosaveStatus("conflict");
+          return;
+        }
         if (!response.ok) {
           throw new Error(payload?.detail || payload?.error || "Failed to update item.");
         }
@@ -3590,13 +3667,12 @@ function Admin() {
         setDetailAutosaveAt(new Date().toISOString());
         setSuccess(payload?.message || "Changes sent for manager approval.");
 
-        // Reload the item from the database to prevent stale state since staff changes don't update immediately
+        // Reload this item, which a staff request leaves unchanged until a manager approves.
         try {
-          const refreshed = await fetch(`/api/inventory`);
+          const refreshed = await fetch(`/api/inventory?id=${encodeURIComponent(formSnapshot.id)}`);
           if (refreshed.ok) {
-            const allItems = await refreshed.json();
-            const updatedItem = allItems?.find((item) => Number(item.id) === Number(formSnapshot.id));
-            if (updatedItem) {
+            const updatedItem = await refreshed.json();
+            if (updatedItem && Number(updatedItem.id) === Number(formSnapshot.id)) {
               setDetailItem(updatedItem);
               applyCommittedDetailForm(
                 formSnapshot,
@@ -3621,14 +3697,55 @@ function Admin() {
       setItems((prev) => prev.map((row) => (row.id === mergedPayload.id ? { ...row, ...mergedPayload } : row)));
       setDetailItem((prev) => (prev && prev.id === mergedPayload.id ? { ...prev, ...mergedPayload } : prev));
       applyCommittedDetailForm(formSnapshot, committedForm);
+      detailAutosaveFailedSignatureRef.current = "";
       setDetailAutosaveStatus("saved");
       setDetailAutosaveAt(new Date().toISOString());
       // Autosave shows its own saved state in the editor; only explicit saves get a toast.
       if (!autosave) setSuccess(`Updated ${mergedPayload.name || "item"}.`);
     } catch (err) {
       console.error("Update item failed", err);
+      detailAutosaveFailedSignatureRef.current = failedSignature;
       setDetailError(err.message || "Failed to update item.");
       setDetailAutosaveStatus("error");
+    } finally {
+      setDetailSaving(false);
+    }
+  };
+
+  // After a conflict: load the latest version, keep this user's other edits, and show
+  // the other person's values on the fields they changed (RB-04).
+  const loadLatestAfterConflict = async () => {
+    if (!detailConflict || !detailForm?.id) return;
+    const itemId = detailForm.id;
+    setDetailSaving(true);
+    try {
+      const response = await fetch(`/api/inventory?id=${encodeURIComponent(itemId)}`);
+      const latestItem = await response.json();
+      if (!response.ok || Number(latestItem?.id) !== Number(itemId)) {
+        throw new Error(latestItem?.error || "Could not load the latest version.");
+      }
+      const latestForm = buildDetailFormState(latestItem);
+      const { form: mergedForm, kept } = mergeOwnEdits({
+        latestForm,
+        loadedForm: detailConflict.loadedForm,
+        editedForm: detailForm,
+        conflictFields: detailConflict.fields,
+      });
+      setItems((prev) => prev.map((row) => (row.id === latestItem.id ? { ...row, ...latestItem } : row)));
+      setDetailItem(latestItem);
+      detailAutosaveBaselineRef.current = getDetailAutosaveSignature(latestForm);
+      detailAutosaveFailedSignatureRef.current = "";
+      setDetailForm(mergedForm);
+      setDetailConflict(null);
+      setDetailError("");
+      setDetailAutosaveStatus("idle");
+      setSuccess(
+        kept.length
+          ? "Loaded the latest version. Your other changes are kept and will save."
+          : "Loaded the latest version."
+      );
+    } catch (err) {
+      setDetailError(err.message || "Could not load the latest version.");
     } finally {
       setDetailSaving(false);
     }
@@ -3650,6 +3767,14 @@ function Admin() {
 
     if (currentSignature === detailAutosaveBaselineRef.current) {
       if (detailAutosaveStatus === "pending") setDetailAutosaveStatus("idle");
+      return undefined;
+    }
+
+    if (!shouldScheduleAutosave({
+      signature: currentSignature,
+      baseline: detailAutosaveBaselineRef.current,
+      failedSignature: detailAutosaveFailedSignatureRef.current,
+    })) {
       return undefined;
     }
 
@@ -3812,7 +3937,7 @@ function Admin() {
   return (
     <div className="admin-page inventory-page">
       <div className="admin-shell">
-        <AdminBreadcrumb items={[{ label: "Inventory" }]} />
+        <AdminBreadcrumb items={[{ label: "Stock" }]} />
         <AdminPageHeader
           copyClassName="inventory-hub-copy"
           actionsClassName="admin-header-actions inventory-header-actions"
@@ -3939,13 +4064,18 @@ function Admin() {
               </div>
             </article>
             <article className="inventory-kpi-card bubble-card">
-              <p className="inventory-kpi-label">Inventory value</p>
+              <p className="inventory-kpi-label">{showCostValuation ? "Stock value at cost" : "Stock value"}</p>
               <h2 className="inventory-kpi-value inventory-kpi-value--money">
-                {formatMoney(primaryInventoryStats.costValue)}
+                {formatMoney(showCostValuation ? primaryValuation.costValue : primaryValuation.sellingValue)}
               </h2>
               <p className="inventory-kpi-meta">
-                {formatMoney(primaryInventoryStats.saleValue)} at selling price
+                {showCostValuation
+                  ? `${formatMoney(primaryValuation.sellingValue)} at selling price`
+                  : "At selling price"}
               </p>
+              {canViewCostPrices && (
+                <p className="inventory-kpi-meta">{describeCostCoverage(primaryValuation)}</p>
+              )}
             </article>
             <article className="inventory-kpi-card bubble-card">
               <p className="inventory-kpi-label">Needs attention</p>
@@ -4163,7 +4293,7 @@ function Admin() {
                     className={`inventory-tab-button ${viewMode === "cards" ? "is-active" : ""}`}
                     onClick={() => setViewMode("cards")}
                   >
-                    Card
+                    {isMobileView ? "List" : "Card"}
                   </button>
                   <button
                     type="button"
@@ -4429,16 +4559,6 @@ function Admin() {
                         Product <span className="sort-indicator">{sortIndicator("name")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-vendor">
-                      <button type="button" className="sort-header" onClick={() => requestSort("vendorLabel")}>
-                        Vendor <span className="sort-indicator">{sortIndicator("vendorLabel")}</span>
-                      </button>
-                    </th>
-                    <th className="inventory-cell-sku">
-                      <button type="button" className="sort-header" onClick={() => requestSort("sku")}>
-                        SKU <span className="sort-indicator">{sortIndicator("sku")}</span>
-                      </button>
-                    </th>
                     <th className="inventory-cell-category">
                       <button type="button" className="sort-header" onClick={() => requestSort("category")}>
                         Category <span className="sort-indicator">{sortIndicator("category")}</span>
@@ -4463,7 +4583,7 @@ function Admin() {
                     </th>
                     <th className="inventory-cell-value">
                       <button type="button" className="sort-header" onClick={() => requestSort("inventoryValue")}>
-                        Inventory Value <span className="sort-indicator">{sortIndicator("inventoryValue")}</span>
+                        Stock value <span className="sort-indicator">{sortIndicator("inventoryValue")}</span>
                       </button>
                     </th>
                     <th className="inventory-cell-actions" aria-label="Actions" />
@@ -4472,7 +4592,7 @@ function Admin() {
                 <tbody>
                   {!loading && inventory.length === 0 && (
                     <tr>
-                      <td colSpan={shouldShowUpdatedColumn ? 11 : 10} className="admin-empty">
+                      <td colSpan={shouldShowUpdatedColumn ? 9 : 8} className="admin-empty">
                         No items found in inventory.
                       </td>
                     </tr>
@@ -4515,18 +4635,17 @@ function Admin() {
                           <span className="inventory-table-text">{item.id}</span>
                         </td>
                         <td className="inventory-cell-product">
-                          <div className="admin-product">
-                            <span className="admin-product-name">{formatInventoryItemName(item.name)}</span>
+                          <div className="admin-product inventory-table-product">
+                            <span className="admin-product-name" title={formatInventoryItemName(item.name)}>
+                              {formatInventoryItemName(item.name)}
+                            </span>
+                            <span className="inventory-table-product-meta">
+                              {[item.sku ? `SKU ${item.sku}` : "No SKU", vendorLabel !== "-" && vendorLabel].filter(Boolean).join(" · ")}
+                            </span>
                             {isVariantParentItem(item) && (
                               <span className="inventory-variant-pill">{getItemVariants(item).length} variants</span>
                             )}
                           </div>
-                        </td>
-                        <td className="inventory-cell-vendor">
-                            <span className="admin-vendor">{vendorLabel || "-"}</span>
-                        </td>
-                        <td className="inventory-cell-sku">
-                          <span className="admin-sku">{item.sku || "-"}</span>
                         </td>
                         <td className="inventory-cell-category">
                           <div className="inventory-table-category">
@@ -4554,7 +4673,7 @@ function Admin() {
                         </td>
                         <td className="inventory-cell-value">
                           <div className="inventory-table-value">
-                            <strong>{formatMoney(getInventoryStockValue(item))}</strong>
+                            <strong>{formatMoney(getSellingValue(item))}</strong>
                           </div>
                         </td>
                         <td className="inventory-cell-actions">
@@ -4658,8 +4777,6 @@ function Admin() {
                       </td>
                       <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell is-empty" />
-                      <td className="admin-table-summary-cell is-empty" />
-                      <td className="admin-table-summary-cell is-empty" />
                       {shouldShowUpdatedColumn && <td className="admin-table-summary-cell is-empty" />}
                       <td className="admin-table-summary-cell">
                         <span className="admin-table-summary-value">{inventoryTableSummary.stockTotal}</span>
@@ -4683,7 +4800,46 @@ function Admin() {
             </div>
           )}
 
-          {viewMode === "cards" && (
+          {viewMode === "cards" && isMobileView && (
+            <>
+              {/* Phones get one compact row per item (RB-13); details and actions are in the drawer. */}
+              <ul className="inventory-mobile-list" aria-label="Stock items">
+                {!loading && paginatedInventory.length === 0 && (
+                  <li className="admin-empty">No items found in inventory.</li>
+                )}
+                {paginatedInventory.map((item) => {
+                  const quantity = getQuantity(item);
+                  const isOut = quantity <= 0;
+                  const isLow = isLowStockItem(item);
+                  const stockNote = isOut ? "Out of stock" : isLow ? "Low" : "";
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={`inventory-mobile-row ${isOut ? "is-out" : isLow ? "is-low" : "is-healthy"}`}
+                        onClick={() => openItemEditor(item)}
+                      >
+                        <span className="inventory-mobile-row-main">
+                          <strong>{formatInventoryItemName(item.name)}</strong>
+                          <span>{getCategory(item)}</span>
+                        </span>
+                        <span className="inventory-mobile-row-side">
+                          <strong>{formatMoney(toNumber(item?.price, 0))}</strong>
+                          <span>
+                            Qty {quantity}
+                            {stockNote ? ` · ${stockNote}` : ""}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {inventoryPagination}
+            </>
+          )}
+
+          {viewMode === "cards" && !isMobileView && (
             <>
               <div className="inventory-card-grid">
                 {!loading && paginatedInventory.length === 0 && (
@@ -4863,7 +5019,9 @@ function Admin() {
 	                    <div className="inventory-card-footer">
 	                      <div className="inventory-card-meta">
 	                        <p className="inventory-card-sub inventory-card-subtle">
-                            Cost {formatMoney(getInventoryCostValue(item))} · Sell {formatMoney(getInventorySaleValue(item))}
+                            {canViewCostPrices
+                              ? `${getCostValue(item) === null ? "No cost price" : `Cost ${formatMoney(getCostValue(item))}`} · Sell ${formatMoney(getSellingValue(item))}`
+                              : `Sell ${formatMoney(getSellingValue(item))}`}
 	                        </p>
 	                        <p className="inventory-card-sub inventory-card-subtle">
 	                          Updated {formatDateTime(item.lastUpdatedAt || item.updatedAt)}
@@ -5503,72 +5661,70 @@ function Admin() {
       )}
 
       {detailItem && detailForm && (
-        <div className="customers-modal" role="dialog" aria-modal="true">
-          <div className="customers-modal-panel admin-detail-panel">
-            <header>
-              <div>
-                <p className="admin-eyebrow">Inventory item</p>
-                <h2>{detailForm.name || "Edit item"}</h2>
-                <p className="admin-modal-meta">
-                  ID {detailForm.id} · SKU {detailForm.sku || "-"}
-                  {detailForm.barcode ? ` · Barcode ${detailForm.barcode}` : ""}
-                </p>
-              </div>
-              <div className="admin-detail-actions">
-                <span className={`admin-detail-autosave-status is-${detailAutosaveStatus}`}>
-                  {detailAutosaveStatus === "saving" || detailAutosaveStatus === "manual-saving"
-                    ? "Saving..."
-                    : detailAutosaveStatus === "pending"
-                      ? "Autosave pending"
-                      : detailAutosaveStatus === "saved"
-                        ? `Saved${detailAutosaveAt ? ` ${formatDateTime(detailAutosaveAt)}` : ""}`
-                        : detailAutosaveStatus === "error"
-                          ? "Save failed"
-                          : "Autosave on"}
+        <ERPDrawer
+          open
+          side="right"
+          className="inventory-detail-drawer"
+          title={detailForm.name || "Edit item"}
+          description={`ID ${detailForm.id} · SKU ${detailForm.sku || "-"}${detailForm.barcode ? ` · Barcode ${detailForm.barcode}` : ""}`}
+          closeLabel="Close item"
+          onClose={requestCloseItemDetails}
+          footer={(
+            <div className="inventory-detail-drawer-footer">
+              <span
+                className={`admin-detail-autosave-status is-${detailAutosaveStatus}`}
+                role="status"
+                aria-live="polite"
+              >
+                {formatDetailAutosaveStatus(detailAutosaveStatus, detailAutosaveAt)}
+              </span>
+              <ERPActionBar align="end">
+                {canAdjustInventoryStockDirectly && (
+                  <ERPSecondaryAction onClick={adjustStockFromItemDetails} disabled={detailSaving}>
+                    Adjust stock
+                  </ERPSecondaryAction>
+                )}
+                <ERPPrimaryAction
+                  type="submit"
+                  form="inventory-detail-form"
+                  loading={detailSaving}
+                  loadingLabel={userRole === "staff" ? "Sending..." : "Saving..."}
+                  disabled={!canSubmitInventoryEdits}
+                >
+                  {detailSubmitLabel}
+                </ERPPrimaryAction>
+              </ERPActionBar>
+            </div>
+          )}
+        >
+            {detailIndex !== -1 && inventory.length > 1 && (
+              <div className="inventory-detail-drawer-nav" aria-label="Inventory item navigation">
+                <button
+                  type="button"
+                  onClick={() => navigateDetailItem(-1)}
+                  disabled={!detailHasPrev}
+                  aria-label="Previous item"
+                >
+                  <AppIcon icon={faChevronLeft} size={12} />
+                  <span>Previous</span>
+                </button>
+                <span className="admin-detail-nav-count">
+                  {detailIndex + 1} of {inventory.length}
                 </span>
                 <button
                   type="button"
-                  className="admin-primary admin-detail-save-top"
-                  onClick={() => saveItemDetails()}
-                  disabled={detailSaving || !canSubmitInventoryEdits}
+                  onClick={() => navigateDetailItem(1)}
+                  disabled={!detailHasNext}
+                  aria-label="Next item"
                 >
-                  {detailSaving ? (userRole === "staff" ? "Sending..." : "Saving...") : detailSubmitLabel}
-                </button>
-                {detailIndex !== -1 && inventory.length > 1 && (
-                  <div className="admin-detail-nav" aria-label="Inventory item navigation">
-                    <button
-                      type="button"
-                      onClick={() => navigateDetailItem(-1)}
-                      disabled={!detailHasPrev}
-                      aria-label="Previous item"
-                    >
-                      ‹
-                    </button>
-                    <span className="admin-detail-nav-count">
-                      {detailIndex + 1} / {inventory.length}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateDetailItem(1)}
-                      disabled={!detailHasNext}
-                      aria-label="Next item"
-                    >
-                      ›
-                    </button>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="customers-modal-close"
-                  onClick={closeItemDetails}
-                  aria-label="Close"
-                >
-                  ✕
+                  <span>Next</span>
+                  <AppIcon icon={faChevronRight} size={12} />
                 </button>
               </div>
-            </header>
+            )}
 
             <form
+              id="inventory-detail-form"
               className="admin-detail-form"
               onSubmit={(event) => {
                 event.preventDefault();
@@ -5576,6 +5732,21 @@ function Admin() {
               }}
             >
               <p className="admin-form-tip">{detailAccessMessage}</p>
+              {detailConflict && (
+                <ERPFormNotice tone="warning" title="Someone else changed this item">
+                  {detailConflict.fields.length
+                    ? `Their changes to ${describeStaleFields(detailConflict.fields)} were saved while you were editing, so yours were not.`
+                    : "Their changes were saved while you were editing, so yours were not."}{" "}
+                  <button
+                    type="button"
+                    className="admin-secondary"
+                    onClick={loadLatestAfterConflict}
+                    disabled={detailSaving}
+                  >
+                    Load their changes
+                  </button>
+                </ERPFormNotice>
+              )}
               <div className="admin-detail-grid">
                 <label>
                   Name
@@ -5673,6 +5844,51 @@ function Admin() {
                   <span className="admin-field-hint">Select one or more suppliers for this item.</span>
                 </label>
                 <label>
+                  Ownership
+                  <SelectField
+                    value={detailForm.ownership}
+                    onChangeValue={(nextValue) => updateDetailForm("ownership", String(nextValue))}
+                    disabled={!isDetailFieldEditable("ownership")}
+                    ariaLabel="Ownership"
+                  >
+                    <option value="owned">Owned by REEBS</option>
+                    <option value="outsourced">Outsourced from a supplier</option>
+                  </SelectField>
+                </label>
+                <label>
+                  Unit
+                  <input
+                    type="text"
+                    list="stock-unit-suggestions"
+                    value={detailForm.unit}
+                    onChange={(event) => updateDetailForm("unit", event.target.value)}
+                    disabled={!isDetailFieldEditable("unit")}
+                    maxLength={24}
+                  />
+                  <datalist id="stock-unit-suggestions">
+                    {STOCK_UNIT_SUGGESTIONS.map((unit) => (
+                      <option key={unit} value={unit} />
+                    ))}
+                  </datalist>
+                  <span className="admin-field-hint">How this item is counted, such as each, pack or set.</span>
+                </label>
+                <label className="admin-checkbox inventory-detail-toggle">
+                  <input
+                    type="checkbox"
+                    checked={detailForm.showOnWebsite === true}
+                    onChange={(event) => updateDetailForm("showOnWebsite", event.target.checked)}
+                    disabled={!isDetailFieldEditable("showOnWebsite")}
+                  />
+                  <span className="inventory-detail-toggle-copy">
+                    <span>Show on website</span>
+                    <span className="admin-field-hint">
+                      {detailForm.showOnWebsite
+                        ? "Listed in the website catalogue."
+                        : "Hidden from the website. Staff can still see and use it here."}
+                    </span>
+                  </span>
+                </label>
+                <label>
                   Barcode
                   <input
                     type="text"
@@ -5735,39 +5951,44 @@ function Admin() {
                     disabled={!isDetailFieldEditable("reorderQuantity")}
                   />
                 </label>
-                <label>
-                  Purchase price (GBP)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={detailForm.purchasePriceGbp}
-                    onChange={(event) => updateDetailForm("purchasePriceGbp", event.target.value)}
-                    disabled={!isDetailFieldEditable("purchasePriceGbp")}
-                  />
-                </label>
-                <label>
-                  Purchase price (GHS)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={detailForm.purchasePriceGhs}
-                    readOnly
-                    disabled={!canEditAllInventoryFields}
-                  />
-                </label>
-                <label>
-                  Sales value (GHS)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={detailForm.saleValue}
-                    onChange={(event) => updateDetailForm("saleValue", event.target.value)}
-                    disabled={!isDetailFieldEditable("saleValue")}
-                  />
-                </label>
+                {/* Cost fields only for users who can see costs (RB-08). The API removes them too. */}
+                {canViewCostPrices && (
+                  <>
+                    <label>
+                      Purchase price (GBP)
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={detailForm.purchasePriceGbp}
+                        onChange={(event) => updateDetailForm("purchasePriceGbp", event.target.value)}
+                        disabled={!isDetailFieldEditable("purchasePriceGbp")}
+                      />
+                    </label>
+                    <label>
+                      Purchase price (GHS)
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={detailForm.purchasePriceGhs}
+                        readOnly
+                        disabled={!canEditAllInventoryFields}
+                      />
+                    </label>
+                    <label>
+                      Sales value (GHS)
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={detailForm.saleValue}
+                        onChange={(event) => updateDetailForm("saleValue", event.target.value)}
+                        disabled={!isDetailFieldEditable("saleValue")}
+                      />
+                    </label>
+                  </>
+                )}
                 <label>
                   Attendants needed
                   <input
@@ -5810,7 +6031,7 @@ function Admin() {
 
               <div className="admin-detail-stats">
                 <div className="admin-detail-stat">
-                  <span>Stock value</span>
+                  <span>Value at selling price</span>
                   <strong>
                     {detailStockValue !== null ? formatMoney(detailStockValue, "GHS") : "-"}
                   </strong>
@@ -6183,14 +6404,18 @@ function Admin() {
                   {detailError}
                 </ERPFormNotice>
               )}
-              <div className="admin-form-actions">
-                <button type="button" className="admin-secondary" onClick={closeItemDetails}>
-                  Close
-                </button>
-              </div>
             </form>
-          </div>
-        </div>
+            {canManageInventoryLifecycle && (
+              <div className="inventory-detail-drawer-lifecycle">
+                <ERPSecondaryAction
+                  onClick={archiveFromItemDetails}
+                  disabled={actionItemId === detailItem.id || detailSaving}
+                >
+                  Archive item
+                </ERPSecondaryAction>
+              </div>
+            )}
+        </ERPDrawer>
       )}
 
       {activeItem && (

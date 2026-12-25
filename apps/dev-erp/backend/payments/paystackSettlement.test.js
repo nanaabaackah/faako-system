@@ -7,9 +7,15 @@ const transaction = { reference: "INV-12345678", amountPesewas: 15000, currency:
 
 test("valid verified invoice payment returns a scoped settlement decision", () => {
   assert.deepEqual(validateVerifiedPaystackPayment({ intent, transaction }), {
-    settled: true, reference: transaction.reference, amountPesewas: 15000, currency: "GHS",
+    settled: true, reference: transaction.reference, amountPesewas: 15000, feePesewas: null, currency: "GHS",
     organizationId: 7, type: "INVOICE", invoiceId: 42, standalonePaymentId: null,
   });
+});
+test("the settlement carries Paystack's fee only when it is plausible", () => {
+  assert.equal(validateVerifiedPaystackPayment({ intent, transaction: { ...transaction, feesPesewas: 293 } }).feePesewas, 293);
+  for (const feesPesewas of [undefined, null, 0, -5, 15000, 20000, 12.5]) {
+    assert.equal(validateVerifiedPaystackPayment({ intent, transaction: { ...transaction, feesPesewas } }).feePesewas, null, String(feesPesewas));
+  }
 });
 test("valid standalone payment has no invoice posting target", () => {
   const result = validateVerifiedPaystackPayment({ intent: { ...intent, type: "STANDALONE", invoiceId: null, standalonePaymentId: 19 }, transaction });

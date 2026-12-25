@@ -119,7 +119,7 @@ export const createPaystackGateway = ({ secretKey, fetchImpl = fetch, timeoutMs 
       const data = await request(`/transaction/verify/${encodeURIComponent(reference)}`);
       if (data.reference !== reference) throw new PaystackGatewayError("Paystack reference mismatch");
       if (data.domain !== expectedDomain) throw new PaystackGatewayError("Paystack environment mismatch");
-      return { reference, transactionId: data.id, status: data.status, amountPesewas: data.amount, currency: data.currency, paidAt: data.paid_at || null };
+      return { reference, transactionId: data.id, status: data.status, amountPesewas: data.amount, currency: data.currency, paidAt: data.paid_at || null, feesPesewas: Number.isSafeInteger(data.fees) ? data.fees : null };
     },
   };
 };

@@ -119,8 +119,14 @@ a user are left untouched and still grant nothing.
 - Without it, the Stock API removes the purchase prices (GHS, GBP, CAD→GBP) and the
   historical sales value from every product response, and a new item it creates
   stores no cost (RB-08). Retail stock value (price × stock) stays visible.
-- `GET /api/authSession` returns `capabilities.canViewCostPrices` for the UI. That
+- `GET /api/authSession` and the login response return
+  `capabilities.canViewCostPrices` for the UI, without the stored permissions. That
   flag is UX only: the API enforces the rule itself.
+- Users & Permissions shows only this switch ("Can view cost prices"), ticked and locked
+  for Owner, Admin and Manager. The earlier matrix (inventory, bookings, financials, CRM)
+  is gone: it was never enforced. Only the system administrator can change the switch;
+  the page sends it only for them. The page still identifies the system administrator by
+  a fixed email (RB-28), while the API uses `SYSTEM_ADMIN_EMAIL`.
 
 ### Tenant isolation
 
