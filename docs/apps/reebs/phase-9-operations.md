@@ -10,7 +10,7 @@ This document describes the implementation that exists in this repository. It do
 GitHub change
   -> Monorepo CI prerequisite checks and frozen install
   -> REEBS Portal/API and REEBS Website checks in parallel
-  -> reviewed production migration (currently invoked by API startup for compatibility)
+  -> reviewed production migration (Railway pre-deploy: `db:deploy:prod`; staging `db:deploy:staging`)
   -> Railway REEBS API deploy
   -> Cloudflare Portal deploy
   -> Cloudflare REEBS Website deploy
@@ -40,7 +40,7 @@ node scripts/check-env-contract.mjs apps/reebs-portal/.env.example --target /saf
 
 ## Migration flow
 
-Before Phase 9, Prisma commands directly selected environments through shell prefixes and the production server ran `generate -> migrate deploy -> start` on every process startup. That remains the deployed compatibility path because changing it requires a verified Railway pre-deploy/release command.
+Before Phase 9, Prisma commands directly selected environments through shell prefixes and the production server ran `generate -> migrate deploy -> start` on every process startup. Railway now runs the migration once per deploy as a pre-deploy command (`db:deploy:prod` in production, `db:deploy:staging` in staging), and the API `start` script runs `node backend/server.js` directly. The startup migration was removed on 25 Dec 2026 after the pre-deploy step was verified in both environments; `server:with-migrate` remains for local and manual use only.
 
 Now all migration commands pass through `scripts/runPrismaCommand.mjs`. Production deploy requires production context plus either Railway's production environment marker or `REEBS_ALLOW_PRODUCTION_MIGRATION=true`. Development reset has a separate explicit opt-in. Commands do not print database URLs.
 
@@ -57,7 +57,7 @@ pnpm --filter @faako/reebs-portal run db:status:prod
 
 Never use development reset against shared data. Never use `migrate resolve --applied` until the database schema has been compared with the migration SQL and the failed migration is known to be fully represented.
 
-Remaining migration risk: Railway startup still runs the production migration once per starting instance. Before separating it, configure and verify a single Railway pre-deploy migration command, then change the application start to `server:prod`. Until that manual platform change is ready, keep one deploying instance and do not roll out concurrent API replicas during migrations.
+Migration separation: done. The single Railway pre-deploy command owns migrations, so starting or restarting an instance no longer migrates. Keep that pre-deploy command configured; removing it would leave new migrations unapplied. Rollback: set the Railway start command back to `pnpm --filter @faako/reebs-portal run server:with-migrate`.
 
 ## CI and repository gates
 
@@ -143,7 +143,7 @@ No server cron scheduler, durable worker, or distributed queue was found in the 
 | Invoice email | Request-bound | No persistent send key | Manual repeat may duplicate | Medium | Add delivery record/idempotency during invoicing review |
 | Water MoMo notification | Request-bound webhook assigning current payment state | Effectively repeat-safe for the same sale/reference | Yes at database row level; no unique provider-reference constraint | Medium | Add provider event ledger/unique event ID in Water/payment review |
 | Offline POS/payment/inventory/booking queues | Browser-local queue | Partial; server validation and existing keys remain authoritative | Not a server worker | Medium if browser storage is lost | Review each queue with its owning module |
-| Prisma migration | Deployment task | Prisma migration history | Unsafe if multiple starts race operationally | High until separated | Configure a single Railway pre-deploy step |
+| Prisma migration | Deployment task | Prisma migration history | Unsafe if multiple starts race operationally | Low: separated into one Railway pre-deploy step | Keep the pre-deploy step configured |
 | Imports/backfills/seeds/maintenance | Manual scripts | Script-specific | Not generally safe concurrently | Medium/high | Run only from documented operator procedure with dry-run where available |
 
 Email, messaging, and provider failures are bounded and logged without provider response bodies. There is no automatic retry of unsafe mutations. Some older handlers still use direct `console` calls; migration to the structured logger is deferred to the owning module rather than a broad rewrite.
@@ -192,7 +192,7 @@ Do not consider backups operationally proven until this restore checklist has su
 | Component | Platform | Build | Deploy | Health check | Manual steps |
 | --- | --- | --- | --- | --- | --- |
 | REEBS Portal frontend | Cloudflare Pages | `pnpm --filter @faako/reebs-portal build` | Pages deploy | `/login`, `/admin` route smoke | Root directory, Node/pnpm versions, API URL, output `apps/reebs-portal/dist` |
-| REEBS API | Railway/Nixpacks | root `railway-service.mjs build` -> Prisma generate | root start currently selects `server:with-migrate` | `/live`, `/ready` | Set `RAILWAY_WORKSPACE`, secrets, production DB, health path; separate migration before scale-out |
+| REEBS API | Railway/Nixpacks | root `railway-service.mjs build` -> Prisma generate | start `node backend/server.js`; pre-deploy `db:deploy:prod` | `/live`, `/ready` | Set `RAILWAY_WORKSPACE`, secrets, production DB, health path; keep the pre-deploy migration |
 | REEBS Website | Cloudflare Pages | `pnpm --filter @faako/reebs-website build` | Pages deploy | home/catalogue/product/cart/checkout smoke | Root directory, Node/pnpm, API URL, output `apps/reebs-website/dist` |
 | Database | Railway Postgres | Reviewed Prisma migration | Controlled `db:deploy:prod` | API `/ready`, migration status, consistency check | Verify backup/restore, single migration runner, approval |
 | Water critical path | Portal/API/Postgres | Included above | Backend before frontend | `/health/water` plus authorized browser smoke | Verify role, commercial config, Water-only finance, test payment notification |
@@ -207,7 +207,7 @@ Soft warnings: optional analytics/maps/email degradation where the affected feat
 
 ## Manual external-platform actions
 
-- Railway: verify `RAILWAY_WORKSPACE=@faako/reebs-portal`, Node/pnpm build path, restart policy, production variables, `/ready` health path, and a single pre-deploy migration command before decoupling startup migrations.
+- Railway: verify `RAILWAY_WORKSPACE=@faako/reebs-portal`, Node/pnpm build path, restart policy, production variables, `/ready` health path, and the single pre-deploy migration command (startup no longer migrates).
 - Cloudflare: verify each project root, build command, `dist` output, Node/pnpm versions, production API URL, redirects, and headers.
 - Database: verify backups, retention, owner, restore capability, and conduct an isolated restore drill.
 - Monitoring: apply thresholds, incident deduplication, maintenance-window policy, and any required monitor secrets.

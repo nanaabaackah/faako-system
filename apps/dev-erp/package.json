@@ -9,7 +9,7 @@
     "entry": "backend/server.js"
   },
   "scripts": {
-    "start": "pnpm run server:with-migrate",
+    "start": "node backend/server.js",
     "dev": "pnpm run predeploy:local && pnpm run dev:frontend",
     "dev:frontend": "vite",
     "dev:with-backend": "pnpm run predeploy:local && node ../../scripts/dev-dev-erp.mjs",
