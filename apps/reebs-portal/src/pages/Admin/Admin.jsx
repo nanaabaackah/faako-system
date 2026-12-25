@@ -666,6 +666,8 @@ function Admin() {
   const [bulkMoveSpecificCategoryDraft, setBulkMoveSpecificCategoryDraft] = useState("");
   const [bulkMoveSaving, setBulkMoveSaving] = useState(false);
   const [bulkArchiveSaving, setBulkArchiveSaving] = useState(false);
+  const [bulkVisibilitySaving, setBulkVisibilitySaving] = useState(false);
+  const [websiteFilter, setWebsiteFilter] = useState("all");
   const [variantActionId, setVariantActionId] = useState(null);
   const [variantGenerateSaving, setVariantGenerateSaving] = useState(false);
   const newItemTemplate = {
@@ -718,6 +720,8 @@ function Admin() {
   const canCreateInventoryItems = canAdjustInventoryStockDirectly;
   const canCreateInventoryCategories = isOwnerOrAdmin;
   const canManageInventoryLifecycle = isOwnerOrAdmin;
+  // Managers may change website visibility (R4.2), so they can select rows for it too.
+  const canBulkSelectInventory = canCreateInventoryCategories || canAdjustInventoryStockDirectly;
   const canViewUpdatedColumn = isSystemAdmin || userRole === "manager";
   const canAccessWaterBusiness = isOwnerOrAdmin || userRole === "manager";
   const shouldShowUpdatedColumn = canViewUpdatedColumn;
@@ -1541,7 +1545,7 @@ function Admin() {
 
   useEffect(() => {
     setPage(0);
-  }, [search, scopeFilter, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly, viewMode, items.length]);
+  }, [search, scopeFilter, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly, websiteFilter, viewMode, items.length]);
 
   const sortValue = (item, key) => {
     switch (key) {
@@ -1605,9 +1609,11 @@ function Admin() {
       if (inStockOnly && quantity <= 0) return false;
       if (outOfStockOnly && quantity > 0) return false;
       if (reorderOnly && !isLowStockItem(item)) return false;
+      if (websiteFilter === "shown" && item.showOnWebsite !== true) return false;
+      if (websiteFilter === "hidden" && item.showOnWebsite === true) return false;
       return true;
     });
-  }, [items, search, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly]);
+  }, [items, search, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly, websiteFilter]);
 
   const inventory = useMemo(() => {
     const filtered = baseFilteredInventory.filter((item) => {
@@ -2313,6 +2319,61 @@ function Admin() {
     } finally {
       setBulkMoveSaving(false);
     }
+  };
+
+  // Bulk Show on website / Hide from website (R4.3c). The API changes up to 200 items
+  // per request and audits each one, so larger selections go in batches.
+  const setSelectedWebsiteVisibility = async (showOnWebsite) => {
+    if (!canAdjustInventoryStockDirectly) return;
+    const ids = [...selectedItemIds];
+    if (!ids.length) return;
+    const count = `${ids.length} item${ids.length === 1 ? "" : "s"}`;
+    if (!(await confirm({
+      title: showOnWebsite ? `Show ${count} on the website?` : `Hide ${count} from the website?`,
+      message: showOnWebsite
+        ? "They appear in the website catalogue the next time it loads. Archived items are skipped."
+        : "They leave the website catalogue. Staff can still see and use them here.",
+      confirmLabel: showOnWebsite ? "Show on website" : "Hide from website",
+      tone: showOnWebsite ? "primary" : "danger",
+    }))) return;
+
+    setBulkVisibilitySaving(true);
+    setSubmitError("");
+    setSuccess("");
+    const updatedIds = [];
+    let failed = false;
+    try {
+      for (let start = 0; start < ids.length; start += 200) {
+        const response = await fetch("/api/inventory", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "set-website-visibility", ids: ids.slice(start, start + 200), showOnWebsite }),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.error || "Website visibility was not changed.");
+        updatedIds.push(...(Array.isArray(data?.updatedIds) ? data.updatedIds : []));
+      }
+    } catch (err) {
+      failed = true;
+      setSubmitError(
+        updatedIds.length
+          ? `${err.message} ${updatedIds.length} item${updatedIds.length === 1 ? " was" : "s were"} changed before it stopped.`
+          : err.message
+      );
+    } finally {
+      if (updatedIds.length) {
+        const changed = new Set(updatedIds.map(Number));
+        setItems((prev) => prev.map((item) => (changed.has(Number(item.id)) ? { ...item, showOnWebsite } : item)));
+      }
+      setBulkVisibilitySaving(false);
+    }
+    if (failed) return;
+    clearSelectedItems();
+    const unchanged = ids.length - updatedIds.length;
+    setSuccess(
+      `${updatedIds.length} item${updatedIds.length === 1 ? "" : "s"} ${showOnWebsite ? "shown on" : "hidden from"} the website.`
+        + (unchanged > 0 ? ` ${unchanged} skipped: already ${showOnWebsite ? "shown" : "hidden"}, archived or not stock.` : "")
+    );
   };
 
   const archiveSelectedItems = async () => {
@@ -4338,16 +4399,33 @@ function Admin() {
                   ))}
                 </SelectField>
               </label>
+              <label className="inventory-register-filter-select">
+                <span className="inventory-register-filter-kicker">Website</span>
+                <SelectField
+                  value={websiteFilter}
+                  onChangeValue={(nextValue) => setWebsiteFilter(String(nextValue))}
+                  ariaLabel="Filter by website visibility"
+                  fieldClassName="inventory-register-filter-control"
+                  inputClassName="inventory-register-filter-trigger"
+                >
+                  <option value="all">Shown and hidden</option>
+                  <option value="shown">On website</option>
+                  <option value="hidden">Hidden from website</option>
+                </SelectField>
+              </label>
             </div>
           </div>
-          {canCreateInventoryCategories && viewMode !== "activity" && selectedItemIds.size > 0 && (
+          {canBulkSelectInventory && viewMode !== "activity" && selectedItemIds.size > 0 && (
             <div className="inventory-bulk-move">
               <div>
                 <strong>{selectedItemIds.size} selected</strong>
                 <span>
-                  Set the product, category, or both.
+                  {canCreateInventoryCategories
+                    ? "Set the product, category, or both, or change what the website shows."
+                    : "Change what the website shows."}
                 </span>
               </div>
+              {canCreateInventoryCategories && (<>
               <SourceCategoryCombobox
                 categories={canonicalSourceCategories}
                 valueId={bulkMoveSourceCategory?.id || ""}
@@ -4420,14 +4498,37 @@ function Admin() {
               >
                 {bulkMoveSaving ? "Moving..." : "Move"}
               </button>
-              <button
-                type="button"
-                className="admin-secondary inventory-bulk-archive"
-                onClick={archiveSelectedItems}
-                disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving}
-              >
-                {bulkArchiveSaving ? "Archiving..." : "Archive"}
-              </button>
+              </>)}
+              {canAdjustInventoryStockDirectly && (
+                <>
+                  <button
+                    type="button"
+                    className="admin-secondary"
+                    onClick={() => setSelectedWebsiteVisibility(true)}
+                    disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving || bulkVisibilitySaving}
+                  >
+                    Show on website
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-secondary"
+                    onClick={() => setSelectedWebsiteVisibility(false)}
+                    disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving || bulkVisibilitySaving}
+                  >
+                    Hide from website
+                  </button>
+                </>
+              )}
+              {canManageInventoryLifecycle && (
+                <button
+                  type="button"
+                  className="admin-secondary inventory-bulk-archive"
+                  onClick={archiveSelectedItems}
+                  disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving || bulkVisibilitySaving}
+                >
+                  {bulkArchiveSaving ? "Archiving..." : "Archive"}
+                </button>
+              )}
               <button
                 type="button"
                 className="admin-secondary"
@@ -4545,7 +4646,7 @@ function Admin() {
                         type="checkbox"
                         checked={allVisibleSelected}
                         onChange={toggleVisibleSelection}
-                        disabled={!canCreateInventoryCategories}
+                        disabled={!canBulkSelectInventory}
                         aria-label="Select visible inventory items"
                       />
                     </th>
@@ -4627,7 +4728,7 @@ function Admin() {
                             type="checkbox"
                             checked={selectedItemIds.has(item.id)}
                             onChange={() => toggleItemSelection(item.id)}
-                            disabled={!canCreateInventoryCategories}
+                            disabled={!canBulkSelectInventory}
                             aria-label={`Select ${formatInventoryItemName(item.name, "item")}`}
                           />
                         </td>
@@ -4640,7 +4741,11 @@ function Admin() {
                               {formatInventoryItemName(item.name)}
                             </span>
                             <span className="inventory-table-product-meta">
-                              {[item.sku ? `SKU ${item.sku}` : "No SKU", vendorLabel !== "-" && vendorLabel].filter(Boolean).join(" · ")}
+                              {[
+                                item.sku ? `SKU ${item.sku}` : "No SKU",
+                                vendorLabel !== "-" && vendorLabel,
+                                item.showOnWebsite === true && "On website",
+                              ].filter(Boolean).join(" · ")}
                             </span>
                             {isVariantParentItem(item) && (
                               <span className="inventory-variant-pill">{getItemVariants(item).length} variants</span>
@@ -4886,7 +4991,7 @@ function Admin() {
                           </div>
 	                      </div>
 	                      <div className="inventory-card-head-actions">
-                          {canCreateInventoryCategories && (
+                          {canBulkSelectInventory && (
                             <label
                               className="inventory-card-select"
                               onClick={(event) => event.stopPropagation()}

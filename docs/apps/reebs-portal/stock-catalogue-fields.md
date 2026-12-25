@@ -173,3 +173,21 @@ on the left, price and quantity on the right, with "Low" or "Out of stock" besid
 quantity. Tapping a row opens the editor drawer, which has Adjust stock and, for owners
 and admins, Archive item. Bulk selection, Copy SKU and Copy barcode stay in the row menu
 on wider screens.
+
+## Bulk Show on website (R4.3c)
+
+`PATCH /api/inventory` with `{ "action": "set-website-visibility", "ids": [...], "showOnWebsite": true|false }`
+shows or hides up to 200 items at a time (`BULK_VISIBILITY_MAX_ITEMS`).
+
+- Owners, admins and managers only, the same roles that may tick the box in the editor;
+  others get 403. An unclear value or bad id list gets 400 `VALIDATION_ERROR`.
+- Only live (not archived or deleted), non-Water items in the caller's organisation that
+  actually change are updated. The response lists `updatedIds` and an `unchangedCount`.
+- Each changed item gets its own `PRODUCT_UPDATED` audit entry ("shown on website" or
+  "hidden from website", `metadata.bulk: true`) in the same transaction as the change.
+
+In the Stock list, owners, admins and managers can select rows. The bulk bar then offers
+**Show on website** and **Hide from website**, each after a confirmation. Managers see only
+those two; Move and Archive stay with owners and admins. Larger selections go in batches
+of 200. A **Website** filter lists items shown or hidden, and the row note under each
+name says "On website" for shown items.
