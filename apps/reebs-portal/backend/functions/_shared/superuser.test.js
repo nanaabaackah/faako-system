@@ -41,3 +41,8 @@ test("RB-28: no handler or page treats the old address as a grant", () => {
   assert.match(migration, /<> 'superuser'/, "safe to run twice");
   assert.doesNotMatch(migration, /DROP|ALTER TABLE|DELETE/i);
 });
+
+test("RB-28: handlers that read the stored role directly also accept a Superuser", () => {
+  const inventory = readFileSync(new URL("../inventory.js", import.meta.url), "utf8");
+  assert.match(inventory, /isSuperuserRole\(role\) \|\| \["owner", "admin"\]/);
+});

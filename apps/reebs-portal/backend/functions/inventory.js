@@ -14,6 +14,7 @@ import {
 } from "./_shared/organization.js";
 import { requireInternalUser } from "./_shared/internalApi.js";
 import { canViewCostPrices, redactCostFields } from "./_shared/accessControl.js";
+import { isSuperuserRole } from "./_shared/superuser.js";
 import {
   describeProductChanges,
   findStaleFields,
@@ -342,7 +343,8 @@ const isSystemAdmin = async (client, userId, organizationId = null) => {
     hasOrg ? [parsedId, organizationId] : [parsedId]
   );
   const role = result.rows[0]?.role || "";
-  return ["owner", "admin"].includes(role.toLowerCase());
+  // This reads the stored role, so a Superuser (RB-28) must be named here too.
+  return isSuperuserRole(role) || ["owner", "admin"].includes(role.toLowerCase());
 };
 
 const normalizeRole = (value) => String(value || "").trim().toLowerCase();
