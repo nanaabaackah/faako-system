@@ -134,6 +134,13 @@ audited. The Stock list's "Outsourced" filter uses the stored ownership, falling
 supplier links only for responses without it. New items still start hidden; open the item
 to show it on the website.
 
+From R4.3b the editor is the shared `ERPDrawer` on the right (full width on phones).
+The footer holds the autosave status, **Adjust stock** (for roles that adjust stock
+directly) and **Save changes** / **Send for approval**. Closing the drawer, pressing
+Escape, moving to the previous or next item, or choosing Adjust stock while an edit has
+not been stored asks "Leave without saving?" first; before R4.3b those edits were
+dropped without a word.
+
 ## Stock value (R4.3b, RB-15/RB-45)
 
 The Stock page works out values from each item; it no longer reads the stored

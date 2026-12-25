@@ -1,7 +1,17 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable no-unused-vars */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatedLoadingState, ERPFormNotice, MonthField, SelectField, useToast } from "@faako/ui";
+import {
+  AnimatedLoadingState,
+  ERPActionBar,
+  ERPDrawer,
+  ERPFormNotice,
+  ERPPrimaryAction,
+  ERPSecondaryAction,
+  MonthField,
+  SelectField,
+  useToast,
+} from "@faako/ui";
 import "./Admin.css";
 import { Link, useLocation } from "react-router-dom";
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
@@ -258,6 +268,24 @@ const formatUpdatedDetails = (value, name) => {
 const toNumber = (value, fallback = 0) => {
   const num = Number(value);
   return Number.isFinite(num) ? num : fallback;
+};
+
+const formatDetailAutosaveStatus = (status, savedAt) => {
+  switch (status) {
+    case "saving":
+    case "manual-saving":
+      return "Saving...";
+    case "pending":
+      return "Autosave pending";
+    case "saved":
+      return `Saved${savedAt ? ` ${formatDateTime(savedAt)}` : ""}`;
+    case "error":
+      return "Not saved";
+    case "conflict":
+      return "Changed by someone else";
+    default:
+      return "Autosave on";
+  }
 };
 
 const getInventorySegment = (item) => {
@@ -1786,10 +1814,11 @@ function Admin() {
   const detailHasPrev = detailIndex > 0;
   const detailHasNext = detailIndex >= 0 && detailIndex < inventory.length - 1;
 
-  const navigateDetailItem = (direction) => {
+  const navigateDetailItem = async (direction) => {
     if (detailIndex === -1) return;
     const nextIndex = detailIndex + direction;
     if (nextIndex < 0 || nextIndex >= inventory.length) return;
+    if (!(await confirmLeaveItemDetails())) return;
     setDetailFromItem(inventory[nextIndex]);
   };
 
@@ -3134,6 +3163,34 @@ function Admin() {
     closeMenu();
     setActiveItem(null);
     setDetailFromItem(item);
+  };
+
+  // Closing or moving away discards edits autosave has not stored yet, so ask first.
+  const hasUnsavedItemDetails = () => {
+    if (!detailForm || !detailAutosaveBaselineRef.current) return false;
+    return getDetailAutosaveSignature(detailForm) !== detailAutosaveBaselineRef.current;
+  };
+
+  const confirmLeaveItemDetails = async () => {
+    if (!hasUnsavedItemDetails()) return true;
+    return confirm({
+      title: "Leave without saving?",
+      message: `Your latest changes to ${detailForm?.name || "this item"} have not been saved.`,
+      confirmLabel: "Discard changes",
+      cancelLabel: "Keep editing",
+    });
+  };
+
+  const requestCloseItemDetails = async () => {
+    if (!(await confirmLeaveItemDetails())) return;
+    closeItemDetails();
+  };
+
+  const adjustStockFromItemDetails = async () => {
+    const item = detailItem;
+    if (!item || !(await confirmLeaveItemDetails())) return;
+    closeItemDetails();
+    openAdjustForm(item);
   };
 
   const closeItemDetails = () => {
@@ -5572,74 +5629,70 @@ function Admin() {
       )}
 
       {detailItem && detailForm && (
-        <div className="customers-modal" role="dialog" aria-modal="true">
-          <div className="customers-modal-panel admin-detail-panel">
-            <header>
-              <div>
-                <p className="admin-eyebrow">Inventory item</p>
-                <h2>{detailForm.name || "Edit item"}</h2>
-                <p className="admin-modal-meta">
-                  ID {detailForm.id} · SKU {detailForm.sku || "-"}
-                  {detailForm.barcode ? ` · Barcode ${detailForm.barcode}` : ""}
-                </p>
-              </div>
-              <div className="admin-detail-actions">
-                <span className={`admin-detail-autosave-status is-${detailAutosaveStatus}`}>
-                  {detailAutosaveStatus === "saving" || detailAutosaveStatus === "manual-saving"
-                    ? "Saving..."
-                    : detailAutosaveStatus === "pending"
-                      ? "Autosave pending"
-                      : detailAutosaveStatus === "saved"
-                        ? `Saved${detailAutosaveAt ? ` ${formatDateTime(detailAutosaveAt)}` : ""}`
-                        : detailAutosaveStatus === "error"
-                          ? "Not saved"
-                          : detailAutosaveStatus === "conflict"
-                            ? "Changed by someone else"
-                            : "Autosave on"}
+        <ERPDrawer
+          open
+          side="right"
+          className="inventory-detail-drawer"
+          title={detailForm.name || "Edit item"}
+          description={`ID ${detailForm.id} · SKU ${detailForm.sku || "-"}${detailForm.barcode ? ` · Barcode ${detailForm.barcode}` : ""}`}
+          closeLabel="Close item"
+          onClose={requestCloseItemDetails}
+          footer={(
+            <div className="inventory-detail-drawer-footer">
+              <span
+                className={`admin-detail-autosave-status is-${detailAutosaveStatus}`}
+                role="status"
+                aria-live="polite"
+              >
+                {formatDetailAutosaveStatus(detailAutosaveStatus, detailAutosaveAt)}
+              </span>
+              <ERPActionBar align="end">
+                {canAdjustInventoryStockDirectly && (
+                  <ERPSecondaryAction onClick={adjustStockFromItemDetails} disabled={detailSaving}>
+                    Adjust stock
+                  </ERPSecondaryAction>
+                )}
+                <ERPPrimaryAction
+                  type="submit"
+                  form="inventory-detail-form"
+                  loading={detailSaving}
+                  loadingLabel={userRole === "staff" ? "Sending..." : "Saving..."}
+                  disabled={!canSubmitInventoryEdits}
+                >
+                  {detailSubmitLabel}
+                </ERPPrimaryAction>
+              </ERPActionBar>
+            </div>
+          )}
+        >
+            {detailIndex !== -1 && inventory.length > 1 && (
+              <div className="inventory-detail-drawer-nav" aria-label="Inventory item navigation">
+                <button
+                  type="button"
+                  onClick={() => navigateDetailItem(-1)}
+                  disabled={!detailHasPrev}
+                  aria-label="Previous item"
+                >
+                  <AppIcon icon={faChevronLeft} size={12} />
+                  <span>Previous</span>
+                </button>
+                <span className="admin-detail-nav-count">
+                  {detailIndex + 1} of {inventory.length}
                 </span>
                 <button
                   type="button"
-                  className="admin-primary admin-detail-save-top"
-                  onClick={() => saveItemDetails()}
-                  disabled={detailSaving || !canSubmitInventoryEdits}
+                  onClick={() => navigateDetailItem(1)}
+                  disabled={!detailHasNext}
+                  aria-label="Next item"
                 >
-                  {detailSaving ? (userRole === "staff" ? "Sending..." : "Saving...") : detailSubmitLabel}
-                </button>
-                {detailIndex !== -1 && inventory.length > 1 && (
-                  <div className="admin-detail-nav" aria-label="Inventory item navigation">
-                    <button
-                      type="button"
-                      onClick={() => navigateDetailItem(-1)}
-                      disabled={!detailHasPrev}
-                      aria-label="Previous item"
-                    >
-                      ‹
-                    </button>
-                    <span className="admin-detail-nav-count">
-                      {detailIndex + 1} / {inventory.length}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigateDetailItem(1)}
-                      disabled={!detailHasNext}
-                      aria-label="Next item"
-                    >
-                      ›
-                    </button>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="customers-modal-close"
-                  onClick={closeItemDetails}
-                  aria-label="Close"
-                >
-                  ✕
+                  <span>Next</span>
+                  <AppIcon icon={faChevronRight} size={12} />
                 </button>
               </div>
-            </header>
+            )}
 
             <form
+              id="inventory-detail-form"
               className="admin-detail-form"
               onSubmit={(event) => {
                 event.preventDefault();
@@ -5787,18 +5840,20 @@ function Admin() {
                   </datalist>
                   <span className="admin-field-hint">How this item is counted, such as each, pack or set.</span>
                 </label>
-                <label className="admin-checkbox">
+                <label className="admin-checkbox inventory-detail-toggle">
                   <input
                     type="checkbox"
                     checked={detailForm.showOnWebsite === true}
                     onChange={(event) => updateDetailForm("showOnWebsite", event.target.checked)}
                     disabled={!isDetailFieldEditable("showOnWebsite")}
                   />
-                  Show on website
-                  <span className="admin-field-hint">
-                    {detailForm.showOnWebsite
-                      ? "Listed in the website catalogue."
-                      : "Hidden from the website. Staff can still see and use it here."}
+                  <span className="inventory-detail-toggle-copy">
+                    <span>Show on website</span>
+                    <span className="admin-field-hint">
+                      {detailForm.showOnWebsite
+                        ? "Listed in the website catalogue."
+                        : "Hidden from the website. Staff can still see and use it here."}
+                    </span>
                   </span>
                 </label>
                 <label>
@@ -6317,14 +6372,8 @@ function Admin() {
                   {detailError}
                 </ERPFormNotice>
               )}
-              <div className="admin-form-actions">
-                <button type="button" className="admin-secondary" onClick={closeItemDetails}>
-                  Close
-                </button>
-              </div>
             </form>
-          </div>
-        </div>
+        </ERPDrawer>
       )}
 
       {activeItem && (
