@@ -1409,9 +1409,11 @@ function Admin() {
       setItems((prev) => prev.filter((row) => row.id !== item.id));
       setArchivedItems((prev) => [data, ...prev]);
       setSuccess(`${formatInventoryItemName(item.name, "Item")} archived.`);
+      return true;
     } catch (err) {
       console.error("Archive failed", err);
       setSubmitError(err.message || "Archive failed.");
+      return false;
     } finally {
       setActionItemId(null);
     }
@@ -3193,6 +3195,10 @@ function Admin() {
     openAdjustForm(item);
   };
 
+  const archiveFromItemDetails = async () => {
+    if (await archiveItem(detailItem)) closeItemDetails();
+  };
+
   const closeItemDetails = () => {
     if (detailAutosaveTimerRef.current) {
       clearTimeout(detailAutosaveTimerRef.current);
@@ -4287,7 +4293,7 @@ function Admin() {
                     className={`inventory-tab-button ${viewMode === "cards" ? "is-active" : ""}`}
                     onClick={() => setViewMode("cards")}
                   >
-                    Card
+                    {isMobileView ? "List" : "Card"}
                   </button>
                   <button
                     type="button"
@@ -4794,7 +4800,46 @@ function Admin() {
             </div>
           )}
 
-          {viewMode === "cards" && (
+          {viewMode === "cards" && isMobileView && (
+            <>
+              {/* Phones get one compact row per item (RB-13); details and actions are in the drawer. */}
+              <ul className="inventory-mobile-list" aria-label="Stock items">
+                {!loading && paginatedInventory.length === 0 && (
+                  <li className="admin-empty">No items found in inventory.</li>
+                )}
+                {paginatedInventory.map((item) => {
+                  const quantity = getQuantity(item);
+                  const isOut = quantity <= 0;
+                  const isLow = isLowStockItem(item);
+                  const stockNote = isOut ? "Out of stock" : isLow ? "Low" : "";
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={`inventory-mobile-row ${isOut ? "is-out" : isLow ? "is-low" : "is-healthy"}`}
+                        onClick={() => openItemEditor(item)}
+                      >
+                        <span className="inventory-mobile-row-main">
+                          <strong>{formatInventoryItemName(item.name)}</strong>
+                          <span>{getCategory(item)}</span>
+                        </span>
+                        <span className="inventory-mobile-row-side">
+                          <strong>{formatMoney(toNumber(item?.price, 0))}</strong>
+                          <span>
+                            Qty {quantity}
+                            {stockNote ? ` · ${stockNote}` : ""}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {inventoryPagination}
+            </>
+          )}
+
+          {viewMode === "cards" && !isMobileView && (
             <>
               <div className="inventory-card-grid">
                 {!loading && paginatedInventory.length === 0 && (
@@ -6360,6 +6405,16 @@ function Admin() {
                 </ERPFormNotice>
               )}
             </form>
+            {canManageInventoryLifecycle && (
+              <div className="inventory-detail-drawer-lifecycle">
+                <ERPSecondaryAction
+                  onClick={archiveFromItemDetails}
+                  disabled={actionItemId === detailItem.id || detailSaving}
+                >
+                  Archive item
+                </ERPSecondaryAction>
+              </div>
+            )}
         </ERPDrawer>
       )}
 

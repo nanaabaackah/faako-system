@@ -1475,3 +1475,10 @@ body.admin-theme .admin-table tbody tr.is-out td {
     flex: 1 1 0;
   }
 }
+
+.inventory-detail-drawer-lifecycle {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 1rem;
+  border-top: 1px solid var(--glass-border);
+}

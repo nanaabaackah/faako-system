@@ -167,3 +167,9 @@ name instead of in separate SKU and Vendor columns, which were mostly "-". Every
 but Product has a fixed width (in `src/styles/admin.css`, beside the table-layout rules),
 so names get the spare room and the actions button keeps its size; below 56rem the table
 scrolls sideways. Search still matches SKU and barcode. The breadcrumbs say "Stock".
+
+On phones (720px and narrower) the list is one compact row per item: name and category
+on the left, price and quantity on the right, with "Low" or "Out of stock" beside the
+quantity. Tapping a row opens the editor drawer, which has Adjust stock and, for owners
+and admins, Archive item. Bulk selection, Copy SKU and Copy barcode stay in the row menu
+on wider screens.
