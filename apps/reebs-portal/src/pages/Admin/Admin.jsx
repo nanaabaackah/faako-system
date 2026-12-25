@@ -734,6 +734,9 @@ function Admin() {
     ? user.capabilities.canViewCostPrices === true
     : isOwnerOrAdmin || userRole === "manager";
   const canAdjustInventoryStockDirectly = isOwnerOrAdmin || userRole === "manager";
+  // Recording a stock adjustment through the audited ledger. Warehouse may do this and
+  // nothing else on Stock (owner decision #2, R6). UX only: stock.js decides.
+  const canRecordStockAdjustments = canAdjustInventoryStockDirectly || userRole === "warehouse";
   const canCreateInventoryItems = canAdjustInventoryStockDirectly;
   const canCreateInventoryCategories = isOwnerOrAdmin;
   const canManageInventoryLifecycle = isOwnerOrAdmin;
@@ -748,7 +751,9 @@ function Admin() {
       ? "Managers can update the name, price, description, ownership, unit and website visibility. Stock changes use Adjust stock."
       : userRole === "staff"
         ? "Staff can edit the name, stock, price, and description. A manager must approve the changes before they apply."
-        : "This item is read only for your role.";
+        : userRole === "warehouse"
+          ? "Warehouse users record stock changes with Adjust stock. The item details are read only."
+          : "This item is read only for your role.";
   const detailSubmitLabel = userRole === "staff" ? "Send for approval" : "Save changes";
   const inventoryModuleMenuItems = useMemo(
     () => [
@@ -1864,7 +1869,7 @@ function Admin() {
   };
 
   const openAdjustForm = (item) => {
-    if (!canAdjustInventoryStockDirectly) return;
+    if (!canRecordStockAdjustments) return;
     closeMenu();
     setDetailItem(null);
     setDetailForm(null);
@@ -4003,8 +4008,8 @@ function Admin() {
   const onSubmit = async (event) => {
     event.preventDefault();
     if (!activeItem) return;
-    if (!canAdjustInventoryStockDirectly) {
-      setSubmitError("Only owners, admins, and managers can adjust stock directly.");
+    if (!canRecordStockAdjustments) {
+      setSubmitError("Your role cannot adjust stock.");
       return;
     }
     setSubmitError("");
@@ -4895,7 +4900,7 @@ function Admin() {
                                 >
                                   Edit item
                                 </button>
-                                  {canAdjustInventoryStockDirectly && (
+                                  {canRecordStockAdjustments && (
                                     <button
                                       type="button"
                                       className="inventory-menu-adjust"
@@ -5120,7 +5125,7 @@ function Admin() {
 	                              >
 	                                Edit item
 	                              </button>
-	                              {canAdjustInventoryStockDirectly && (
+	                              {canRecordStockAdjustments && (
 	                                <button
 	                                  type="button"
 	                                  className="inventory-menu-adjust"
@@ -5221,7 +5226,7 @@ function Admin() {
 	                        >
 	                          Edit
 	                        </button>
-	                        {canAdjustInventoryStockDirectly && (
+	                        {canRecordStockAdjustments && (
 	                          <button
 	                            type="button"
 	                            className="inventory-card-quick inventory-card-quick-primary"
@@ -5865,20 +5870,22 @@ function Admin() {
                 {formatDetailAutosaveStatus(detailAutosaveStatus, detailAutosaveAt)}
               </span>
               <ERPActionBar align="end">
-                {canAdjustInventoryStockDirectly && (
+                {canRecordStockAdjustments && (
                   <ERPSecondaryAction onClick={adjustStockFromItemDetails} disabled={detailSaving}>
                     Adjust stock
                   </ERPSecondaryAction>
                 )}
-                <ERPPrimaryAction
-                  type="submit"
-                  form="inventory-detail-form"
-                  loading={detailSaving}
-                  loadingLabel={userRole === "staff" ? "Sending..." : "Saving..."}
-                  disabled={!canSubmitInventoryEdits}
-                >
-                  {detailSubmitLabel}
-                </ERPPrimaryAction>
+                {/* Read-only roles (Warehouse, Driver) get no save button rather than a dead one. */}
+                {canSubmitInventoryEdits && (
+                  <ERPPrimaryAction
+                    type="submit"
+                    form="inventory-detail-form"
+                    loading={detailSaving}
+                    loadingLabel={userRole === "staff" ? "Sending..." : "Saving..."}
+                  >
+                    {detailSubmitLabel}
+                  </ERPPrimaryAction>
+                )}
               </ERPActionBar>
             </div>
           )}

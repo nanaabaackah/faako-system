@@ -151,6 +151,21 @@ portal pages that hard-coded the address.
   in an audited `USER_ACCESS_UPDATED` entry and does nothing on a second run. Its
   header holds the rollback SQL. Roll the code back first, then run that SQL.
 
+### Warehouse role (REEBS v1.0.0, R6, decision #2)
+
+Owner decision, 25 Dec 2026: Warehouse records stock adjustments and does nothing
+else on Stock. It used to hold `inventory:write`, but the edit and adjust paths both
+refused it, so in practice it could only view stock.
+
+- A new `inventory:adjust` permission (Manager, Warehouse; Owner and Admin via `*`)
+  is what `POST /api/stock` requires, and Warehouse is in its role list. That path is
+  the audited, idempotent ledger: receive, return, correction, damage, loss and
+  disposal, with the negative-stock and rental-capacity guards.
+- Warehouse no longer holds `inventory:write`. Product, price, variant and website
+  edits, archive and cost prices stay refused, and the API strips cost fields for it.
+- In Stock, Warehouse sees Adjust stock in the row menu, on cards and in the editor.
+  The editor is read only and has no save button.
+
 ### Tenant isolation
 
 - Authenticated sessions bind a user ID and organisation ID to a database session

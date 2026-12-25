@@ -43,9 +43,9 @@ export async function handler(event = {}) {
     await client.connect();
     const access = await requireInternalUser(client, event, {
       methods: STOCK_METHODS,
-      roles: ["owner", "admin", "manager"],
-      permission: "inventory:write",
-      roleError: "Only owners, admins, and managers can adjust stock directly.",
+      roles: ["owner", "admin", "manager", "warehouse"],
+      permission: "inventory:adjust",
+      roleError: "Only owners, admins, managers and warehouse users can adjust stock.",
       permissionError: "You do not have permission to adjust inventory stock.",
       body,
     });

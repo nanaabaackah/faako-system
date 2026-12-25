@@ -34,6 +34,7 @@ const ROLE_PERMISSIONS = {
   manager: [
     "inventory:read",
     "inventory:write",
+    "inventory:adjust",
     "inventory:approve",
     "inventory:cost_view",
     "orders:read",
@@ -74,9 +75,12 @@ const ROLE_PERMISSIONS = {
     "website-content:write",
     "water:read",
   ],
+  // Owner decision #2 (R6, 25 Dec 2026): Warehouse records stock adjustments (receive,
+  // count, damage) through the audited ledger, and nothing else on Stock: no product,
+  // price, variant or website edits, no archive and no cost prices.
   warehouse: [
     "inventory:read",
-    "inventory:write",
+    "inventory:adjust",
     "maintenance:read",
     "maintenance:write",
   ],
