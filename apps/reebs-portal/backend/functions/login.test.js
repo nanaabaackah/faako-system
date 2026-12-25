@@ -103,10 +103,15 @@ test("RB-08: login returns the cost capability without exposing stored permissio
   ).body);
 
   try {
-    assert.deepEqual(login({ role: "manager" }).capabilities, { canViewCostPrices: true });
-    assert.deepEqual(login({ role: "staff" }).capabilities, { canViewCostPrices: false });
+    assert.deepEqual(login({ role: "manager" }).capabilities, { canViewCostPrices: true, isSuperuser: false });
+    assert.deepEqual(login({ role: "staff" }).capabilities, { canViewCostPrices: false, isSuperuser: false });
     const granted = login({ role: "staff", permissions: { "inventory:cost_view": true } });
-    assert.deepEqual(granted.capabilities, { canViewCostPrices: true });
+    assert.deepEqual(granted.capabilities, { canViewCostPrices: true, isSuperuser: false });
+    // RB-28: a Superuser signs in as an Owner with the flag; the old address alone gets nothing.
+    const superuser = login({ role: "Superuser" });
+    assert.equal(superuser.role, "Owner");
+    assert.deepEqual(superuser.capabilities, { canViewCostPrices: true, isSuperuser: true });
+    assert.equal(login({ role: "staff", email: "system_admin@reebs.com" }).capabilities.isSuperuser, false);
     assert.equal("permissions" in granted, false);
   } finally {
     if (previousSecret === undefined) delete process.env.USER_APP_SECRET;

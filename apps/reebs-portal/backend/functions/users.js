@@ -16,6 +16,7 @@ import {
   revokeUserSessionsForUser,
 } from "./_shared/userSessions.js";
 import { getEventHeader, getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
+import { isSuperuserRole } from "./_shared/superuser.js";
 
 const logger = createLogger("users");
 const respond = (event, statusCode, body = {}) =>
@@ -37,6 +38,8 @@ const LEGACY_ROLE_ALIASES = {
   custodian: "staff",
   sales: "staff",
 };
+// "superuser" is deliberately missing: that role is only given by a reviewed
+// migration, never through this API (RB-28).
 export const VALID_USER_ROLE_KEYS = new Set([
   "owner",
   "admin",
@@ -187,13 +190,13 @@ export async function handler(event) {
 
       if (!canAssignUserRole(authUser, roleKey)) {
         return respond(event, 403, {
-          error: "Only the system administrator can assign privileged or Water roles.",
+          error: "Only a Superuser can assign Owner, Admin, Manager or Water roles.",
         });
       }
 
       if (Object.values(permissions).some((granted) => granted === true) && !isSystemAdmin) {
         return respond(event, 403, {
-          error: "Only the system administrator can assign custom permissions.",
+          error: "Only a Superuser can give per-user switches.",
         });
       }
 
@@ -275,16 +278,22 @@ export async function handler(event) {
       const nextFirstName = firstName === null ? current.firstName : firstName;
       const nextLastName = lastName === null ? current.lastName : lastName;
 
+      // Only a Superuser can change a Superuser account: name, password, role or
+      // switches (RB-28). Owners and Admins could otherwise take it over.
+      if (isSuperuserRole(current.role) && !isSystemAdmin) {
+        return respond(event, 403, { error: "Only a Superuser can change a Superuser account." });
+      }
+
       const currentRoleNormalized = normalizeRoleKey(current.role);
       const wantsRoleChange =
         requestedRoleNormalized && requestedRoleNormalized !== currentRoleNormalized;
       if (wantsRoleChange && !isSystemAdmin) {
-        return respond(event, 403, { error: "Only system administrator can change roles." });
+        return respond(event, 403, { error: "Only a Superuser can change roles." });
       }
 
       if (parsedPermissions !== null && !isSystemAdmin) {
         return respond(event, 403, {
-          error: "Only the system administrator can change permissions.",
+          error: "Only a Superuser can change per-user switches.",
         });
       }
 

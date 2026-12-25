@@ -119,7 +119,15 @@ test("resolveAuthorizedOrganizationId allows an explicitly assigned organization
   assert.equal(organizationId, 12);
 });
 
-test("resolveAuthorizedOrganizationId preserves the configured system administrator exception", async () => {
+test("resolveAuthorizedOrganizationId lets only the Superuser role cross organisations (RB-28)", async () => {
+  const query = async () => ({ rowCount: 1, rows: [{ id: 12 }] });
+  await assert.rejects(resolveAuthorizedOrganizationId({ query }, {
+    authUser: { organizationId: 7, role: "Owner", email: "system_admin@reebs.com" },
+    event: { queryStringParameters: { organizationId: "12" } },
+  }));
+});
+
+test("resolveAuthorizedOrganizationId keeps the Superuser exception", async () => {
   const organizationId = await resolveAuthorizedOrganizationId(
     {
       async query(queryText, params) {
@@ -131,7 +139,8 @@ test("resolveAuthorizedOrganizationId preserves the configured system administra
     {
       authUser: {
         organizationId: 7,
-        role: "admin",
+        role: "Owner",
+        isSuperuser: true,
         email: "system_admin@reebs.com",
       },
       event: {

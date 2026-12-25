@@ -5,12 +5,15 @@ import {
   applyRequestOrganizationContext,
   resolveAuthorizedOrganizationId,
 } from "./organization.js";
+import { isSuperuser } from "./superuser.js";
 import {
   getBearerUserTokenFromEvent,
   getCookieUserTokenFromEvent,
   requireUser,
 } from "./userAuth.js";
 
+// The sign-in address given to the first account at first-run setup. Since RB-28
+// (25 Dec 2026) it grants nothing by itself: the Superuser role does (superuser.js).
 export const SYSTEM_ADMIN_EMAIL = String(
   process.env.SYSTEM_ADMIN_EMAIL || "system_admin@reebs.com"
 )
@@ -18,6 +21,8 @@ export const SYSTEM_ADMIN_EMAIL = String(
   .toLowerCase();
 
 const LEGACY_ROLE_ALIASES = {
+  // A Superuser is an Owner for every role-name check (RB-28).
+  superuser: "owner",
   viewer: "staff",
   custodian: "staff",
   sales: "staff",
@@ -101,8 +106,7 @@ export const normalizeRole = (role) => {
   return LEGACY_ROLE_ALIASES[normalized] || normalized;
 };
 
-export const isSystemAdminUser = (user) =>
-  String(user?.email || "").trim().toLowerCase() === SYSTEM_ADMIN_EMAIL;
+export const isSystemAdminUser = (user) => isSuperuser(user);
 
 export const hasAnyRole = (user, roles = []) => {
   if (!Array.isArray(roles) || roles.length === 0) return true;

@@ -7,9 +7,12 @@ import {
   requiredUsersPermission,
 } from "./users.js";
 
-test("only the system administrator may assign privileged or Water roles", () => {
+test("only a Superuser may assign privileged or Water roles (RB-28)", () => {
   const admin = { role: "admin", email: "admin@example.com" };
-  const systemAdmin = { role: "admin", email: "system_admin@reebs.com" };
+  const systemAdmin = { role: "Owner", isSuperuser: true, email: "someone@reebs.com" };
+  const oldEmailOnly = { role: "Owner", email: "system_admin@reebs.com" };
+  assert.equal(canAssignUserRole(oldEmailOnly, "owner"), false, "the email alone grants nothing");
+  assert.equal(canAssignUserRole(admin, "superuser"), false);
   assert.equal(canAssignUserRole(admin, "staff"), true);
   assert.equal(canAssignUserRole(admin, "manager"), false);
   assert.equal(canAssignUserRole(admin, "water"), false);

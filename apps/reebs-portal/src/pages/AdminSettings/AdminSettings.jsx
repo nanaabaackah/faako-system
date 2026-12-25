@@ -45,7 +45,6 @@ const defaultConfig = {
   transportRate: "0",
   ...DEFAULT_DOCUMENT_IDENTITY,
 };
-const SYSTEM_ADMIN_EMAIL = "system_admin@reebs.com";
 const PROFILE_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 const PROFILE_IMAGE_TARGET_SIZE = 320;
 const PROFILE_IMAGE_TYPES = new Set([
@@ -210,7 +209,8 @@ function AdminSettings({ profileOnly = false }) {
   });
 
   const roleKey = (user?.role || "staff").toLowerCase();
-  const isSystemAdmin = String(user?.email || "").trim().toLowerCase() === SYSTEM_ADMIN_EMAIL;
+  // UX only: the API decides (RB-28).
+  const isSystemAdmin = user?.capabilities?.isSuperuser === true;
   const canViewUsers = ["owner", "admin", "manager"].includes(roleKey);
   const canCreateUsers = ["owner", "admin"].includes(roleKey);
   const canManageIdentityForRole = ["owner", "admin"].includes(roleKey);

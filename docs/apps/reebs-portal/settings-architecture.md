@@ -21,7 +21,7 @@ without controlling active prices. They are not included in REEBS Core revenue.
 | Document identity | `/api/v1/portal-settings`, `systemConfig` key `portal.documentIdentity` | Organization | Owner/admin |
 | Core commercial rules | `/api/commercial-config`, `commercialConfiguration` | `REEBS_CORE`/`SHARED` | Owner/admin |
 | Water prices | `/api/water`, `waterProductConfig` and `waterPriceChange` | `WATER` | Owner/admin |
-| Staff accounts | `/api/users` | Organization | Owner/admin for standard roles; system administrator for privileged roles |
+| Staff accounts | `/api/users` | Organization | Owner/admin for standard roles; the Superuser role for privileged roles (RB-28) |
 | Advanced health cards | Browser offline queue and snapshots | Current device | Read-only diagnostic |
 
 Browser storage is a compatibility cache for appearance and document rendering;

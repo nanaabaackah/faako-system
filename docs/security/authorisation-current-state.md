@@ -11,7 +11,7 @@ implementations described below remain unchanged.
 - REEBS user creation/update now requires the existing `users:write`
   permission. Driver read compatibility is retained.
 - REEBS role names no longer grant arbitrary cross-organisation selection;
-  explicit server-owned assignments or the configured system administrator are
+  explicit server-owned assignments or the Superuser role (RB-28) are
   required.
 - Stroane order list/detail reads now enforce the existing `orders.view`
   permission on the backend. Other sensitive read modules identified below
@@ -101,7 +101,7 @@ principal, role or permission, resource ownership, and organisation scope.
 ### Privileged account delegation (remediated in Phase 5)
 
 `users.js` now maps reads and writes to `users:read`/`users:write`. Only the
-configured system administrator may assign Owner, Admin, Manager or Water roles
+Superuser role (RB-28, below) may assign Owner, Admin, Manager or Water roles
 or custom permissions. Standard organisation administrators may create Staff,
 Warehouse and Driver users. Material access changes revoke the target sessions.
 
@@ -115,7 +115,7 @@ a user are left untouched and still grant nothing.
 
 - `inventory:cost_view` comes with the Owner, Admin and Manager roles. Any other user
   gets it only if `"user".permissions` holds `true` under that key. As before, only
-  the configured system administrator may set it, and the change is audited.
+  a Superuser may set it, and the change is audited.
 - Without it, the Stock API removes the purchase prices (GHS, GBP, CAD→GBP) and the
   historical sales value from every product response, and a new item it creates
   stores no cost (RB-08). Retail stock value (price × stock) stays visible.
@@ -125,8 +125,31 @@ a user are left untouched and still grant nothing.
 - Users & Permissions shows only this switch ("Can view cost prices"), ticked and locked
   for Owner, Admin and Manager. The earlier matrix (inventory, bookings, financials, CRM)
   is gone: it was never enforced. Only the system administrator can change the switch;
-  the page sends it only for them. The page still identifies the system administrator by
-  a fixed email (RB-28), while the API uses `SYSTEM_ADMIN_EMAIL`.
+  the page sends it only for them, using `capabilities.isSuperuser` (see below).
+
+### Superuser role (REEBS v1.0.0, R6, RB-28)
+
+Owner decision, 25 Dec 2026: the system administrator is a **role**, not an email
+address. Until then, any account signed in as `SYSTEM_ADMIN_EMAIL` (default
+`system_admin@reebs.com`) skipped every permission check, in the API and in two
+portal pages that hard-coded the address.
+
+- Only the stored role `Superuser` grants the bypass (`_shared/superuser.js`). The
+  address now grants nothing. `SYSTEM_ADMIN_EMAIL` is only the sign-in address
+  first-run setup gives the first account, which is created as a Superuser.
+- At sign-in (`requireUser`, the login response and `authSession`) a Superuser is
+  presented as role `Owner` plus `isSuperuser`. Every check that compares role names
+  therefore treats it as an Owner, and `normalizeRole("superuser")` is `owner` for
+  stored labels. The UI reads `capabilities.isSuperuser`, which is UX only.
+- A Superuser additionally may assign Owner, Admin, Manager and Water roles, change
+  roles and the per-user switch, and select another organisation.
+- No one can give the Superuser role through the API (`VALID_USER_ROLE_KEYS` leaves it
+  out). Only a Superuser can change a Superuser account (name, password, role or
+  switch).
+- Migration `20261225120000_superuser_role` gives the role to the
+  `system_admin@reebs.com` account in each environment. It records the previous role
+  in an audited `USER_ACCESS_UPDATED` entry and does nothing on a second run. Its
+  header holds the rollback SQL. Roll the code back first, then run that SQL.
 
 ### Tenant isolation
 

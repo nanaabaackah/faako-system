@@ -1,4 +1,6 @@
 const LEGACY_ROLE_ALIASES = {
+  // The API already presents a Superuser as an Owner; this covers stored role labels (RB-28).
+  superuser: "owner",
   viewer: "staff",
   custodian: "staff",
   sales: "staff",
