@@ -37,7 +37,8 @@ These stay reachable while their owning module is off:
 | `maintenance`, `bookingAvailability` | Stock dependencies (open maintenance; booking commitments) | assigned to Stock |
 | `contact` | Website enquiries still reach the CRM records and email | platform |
 | `paystack-webhook`, `water-momo-webhook`, `railwayEvents` | In-flight payments and operations events | platform |
-| `manager*` | Manager app; unchanged until the owner decides whether it is in use | platform |
+| `managerBookings` | Manager app bookings (owner decision #4, 25 Dec 2026: the app is not in use) | bookings |
+| `managerLogin`, `managerOrders`, `managerTokens` | Manager app sign-in, orders and push tokens (decision #4) | orders |
 | `auditLogs`, `testEmail` | Owner tools | platform |
 
 ## Portal (navigation only)
