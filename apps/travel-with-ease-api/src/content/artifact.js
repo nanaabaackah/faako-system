@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { manifestDigest } from "./publication.js";
 import { contentForPage, pageSchema } from "./schema.js";
-import sharp from "sharp";
+import sharp from "../media/sharp.js";
 import { createHash } from "node:crypto";
 
 export async function preparePublication(job, media, directory, { approvedBaseline = false } = {}) {

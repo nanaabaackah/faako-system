@@ -235,3 +235,11 @@ test("pack photos are organisation-scoped active photo derivatives",async()=>{
   assert.equal(await service.packPhoto(id),null);
   assert.equal(fetched.length,1);
 });
+
+test("image processing runs libvips on one thread with no operation cache", () => {
+  // images.js imports the configured instance; the settings are process-wide.
+  assert.equal(sharp.concurrency(), 1);
+  const cache = sharp.cache();
+  assert.equal(cache.memory.max, 0);
+  assert.equal(cache.items.max, 0);
+});
