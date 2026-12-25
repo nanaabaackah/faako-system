@@ -107,3 +107,33 @@ test("every image field's alt text uses the library auto-fill input",()=>{
  assert.ok(found.length>=10,`expected many image fields, found ${found.length}`);
  assert.ok(found.some(where=>where.includes("[]")),"inline/array images were not checked");
 });
+// Studio validates raw documents, whose images are asset references with no URL.
+const studioImage = { _type: "image", asset: { _ref: "image-abc-800x600-jpg", _type: "reference" }, alt: "A described photograph" };
+test("Studio can publish page sections, gallery photos and inline images that use asset references", () => {
+  const page = { _id: "pageContent.events", _type: "pageContent", pageKey: "events", heroTitle: "Events", heroIntro: "Intro",
+    sections: [{ _key: "s", sectionKey: "recurring-events", heading: "Recurring", items: [{ _key: "i", title: "Item", description: "Text", image: studioImage }] }] };
+  assert.deepEqual(contentIssues(page), []);
+  const album = { _id: "album", _type: "galleryAlbum", title: "Album", slug: { current: "album" }, summary: "Summary",
+    photos: [{ _key: "p", image: studioImage, caption: "Caption", consentStatus: "approved" }] };
+  assert.deepEqual(contentIssues(album), []);
+  const block = { _key: "b", _type: "block", style: "normal", children: [{ _key: "c", _type: "span", text: "Body", marks: [] }], markDefs: [] };
+  const article = { _id: "news", _type: "newsArticle", title: "News", slug: { current: "news" }, summary: "Summary", author: "Author", publishedAt: "2026-12-01T00:00:00Z",
+    seo: { description: "A fifty character or longer search description for this article." }, image: studioImage, body: [block, { _key: "m", ...studioImage }] };
+  assert.deepEqual(contentIssues(article), []);
+});
+test("Studio still blocks images without an asset or alternative text", () => {
+  for (const image of [{ _type: "image", alt: "No asset" }, { ...studioImage, alt: "" }]) {
+    const album = { _id: "album", _type: "galleryAlbum", title: "Album", slug: { current: "album" }, summary: "Summary", photos: [{ _key: "p", image, consentStatus: "approved" }] };
+    assert.ok(contentIssues(album).some(message => message.includes("alternative text")));
+  }
+});
+test("the build still requires a Sanity CDN URL with dimensions", () => {
+  const page = image => ({ _id: "pageContent.events", _type: "pageContent", pageKey: "events", heroTitle: "Events", heroIntro: "Intro",
+    sections: [{ sectionKey: "recurring-events", heading: "Recurring", items: [{ title: "Item", description: "Text", image }] }] });
+  assert.deepEqual(contentIssues(page({ url: "https://cdn.sanity.io/images/x/y/a.jpg", width: 800, height: 600, alt: "Described" })), []);
+  for (const image of [{ url: "https://cdn.sanity.io/images/x/y/a.jpg", alt: "No size" }, { url: "https://example.org/a.jpg", width: 8, height: 6, alt: "Wrong host" }, { url: null, width: null, height: null, alt: "Unset" }])
+    assert.ok(contentIssues(page(image)).length, JSON.stringify(image));
+  const block = { _type: "block", style: "normal", children: [{ text: "Body" }], markDefs: [] };
+  const article = { _type: "newsArticle", title: "News", slug: "news", summary: "Summary", author: "Author", publishedAt: "2026-12-01T00:00:00Z", seo: { description: "A fifty character or longer search description for this article." }, image: { url: "https://cdn.sanity.io/a.jpg", alt: "x" } };
+  assert.ok(contentIssues({ ...article, body: [block, { _type: "image", url: "https://example.org/a.jpg", width: 8, height: 6, alt: "Wrong host" }] }).some(message => message.includes("approved Sanity assets")));
+});
