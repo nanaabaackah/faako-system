@@ -438,50 +438,26 @@ body.admin-theme .inventory-table-scroll table {
   border: 0;
   border-radius: 0;
   background: transparent;
-  table-layout: auto;
-  min-width: 58rem;
+}
+
+/* Column widths live with the table-layout rules in src/styles/admin.css (R4.3b). */
+body.admin-theme .inventory-table-scroll tbody td.inventory-cell-product > .inventory-table-product {
+  display: grid;
   width: 100%;
+  gap: 0.15rem;
 }
 
-body.admin-theme .inventory-table-scroll .inventory-select-cell {
-  width: 2.75rem;
+body.admin-theme .inventory-table-scroll .inventory-table-product .admin-product-name,
+body.admin-theme .inventory-table-scroll .inventory-table-product-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-body.admin-theme .inventory-table-scroll .inventory-cell-id {
-  width: 3.5rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-product {
-  width: 24%;
-  min-width: 10rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-vendor,
-body.admin-theme .inventory-table-scroll .inventory-cell-category {
-  width: 15%;
-  min-width: 7rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-sku {
-  width: 10%;
-  min-width: 6rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-updated {
-  width: 7.5rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-stock {
-  width: 4.75rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-price,
-body.admin-theme .inventory-table-scroll .inventory-cell-value {
-  width: 7.25rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-actions {
-  width: 3.5rem;
+.inventory-table-product-meta {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
 }
 
 body.admin-theme .inventory-table-scroll thead tr {
@@ -496,8 +472,6 @@ body.admin-theme .inventory-table-scroll thead th {
 }
 
 body.admin-theme .inventory-table-scroll thead th.inventory-cell-product,
-body.admin-theme .inventory-table-scroll thead th.inventory-cell-vendor,
-body.admin-theme .inventory-table-scroll thead th.inventory-cell-sku,
 body.admin-theme .inventory-table-scroll thead th.inventory-cell-category {
   text-align: left;
 }
@@ -513,8 +487,6 @@ body.admin-theme .inventory-table-scroll thead .sort-header {
 }
 
 body.admin-theme .inventory-table-scroll thead th.inventory-cell-product .sort-header,
-body.admin-theme .inventory-table-scroll thead th.inventory-cell-vendor .sort-header,
-body.admin-theme .inventory-table-scroll thead th.inventory-cell-sku .sort-header,
 body.admin-theme .inventory-table-scroll thead th.inventory-cell-category .sort-header {
   justify-content: flex-start;
 }
@@ -526,8 +498,6 @@ body.admin-theme .inventory-table-scroll tbody td {
 }
 
 body.admin-theme .inventory-table-scroll tbody td.inventory-cell-product,
-body.admin-theme .inventory-table-scroll tbody td.inventory-cell-vendor,
-body.admin-theme .inventory-table-scroll tbody td.inventory-cell-sku,
 body.admin-theme .inventory-table-scroll tbody td.inventory-cell-category {
   text-align: left;
 }

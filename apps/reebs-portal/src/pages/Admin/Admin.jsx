@@ -3931,7 +3931,7 @@ function Admin() {
   return (
     <div className="admin-page inventory-page">
       <div className="admin-shell">
-        <AdminBreadcrumb items={[{ label: "Inventory" }]} />
+        <AdminBreadcrumb items={[{ label: "Stock" }]} />
         <AdminPageHeader
           copyClassName="inventory-hub-copy"
           actionsClassName="admin-header-actions inventory-header-actions"
@@ -4553,16 +4553,6 @@ function Admin() {
                         Product <span className="sort-indicator">{sortIndicator("name")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-vendor">
-                      <button type="button" className="sort-header" onClick={() => requestSort("vendorLabel")}>
-                        Vendor <span className="sort-indicator">{sortIndicator("vendorLabel")}</span>
-                      </button>
-                    </th>
-                    <th className="inventory-cell-sku">
-                      <button type="button" className="sort-header" onClick={() => requestSort("sku")}>
-                        SKU <span className="sort-indicator">{sortIndicator("sku")}</span>
-                      </button>
-                    </th>
                     <th className="inventory-cell-category">
                       <button type="button" className="sort-header" onClick={() => requestSort("category")}>
                         Category <span className="sort-indicator">{sortIndicator("category")}</span>
@@ -4596,7 +4586,7 @@ function Admin() {
                 <tbody>
                   {!loading && inventory.length === 0 && (
                     <tr>
-                      <td colSpan={shouldShowUpdatedColumn ? 11 : 10} className="admin-empty">
+                      <td colSpan={shouldShowUpdatedColumn ? 9 : 8} className="admin-empty">
                         No items found in inventory.
                       </td>
                     </tr>
@@ -4639,18 +4629,17 @@ function Admin() {
                           <span className="inventory-table-text">{item.id}</span>
                         </td>
                         <td className="inventory-cell-product">
-                          <div className="admin-product">
-                            <span className="admin-product-name">{formatInventoryItemName(item.name)}</span>
+                          <div className="admin-product inventory-table-product">
+                            <span className="admin-product-name" title={formatInventoryItemName(item.name)}>
+                              {formatInventoryItemName(item.name)}
+                            </span>
+                            <span className="inventory-table-product-meta">
+                              {[item.sku ? `SKU ${item.sku}` : "No SKU", vendorLabel !== "-" && vendorLabel].filter(Boolean).join(" · ")}
+                            </span>
                             {isVariantParentItem(item) && (
                               <span className="inventory-variant-pill">{getItemVariants(item).length} variants</span>
                             )}
                           </div>
-                        </td>
-                        <td className="inventory-cell-vendor">
-                            <span className="admin-vendor">{vendorLabel || "-"}</span>
-                        </td>
-                        <td className="inventory-cell-sku">
-                          <span className="admin-sku">{item.sku || "-"}</span>
                         </td>
                         <td className="inventory-cell-category">
                           <div className="inventory-table-category">
@@ -4780,8 +4769,6 @@ function Admin() {
                           Total
                         </span>
                       </td>
-                      <td className="admin-table-summary-cell is-empty" />
-                      <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell is-empty" />
                       {shouldShowUpdatedColumn && <td className="admin-table-summary-cell is-empty" />}

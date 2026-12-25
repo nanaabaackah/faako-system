@@ -159,3 +159,11 @@ reuse them.
   price". People who can see costs also get a line such as "Cost price known for 2 of
   907 items in stock".
 - Item cards show "No cost price" instead of repeating the selling value as a cost.
+
+## Stock list layout (R4.3b, RB-13)
+
+On desktop the list shows each item's SKU, and its supplier if it has one, under the
+name instead of in separate SKU and Vendor columns, which were mostly "-". Every column
+but Product has a fixed width (in `src/styles/admin.css`, beside the table-layout rules),
+so names get the spare room and the actions button keeps its size; below 56rem the table
+scrolls sideways. Search still matches SKU and barcode. The breadcrumbs say "Stock".
