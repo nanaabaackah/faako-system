@@ -36,6 +36,7 @@ const StaffAccess = lazy(() => import("./components/StaffAccess.jsx"));
 const Enquiries = lazy(() => import("./components/Enquiries.jsx"));
 const Dashboard = lazy(() => import("./components/Dashboard.jsx"));
 const ActivityView = lazy(() => import("./components/ActivityView.jsx"));
+const DataRetention = lazy(() => import("./components/DataRetention.jsx"));
 const TutorialWorkspace = lazy(() => import("./components/TutorialWorkspace.jsx"));
 const AccountSettings = lazy(() => import("./components/AccountSettings.jsx"));
 const TravelPlans = lazy(() => import("./components/TravelPlans.jsx"));
@@ -551,6 +552,7 @@ function StaffWorkspace() {
           {!state.loading && session && section === "system" && (
             <SystemAdministration api={api} session={session} />
           )}
+          {!state.loading&&session?.user.permissions?.includes('retention.manage')&&section==='activity'&&<DataRetention api={api} session={session}/>}
           {!state.loading&&session?.user.permissions?.includes('audit.business.read')&&section==='activity'&&<ActivityView api={api}/>}
           {!state.loading &&
             session?.user.permissions?.includes("staff.manage") &&

@@ -11,6 +11,7 @@ import { conversionSummary } from "../../../travel-with-ease-api/src/travel-plan
 import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 import { createFeedbackFixture } from "./feedback.js";
+import { createRetentionFixture } from "./retention.js";
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
   if(!Object.hasOwn(ROLE_PERMISSIONS,role))role='owner';
   const templates = new Map([...Object.entries(defaultTemplateCopies), ...Object.entries(transactionalDefaults)].map(([slug, defaults]) => [slug, { version: 0, draft: { ...defaults }, active: { ...defaults }, active_version: null }]));
@@ -113,6 +114,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   };
   const copy = (value) => structuredClone(value);
   const feedback = createFeedbackFixture({ session, fail, copy, plans: travelPlans });
+  const retention = createRetentionFixture({ session, fail, copy, enquiries, plans: travelPlans });
   const pageBody = (page) => ({
     heading: `Demo ${page}`,
     body: "Synthetic draft. Changes stay in this browser tab and disappear on reload.",
@@ -168,6 +170,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
           : fail(401, "Demo signed out. Reload to start again.");
       if (url.pathname === "/api/auth/profile") return { profile: copy(session.user) };
       if (!signedIn) return fail(401, "Demo signed out.");
+      const retentionResult = retention.get(url);
+      if (retentionResult !== undefined) return retentionResult;
       const feedbackResult = feedback.get(url);
       if (feedbackResult !== undefined) return feedbackResult;
       if (url.pathname === "/api/agent/inquiries/summary") {
@@ -349,6 +353,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
     async post(path, { json } = {}) {
       // Rendering is separately tested against real Astro private previews.
       if (path.endsWith("/visual-preview")) return null;
+      const retentionResult = signedIn ? retention.post(path, json) : undefined;
+      if (retentionResult !== undefined) return retentionResult;
       const feedbackResult = signedIn ? feedback.post(path, json) : undefined;
       if (feedbackResult !== undefined) return feedbackResult;
       if (path === "/api/auth/logout" || path === "/api/auth/logout-all") {

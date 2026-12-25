@@ -1,5 +1,6 @@
 import Button from "./ActionButton.jsx";
 import CommunicationHistory from "./CommunicationHistory.jsx";
+import { AnonymisedNotice, RetentionHold } from "./DataRetention.jsx";
 import { useEffect, useRef, useState } from "react";
 import "../styles/dashboard-navigation.css";
 import {
@@ -333,7 +334,10 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                   {displayLabel(selected.status)}
                 </StatusPill>{selected.archived && <StatusPill tone="neutral">Archived</StatusPill>}</div>
               </header>
-              {(canCreateProposal || session.user.permissions?.includes("enquiries.write")) && <div className="editor-actions enquiry-record-actions">
+              <AnonymisedNotice at={selected.anonymisedAt}/>
+              {!selected.anonymisedAt && <RetentionHold api={api} session={session} type="enquiry" id={selected.id} hold={selected.hold}
+                onChange={hold => setSelected(current => current && current.id === selected.id ? { ...current, hold } : current)}/>}
+              {!selected.anonymisedAt && (canCreateProposal || session.user.permissions?.includes("enquiries.write")) && <div className="editor-actions enquiry-record-actions">
                 {canCreateProposal && <Button type="button" variant="primary" disabled={busy || Boolean(saving) || selected.archived} onClick={() => onCreateProposal(selected.id)}>Create proposal</Button>}
                 {session.user.permissions?.includes("enquiries.write") && <>
                 <Button type="button" disabled={busy || saving || selected.archived || corrections.loading || Boolean(corrections.error) || Boolean(pendingCorrection) || (!canSubmitCorrection && !canApproveCorrection)} onClick={openEdit}>Edit enquiry</Button>
@@ -429,7 +433,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                       <Button
                         key={value}
                         type="button"
-                        disabled={busy || saving || selected.status === value}
+                        disabled={busy || saving || selected.status === value || Boolean(selected.anonymisedAt)}
                         loading={saving === value}
                         loadingLabel={`Marking ${displayLabel(value).toLowerCase()}…`}
                         onClick={() => changeStatus(value)}
