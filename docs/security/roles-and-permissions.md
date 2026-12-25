@@ -80,6 +80,11 @@ that must be resolved against server-owned assignments.
 These are security corrections from the completed audit, not silent role
 changes:
 
+> REEBS update, 25 Dec 2026: REEBS v1.0.0 removed the Manager, Warehouse and Driver
+> roles and moved those accounts to Staff. The REEBS items below describe the July
+> change; for the current REEBS roles see "Roles in v1" in
+> `authorisation-current-state.md`.
+
 1. REEBS `POST` and `PUT` user operations now require `users:write`. Existing
    Owner, Admin, and configured system-admin access remains. Manager, Staff,
    Warehouse, Driver, and Water roles can no longer create or modify users.

@@ -7,6 +7,51 @@ implementation. Sidecar, business routes, authentication and database records
 are preserved. The discovery notes below are historical; the implementation
 handoff records what changed and what still requires isolated-staging proof.
 
+## REEBS v1.0.0 stock dashboard (R5, 25 Dec 2026)
+
+With only Dashboard, Stock, Settings and Users switched on, the Dashboard is about
+stock. The sections below describe the Orders, Bookings and Payments cards, which
+come back unchanged when those modules are switched on again.
+
+- **Module policy.** `buildDashboardPermissions` takes the shared
+  `isReebsModuleActive` check. A switched-off module's figures are not queried or
+  sent, and its cards, links and "New Booking"/"New Order" action do not render.
+- **Stock at a glance.** Eight cards, each opening the Stock view whose count it
+  shows. The server uses the Stock list's own scope: not archived or deleted, Water
+  excluded, inactive items included. It also uses the same segments as the Stock
+  page: outsourced by ownership, then rental by the RENTAL source category, then
+  retail.
+
+  | Card | Count | Opens |
+  | --- | --- | --- |
+  | Stock items | all items in scope | `/admin/inventory` |
+  | Retail | retail items, with units on hand | `?scope=shop` |
+  | Rentals | rental items, with units free today (capacity minus units held by open bookings that cover today) | `?scope=rental` |
+  | Outsourced | outsourced items | `?scope=outsourced` |
+  | Low stock | non-rental items with 0 < stock ≤ low-stock limit (default 2) | `?stock=low` |
+  | Out of stock | items with stock ≤ 0 | `?stock=out` |
+  | On the website | items shown on the website, with the hidden count | `?website=shown` |
+  | Retail stock value | see below | `?scope=shop` |
+
+- **Retail stock value (RB-15/RB-45).** Retail items only: rental capacity and
+  outsourced items are left out.
+  - Users with `inventory:cost_view` see the value at cost when at least 80% of
+    retail items in stock have a cedi cost price (the same threshold as the Stock
+    page). Below that, they see the selling value with a "cost known for N of M"
+    line.
+  - Everyone else sees the selling value only. The response carries no cost
+    total, cost coverage or costed count for them.
+- **Needs attention.** The stock items are "Items are out of stock", "Items are
+  at their reorder level", "Past bookings still hold rental stock" (decision D3)
+  and, for approvers, "Items have no selling price". Each links to the Stock view
+  that shows them.
+- **Recent stock movements.** This is the existing activity table. With Orders and
+  Bookings off it lists stock movements only, and the period selector is labelled
+  "Activity period", because the stock cards always show current figures.
+
+`summary.inventory` is still sent for older consumers. It now carries the Stock-list
+figures (`activeProducts`, `unavailable`, `lowStock`, `missingPrice`).
+
 ## Implementation handoff
 
 ### 1–4. Findings and implementation
@@ -56,7 +101,7 @@ ships in the page.
 | Outstanding balance | Existing Core order balance-due expression | Current unpaid/partially-paid orders; cancelled/canceled/refunded excluded; **not all receivables** |
 | Payments received and chart | Payments-domain `collectionSummary`: Core GHS `paymentRecord` with applied Core Order/Booking/Invoice application, plus unlinked legacy `orderPayment` | Paid/successful/confirmed, paid timestamp in selected interval; count a receipt once, exclude mixed-domain applications and linked legacy mirrors |
 | Comparison | Same receipt calculation for preceding equal-duration interval | No percentage for zero/negative previous total or negative current total |
-| Inventory attention | Active Core product stock/reorder/price fields | Current snapshot; not rental-date availability |
+| Inventory attention | Stock-list scope (R5): not archived or deleted, Water excluded, inactive items included | Current snapshot; rental availability is for today only |
 | Other attention | Existing order, booking and delivery lifecycle queries | Current operational workload; failed checks never imply all-clear |
 | Recent activity | Existing order events, booking updates and stock movements | Selected interval, existing permission/Core filters; bounded per-source queries and final latest eight |
 

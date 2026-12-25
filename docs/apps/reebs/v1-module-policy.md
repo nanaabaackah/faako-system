@@ -37,7 +37,8 @@ These stay reachable while their owning module is off:
 | `maintenance`, `bookingAvailability` | Stock dependencies (open maintenance; booking commitments) | assigned to Stock |
 | `contact` | Website enquiries still reach the CRM records and email | platform |
 | `paystack-webhook`, `water-momo-webhook`, `railwayEvents` | In-flight payments and operations events | platform |
-| `manager*` | Manager app; unchanged until the owner decides whether it is in use | platform |
+| `managerBookings` | Manager app bookings (owner decision #4, 25 Dec 2026: the app is not in use) | bookings |
+| `managerLogin`, `managerOrders`, `managerTokens` | Manager app sign-in, orders and push tokens (decision #4) | orders |
 | `auditLogs`, `testEmail` | Owner tools | platform |
 
 ## Portal (navigation only)
@@ -53,6 +54,12 @@ Business (Water roles only) and Administration (Settings, Users & Permissions).
 On desktop the quick-access tabs are hidden because they duplicated the sidebar.
 Tablet and mobile keep the bar: Dashboard, Stock, Settings, and Water for Water
 roles.
+
+The Dashboard follows the same policy on the server (R5). `dashboardOverview`
+does not read or return figures from a switched-off module: Orders, Bookings,
+Delivery, Payments and Customers send nothing while they are off, whatever the
+user's role allows. See `dashboard-quick-access-revamp.md`, "REEBS v1.0.0 stock
+dashboard".
 
 ## Before releasing the policy to an environment
 

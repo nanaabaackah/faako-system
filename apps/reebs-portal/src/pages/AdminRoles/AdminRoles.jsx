@@ -19,13 +19,9 @@ import useUnsavedChanges from "../../hooks/useUnsavedChanges";
 const ROLE_OPTIONS = [
   "Owner",
   "Admin",
-  "Manager",
   "Staff",
-  "Warehouse",
-  "Driver",
   "Water",
 ];
-const SYSTEM_ADMIN_EMAIL = "system_admin@reebs.com";
 const normalizeRoleKey = (value) => String(value || "").trim().toLowerCase();
 const formatRoleLabel = (value) => {
   const normalized = normalizeRoleKey(value);
@@ -93,7 +89,7 @@ const describeSessionDevice = (userAgent = "") => {
 // Access comes from the role, plus one per-user switch (owner decision RB-07). The API
 // accepts and enforces only this key; the older switches were never enforced.
 const COST_VIEW_PERMISSION = "inventory:cost_view";
-const ROLES_WITH_COST_VIEW = new Set(["owner", "admin", "manager"]);
+const ROLES_WITH_COST_VIEW = new Set(["owner", "admin"]);
 const roleIncludesCostView = (role) => ROLES_WITH_COST_VIEW.has(normalizeRoleKey(role));
 
 const normalizePermissions = (value) => ({
@@ -144,8 +140,8 @@ function AdminRoles() {
   };
 
   const { user: authUser } = useAuth();
-  const normalizedAuthEmail = (authUser?.email || "").toLowerCase();
-  const isSystemAdmin = normalizedAuthEmail === SYSTEM_ADMIN_EMAIL;
+  // UX only: the API decides (RB-28). The Superuser role arrives as capabilities.isSuperuser.
+  const isSystemAdmin = authUser?.capabilities?.isSuperuser === true;
 
   useEffect(() => {
     setDetailPermissions(normalizePermissions(detailUser?.permissions));
@@ -358,7 +354,7 @@ function AdminRoles() {
       // No names: this panel does not edit them, and the API rebuilds the login email
       // from any names it receives, which would change the user's sign-in.
       const body = { id: targetUserId };
-      // Only the system administrator may change roles or the per-user switch; the API
+      // Only a Superuser may change roles or the per-user switch; the API
       // refuses both from anyone else.
       if (isSystemAdmin) {
         body.role = detailRole;
@@ -718,7 +714,7 @@ function AdminRoles() {
                     ))}
                   </SelectField>
                   {!isSystemAdmin && (
-                    <p className="roles-note">Only the system administrator can change roles.</p>
+                    <p className="roles-note">Only a Superuser can change roles.</p>
                   )}
                 </label>
                 {permissionStatus && (
@@ -761,7 +757,7 @@ function AdminRoles() {
                   ? `Included with the ${formatRoleLabel(detailRole)} role.`
                   : isSystemAdmin
                     ? "Purchase prices and sales value stay hidden from this user unless this is on."
-                    : "Only the system administrator can change this."}
+                    : "Only a Superuser can change this."}
                 {" "}Everything else this user can do comes from their role.
               </p>
             </div>

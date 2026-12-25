@@ -11,7 +11,7 @@ implementations described below remain unchanged.
 - REEBS user creation/update now requires the existing `users:write`
   permission. Driver read compatibility is retained.
 - REEBS role names no longer grant arbitrary cross-organisation selection;
-  explicit server-owned assignments or the configured system administrator are
+  explicit server-owned assignments or the Superuser role (RB-28) are
   required.
 - Stroane order list/detail reads now enforce the existing `orders.view`
   permission on the backend. Other sensitive read modules identified below
@@ -87,9 +87,9 @@ principal, role or permission, resource ownership, and organisation scope.
 
 ### Server role and permission model
 
-- The shared model maps `owner`, `admin`, `manager`, `warehouse`, `staff`,
-  `driver`, and `water` to permission strings. Owner/admin and the configured
-  system-admin email receive broad access
+- The shared model maps `owner`, `admin`, `staff` and `water` to permission
+  strings (Manager, Warehouse and Driver were removed on 25 Dec 2026; see "Roles in
+  v1" below). Owner/admin and the Superuser role receive broad access
   (`apps/reebs-portal/backend/functions/_shared/accessControl.js:9-105`).
 - `requireInternalUser`, `requireAdmin`, `requireManager`, and
   `requirePermission` authenticate the session, check the role/permission, resolve
@@ -101,9 +101,9 @@ principal, role or permission, resource ownership, and organisation scope.
 ### Privileged account delegation (remediated in Phase 5)
 
 `users.js` now maps reads and writes to `users:read`/`users:write`. Only the
-configured system administrator may assign Owner, Admin, Manager or Water roles
-or custom permissions. Standard organisation administrators may create Staff,
-Warehouse and Driver users. Material access changes revoke the target sessions.
+Superuser role (RB-28, below) may assign Owner, Admin or Water roles
+or custom permissions. Standard organisation administrators may create Staff
+users. Material access changes revoke the target sessions.
 
 ### Per-user permissions and cost prices (REEBS v1.0.0, R4.2)
 
@@ -113,9 +113,9 @@ longer grant or record anything except `inventory:cost_view`
 (`USER_GRANTABLE_PERMISSIONS` in `accessControl.js`). Other keys already stored on
 a user are left untouched and still grant nothing.
 
-- `inventory:cost_view` comes with the Owner, Admin and Manager roles. Any other user
+- `inventory:cost_view` comes with the Owner and Admin roles. Any other user
   gets it only if `"user".permissions` holds `true` under that key. As before, only
-  the configured system administrator may set it, and the change is audited.
+  a Superuser may set it, and the change is audited.
 - Without it, the Stock API removes the purchase prices (GHS, GBP, CAD→GBP) and the
   historical sales value from every product response, and a new item it creates
   stores no cost (RB-08). Retail stock value (price × stock) stays visible.
@@ -123,10 +123,65 @@ a user are left untouched and still grant nothing.
   `capabilities.canViewCostPrices` for the UI, without the stored permissions. That
   flag is UX only: the API enforces the rule itself.
 - Users & Permissions shows only this switch ("Can view cost prices"), ticked and locked
-  for Owner, Admin and Manager. The earlier matrix (inventory, bookings, financials, CRM)
+  for Owner and Admin. The earlier matrix (inventory, bookings, financials, CRM)
   is gone: it was never enforced. Only the system administrator can change the switch;
-  the page sends it only for them. The page still identifies the system administrator by
-  a fixed email (RB-28), while the API uses `SYSTEM_ADMIN_EMAIL`.
+  the page sends it only for them, using `capabilities.isSuperuser` (see below).
+
+### Superuser role (REEBS v1.0.0, R6, RB-28)
+
+Owner decision, 25 Dec 2026: the system administrator is a **role**, not an email
+address. Until then, any account signed in as `SYSTEM_ADMIN_EMAIL` (default
+`system_admin@reebs.com`) skipped every permission check, in the API and in two
+portal pages that hard-coded the address.
+
+- Only the stored role `Superuser` grants the bypass (`_shared/superuser.js`). The
+  address now grants nothing. `SYSTEM_ADMIN_EMAIL` is only the sign-in address
+  first-run setup gives the first account, which is created as a Superuser.
+- At sign-in (`requireUser`, the login response and `authSession`) a Superuser is
+  presented as role `Owner` plus `isSuperuser`. Every check that compares role names
+  therefore treats it as an Owner, and `normalizeRole("superuser")` is `owner` for
+  stored labels. The UI reads `capabilities.isSuperuser`, which is UX only.
+- A Superuser additionally may assign Owner, Admin and Water roles, change
+  roles and the per-user switch, and select another organisation.
+- No one can give the Superuser role through the API (`VALID_USER_ROLE_KEYS` leaves it
+  out). Only a Superuser can change a Superuser account (name, password, role or
+  switch).
+- Migration `20261225120000_superuser_role` gives the role to the
+  `system_admin@reebs.com` account in each environment. It records the previous role
+  in an audited `USER_ACCESS_UPDATED` entry and does nothing on a second run. Its
+  header holds the rollback SQL. Roll the code back first, then run that SQL.
+
+### Roles in v1 (REEBS v1.0.0, R6)
+
+Owner decision, 25 Dec 2026: REEBS v1.0.0 has four roles, **Owner, Admin, Staff and
+Water**, plus the Superuser account. The Manager, Warehouse and Driver roles are
+removed. (Earlier the same day, decision #2 had made Warehouse adjust-only; removing
+the role replaces that.)
+
+- Migration `20261225130000_remove_v1_roles` moves every account holding a removed
+  role to Staff (the owner's choice), with an audited `USER_ACCESS_UPDATED` entry that
+  records the previous role. It moves pending invitations too. It does nothing on a
+  second run. Its header holds the rollback SQL; roll the code back first.
+  - The old "Sales" label moves to Staff too. Permissions already read Sales as
+    Staff, but Stock's own checks accept only the label "Staff", so a Sales account
+    could not send stock edits for approval.
+  - Production had one Driver and one Sales account on 24 Dec. Both gain Staff access:
+    they can view stock and send edit requests for approval. A former Manager or Warehouse account
+    loses access, including cost prices. An owner can give the cost switch back per user.
+- The API refuses a removed role on create, update and invite (400, "Manager,
+  Warehouse and Driver roles were removed in v1.0.0"); it does not quietly save them
+  as Staff. The role pickers no longer offer them.
+- A stored label that slips past the migration reads as Staff (`LEGACY_ROLE_ALIASES`).
+  It never gets more than Staff: allowed-role lists are compared by name, without the
+  aliases (`hasAnyRole`, and `roleMatchesAllowedRoles` in the portal), so a list that
+  still names `manager` or `driver` matches no one. Stock's own role helpers in
+  `inventory.js` read the label as written, so such a label is read only in Stock
+  (Viewer and Custodian labels too; production had none on 24 Dec).
+- Stock adjustments (`POST /api/stock`, `inventory:adjust`) and direct item edits are
+  now Owner and Admin only. Staff send edit requests that an Owner or Admin approves.
+- Code in switched-off modules (Delivery, HR, Orders, Accounting) still names the
+  removed roles. Those names now match no one. A module that needs a role again, such
+  as Delivery and drivers, brings it back when it is switched on.
 
 ### Tenant isolation
 

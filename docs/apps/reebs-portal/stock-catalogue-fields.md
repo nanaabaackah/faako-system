@@ -80,7 +80,7 @@ separate reviewed migration.
   (`bouncy_castles`, `indoor_games`, `machines`) read their own tables and are not
   filtered yet; that comes with the website work (R7).
 - **Staff reads** return all three fields.
-- **Saves.** Owners, admins and managers may send `showOnWebsite` (a boolean), `unit`
+- **Saves.** Owners and admins may send `showOnWebsite` (a boolean), `unit`
   (a short lowercase word such as `each`, `pack` or `pack of 6`) and `ownership`
   (`owned` or `outsourced`). Anything else is a `400 VALIDATION_ERROR`. A field that is
   not sent keeps its stored value. A new item starts hidden, in `each`, and is
@@ -128,7 +128,7 @@ clients keep working; the Stock editor sends it from R4.3.
 
 ## In the Stock editor (R4.3)
 
-Owners, admins and managers see **Ownership**, **Unit** and **Show on website** in the
+Owners and admins see **Ownership**, **Unit** and **Show on website** in the
 item editor; staff see them read-only. Changes autosave like the other fields and are
 audited. The Stock list's "Outsourced" filter uses the stored ownership, falling back to
 supplier links only for responses without it. New items still start hidden; open the item
@@ -173,3 +173,55 @@ on the left, price and quantity on the right, with "Low" or "Out of stock" besid
 quantity. Tapping a row opens the editor drawer, which has Adjust stock and, for owners
 and admins, Archive item. Bulk selection, Copy SKU and Copy barcode stay in the row menu
 on wider screens.
+
+## Bulk Show on website (R4.3c)
+
+`PATCH /api/inventory` with `{ "action": "set-website-visibility", "ids": [...], "showOnWebsite": true|false }`
+shows or hides up to 200 items at a time (`BULK_VISIBILITY_MAX_ITEMS`).
+
+- Owners and admins only, the same roles that may tick the box in the editor;
+  others get 403. An unclear value or bad id list gets 400 `VALIDATION_ERROR`.
+- Only live (not archived or deleted), non-Water items in the caller's organisation that
+  actually change are updated. The response lists `updatedIds` and an `unchangedCount`.
+- Each changed item gets its own `PRODUCT_UPDATED` audit entry ("shown on website" or
+  "hidden from website", `metadata.bulk: true`) in the same transaction as the change.
+
+In the Stock list, owners and admins can select rows. The bulk bar then offers
+**Show on website**, **Hide from website**, Move and Archive, each after a confirmation. Larger selections go in batches
+of 200. A **Website** filter lists items shown or hidden, and the row note under each
+name says "On website" for shown items.
+
+## Booking windows and the housekeeping close (R4.3c, decision D3)
+
+The Stock editor shows a **Booking windows** section for rental items. It lists every open
+booking (pending or confirmed) that holds the item, with its dates, reference, status,
+quantity and any variant SKUs. It comes from `GET /api/stockBookings?productId=` and needs
+`inventory:read`. It returns no customer name, contact, venue, notes or amounts. At most 100
+windows are returned, and the list says when there are more.
+
+Availability is still worked out per booking date (`bookingAvailability`), so this list
+explains the numbers rather than changing them. A booking that ended before today but was
+never closed is marked **Past its end date**.
+
+Owners and admins get one action on each past booking, through
+`POST /api/stockBookings` `{productId, bookingId, action}`:
+
+- a past **confirmed** booking can be marked **completed**;
+- a past **pending** booking can be marked **cancelled**.
+
+Nothing else is offered. Cancelling a confirmed booking is left to the Bookings module,
+because it may involve a refund. A booking that is still running or ahead is refused
+(`BOOKING_NOT_PAST`), as is one already closed (`BOOKING_LOCKED`). There is no bulk close,
+and reservations are never reset. Each close runs in one transaction:
+
+1. lock the booking row and check it holds the item;
+2. release its variant reservations;
+3. set the status;
+4. write a `BOOKING_COMPLETED` or `BOOKING_CANCELLED` audit entry with
+   `metadata.source = "stock_housekeeping"` and the previous status.
+
+Payments, invoices and the booking's other fields are not changed.
+
+> Roles, 25 Dec 2026: v1 has no Manager role, so the manager rights described in this
+> file now belong to Owners and Admins only. See "Roles in v1" in
+> `docs/security/authorisation-current-state.md`.

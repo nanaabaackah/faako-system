@@ -136,3 +136,10 @@ test("RB-10: the API refuses inactive modules before any handler or database wor
   });
   assert.notEqual(preflight.status, 403);
 });
+
+test("decision #4: the manager app is off while Orders and Bookings are", () => {
+  for (const name of ["managerLogin", "managerOrders", "managerTokens", "managerBookings"]) {
+    const result = evaluateReebsModuleGate(name, { method: "POST", hasCredentials: false });
+    assert.equal(result.allowed, false, name);
+  }
+});

@@ -52,7 +52,7 @@ export const getCommercialScheduleAccess = (role) => {
   const canManage = normalizedRole === "owner" || normalizedRole === "admin";
   return {
     canManage,
-    canViewCore: canManage || normalizedRole === "manager",
+    canViewCore: canManage,
   };
 };
 

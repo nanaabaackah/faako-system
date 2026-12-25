@@ -37,11 +37,12 @@ import {
   getReebsNavigationOrder,
 } from "./adminNavigationHierarchy.js";
 
-const STANDARD_NAV_ROLES = ["owner", "admin", "manager", "staff", "warehouse"];
-const PRIVILEGED_NAV_ROLES = ["owner", "admin", "manager"];
+// v1 roles: Owner, Admin, Staff and Water (Manager, Warehouse and Driver removed 25 Dec 2026).
+const STANDARD_NAV_ROLES = ["owner", "admin", "staff"];
+const PRIVILEGED_NAV_ROLES = ["owner", "admin"];
 const OWNER_ADMIN_NAV_ROLES = ["owner", "admin"];
-const WATER_NAV_ROLES = ["owner", "admin", "manager", "water"];
-const PAYMENTS_NAV_ROLES = ["owner", "admin", "manager", "staff"];
+const WATER_NAV_ROLES = ["owner", "admin", "water"];
+const PAYMENTS_NAV_ROLES = ["owner", "admin", "staff"];
 
 export { REEBS_NAVIGATION_GROUPS } from "./adminNavigationHierarchy.js";
 

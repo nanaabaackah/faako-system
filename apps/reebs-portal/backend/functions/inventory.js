@@ -14,6 +14,8 @@ import {
 } from "./_shared/organization.js";
 import { requireInternalUser } from "./_shared/internalApi.js";
 import { canViewCostPrices, redactCostFields } from "./_shared/accessControl.js";
+import { isSuperuserRole } from "./_shared/superuser.js";
+import { STOCK_UNIT_PATTERN, readStockDefaults } from "./_shared/stockUnits.js";
 import {
   describeProductChanges,
   findStaleFields,
@@ -150,10 +152,28 @@ export const parseReorderInput = (value) => {
 };
 
 export const DEFAULT_STOCK_UNIT = "each";
-const STOCK_UNIT_PATTERN = /^[a-z][a-z0-9 -]{0,23}$/;
 const OWNERSHIP_VALUES = new Set(["owned", "outsourced"]);
 
 // Each field is undefined when not sent, so an update keeps the stored value.
+// Bulk "Show on website" (R4.3c). One request changes up to this many items.
+export const BULK_VISIBILITY_MAX_ITEMS = 200;
+
+export const parseBulkVisibilityInput = (payload = {}) => {
+  if (typeof payload.showOnWebsite !== "boolean") {
+    return { error: "showOnWebsite must be true or false." };
+  }
+  const rawIds = Array.isArray(payload.ids) ? payload.ids : [];
+  if (rawIds.length === 0) return { error: "Choose at least one item." };
+  if (rawIds.length > BULK_VISIBILITY_MAX_ITEMS) {
+    return { error: `Change at most ${BULK_VISIBILITY_MAX_ITEMS} items at a time.` };
+  }
+  const ids = [...new Set(rawIds.map((id) => (typeof id === "number" || typeof id === "string" ? Number(id) : NaN)))];
+  if (ids.some((id) => !Number.isInteger(id) || id <= 0)) {
+    return { error: "Item ids must be positive whole numbers." };
+  }
+  return { ids, showOnWebsite: payload.showOnWebsite, error: "" };
+};
+
 export const parseCatalogueFieldsInput = (payload = {}) => {
   const result = { showOnWebsite: undefined, unit: undefined, ownership: undefined, error: "" };
   if (hasOwn(payload, "showOnWebsite")) {
@@ -323,7 +343,8 @@ const isSystemAdmin = async (client, userId, organizationId = null) => {
     hasOrg ? [parsedId, organizationId] : [parsedId]
   );
   const role = result.rows[0]?.role || "";
-  return ["owner", "admin"].includes(role.toLowerCase());
+  // This reads the stored role, so a Superuser (RB-28) must be named here too.
+  return isSuperuserRole(role) || ["owner", "admin"].includes(role.toLowerCase());
 };
 
 const normalizeRole = (value) => String(value || "").trim().toLowerCase();
@@ -349,12 +370,12 @@ const runProductLifecycleChange = async (client, { event, user, organizationId, 
 
 const canApproveInventoryEditRequests = (role) => {
   const normalized = normalizeRole(role);
-  return normalized === "owner" || normalized === "admin" || normalized === "manager";
+  return normalized === "owner" || normalized === "admin";
 };
 
 const canEditInventoryDirectly = (role) => {
   const normalized = normalizeRole(role);
-  return normalized === "owner" || normalized === "admin" || normalized === "manager";
+  return normalized === "owner" || normalized === "admin";
 };
 
 const canRequestInventoryEdit = (role) => normalizeRole(role) === "staff";
@@ -754,7 +775,7 @@ export async function handler(event = {}) {
           return {
             statusCode: 403,
             headers: getCorsHeaders(event),
-            body: JSON.stringify({ error: "Only owners, admins, and managers can view edit approvals." }),
+            body: JSON.stringify({ error: "Only owners and admins can view edit approvals." }),
           };
         }
 
@@ -915,7 +936,7 @@ export async function handler(event = {}) {
           return {
             statusCode: 403,
             headers: getCorsHeaders(event),
-            body: JSON.stringify({ error: "Only owners, admins, and managers can review edit requests." }),
+            body: JSON.stringify({ error: "Only owners and admins can review edit requests." }),
           };
         }
 
@@ -1125,6 +1146,64 @@ export async function handler(event = {}) {
         } catch (approvalError) {
           await client.query("ROLLBACK").catch(() => {});
           throw approvalError;
+        }
+      }
+
+      if (action === "set-website-visibility") {
+        // Same roles that may tick Show on website in the editor (decision #3: not staff).
+        if (!canEditInventoryDirectly(authenticatedUser.role)) {
+          return errorResponse(event, 403, {
+            error: "Only owners and admins can change what the website shows.",
+          });
+        }
+        const visibilityInput = parseBulkVisibilityInput(payload);
+        if (visibilityInput.error) {
+          return errorResponse(event, 400, { error: visibilityInput.error, code: "VALIDATION_ERROR" });
+        }
+        const visibilityActor = buildActorFromUser(authenticatedUser);
+        await client.query("BEGIN");
+        try {
+          // Only live, non-Water items in this organisation that actually change are
+          // updated, and each one gets its own audit entry in the same transaction.
+          const visibilityRes = await client.query(
+            `UPDATE "product" p
+             SET "showOnWebsite" = $2,
+                 "lastUpdatedByUserId" = $3,
+                 "lastUpdatedAt" = NOW(),
+                 "updatedAt" = NOW()
+             WHERE p."organizationId" = $1
+               AND p.id = ANY($4::int[])
+               AND COALESCE(p."isArchived", false) = false
+               AND COALESCE(p."isDeleted", false) = false
+               AND p."showOnWebsite" IS DISTINCT FROM $2
+               AND ${CORE_INVENTORY_SCOPE_SQL}
+             RETURNING p.id, p.sku, p.name`,
+            [organizationId, visibilityInput.showOnWebsite, visibilityActor.userId, visibilityInput.ids]
+          );
+          for (const row of visibilityRes.rows) {
+            await writeProductAudit(client, {
+              event,
+              user: authenticatedUser,
+              organizationId,
+              action: "PRODUCT_UPDATED",
+              product: row,
+              diff: {
+                changes: { showOnWebsite: { from: !visibilityInput.showOnWebsite, to: visibilityInput.showOnWebsite } },
+                costFieldsChanged: [],
+              },
+              metadata: { bulk: true, requestedCount: visibilityInput.ids.length },
+            });
+          }
+          await client.query("COMMIT");
+          const updatedIds = visibilityRes.rows.map((row) => Number(row.id));
+          return json(event, 200, {
+            showOnWebsite: visibilityInput.showOnWebsite,
+            updatedIds,
+            unchangedCount: visibilityInput.ids.length - updatedIds.length,
+          }, { methods: INVENTORY_METHODS });
+        } catch (visibilityError) {
+          await client.query("ROLLBACK").catch(() => {});
+          throw visibilityError;
         }
       }
 
@@ -1858,11 +1937,12 @@ export async function handler(event = {}) {
     const isUpdate = Number.isFinite(parsedId) && parsedId > 0;
     // A missing reorder value keeps the stored one on update (RB-40); NULL would
     // violate the NOT NULL columns before the upsert's COALESCE could apply.
+    // A new item without a level takes the default from Settings (RB-17).
     const reorderLevel = reorderLevelInput.provided
       ? reorderLevelInput.value
       : isUpdate
         ? null
-        : DEFAULT_REORDER_LEVEL;
+        : (await readStockDefaults(client, organizationId)).lowStockLevel;
     const reorderQuantity = reorderQuantityInput.provided
       ? reorderQuantityInput.value
       : isUpdate
@@ -1877,7 +1957,7 @@ export async function handler(event = {}) {
       return {
         statusCode: 403,
         headers: getCorsHeaders(event),
-        body: JSON.stringify({ error: "Only owners, admins, and managers can create inventory items." }),
+        body: JSON.stringify({ error: "Only owners and admins can create inventory items." }),
       };
     }
 
@@ -2157,7 +2237,7 @@ export async function handler(event = {}) {
           headers: getCorsHeaders(event),
           body: JSON.stringify({
             status: "pending_approval",
-            message: "Changes sent for manager approval.",
+            message: "Changes sent for owner or admin approval.",
             request: requestResult.rows[0],
           }),
         };

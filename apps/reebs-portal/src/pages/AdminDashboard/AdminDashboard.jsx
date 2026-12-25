@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { SelectField } from "@faako/ui";
 import PortalAction from "../../components/PortalAction/PortalAction";
 import { useAuth } from "../../components/AuthContext/AuthContext";
 import DashboardCollections from "./DashboardCollections";
 import DashboardActivity from "./DashboardActivity";
 import DashboardSkeleton from "./DashboardSkeleton";
+import DashboardStock from "./DashboardStock";
+import SummaryCard from "./DashboardSummaryCard";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import { WATER_APP_URL } from "../../config/appUrls.js";
 import AppIcon from "../../components/Icon/Icon";
 import {
   faBell,
-  faBoxesStacked,
   faCalendarDays,
   faCircleCheck,
   faCloudArrowUp,
@@ -44,20 +44,6 @@ const statusLabel = (status) => ({
 
 function StatusPill({ status, children }) {
   return <span className={`reebs-dashboard-status is-${status}`}>{children || statusLabel(status)}</span>;
-}
-
-function SummaryCard({ icon, label, value, detail, href, tone = "default" }) {
-  return (
-    <Link className={`bubble-card reebs-dashboard-summary-card is-${tone}`} to={href}>
-      <span className="reebs-dashboard-summary-icon"><AppIcon icon={icon} size={22} /></span>
-      <span className="reebs-dashboard-summary-copy">
-        <span>{label}</span>
-        <strong>{value}</strong>
-        <small>{detail}</small>
-      </span>
-      <span className="reebs-dashboard-card-action" aria-hidden="true"><AppIcon icon={faArrowRight} size={20} /></span>
-    </Link>
-  );
 }
 
 function HealthRow({ service, status, samples, description }) {
@@ -203,6 +189,9 @@ function AdminDashboard() {
     : permissions.canWriteOrders ? { href: "/admin/orders/new", label: "New Order" } : null;
   const name = user?.firstName || user?.fullName?.split(" ")[0];
   const currentPeriod = data?.period;
+  // Orders, Bookings, Payments and Delivery send nothing while their modules are off (R5).
+  const showModuleSummary = Boolean(summary.bookings || summary.orders || permissions.canReadFinancials);
+  const stockOnlyActivity = !permissions.canReadOrders && !permissions.canReadBookings;
 
   return (
     <main className="reebs-dashboard-page">
@@ -213,7 +202,7 @@ function AdminDashboard() {
         title={name ? `Welcome back, ${name}` : "Dashboard"}
         subtitle="Dashboard"
         actions={<>
-          <SelectField fieldClassName="reebs-dashboard-window" ariaLabel="Summary period" value={windowKey} onChangeValue={setWindowKey} options={WINDOW_OPTIONS} />
+          <SelectField fieldClassName="reebs-dashboard-window" ariaLabel={stockOnlyActivity ? "Activity period" : "Summary period"} value={windowKey} onChangeValue={setWindowKey} options={WINDOW_OPTIONS} />
           <PortalAction icon={faRotateRight} label={refreshing ? "Refreshing dashboard" : "Refresh dashboard"} onClick={reload} disabled={loading || refreshing} />
           {creation && <PortalAction className="admin-primary reebs-dashboard-create" to={creation.href} action="add" icon={faPlus} label={creation.label} />}
         </>}
@@ -230,33 +219,32 @@ function AdminDashboard() {
           <div><strong>Some sections could not be loaded</strong><span>Unavailable: {unavailable.join(", ")}. Missing figures are not treated as zero.</span></div>
           <PortalAction icon={faRotateRight} label="Retry sections" onClick={reload} />
         </div>}
-        <div className={`reebs-dashboard-main-grid ${permissions.canReadFinancials ? "" : "is-operational"}`}>
+        {summary.stock && <DashboardStock stock={summary.stock} />}
+        {showModuleSummary && <div className={`reebs-dashboard-main-grid ${permissions.canReadFinancials ? "" : "is-operational"}`}>
           <div className="reebs-dashboard-supporting">
             {summary.bookings && <SummaryCard icon={faCalendarDays} label="Bookings in period" value={summary.bookings.inWindow} detail={`Events in ${currentPeriod.label.toLowerCase()}; cancelled excluded`} href="/admin/bookings" />}
             {summary.orders && <SummaryCard icon={faReceipt} label="Open orders" value={summary.orders.open} detail="Awaiting fulfilment · current workload" href="/admin/orders?status=open" />}
-            {!permissions.canReadBookings && summary.inventory && <SummaryCard icon={faBoxesStacked} label="Core stock alerts" value={summary.inventory.lowStock + summary.inventory.unavailable} detail="Current low or unavailable stock" href="/admin/inventory?stock=low&reorder=1" />}
           </div>
           {permissions.canReadFinancials && <DashboardCollections payments={summary.payments} period={currentPeriod} unavailable={unavailable.includes("payments")} onRetry={reload} />}
           <div className="reebs-dashboard-financial">
             {summary.payments && <SummaryCard icon={faMoneyCheckDollar} label="Payments received" value={formatGhs(summary.payments.receivedInWindowCents)} detail={currentPeriod.label + " · Core cash receipts"} href="/admin/payments" tone="finance" />}
             {permissions.canReadFinancials && summary.orders && <SummaryCard icon={faMoneyCheckDollar} label="Outstanding balance" value={formatGhs(summary.orders.outstandingCents)} detail="Current unpaid Core orders only" href="/admin/orders?paymentStatus=unpaid" />}
           </div>
-        </div>
+        </div>}
 
         <div className="reebs-dashboard-lower-grid">
           <div className="reebs-dashboard-activity-stack">
-            <DashboardActivity key={currentPeriod.key} activity={data.activity || []} incomplete={unavailable.some((name) => name.endsWith("activity"))} />
-            {(summary.bookings || summary.delivery || summary.inventory) && <section className="glass-card reebs-dashboard-section" aria-labelledby="dashboard-operations-heading">
-              <div className="reebs-dashboard-section-head"><div><h2 id="dashboard-operations-heading">Operational snapshot</h2><p>Today’s schedule and current Core stock. Water excluded.</p></div></div>
+            <DashboardActivity key={currentPeriod.key} activity={data.activity || []} incomplete={unavailable.some((name) => name.endsWith("activity"))} stockOnly={stockOnlyActivity} />
+            {(summary.bookings || summary.delivery) && <section className="glass-card reebs-dashboard-section" aria-labelledby="dashboard-operations-heading">
+              <div className="reebs-dashboard-section-head"><div><h2 id="dashboard-operations-heading">Operational snapshot</h2><p>Today’s schedule. Water excluded.</p></div></div>
               <dl className="reebs-dashboard-operations">
                 {summary.bookings && <div><dt>Events today</dt><dd>{summary.bookings.today}</dd><dd><PortalAction to="/admin/bookings" action="view" icon={faArrowRight} label="View bookings" /></dd></div>}
                 {summary.delivery && <div><dt>Deliveries today</dt><dd>{summary.delivery.today}</dd><dd><PortalAction to="/admin/delivery" action="view" icon={faArrowRight} label="View deliveries" /></dd></div>}
-                {summary.inventory && <div><dt>Low-stock products</dt><dd>{summary.inventory.lowStock}</dd><dd><PortalAction to="/admin/inventory?stock=low&reorder=1" action="view" icon={faArrowRight} label="View low-stock products" /></dd></div>}
               </dl>
             </section>}
           </div>
           <section className="glass-card reebs-dashboard-section reebs-dashboard-attention" aria-labelledby="dashboard-attention-heading">
-            <div className="reebs-dashboard-section-head"><div><h2 id="dashboard-attention-heading">Needs attention</h2><p>Current Operations</p></div></div>
+            <div className="reebs-dashboard-section-head"><div><h2 id="dashboard-attention-heading">Needs attention</h2><p>{stockOnlyActivity ? "Stock to check now" : "Current operations"}</p></div></div>
             {hasAttention ? <div className="reebs-dashboard-alert-list">{data.attention.map((item) => (
               <article className={`reebs-dashboard-alert is-${item.severity}`} key={item.id}>
                 <span className="reebs-dashboard-alert-icon"><AppIcon icon={faBell} size={20} /></span>

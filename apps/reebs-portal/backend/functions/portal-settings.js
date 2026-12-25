@@ -6,6 +6,11 @@ import { getEventHeader, getEventIpAddress, writeAuditLog } from "./_shared/audi
 import { isCrossSiteBrowserRequest, json } from "./_shared/http.js";
 import { createLogger } from "./_shared/logger.js";
 import { requireUser } from "./_shared/userAuth.js";
+import {
+  DEFAULT_STOCK_DEFAULTS,
+  STOCK_DEFAULTS_CONFIG_KEY,
+  sanitizeStockDefaults,
+} from "./_shared/stockUnits.js";
 
 const logger = createLogger("portal-settings");
 const METHODS = "GET,PUT,OPTIONS";
@@ -23,6 +28,15 @@ export const DEFAULT_DOCUMENT_IDENTITY = Object.freeze({
 });
 
 export const PORTAL_DOCUMENT_IDENTITY_CONFIG_KEY = "portal.documentIdentity";
+
+// RB-17: shown in Settings but fixed for v1.0.0. Prices, documents, reports and dates
+// assume cedis and Accra time throughout, so offering a choice would be untrue.
+export const FIXED_REGIONAL_SETTINGS = Object.freeze({
+  currency: "GHS",
+  currencyLabel: "Ghana cedi (GH₵)",
+  timezone: "Africa/Accra",
+  timezoneLabel: "Accra (GMT, no daylight saving)",
+});
 export const PORTAL_PREFERENCES_CONFIG_KEY_PREFIX = "portal.preferences.user.";
 
 const VALID_THEMES = new Set(["system", "light", "dark"]);
@@ -159,7 +173,7 @@ export const readPortalSettings = async (
      FROM "systemConfig"
      WHERE "organizationId" = $1
        AND key = ANY($2::text[])`,
-    [organizationId, [preferencesKey, PORTAL_DOCUMENT_IDENTITY_CONFIG_KEY]]
+    [organizationId, [preferencesKey, PORTAL_DOCUMENT_IDENTITY_CONFIG_KEY, STOCK_DEFAULTS_CONFIG_KEY]]
   );
   const valuesByKey = new Map(
     (result.rows || []).map((row) => [String(row.key), row.value])
@@ -172,8 +186,13 @@ export const readPortalSettings = async (
     documentIdentity: sanitizeDocumentIdentity(
       parseStoredJson(valuesByKey.get(PORTAL_DOCUMENT_IDENTITY_CONFIG_KEY))
     ),
+    stockDefaults: sanitizeStockDefaults(
+      parseStoredJson(valuesByKey.get(STOCK_DEFAULTS_CONFIG_KEY))
+    ).value,
+    regional: FIXED_REGIONAL_SETTINGS,
     capabilities: {
       canManageDocumentIdentity: canManageDocumentIdentity(user),
+      canManageStockDefaults: canManageDocumentIdentity(user),
     },
   };
 };
@@ -228,6 +247,25 @@ export const buildDocumentIdentityAuditEvent = ({
   },
 });
 
+export const buildStockDefaultsAuditEvent = ({ event, organizationId, authUser, previous, next }) => ({
+  organizationId: Number(organizationId),
+  userId: Number(authUser?.id),
+  action: "PORTAL_STOCK_DEFAULTS_UPDATED",
+  targetType: "systemConfig",
+  targetId: STOCK_DEFAULTS_CONFIG_KEY,
+  category: "admin",
+  severity: "info",
+  status: "ok",
+  summary: "Updated the stock defaults.",
+  actorLabel: authUser?.fullName || authUser?.email || null,
+  requestId: getEventHeader(event, "x-request-id"),
+  ipAddress: getEventIpAddress(event),
+  metadata: {
+    previous: previous || DEFAULT_STOCK_DEFAULTS,
+    next,
+  },
+});
+
 const respond = (event, statusCode, body = {}) =>
   json(event, statusCode, body, { methods: METHODS });
 
@@ -241,9 +279,9 @@ const parsePutBody = (event) => {
   if (!isPlainObject(payload)) {
     throw new PortalSettingsValidationError("Request body must be an object.");
   }
-  if (!["preferences", "documentIdentity"].includes(payload.section)) {
+  if (!["preferences", "documentIdentity", "stockDefaults"].includes(payload.section)) {
     throw new PortalSettingsValidationError(
-      "Section must be preferences or documentIdentity."
+      "Section must be preferences, documentIdentity or stockDefaults."
     );
   }
   return payload;
@@ -290,6 +328,33 @@ export async function handler(event = {}) {
         value: preferences,
         description: "REEBS Portal appearance preferences for one user.",
       });
+    } else if (payload.section === "stockDefaults") {
+      if (!canManageDocumentIdentity(authUser)) {
+        return respond(event, 403, {
+          error: "Only owners and admins can change stock defaults.",
+        });
+      }
+      const { value: stockDefaults, error } = sanitizeStockDefaults(payload.value, { strict: true });
+      if (error) throw new PortalSettingsValidationError(error);
+      const previous = await readPortalSettings(client, { organizationId, user: authUser });
+
+      await client.query("BEGIN");
+      transactionStarted = true;
+      await upsertPortalSetting(client, {
+        organizationId,
+        key: STOCK_DEFAULTS_CONFIG_KEY,
+        value: stockDefaults,
+        description: "Default low-stock level for new items and the stock unit list.",
+      });
+      await writeAuditLog(client, buildStockDefaultsAuditEvent({
+        event,
+        organizationId,
+        authUser,
+        previous: previous.stockDefaults,
+        next: stockDefaults,
+      }));
+      await client.query("COMMIT");
+      transactionStarted = false;
     } else {
       if (!canManageDocumentIdentity(authUser)) {
         return respond(event, 403, {

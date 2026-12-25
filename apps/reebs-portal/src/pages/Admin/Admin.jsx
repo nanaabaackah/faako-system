@@ -79,6 +79,7 @@ import {
   faChevronLeft,
   faChevronRight,
 } from "../../icons/iconSet";
+import { loadPortalSettings } from "../../utils/portalSettings";
 
 const getCategory = (item) =>
   item?.specificCategory ||
@@ -199,6 +200,15 @@ const formatDateTime = (value) => {
     hour: "2-digit",
     minute: "2-digit",
   });
+};
+
+const BOOKING_STATUS_LABELS = { pending: "Pending", confirmed: "Confirmed" };
+
+const formatBookingWindowDates = (window) => {
+  const start = formatDate(window.eventDate);
+  return window.eventEndDate && window.eventEndDate !== window.eventDate
+    ? `${start} – ${formatDate(window.eventEndDate)}`
+    : start;
 };
 
 const formatDate = (value) => {
@@ -362,8 +372,8 @@ const buildInventoryStats = (list = []) => {
 
 const MOBILE_VIEW_QUERY = "(max-width: 720px)";
 const LIMITED_INVENTORY_EDIT_FIELDS = new Set(["name", "price", "stock", "description"]);
-// Website visibility (D1), unit (RB-12) and ownership (decision #5): owners, admins and
-// managers, as the API allows. Staff edit requests do not carry them.
+// Website visibility (D1), unit (RB-12) and ownership (decision #5): owners and admins,
+// as the API allows. Staff edit requests do not carry them.
 const CATALOGUE_EDIT_FIELDS = new Set(["showOnWebsite", "unit", "ownership"]);
 const STOCK_UNIT_SUGGESTIONS = ["each", "pack", "set", "pair", "box", "roll", "bag", "metre"];
 const STOCK_UNIT_PATTERN = /^[a-z][a-z0-9 -]{0,23}$/;
@@ -565,6 +575,12 @@ const normalizeInventoryScopeParam = (value) => {
   return INVENTORY_SCOPE_FILTERS.has(normalized) ? normalized : "all";
 };
 
+const INVENTORY_WEBSITE_FILTERS = new Set(["all", "shown", "hidden"]);
+const normalizeInventoryWebsiteParam = (value) => {
+  const normalized = String(value || "").trim().toLowerCase();
+  return INVENTORY_WEBSITE_FILTERS.has(normalized) ? normalized : "all";
+};
+
 const readBooleanParam = (value) => {
   const normalized = String(value || "").trim().toLowerCase();
   return normalized === "1" || normalized === "true" || normalized === "yes";
@@ -624,6 +640,8 @@ function Admin() {
   const [detailError, setDetailError] = useState("");
   const [detailAutosaveStatus, setDetailAutosaveStatus] = useState("idle");
   const [detailAutosaveAt, setDetailAutosaveAt] = useState("");
+  const [bookingWindows, setBookingWindows] = useState({ data: null, loading: false, error: "" });
+  const [closingBookingId, setClosingBookingId] = useState(null);
   const [movementHistory, setMovementHistory] = useState({
     items: [],
     pagination: null,
@@ -666,6 +684,10 @@ function Admin() {
   const [bulkMoveSpecificCategoryDraft, setBulkMoveSpecificCategoryDraft] = useState("");
   const [bulkMoveSaving, setBulkMoveSaving] = useState(false);
   const [bulkArchiveSaving, setBulkArchiveSaving] = useState(false);
+  const [bulkVisibilitySaving, setBulkVisibilitySaving] = useState(false);
+  const [websiteFilter, setWebsiteFilter] = useState("all");
+  // Units come from Settings → Stock defaults (RB-17); the built-in list covers a failed load.
+  const [stockUnitOptions, setStockUnitOptions] = useState(STOCK_UNIT_SUGGESTIONS);
   const [variantActionId, setVariantActionId] = useState(null);
   const [variantGenerateSaving, setVariantGenerateSaving] = useState(false);
   const newItemTemplate = {
@@ -706,28 +728,29 @@ function Admin() {
   const userRole = (user?.role || "").toLowerCase();
   const isOwnerOrAdmin = userRole === "owner" || userRole === "admin";
   const isSystemAdmin = isOwnerOrAdmin;
-  const canApproveInventoryEdits = isOwnerOrAdmin || userRole === "manager";
-  const canSubmitInventoryEdits = isOwnerOrAdmin || userRole === "manager" || userRole === "staff";
+  const canApproveInventoryEdits = isOwnerOrAdmin;
+  const canSubmitInventoryEdits = isOwnerOrAdmin || userRole === "staff";
   const canEditAllInventoryFields = isOwnerOrAdmin;
   // UX only (RB-08): the API removes cost fields itself. Older stored sessions have no
   // capabilities until the session check refreshes them, so fall back to the role.
   const canViewCostPrices = user?.capabilities
     ? user.capabilities.canViewCostPrices === true
-    : isOwnerOrAdmin || userRole === "manager";
-  const canAdjustInventoryStockDirectly = isOwnerOrAdmin || userRole === "manager";
+    : isOwnerOrAdmin;
+  const canAdjustInventoryStockDirectly = isOwnerOrAdmin;
+  // Recording a stock adjustment through the audited ledger. UX only: stock.js decides.
+  const canRecordStockAdjustments = canAdjustInventoryStockDirectly;
   const canCreateInventoryItems = canAdjustInventoryStockDirectly;
   const canCreateInventoryCategories = isOwnerOrAdmin;
   const canManageInventoryLifecycle = isOwnerOrAdmin;
-  const canViewUpdatedColumn = isSystemAdmin || userRole === "manager";
-  const canAccessWaterBusiness = isOwnerOrAdmin || userRole === "manager";
+  const canBulkSelectInventory = canCreateInventoryCategories || canAdjustInventoryStockDirectly;
+  const canViewUpdatedColumn = isSystemAdmin;
+  const canAccessWaterBusiness = isOwnerOrAdmin;
   const shouldShowUpdatedColumn = canViewUpdatedColumn;
   const detailAccessMessage = canEditAllInventoryFields
     ? "Admins can update every editable field on this item."
-    : userRole === "manager"
-      ? "Managers can update the name, price, description, ownership, unit and website visibility. Stock changes use Adjust stock."
-      : userRole === "staff"
-        ? "Staff can edit the name, stock, price, and description. A manager must approve the changes before they apply."
-        : "This item is read only for your role.";
+    : userRole === "staff"
+      ? "Staff can edit the name, stock, price, and description. An owner or admin must approve the changes before they apply."
+      : "This item is read only for your role.";
   const detailSubmitLabel = userRole === "staff" ? "Send for approval" : "Save changes";
   const inventoryModuleMenuItems = useMemo(
     () => [
@@ -806,6 +829,7 @@ function Admin() {
     const nextView = normalizeInventoryViewParam(params.get("view"));
     const nextStockFilter = normalizeInventoryStockParam(params.get("stock"));
     const nextScopeFilter = normalizeInventoryScopeParam(params.get("scope"));
+    const nextWebsiteFilter = normalizeInventoryWebsiteParam(params.get("website"));
     const nextInStockOnly = nextStockFilter === "in";
     const nextOutOfStockOnly = nextStockFilter === "out";
     const nextReorderOnly = readBooleanParam(params.get("reorder")) || nextStockFilter === "low";
@@ -813,6 +837,7 @@ function Admin() {
 
     setSearch((current) => (current === nextSearch ? current : nextSearch));
     setScopeFilter((current) => (current === nextScopeFilter ? current : nextScopeFilter));
+    setWebsiteFilter((current) => (current === nextWebsiteFilter ? current : nextWebsiteFilter));
     setCategoryFilter((current) => (current === "all" ? current : "all"));
     setInStockOnly((current) => (current === nextInStockOnly ? current : nextInStockOnly));
     setOutOfStockOnly((current) => (current === nextOutOfStockOnly ? current : nextOutOfStockOnly));
@@ -873,6 +898,17 @@ function Admin() {
   useEffect(() => {
     refreshInventory();
   }, [refreshInventory]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadPortalSettings({ signal: controller.signal })
+      .then((data) => {
+        const units = data?.stockDefaults?.units;
+        if (Array.isArray(units) && units.length) setStockUnitOptions(units);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const loadVendors = useCallback(async () => {
     try {
@@ -1541,7 +1577,7 @@ function Admin() {
 
   useEffect(() => {
     setPage(0);
-  }, [search, scopeFilter, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly, viewMode, items.length]);
+  }, [search, scopeFilter, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly, websiteFilter, viewMode, items.length]);
 
   const sortValue = (item, key) => {
     switch (key) {
@@ -1605,9 +1641,11 @@ function Admin() {
       if (inStockOnly && quantity <= 0) return false;
       if (outOfStockOnly && quantity > 0) return false;
       if (reorderOnly && !isLowStockItem(item)) return false;
+      if (websiteFilter === "shown" && item.showOnWebsite !== true) return false;
+      if (websiteFilter === "hidden" && item.showOnWebsite === true) return false;
       return true;
     });
-  }, [items, search, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly]);
+  }, [items, search, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly, websiteFilter]);
 
   const inventory = useMemo(() => {
     const filtered = baseFilteredInventory.filter((item) => {
@@ -1839,7 +1877,7 @@ function Admin() {
   };
 
   const openAdjustForm = (item) => {
-    if (!canAdjustInventoryStockDirectly) return;
+    if (!canRecordStockAdjustments) return;
     closeMenu();
     setDetailItem(null);
     setDetailForm(null);
@@ -2315,6 +2353,61 @@ function Admin() {
     }
   };
 
+  // Bulk Show on website / Hide from website (R4.3c). The API changes up to 200 items
+  // per request and audits each one, so larger selections go in batches.
+  const setSelectedWebsiteVisibility = async (showOnWebsite) => {
+    if (!canAdjustInventoryStockDirectly) return;
+    const ids = [...selectedItemIds];
+    if (!ids.length) return;
+    const count = `${ids.length} item${ids.length === 1 ? "" : "s"}`;
+    if (!(await confirm({
+      title: showOnWebsite ? `Show ${count} on the website?` : `Hide ${count} from the website?`,
+      message: showOnWebsite
+        ? "They appear in the website catalogue the next time it loads. Archived items are skipped."
+        : "They leave the website catalogue. Staff can still see and use them here.",
+      confirmLabel: showOnWebsite ? "Show on website" : "Hide from website",
+      tone: showOnWebsite ? "primary" : "danger",
+    }))) return;
+
+    setBulkVisibilitySaving(true);
+    setSubmitError("");
+    setSuccess("");
+    const updatedIds = [];
+    let failed = false;
+    try {
+      for (let start = 0; start < ids.length; start += 200) {
+        const response = await fetch("/api/inventory", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "set-website-visibility", ids: ids.slice(start, start + 200), showOnWebsite }),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.error || "Website visibility was not changed.");
+        updatedIds.push(...(Array.isArray(data?.updatedIds) ? data.updatedIds : []));
+      }
+    } catch (err) {
+      failed = true;
+      setSubmitError(
+        updatedIds.length
+          ? `${err.message} ${updatedIds.length} item${updatedIds.length === 1 ? " was" : "s were"} changed before it stopped.`
+          : err.message
+      );
+    } finally {
+      if (updatedIds.length) {
+        const changed = new Set(updatedIds.map(Number));
+        setItems((prev) => prev.map((item) => (changed.has(Number(item.id)) ? { ...item, showOnWebsite } : item)));
+      }
+      setBulkVisibilitySaving(false);
+    }
+    if (failed) return;
+    clearSelectedItems();
+    const unchanged = ids.length - updatedIds.length;
+    setSuccess(
+      `${updatedIds.length} item${updatedIds.length === 1 ? "" : "s"} ${showOnWebsite ? "shown on" : "hidden from"} the website.`
+        + (unchanged > 0 ? ` ${unchanged} skipped: already ${showOnWebsite ? "shown" : "hidden"}, archived or not stock.` : "")
+    );
+  };
+
   const archiveSelectedItems = async () => {
     if (!canManageInventoryLifecycle) {
       setSubmitError("Only owners and admins can archive inventory items.");
@@ -2748,7 +2841,7 @@ function Admin() {
     setSuccess("");
 
     if (!canCreateInventoryItems) {
-      setNewItemError("Only owners, admins, and managers can create inventory items.");
+      setNewItemError("Only owners and admins can create inventory items.");
       return;
     }
 
@@ -3193,6 +3286,68 @@ function Admin() {
     if (!item || !(await confirmLeaveItemDetails())) return;
     closeItemDetails();
     openAdjustForm(item);
+  };
+
+  // Booking windows for rental items (D3): open bookings that hold the item.
+  const detailIsRental = detailItem ? getInventorySegment(detailItem) === "rental" : false;
+  const loadBookingWindows = useCallback(async (productId) => {
+    setBookingWindows((prev) => ({ ...prev, loading: true, error: "" }));
+    try {
+      const response = await fetch(`/api/stockBookings?productId=${encodeURIComponent(productId)}`);
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error || "Booking windows could not be loaded.");
+      setBookingWindows({ data: payload, loading: false, error: "" });
+    } catch (err) {
+      setBookingWindows({ data: null, loading: false, error: err.message || "Booking windows could not be loaded." });
+    }
+  }, []);
+
+  useEffect(() => {
+    setBookingWindows({ data: null, loading: false, error: "" });
+    if (detailItem?.id && detailIsRental) void loadBookingWindows(detailItem.id);
+  }, [detailItem?.id, detailIsRental, loadBookingWindows]);
+
+  const closeBookingFromStock = async (bookingWindow) => {
+    const productId = detailItem?.id;
+    if (!productId || !bookingWindows.data?.canClose) return;
+    const action = bookingWindow.status === "confirmed" ? "complete" : "cancel";
+    if (!(await confirm({
+      title: action === "complete"
+        ? `Mark ${bookingWindow.reference} completed?`
+        : `Cancel ${bookingWindow.reference}?`,
+      message: `It ended on ${formatDate(bookingWindow.eventEndDate)} but is still ${bookingWindow.status}, so it holds ${bookingWindow.quantity} of this item. `
+        + (action === "complete"
+          ? "Marking it completed releases them. Payments and the booking record are not changed."
+          : "Cancelling it releases them. Payments and the booking record are not changed.")
+        + " This is recorded in the audit log.",
+      confirmLabel: action === "complete" ? "Mark completed" : "Cancel booking",
+      cancelLabel: "Keep it open",
+      tone: action === "complete" ? "primary" : "danger",
+    }))) return;
+
+    setClosingBookingId(bookingWindow.bookingId);
+    try {
+      const response = await fetch("/api/stockBookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId, bookingId: bookingWindow.bookingId, action }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error || "The booking was not changed.");
+      setSuccess(`${bookingWindow.reference} ${action === "complete" ? "marked completed" : "cancelled"}. It no longer holds this item.`);
+      await loadBookingWindows(productId);
+      const refreshed = await fetch(`/api/inventory?id=${encodeURIComponent(productId)}`);
+      if (refreshed.ok) {
+        const updatedItem = await refreshed.json();
+        if (updatedItem && Number(updatedItem.id) === Number(productId)) {
+          setItems((prev) => prev.map((item) => (Number(item.id) === Number(productId) ? { ...item, ...updatedItem } : item)));
+        }
+      }
+    } catch (err) {
+      setDetailError(err.message || "The booking was not changed.");
+    } finally {
+      setClosingBookingId(null);
+    }
   };
 
   const archiveFromItemDetails = async () => {
@@ -3665,9 +3820,9 @@ function Admin() {
       if (response && (response.status === 202 || payload?.status === "pending_approval")) {
         setDetailAutosaveStatus("saved");
         setDetailAutosaveAt(new Date().toISOString());
-        setSuccess(payload?.message || "Changes sent for manager approval.");
+        setSuccess(payload?.message || "Changes sent for owner or admin approval.");
 
-        // Reload this item, which a staff request leaves unchanged until a manager approves.
+        // Reload this item, which a staff request leaves unchanged until an owner or admin approves.
         try {
           const refreshed = await fetch(`/api/inventory?id=${encodeURIComponent(formSnapshot.id)}`);
           if (refreshed.ok) {
@@ -3861,8 +4016,8 @@ function Admin() {
   const onSubmit = async (event) => {
     event.preventDefault();
     if (!activeItem) return;
-    if (!canAdjustInventoryStockDirectly) {
-      setSubmitError("Only owners, admins, and managers can adjust stock directly.");
+    if (!canRecordStockAdjustments) {
+      setSubmitError("Your role cannot adjust stock.");
       return;
     }
     setSubmitError("");
@@ -4338,16 +4493,33 @@ function Admin() {
                   ))}
                 </SelectField>
               </label>
+              <label className="inventory-register-filter-select">
+                <span className="inventory-register-filter-kicker">Website</span>
+                <SelectField
+                  value={websiteFilter}
+                  onChangeValue={(nextValue) => setWebsiteFilter(String(nextValue))}
+                  ariaLabel="Filter by website visibility"
+                  fieldClassName="inventory-register-filter-control"
+                  inputClassName="inventory-register-filter-trigger"
+                >
+                  <option value="all">Shown and hidden</option>
+                  <option value="shown">On website</option>
+                  <option value="hidden">Hidden from website</option>
+                </SelectField>
+              </label>
             </div>
           </div>
-          {canCreateInventoryCategories && viewMode !== "activity" && selectedItemIds.size > 0 && (
+          {canBulkSelectInventory && viewMode !== "activity" && selectedItemIds.size > 0 && (
             <div className="inventory-bulk-move">
               <div>
                 <strong>{selectedItemIds.size} selected</strong>
                 <span>
-                  Set the product, category, or both.
+                  {canCreateInventoryCategories
+                    ? "Set the product, category, or both, or change what the website shows."
+                    : "Change what the website shows."}
                 </span>
               </div>
+              {canCreateInventoryCategories && (<>
               <SourceCategoryCombobox
                 categories={canonicalSourceCategories}
                 valueId={bulkMoveSourceCategory?.id || ""}
@@ -4420,14 +4592,37 @@ function Admin() {
               >
                 {bulkMoveSaving ? "Moving..." : "Move"}
               </button>
-              <button
-                type="button"
-                className="admin-secondary inventory-bulk-archive"
-                onClick={archiveSelectedItems}
-                disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving}
-              >
-                {bulkArchiveSaving ? "Archiving..." : "Archive"}
-              </button>
+              </>)}
+              {canAdjustInventoryStockDirectly && (
+                <>
+                  <button
+                    type="button"
+                    className="admin-secondary"
+                    onClick={() => setSelectedWebsiteVisibility(true)}
+                    disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving || bulkVisibilitySaving}
+                  >
+                    Show on website
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-secondary"
+                    onClick={() => setSelectedWebsiteVisibility(false)}
+                    disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving || bulkVisibilitySaving}
+                  >
+                    Hide from website
+                  </button>
+                </>
+              )}
+              {canManageInventoryLifecycle && (
+                <button
+                  type="button"
+                  className="admin-secondary inventory-bulk-archive"
+                  onClick={archiveSelectedItems}
+                  disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving || bulkVisibilitySaving}
+                >
+                  {bulkArchiveSaving ? "Archiving..." : "Archive"}
+                </button>
+              )}
               <button
                 type="button"
                 className="admin-secondary"
@@ -4545,7 +4740,7 @@ function Admin() {
                         type="checkbox"
                         checked={allVisibleSelected}
                         onChange={toggleVisibleSelection}
-                        disabled={!canCreateInventoryCategories}
+                        disabled={!canBulkSelectInventory}
                         aria-label="Select visible inventory items"
                       />
                     </th>
@@ -4627,7 +4822,7 @@ function Admin() {
                             type="checkbox"
                             checked={selectedItemIds.has(item.id)}
                             onChange={() => toggleItemSelection(item.id)}
-                            disabled={!canCreateInventoryCategories}
+                            disabled={!canBulkSelectInventory}
                             aria-label={`Select ${formatInventoryItemName(item.name, "item")}`}
                           />
                         </td>
@@ -4640,7 +4835,11 @@ function Admin() {
                               {formatInventoryItemName(item.name)}
                             </span>
                             <span className="inventory-table-product-meta">
-                              {[item.sku ? `SKU ${item.sku}` : "No SKU", vendorLabel !== "-" && vendorLabel].filter(Boolean).join(" · ")}
+                              {[
+                                item.sku ? `SKU ${item.sku}` : "No SKU",
+                                vendorLabel !== "-" && vendorLabel,
+                                item.showOnWebsite === true && "On website",
+                              ].filter(Boolean).join(" · ")}
                             </span>
                             {isVariantParentItem(item) && (
                               <span className="inventory-variant-pill">{getItemVariants(item).length} variants</span>
@@ -4709,7 +4908,7 @@ function Admin() {
                                 >
                                   Edit item
                                 </button>
-                                  {canAdjustInventoryStockDirectly && (
+                                  {canRecordStockAdjustments && (
                                     <button
                                       type="button"
                                       className="inventory-menu-adjust"
@@ -4886,7 +5085,7 @@ function Admin() {
                           </div>
 	                      </div>
 	                      <div className="inventory-card-head-actions">
-                          {canCreateInventoryCategories && (
+                          {canBulkSelectInventory && (
                             <label
                               className="inventory-card-select"
                               onClick={(event) => event.stopPropagation()}
@@ -4934,7 +5133,7 @@ function Admin() {
 	                              >
 	                                Edit item
 	                              </button>
-	                              {canAdjustInventoryStockDirectly && (
+	                              {canRecordStockAdjustments && (
 	                                <button
 	                                  type="button"
 	                                  className="inventory-menu-adjust"
@@ -5035,7 +5234,7 @@ function Admin() {
 	                        >
 	                          Edit
 	                        </button>
-	                        {canAdjustInventoryStockDirectly && (
+	                        {canRecordStockAdjustments && (
 	                          <button
 	                            type="button"
 	                            className="inventory-card-quick inventory-card-quick-primary"
@@ -5679,20 +5878,22 @@ function Admin() {
                 {formatDetailAutosaveStatus(detailAutosaveStatus, detailAutosaveAt)}
               </span>
               <ERPActionBar align="end">
-                {canAdjustInventoryStockDirectly && (
+                {canRecordStockAdjustments && (
                   <ERPSecondaryAction onClick={adjustStockFromItemDetails} disabled={detailSaving}>
                     Adjust stock
                   </ERPSecondaryAction>
                 )}
-                <ERPPrimaryAction
-                  type="submit"
-                  form="inventory-detail-form"
-                  loading={detailSaving}
-                  loadingLabel={userRole === "staff" ? "Sending..." : "Saving..."}
-                  disabled={!canSubmitInventoryEdits}
-                >
-                  {detailSubmitLabel}
-                </ERPPrimaryAction>
+                {/* Read-only roles (Warehouse, Driver) get no save button rather than a dead one. */}
+                {canSubmitInventoryEdits && (
+                  <ERPPrimaryAction
+                    type="submit"
+                    form="inventory-detail-form"
+                    loading={detailSaving}
+                    loadingLabel={userRole === "staff" ? "Sending..." : "Saving..."}
+                  >
+                    {detailSubmitLabel}
+                  </ERPPrimaryAction>
+                )}
               </ERPActionBar>
             </div>
           )}
@@ -5866,7 +6067,7 @@ function Admin() {
                     maxLength={24}
                   />
                   <datalist id="stock-unit-suggestions">
-                    {STOCK_UNIT_SUGGESTIONS.map((unit) => (
+                    {stockUnitOptions.map((unit) => (
                       <option key={unit} value={unit} />
                     ))}
                   </datalist>
@@ -6330,6 +6531,71 @@ function Admin() {
                   disabled={!isDetailFieldEditable("description")}
                 />
               </label>
+
+              {detailIsRental && (
+                <section className="inventory-detail-history bubble-card" aria-labelledby="inventory-bookings-title">
+                  <div className="inventory-detail-history-head">
+                    <div>
+                      <h3 id="inventory-bookings-title">Booking windows</h3>
+                      <p>
+                        Open bookings that hold this item. Availability is worked out per booking date.
+                        {bookingWindows.data?.summary
+                          ? ` ${bookingWindows.data.summary.committedToday} held today · ${bookingWindows.data.summary.upcoming} running or upcoming · ${bookingWindows.data.summary.past} past their end date.`
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+                  {bookingWindows.loading && !bookingWindows.data && <p className="admin-empty">Loading booking windows...</p>}
+                  {bookingWindows.error && (
+                    <ERPFormNotice tone="danger" title="Booking windows unavailable">
+                      {bookingWindows.error}
+                    </ERPFormNotice>
+                  )}
+                  {bookingWindows.data && bookingWindows.data.windows.length === 0 && (
+                    <p className="admin-empty">No open bookings hold this item.</p>
+                  )}
+                  {bookingWindows.data?.windows?.length > 0 && (
+                    <div className="inventory-detail-history-list">
+                      {bookingWindows.data.windows.map((bookingWindow) => {
+                        const isPast = bookingWindow.eventEndDate < bookingWindows.data.today;
+                        return (
+                          <article
+                            key={bookingWindow.bookingId}
+                            className={`inventory-detail-history-row inventory-booking-window${isPast ? " is-past" : ""}`}
+                          >
+                            <div>
+                              <strong>{formatBookingWindowDates(bookingWindow)}</strong>
+                              <span>
+                                {bookingWindow.reference} · {BOOKING_STATUS_LABELS[bookingWindow.status] || bookingWindow.status}
+                                {isPast ? " · Past its end date" : ""}
+                              </span>
+                              {bookingWindow.variantSkus && <small>{bookingWindow.variantSkus}</small>}
+                            </div>
+                            <div className="inventory-detail-history-quantity">
+                              <strong>{bookingWindow.quantity}</strong>
+                              {isPast && bookingWindows.data.canClose && (
+                                <button
+                                  type="button"
+                                  className="admin-secondary"
+                                  onClick={() => closeBookingFromStock(bookingWindow)}
+                                  disabled={closingBookingId !== null}
+                                >
+                                  {closingBookingId === bookingWindow.bookingId
+                                    ? "Saving..."
+                                    : bookingWindow.status === "confirmed" ? "Mark completed" : "Mark cancelled"}
+                                </button>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {bookingWindows.data?.truncated && (
+                    <p className="admin-field-hint">Showing the first 100 open bookings.</p>
+                  )}
+                </section>
+              )}
 
               <section className="inventory-detail-history bubble-card" aria-labelledby="inventory-history-title">
                 <div className="inventory-detail-history-head">
