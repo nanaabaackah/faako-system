@@ -151,3 +151,18 @@ test("feedback demo keeps editor, owner and publishing permissions apart", async
   assert.equal(after.reviews[0].source, "feedback");
   await assert.rejects(owner.post(`/api/agent/feedback/reviews/${after.reviews[0].key}/update`, { json: { fullReview: "Edited" } }), { status: 409 });
 });
+
+test("retention demo lets only Owners and Superadmins see and set holds", async () => {
+  const editor = createWorkspaceFixture({ role: "editor" });
+  await assert.rejects(editor.get("/api/agent/retention"), { status: 403 });
+  const owner = createWorkspaceFixture();
+  assert.equal((await owner.get("/api/agent/retention")).enabled, false);
+  const enquiryId = "10000000-0000-4000-8000-000000000001";
+  await assert.rejects(owner.post("/api/agent/retention/holds", { json: { type: "enquiry", id: enquiryId, hold: true } }), { status: 400 });
+  const held = await owner.post("/api/agent/retention/holds", { json: { type: "enquiry", id: enquiryId, hold: true, reason: "Refund dispute" } });
+  assert.equal(held.hold.reason, "Refund dispute");
+  assert.equal((await owner.get(`/api/agent/inquiries/${enquiryId}`)).hold.reason, "Refund dispute");
+  assert.deepEqual((await owner.get("/api/agent/retention")).holds.map(item => item.id), [enquiryId]);
+  await owner.post("/api/agent/retention/holds", { json: { type: "enquiry", id: enquiryId, hold: false } });
+  assert.equal((await owner.get("/api/agent/retention")).holds.length, 0);
+});

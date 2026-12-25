@@ -134,6 +134,12 @@ Additional implemented names (values belong in provider secret stores):
   notification worker use it to sign and verify 14-day questionnaire links.
   `TWE_PUBLIC_SITE_ORIGIN` supplies the exact environment origin. Never expose the
   secret through `PUBLIC_`/`VITE_`, logs, email template editing or browser bundles.
+- Data retention: `TWE_RETENTION_ENABLED` (`true` or unset), set on the
+  notification worker (and the API, so the CMS shows "On"). Unset, the daily run
+  only counts. Set it per environment only after checking the counts on staging
+  and taking a backup; anonymising can't be undone. See
+  [data-retention.md](data-retention.md). The existing
+  `TWE_VERIFICATION_RETENTION_ENABLED` still controls verification-code clean-up.
 - Post-trip feedback (v1.1.0): `TWE_FEEDBACK_ENABLED` (`true` or unset) and
   `TWE_FEEDBACK_LINK_SECRET`, set on both the API and the notification worker.
   The secret is server-only, exactly 43 base64url characters (32 random bytes,

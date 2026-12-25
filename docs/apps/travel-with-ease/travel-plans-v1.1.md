@@ -268,8 +268,10 @@ historical migrations or drop historical business records for cost reduction.
 Stage changes and verify restores before promotion; do not change production
 resource limits, backup schedules or delete data without separate review.
 
-Status: requirements and measured baseline only; no retention purge or
-Railway configuration changes have been performed. The pending review
+Status (25 Dec 2026): the owner approved these periods and the retention jobs
+are built, counting only until `TWE_RETENTION_ENABLED=true`. See
+[data-retention.md](data-retention.md). No Railway configuration changes have
+been performed. The pending review
 notification design must be adjusted before implementation to enforce these
 recipient and resource rules.
 

@@ -14,6 +14,9 @@ test("portal upstream allows only fixed HTTPS origins outside local tests", () =
   assert.equal(readPortalUpstream("http://127.0.0.1:3090", "test"), "http://127.0.0.1:3090");
   const handoverId = "HND-100000000000";
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/administration/handover"), true);
+  assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/retention"), true);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/retention/holds"), true);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/retention/run"), false, "Only the worker runs retention");
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/administration/handover"), true);
   assert.equal(isAllowedPortalApiRoute("POST", `/api/agent/administration/handover/${handoverId}/approve`), true);
   assert.equal(isAllowedPortalApiRoute("GET", `/api/agent/administration/handover/${handoverId}/approve`), false);
