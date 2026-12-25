@@ -438,50 +438,26 @@ body.admin-theme .inventory-table-scroll table {
   border: 0;
   border-radius: 0;
   background: transparent;
-  table-layout: auto;
-  min-width: 58rem;
+}
+
+/* Column widths live with the table-layout rules in src/styles/admin.css (R4.3b). */
+body.admin-theme .inventory-table-scroll tbody td.inventory-cell-product > .inventory-table-product {
+  display: grid;
   width: 100%;
+  gap: 0.15rem;
 }
 
-body.admin-theme .inventory-table-scroll .inventory-select-cell {
-  width: 2.75rem;
+body.admin-theme .inventory-table-scroll .inventory-table-product .admin-product-name,
+body.admin-theme .inventory-table-scroll .inventory-table-product-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-body.admin-theme .inventory-table-scroll .inventory-cell-id {
-  width: 3.5rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-product {
-  width: 24%;
-  min-width: 10rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-vendor,
-body.admin-theme .inventory-table-scroll .inventory-cell-category {
-  width: 15%;
-  min-width: 7rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-sku {
-  width: 10%;
-  min-width: 6rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-updated {
-  width: 7.5rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-stock {
-  width: 4.75rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-price,
-body.admin-theme .inventory-table-scroll .inventory-cell-value {
-  width: 7.25rem;
-}
-
-body.admin-theme .inventory-table-scroll .inventory-cell-actions {
-  width: 3.5rem;
+.inventory-table-product-meta {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
 }
 
 body.admin-theme .inventory-table-scroll thead tr {
@@ -496,8 +472,6 @@ body.admin-theme .inventory-table-scroll thead th {
 }
 
 body.admin-theme .inventory-table-scroll thead th.inventory-cell-product,
-body.admin-theme .inventory-table-scroll thead th.inventory-cell-vendor,
-body.admin-theme .inventory-table-scroll thead th.inventory-cell-sku,
 body.admin-theme .inventory-table-scroll thead th.inventory-cell-category {
   text-align: left;
 }
@@ -513,8 +487,6 @@ body.admin-theme .inventory-table-scroll thead .sort-header {
 }
 
 body.admin-theme .inventory-table-scroll thead th.inventory-cell-product .sort-header,
-body.admin-theme .inventory-table-scroll thead th.inventory-cell-vendor .sort-header,
-body.admin-theme .inventory-table-scroll thead th.inventory-cell-sku .sort-header,
 body.admin-theme .inventory-table-scroll thead th.inventory-cell-category .sort-header {
   justify-content: flex-start;
 }
@@ -526,8 +498,6 @@ body.admin-theme .inventory-table-scroll tbody td {
 }
 
 body.admin-theme .inventory-table-scroll tbody td.inventory-cell-product,
-body.admin-theme .inventory-table-scroll tbody td.inventory-cell-vendor,
-body.admin-theme .inventory-table-scroll tbody td.inventory-cell-sku,
 body.admin-theme .inventory-table-scroll tbody td.inventory-cell-category {
   text-align: left;
 }
@@ -1403,4 +1373,112 @@ body.admin-theme .admin-table tbody tr.is-out td {
 
 [data-admin-theme="dark"] body.admin-theme .admin-table tbody tr.is-out td {
   background: rgba(239, 68, 68, 0.12);
+}
+
+/* Stock editor drawer (R4.3b): the shared ERPDrawer, wide enough for two columns. */
+.ui-erp-drawer.inventory-detail-drawer {
+  width: min(100%, 52rem);
+  /* The portal's glass cards let the page show through; a long form needs a solid panel. */
+  background: #ffffff;
+}
+
+[data-admin-theme="dark"] .ui-erp-drawer.inventory-detail-drawer {
+  background: #0f172a;
+}
+
+.inventory-detail-drawer .ui-erp-dialog__header h2 {
+  font-size: 1.25rem;
+}
+
+.inventory-detail-drawer .ui-erp-dialog__body {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+.inventory-detail-drawer .admin-detail-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inventory-detail-drawer .admin-detail-source-category {
+  grid-column: auto;
+}
+
+.inventory-detail-drawer-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.inventory-detail-drawer-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inventory-detail-drawer-nav button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.inventory-detail-drawer-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.admin-detail-form label.inventory-detail-toggle {
+  flex-direction: row;
+  align-items: flex-start;
+  align-self: center;
+  gap: 0.6rem;
+}
+
+.admin-detail-form label.inventory-detail-toggle input {
+  flex: none;
+  margin-top: 0.15rem;
+  padding: 0;
+}
+
+.inventory-detail-toggle-copy {
+  display: grid;
+  gap: 0.25rem;
+}
+
+@media (max-width: 720px) {
+  .ui-erp-drawer.inventory-detail-drawer {
+    width: 100%;
+  }
+
+  .inventory-detail-drawer .admin-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inventory-detail-drawer-footer .ui-erp-action-bar {
+    width: 100%;
+  }
+
+  .inventory-detail-drawer-footer .ui-erp-action-bar > * {
+    flex: 1 1 0;
+  }
+}
+
+.inventory-detail-drawer-lifecycle {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 1rem;
+  border-top: 1px solid var(--glass-border);
 }

@@ -15102,46 +15102,59 @@ body.admin-theme .portal-app-content :is(
   white-space: normal !important;
 }
 
+/* Stock table columns (R4.3b). Every column but Product has a set width and Product
+   takes the rest, so the actions button is never squeezed. Below 56rem the table
+   scrolls sideways instead of crushing the columns. */
 body.admin-theme .admin-table-scroll.inventory-table-scroll table {
   table-layout: fixed !important;
-  min-width: 0 !important;
+  min-width: 56rem !important;
   width: 100% !important;
 }
 
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-select-cell, tbody td.inventory-select-cell) {
-  width: 3% !important;
+  width: 2.75rem !important;
 }
 
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.table-row-index, tbody td.table-row-index),
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-id, tbody td.inventory-cell-id) {
-  width: 4% !important;
+  width: 3.5rem !important;
 }
 
-body.admin-theme .admin-table-scroll.inventory-table-scroll :is(
-  thead th.inventory-cell-product,
-  thead th.inventory-cell-vendor,
-  thead th.inventory-cell-sku,
-  thead th.inventory-cell-category,
-  thead th.inventory-cell-updated,
-  thead th.inventory-cell-price,
-  thead th.inventory-cell-value,
-  tbody td.inventory-cell-product,
-  tbody td.inventory-cell-vendor,
-  tbody td.inventory-cell-sku,
-  tbody td.inventory-cell-category,
-  tbody td.inventory-cell-updated,
-  tbody td.inventory-cell-price,
-  tbody td.inventory-cell-value
-) {
-  width: 10% !important;
+body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-product, tbody td.inventory-cell-product) {
+  width: auto !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-category, tbody td.inventory-cell-category) {
+  width: 9rem !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-updated, tbody td.inventory-cell-updated) {
+  width: 7rem !important;
 }
 
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-stock, tbody td.inventory-cell-stock) {
-  width: 5% !important;
+  width: 4.5rem !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-price, tbody td.inventory-cell-price) {
+  width: 6.75rem !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-value, tbody td.inventory-cell-value) {
+  width: 7.25rem !important;
 }
 
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-actions, tbody td.inventory-cell-actions) {
-  width: 3% !important;
+  width: 3.5rem !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll tbody td.inventory-cell-actions {
+  padding-inline: 0.25rem !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll tbody td.inventory-cell-actions .inventory-menu-trigger {
+  width: 2rem;
+  min-width: 2rem !important;
 }
 
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(tbody td.table-row-index, tbody td.inventory-cell-stock) {

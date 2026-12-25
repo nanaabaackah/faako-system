@@ -47,11 +47,13 @@ Only the low-risk audit backend adapter was moved behind a representative domain
 - Outcomes use the shared `ToastProvider` from `UiSystemProvider` (`useToast().pushToast`),
   which sits bottom-right on desktop and full-width above the bottom edge on mobile.
   Successes are toasts. Errors stay inline when they belong to an open form.
-- `src/app/sharedFeedback.test.js` allows `window.confirm` and `alert` only in pages
-  switched off for v1.0.0, plus one editor that no route reaches. Each moves over when
-  its module is rebuilt.
-- Still native, and part of the Stock rebuild: the `window.prompt` rename and move
-  dialogs on Product setup (`/admin/inventory/products`).
+- `src/app/sharedFeedback.test.js` allows `window.confirm`, `alert` and `prompt` only in
+  pages switched off for v1.0.0, plus one editor that no route reaches. Each moves over
+  when its module is rebuilt.
+- Product setup (`/admin/inventory/products`) asks for names and destinations in
+  `ProductSetupDialog` over the shared `ERPModal`, `TextField` and `SelectField` (R4.3b).
+  Moves are picked from a list of active products or categories, so nobody types a name
+  to match.
 
 ## Schema ownership
 
