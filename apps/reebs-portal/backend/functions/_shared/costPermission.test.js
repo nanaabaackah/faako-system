@@ -11,9 +11,10 @@ const {
 } = await import("./accessControl.js");
 const { cleanPermissions } = await import("../users.js");
 
-test("RB-08: owner, admin and manager see cost prices by role; staff, warehouse and driver do not", () => {
-  for (const role of ["Owner", "Admin", "Manager"]) assert.equal(canViewCostPrices({ role }), true, role);
-  for (const role of ["Staff", "Sales", "Warehouse", "Driver", "Water", ""]) {
+test("RB-08: owners and admins see cost prices by role; other roles do not", () => {
+  for (const role of ["Owner", "Admin"]) assert.equal(canViewCostPrices({ role }), true, role);
+  // Manager, Warehouse and Driver labels are removed roles that read as Staff (25 Dec 2026).
+  for (const role of ["Staff", "Sales", "Manager", "Warehouse", "Driver", "Water", ""]) {
     assert.equal(canViewCostPrices({ role }), false, role || "no role");
   }
 });

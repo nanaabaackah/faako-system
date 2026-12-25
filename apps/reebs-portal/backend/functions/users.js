@@ -8,7 +8,6 @@ import {
   USER_GRANTABLE_PERMISSIONS,
   hasPermission,
   isSystemAdminUser,
-  normalizeRole,
 } from "./_shared/accessControl.js";
 import { createLogger } from "./_shared/logger.js";
 import { requireUser } from "./_shared/userAuth.js";
@@ -38,19 +37,24 @@ const LEGACY_ROLE_ALIASES = {
   custodian: "staff",
   sales: "staff",
 };
+// Owner decision (25 Dec 2026): v1 has no Manager, Warehouse or Driver role. Asking
+// for one is refused, not quietly saved as Staff; a stored label reads as Staff.
+export const REMOVED_USER_ROLE_KEYS = new Set(["manager", "warehouse", "driver"]);
+export const REMOVED_ROLE_ERROR =
+  "Manager, Warehouse and Driver roles were removed in v1.0.0. Choose Owner, Admin, Staff or Water.";
+export const isRemovedUserRole = (value) =>
+  REMOVED_USER_ROLE_KEYS.has(String(value || "").trim().toLowerCase());
 // "superuser" is deliberately missing: that role is only given by a reviewed
 // migration, never through this API (RB-28).
 export const VALID_USER_ROLE_KEYS = new Set([
   "owner",
   "admin",
-  "manager",
   "staff",
-  "warehouse",
-  "driver",
   "water",
 ]);
 export const normalizeRoleKey = (value) => {
   const normalized = String(value || "").trim().toLowerCase();
+  if (REMOVED_USER_ROLE_KEYS.has(normalized)) return "staff";
   return LEGACY_ROLE_ALIASES[normalized] || normalized;
 };
 export const formatStoredRole = (value) => {
@@ -62,7 +66,7 @@ const resolveRoleFilterKeys = (value) => {
   const normalized = normalizeRoleKey(value);
   if (!normalized) return [];
   if (normalized === "staff") {
-    return ["staff", "viewer", "custodian", "sales"];
+    return ["staff", "viewer", "custodian", "sales", ...REMOVED_USER_ROLE_KEYS];
   }
   return [normalized];
 };
@@ -117,13 +121,10 @@ export const requiredUsersPermission = (method) =>
 export const canAccessUsersMethod = (user, method) => {
   const normalizedMethod = String(method || "").toUpperCase();
   if (isSystemAdminUser(user)) return true;
-  if (normalizedMethod === "GET" && normalizeRole(user?.role) === "driver") {
-    return true;
-  }
   return hasPermission(user, requiredUsersPermission(normalizedMethod));
 };
 
-const STANDARD_ASSIGNABLE_ROLES = new Set(["staff", "warehouse", "driver"]);
+const STANDARD_ASSIGNABLE_ROLES = new Set(["staff"]);
 export const isValidUserPassword = (value) =>
   typeof value === "string" && value.trim().length >= 8;
 
@@ -163,7 +164,6 @@ export async function handler(event) {
     }
     const organizationId = authUser.organizationId;
     const isSystemAdmin = isSystemAdminUser(authUser);
-    const requesterRoleKey = normalizeRoleKey(authUser.role);
     if (!canAccessUsersMethod(authUser, method)) {
       return respond(event, 403, {
         error: "You do not have permission to manage users.",
@@ -184,13 +184,17 @@ export async function handler(event) {
         return respond(event, 400, { error: "firstName and lastName are required." });
       }
 
+      if (isRemovedUserRole(payload.role)) {
+        return respond(event, 400, { error: REMOVED_ROLE_ERROR });
+      }
+
       if (!VALID_USER_ROLE_KEYS.has(roleKey)) {
         return respond(event, 400, { error: "Invalid user role." });
       }
 
       if (!canAssignUserRole(authUser, roleKey)) {
         return respond(event, 403, {
-          error: "Only a Superuser can assign Owner, Admin, Manager or Water roles.",
+          error: "Only a Superuser can assign Owner, Admin or Water roles.",
         });
       }
 
@@ -295,6 +299,10 @@ export async function handler(event) {
         return respond(event, 403, {
           error: "Only a Superuser can change per-user switches.",
         });
+      }
+
+      if (isRemovedUserRole(requestedRole)) {
+        return respond(event, 400, { error: REMOVED_ROLE_ERROR });
       }
 
       if (requestedRoleNormalized && !VALID_USER_ROLE_KEYS.has(requestedRoleNormalized)) {
@@ -410,9 +418,7 @@ export async function handler(event) {
 
     const requestedRoleFilter = event.queryStringParameters?.role || "";
     const effectiveRoleFilterKeys =
-      requesterRoleKey === "driver"
-        ? ["driver"]
-        : resolveRoleFilterKeys(requestedRoleFilter);
+      resolveRoleFilterKeys(requestedRoleFilter);
     const values = [organizationId];
     const roleFilterClause = effectiveRoleFilterKeys.length
       ? ` AND LOWER(u.role) = ANY($2)`
@@ -494,7 +500,7 @@ export async function handler(event) {
     return respond(
       event,
       200,
-      (result.rows || []).map((row) => normalizeUserRecord(row, { limited: requesterRoleKey === "driver" }))
+      (result.rows || []).map((row) => normalizeUserRecord(row))
     );
   } catch (err) {
     logger.error(

@@ -103,7 +103,9 @@ test("RB-08: login returns the cost capability without exposing stored permissio
   ).body);
 
   try {
-    assert.deepEqual(login({ role: "manager" }).capabilities, { canViewCostPrices: true, isSuperuser: false });
+    assert.deepEqual(login({ role: "admin" }).capabilities, { canViewCostPrices: true, isSuperuser: false });
+    // Manager was removed in v1 (25 Dec 2026); its label reads as Staff.
+    assert.deepEqual(login({ role: "manager" }).capabilities, { canViewCostPrices: false, isSuperuser: false });
     assert.deepEqual(login({ role: "staff" }).capabilities, { canViewCostPrices: false, isSuperuser: false });
     const granted = login({ role: "staff", permissions: { "inventory:cost_view": true } });
     assert.deepEqual(granted.capabilities, { canViewCostPrices: true, isSuperuser: false });

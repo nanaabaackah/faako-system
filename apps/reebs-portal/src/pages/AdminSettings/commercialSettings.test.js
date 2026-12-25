@@ -97,7 +97,7 @@ test("core models include only controlled REEBS Core rule definitions", () => {
   assert.equal(formatCommercialRuleValue(models[0].current, models[0].metadata), "35%");
 });
 
-test("only owners/admins manage Core commercial rules; managers can view them", () => {
+test("only owners/admins manage or view Core commercial rules (no Manager role in v1)", () => {
   assert.deepEqual(getCommercialScheduleAccess("owner"), {
     canManage: true,
     canViewCore: true,
@@ -108,7 +108,7 @@ test("only owners/admins manage Core commercial rules; managers can view them", 
   });
   assert.deepEqual(getCommercialScheduleAccess("manager"), {
     canManage: false,
-    canViewCore: true,
+    canViewCore: false,
   });
   assert.deepEqual(getCommercialScheduleAccess("water"), {
     canManage: false,

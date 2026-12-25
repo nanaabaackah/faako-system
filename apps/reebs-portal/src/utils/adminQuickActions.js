@@ -15,7 +15,7 @@ export const ADMIN_QUICK_ACTIONS = [
   { label: "Delivery", path: "/admin/delivery", module: REEBS_MODULE_KEYS.DELIVERY },
   { label: "Documents", path: "/admin/documents", module: REEBS_MODULE_KEYS.DOCUMENTS },
   { label: "Timesheets", path: "/admin/timesheets", module: REEBS_MODULE_KEYS.PEOPLE },
-  { label: "Water", path: WATER_APP_URL, external: true, roles: ["owner", "admin", "manager", "water"] },
+  { label: "Water", path: WATER_APP_URL, external: true, roles: ["owner", "admin", "water"] },
 ];
 
 export { normalizeAdminRole };

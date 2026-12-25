@@ -372,8 +372,8 @@ const buildInventoryStats = (list = []) => {
 
 const MOBILE_VIEW_QUERY = "(max-width: 720px)";
 const LIMITED_INVENTORY_EDIT_FIELDS = new Set(["name", "price", "stock", "description"]);
-// Website visibility (D1), unit (RB-12) and ownership (decision #5): owners, admins and
-// managers, as the API allows. Staff edit requests do not carry them.
+// Website visibility (D1), unit (RB-12) and ownership (decision #5): owners and admins,
+// as the API allows. Staff edit requests do not carry them.
 const CATALOGUE_EDIT_FIELDS = new Set(["showOnWebsite", "unit", "ownership"]);
 const STOCK_UNIT_SUGGESTIONS = ["each", "pack", "set", "pair", "box", "roll", "bag", "metre"];
 const STOCK_UNIT_PATTERN = /^[a-z][a-z0-9 -]{0,23}$/;
@@ -728,35 +728,29 @@ function Admin() {
   const userRole = (user?.role || "").toLowerCase();
   const isOwnerOrAdmin = userRole === "owner" || userRole === "admin";
   const isSystemAdmin = isOwnerOrAdmin;
-  const canApproveInventoryEdits = isOwnerOrAdmin || userRole === "manager";
-  const canSubmitInventoryEdits = isOwnerOrAdmin || userRole === "manager" || userRole === "staff";
+  const canApproveInventoryEdits = isOwnerOrAdmin;
+  const canSubmitInventoryEdits = isOwnerOrAdmin || userRole === "staff";
   const canEditAllInventoryFields = isOwnerOrAdmin;
   // UX only (RB-08): the API removes cost fields itself. Older stored sessions have no
   // capabilities until the session check refreshes them, so fall back to the role.
   const canViewCostPrices = user?.capabilities
     ? user.capabilities.canViewCostPrices === true
-    : isOwnerOrAdmin || userRole === "manager";
-  const canAdjustInventoryStockDirectly = isOwnerOrAdmin || userRole === "manager";
-  // Recording a stock adjustment through the audited ledger. Warehouse may do this and
-  // nothing else on Stock (owner decision #2, R6). UX only: stock.js decides.
-  const canRecordStockAdjustments = canAdjustInventoryStockDirectly || userRole === "warehouse";
+    : isOwnerOrAdmin;
+  const canAdjustInventoryStockDirectly = isOwnerOrAdmin;
+  // Recording a stock adjustment through the audited ledger. UX only: stock.js decides.
+  const canRecordStockAdjustments = canAdjustInventoryStockDirectly;
   const canCreateInventoryItems = canAdjustInventoryStockDirectly;
   const canCreateInventoryCategories = isOwnerOrAdmin;
   const canManageInventoryLifecycle = isOwnerOrAdmin;
-  // Managers may change website visibility (R4.2), so they can select rows for it too.
   const canBulkSelectInventory = canCreateInventoryCategories || canAdjustInventoryStockDirectly;
-  const canViewUpdatedColumn = isSystemAdmin || userRole === "manager";
-  const canAccessWaterBusiness = isOwnerOrAdmin || userRole === "manager";
+  const canViewUpdatedColumn = isSystemAdmin;
+  const canAccessWaterBusiness = isOwnerOrAdmin;
   const shouldShowUpdatedColumn = canViewUpdatedColumn;
   const detailAccessMessage = canEditAllInventoryFields
     ? "Admins can update every editable field on this item."
-    : userRole === "manager"
-      ? "Managers can update the name, price, description, ownership, unit and website visibility. Stock changes use Adjust stock."
-      : userRole === "staff"
-        ? "Staff can edit the name, stock, price, and description. A manager must approve the changes before they apply."
-        : userRole === "warehouse"
-          ? "Warehouse users record stock changes with Adjust stock. The item details are read only."
-          : "This item is read only for your role.";
+    : userRole === "staff"
+      ? "Staff can edit the name, stock, price, and description. An owner or admin must approve the changes before they apply."
+      : "This item is read only for your role.";
   const detailSubmitLabel = userRole === "staff" ? "Send for approval" : "Save changes";
   const inventoryModuleMenuItems = useMemo(
     () => [
@@ -2847,7 +2841,7 @@ function Admin() {
     setSuccess("");
 
     if (!canCreateInventoryItems) {
-      setNewItemError("Only owners, admins, and managers can create inventory items.");
+      setNewItemError("Only owners and admins can create inventory items.");
       return;
     }
 
@@ -3826,9 +3820,9 @@ function Admin() {
       if (response && (response.status === 202 || payload?.status === "pending_approval")) {
         setDetailAutosaveStatus("saved");
         setDetailAutosaveAt(new Date().toISOString());
-        setSuccess(payload?.message || "Changes sent for manager approval.");
+        setSuccess(payload?.message || "Changes sent for owner or admin approval.");
 
-        // Reload this item, which a staff request leaves unchanged until a manager approves.
+        // Reload this item, which a staff request leaves unchanged until an owner or admin approves.
         try {
           const refreshed = await fetch(`/api/inventory?id=${encodeURIComponent(formSnapshot.id)}`);
           if (refreshed.ok) {

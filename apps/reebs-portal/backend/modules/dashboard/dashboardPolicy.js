@@ -87,7 +87,7 @@ const buildDashboardPermissions = (authUser, hasPermission, isModuleActive = () 
     canReadCustomers: can("customers:read", M.CUSTOMERS),
     canWriteCustomers: can("customers:write", M.CUSTOMERS),
     canReadWater: hasPermission(authUser, "water:read"),
-    canViewSystemHealthDetail: ["owner", "admin", "manager"].includes(
+    canViewSystemHealthDetail: ["owner", "admin"].includes(
       String(authUser?.role || "").trim().toLowerCase()
     ),
   };

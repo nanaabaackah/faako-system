@@ -14,7 +14,6 @@ test("only a Superuser may assign privileged or Water roles (RB-28)", () => {
   assert.equal(canAssignUserRole(oldEmailOnly, "owner"), false, "the email alone grants nothing");
   assert.equal(canAssignUserRole(admin, "superuser"), false);
   assert.equal(canAssignUserRole(admin, "staff"), true);
-  assert.equal(canAssignUserRole(admin, "manager"), false);
   assert.equal(canAssignUserRole(admin, "water"), false);
   assert.equal(canAssignUserRole(admin, "admin"), false);
   assert.equal(canAssignUserRole(systemAdmin, "water"), true);
@@ -27,16 +26,17 @@ test("users endpoint maps reads and mutations to stable permission identifiers",
   assert.equal(requiredUsersPermission("PUT"), "users:write");
 });
 
-test("users endpoint preserves driver read compatibility but denies driver mutations", () => {
+test("a leftover Driver label no longer reads the user directory", () => {
   const driver = { role: "driver", email: "driver@example.com" };
-  assert.equal(canAccessUsersMethod(driver, "GET"), true);
+  assert.equal(canAccessUsersMethod(driver, "GET"), false);
   assert.equal(canAccessUsersMethod(driver, "POST"), false);
   assert.equal(canAccessUsersMethod(driver, "PUT"), false);
 });
 
 test("users endpoint limits directory reads to established read roles", () => {
   assert.equal(canAccessUsersMethod({ role: "owner" }, "GET"), true);
-  assert.equal(canAccessUsersMethod({ role: "manager" }, "GET"), true);
+  assert.equal(canAccessUsersMethod({ role: "admin" }, "GET"), true);
+  assert.equal(canAccessUsersMethod({ role: "manager" }, "GET"), false);
   assert.equal(canAccessUsersMethod({ role: "staff" }, "GET"), false);
   assert.equal(canAccessUsersMethod({ role: "warehouse" }, "GET"), false);
   assert.equal(canAccessUsersMethod({ role: "water" }, "GET"), false);

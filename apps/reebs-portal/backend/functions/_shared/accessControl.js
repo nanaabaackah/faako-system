@@ -26,64 +26,21 @@ const LEGACY_ROLE_ALIASES = {
   viewer: "staff",
   custodian: "staff",
   sales: "staff",
+  // Owner decision (25 Dec 2026): v1 has no Manager, Warehouse or Driver role. The
+  // migration 20261225130000_remove_v1_roles moves those accounts to Staff; these
+  // aliases keep any label that slips past it on Staff, never on more.
+  manager: "staff",
+  warehouse: "staff",
+  driver: "staff",
 };
+
+// Removed roles still named in allowed-role lists (mostly in switched-off modules)
+// must not match anyone, so allowed roles are compared by name, without aliases.
+const normalizeAllowedRole = (role) => String(role || "").trim().toLowerCase();
 
 const ROLE_PERMISSIONS = {
   owner: ["*"],
   admin: ["*"],
-  manager: [
-    "inventory:read",
-    "inventory:write",
-    "inventory:adjust",
-    "inventory:approve",
-    "inventory:cost_view",
-    "orders:read",
-    "orders:write",
-    "payments:read",
-    "payments:record_manual",
-    "payments:verify",
-    "payments:reconcile",
-    "payments:provider_details_view",
-    "bookings:read",
-    "bookings:write",
-    "bookings:price_override",
-    "bookings:discount",
-    "customers:read",
-    "customers:write",
-    "deliveries:read",
-    "deliveries:write",
-    "maintenance:read",
-    "maintenance:write",
-    "financials:read",
-    "documents:read",
-    "documents:write",
-    "invoices:read",
-    "invoices:write",
-    "invoices:issue",
-    "invoices:send",
-    "invoices:void",
-    "invoices:export",
-    "marketing:read",
-    "marketing:write",
-    "expenses:read",
-    "expenses:write",
-    "commercial-config:view",
-    "timesheets:manage",
-    "vendors:read",
-    "vendors:write",
-    "users:read",
-    "website-content:write",
-    "water:read",
-  ],
-  // Owner decision #2 (R6, 25 Dec 2026): Warehouse records stock adjustments (receive,
-  // count, damage) through the audited ledger, and nothing else on Stock: no product,
-  // price, variant or website edits, no archive and no cost prices.
-  warehouse: [
-    "inventory:read",
-    "inventory:adjust",
-    "maintenance:read",
-    "maintenance:write",
-  ],
   staff: [
     "inventory:read",
     "orders:read",
@@ -94,13 +51,6 @@ const ROLE_PERMISSIONS = {
     "bookings:write",
     "customers:read",
     "customers:write",
-  ],
-  driver: [
-    "orders:read",
-    "bookings:read",
-    "customers:read",
-    "deliveries:read",
-    "deliveries:write",
   ],
   water: ["water:read", "water:write", "water-pricing:view"],
 };
@@ -115,7 +65,7 @@ export const isSystemAdminUser = (user) => isSuperuser(user);
 export const hasAnyRole = (user, roles = []) => {
   if (!Array.isArray(roles) || roles.length === 0) return true;
   const role = normalizeRole(user?.role);
-  return roles.some((allowedRole) => role === normalizeRole(allowedRole));
+  return roles.some((allowedRole) => role === normalizeAllowedRole(allowedRole));
 };
 
 // Owner decision (RB-07, 24 Dec 2026): access comes from roles, plus one

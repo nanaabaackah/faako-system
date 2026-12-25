@@ -12,15 +12,16 @@ test("vendors endpoint maps reads and mutations to shared permission identifiers
   assert.equal(requiredVendorsPermission("PATCH"), "vendors:write");
 });
 
-test("vendors endpoint preserves established owner, admin, and manager access", () => {
-  for (const role of ["owner", "admin", "manager"]) {
+test("vendors endpoint keeps owner and admin access", () => {
+  for (const role of ["owner", "admin"]) {
     assert.equal(canAccessVendorsMethod({ role }, "GET"), true);
     assert.equal(canAccessVendorsMethod({ role }, "POST"), true);
   }
 });
 
 test("vendors endpoint denies roles without vendor permissions", () => {
-  for (const role of ["staff", "driver", "warehouse", "water"]) {
+  // Manager, Warehouse and Driver are removed v1 roles whose labels read as Staff.
+  for (const role of ["staff", "manager", "driver", "warehouse", "water"]) {
     assert.equal(canAccessVendorsMethod({ role }, "GET"), false);
     assert.equal(canAccessVendorsMethod({ role }, "POST"), false);
   }

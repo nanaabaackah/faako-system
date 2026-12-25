@@ -649,9 +649,9 @@ export async function handler(event = {}) {
     await client.connect();
     const auth = await requireInternalUser(client, event, {
       methods: METHODS,
-      roles: ["GET"].includes(method) ? [] : ["owner", "admin", "manager"],
+      roles: ["GET"].includes(method) ? [] : ["owner", "admin"],
       permission: method === "GET" ? "inventory:read" : "inventory:write",
-      roleError: "Only owners, admins, and managers can manage inventory variants.",
+      roleError: "Only owners and admins can manage inventory variants.",
       permissionError: "You do not have permission to manage inventory variants.",
     });
     if (auth.errorResponse) return auth.errorResponse;

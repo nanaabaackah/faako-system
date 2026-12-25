@@ -6,7 +6,6 @@ import { canAccessPortalRoute } from "../../utils/adminAccess.js";
 test("Settings access exposes isolated Water pricing without opening it to standard roles", () => {
   assert.equal(canAccessPortalRoute("owner", "/admin/settings"), true);
   assert.equal(canAccessPortalRoute("admin", "/admin/settings"), true);
-  assert.equal(canAccessPortalRoute("manager", "/admin/settings"), true);
   assert.equal(canAccessPortalRoute("water", "/admin/settings"), true);
   assert.equal(canAccessPortalRoute("staff", "/admin/settings"), false);
   assert.equal(canAccessPortalRoute("warehouse", "/admin/settings"), false);

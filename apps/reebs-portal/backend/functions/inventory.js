@@ -370,12 +370,12 @@ const runProductLifecycleChange = async (client, { event, user, organizationId, 
 
 const canApproveInventoryEditRequests = (role) => {
   const normalized = normalizeRole(role);
-  return normalized === "owner" || normalized === "admin" || normalized === "manager";
+  return normalized === "owner" || normalized === "admin";
 };
 
 const canEditInventoryDirectly = (role) => {
   const normalized = normalizeRole(role);
-  return normalized === "owner" || normalized === "admin" || normalized === "manager";
+  return normalized === "owner" || normalized === "admin";
 };
 
 const canRequestInventoryEdit = (role) => normalizeRole(role) === "staff";
@@ -775,7 +775,7 @@ export async function handler(event = {}) {
           return {
             statusCode: 403,
             headers: getCorsHeaders(event),
-            body: JSON.stringify({ error: "Only owners, admins, and managers can view edit approvals." }),
+            body: JSON.stringify({ error: "Only owners and admins can view edit approvals." }),
           };
         }
 
@@ -936,7 +936,7 @@ export async function handler(event = {}) {
           return {
             statusCode: 403,
             headers: getCorsHeaders(event),
-            body: JSON.stringify({ error: "Only owners, admins, and managers can review edit requests." }),
+            body: JSON.stringify({ error: "Only owners and admins can review edit requests." }),
           };
         }
 
@@ -1153,7 +1153,7 @@ export async function handler(event = {}) {
         // Same roles that may tick Show on website in the editor (decision #3: not staff).
         if (!canEditInventoryDirectly(authenticatedUser.role)) {
           return errorResponse(event, 403, {
-            error: "Only owners, admins and managers can change what the website shows.",
+            error: "Only owners and admins can change what the website shows.",
           });
         }
         const visibilityInput = parseBulkVisibilityInput(payload);
@@ -1957,7 +1957,7 @@ export async function handler(event = {}) {
       return {
         statusCode: 403,
         headers: getCorsHeaders(event),
-        body: JSON.stringify({ error: "Only owners, admins, and managers can create inventory items." }),
+        body: JSON.stringify({ error: "Only owners and admins can create inventory items." }),
       };
     }
 
@@ -2237,7 +2237,7 @@ export async function handler(event = {}) {
           headers: getCorsHeaders(event),
           body: JSON.stringify({
             status: "pending_approval",
-            message: "Changes sent for manager approval.",
+            message: "Changes sent for owner or admin approval.",
             request: requestResult.rows[0],
           }),
         };

@@ -10,19 +10,25 @@ test("normalizeRole maps retired aliases onto supported roles", () => {
   assert.equal(normalizeRole("Viewer"), "staff");
   assert.equal(normalizeRole("custodian"), "staff");
   assert.equal(normalizeRole("sales"), "staff");
+  // Removed in v1 (owner, 25 Dec 2026).
+  assert.equal(normalizeRole("Manager"), "staff");
+  assert.equal(normalizeRole("warehouse"), "staff");
+  assert.equal(normalizeRole("Driver"), "staff");
 });
 
 test("hasPermission only grants scoped access to supported roles", () => {
-  assert.equal(hasPermission({ role: "manager" }, "financials:read"), true);
-  assert.equal(hasPermission({ role: "driver" }, "financials:read"), false);
-  assert.equal(hasPermission({ role: "driver" }, "deliveries:write"), true);
-  assert.equal(hasPermission({ role: "manager" }, "bookings:price_override"), true);
+  assert.equal(hasPermission({ role: "admin" }, "financials:read"), true);
+  assert.equal(hasPermission({ role: "staff" }, "financials:read"), false);
   assert.equal(hasPermission({ role: "staff" }, "bookings:price_override"), false);
+  // A removed role's old label gets Staff's permissions and nothing it used to have.
+  assert.equal(hasPermission({ role: "manager" }, "financials:read"), false);
+  assert.equal(hasPermission({ role: "manager" }, "bookings:price_override"), false);
+  assert.equal(hasPermission({ role: "driver" }, "deliveries:write"), false);
 });
 
-test("managers retain read-only Water access without Water operational write access", () => {
-  assert.equal(hasPermission({ role: "manager" }, "water:read"), true);
-  assert.equal(hasPermission({ role: "manager" }, "water:write"), false);
+test("only Owner, Admin and Water roles open Water", () => {
+  assert.equal(hasPermission({ role: "manager" }, "water:read"), false);
+  assert.equal(hasPermission({ role: "staff" }, "water:read"), false);
   assert.equal(hasPermission({ role: "water" }, "water:read"), true);
   assert.equal(hasPermission({ role: "water" }, "financials:read"), false);
 });

@@ -19,10 +19,7 @@ import useUnsavedChanges from "../../hooks/useUnsavedChanges";
 const ROLE_OPTIONS = [
   "Owner",
   "Admin",
-  "Manager",
   "Staff",
-  "Warehouse",
-  "Driver",
   "Water",
 ];
 const normalizeRoleKey = (value) => String(value || "").trim().toLowerCase();
@@ -92,7 +89,7 @@ const describeSessionDevice = (userAgent = "") => {
 // Access comes from the role, plus one per-user switch (owner decision RB-07). The API
 // accepts and enforces only this key; the older switches were never enforced.
 const COST_VIEW_PERMISSION = "inventory:cost_view";
-const ROLES_WITH_COST_VIEW = new Set(["owner", "admin", "manager"]);
+const ROLES_WITH_COST_VIEW = new Set(["owner", "admin"]);
 const roleIncludesCostView = (role) => ROLES_WITH_COST_VIEW.has(normalizeRoleKey(role));
 
 const normalizePermissions = (value) => ({

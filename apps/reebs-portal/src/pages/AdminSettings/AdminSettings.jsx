@@ -229,7 +229,7 @@ function AdminSettings({ profileOnly = false }) {
   const roleKey = (user?.role || "staff").toLowerCase();
   // UX only: the API decides (RB-28).
   const isSystemAdmin = user?.capabilities?.isSuperuser === true;
-  const canViewUsers = ["owner", "admin", "manager"].includes(roleKey);
+  const canViewUsers = ["owner", "admin"].includes(roleKey);
   const canCreateUsers = ["owner", "admin"].includes(roleKey);
   const canManageIdentityForRole = ["owner", "admin"].includes(roleKey);
   const commercialScheduleAccess = getCommercialScheduleAccess(roleKey);
@@ -1137,11 +1137,8 @@ function AdminSettings({ profileOnly = false }) {
                     onChange={(e) => setInviteForm((prev) => ({ ...prev, role: e.target.value }))}
                   >
                     <option value="Staff">Staff</option>
-                    <option value="Warehouse">Warehouse</option>
-                    <option value="Driver">Driver</option>
                     {isSystemAdmin && <option value="Owner">Owner</option>}
                     {isSystemAdmin && <option value="Admin">Admin</option>}
-                    {isSystemAdmin && <option value="Manager">Manager</option>}
                     {isSystemAdmin && <option value="Water">Water</option>}
                   </SelectField>
                   <label>
