@@ -12,6 +12,17 @@ const formatGhs = (cents) => new Intl.NumberFormat("en-GH", {
   maximumFractionDigits: 2,
 }).format((Number(cents) || 0) / 100);
 
+const formatCount = (value) => new Intl.NumberFormat("en-GH").format(Number(value) || 0);
+
+// The server only sends cost coverage to users with the cost permission (RB-07, RB-45).
+const describeStockValuation = (valuation = {}) => {
+  const inStock = Number(valuation.inStockItems) || 0;
+  const items = `${formatCount(inStock)} item${inStock === 1 ? "" : "s"} in stock`;
+  if (valuation.costedItems === undefined) return `At selling price · ${items}`;
+  const coverage = `cost known for ${formatCount(valuation.costedItems)} of ${items}`;
+  return valuation.basis === "cost" ? `At cost · ${coverage}` : `At selling price · ${coverage}`;
+};
+
 const formatDashboardDateTime = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Not available";
@@ -57,6 +68,8 @@ const appendHealthSample = (samples = [], nextStatus, limit = 20) => [
 export {
   WINDOW_OPTIONS,
   appendHealthSample,
+  describeStockValuation,
+  formatCount,
   formatDashboardDateTime,
   formatGhs,
   formatRelativeTime,

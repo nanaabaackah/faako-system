@@ -574,6 +574,12 @@ const normalizeInventoryScopeParam = (value) => {
   return INVENTORY_SCOPE_FILTERS.has(normalized) ? normalized : "all";
 };
 
+const INVENTORY_WEBSITE_FILTERS = new Set(["all", "shown", "hidden"]);
+const normalizeInventoryWebsiteParam = (value) => {
+  const normalized = String(value || "").trim().toLowerCase();
+  return INVENTORY_WEBSITE_FILTERS.has(normalized) ? normalized : "all";
+};
+
 const readBooleanParam = (value) => {
   const normalized = String(value || "").trim().toLowerCase();
   return normalized === "1" || normalized === "true" || normalized === "yes";
@@ -821,6 +827,7 @@ function Admin() {
     const nextView = normalizeInventoryViewParam(params.get("view"));
     const nextStockFilter = normalizeInventoryStockParam(params.get("stock"));
     const nextScopeFilter = normalizeInventoryScopeParam(params.get("scope"));
+    const nextWebsiteFilter = normalizeInventoryWebsiteParam(params.get("website"));
     const nextInStockOnly = nextStockFilter === "in";
     const nextOutOfStockOnly = nextStockFilter === "out";
     const nextReorderOnly = readBooleanParam(params.get("reorder")) || nextStockFilter === "low";
@@ -828,6 +835,7 @@ function Admin() {
 
     setSearch((current) => (current === nextSearch ? current : nextSearch));
     setScopeFilter((current) => (current === nextScopeFilter ? current : nextScopeFilter));
+    setWebsiteFilter((current) => (current === nextWebsiteFilter ? current : nextWebsiteFilter));
     setCategoryFilter((current) => (current === "all" ? current : "all"));
     setInStockOnly((current) => (current === nextInStockOnly ? current : nextInStockOnly));
     setOutOfStockOnly((current) => (current === nextOutOfStockOnly ? current : nextOutOfStockOnly));
