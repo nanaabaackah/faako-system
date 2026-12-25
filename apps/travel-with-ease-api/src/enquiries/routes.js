@@ -59,6 +59,7 @@ function safeDetails(input) {
   const details = { ...(input || {}) };
   delete details.manualFingerprint;
   delete details.recordedBy;
+  delete details.anonymised; // shown as the anonymised notice instead
   return details;
 }
 
