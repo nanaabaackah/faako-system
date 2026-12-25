@@ -939,46 +939,6 @@ function Admin() {
     return createdCategory;
   }, [canCreateInventoryCategories, sourceCategories]);
 
-  const renameSourceCategory = useCallback(async (category) => {
-    if (!canCreateInventoryCategories || !category?.id) return;
-    const nextName = window.prompt("Rename inventory type", category.name || "");
-    const categoryName = normalizeInventoryCategoryName(nextName);
-    if (!categoryName || categoryName.toLowerCase() === String(category.name || "").toLowerCase()) return;
-
-    const response = await fetch("/api/sourceCategories", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: category.id, name: categoryName }),
-    });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok) {
-      const message = payload?.error || "Failed to update inventory type.";
-      setSourceCategoryError(message);
-      throw new Error(message);
-    }
-    setSourceCategories((prev) =>
-      prev.map((entry) => (Number(entry.id) === Number(payload.id) ? { ...entry, ...payload } : entry))
-    );
-    setItems((prev) =>
-      prev.map((item) =>
-        Number(getSourceCategoryId(item)) === Number(payload.id)
-          ? {
-              ...item,
-              sourceCategoryName: payload.name,
-              sourceCategorySlug: payload.slug,
-            }
-          : item
-      )
-    );
-    setDetailForm((prev) =>
-      prev && Number(prev.sourceCategoryId) === Number(payload.id)
-        ? { ...prev, sourceCategoryName: payload.name }
-        : prev
-    );
-    setSourceCategoryError("");
-    setSuccess(`Renamed inventory type to ${payload.name}.`);
-  }, [canCreateInventoryCategories]);
-
   const vendorNameById = useMemo(
     () =>
       new Map(
