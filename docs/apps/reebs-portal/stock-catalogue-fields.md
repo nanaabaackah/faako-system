@@ -133,3 +133,22 @@ item editor; staff see them read-only. Changes autosave like the other fields an
 audited. The Stock list's "Outsourced" filter uses the stored ownership, falling back to
 supplier links only for responses without it. New items still start hidden; open the item
 to show it on the website.
+
+## Stock value (R4.3b, RB-15/RB-45)
+
+The Stock page works out values from each item; it no longer reads the stored
+`stockValue` column, which is selling price × stock and is only refreshed on some writes.
+The rules live in `src/domains/inventory/stockValuation.js` so the Dashboard (R5) can
+reuse them.
+
+- **Selling value** is stock on hand × selling price.
+- **Cost value** is stock on hand × the cedi purchase price. GBP and CAD purchase prices
+  are another currency with no stored rate, so they do not count as a cedi cost. Items
+  without a cedi cost are left out of the cost total; they are not counted at selling
+  price.
+- The "Stock value" card shows the cost total only to people who can see cost prices
+  **and** only when at least 80% of the items in stock have a cedi cost
+  (`COST_COVERAGE_THRESHOLD`). Otherwise it shows the selling value, labelled "At selling
+  price". People who can see costs also get a line such as "Cost price known for 2 of
+  907 items in stock".
+- Item cards show "No cost price" instead of repeating the selling value as a cost.

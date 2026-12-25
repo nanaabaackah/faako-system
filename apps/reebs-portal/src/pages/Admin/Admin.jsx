@@ -51,6 +51,12 @@ import {
   isVariantParentItem,
 } from "../../domains/inventory/inventoryViewModel";
 import {
+  describeCostCoverage,
+  getCostValue,
+  getSellingValue,
+  summarizeStockValuation,
+} from "../../domains/inventory/stockValuation.js";
+import {
   faEllipsisHorizontal,
   faFolderOpen,
   faFileLines,
@@ -288,27 +294,6 @@ const formatInventorySegment = (segment) => {
   }
 };
 
-const getInventoryCostValue = (item) => {
-  const explicit = toNumber(item?.stockValue, NaN);
-  if (Number.isFinite(explicit) && explicit > 0) return explicit;
-  const quantity = Math.max(0, getQuantity(item));
-  const unitCost =
-    toNumber(item?.purchasePriceGhs, NaN) ||
-    toNumber(item?.purchasePriceCad, NaN) ||
-    toNumber(item?.purchasePriceGbp, NaN) ||
-    0;
-  return quantity * (Number.isFinite(unitCost) ? unitCost : 0);
-};
-
-const getInventorySaleValue = (item) => {
-  const explicit = toNumber(item?.saleValue, NaN);
-  if (Number.isFinite(explicit) && explicit > 0) return explicit;
-  return Math.max(0, getQuantity(item)) * Math.max(0, toNumber(item?.price, 0));
-};
-
-const getInventoryStockValue = (item) =>
-  Math.max(0, getQuantity(item)) * Math.max(0, toNumber(item?.price, 0));
-
 const isRecentlyUpdated = (item, windowHours = 24) => {
   const timestamp = new Date(item?.lastUpdatedAt || item?.updatedAt || 0).getTime();
   if (!Number.isFinite(timestamp) || timestamp <= 0) return false;
@@ -321,8 +306,7 @@ const buildInventoryStats = (list = []) => {
   const lowStock = list.filter(isLowStockItem).length;
   const outOfStock = list.filter((item) => getQuantity(item) <= 0).length;
   const healthyItems = Math.max(0, totalItems - lowStock - outOfStock);
-  const costValue = list.reduce((sum, item) => sum + getInventoryCostValue(item), 0);
-  const saleValue = list.reduce((sum, item) => sum + getInventorySaleValue(item), 0);
+  const valuation = summarizeStockValuation(list);
   const missingBarcodes = list.filter((item) => !String(item?.barcode || "").trim()).length;
   const missingReorderRules = list.filter(
     (item) => supportsLowStockLimit(item) && (getReorderLevel(item) <= 0 || getReorderQuantity(item) <= 0)
@@ -340,8 +324,7 @@ const buildInventoryStats = (list = []) => {
     lowStockRate: totalItems ? Math.round((lowStock / totalItems) * 100) : 0,
     outOfStockRate: totalItems ? Math.round((outOfStock / totalItems) * 100) : 0,
     avgUnitsPerSku,
-    costValue,
-    saleValue,
+    valuation,
     missingBarcodes,
     missingReorderRules,
     vendorLinked,
@@ -1589,11 +1572,11 @@ function Admin() {
       case "reorderLevel":
         return getReorderLevel(item);
       case "costValue":
-        return getInventoryCostValue(item);
+        return getCostValue(item) ?? -1;
       case "inventoryValue":
-        return getInventoryStockValue(item);
+        return getSellingValue(item);
       case "saleValue":
-        return getInventorySaleValue(item);
+        return getSellingValue(item);
       case "lastUpdatedAt":
         return new Date(item.lastUpdatedAt || item.updatedAt || 0).getTime();
       case "lastUpdatedByName":
@@ -1664,7 +1647,7 @@ function Admin() {
         accumulator.count += 1;
         accumulator.stockTotal += getQuantity(item);
         accumulator.priceTotal += Math.max(0, toNumber(item?.price, 0));
-        accumulator.inventoryValueTotal += getInventoryStockValue(item);
+        accumulator.inventoryValueTotal += getSellingValue(item);
         return accumulator;
       },
       { count: 0, stockTotal: 0, priceTotal: 0, inventoryValueTotal: 0 }
@@ -1727,6 +1710,9 @@ function Admin() {
     return inventory.filter((item) => getInventorySegment(item) !== "water");
   }, [inventory, scopeFilter]);
   const primaryInventoryStats = useMemo(() => buildInventoryStats(coreInventory), [coreInventory]);
+  const primaryValuation = primaryInventoryStats.valuation;
+  // A cost total is only the headline when enough items in stock have a cedi cost (RB-45).
+  const showCostValuation = canViewCostPrices && primaryValuation.costIsReliable;
   const stockHealthInventory = coreInventory;
   const scopeSummaries = useMemo(() => {
     const summaryMap = new Map(
@@ -4055,15 +4041,18 @@ function Admin() {
               </div>
             </article>
             <article className="inventory-kpi-card bubble-card">
-              <p className="inventory-kpi-label">{canViewCostPrices ? "Inventory value" : "Stock value"}</p>
+              <p className="inventory-kpi-label">{showCostValuation ? "Stock value at cost" : "Stock value"}</p>
               <h2 className="inventory-kpi-value inventory-kpi-value--money">
-                {formatMoney(canViewCostPrices ? primaryInventoryStats.costValue : primaryInventoryStats.saleValue)}
+                {formatMoney(showCostValuation ? primaryValuation.costValue : primaryValuation.sellingValue)}
               </h2>
               <p className="inventory-kpi-meta">
-                {canViewCostPrices
-                  ? `${formatMoney(primaryInventoryStats.saleValue)} at selling price`
+                {showCostValuation
+                  ? `${formatMoney(primaryValuation.sellingValue)} at selling price`
                   : "At selling price"}
               </p>
+              {canViewCostPrices && (
+                <p className="inventory-kpi-meta">{describeCostCoverage(primaryValuation)}</p>
+              )}
             </article>
             <article className="inventory-kpi-card bubble-card">
               <p className="inventory-kpi-label">Needs attention</p>
@@ -4581,7 +4570,7 @@ function Admin() {
                     </th>
                     <th className="inventory-cell-value">
                       <button type="button" className="sort-header" onClick={() => requestSort("inventoryValue")}>
-                        Inventory Value <span className="sort-indicator">{sortIndicator("inventoryValue")}</span>
+                        Stock value <span className="sort-indicator">{sortIndicator("inventoryValue")}</span>
                       </button>
                     </th>
                     <th className="inventory-cell-actions" aria-label="Actions" />
@@ -4672,7 +4661,7 @@ function Admin() {
                         </td>
                         <td className="inventory-cell-value">
                           <div className="inventory-table-value">
-                            <strong>{formatMoney(getInventoryStockValue(item))}</strong>
+                            <strong>{formatMoney(getSellingValue(item))}</strong>
                           </div>
                         </td>
                         <td className="inventory-cell-actions">
@@ -4982,8 +4971,8 @@ function Admin() {
 	                      <div className="inventory-card-meta">
 	                        <p className="inventory-card-sub inventory-card-subtle">
                             {canViewCostPrices
-                              ? `Cost ${formatMoney(getInventoryCostValue(item))} · Sell ${formatMoney(getInventorySaleValue(item))}`
-                              : `Sell ${formatMoney(getInventorySaleValue(item))}`}
+                              ? `${getCostValue(item) === null ? "No cost price" : `Cost ${formatMoney(getCostValue(item))}`} · Sell ${formatMoney(getSellingValue(item))}`
+                              : `Sell ${formatMoney(getSellingValue(item))}`}
 	                        </p>
 	                        <p className="inventory-card-sub inventory-card-subtle">
 	                          Updated {formatDateTime(item.lastUpdatedAt || item.updatedAt)}
@@ -5995,7 +5984,7 @@ function Admin() {
 
               <div className="admin-detail-stats">
                 <div className="admin-detail-stat">
-                  <span>Stock value</span>
+                  <span>Value at selling price</span>
                   <strong>
                     {detailStockValue !== null ? formatMoney(detailStockValue, "GHS") : "-"}
                   </strong>
