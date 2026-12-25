@@ -7,6 +7,8 @@ import { INVENTORY_COST_FIELDS } from "./accessControl.js";
 
 // Stored in cents; API rows return them divided by 100.
 const MONEY_FIELDS = new Set(["price", ...INVENTORY_COST_FIELDS]);
+// Whole-number columns that editors hold as text, such as "19" for a category id.
+const NUMERIC_FIELDS = new Set(["sourceCategoryId", "attendantsNeeded", "reorderLevel", "reorderQuantity"]);
 
 export const AUDITED_PRODUCT_FIELDS = [
   "name",
@@ -40,6 +42,10 @@ const normalize = (field, value, { fromApiRow = false } = {}) => {
     return fromApiRow ? Math.round(number * 100) : Math.round(number);
   }
   if (field === "showOnWebsite") return value === true;
+  if (NUMERIC_FIELDS.has(field)) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : String(value).trim();
+  }
   if (typeof value === "number" || typeof value === "bigint") return Number(value);
   if (typeof value === "string") return value.trim();
   return value;

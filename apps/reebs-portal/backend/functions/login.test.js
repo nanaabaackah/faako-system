@@ -88,3 +88,28 @@ test("cookie-based session token validation remains functional", () => {
     else process.env.USER_APP_SECRET = previousSecret;
   }
 });
+
+test("RB-08: login returns the cost capability without exposing stored permissions", () => {
+  const previousSecret = process.env.USER_APP_SECRET;
+  process.env.USER_APP_SECRET = "test-user-app-secret";
+  const login = (user) => JSON.parse(buildSuccessfulLoginResponse(
+    { headers: { host: "portal.example.com", "x-forwarded-proto": "https" } },
+    {
+      user: { id: 9, email: "user@example.com", organizationId: 2, ...user },
+      session: { createdAt: "2026-12-24T10:00:00.000Z", lastSeenAt: "2026-12-24T10:00:00.000Z" },
+      token: "signed-session-token",
+      sessionTtlMs: 60 * 60 * 1000,
+    }
+  ).body);
+
+  try {
+    assert.deepEqual(login({ role: "manager" }).capabilities, { canViewCostPrices: true });
+    assert.deepEqual(login({ role: "staff" }).capabilities, { canViewCostPrices: false });
+    const granted = login({ role: "staff", permissions: { "inventory:cost_view": true } });
+    assert.deepEqual(granted.capabilities, { canViewCostPrices: true });
+    assert.equal("permissions" in granted, false);
+  } finally {
+    if (previousSecret === undefined) delete process.env.USER_APP_SECRET;
+    else process.env.USER_APP_SECRET = previousSecret;
+  }
+});
