@@ -7,6 +7,14 @@ export const safeLink = value => {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password; } catch { return false; }
 };
 const meaningful = (value, max = 20000) => typeof value === "string" && !!value.trim() && value.length <= max;
+// Studio sees an image as an asset reference; the build sees the projected
+// Sanity CDN URL and dimensions. Accept either form, but check a URL strictly.
+const imageProblem = image => {
+  if (!image || !meaningful(image.alt, 300)) return "missing";
+  if (image.url == null) return image.asset?._ref ? "" : "missing";
+  try { const url = new URL(image.url); if (url.protocol !== "https:" || url.hostname !== "cdn.sanity.io") return "host"; } catch { return "missing"; }
+  return [image.width, image.height].every(n => Number.isInteger(n) && n > 0) ? "" : "missing";
+};
 const portableTextIssues = body => {
   if (!Array.isArray(body)||!body.length) return ["Article content is required."];
   const issues=[];
@@ -17,8 +25,9 @@ const portableTextIssues = body => {
       for(const child of block.children||[])textLength+=(child.text||"").length;
       for(const mark of block.markDefs||[])if(mark._type!=="link"||!safeLink(mark.href))issues.push("Article links must use approved internal or HTTPS destinations.");
     }else if(block?._type==="image"){
-      if(!meaningful(block.alt,300)||!block.url||![block.width,block.height].every(n=>Number.isInteger(n)&&n>0))issues.push("Inline images need an approved asset, dimensions and alternative text.");
-      else {try{if(new URL(block.url).hostname!=="cdn.sanity.io")issues.push("Inline images must use approved Sanity assets.");}catch{issues.push("Inline image URL is invalid.");}}
+      const problem=imageProblem(block);
+      if(problem==="host")issues.push("Inline images must use approved Sanity assets.");
+      else if(problem)issues.push("Inline images need an approved asset, dimensions and alternative text.");
     }else issues.push("Article content contains an unsupported block.");
   }
   if(!textLength||textLength>20000)issues.push("Article text must contain 1–20,000 characters.");
@@ -78,7 +87,7 @@ export function contentIssues(doc) {
       for(const item of section.items||[]){
         if(!meaningful(item.title,160)||!meaningful(item.description,1200))issues.push("Every page section item needs a title and description.");
         if((item.href&&!item.linkLabel)||(item.linkLabel&&!item.href)||(item.href&&(!safeLink(item.href)||!item.href.startsWith("/"))))issues.push("Section actions require a label and approved internal destination.");
-        if(item.image&&(!meaningful(item.image.alt,300)||!item.image.url||![item.image.width,item.image.height].every(n=>Number.isInteger(n)&&n>0)))issues.push("Section images require an approved asset, dimensions and alternative text.");
+        if(item.image&&imageProblem(item.image))issues.push("Section images require an approved asset, dimensions and alternative text.");
       }
     }
     if((doc.sections||[]).length>8)issues.push("A page can contain no more than eight editable sections.");
@@ -113,7 +122,7 @@ export function contentIssues(doc) {
     if (!Array.isArray(doc.photos)||!doc.photos.length) issues.push("Add at least one approved gallery photograph.");
     for (const photo of doc.photos||[]) {
       if (photo.consentStatus!=="approved") issues.push("Every gallery photograph requires publication consent.");
-      if (!meaningful(photo.alt,300)||!photo.url||![photo.width,photo.height].every(n=>Number.isInteger(n)&&n>0)) issues.push("Every gallery photograph needs an approved asset, dimensions and alternative text.");
+      if (imageProblem(photo.image || photo)) issues.push("Every gallery photograph needs an approved asset, dimensions and alternative text.");
     }
   }
   return issues;
