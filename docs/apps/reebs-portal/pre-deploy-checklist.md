@@ -57,7 +57,7 @@
 - Confirm Cloudflare Pages build command is `pnpm --filter @faako/reebs-portal build`.
 - Confirm Cloudflare Pages output directory is `apps/reebs-portal/dist`.
 - Confirm frontend `VITE_API_BASE_URL` points to `https://api.reebspartythemes.com`.
-- Confirm the API service currently starts with `pnpm --filter @faako/reebs-portal run server:with-migrate`. This compatibility path couples migration to startup; keep one deploying instance and follow the separation plan in `docs/apps/reebs/phase-9-operations.md`.
+- Confirm the API service starts with `pnpm --filter @faako/reebs-portal run start` (runs `node backend/server.js`; no migration at startup) and that its Railway pre-deploy command is `pnpm --filter @faako/reebs-portal run db:deploy:prod` (`db:deploy:staging` in staging). See `docs/apps/reebs/phase-9-operations.md`.
 - Confirm API service env includes server-only secrets such as `DATABASE_URL`, `USER_APP_SECRET`, email provider keys, and messaging provider keys.
 - Confirm hosted Postgres SSL config is valid. For Railway/self-signed chains, set `DATABASE_SSL_REJECT_UNAUTHORIZED=false` or provide `DATABASE_SSL_CA`.
 

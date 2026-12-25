@@ -16,8 +16,14 @@ test("generic Railway scripts preserve platform-supplied APP_ENV", () => {
   ]) {
     assert.doesNotMatch(manifest.scripts[scriptName], /APP_ENV\s*=/, scriptName);
   }
-  assert.equal(manifest.scripts.start, "pnpm run server:with-migrate");
   assert.match(manifest.scripts["server:with-migrate"], /db:deploy/);
+});
+
+test("Railway start runs the API directly; the pre-deploy step owns migrations", () => {
+  // Each nested `pnpm run` stays resident (~68 MB), and migrations already run
+  // once per deploy in Railway's pre-deploy command (db:deploy:<env>).
+  assert.equal(manifest.scripts.start, "node backend/server.js");
+  assert.doesNotMatch(manifest.scripts.start, /pnpm|prisma|db:deploy|db:generate/);
 });
 
 test("local development scripts remain explicitly development-scoped", () => {

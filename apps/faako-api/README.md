@@ -82,8 +82,10 @@ Deploy this as a Node/Express service on Railway. Set the Railway service env to
 pnpm --filter @faako/faako-api run prisma:migrate:deploy
 ```
 
-Workspace start command:
+Railway start command (migrates, then `exec`s the server so no `pnpm run` wrapper stays resident):
 
 ```bash
-pnpm --filter @faako/faako-api run railway:start
+pnpm --filter @faako/faako-api run start
 ```
+
+`railway:start` remains for the root `scripts/railway-service.mjs` launcher.

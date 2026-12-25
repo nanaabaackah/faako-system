@@ -6193,10 +6193,11 @@ app.get("/api/audit-logs", authMiddleware, requireAdmin, async (req, res) => {
     prisma.auditLog.count({ where }),
     prisma.auditLog.count({ where: buildAuditIncidentWhere(where) }),
     prisma.auditLog.count({ where: buildAuditFailureWhere(where) }),
-    prisma.auditLog.findMany({
+    // GROUP BY runs in Postgres and returns one row per actor. Prisma's
+    // `distinct` loaded every matching row's label and deduplicated in memory.
+    prisma.auditLog.groupBy({
+      by: ["actorLabel"],
       where: { AND: [where, { actorLabel: { not: null } }] },
-      distinct: ["actorLabel"],
-      select: { actorLabel: true },
     }),
     prisma.auditLog.count({ where: railwayWhere }),
     prisma.auditLog.findFirst({
