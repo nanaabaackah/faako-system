@@ -1,5 +1,13 @@
 # Dev ERP Progress Log
 
+### 2026-12-25 — Paystack fees recorded as expenses
+
+What changed: The business absorbs Paystack's fee, so clients pay the amount due and Paystack pays out less. When a Paystack payment settles, Dev ERP reads the fee from Paystack's verify response and records it once as a paid expense (source `PAYSTACK_FEE`, labelled "Paystack fee"), in the same transaction as the payment. Invoice fees carry the invoice number. The settlement audit event records the fee. Checking an already-settled payment again adds a missing fee, so payments taken before this change can be backfilled one at a time.
+
+Data impact: Additive migration `20261225100000_paystack_fee_accounting_source` adds one enum value. No existing entry changes. Fee entries are protected like other system entries: they cannot be edited or deleted. A missing, zero or implausible fee (not a whole number below the payment) records nothing. A refund does not remove the fee expense.
+
+Rollback notes: Revert the code. The enum value and any fee entries stay; archive fee entries if they should be hidden.
+
 ### 2026-12-22 — Monitoring archival behind a restore check
 
 What changed: The nightly retention job can now archive. It runs only when `MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON` holds the date a backup restore was checked. It uses the existing tested archive and expiry functions in bounded batches, and Settings shows its status and last run.

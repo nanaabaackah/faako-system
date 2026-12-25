@@ -115,3 +115,13 @@ test("live verification and refund lookup reject test or missing domains", async
     else { await assert.rejects(gateway.verify(reference), /environment mismatch/i); await assert.rejects(gateway.fetchRefund(7), /identity mismatch/i); }
   }
 });
+
+test("verification reports Paystack's fee in pesewas, or null when Paystack gives none", async () => {
+  const reference = "DEV-" + "b".repeat(64);
+  const verifyWith = async (extra) => createPaystackGateway({ secretKey: "sk_test_example", fetchImpl: async () => ({
+    ok: true, json: async () => ({ status: true, data: { reference, domain: "test", status: "success", amount: 15000, currency: "GHS", paid_at: "2026-12-25T00:00:00Z", ...extra } }),
+  }) }).verify(reference);
+  assert.equal((await verifyWith({ fees: 293 })).feesPesewas, 293);
+  assert.equal((await verifyWith({})).feesPesewas, null);
+  assert.equal((await verifyWith({ fees: "293" })).feesPesewas, null);
+});

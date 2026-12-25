@@ -4,9 +4,11 @@
 
 **Added**
 - Nightly archival of old System Health records, off until a checked backup restore date is set in `MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON`.
+- Each Paystack payment records Paystack's fee as a paid expense, labelled "Paystack fee", so Finance matches what reaches the bank. Clients still pay the amount due.
 
 **Fixed**
 - Settings > Finance saves the chosen currency.
+- Unreadable primary buttons on the proposal pages, and the review summary that covered the proposal's buttons.
 
 ## 1.0.0 (21 December 2026)
 
