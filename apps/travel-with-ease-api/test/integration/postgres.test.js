@@ -48,6 +48,7 @@ import { once } from "node:events";
 import { enquiriesRoutes } from "../../src/enquiries/routes.js";
 import { WebsiteReviews } from "../../src/feedback/reviews.js";
 import { feedbackChecks } from "./feedback-checks.js";
+import { retentionChecks } from "./retention-checks.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -1927,5 +1928,9 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
 
   await context.test("post-trip feedback schedules once, accepts answers and keeps reviews unpublished until approved", async () => {
     await feedbackChecks({ pool, organisationId, otherOrg, staffId: preservedUser });
+  });
+
+  await context.test("data retention anonymises due records, honours holds and never touches payments", async () => {
+    await retentionChecks({ pool, organisationId, staffId: preservedUser });
   });
 });

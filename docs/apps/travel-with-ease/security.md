@@ -171,7 +171,7 @@ Tokens are excluded from portal projections, structured logs and audit events.
 - Structured logs redact credentials, tokens, passport/document keys and request bodies. Audit events are separate, append-oriented and contain references rather than sensitive snapshots.
 - Highly sensitive structured fields use authenticated application encryption with versioned key IDs. Keys live in a secret manager/environment boundary, not PostgreSQL. Rotation decrypts with the old version and rewrites with the active version under audited jobs.
 - Objects use separate public-media and private-document buckets. Private access is authorised per request and returns a short-lived signed URL. Signed URLs are never persisted or logged.
-- Backups are encrypted, access-controlled and restore-tested. Retention jobs cover inquiries, inactive accounts, local/offline data, provider logs and backups. Legal/accounting holds are explicit.
+- Backups are encrypted, access-controlled and restore-tested. Retention jobs anonymise unsuccessful enquiries, completed travel plans and staging test records, delete security audit events and expired sessions, and skip records on hold; payments are never touched ([data-retention.md](data-retention.md)). Provider logs and backups follow the provider settings recorded there.
 - Consent records include purpose, version, source and timestamp. Deletion is a workflow across operational rows, derived analytics, object storage and processors, while preserving narrowly required finance/audit evidence.
 - Processor register and incident runbooks are required before production: hosting/database, object storage, email, WhatsApp/Meta, Paystack, AI, monitoring, calendar and currency provider.
 

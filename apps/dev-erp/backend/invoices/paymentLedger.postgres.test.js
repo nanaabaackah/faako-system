@@ -152,11 +152,13 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
     reference, invoiceId: legacyInvoice.id, customerEmail: "client@example.invalid",
     amountPesewas: 3500n, currency: "GHS",
   } });
-  const gateway = { verify: async () => ({ reference, status: "success", amountPesewas: 3500, currency: "GHS", paidAt: "2026-10-18T11:30:00Z" }) };
+  const gateway = { verify: async () => ({ reference, status: "success", amountPesewas: 3500, currency: "GHS", paidAt: "2026-10-18T11:30:00Z", feesPesewas: 70 }) };
+  const feeEntries = (ref) => prisma.accountingEntry.findMany({ where: { organizationId: organization.id, source: "PAYSTACK_FEE", sourceRef: `paystack-fee:${ref}` } });
   // A verified charge for an unexpected amount is held for review, never posted.
   const mismatch = await settlePaystackInvoice({ prisma, gateway: { verify: async () => ({ ...await gateway.verify(), amountPesewas: 3400 }) }, reference });
   assert.equal(mismatch.needsReview, true);
   assert.match(mismatch.reason, /amount mismatch/i);
+  assert.equal((await feeEntries(reference)).length, 0);
   assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { id: intent.id } })).status, "NEEDS_REVIEW");
   assert.equal(await prisma.invoicePayment.count({ where: { invoiceId: legacyInvoice.id } }), 0);
   const settled = await Promise.all([1, 2].map(() => settlePaystackInvoice({ prisma, gateway, reference })));
@@ -170,6 +172,18 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   assert.equal((await prisma.devErpPaystackPaymentIntent.findUniqueOrThrow({ where: { id: intent.id } })).status, "SETTLED");
   const projection = await prisma.accountingEntry.findFirstOrThrow({ where: { organizationId: organization.id, source: "INVOICE_PAYMENT", sourceRef: `invoice:${legacyInvoice.id}:payment-ledger` } });
   assert.equal(Number(projection.amount), 50);
+  // Paystack's fee becomes one paid expense, however many settlements race.
+  const [invoiceFee] = await feeEntries(reference);
+  assert.equal((await feeEntries(reference)).length, 1);
+  assert.equal(Number(invoiceFee.amount), 0.7);
+  assert.equal(invoiceFee.type, "EXPENSE");
+  assert.equal(invoiceFee.status, "PAID");
+  assert.equal(invoiceFee.invoiceNumber, legacyInvoice.invoiceNumber);
+  // A payment settled before fees were recorded gets its fee on the next check.
+  await prisma.accountingEntry.delete({ where: { id: invoiceFee.id } });
+  assert.equal((await settlePaystackInvoice({ prisma, gateway, reference })).idempotentReplay, true);
+  assert.equal((await feeEntries(reference)).length, 1);
+  assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: legacyInvoice.id } })).paidAmount), 50);
   const extraReference = `EXTRA-${suffix}`;
   const extra = await prisma.devErpPaystackPaymentIntent.create({ data: {
     organizationId: organization.id, createdByUserId: users[0].id, type: "INVOICE",
@@ -206,7 +220,7 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
     reference, standalonePaymentId: standalone.id, customerEmail: "client@example.invalid", amountPesewas, currency: "GHS",
   } });
   const gatewayFor = (reference, amountPesewas, status = "success") => ({ verify: async () => ({
-    reference, status, amountPesewas, currency: "GHS", paidAt: "2026-10-18T11:30:00Z",
+    reference, status, amountPesewas, currency: "GHS", paidAt: "2026-10-18T11:30:00Z", feesPesewas: 59,
   }) });
   const firstRef = "DEV-" + createHash("sha256").update("standalone-" + suffix).digest("hex");
   await createStandaloneIntent(firstRef, 3000n);
@@ -220,6 +234,10 @@ test("payment migrations and concurrency invariants hold on disposable PostgreSQ
   const results = await Promise.all([1, 2].map(() => settlePaystackStandalone({ prisma, gateway: gatewayFor(firstRef, 3000), reference: firstRef })));
   assert.equal(results[0].accountingEntryId, results[1].accountingEntryId);
   assert.deepEqual(results.map(item => item.idempotentReplay).sort(), [false, true]);
+  const standaloneFees = await prisma.accountingEntry.findMany({ where: { organizationId: organization.id, source: "PAYSTACK_FEE", sourceRef: `paystack-fee:${firstRef}` } });
+  assert.equal(standaloneFees.length, 1);
+  assert.equal(Number(standaloneFees[0].amount), 0.59);
+  assert.equal(standaloneFees[0].type, "EXPENSE");
   const partial = await prisma.devErpStandalonePaymentRequest.findUniqueOrThrow({ where: { id: standalone.id } });
   assert.equal(partial.receivedPesewas, 3000n);
   assert.equal(partial.status, "PARTIAL");

@@ -59,6 +59,7 @@ function safeDetails(input) {
   const details = { ...(input || {}) };
   delete details.manualFingerprint;
   delete details.recordedBy;
+  delete details.anonymised; // shown as the anonymised notice instead
   return details;
 }
 
@@ -79,6 +80,8 @@ function detailedRecord(row) {
     archived_at: row.archived_at || null,
     details,
     updated_at: row.updated_at,
+    anonymisedAt: row.anonymised_at || null,
+    hold: row.retention_hold_at ? { reason: row.retention_hold_reason, heldAt: row.retention_hold_at } : null,
   };
 }
 
@@ -124,7 +127,7 @@ async function applyCorrection(client, organisationId, row, input, actorId, requ
   const changed = await client.query(
     `UPDATE twe.enquiries SET contact=$4,details=$5,version=$3,updated_at=now()
      WHERE organisation_id=$1 AND id=$2 AND version=$6
-     RETURNING id,kind,status,contact,details,created_at,updated_at,archived_at,version`,
+     RETURNING id,kind,status,contact,details,created_at,updated_at,archived_at,version,anonymised_at,retention_hold_reason,retention_hold_at`,
     [organisationId, row.id, nextVersion, contact, details, input.expectedVersion],
   );
   await client.query(
@@ -225,7 +228,7 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
         const inserted = await client.query(
           `INSERT INTO twe.enquiries (id,organisation_id,kind,status,contact,details,notice_at)
            VALUES ($1,$2,'personalised','new',$3,$4,now()) ON CONFLICT (organisation_id,id) DO NOTHING
-           RETURNING id,kind,status,contact,details,created_at,updated_at,archived_at,version`,
+           RETURNING id,kind,status,contact,details,created_at,updated_at,archived_at,version,anonymised_at,retention_hold_reason,retention_hold_at`,
           [input.idempotencyKey, organisationId, contact, details]);
         if (inserted.rowCount) {
           await client.query(
@@ -235,7 +238,7 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
           return { row: inserted.rows[0], replayed: false };
         }
         const existing = await client.query(
-          "SELECT id,kind,status,contact,details,created_at,updated_at,archived_at,version FROM twe.enquiries WHERE organisation_id=$1 AND id=$2 FOR SHARE",
+          "SELECT id,kind,status,contact,details,created_at,updated_at,archived_at,version,anonymised_at,retention_hold_reason,retention_hold_at FROM twe.enquiries WHERE organisation_id=$1 AND id=$2 FOR SHARE",
           [organisationId, input.idempotencyKey]);
         if (existing.rows[0]?.details?.manualFingerprint !== fingerprint) return null;
         return { row: existing.rows[0], replayed: true };
@@ -250,7 +253,7 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
     if (!id.success) return error(req, res, 400, "validation_error", "Invalid enquiry reference.");
     try {
       const result = await pool.query(
-        "SELECT id, kind, status, contact, details, created_at, updated_at, archived_at, version FROM twe.enquiries WHERE organisation_id = $1 AND id = $2",
+        "SELECT id, kind, status, contact, details, created_at, updated_at, archived_at, version, anonymised_at, retention_hold_reason, retention_hold_at FROM twe.enquiries WHERE organisation_id = $1 AND id = $2",
         [organisationId, id.data]);
       if (!result.rows.length) return error(req, res, 404, "not_found", "Enquiry not found.");
       return send(req, res, detailedRecord(result.rows[0]));
@@ -291,8 +294,8 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
     try {
       const record = await transaction(pool, async client => {
         const current = await client.query(
-          `SELECT id,kind,status,contact,details,created_at,updated_at,archived_at,version
-           FROM twe.enquiries WHERE organisation_id=$1 AND id=$2 AND version=$3 FOR UPDATE`,
+          `SELECT id,kind,status,contact,details,created_at,updated_at,archived_at,version,anonymised_at,retention_hold_reason,retention_hold_at
+           FROM twe.enquiries WHERE organisation_id=$1 AND id=$2 AND version=$3 AND anonymised_at IS NULL FOR UPDATE`,
           [organisationId, id.data, payload.data.expectedVersion],
         );
         if (!current.rows.length) return null;
@@ -349,7 +352,7 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
     try {
       const result = await transaction(pool, async client => {
         const current = await client.query(
-          "SELECT id,kind,status,contact,details,created_at,updated_at,archived_at,version FROM twe.enquiries WHERE organisation_id=$1 AND id=$2 FOR UPDATE",
+          "SELECT id,kind,status,contact,details,created_at,updated_at,archived_at,version,anonymised_at,retention_hold_reason,retention_hold_at FROM twe.enquiries WHERE organisation_id=$1 AND id=$2 AND anonymised_at IS NULL FOR UPDATE",
           [organisationId,id.data]);
         const row = current.rows[0];
         if (!row) return null;
@@ -392,9 +395,9 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
           `UPDATE twe.enquiries
            SET archived_at=CASE WHEN $3 THEN COALESCE(archived_at,now()) ELSE NULL END,
                version=version+1,updated_at=now()
-           WHERE organisation_id=$1 AND id=$2 AND version=$4
+           WHERE organisation_id=$1 AND id=$2 AND version=$4 AND anonymised_at IS NULL
              AND (($3 AND archived_at IS NULL) OR (NOT $3 AND archived_at IS NOT NULL))
-           RETURNING id,kind,status,contact,details,created_at,updated_at,archived_at,version`,
+           RETURNING id,kind,status,contact,details,created_at,updated_at,archived_at,version,anonymised_at,retention_hold_reason,retention_hold_at`,
           [organisationId, id.data, payload.data.archived, payload.data.expectedVersion],
         );
         if (!changed.rows.length) return null;
@@ -418,8 +421,8 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
       const record = await transaction(pool, async client => {
         const changed = await client.query(
           `UPDATE twe.enquiries SET status = $3, version=version+1, updated_at = now()
-           WHERE organisation_id = $1 AND id = $2 AND version = $4
-           RETURNING id, kind, status, contact, details, created_at, updated_at, archived_at, version`,
+           WHERE organisation_id = $1 AND id = $2 AND version = $4 AND anonymised_at IS NULL
+           RETURNING id, kind, status, contact, details, created_at, updated_at, archived_at, version, anonymised_at, retention_hold_reason, retention_hold_at`,
           [organisationId, id.data, payload.data.status, payload.data.expectedVersion]);
         if (!changed.rows.length) return null;
         await client.query(

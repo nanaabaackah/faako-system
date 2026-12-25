@@ -8,6 +8,7 @@ import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import TravelCurrencyField from "./TravelCurrencyField.jsx";
 import PackDeliveryPanel from "./PackDeliveryPanel.jsx";
 import TravelPlanFeedbackPanel from "./TravelPlanFeedbackPanel.jsx";
+import { AnonymisedNotice, RetentionHold } from "./DataRetention.jsx";
 import CommunicationHistory from "./CommunicationHistory.jsx";
 import BookingAttachments from "./BookingAttachments.jsx";
 import TravelPlanSectionEditor, { FactList, StringList } from "./TravelPlanSectionEditor.jsx";
@@ -316,6 +317,8 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
       api.get(`/api/agent/travel-plans/${reference}/revisions`, { responseMode: "data" }),
     ]).then(([plan, revisions]) => {
       if (!active) return;
+      // Anonymised plans have no contents left to edit or preview.
+      if (plan.anonymised_at) { setRecord(plan); setHistory(revisions.items || []); return; }
       setRecord(plan); bodyRef.current = plan.body; setBody(plan.body); setHistory(revisions.items || []); versionRef.current = plan.version;
       const autosave = createDraftAutosave({
         read: () => api.get(`/api/agent/travel-plans/${reference}`, { responseMode: "data" }),
@@ -417,6 +420,17 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
   };
 
   if (loading) return <AnimatedLoadingState layout="form" count={8} title="Loading travel plan" message={null}/>;
+  if (record?.anonymised_at) return <section className="travel-plan-builder" aria-label={`Travel plan ${record.reference}`}>
+    <header className="travel-plan-builder__header">
+      <div><Button type="button" variant="secondary" onClick={onBack}>Back to {record.stage === "pack" ? "Travel Packs" : "Proposals"}</Button><h2>{record.reference}</h2></div>
+    </header>
+    <AnonymisedNotice at={record.anonymised_at}/>
+    <dl className="travel-plan-anonymised">
+      <div><dt>Destination</dt><dd>{record.destination}</dd></div>
+      <div><dt>Dates</dt><dd>{staffDate(record.start_date)} – {staffDate(record.end_date)}</dd></div>
+      <div><dt>Status</dt><dd>{record.status.replaceAll("_", " ")}</dd></div>
+    </dl>
+  </section>;
   if (!body || !record) return <InlineNotice tone="danger" title="Travel plan unavailable" message={error || "This travel plan could not be opened."}/>;
 
   const canApprove = session.user.permissions.includes("plans.approve");
@@ -434,6 +448,9 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     <header className="travel-plan-builder__header">
       <div><Button type="button" variant="secondary" disabled={Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"} onClick={requestBack}>Back to {record.stage === "pack" ? "Travel Packs" : "Proposals"}</Button><h2>{body.trip.title}</h2><p className="travel-plan-builder__meta">{record.reference} · {label(travelPlanStatus(record))}{updating&&" · Update "+label(record.amendment_status)}{record.client_updated_at&&` · Updated ${updatedDate(record.client_updated_at)}`}</p></div>
     </header>
+    <RetentionHold api={api} session={session} type="travel_plan" id={record.id}
+      hold={record.retention_hold_at ? { reason: record.retention_hold_reason, heldAt: record.retention_hold_at } : null}
+      onChange={hold => setRecord(current => ({ ...current, retention_hold_reason: hold?.reason ?? null, retention_hold_at: hold?.heldAt ?? null }))}/>
     <div className="travel-plan-builder__command">
       <p role="status" data-save-state={saveState.status}>{saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Save needs attention" : saveState.dirty ? "Unsaved changes" : `Saved · version ${versionRef.current}`}</p>
       <div className="travel-plan-builder__actions"><Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setPreviewOpen(true)}>Preview</Button>{editable && <Button type="button" disabled={Boolean(busy) || paymentBusy || participantBusy} loading={busy === "save"} loadingLabel="Saving…" onClick={save}>Save draft</Button>}

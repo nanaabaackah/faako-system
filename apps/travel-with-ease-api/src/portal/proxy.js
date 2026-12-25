@@ -51,6 +51,8 @@ const routes = [
   ["POST", new RegExp(`^/api/agent/content/(?:publication-jobs/${publicationReference}/(?:retry|cancel)|${page}/(?:draft|publish|unpublish|revert/${revisionReference}))$`)],
   ["GET", new RegExp(`^/api/agent/travel-plans(?:/summary|/attention|/${travelPlanReference}(?:/revisions|/payments|/participants|/pack-delivery|/booking-attachments|/conversion)?)?/?$`)],
   ["POST", new RegExp(`^/api/agent/travel-plans(?:/${travelPlanReference}/(?:draft|client-preview|submit-review|approve|return-draft|convert|start-update|start-proposal-update|update/(?:review|approve|return|publish|discard)|payment-terms|payments|payment-reversals|participants|send-proposal|proposal-link|pack-delivery|pack-link))?/?$`)],
+  ["GET", /^\/api\/agent\/retention\/?$/],
+  ["POST", /^\/api\/agent\/retention\/holds$/],
   ["GET", new RegExp(`^/api/agent/feedback(?:/summary|/settings|/reviews|/${id}|/plans/${id})?/?$`)],
   ["POST", new RegExp(`^/api/agent/feedback/(?:settings|standalone|reviews|reviews/(?:${id}|i[0-9]{1,2})/(?:update|remove|feature)|plans/${id}/(?:send|cancelled)|${id}/(?:actions|follow-ups|review/(?:publish|unpublish|decline)))$`)],
   ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],

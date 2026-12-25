@@ -13,6 +13,8 @@ import { createContinuationLinks, readContinuationConfig } from "../enquiries/co
 import { proposalDeliveryConfig, createProposalOutbox, deliverOneProposal } from "../travel-plans/proposal-delivery.js";
 import { readPackDeliveryConfig, createPackOutbox, deliverOnePack } from "../travel-plans/pack-outbox.js";
 import { clearExpiredVerificationCodes } from "../travel-plans/retention.js";
+import { RetentionService } from "../retention/service.js";
+import { readR2Config, R2Store } from "../media/r2.js";
 import { readFeedbackConfig } from "../feedback/config.js";
 import { createFeedbackCapabilities } from "../feedback/capabilities.js";
 import { FeedbackRepository } from "../feedback/repository.js";
@@ -86,6 +88,15 @@ try {
   let nextPackReconciliation=0;
   let nextProposalReconciliation=0;
   let nextRetentionRun = 0;
+  // Data retention: daily, one bounded batch. Counts only until the
+  // environment sets TWE_RETENTION_ENABLED=true after staging checks.
+  let nextDataRetention = 0;
+  let dataRetention = null;
+  try {
+    const storage = readR2Config();
+    dataRetention = new RetentionService(pool, process.env.TWE_ORGANISATION_ID, environment,
+      { enabled: process.env.TWE_RETENTION_ENABLED === "true", store: storage ? new R2Store(storage) : null });
+  } catch { logger.warn({ eventName: "retention.configuration_invalid" }, "Data retention disabled"); }
   let nextVerificationRetentionRun=0;
   const tick = async () => {
     if (Date.now()>=nextVerificationRetentionRun) {
@@ -94,6 +105,13 @@ try {
         const result=await clearExpiredVerificationCodes(pool,process.env.TWE_ORGANISATION_ID,environment,{dryRun:process.env.TWE_VERIFICATION_RETENTION_ENABLED!=="true"});
         if(result.total)logger.info({eventName:"travel_plan.verification_retention",...result},"Bounded verification retention batch");
       }catch{logger.warn({eventName:"travel_plan.verification_retention_failed"},"Verification retention requires operator review");}
+    }
+    if (dataRetention && Date.now() >= nextDataRetention) {
+      nextDataRetention = Date.now() + 24 * 60 * 60 * 1000;
+      try {
+        const result = await dataRetention.run();
+        logger.info({ eventName: "retention.run", ...result }, result.dryRun ? "Data retention counted (no changes)" : "Data retention batch");
+      } catch { logger.warn({ eventName: "retention.run_failed" }, "Data retention requires operator review"); }
     }
     if (Date.now() >= nextRetentionRun) {
       // At most one bounded batch per day; failures cannot block email delivery.

@@ -1,4 +1,5 @@
 import { PaystackGatewayError } from "./paystackGateway.js";
+import { readPaystackFee } from "./paystackFees.js";
 
 // Statuses from which a link no longer blocks new collection. Settlement still
 // records a payment Paystack later verifies on such a link.
@@ -32,6 +33,7 @@ export const validateVerifiedPaystackPayment = ({ intent, transaction }) => {
     settled: true,
     reference: transaction.reference,
     amountPesewas: transaction.amountPesewas,
+    feePesewas: readPaystackFee(transaction.feesPesewas, transaction.amountPesewas),
     currency: transaction.currency,
     organizationId: intent.organizationId,
     type: intent.type,

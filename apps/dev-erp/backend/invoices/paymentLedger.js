@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { RETIRED_PAYSTACK_STATUSES, validateVerifiedPaystackPayment, validateVerifiedPaystackRefund } from "../payments/paystackSettlement.js";
+import { recordPaystackFee } from "../payments/paystackFees.js";
 import { PaystackGatewayError } from "../payments/paystackGateway.js";
 import { PendingPaymentLinkError, assertNoPendingPaystackLink } from "../payments/pendingLinkGuard.js";
 import { allocateInvoiceNumber } from "./invoiceNumbering.js";
@@ -385,6 +386,9 @@ export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
       }
       const posted = await tx.invoicePaymentLedgerEntry.findFirst({ where: { paymentId: existing.id, entryType: "PAYMENT", status: "POSTED" } });
       if (!posted) throw new PaymentError(409, "Payment ledger requires reconciliation.");
+      // Payments settled before fees were recorded get theirs on the next check.
+      const { invoiceNumber } = await tx.invoice.findUniqueOrThrow({ where: { id: existing.invoiceId }, select: { invoiceNumber: true } });
+      await recordPaystackFee(tx, { organizationId: intent.organizationId, reference, feePesewas: decision.feePesewas, paidAt: existing.paymentDate, invoiceNumber, description: `Paystack fee for invoice ${invoiceNumber}` });
       return { settled: true, paymentId: existing.id, idempotentReplay: true };
     }
     if (!collectibleIntentStatus(intent.status) || existing) throw new PaymentError(409, "Payment requires reconciliation.");
@@ -407,12 +411,13 @@ export const settlePaystackInvoice = async ({ prisma, gateway, reference }) => {
       invoice, payment, userId: intent.createdByUserId, verifiedByUserId: null,
       metadata: { provider: "PAYSTACK", reference, verifiedBy: "provider", paidAt: paidAt.toISOString() },
     });
+    const fee = await recordPaystackFee(tx, { organizationId: invoice.organizationId, reference, feePesewas: decision.feePesewas, paidAt, invoiceNumber: invoice.invoiceNumber, description: `Paystack fee for invoice ${invoice.invoiceNumber}` });
     await tx.devErpPaystackPaymentIntent.update({ where: { id: intent.id }, data: {
       status: "SETTLED", providerVerifiedAt: new Date(), settledAt: new Date(), lastProviderStatus: "success", lastProviderCheckedAt: new Date(),
     } });
     await audit(tx, { user: { userId: intent.createdByUserId, fullName: "Paystack verification" } }, invoice,
       "INVOICE_PAYMENT_PROVIDER_SETTLED", `Verified Paystack payment for invoice ${invoice.invoiceNumber}.`,
-      { paymentId: payment.id, ledgerEntryId: ledgerEntry.id, provider: "PAYSTACK", reference });
+      { paymentId: payment.id, ledgerEntryId: ledgerEntry.id, provider: "PAYSTACK", reference, feePesewas: decision.feePesewas, feeEntryId: fee?.id ?? null });
     return { settled: true, paymentId: payment.id, idempotentReplay: false };
   }).catch(error => recordUnpostablePayment({ prisma, snapshot, transaction, error }));
 };
@@ -443,6 +448,7 @@ export const settlePaystackStandalone = async ({ prisma, gateway, reference }) =
       if (!existing || existing.archivedAt || existing.status !== "PAID" || existing.type !== "REVENUE" || existing.currency !== decision.currency || centsFrom(existing.amount.toString()) !== amount) {
         throw new PaymentError(409, "Payment receipt requires reconciliation.");
       }
+      await recordPaystackFee(tx, { organizationId: intent.organizationId, reference, feePesewas: decision.feePesewas, paidAt: existing.paidAt, description: `Paystack fee for ${request.description}` });
       return { settled: true, accountingEntryId: existing.id, idempotentReplay: true };
     }
     if (!collectibleIntentStatus(intent.status) || existing || request.cancelledAt || !["OPEN", "PARTIAL", "PAID"].includes(request.status)) {
@@ -457,6 +463,7 @@ export const settlePaystackStandalone = async ({ prisma, gateway, reference }) =
       currency: request.currency, amount: decimalFromCents(amount), serviceName: request.description,
       paidAt, detail: "Verified Paystack standalone payment.",
     } });
+    const fee = await recordPaystackFee(tx, { organizationId: request.organizationId, reference, feePesewas: decision.feePesewas, paidAt, description: `Paystack fee for ${request.description}` });
     await tx.devErpStandalonePaymentRequest.update({ where: { id: request.id }, data: {
       receivedPesewas: received, status: received === request.requestedPesewas ? "PAID" : "PARTIAL",
     } });
@@ -467,7 +474,7 @@ export const settlePaystackStandalone = async ({ prisma, gateway, reference }) =
       userId: intent.createdByUserId, organizationId: request.organizationId, action: "STANDALONE_PAYMENT_PROVIDER_SETTLED",
       targetType: "standalone-payment", targetId: String(request.id), source: "api", category: "financial", severity: "info", status: "ok",
       summary: "Verified Paystack standalone payment.", actorType: "system", actorLabel: "Paystack verification",
-      metadata: { reference, accountingEntryId: entry.id, amountPesewas: decision.amountPesewas, currency: decision.currency },
+      metadata: { reference, accountingEntryId: entry.id, amountPesewas: decision.amountPesewas, currency: decision.currency, feePesewas: decision.feePesewas, feeEntryId: fee?.id ?? null },
     } });
     return { settled: true, accountingEntryId: entry.id, idempotentReplay: false };
   }).catch(error => recordUnpostablePayment({ prisma, snapshot, transaction, error }));

@@ -46,6 +46,7 @@ import { readFeedbackConfig } from "./feedback/config.js";
 import { createFeedbackCapabilities } from "./feedback/capabilities.js";
 import { FeedbackRepository } from "./feedback/repository.js";
 import { WebsiteReviews } from "./feedback/reviews.js";
+import { RetentionService } from "./retention/service.js";
 import { createPackCapabilities } from "./travel-plans/pack-capabilities.js";
 import { readPackDeliveryConfig } from "./travel-plans/pack-outbox.js";
 
@@ -156,7 +157,9 @@ if (pool) {
   if (packClient && capabilities) packClient.feedbackRepository=feedbackRepository;
 }
 const feedbackReviews=feedbackRepository&&contentRepository?new WebsiteReviews({pool,organisationId:process.env.TWE_ORGANISATION_ID,environment,content:contentRepository,publication:publicationRepository}):null;
-const app = createApp({ proposalClient, packClient, feedbackRepository, feedbackReviews, repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, allowedOrigins, staffAuth, startupReceipt, environment, logger,
+// Staff see what retention would change; only the worker runs it.
+const retentionService=pool?new RetentionService(pool,process.env.TWE_ORGANISATION_ID,environment,{enabled:process.env.TWE_RETENTION_ENABLED==="true"}):null;
+const app = createApp({ proposalClient, packClient, feedbackRepository, feedbackReviews, retentionService, repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, allowedOrigins, staffAuth, startupReceipt, environment, logger,
   resendWebhook: resendWebhookSecret && pool ? { secret: resendWebhookSecret, delivery: new ResendDeliveryEvents(pool, process.env.TWE_ORGANISATION_ID, environment) } : null,
   trustedProxyHops,
   continuationLinks,
