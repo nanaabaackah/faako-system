@@ -98,7 +98,6 @@ WHATSAPP_PHONE_NUMBER_ID=<staging-whatsapp-phone-number-id>
 WHATSAPP_MANAGER_PHONE=<staging-manager-test-phone>
 GOOGLE_MAPS_API_KEY=<staging-restricted-google-maps-key>
 GOOGLE_GEOCODING_API_KEY=<staging-restricted-geocoding-key>
-OPENAI_API_KEY=<staging-restricted-openai-key>
 
 # Optional Dev ERP activity forwarding. Leave unset until a staging receiver exists.
 DEV_ERP_ACTIVITY_WEBHOOK_URL=<staging-activity-webhook-url>
