@@ -6,7 +6,7 @@ const image={asset:{_ref:"image-test"},url:"https://cdn.sanity.io/images/test/pr
 const body=[{_key:"block",_type:"block",style:"normal",children:[{_key:"span",_type:"span",text:"Approved test body.",marks:[]}],markDefs:[]}];
 const base={_id:"test",title:"Test publication",slug:{current:"test-publication"},summary:"A clear test summary.",body,seo:{description:"A sufficiently detailed description used to validate the CMS publication boundary."},image,author:"Test author",publishedAt:"2025-01-01T00:00:00Z"};
 const resource={...base,_type:"resource",owner:"Editor",reviewer:"Reviewer",lastReviewed:"2025-01-01T00:00:00Z",reviewState:"approved",sources:[{title:"Source",url:"https://example.org/source"}]};
-test("all approved document types exist without a testimonial type",()=>{assert.equal(schemaTypes.length,11);assert.ok(schemaTypes.some(schema=>schema.name==="pageContent"));assert.ok(schemaTypes.some(schema=>schema.name==="galleryAlbum"));assert.ok(!schemaTypes.some(schema=>schema.name==="testimonial"));for(const schema of schemaTypes)assert.ok(schema.validation);});
+test("all approved document types exist without a testimonial type",()=>{assert.equal(schemaTypes.length,13);assert.ok(schemaTypes.some(schema=>schema.name==="pageContent"));assert.ok(schemaTypes.some(schema=>schema.name==="galleryAlbum"));assert.ok(!schemaTypes.some(schema=>schema.name==="testimonial"));for(const schema of schemaTypes)assert.ok(schema.validation);});
 test("editor fields are grouped and safe workflow defaults reduce repetitive setup",()=>{
  for(const schema of schemaTypes){
   assert.deepEqual(schema.groups.map(group=>group.name),["content","governance","advanced"]);
@@ -136,4 +136,20 @@ test("the build still requires a Sanity CDN URL with dimensions", () => {
   const block = { _type: "block", style: "normal", children: [{ text: "Body" }], markDefs: [] };
   const article = { _type: "newsArticle", title: "News", slug: "news", summary: "Summary", author: "Author", publishedAt: "2026-12-01T00:00:00Z", seo: { description: "A fifty character or longer search description for this article." }, image: { url: "https://cdn.sanity.io/a.jpg", alt: "x" } };
   assert.ok(contentIssues({ ...article, body: [block, { _type: "image", url: "https://example.org/a.jpg", width: 8, height: 6, alt: "Wrong host" }] }).some(message => message.includes("approved Sanity assets")));
+});
+
+test("event stories and media coverage are editable types with shared validation", () => {
+  for (const name of ["eventStory", "mediaCoverage"]) assert.ok(schemaTypes.some(schema => schema.name === name), name);
+  const studioImage = { asset: { _ref: "image-abc-1600x1067-webp" }, alt: "A described photo" };
+  const seo = { description: "A clear search description that is long enough to pass the check." };
+  const story = { _id: "drafts.eventStory.s", _type: "eventStory", title: "Story", slug: { current: "story" }, summary: "Summary", seo, image: studioImage, body: "Text.", photos: [{ _key: "p", image: studioImage, consentStatus: "approved" }], links: [{ _key: "l", label: "Coverage", href: "/news/coverage/x" }] };
+  assert.deepEqual(contentIssues(story), []);
+  assert.deepEqual(contentIssues({ ...story, photos: [] }), []);
+  assert.ok(contentIssues({ ...story, photos: [{ _key: "p", image: studioImage, consentStatus: "pending" }] }).length);
+  assert.ok(contentIssues({ ...story, links: [{ _key: "l", label: "Bad", href: "javascript:alert(1)" }] }).length);
+  assert.ok(contentIssues({ ...story, body: "" }).length);
+  const coverage = { _id: "drafts.mediaCoverage.c", _type: "mediaCoverage", title: "Coverage", slug: { current: "coverage" }, summary: "Summary", seo, image: studioImage, publisher: "Publisher", publishedAt: "2026-10-22", reportUrl: "https://example.org/report", body: "Text." };
+  assert.deepEqual(contentIssues(coverage), []);
+  for (const patch of [{ reportUrl: "/news" }, { reportUrl: "http://example.org" }, { publishedAt: "" }, { publishedAt: "22 Oct 2026" }, { publisher: "" }, { image: undefined }])
+    assert.ok(contentIssues({ ...coverage, ...patch }).length, JSON.stringify(patch));
 });
