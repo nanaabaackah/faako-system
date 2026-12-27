@@ -7,4 +7,3 @@
 /Rentals/* /rentals/:splat 301
 /Contact /contact 301
 /Book /book 301
-/* /404.html 404

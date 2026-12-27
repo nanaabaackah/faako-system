@@ -79,6 +79,22 @@ true only when one of the two is on.
 - Switching checkout or booking back on restores every cart control. That is still a
   reviewed code change (see the comment in `reebsPublicCommerce.js`).
 
+### Pages of items that leave the catalogue (RB-46)
+
+Item pages are built from the committed snapshot (`src/content/public-catalogue.json`).
+When `catalogue:refresh` drops an item (hidden in Stock, inactive or archived), its page
+is no longer built. The refresh records its address, and any legacy address, in
+`src/content/retired-catalogue-paths.json`, and the build sends them with a 301 to the
+item's category page, or to `/shop` or `/rentals` when the category has gone too. An
+item that comes back gets its page back and loses its redirect.
+
+The build writes `dist/_redirects` with every static rule, catalogue rules included,
+ahead of the splat rules, because Cloudflare Pages applies the first rule that matches.
+It no longer writes `/* /404.html 404`: Cloudflare does not support a 404 rule, and
+Pages serves `404.html` for unknown paths by itself. Cloudflare allows 2,000 static
+rules, and the build fails before that limit; prune the oldest entries in the retired
+list if it is ever reached.
+
 ## Before releasing the policy to an environment
 
 1. On every POS device, open Sync Review and confirm nothing is queued. Queued

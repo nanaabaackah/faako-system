@@ -1,4 +1,5 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { computeRetiredCataloguePaths } from "./catalogueRedirects.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -17,6 +18,16 @@ import {
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cataloguePath = path.join(appRoot, "src", "content", "public-catalogue.json");
+const retiredPath = path.join(appRoot, "src", "content", "retired-catalogue-paths.json");
+
+const readJson = async (file, fallback) => {
+  try {
+    return JSON.parse(await readFile(file, "utf8"));
+  } catch (error) {
+    if (error?.code === "ENOENT") return fallback;
+    throw error;
+  }
+};
 const defaultApiBaseUrl = "https://api.reebspartythemes.com";
 
 const normalizeApiBaseUrl = (value = "") => {
@@ -161,9 +172,25 @@ const main = async () => {
     shop,
   };
 
+  // Pages of items that drop out redirect to their category (RB-46).
+  const previous = await readJson(cataloguePath, { rentals: [], shop: [] });
+  const retiredFile = await readJson(retiredPath, { schemaVersion: 1, redirects: [] });
+  const redirects = computeRetiredCataloguePaths({
+    previous,
+    next: snapshot,
+    retired: retiredFile.redirects,
+    retiredOn: new Date().toISOString().slice(0, 10),
+  });
+
   await writeFile(cataloguePath, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
+  await writeFile(
+    retiredPath,
+    `${JSON.stringify({ schemaVersion: 1, redirects }, null, 2)}\n`,
+    "utf8",
+  );
   console.log(
-    `Refreshed public catalogue snapshot with ${rentals.length} rentals and ${shop.length} shop items`,
+    `Refreshed public catalogue snapshot with ${rentals.length} rentals and ${shop.length} shop items; `
+      + `${redirects.length} retired item addresses redirect to their category.`,
   );
 };
 
