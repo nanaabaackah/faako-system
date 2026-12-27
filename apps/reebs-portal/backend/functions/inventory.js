@@ -199,10 +199,19 @@ export const parseCatalogueFieldsInput = (payload = {}) => {
   return result;
 };
 
-const toCents = (value) => {
+// Money fields are whole minor units (pesewas or pence): every portal caller sends
+// Math.round(amount * 100), under both the plain and the ...Cents keys. A decimal used to
+// be read as a major amount and multiplied by 100, so 12 meant 0.12 while 12.5 meant
+// 12.50 (RB-37). A decimal is now refused instead of guessed.
+export const MONEY_FORMAT_ERROR =
+  "Prices must be whole amounts in pesewas or pence, for example 1250 for 12.50.";
+
+// Returns whole minor units, null when the field is absent, or NaN when it is a decimal.
+export const toCents = (value) => {
   const num = parseNumber(value, Number.NaN);
   if (!Number.isFinite(num)) return null;
-  return Math.max(0, Math.round(Number.isInteger(num) ? num : num * 100));
+  if (!Number.isInteger(num)) return Number.NaN;
+  return Math.max(0, num);
 };
 
 const sanitizeString = (value, max = 120) => {
@@ -1957,11 +1966,8 @@ export async function handler(event = {}) {
     }
 
     const priceInput = payload.price ?? payload.priceCents ?? payload.price_cents;
-    const priceValue = parseNumber(priceInput);
-    const priceCents = Math.max(
-      0,
-      Math.round(Number.isInteger(priceValue) ? priceValue : priceValue * 100)
-    );
+    const priceCentsInput = toCents(priceInput);
+    const priceCents = priceCentsInput ?? 0;
 
     const hasStockInput = Object.prototype.hasOwnProperty.call(payload, "stock")
       || Object.prototype.hasOwnProperty.call(payload, "quantity");
@@ -1981,6 +1987,11 @@ export async function handler(event = {}) {
     const purchasePriceCad = toCents(purchasePriceCadInput);
     const saleValueInput = payload.saleValue ?? payload.saleValueCents ?? payload.sale_value;
     const saleValue = toCents(saleValueInput);
+    if (
+      [priceCentsInput, purchasePriceGbp, purchasePriceGhs, purchasePriceCad, saleValue].some(Number.isNaN)
+    ) {
+      return errorResponse(event, 400, { error: MONEY_FORMAT_ERROR, code: "VALIDATION_ERROR" });
+    }
     const parsedId = Number(payload.id);
     const reorderLevelInput = parseReorderInput(payload.reorderLevel ?? payload.reorder_level);
     const reorderQuantityInput = parseReorderInput(payload.reorderQuantity ?? payload.reorder_quantity);

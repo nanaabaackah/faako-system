@@ -105,6 +105,16 @@ separate reviewed migration.
 and the visibility backfill. Otherwise the public catalogue would be empty. Staging has
 both (24 Dec). Production needs the R4.1 release and step 3 above first.
 
+## Money fields are whole minor units (R8, RB-37)
+
+`/api/inventory` reads every price and cost (`price`/`priceCents`,
+`purchasePriceGbp`/`…Cents`, `purchasePriceGhs`/`…Cents`, `purchasePriceGbpFromCad`/
+`purchasePriceCad…`, `saleValue`/`…Cents`) as whole pesewas or pence, under the plain and
+the `…Cents` keys alike: 1250 means 12.50. Every portal caller already sends
+`Math.round(amount * 100)`. A decimal used to be taken as a major amount and multiplied by
+100, so 12 meant 0.12 while 12.5 meant 12.50; it is now refused with `400
+VALIDATION_ERROR`.
+
 ## Product audit trail (R4.2, RB-11)
 
 Every product change writes one audit entry (category `inventory`, target `product`)
