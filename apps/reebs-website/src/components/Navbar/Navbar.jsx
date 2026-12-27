@@ -1,7 +1,8 @@
 import React, { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { SelectField } from "@faako/ui";
 import "./Navbar.css";
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { goToPage } from '../../utils/siteNavigation.js';
 import { useAuth } from "../AuthContext/AuthContext";
 import { useCart } from "../CartContext/CartContext";
 import { SUPPORTED_CURRENCY_CODES as SUPPORTED_CURRENCIES } from "@faako/finance";
@@ -283,7 +284,6 @@ const isPathActive = (pathname, path) => {
 
 const Navbar = ({ scrollContainerRef }) => {
   const location = useLocation();
-  const navigate = useNavigate();
   const { user, logout, authReady } = useAuth();
   const { cart, openCart, currency, setCurrency } = useCart();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -442,7 +442,7 @@ const Navbar = ({ scrollContainerRef }) => {
   const handleLogout = () => {
     logout();
     setMobileOpen(false);
-    navigate('/login', { replace: true, state: { signedOut: true } });
+    goToPage('/login');
   };
 
   const isAuthenticated = Boolean(authReady && user);
@@ -495,7 +495,7 @@ const Navbar = ({ scrollContainerRef }) => {
 
   const handleSearchNavigate = (path) => {
     closeSearch();
-    navigate(path);
+    goToPage(path);
   };
 
   const renderLinks = (onClick) => (

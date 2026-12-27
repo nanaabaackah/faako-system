@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getPublicStockUnits } from "../../utils/publicStock.js";
 import "./Rentals.css";
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { goToPage } from '../../utils/siteNavigation.js';
 import SideNav from '/src/components/SideNav/SideNav';
 import AddToCartButton from "/src/components/AddToCartButton/AddToCartButton";
 import { useCart } from "/src/components/CartContext/CartContext";
@@ -186,7 +187,6 @@ function Rentals({ initialRentals = [] }) {
     const [loading, setLoading] = useState(initialRentals.length === 0);
     const [showSideNav, setShowSideNav] = useState(false);
     const [activeHeroPanelIndex, setActiveHeroPanelIndex] = useState(0);
-    const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const routeSearchQuery = clampRentalsQuery(searchParams.get("q") || "");
 
@@ -710,7 +710,7 @@ function Rentals({ initialRentals = [] }) {
                                                         // Mouse convenience only: the heading link is the
                                                         // card's one keyboard and screen reader target.
                                                         if (event.target.closest("a, button")) return;
-                                                        navigate(rentalPath(item));
+                                                        goToPage(rentalPath(item));
                                                     }}
                                                 >
                                                     <div

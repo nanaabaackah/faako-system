@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { AppBottomBar } from '@faako/ui';
 import "./Footer.css";
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { goToPage, rememberContactLeadEmail } from '../../utils/siteNavigation.js';
 import {
   ArrowRight2,
   Call,
@@ -49,7 +50,6 @@ const COMPANY_LINKS = [
 const FOOTER_PROMO_DRAFT_KEY = "footerPromoDraft";
 
 function Footer() {
-  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const { currency, rates } = useCart();
 
@@ -86,9 +86,8 @@ function Footer() {
     event.preventDefault();
     const leadEmail = email.trim();
     clearExpiringDraft(FOOTER_PROMO_DRAFT_KEY);
-    navigate('/contact', {
-      state: leadEmail ? { leadEmail } : undefined,
-    });
+    rememberContactLeadEmail(leadEmail);
+    goToPage('/contact');
   };
 
   return (

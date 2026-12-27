@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { getPublicStockUnits } from "../../utils/publicStock.js";
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
 import "./RentalItem.css";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { goBack, goToPage } from "../../utils/siteNavigation.js";
 import AddToCartButton from "/src/components/AddToCartButton/AddToCartButton";
 import { AppIcon } from "/src/components/Icon/Icon";
 import {
@@ -157,7 +158,6 @@ const BouncyVariantCard = ({ type, selected, onSelect }) => {
 
 function RentalItem({ initialRental = null }) {
   const { slug } = useParams();
-  const navigate = useNavigate();
   const { convertPrice, formatCurrency } = useCart();
   const publishedRental = useMemo(() => normalizePublishedRental(initialRental), [initialRental]);
   const [rentals, setRentals] = useState(() => publishedRental ? [publishedRental] : []);
@@ -435,7 +435,7 @@ useEffect(() => {
                 <button
                   type="button"
                   className="hero-btn hero-btn-primary"
-                  onClick={() => navigate("/rentals")}
+                  onClick={() => goToPage("/rentals")}
                 >
                   Back to rentals
                 </button>
@@ -472,7 +472,7 @@ useEffect(() => {
             <button
               type="button"
               className="breadcrumb-back"
-              onClick={() => navigate(-1)}
+              onClick={() => goBack("/rentals")}
             >
               <AppIcon icon={faArrowLeftLong} /> Back
             </button>

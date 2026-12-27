@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { DateField, InlineNotice, SelectField } from "@faako/ui";
 import { emailSchema, phoneSchema } from "@faako/validation";
 import { useLocation } from 'react-router-dom';
+import { takeContactLeadEmail } from "../../utils/siteNavigation.js";
 import {
   clearExpiringDraft,
   loadExpiringDraft,
@@ -60,10 +61,16 @@ function RequiredMark() {
 
 function ContactForm() {
   const location = useLocation();
+  // An email typed on the home page or in the footer arrives through session
+  // storage, read after mount so the server-rendered form still matches.
+  const [storedLeadEmail, setStoredLeadEmail] = useState("");
+  useEffect(() => {
+    setStoredLeadEmail(takeContactLeadEmail());
+  }, []);
   const prefillEmail = useMemo(() => {
-    const nextEmail = typeof location.state?.leadEmail === "string" ? location.state.leadEmail.trim() : "";
-    return clampValue(nextEmail, MAX_EMAIL_LENGTH);
-  }, [location.state]);
+    const stateEmail = typeof location.state?.leadEmail === "string" ? location.state.leadEmail.trim() : "";
+    return clampValue(stateEmail || storedLeadEmail, MAX_EMAIL_LENGTH);
+  }, [location.state, storedLeadEmail]);
 
   const [formValues, setFormValues] = useState(() => createInitialValues(prefillEmail));
   const [submitting, setSubmitting] = useState(false);

@@ -31,6 +31,7 @@ import {
   hasHomeShopImage,
   isHomeShopSoldOut,
 } from "../../components/home/homeCatalog";
+import { goToPage, rememberContactLeadEmail } from "../../utils/siteNavigation.js";
 
 const HOME_HERO_DRAFT_KEY = "homeHeroLeadDraft";
 
@@ -188,10 +189,8 @@ function Home() {
     event.preventDefault();
     const leadEmail = heroEmail.trim();
     clearExpiringDraft(HOME_HERO_DRAFT_KEY);
-    if (leadEmail) {
-      sessionStorage.setItem("reebs_contact_lead_email", leadEmail);
-    }
-    window.location.assign("/contact");
+    rememberContactLeadEmail(leadEmail);
+    goToPage("/contact");
   };
 
   return (
