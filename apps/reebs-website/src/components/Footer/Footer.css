@@ -328,6 +328,12 @@
   padding-bottom: 0.1rem;
 }
 
+.footer-rates-row:focus-visible {
+  outline: 2px solid rgba(var(--white-rgb), 0.9);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
 .footer-rate-pill {
   flex: 0 0 auto;
   display: inline-flex;

@@ -35,7 +35,7 @@
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(var(--ink-rgb), 0.58);
+  color: rgba(var(--ink-rgb), 0.72);
 }
 
 .faq-shell.faq-plain .faq-intro h1,

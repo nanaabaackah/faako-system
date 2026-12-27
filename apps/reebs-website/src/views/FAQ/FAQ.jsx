@@ -61,7 +61,7 @@ function FAQ() {
                   <p className="faq-topic-blurb">{section.blurb}</p>
                 </div>
 
-                <div className="faq-items" role="list">
+                <div className="faq-items">
                   {section.items.map((item, index) => (
                     <details className="faq-item" key={item.question} open={index === 0}>
                       <summary>

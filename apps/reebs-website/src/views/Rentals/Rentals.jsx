@@ -706,15 +706,11 @@ function Rentals({ initialRentals = [] }) {
                                                 <div
                                                     key={item.productId || item.id || rentalPath(item)}
                                                     className={`bubble-card rent-card ${getCategory(item) === "Indoor Games" ? "rent-card-indoor" : ""}`}
-                                                    role="button"
-                                                    tabIndex={0}
-                                                    aria-label={`View ${itemDisplayName}`}
-                                                    onClick={() => navigate(rentalPath(item))}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === "Enter" || e.key === " ") {
-                                                            e.preventDefault();
-                                                            navigate(rentalPath(item));
-                                                        }
+                                                    onClick={(event) => {
+                                                        // Mouse convenience only: the heading link is the
+                                                        // card's one keyboard and screen reader target.
+                                                        if (event.target.closest("a, button")) return;
+                                                        navigate(rentalPath(item));
                                                     }}
                                                 >
                                                     <div
@@ -739,7 +735,6 @@ function Rentals({ initialRentals = [] }) {
                                                                 <Link
                                                                     className="catalogue-heading-link"
                                                                     to={rentalPath(item)}
-                                                                    onClick={(event) => event.stopPropagation()}
                                                                 >
                                                                     {itemDisplayName}
                                                                 </Link>
@@ -756,11 +751,7 @@ function Rentals({ initialRentals = [] }) {
                                                                 <strong>{getRentalAgeRange(item)}</strong>
                                                             </p>
                                                             {cartItem ? (
-                                                                <div
-                                                                    className="rent-card-actions"
-                                                                    onClick={(event) => event.stopPropagation()}
-                                                                    onKeyDown={(event) => event.stopPropagation()}
-                                                                >
+                                                                <div className="rent-card-actions">
                                                                     <AddToCartButton
                                                                         item={cartItem}
                                                                         variant="compact"
