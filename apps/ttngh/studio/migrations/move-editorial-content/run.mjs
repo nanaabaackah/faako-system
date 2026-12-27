@@ -16,7 +16,8 @@ import * as content from "./content.js";
 import { imageFiles, planEditorialDrafts } from "./plan.js";
 
 const apply = process.argv.includes("--apply");
-const client = getCliClient({ apiVersion: "2025-02-19" });
+// "raw" so the existence check sees drafts as well as published documents.
+const client = getCliClient({ apiVersion: "2025-02-19" }).withConfig({ perspective: "raw" });
 const publicDir = fileURLToPath(new URL("../../../public/", import.meta.url));
 const { dataset } = client.config();
 
