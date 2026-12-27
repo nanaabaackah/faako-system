@@ -1,5 +1,10 @@
 # Event gallery and illustrated news — 2026-11-08
 
+> **Superseded on 27 December 2026.** The gallery, the event recaps and the news
+> coverage are now Sanity records (`galleryAlbum`, `eventStory`, `mediaCoverage`).
+> The repository files described below were moved into a one-off migration. See
+> [content operations](content-operations.md#gallery-event-stories-and-media-coverage--27-december-2026).
+
 ## Repository-managed gallery
 
 By explicit client request, `/gallery` directly renders `src/content/gallery.json` through `gallery.js`. It does not read Sanity or need a write token. The unused gallery importer and eventAlbum schema/query/validation were removed before any Sanity documents or assets were created.
