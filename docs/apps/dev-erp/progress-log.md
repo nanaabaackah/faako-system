@@ -1,5 +1,13 @@
 # Dev ERP Progress Log
 
+### 2026-12-25 — Lower Railway memory and storage use
+
+What changed: The API starts with `node backend/server.js`; the Railway pre-deploy command already applies migrations once per deploy, so the start no longer generates the Prisma client and migrates again inside two extra `pnpm run` processes (about 68 MB each). The audit log page counts distinct actors with a database `GROUP BY` instead of loading every matching row. Migration `20261225120000_drop_unused_healthcheck_status_index` drops the `HealthCheck` index on (`status`, `startedAt`), which no query uses (0 scans in production) and which takes about 80 MB.
+
+Data impact: No rows change. The index is dropped with `DROP INDEX CONCURRENTLY`, so health-check inserts are not blocked. Tested on a disposable PostgreSQL 16 database: the full migration chain applies, a second run finds nothing pending, and the schema matches the migrations for `HealthCheck`.
+
+Rollback notes: Revert the code. To restore the index, run `CREATE INDEX CONCURRENTLY IF NOT EXISTS "HealthCheck_status_startedAt_idx" ON "HealthCheck"("status", "startedAt");` outside a transaction and restore the `@@index([status, startedAt])` line. To return to the old start without a code change, set the Railway start command to `pnpm --filter @faako/dev-erp run server:with-migrate`.
+
 ### 2026-12-25 — Paystack fees recorded as expenses
 
 What changed: The business absorbs Paystack's fee, so clients pay the amount due and Paystack pays out less. When a Paystack payment settles, Dev ERP reads the fee from Paystack's verify response and records it once as a paid expense (source `PAYSTACK_FEE`, labelled "Paystack fee"), in the same transaction as the payment. Invoice fees carry the invoice number. The settlement audit event records the fee. Checking an already-settled payment again adds a missing fee, so payments taken before this change can be backfilled one at a time.

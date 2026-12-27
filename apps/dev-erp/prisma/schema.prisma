@@ -1198,7 +1198,6 @@ model HealthCheck {
   createdAt    DateTime         @default(now())
 
   @@index([serviceId, startedAt])
-  @@index([status, startedAt])
 }
 
 // Historical aggregates contain operational counts only, not raw diagnostics.

@@ -1,7 +1,7 @@
 # Faako API deployment
 
 - **Hosting/domain:** Railway service; the public domain is platform/DNS configuration and must match frontend `ALLOWED_ORIGIN`/CORS configuration.
-- **Build/runtime:** no frontend build. Generate/deploy Prisma, then `pnpm --filter @faako/faako-api run railway:start` on Node 22.
+- **Build/runtime:** no frontend build. Railway runs `pnpm --filter @faako/faako-api run start` on Node 22. That script applies pending Prisma migrations, then replaces its shell with `node src/server.js` (no nested `pnpm run`, which kept about 68 MB per wrapper resident). Faako API has no Railway pre-deploy command yet, so the migration stays in `start`; once a pre-deploy `prisma:migrate:deploy` step is configured and verified, `start` can become `node src/server.js`.
 - **Health/logs:** use the service health endpoint and Railway logs; errors must be user-safe and request/audit data redacted.
 - **Preview/production:** use separate databases, email routing, onboarding recipients and webhook secrets. Preview must not send real customer email.
 - **Cache/redirects/headers:** API responses are not a static cache target unless a route explicitly declares safe caching. No public-route redirects are owned here.

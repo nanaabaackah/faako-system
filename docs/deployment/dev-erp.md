@@ -1,7 +1,7 @@
 # Dev ERP deployment
 
 - **Hosting/domain:** Cloudflare/static host for the Vite frontend and Railway for Express/Prisma. The authoritative custom domains are configured in hosting/DNS; use `APP_BASE_URL`, `VITE_API_BASE` and `CORS_ORIGINS` rather than hard-coding platform URLs.
-- **Build/runtime:** `pnpm --filter @faako/dev-erp run build`; API start `pnpm --filter @faako/dev-erp run server:with-migrate`. Node 22. Run Prisma deploy/status before traffic.
+- **Build/runtime:** `pnpm --filter @faako/dev-erp run build`; API start `pnpm --filter @faako/dev-erp run start` (`node backend/server.js`). Prisma migrations run once per deploy in the Railway pre-deploy command `pnpm --filter @faako/dev-erp run db:deploy:prod`, not at startup; keep that pre-deploy command configured. Node 22. Rollback: set the Railway start command to `pnpm --filter @faako/dev-erp run server:with-migrate`.
 - **Health/logs:** `/healthz`; structured logs carry request IDs. Railway/activity events may enter the distinct audit path.
 - **Preview/production:** separate database, cookie domain, CORS origins, webhook secrets, email rerouting and analytics ID. Never use production DB credentials in preview.
 - **Cache/redirects/headers:** hashed Vite assets are immutable; route HTML is revalidated. Deploy `public/_headers` and `_redirects` with the frontend.

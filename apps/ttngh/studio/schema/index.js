@@ -1,5 +1,5 @@
 import { contentIssues } from "../../src/lib/cms-validation.js";
-import { text, choice, refs, ref, image, seo, slug, links } from "./fields.js";
+import { text, choice, refs, ref, image, altField, seo, slug, links } from "./fields.js";
 const titled = [text("title", 120, true), slug, text("summary", 320, true), seo];
 const date = name => ({ name, type: "datetime", validation: Rule => Rule.required() });
 const bool = name => ({ name, type: "boolean", initialValue: false });
@@ -43,9 +43,12 @@ const pageContentFields = [
  text("scrollTitle",160),text("scrollText",600),text("scrollLabel",60),text("scrollHref",2048),text("scrollFrameTitle",160),image("scrollImage"),seo,
 ];
 const galleryPhoto = {name:"photos",type:"array",of:[{type:"object",fields:[image(),text("caption",240),choice("consentStatus",["pending","approved","withdrawn"],"pending")]}],validation:Rule=>Rule.required().min(1)};
+const storyBody = {...text("body",5000,true),title:"Story text",description:"Plain text. Leave a blank line between paragraphs."};
+const galleryLink = {...ref("gallery","galleryAlbum"),title:"Gallery album",description:"Optional. Adds a link to this album on the Gallery page."};
+const coverageDate = {name:"publishedAt",title:"Publisher's date",type:"date",description:"The date the publisher released the report.",validation:Rule=>Rule.required()};
 const portableBody = {name:"body",title:"Article content",type:"array",description:"Use headings, lists and links to structure the publication. Raw HTML is not supported.",validation:Rule=>Rule.required().min(1),of:[
  {type:"block",styles:[{title:"Paragraph",value:"normal"},{title:"Heading 2",value:"h2"},{title:"Heading 3",value:"h3"},{title:"Quote",value:"blockquote"}],lists:[{title:"Bulleted list",value:"bullet"},{title:"Numbered list",value:"number"}],marks:{decorators:[{title:"Bold",value:"strong"},{title:"Italic",value:"em"}],annotations:[{name:"link",title:"Link",type:"object",fields:[{name:"href",type:"url",validation:Rule=>Rule.required().uri({allowRelative:true,scheme:["https"]})}]}]}},
- {...image("image"),fields:[text("alt",300,true,{description:"Describe the image in this article context."}),text("caption",240)]},
+ {...image("image"),fields:[altField("Describe the image in this article context."),text("caption",240)]},
 ]};
 const governanceFields = new Set(["owner", "reviewer", "reviewState", "lastReviewed", "safeguardingState", "consentStatus", "verificationStatus", "capacityApproved", "publicLinksApproved", "sources", "urgentSupportRelevant", "urgentSupportNotice"]);
 const advancedFields = new Set(["seo", "calendarUid", "timezone", "sortOrder"]);
@@ -78,6 +81,8 @@ const documents = {
  impactStat: [text("value",60,true),text("label",180,true),text("period",180,true),text("source",2000,true),text("owner",160,true),choice("verificationStatus",["pending","verified"])],
  partner: [text("name",120,true),image("logo"),text("link",2048),text("context",2000),order],
  galleryAlbum: [text("title",120,true),slug,text("summary",500,true),galleryPhoto,order],
+ eventStory: [...titled,{...image(),title:"Cover photo"},storyBody,{...galleryPhoto,title:"Photos",description:"Photos shown under the story. The cover photo is left out automatically if it is repeated here.",validation:Rule=>Rule.max(24)},galleryLink,{...links("links"),title:"Related links",description:"Optional links, such as coverage of the event. Use website paths or HTTPS addresses."},order],
+ mediaCoverage: [...titled,text("publisher",120,true),coverageDate,{...text("reportUrl",2048,true),title:"Full report link",description:"The HTTPS address of the publisher's full report."},{...image(),title:"Main photo"},{...image("supportingImage"),title:"Second photo"},{...storyBody,title:"Summary text",description:"Your own short summary of the report, credited to the publisher. Plain text; leave a blank line between paragraphs."},galleryLink,order],
 };
 export const schemaTypes = Object.entries(documents).map(([name, fields]) => ({
  name, type:"document", title:name.replace(/([A-Z])/g," $1").replace(/^./,c=>c.toUpperCase()),

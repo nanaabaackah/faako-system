@@ -27,10 +27,41 @@ The organisation must name a CMS administrator and backup administrator, editori
 | partner | Homepage partner section | Name, logo/alt, safe link; approved context only |
 | pageContent | Inner-page heroes and ScrollExpand calls to action | Approved page copy, images, internal links and SEO; design and technical behaviour remain code-owned |
 | galleryAlbum | /gallery | Album title/summary/order and consent-approved Sanity photographs with contextual alt text |
+| eventStory | "Previous events" on /events, and /events/stories/[slug] | Title, summary, slug and SEO; cover photo/alt; plain-text story (blank line between paragraphs); optional consent-approved photos, gallery album link and related links (website paths or HTTPS) |
+| mediaCoverage | "In the news" on /news (and the homepage when no news is featured), and /news/coverage/[slug] | Title, summary, slug and SEO; publisher, the publisher's date, HTTPS link to the full report, main photo/alt; own short summary credited to the publisher; optional second photo and gallery album link |
 
 Both Studio and the build validate content. Studio errors block normal publishing; the build rejects invalid published records even if a token/API bypassed Studio. Sanity's native draft/publish state is the only publication state; draft and release namespaces are excluded from public builds. Duplicate slugs/singletons fail the build. SEO descriptions are 50–160 characters; titles max 120 and slugs max 96. Images must resolve to Sanity CDN assets with dimensions. News and resource Portable Text is rendered through an allowlisted component without raw HTML.
 
 ## Initial migration
+
+### Gallery, event stories and media coverage — 27 December 2026
+
+These used to be hard-coded in the website (`src/content/gallery.json`,
+`event-stories.js` and `press.js`). The website now reads them only from Sanity,
+with no code fallback, so a page that has no published record is simply absent.
+The copy, photos and alt text moved unchanged into
+`apps/ttngh/studio/migrations/move-editorial-content/content.js`.
+
+The move script creates 2 gallery albums, 4 event stories and 2 media coverage
+records as **drafts** with stable ids (`galleryAlbum.<slug>`, `eventStory.<slug>`,
+`mediaCoverage.<slug>`), uploading the 14 photos from `apps/ttngh/public`. It never
+changes a document that already exists, so it is safe to rerun. Dry run first:
+
+```sh
+SANITY_STUDIO_PROJECT_ID=<project-id> SANITY_STUDIO_DATASET=staging \
+  pnpm --dir apps/ttngh/studio exec sanity exec migrations/move-editorial-content/run.mjs --with-user-token
+```
+
+Add `-- --apply` to the end to create the drafts. Then, in Studio, publish the
+gallery albums first, then the event stories and media coverage. Do this on
+staging before the change reaches the staging website, and on production before
+it is released to `main`, so `/gallery`, `/events/stories/*` and `/news/coverage/*`
+never go missing. The records' ids contain a dot, so builds need `SANITY_READ_TOKEN`.
+
+Coverage dates use the publishers' report addresses (owner decision, 27 December
+2026): Pulse Ghana 22 October 2026 and Yemmey 28 October 2026. Pulse Ghana's own
+page metadata says 22 October 2025, which looks like an error on its site; check
+before publishing.
 
 ### Team draft preparation — 19 October 2026
 
