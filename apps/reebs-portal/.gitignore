@@ -29,3 +29,6 @@ data/users.secrets.csv
 
 # Local Netlify folder
 .netlify
+
+# Prisma writes its client to node_modules; this old copy was committed by mistake (RB-24).
+prisma/generated/
