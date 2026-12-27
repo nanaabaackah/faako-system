@@ -4,7 +4,7 @@ import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import { useAuth } from "../../components/AuthContext/AuthContext";
 import { AppIcon } from "/src/components/Icon/Icon";
-import { faEllipsisVertical } from "/src/icons/iconSet";
+import { faEllipsisVertical, faXmark } from "/src/icons/iconSet";
 import { AnimatedLoadingState, ERPFormNotice, SelectField } from "@faako/ui";
 import SearchField from "../../components/SearchField/SearchField";
 import TablePagination from "../../components/TablePagination/TablePagination";
@@ -624,7 +624,7 @@ function AdminRoles() {
                 onClick={() => setInviteOpen(false)}
                 aria-label="Close"
               >
-                ×
+                <AppIcon icon={faXmark} size={18} aria-hidden="true" />
               </button>
             </header>
             <form className="customers-form" onSubmit={addUser}>
@@ -734,7 +734,7 @@ function AdminRoles() {
                 onClick={() => setDetailUser(null)}
                 aria-label="Close"
               >
-                ×
+                <AppIcon icon={faXmark} size={18} aria-hidden="true" />
               </button>
             </header>
             <div className="roles-matrix">

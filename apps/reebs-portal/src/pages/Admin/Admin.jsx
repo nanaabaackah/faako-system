@@ -5305,7 +5305,7 @@ function Admin() {
                 onClick={() => setArchivedOpen(false)}
                 aria-label="Close"
               >
-                ✕
+                <AppIcon icon={faXmark} size={18} aria-hidden="true" />
               </button>
             </header>
             <div className="admin-kpi-detail-body">
@@ -5365,7 +5365,7 @@ function Admin() {
                 onClick={() => setDeletedOpen(false)}
                 aria-label="Close"
               >
-                ✕
+                <AppIcon icon={faXmark} size={18} aria-hidden="true" />
               </button>
             </header>
             <div className="admin-kpi-detail-body">

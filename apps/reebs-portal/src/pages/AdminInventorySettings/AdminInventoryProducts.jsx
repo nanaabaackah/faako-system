@@ -14,6 +14,7 @@ import {
   faEye,
   faEyeSlash,
   faTrash,
+  faXmark,
 } from "../../icons/iconSet";
 import ProductSetupDialog from "./ProductSetupDialog";
 import "./AdminInventorySettings.css";
@@ -725,7 +726,7 @@ function AdminInventoryProducts() {
                   onClick={() => setSelectedProductData(null)}
                   aria-label="Close"
                 >
-                  ✕
+                  <AppIcon icon={faXmark} size={18} aria-hidden="true" />
                 </button>
               </div>
               <div className="inventory-admin-product-data-modal-body">
