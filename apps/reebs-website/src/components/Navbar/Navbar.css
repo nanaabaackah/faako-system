@@ -657,7 +657,7 @@
   transform: translateY(-1px);
 }
 
-.navbar-search-result.is-ai-guide {
+.navbar-search-result.is-guide {
   border-color: rgba(var(--back-rgb), 0.24);
   background:
     linear-gradient(135deg, rgba(var(--other-rgb), 0.16), rgba(var(--white-rgb), 0.98));

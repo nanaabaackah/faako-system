@@ -83,7 +83,7 @@ const SEARCH_SHORTCUTS = [
   },
 ];
 
-const AI_SEARCH_GUIDES = [
+const SEARCH_GUIDES = [
   {
     path: '/rentals',
     title: 'This sounds like a rental request',
@@ -223,7 +223,7 @@ const getSearchResults = (query, inventoryEntries = []) => {
     .map(({ entry }) => entry);
 };
 
-const getAiSearchGuide = (query) => {
+const getSearchGuide = (query) => {
   const normalizedQuery = normalizeSearchValue(query);
   if (!normalizedQuery) return null;
 
@@ -231,7 +231,7 @@ const getAiSearchGuide = (query) => {
   let bestGuide = null;
   let bestScore = 0;
 
-  AI_SEARCH_GUIDES.forEach((guide) => {
+  SEARCH_GUIDES.forEach((guide) => {
     const keywords = normalizeSearchValue(guide.keywords);
     let score = 0;
 
@@ -256,8 +256,8 @@ const getAiSearchGuide = (query) => {
   if (bestGuide && bestScore > 0) {
     const includeQuery = bestGuide.path === '/shop' || bestGuide.path === '/rentals';
     return {
-      kind: 'ai',
-      label: 'AI Guide',
+      kind: 'guide',
+      label: 'Suggested',
       title: bestGuide.title,
       description: bestGuide.description,
       path: includeQuery ? `${bestGuide.path}?q=${encodeURIComponent(query.trim())}` : bestGuide.path,
@@ -265,8 +265,8 @@ const getAiSearchGuide = (query) => {
   }
 
   return {
-    kind: 'ai',
-    label: 'AI Guide',
+    kind: 'guide',
+    label: 'Suggested',
     title: `Ask about "${query.trim()}"`,
     description: 'No exact hit yet. Open contact for a tailored recommendation from REEBS.',
     path: '/contact',
@@ -458,9 +458,9 @@ const Navbar = ({ scrollContainerRef }) => {
     cartItemCount > 0 ? `Cart with ${cartItemCount} items` : 'Cart';
   const searchResults = getSearchResults(deferredSearchQuery, inventorySearchEntries);
   const hasSearchQuery = Boolean(deferredSearchQuery.trim());
-  const aiSearchGuide = hasSearchQuery ? getAiSearchGuide(deferredSearchQuery) : null;
-  const displayedSearchResults = aiSearchGuide
-    ? [aiSearchGuide, ...searchResults.filter((result) => result.path !== aiSearchGuide.path)]
+  const searchGuide = hasSearchQuery ? getSearchGuide(deferredSearchQuery) : null;
+  const displayedSearchResults = searchGuide
+    ? [searchGuide, ...searchResults.filter((result) => result.path !== searchGuide.path)]
         .slice(0, 8)
     : searchResults;
 
@@ -742,7 +742,7 @@ const Navbar = ({ scrollContainerRef }) => {
             </div>
 
             <p className="navbar-search-note">
-              Smart matching across core pages, rental inventory, and shop inventory.
+              Matches pages, rentals and shop items by keyword.
             </p>
 
             <div className="navbar-search-results">
@@ -757,14 +757,14 @@ const Navbar = ({ scrollContainerRef }) => {
               {displayedSearchResults.length ? (
                 <>
                   <p className="navbar-search-section-label">
-                    {hasSearchQuery ? 'Smart Matches' : 'Quick Links'}
+                    {hasSearchQuery ? 'Best matches' : 'Quick Links'}
                   </p>
                   <div className="navbar-search-result-list" role="list">
                     {displayedSearchResults.map((result) => (
                       <button
                         key={`${result.path}-${result.title}`}
                         type="button"
-                        className={`navbar-search-result ${result.kind === 'ai' ? 'is-ai-guide' : ''}`.trim()}
+                        className={`navbar-search-result ${result.kind === 'guide' ? 'is-guide' : ''}`.trim()}
                         role="listitem"
                         onClick={() => handleSearchNavigate(result.path)}
                       >
