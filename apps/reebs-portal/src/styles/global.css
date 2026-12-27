@@ -1,7 +1,9 @@
-@import url("https://fonts.cdnfonts.com/css/holiday-mango");
-@import url("https://fonts.googleapis.com/css2?family=Modak&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;500;600;700;800&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+/* Fonts are self-hosted (R8), as on the website. A third-party @import here could
+   blank the portal: this sheet arrives through lazily loaded route CSS, and Vite
+   rejects a route whose stylesheet reports an error, which a failed @import does.
+   Holiday Mango loads from a <link> in index.html, so its host failing costs only
+   that font. */
+@import "./fonts.css";
 
 :root {
   color-scheme: light;
