@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { getPublicStockUnits } from "../../utils/publicStock.js";
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
 import PublicCommercePaused from "../../components/PublicCommercePaused/PublicCommercePaused";
 import "./Checkout.css";
@@ -436,18 +437,16 @@ const Checkout = () => {
           .filter((item) => !cartItemKeys.has(getCartItemKey(item)))
           .filter((item) => {
             const status = typeof item?.status === "string" ? item.status.toLowerCase() : "";
-            const quantity = Number(item?.quantity ?? item?.stock ?? 0);
             return (
               item?.status !== false &&
               item?.isActive !== false &&
               status !== "unavailable" &&
-              Number.isFinite(quantity) &&
-              quantity > 0
+              getPublicStockUnits(item) > 0
             );
           })
           .sort((a, b) => {
-            const bQty = Number(b?.quantity ?? b?.stock ?? 0) || 0;
-            const aQty = Number(a?.quantity ?? a?.stock ?? 0) || 0;
+            const bQty = getPublicStockUnits(b);
+            const aQty = getPublicStockUnits(a);
             if (bQty !== aQty) return bQty - aQty;
             return `${a?.name || ""}`.localeCompare(`${b?.name || ""}`);
           })

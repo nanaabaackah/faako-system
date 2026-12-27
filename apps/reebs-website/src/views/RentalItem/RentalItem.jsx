@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { getPublicStockUnits } from "../../utils/publicStock.js";
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
 import "./RentalItem.css";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -43,9 +44,7 @@ const getRentalIdentity = (item = {}) =>
   String(item.id || item.productId || slugifyRentalValue(item.name || ""));
 
 const sortRecommendationItems = (a, b) => {
-  const aQuantity = Number(a.quantity ?? a.stock ?? 0);
-  const bQuantity = Number(b.quantity ?? b.stock ?? 0);
-  const quantityDiff = (Number.isFinite(bQuantity) ? bQuantity : 0) - (Number.isFinite(aQuantity) ? aQuantity : 0);
+  const quantityDiff = getPublicStockUnits(b) - getPublicStockUnits(a);
   if (quantityDiff !== 0) return quantityDiff;
   return `${a.name || ""}`.localeCompare(`${b.name || ""}`);
 };

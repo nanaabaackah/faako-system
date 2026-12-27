@@ -5,6 +5,7 @@ import {
   isOnlineShopItem,
   isTestCategoryItem,
 } from "../src/utils/frontendInventoryFilters.js";
+import { getPublicStockStatus } from "../src/utils/publicStock.js";
 import {
   getFrontendRentalCategory,
   getFrontendRentalDetailSlug,
@@ -62,6 +63,8 @@ const safeVariants = (item) =>
     .filter((variant) => String(variant?.status || "active").toLowerCase() === "active")
     .map((variant) => ({
       id: Number(variant?.id) || null,
+      // Kept while the API still sends it: the production "Show on website" backfill
+      // matches on these SKUs. The pages never publish them (src/content/publicCatalogue.js).
       sku: asText(variant?.sku),
       name: asText(variant?.variantName),
       number: asText(variant?.variantNumber),
@@ -112,7 +115,8 @@ const sanitizeItem = (item, kind, usedSlugs) => {
     availability:
       kind === "rental"
         ? (isFrontendRentalBookable(item) ? "check-date" : "unavailable")
-        : (Number(item?.quantity ?? item?.stock ?? 0) > 0 ? "in-stock" : "out-of-stock"),
+        // The API sends a status, not a count (R7); older responses with counts still work.
+        : (getPublicStockStatus(item) === "out-of-stock" ? "out-of-stock" : "in-stock"),
     variants: safeVariants(item),
   };
 };

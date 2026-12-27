@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { getPublicStockUnits } from "../../utils/publicStock.js";
 import "./Rentals.css";
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import SideNav from '/src/components/SideNav/SideNav';
@@ -124,14 +125,10 @@ const isContactPricing = (item = {}) => {
 
 const getRentalImage = (item = {}) => getCatalogItemImage(item);
 const getRentalCategoryBackground = (item = {}) => getCatalogItemBackground(item);
-const asNumber = (value, fallback = 0) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-};
 const getPopularityScore = (item = {}) => {
     const name = `${item.name || ""}`.toLowerCase();
     const category = getCategory(item);
-    const quantity = Math.max(0, asNumber(item.quantity ?? item.stock, 0));
+    const quantity = getPublicStockUnits(item);
     const image = getRentalImage(item);
     let score = 0;
 

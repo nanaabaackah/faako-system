@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getPublicStockUnits, getPublicVariantUnits } from "../../utils/publicStock.js";
 import "./Shop.css";
 import { Link, useSearchParams } from "react-router-dom";
 import { SelectField } from "@faako/ui";
@@ -122,14 +123,10 @@ const getActiveVariants = (item = {}) =>
     (variant) => String(variant?.status || "active").toLowerCase() === "active"
   );
 
-const getVariantAvailableQty = (variant = {}) => {
-  const explicit = Number(variant?.availableQty);
-  if (Number.isFinite(explicit)) return Math.max(0, explicit);
-  return Math.max(0, Number(variant?.stockQty ?? 0) - Number(variant?.reservedQty ?? 0));
-};
+// 1 or 0, never a count: the public API sends a stock status only (R7).
+const getVariantAvailableQty = (variant = {}) => getPublicVariantUnits(variant);
 
-const getInventoryQuantityValue = (item = {}) =>
-  Math.max(0, Number(item?.quantity ?? item?.stock ?? 0) || 0);
+const getInventoryQuantityValue = (item = {}) => getPublicStockUnits(item);
 
 const getCatalogItemAvailableQty = (item = {}) =>
   isVariantParentItem(item)
@@ -1067,14 +1064,14 @@ function Shop({ initialInventory = [] }) {
                         const stockLabel = hasVariants
                           ? effectiveSelectedVariant
                             ? selectedVariantQty > 0
-                              ? `${selectedVariantQty} left in stock`
+                              ? "In stock"
                               : "This option is out of stock"
                             : availableVariants.length > 0
                               ? `${availableVariants.length} option${availableVariants.length === 1 ? "" : "s"} available`
                               : "Unavailable"
                           : isSoldOut
-                            ? "Unavailable"
-                            : `${getQuantity(item)} left in stock`;
+                            ? "Out of stock"
+                            : "In stock";
                         return (
                           <article
                             key={item.id || item.productId || `${item.name}-${category}`}
@@ -1166,7 +1163,7 @@ function Shop({ initialInventory = [] }) {
                                               value={variant.id}
                                               disabled={optionQty <= 0}
                                             >
-                                              {`${getVariantOptionLabel(variant, variantDimensions, index)}${optionQty > 0 ? ` · ${optionQty} left` : " · Out of stock"}`}
+                                              {`${getVariantOptionLabel(variant, variantDimensions, index)}${optionQty > 0 ? "" : " · Out of stock"}`}
                                             </option>
                                           );
                                         })}

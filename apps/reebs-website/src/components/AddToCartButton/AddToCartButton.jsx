@@ -1,4 +1,5 @@
 import React from "react";
+import { getPublicStockUnits } from "../../utils/publicStock.js";
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
 import "./AddToCartButton.css";
 import { AppIcon } from "/src/components/Icon/Icon";
@@ -28,7 +29,7 @@ function AddToCartButton({
       : item.status === false || item.isActive === false
         ? "unavailable"
         : "";
-  const quantity = Number(item.quantity ?? item.stock ?? 0) || 0;
+  const quantity = getPublicStockUnits(item);
   const isUnavailable = statusValue === "unavailable";
   const isRental = isRentalCartItem(item);
   const maxSelectable = getCartItemMaxSelectableQuantity(inCart || item);

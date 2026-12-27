@@ -75,7 +75,8 @@ test("catalogue detail routes render durable content and truthful structured dat
     const product = entries.find((entry) => entry?.["@type"] === "Product");
     assert.ok(product, `${item.path} Product schema`);
     assert.equal(product.name, item.name);
-    assert.equal(product.sku, item.sku || undefined);
+    // SKUs are internal and never published (owner decision, 27 Dec 2026).
+    assert.equal(product.sku, undefined, `${item.path} must not publish a SKU`);
     if (!(item.kind === "rental" ? REEBS_PUBLIC_COMMERCE.bookingEnabled : REEBS_PUBLIC_COMMERCE.checkoutEnabled)) {
       assert.equal(product.offers, undefined, `${item.path} must not advertise an online offer while commerce is paused`);
     }
