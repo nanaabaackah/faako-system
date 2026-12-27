@@ -1,13 +1,12 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { galleryAlbums as fallbackAlbums } from "../content/gallery.js";
 import { organization } from "../content/home.js";
 import galleryStyles from "../styles/pages/gallery.css?url";
 import { getPageContent } from "../lib/page-content.js";
-import { contentOfType, cmsConfigured } from "../lib/cms-source.js";
+import { contentOfType } from "../lib/cms-source.js";
 const pageContent=await getPageContent("gallery");
 const cmsAlbums=await contentOfType("galleryAlbum");
-const albums=cmsConfigured?cmsAlbums.map(album=>({...album,slug:album.slug.current,photos:album.photos.map(photo=>({...photo,src:`${photo.url}?w=1600&auto=format`}))})):fallbackAlbums;
+const albums=cmsAlbums.map(album=>({...album,slug:album.slug.current,photos:album.photos.map(photo=>({...photo,src:`${photo.url}?w=1600&auto=format`}))}));
 ---
 <BaseLayout path="/gallery" seo={pageContent?.seo} title={`Event gallery | ${organization.name}`} description="Explore approved photographs from The Thriving Network GH events, outreach and community programmes." pageStyles={[galleryStyles]} breadcrumbs={[{name:"Home",path:"/"},{name:"Gallery",path:"/gallery"}]}>
   <main id="main-content" class="editorial-main gallery-page">

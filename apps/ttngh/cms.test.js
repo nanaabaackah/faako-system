@@ -1,55 +1,74 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fetchCmsDocuments, contentPath, assertRequiredCmsContent } from "./src/lib/cms-source.js";
-import { validateCmsDocuments } from "./src/lib/cms-validation.js";
+import { validateCmsDocuments, contentIssues } from "./src/lib/cms-validation.js";
 import { readFileSync } from "node:fs";
-import { pressCoverage } from "./src/content/press.js";
-import { galleryAlbums } from "./src/content/gallery.js";
-import { eventStories } from "./src/content/event-stories.js";
-test("event recaps have unique local routes and existing photos, without invented dates", () => {
-  assert.equal(eventStories.length, 4);
-  assert.equal(new Set(eventStories.map(story => story.slug)).size, 4);
-  for (const story of eventStories) {
-    assert.ok(story.title && story.summary && story.paragraphs.length);
-    assert.equal(story.startDate, undefined);
-    for (const photo of [story.image, ...story.photos]) {
-      assert.ok(photo.width && photo.height && photo.alt);
-      assert.ok(readFileSync(new URL("./public" + photo.src, import.meta.url)).length);
-    }
+import { galleryAlbums, eventStories, mediaCoverage } from "./studio/migrations/move-editorial-content/content.js";
+import { planEditorialDrafts, imageFiles } from "./studio/migrations/move-editorial-content/plan.js";
+import { storyFromCms, coverageFromCms, paragraphsOf, formatCoverageDate } from "./src/lib/editorial-content.js";
+const moved = { galleryAlbums, eventStories, mediaCoverage };
+test("moved content keeps every public address, with no invented event dates", () => {
+  assert.deepEqual(eventStories.map(story => story.slug), ["african-science-academy","odorgonno-nilee-consult","vision-with-clarity","tema-school-outreach"]);
+  assert.deepEqual(mediaCoverage.map(item => item.slug), ["mental-health-education-odorgonno","nilee-ttngh-school-engagement"]);
+  assert.deepEqual(galleryAlbums.map(album => album.slug), ["african-science-academy","odorgonno-nilee-consult"]);
+  for (const story of eventStories) { assert.ok(story.title && story.summary && story.paragraphs.length); assert.equal(story.startDate, undefined); }
+});
+test("coverage cites the supplied publishers with the dates in their report addresses", () => {
+  assert.deepEqual(mediaCoverage.map(item => new URL(item.reportUrl).hostname), ["www.pulse.com.gh", "yemmey.com"]);
+  for (const item of mediaCoverage) {
+    assert.ok(item.summary.length < 320);
+    assert.ok(item.reportUrl.includes(item.publishedAt.replaceAll("-", "/")) || item.reportUrl.includes(item.publishedAt.replaceAll("-", "")));
+    assert.ok(item.paragraphs.join(" ").split(/\s+/).length < 150);
   }
 });
-test("press references use the supplied publishers without invented dates", () => {
-  assert.deepEqual(pressCoverage.map(item => new URL(item.href).hostname), ["www.pulse.com.gh", "yemmey.com"]);
-  for (const item of pressCoverage) { assert.ok(item.summary.length < 320); assert.equal(item.publishedAt, undefined); }
+test("every moved image is a bounded WebP in the site's public folder", () => {
+  const files = imageFiles(moved);
+  assert.equal(files.length, 14);
+  for (const file of files) {
+    const bytes = readFileSync(new URL("./public/" + file, import.meta.url));
+    assert.equal(bytes.toString("ascii", 8, 12), "WEBP", file);
+    assert.ok(bytes.length < 400000, file);
+  }
 });
-test("local gallery contains bounded reviewed WebP images and source IDs without CMS", () => {
-  const base = new URL("./public/images/gallery/", import.meta.url);
-  const albums = galleryAlbums;
-  assert.equal(albums.length, 2);
-  assert.equal(albums[0].title, "African Science Academy");
-  const ids = new Set();
-  for (const album of albums) for (const photo of album.photos) {
-    assert.ok(photo.alt && photo.driveId && photo.sourceName);
-    assert.ok(photo.width > 0 && photo.height > 0);
-    assert.ok(!ids.has(photo.driveId)); ids.add(photo.driveId);
-    const bytes = readFileSync(new URL(photo.file, base));
-    assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
-    assert.ok(bytes.length < 250000);
+test("the move creates only drafts with stable ids that pass Studio validation", () => {
+  const drafts = planEditorialDrafts(moved, file => `image-${file.replace(/\W/g, "")}-1600x1067-webp`);
+  assert.equal(drafts.length, 8);
+  assert.equal(new Set(drafts.map(doc => doc._id)).size, 8);
+  for (const doc of drafts) {
+    assert.match(doc._id, /^drafts\.(galleryAlbum|eventStory|mediaCoverage)\.[a-z0-9-]+$/);
+    assert.equal(doc._id, `drafts.${doc._type}.${doc.slug.current}`);
+    assert.deepEqual(contentIssues(doc), [], doc._id);
+  }
+  const story = drafts.find(doc => doc._id === "drafts.eventStory.odorgonno-nilee-consult");
+  assert.equal(story.gallery._ref, "galleryAlbum.odorgonno-nilee-consult");
+  assert.equal(story.gallery._weak, true);
+  assert.throws(() => planEditorialDrafts({ ...moved, eventStories: [{ ...eventStories[0], gallery: "missing" }] }, () => "image-x"));
+});
+test("CMS stories and coverage map to the page shape without code fallbacks", () => {
+  const image = { url: "https://cdn.sanity.io/images/p/d/a.webp", width: 1600, height: 1067, alt: "Alt" };
+  const story = storyFromCms({ slug: { current: "s" }, title: "T", summary: "S", body: "One.\n\n Two. \n\n", image, photos: [image], gallery: "album", links: [] });
+  assert.deepEqual(story.paragraphs, ["One.", "Two."]);
+  assert.equal(story.image.src, `${image.url}?w=1600&auto=format`);
+  assert.equal(story.photos[0].alt, "Alt");
+  const coverage = coverageFromCms({ slug: { current: "c" }, title: "T", summary: "S", body: "One.", image, publisher: "P", publishedAt: "2026-10-22", reportUrl: "https://example.org/r" });
+  assert.equal(coverage.supportingImage, undefined);
+  assert.equal(coverage.href, "https://example.org/r");
+  assert.equal(formatCoverageDate("2026-10-22"), "22 October 2026");
+  assert.deepEqual(paragraphsOf(undefined), []);
+  for (const file of ["src/components/EventStories.astro","src/components/PressCoverage.astro","src/pages/gallery.astro","src/pages/news/coverage/[slug].astro","src/pages/events/stories/[slug].astro"]) {
+    assert.doesNotMatch(readFileSync(new URL("./" + file, import.meta.url), "utf8"), /content\/(press|event-stories|gallery)/, file);
   }
 });
 const settings = {_id:"siteSettings",_type:"siteSettings",publishState:"published",organisationName:"Test organisation",tagline:"Test tagline",summary:"Test summary",email:"test@example.org"};
-test("news cards open local illustrated summaries and cite full external reports", () => {
+test("news cards open local summaries and cite the full external report", () => {
   const cards=readFileSync(new URL("./src/components/PressCoverage.astro",import.meta.url),"utf8");
   const detail=readFileSync(new URL("./src/pages/news/coverage/[slug].astro",import.meta.url),"utf8");
   assert.match(cards,/href=\{`\/news\/coverage\/\$\{item.slug\}`\}/);
   assert.match(detail,/href=\{story.href\}/);
-  for(const story of pressCoverage) {
-    assert.ok(story.image.src && story.supportingImage.src && story.paragraphs.length);
-    assert.ok(story.paragraphs.join(" ").split(/\s+/).length < 150);
-  }
+  assert.match(detail,/<time datetime=\{story.publishedAt\}>/);
   const gallery=readFileSync(new URL("./src/pages/gallery.astro",import.meta.url),"utf8");
   assert.match(gallery,/contentOfType\("galleryAlbum"\)/);
-  assert.match(gallery,/cmsConfigured\?cmsAlbums/);
+  assert.doesNotMatch(gallery,/fallbackAlbums/);
 });
 test("CMS is optional locally but required/partial configuration fails closed", async () => {
   assert.deepEqual(await fetchCmsDocuments({}), []);
@@ -77,7 +96,7 @@ test("required production content fails closed instead of silently using fallbac
 });
 test("singleton collisions fail and content paths preserve public route families", () => {
   assert.throws(()=>validateCmsDocuments([settings,{...settings,_id:"duplicate"}]));
-  for (const [type,path] of [["programme","programmes"],["newsArticle","news"],["resource","resources"]]) assert.equal(contentPath({_type:type,slug:{current:"approved-content"}}),`/${path}/approved-content`);
+  for (const [type,path] of [["programme","programmes"],["newsArticle","news"],["resource","resources"],["eventStory","events/stories"],["mediaCoverage","news/coverage"]]) assert.equal(contentPath({_type:type,slug:{current:"approved-content"}}),`/${path}/approved-content`);
 });
 const personImage = {url:"https://cdn.sanity.io/images/test/production/person.webp",width:800,height:1000,alt:"A team member"};
 const person = (id, extra = {}) => ({_id:id,_type:"teamMember",name:`Person ${id}`,role:"Role",biography:"Approved biography",quote:"Approved quote.",image:personImage,consentStatus:"approved",...extra});
