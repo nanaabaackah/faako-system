@@ -152,7 +152,11 @@ test("catalogues stay browsable while shop and rental actions are disabled", asy
   test.setTimeout(180_000);
   await page.goto("/shop", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !document.querySelector("astro-island[ssr]"));
-  await expect(page.getByRole("button", { name: "Online ordering unavailable" }).first()).toBeDisabled();
+  // While commerce is paused, products lead with a WhatsApp enquiry and there is no cart (R7).
+  const shopEnquiry = page.getByRole("link", { name: /^Ask about .+ on WhatsApp$/ }).first();
+  await expect(shopEnquiry).toBeVisible();
+  await expect(shopEnquiry).toHaveAttribute("href", /^https:\/\/wa\.me\/233277741943\?/);
+  await expect(page.getByRole("button", { name: /add to cart/i })).toHaveCount(0);
   await page.evaluate(() => sessionStorage.removeItem("reebs_inventory_cache_v2"));
   const inventoryResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/inventory"));
   await page.goto(rentalDetailPath, { waitUntil: "domcontentloaded" });
@@ -161,14 +165,14 @@ test("catalogues stay browsable while shop and rental actions are disabled", asy
   // The live fixture deliberately contains other rentals, not this published
   // detail. Hydration must not turn a valid static URL into a not-found page.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(catalogue.rentals[0].name);
-  await expect(page.getByRole("button", { name: "Online booking unavailable" }).first()).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Ask about dates on WhatsApp" }).first()).toHaveAttribute("href", /^https:\/\/wa\.me\/233277741943\?/);
   for (const route of [rentalDetailPath, shopDetailPath]) {
     await page.goto(route, { waitUntil: "domcontentloaded" });
     if (route === rentalDetailPath) {
       // Revisit with the inventory cache populated as well as the fresh request above.
       await page.waitForFunction(() => !document.querySelector("astro-island[ssr]"));
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(catalogue.rentals[0].name);
-      await expect(page.getByRole("button", { name: "Online booking unavailable" }).first()).toBeDisabled();
+      await expect(page.getByRole("link", { name: "Ask about dates on WhatsApp" }).first()).toHaveAttribute("href", /^https:\/\/wa\.me\/233277741943\?/);
     }
     const products = await page.locator('script[type="application/ld+json"]').evaluateAll((scripts) => scripts.flatMap((script) => {
       const value = JSON.parse(script.textContent || "{}");

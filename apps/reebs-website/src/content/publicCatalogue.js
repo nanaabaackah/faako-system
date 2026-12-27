@@ -3,10 +3,19 @@ import catalogue from "./public-catalogue.json";
 // SKUs are internal (owner decision, 27 Dec 2026). The committed snapshot still holds them
 // because the production "Show on website" backfill matches on them, so they are removed
 // here, before any page, island prop or structured data can carry them.
-const withoutSku = ({ sku: _sku, variants, ...item }) => ({
-  ...item,
-  variants: (Array.isArray(variants) ? variants : []).map(({ sku: _variantSku, ...variant }) => variant),
-});
+/**
+ * @template {{ sku?: unknown, variants?: unknown }} T
+ * @param {T} item
+ * @returns {Omit<T, "sku">}
+ */
+const withoutSku = (item) => {
+  const { sku: _sku, ...rest } = item;
+  const variants = Array.isArray(item.variants) ? item.variants : [];
+  return {
+    ...rest,
+    variants: variants.map(({ sku: _variantSku, ...variant }) => variant),
+  };
+};
 
 export const publicRentals = Object.freeze((catalogue.rentals || []).map(withoutSku));
 export const publicShopItems = Object.freeze((catalogue.shop || []).map(withoutSku));
