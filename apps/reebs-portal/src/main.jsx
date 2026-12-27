@@ -1,3 +1,6 @@
+// First import: the portal CSP has no 'unsafe-eval' (public/_headers), so zod
+// must be told not to probe for it before any schema is defined.
+import "@faako/validation/strict-csp";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
