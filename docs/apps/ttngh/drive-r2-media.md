@@ -36,7 +36,10 @@ The prior “zero images imported” issue is addressed by recursively listing f
 8. To transfer an approved derivative into the Sanity asset library, separately configure a restricted **server-only** `SANITY_ASSET_WRITE_TOKEN` and `TTNGH_MEDIA_SANITY_EXPORT_ENABLED=true` and run:
    `pnpm --filter @faako/ttngh-api media:to-sanity --id=<uuid>`
    Returns an asset ID, **not** a published event or page. Remove/disable the write token when no longer required.
-9. Editors can select the uploaded asset in Sanity Studio, supply the CMS image-field alt text, review the content and publish using TTNGH's existing approval, webhook and Cloudflare build flow. Record rights and approvals outside public documents.
+9. Editors can select the uploaded asset in Sanity Studio, review the content and publish using TTNGH's existing approval, webhook and Cloudflare build flow. Record rights and approvals outside public documents.
+   - **Alt text fills in automatically.** The export stores the approved alt text on the Sanity asset (description `TTNGH approved image. Alt: …`, source `TTNGH approved Google Drive library`). When an editor picks such an image, every CMS image field copies that text into its required alt field (`apps/ttngh/studio/schema/alt-from-library.js`). Editors should still check it suits the page.
+   - It only fills an empty field, or replaces text it filled itself when the image is swapped. Text an editor typed is never overwritten. Images not exported by this pipeline are left alone.
+   - The Studio tests check that the prefix and source still match `exportToSanity` in `services/ttngh-api/src/media/sync.js`; change both together.
 10. Re-run the dry-run plan to verify unchanged revisions are skipped. Uploading an updated Drive revision creates a **new** R2 asset; it never alters previously published pages automatically.
 11. Only after staging acceptance, repeat the verified configuration and a small sample in production. Do not copy staging media IDs or credentials into production.
 

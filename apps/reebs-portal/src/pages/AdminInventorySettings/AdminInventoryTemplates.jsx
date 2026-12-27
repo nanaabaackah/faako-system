@@ -135,7 +135,7 @@ function AdminInventoryTemplates() {
   return (
     <div className="admin-page inventory-admin-settings-page">
       <div className="admin-shell">
-        <AdminBreadcrumb items={[{ label: "Inventory", to: "/admin/inventory" }, { label: "Templates" }]} />
+        <AdminBreadcrumb items={[{ label: "Stock", to: "/admin/inventory" }, { label: "Templates" }]} />
         <AdminPageHeader
           title="Inventory template drafts"
           subtitle="Review stored draft wording. These drafts are not applied to outgoing messages or documents."

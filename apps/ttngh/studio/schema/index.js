@@ -1,5 +1,5 @@
 import { contentIssues } from "../../src/lib/cms-validation.js";
-import { text, choice, refs, ref, image, seo, slug, links } from "./fields.js";
+import { text, choice, refs, ref, image, altField, seo, slug, links } from "./fields.js";
 const titled = [text("title", 120, true), slug, text("summary", 320, true), seo];
 const date = name => ({ name, type: "datetime", validation: Rule => Rule.required() });
 const bool = name => ({ name, type: "boolean", initialValue: false });
@@ -45,7 +45,7 @@ const pageContentFields = [
 const galleryPhoto = {name:"photos",type:"array",of:[{type:"object",fields:[image(),text("caption",240),choice("consentStatus",["pending","approved","withdrawn"],"pending")]}],validation:Rule=>Rule.required().min(1)};
 const portableBody = {name:"body",title:"Article content",type:"array",description:"Use headings, lists and links to structure the publication. Raw HTML is not supported.",validation:Rule=>Rule.required().min(1),of:[
  {type:"block",styles:[{title:"Paragraph",value:"normal"},{title:"Heading 2",value:"h2"},{title:"Heading 3",value:"h3"},{title:"Quote",value:"blockquote"}],lists:[{title:"Bulleted list",value:"bullet"},{title:"Numbered list",value:"number"}],marks:{decorators:[{title:"Bold",value:"strong"},{title:"Italic",value:"em"}],annotations:[{name:"link",title:"Link",type:"object",fields:[{name:"href",type:"url",validation:Rule=>Rule.required().uri({allowRelative:true,scheme:["https"]})}]}]}},
- {...image("image"),fields:[text("alt",300,true,{description:"Describe the image in this article context."}),text("caption",240)]},
+ {...image("image"),fields:[altField("Describe the image in this article context."),text("caption",240)]},
 ]};
 const governanceFields = new Set(["owner", "reviewer", "reviewState", "lastReviewed", "safeguardingState", "consentStatus", "verificationStatus", "capacityApproved", "publicLinksApproved", "sources", "urgentSupportRelevant", "urgentSupportNotice"]);
 const advancedFields = new Set(["seo", "calendarUid", "timezone", "sortOrder"]);

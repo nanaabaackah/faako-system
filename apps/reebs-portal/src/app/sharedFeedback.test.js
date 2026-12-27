@@ -25,9 +25,9 @@ const NATIVE_DIALOG_ALLOWLIST = new Set([
   "pages/AdminRentals/AdminRentals.jsx",
   "pages/WebsiteTemplateEditor/WebsiteTemplateEditor.jsx",
 ]);
-const NATIVE_DIALOG_PATTERN = /window\.(confirm|alert)\(|(?<![.\w])(confirm|alert)\(\s*[`"']/;
+const NATIVE_DIALOG_PATTERN = /window\.(confirm|alert|prompt)\(|(?<![.\w])(confirm|alert|prompt)\(\s*[`"']/;
 
-test("no portal page outside the v1 allow-list uses window.confirm or alert", () => {
+test("no portal page outside the v1 allow-list uses window.confirm, alert or prompt", () => {
   const offenders = listSourceFiles(srcDir)
     .map((file) => path.relative(srcDir, file).split(path.sep).join("/"))
     .filter((file) => !NATIVE_DIALOG_ALLOWLIST.has(file))
