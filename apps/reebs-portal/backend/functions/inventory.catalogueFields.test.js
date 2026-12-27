@@ -17,9 +17,9 @@ test("D1: the public catalogue lists only items marked Show on website", () => {
   assert.match(publicBlock, /"isArchived", false\) = false/);
 });
 
-test("RB-09: public variants give the available quantity, not exact stock, reservations or reorder settings", () => {
-  assert.match(publicBlock, /'availableQty'/);
-  for (const field of ["'stockQty'", "'reservedQty'", "'reorderLevel'"]) {
+test("RB-09/R7: public variants say only whether they are in stock: no quantity, reservations or reorder settings", () => {
+  assert.match(publicBlock, /'inStock'/);
+  for (const field of ["'availableQty'", "'stockQty'", "'reservedQty'", "'reorderLevel'", "'sku'"]) {
     assert.equal(publicBlock.includes(field), false, field);
   }
   for (const field of ["purchasePrice", "saleValue", "vendorId", "ownership", "lastUpdatedBy"]) {

@@ -298,6 +298,62 @@ const withInventoryAliases = (item = {}) => {
   };
 };
 
+// The public catalogue's allow-list (owner decision, 27 Dec 2026). Anything not named here
+// never leaves the API for an anonymous request, even if the query above gains a column.
+export const PUBLIC_CATALOGUE_FIELDS = Object.freeze([
+  "id",
+  "name",
+  "description",
+  "itemType",
+  "sourceCategoryId",
+  "sourceCategoryName",
+  "sourceCategorySlug",
+  "sourceCategoryCode",
+  "specificCategory",
+  "rate",
+  "page",
+  "age",
+  "price",
+  "image",
+  "imageUrl",
+  "stockStatus",
+  "availability",
+  "attendantsNeeded",
+  "currency",
+  "variants",
+  // Category aliases the website already reads (withInventoryAliases).
+  "inventoryProductId",
+  "inventoryProductName",
+  "inventoryProductCode",
+  "productGroupId",
+  "productGroupName",
+  "productGroupCode",
+  "sourceCategory",
+  "sourcecategory",
+  "source_category",
+  "category",
+  "inventoryCategory",
+]);
+const PUBLIC_VARIANT_FIELDS = Object.freeze([
+  "id",
+  "variantName",
+  "variantNumber",
+  "color",
+  "size",
+  "inStock",
+  "priceOverride",
+]);
+const pickFields = (source, fields) =>
+  Object.fromEntries(fields.filter((field) => Object.hasOwn(source, field)).map((field) => [field, source[field]]));
+
+export const toPublicCatalogueItem = (row = {}) => {
+  const item = pickFields(withInventoryAliases(row), PUBLIC_CATALOGUE_FIELDS);
+  item.variants = (Array.isArray(row.variants) ? row.variants : []).map((variant) =>
+    pickFields(variant || {}, PUBLIC_VARIANT_FIELDS)
+  );
+  return item;
+};
+
 const INVENTORY_IMAGE_FALLBACK_SQL = `COALESCE(
   NULLIF(p."imageUrl", ''),
   NULLIF(si.image, ''),
@@ -541,15 +597,16 @@ export async function handler(event = {}) {
       }
 
       // Intentionally public: storefront inventory reads for the configured public organization only.
-      // Only items staff marked "Show on website" (owner decision D1, RB-09). Variants give the
-      // available quantity, not exact stock, reservations or reorder settings.
+      // Only active items staff marked "Show on website" (owner decisions D1 and R7, 27 Dec 2026).
+      // The response is an allow-list (PUBLIC_CATALOGUE_FIELDS): no SKU, no stock or variant
+      // quantities, no reservations, cost or internal settings. Stock is a status only:
+      // "in-stock" or "out-of-stock" for shop items, "check-date" for rentals.
       const organizationId = await resolveConfiguredPublicOrganizationId(client);
       await applyRequestOrganizationContext(client, organizationId);
       await seedDefaultSourceCategories(client, organizationId);
       const result = await client.query(
         `SELECT
            p.id,
-           p.sku,
            p.name,
            p.description,
            p."itemType" AS "itemType",
@@ -562,12 +619,14 @@ export async function handler(event = {}) {
            p.page,
            p.age,
            (p."price"::numeric / 100) AS price,
-           p.stock AS quantity,
            ${INVENTORY_IMAGE_FALLBACK_SQL} AS image,
            ${INVENTORY_IMAGE_FALLBACK_SQL} AS "imageUrl",
-           p."isActive" AS status,
            CASE
-             WHEN COALESCE(p."isActive", true) = false THEN 'Unavailable'
+             WHEN UPPER(COALESCE(p."sourceCategoryCode", '')) = 'RENTAL' THEN 'check-date'
+             WHEN p.stock IS NOT NULL AND p.stock <= 0 THEN 'out-of-stock'
+             ELSE 'in-stock'
+           END AS "stockStatus",
+           CASE
              WHEN UPPER(COALESCE(p."sourceCategoryCode", '')) = 'RENTAL' THEN 'Available'
              WHEN p.stock IS NOT NULL AND p.stock <= 0 THEN 'Unavailable'
              ELSE 'Available'
@@ -578,21 +637,19 @@ export async function handler(event = {}) {
              SELECT json_agg(
                json_build_object(
                  'id', v.id,
-                 'inventoryItemId', v."inventoryItemId",
-                 'sku', v.sku,
                  'variantName', v."variantName",
                  'variantNumber', v."variantNumber",
                  'color', v.color,
                  'size', v.size,
-                 'availableQty', GREATEST(v."stockQty" - v."reservedQty", 0),
-                 'priceOverride', CASE WHEN v."priceOverride" IS NULL THEN NULL ELSE (v."priceOverride"::numeric / 100) END,
-                 'status', v.status
+                 'inStock', (v."stockQty" - v."reservedQty") > 0,
+                 'priceOverride', CASE WHEN v."priceOverride" IS NULL THEN NULL ELSE (v."priceOverride"::numeric / 100) END
                )
                ORDER BY v.id
              )
              FROM "inventoryVariant" v
              WHERE v."organizationId" = p."organizationId"
                AND v."inventoryItemId" = p.id
+               AND LOWER(COALESCE(v.status, 'active')) = 'active'
            ), '[]'::json) AS variants
          FROM "product" p
          ${INVENTORY_IMAGE_FALLBACK_JOINS}
@@ -603,6 +660,7 @@ export async function handler(event = {}) {
            AND ${CORE_INVENTORY_SCOPE_SQL}
            AND COALESCE(p."isDeleted", false) = false
            AND COALESCE(p."isArchived", false) = false
+           AND COALESCE(p."isActive", true) = true
            AND p."showOnWebsite" = true
          ORDER BY p.id ASC`,
         [organizationId]
@@ -611,7 +669,9 @@ export async function handler(event = {}) {
       return {
         statusCode: 200,
         headers: getCorsHeaders(event),
-        body: JSON.stringify((Array.isArray(result.rows) ? result.rows : []).map(withInventoryAliases)),
+        body: JSON.stringify(
+          (Array.isArray(result.rows) ? result.rows : []).map(toPublicCatalogueItem)
+        ),
       };
     }
 

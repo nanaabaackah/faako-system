@@ -72,13 +72,27 @@ separate reviewed migration.
 
 ## How the API uses the fields (R4.2)
 
-- **Public catalogue.** The unauthenticated `GET /api/inventory` lists only active,
-  non-archived items with `showOnWebsite = true`. Its variants give `availableQty`
-  (stock minus reservations, never below 0). They no longer give `stockQty`,
-  `reservedQty` or `reorderLevel`; the website reads `availableQty` first. Cost,
-  supplier and ownership were never public and still are not. The rental endpoints
-  (`bouncy_castles`, `indoor_games`, `machines`) read their own tables and are not
-  filtered yet; that comes with the website work (R7).
+- **Public catalogue (R7, owner decision 27 Dec 2026).** The unauthenticated
+  `GET /api/inventory` lists only active, non-archived, non-deleted items with
+  `showOnWebsite = true` (inactive items are left out). Each item goes through an
+  allow-list (`PUBLIC_CATALOGUE_FIELDS` in `inventory.js`): no SKU, stock count,
+  reservations, reorder level, cost, supplier or ownership. Stock is a status,
+  `stockStatus`: `in-stock` or `out-of-stock` for shop items and `check-date` for
+  rentals. Only active variants are listed, with `inStock` instead of a quantity.
+- **Rental endpoints** (`bouncy_castles`, `indoor_games`, `machines`) follow the same
+  rules for anonymous requests (`_shared/publicRentalCatalogue.js`): only rows whose
+  stock item is active and shown on the website, allow-listed fields, `stockStatus`
+  `check-date`, and no quantities, piece counts or staff notes. Signed-in staff get
+  the full lists as before.
+- **Website.** `src/utils/publicStock.js` reads `stockStatus`, then the snapshot's
+  `availability`, then an old count, so the website works with either API. Pages show
+  "In stock" or "Out of stock", never "N left". The committed snapshot still holds
+  SKUs, because the production visibility backfill (step 3 above) matches on them, but
+  `src/content/publicCatalogue.js` removes them before any page sees an item, and a
+  test checks the built site contains none. Remove them from the snapshot once the
+  production backfill has run.
+  **Release order:** release the website before the portal API, or the current
+  website, which reads counts, would show every item as out of stock.
 - **Staff reads** return all three fields.
 - **Saves.** Owners and admins may send `showOnWebsite` (a boolean), `unit`
   (a short lowercase word such as `each`, `pack` or `pack of 6`) and `ownership`

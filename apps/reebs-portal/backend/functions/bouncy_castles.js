@@ -1,9 +1,16 @@
 /* eslint-disable no-undef */
 // Intentionally public: storefront catalog for the configured public organization only.
+// Anonymous requests get the website rules in _shared/publicRentalCatalogue.js.
 import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
 import { buildResponseHeaders, json } from "./_shared/http.js";
 import { resolveConfiguredPublicOrganizationId } from "./_shared/organization.js";
+import {
+  canFilterPublicRentals,
+  publicRentalProductFilter,
+  toPublicRentalRows,
+} from "./_shared/publicRentalCatalogue.js";
+import { requireUser } from "./_shared/userAuth.js";
 
 const responseHeaders = (event) => ({
   "Content-Type": "application/json",
@@ -11,6 +18,12 @@ const responseHeaders = (event) => ({
     methods: "GET,OPTIONS",
   }),
 });
+
+export const PUBLIC_BOUNCY_CASTLE_FIELDS = Object.freeze([
+  "id", "bouncerId", "name", "productId", "capacity", "recommendedAge", "priceRange",
+  "motorsToPump", "attendantsNeeded", "rate", "availability", "bestFor", "features",
+  "image", "images",
+]);
 
 const loadTableColumns = async (client, tableName) => {
   const result = await client.query(
@@ -46,6 +59,7 @@ export async function handler(event) {
   try {
     await client.connect();
     const organizationId = await resolveConfiguredPublicOrganizationId(client);
+    const isPublic = !(await requireUser(client, event));
     const [bouncyColumns, productColumns] = await Promise.all([
       loadTableColumns(client, "bouncy_castles"),
       loadTableColumns(client, "product"),
@@ -106,6 +120,12 @@ export async function handler(event) {
       queryValues.push(organizationId);
       filters.push(`b."organizationId" = $${queryValues.length}`);
     }
+    if (isPublic) {
+      if (!canFilterPublicRentals(productColumns) || !hasBouncyColumn("productId")) {
+        return { statusCode: 200, headers: responseHeaders(event), body: JSON.stringify([]) };
+      }
+      filters.push(publicRentalProductFilter("p"));
+    }
     const whereClause = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
     const orderBy = hasBouncyColumn("id")
       ? 'ORDER BY b."id" ASC'
@@ -141,7 +161,9 @@ export async function handler(event) {
     return {
       statusCode: 200,
       headers: responseHeaders(event),
-      body: JSON.stringify(result.rows),
+      body: JSON.stringify(
+        isPublic ? toPublicRentalRows(result.rows, PUBLIC_BOUNCY_CASTLE_FIELDS) : result.rows
+      ),
     };
   } catch (err) {
     if (err.code === "42P01") {
