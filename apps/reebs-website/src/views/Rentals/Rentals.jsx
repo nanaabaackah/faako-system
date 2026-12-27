@@ -25,6 +25,7 @@ import {
     shouldExcludeFrontendRental,
     slugifyRentalValue,
 } from '/src/utils/rentalCatalog';
+import { STOREFRONT_CART_ENABLED, buildWhatsAppEnquiryUrl } from "../../config/storefrontCommerce.js";
 
 const MAX_RENTALS_QUERY_LENGTH = 80;
 const SEARCH_DIACRITICS = /[\u0300-\u036f]/g;
@@ -560,13 +561,24 @@ function Rentals({ initialRentals = [] }) {
                                 Bounce houses, decor, concessions, and full setup help. We prep, deliver, and style so you can enjoy the celebration.
                             </p>
                             <div className="rentals-hero-actions">
-                                <button
-                                    type="button"
-                                    className="hero-btn hero-btn-primary"
-                                    onClick={() => openCart()}
-                                >
-                                    View cart
-                                </button>
+                                {STOREFRONT_CART_ENABLED ? (
+                                    <button
+                                        type="button"
+                                        className="hero-btn hero-btn-primary"
+                                        onClick={() => openCart()}
+                                    >
+                                        View cart
+                                    </button>
+                                ) : (
+                                    <a
+                                        className="hero-btn hero-btn-primary"
+                                        href={buildWhatsAppEnquiryUrl()}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                    >
+                                        Ask on WhatsApp
+                                    </a>
+                                )}
                                 <Link className="hero-btn hero-btn-ghost" to="/shop">
                                     Browse shop
                                 </Link>

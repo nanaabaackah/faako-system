@@ -34,6 +34,7 @@ import {
   shouldExcludeFrontendRental,
   slugifyRentalValue,
 } from "/src/utils/rentalCatalog";
+import { buildWhatsAppEnquiryUrl } from "../../config/storefrontCommerce.js";
 // Bouncy castle variants are fetched from the database
 
 const rentalPath = (item) => getFrontendRentalDetailPath(item);
@@ -529,8 +530,14 @@ useEffect(() => {
                 >
                   Book this rental
                 </Link> : (
-                  <button type="button" className="hero-btn hero-btn-primary" disabled
-                    title={REEBS_PUBLIC_COMMERCE.disabledMessage}>Online booking unavailable</button>
+                  <a
+                    className="hero-btn hero-btn-primary"
+                    href={buildWhatsAppEnquiryUrl(displayRentalName)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Ask about dates on WhatsApp
+                  </a>
                 )}
                 {cartReadyRental ? (
                   <div className="rental-cart-slot">

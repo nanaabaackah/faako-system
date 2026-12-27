@@ -27,6 +27,7 @@ import {
   getCatalogItemDisplayName,
   getCatalogItemImage,
 } from "/src/utils/itemMediaBackgrounds";
+import { STOREFRONT_CART_ENABLED, buildWhatsAppEnquiryUrl } from "../../config/storefrontCommerce.js";
 
 const SHOP_CATEGORY_PAGE_SIZE = 15;
 const MAX_SHOP_QUERY_LENGTH = 80;
@@ -763,12 +764,23 @@ function Shop({ initialInventory = [] }) {
             </p>
 
             <div className="shop-hero-actions">
-              <button
-                className="shop-cart-btn hero-btn hero-btn-primary"
-                onClick={() => openCart()}
-              >
-                View cart
-              </button>
+              {STOREFRONT_CART_ENABLED ? (
+                <button
+                  className="shop-cart-btn hero-btn hero-btn-primary"
+                  onClick={() => openCart()}
+                >
+                  View cart
+                </button>
+              ) : (
+                <a
+                  className="hero-btn hero-btn-primary"
+                  href={buildWhatsAppEnquiryUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Ask on WhatsApp
+                </a>
+              )}
               <Link className="hero-btn hero-btn-ghost" to="/rentals">
                 Browse rentals
               </Link>
@@ -1174,9 +1186,9 @@ function Shop({ initialInventory = [] }) {
                                     </div>
                                   ) : null}
 
-                                  {selectedCartItem ? (
+                                  {selectedCartItem || !STOREFRONT_CART_ENABLED ? (
                                     <AddToCartButton
-                                      item={selectedCartItem}
+                                      item={selectedCartItem || addTargetItem}
                                       onCartChange={(action) => {
                                         if (action === "removed") {
                                           setAnnounce(`${addTargetName} removed from cart`);

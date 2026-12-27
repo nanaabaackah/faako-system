@@ -20,6 +20,7 @@ import {
   saveExpiringDraft,
 } from '@faako/utils';
 import { openReebsCookiePreferences } from '../../utils/analytics';
+import { STOREFRONT_CART_ENABLED } from "../../config/storefrontCommerce.js";
 
 const MENU_LINKS = [
   { to: '/', label: 'Home' },
@@ -34,7 +35,7 @@ const ACCOUNT_LINKS = [
   { to: '/login', label: 'Staff login' },
   { to: '/customer-login', label: 'Continue booking' },
   { to: '/book', label: 'Booking portal' },
-  { to: '/checkout', label: 'Checkout' },
+  ...(STOREFRONT_CART_ENABLED ? [{ to: '/checkout', label: 'Checkout' }] : []),
 ];
 
 const COMPANY_LINKS = [

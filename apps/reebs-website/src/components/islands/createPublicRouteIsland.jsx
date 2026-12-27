@@ -12,6 +12,7 @@ import CartOverlay from "../CartOverlay/CartOverlay.jsx";
 import Footer from "../Footer/Footer.jsx";
 import Navbar from "../Navbar/Navbar.jsx";
 import PartyConfetti from "../PartyConfetti/PartyConfetti.jsx";
+import { STOREFRONT_CART_ENABLED } from "../../config/storefrontCommerce.js";
 
 export const createPublicRouteIsland = (
   PageComponent,
@@ -34,7 +35,7 @@ export const createPublicRouteIsland = (
             element={<PageComponent {...pageProps} {...runtimePageProps} />}
           />
         </Routes>
-        <CartOverlay />
+        {STOREFRONT_CART_ENABLED ? <CartOverlay /> : null}
       </>
     );
 

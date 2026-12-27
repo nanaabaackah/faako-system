@@ -61,6 +61,24 @@ Delivery, Payments and Customers send nothing while they are off, whatever the
 user's role allows. See `dashboard-quick-access-revamp.md`, "REEBS v1.0.0 stock
 dashboard".
 
+## Website while public commerce is paused (R7)
+
+Owner decisions, 27 Dec 2026. `REEBS_PUBLIC_COMMERCE` (in `packages/config`) still keeps
+checkout and booking off, and the storefront now matches what that means for visitors.
+`STOREFRONT_CART_ENABLED` in `apps/reebs-website/src/config/storefrontCommerce.js` is
+true only when one of the two is on.
+
+- While it is off there is no cart: no cart button in the header (desktop or mobile), no
+  cart drawer, no View cart buttons, and no Cart or Checkout links in the footer or
+  account navigation. `/cart` shows the same paused page as `/checkout`, and `/book`
+  already did.
+- Products lead with an enquiry. Cards say "Enquire on WhatsApp", and the shop and
+  rentals heroes and both detail pages say "Ask on WhatsApp", with a message that names
+  the item, sent to +233 24 423 8419, the number used across the site.
+- The home page "New arrivals" popup is removed.
+- Switching checkout or booking back on restores every cart control. That is still a
+  reviewed code change (see the comment in `reebsPublicCommerce.js`).
+
 ## Before releasing the policy to an environment
 
 1. On every POS device, open Sync Review and confirm nothing is queued. Queued

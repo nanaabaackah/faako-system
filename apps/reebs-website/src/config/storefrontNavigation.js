@@ -1,3 +1,5 @@
+import { STOREFRONT_CART_ENABLED } from "./storefrontCommerce.js";
+
 export const STOREFRONT_PRIMARY_NAVIGATION = Object.freeze([
   { href: "/", label: "Home" },
   { href: "/shop", label: "Shop" },
@@ -13,8 +15,13 @@ export const STOREFRONT_HEADER_NAVIGATION = Object.freeze(
 
 export const STOREFRONT_ACCOUNT_NAVIGATION = Object.freeze([
   { href: "/customer-login", label: "Customer login" },
-  { href: "/cart", label: "Cart" },
-  { href: "/checkout", label: "Checkout" },
+  // Cart and checkout links only while online ordering or booking is on (R7).
+  ...(STOREFRONT_CART_ENABLED
+    ? [
+        { href: "/cart", label: "Cart" },
+        { href: "/checkout", label: "Checkout" },
+      ]
+    : []),
 ]);
 
 export const STOREFRONT_HELP_NAVIGATION = Object.freeze([

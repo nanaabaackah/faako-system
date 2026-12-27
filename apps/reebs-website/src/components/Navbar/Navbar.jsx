@@ -11,6 +11,7 @@ import { fetchInventoryWithCache, splitInventory } from '/src/utils/inventoryCac
 import { isOnlineShopItem, isTestCategoryItem } from '/src/utils/frontendInventoryFilters';
 import { getCatalogItemDisplayName } from '/src/utils/itemMediaBackgrounds';
 import { buildPortalUrl } from '../../utils/portal';
+import { STOREFRONT_CART_ENABLED } from "../../config/storefrontCommerce.js";
 
 const NAV_LINKS = [
   { label: 'Home', path: '/' },
@@ -615,21 +616,23 @@ const Navbar = ({ scrollContainerRef }) => {
         <div className="navbar-col navbar-col-actions">
           {renderCurrencySelect()}
           {renderSearchTrigger()}
-          <button
-            type="button"
-            className="navbar-cart-btn navbar-icon-btn"
-            aria-label={cartAriaLabel}
-            title={cartAriaLabel}
-            onClick={handleCartOpen}
-          >
-            <AppIcon icon={faShoppingCart} aria-hidden="true" />
-            <span className="sr-only">Cart</span>
-            {cartItemCount > 0 ? (
-              <span className="navbar-cart-count" aria-hidden="true">
-                {cartItemCount > 99 ? "99+" : cartItemCount}
-              </span>
-            ) : null}
-          </button>
+          {STOREFRONT_CART_ENABLED ? (
+            <button
+              type="button"
+              className="navbar-cart-btn navbar-icon-btn"
+              aria-label={cartAriaLabel}
+              title={cartAriaLabel}
+              onClick={handleCartOpen}
+            >
+              <AppIcon icon={faShoppingCart} aria-hidden="true" />
+              <span className="sr-only">Cart</span>
+              {cartItemCount > 0 ? (
+                <span className="navbar-cart-count" aria-hidden="true">
+                  {cartItemCount > 99 ? "99+" : cartItemCount}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
           {renderAuthAction()}
           {authReady && user ? (
             <button type="button" className="navbar-signout" onClick={handleLogout}>
@@ -670,21 +673,23 @@ const Navbar = ({ scrollContainerRef }) => {
           {renderLinks(() => setMobileOpen(false))}
           <div className="navbar-mobile-actions">
             {renderCurrencySelect('navbar-currency-select-mobile')}
-            <button
-              type="button"
-              className="navbar-cart-btn navbar-icon-btn"
-              aria-label={cartAriaLabel}
-              title={cartAriaLabel}
-              onClick={handleCartOpen}
-            >
-              <AppIcon icon={faShoppingCart} aria-hidden="true" />
-              <span className="sr-only">Cart</span>
-              {cartItemCount > 0 ? (
-                <span className="navbar-cart-count" aria-hidden="true">
-                  {cartItemCount > 99 ? "99+" : cartItemCount}
-                </span>
-              ) : null}
-            </button>
+            {STOREFRONT_CART_ENABLED ? (
+              <button
+                type="button"
+                className="navbar-cart-btn navbar-icon-btn"
+                aria-label={cartAriaLabel}
+                title={cartAriaLabel}
+                onClick={handleCartOpen}
+              >
+                <AppIcon icon={faShoppingCart} aria-hidden="true" />
+                <span className="sr-only">Cart</span>
+                {cartItemCount > 0 ? (
+                  <span className="navbar-cart-count" aria-hidden="true">
+                    {cartItemCount > 99 ? "99+" : cartItemCount}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
             {renderAuthAction(() => setMobileOpen(false))}
             {authReady && user ? (
               <button type="button" className="navbar-signout" onClick={handleLogout}>

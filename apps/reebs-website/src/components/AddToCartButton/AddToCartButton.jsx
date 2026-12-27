@@ -3,7 +3,7 @@ import { getPublicStockUnits } from "../../utils/publicStock.js";
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
 import "./AddToCartButton.css";
 import { AppIcon } from "/src/components/Icon/Icon";
-import { faMinus, faPlus, faShoppingCart, faTrash } from "/src/icons/iconSet";
+import { faMinus, faPlus, faShoppingCart, faTrash, faWhatsapp } from "/src/icons/iconSet";
 import { useCart } from "/src/components/CartContext/CartContext";
 import {
   getCartItemKey,
@@ -13,6 +13,7 @@ import {
 } from "/src/utils/cart";
 import { getCatalogItemDisplayName } from "/src/utils/itemMediaBackgrounds";
 
+import { buildWhatsAppEnquiryUrl } from "../../config/storefrontCommerce.js";
 function AddToCartButton({
   item,
   onCartChange,
@@ -69,12 +70,19 @@ function AddToCartButton({
   };
 
   if (!(isRental ? REEBS_PUBLIC_COMMERCE.bookingEnabled : REEBS_PUBLIC_COMMERCE.checkoutEnabled)) {
+    // Ordering is paused: lead with an enquiry instead of a disabled cart button (R7).
     return (
-      <button type="button" className="shop-add-to-cart" data-variant={variant}
-        disabled title={REEBS_PUBLIC_COMMERCE.disabledMessage}>
-        <AppIcon icon={faShoppingCart} />
-        <span>{isRental ? "Online booking unavailable" : "Online ordering unavailable"}</span>
-      </button>
+      <a
+        className="shop-add-to-cart shop-enquire"
+        data-variant={variant}
+        href={buildWhatsAppEnquiryUrl(itemDisplayName)}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Ask about ${itemDisplayName} on WhatsApp`}
+      >
+        <AppIcon icon={faWhatsapp} />
+        <span>Enquire on WhatsApp</span>
+      </a>
     );
   }
 
