@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import "./Home.css";
-import PopupModal from "../../components/PopupModal/PopupModal";
 import { useCart } from "../../components/CartContext/CartContext";
 import {
   fetchInventoryWithCache,
@@ -198,7 +197,6 @@ function Home() {
   return (
     <>
       <a href="#main" className="skip-link">Skip to main content</a>
-      <PopupModal />
 
       <main className="home" id="main" role="main">
         <HomeHeroSection
