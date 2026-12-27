@@ -258,7 +258,7 @@ export const PORTFOLIO_PROJECT_REGISTRY = [
       "Authenticated operations portal for REEBS inventory, bookings, orders, invoices, reports, staff, and water workflows.",
     longDescription:
       "Internal admin portal and API host for REEBS business workflows. Keep operational screenshots and data private until explicitly sanitized.",
-    techStack: ["React", "Vite", "Express", "Prisma", "PostgreSQL", "Netlify-style functions"],
+    techStack: ["React", "Vite", "Express", "Prisma", "PostgreSQL", "Railway"],
     features: [
       "Inventory management",
       "Booking and order management",
