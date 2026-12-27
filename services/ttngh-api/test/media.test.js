@@ -86,3 +86,11 @@ test("new media stays private until rights and alt text are approved", async () 
   assert.equal(updates,1);
   await assert.rejects(service.exportToSanity(id,{project:"d5k303l7",dataset:"production",token:"synthetic"}),/Approved media/);
 });
+
+test("image processing runs libvips on one thread with no operation cache", () => {
+  // images.js imports the configured instance; the settings are process-wide.
+  assert.equal(sharp.concurrency(), 1);
+  const cache = sharp.cache();
+  assert.equal(cache.memory.max, 0);
+  assert.equal(cache.items.max, 0);
+});

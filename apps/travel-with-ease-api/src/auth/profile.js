@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp from "../media/sharp.js";
 import { z } from "zod";
 import { ContentError } from "../content/schema.js";
 
