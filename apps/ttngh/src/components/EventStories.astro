@@ -1,12 +1,13 @@
 ---
-import { eventStories } from "../content/event-stories.js";
+import { eventStories } from "../lib/editorial-content.js";
 import Icon from "./Icon.jsx";
 import "../styles/components/event-listings.css";
 import { eventPath, formatEventDate } from "../lib/events.js";
 const { pastEvents = [] } = Astro.props;
+const cmsStories = await eventStories();
 const stories = [
   ...pastEvents.map(event => ({...event, href:eventPath(event), image:{...event.image,src:event.image.url}, date:formatEventDate(event)})),
-  ...eventStories.filter(story => !pastEvents.some(event => event.slug === story.slug)).map(story => ({...story,href:`/events/stories/${story.slug}`})),
+  ...cmsStories.filter(story => !pastEvents.some(event => event.slug === story.slug)).map(story => ({...story,href:`/events/stories/${story.slug}`})),
 ];
 ---
 <section class="cms-content-section" aria-labelledby="event-stories-title" id="event-stories">

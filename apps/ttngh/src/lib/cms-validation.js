@@ -1,5 +1,5 @@
 // Shared by Studio validation and the build boundary. Plain text is intentional: no CMS HTML.
-export const cmsTypes = ["siteSettings", "homePage", "pageContent", "programme", "event", "newsArticle", "resource", "teamMember", "impactStat", "partner", "galleryAlbum"];
+export const cmsTypes = ["siteSettings", "homePage", "pageContent", "programme", "event", "newsArticle", "resource", "teamMember", "impactStat", "partner", "galleryAlbum", "eventStory", "mediaCoverage"];
 export const validSlug = value => typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 96;
 export const safeLink = value => {
   if (typeof value !== "string") return false;
@@ -37,14 +37,14 @@ export function contentIssues(doc) {
   const issues = [];
   const require = (key, max) => { if (!meaningful(doc[key], max)) issues.push(`Provide ${key} within its length limit.`); };
   if (!cmsTypes.includes(doc._type)) return ["Unknown document type."];
-  const titled = ["programme", "event", "newsArticle", "resource"];
+  const titled = ["programme", "event", "newsArticle", "resource", "eventStory", "mediaCoverage"];
   if (titled.includes(doc._type)) {
     require("title", 120); require("summary", 320);
     if (!validSlug(doc.slug?.current ?? doc.slug)) issues.push("Use a lowercase, hyphenated, unique slug.");
     if (!meaningful(doc.seo?.description, 160) || doc.seo.description.length < 50) issues.push("SEO description must be 50–160 characters.");
   }
   const image = doc.image || doc.logo;
-  const images = [doc.image, doc.logo, doc.heroImage, doc.scrollImage].filter(Boolean);
+  const images = [doc.image, doc.logo, doc.heroImage, doc.scrollImage, doc.supportingImage].filter(Boolean);
   for (const [key, max] of [["socialTitle",120],["socialDescription",320]]) {
     if (doc.seo?.[key] != null && !meaningful(doc.seo[key], max)) issues.push(`Provide ${key} within its length limit.`);
   }
@@ -58,7 +58,7 @@ export function contentIssues(doc) {
       } catch { issues.push("Invalid social image URL."); }
     }
   }
-  if (["programme", "event", "newsArticle", "teamMember", "partner"].includes(doc._type) && !image) issues.push("An approved image is required.");
+  if (["programme", "event", "newsArticle", "teamMember", "partner", "eventStory", "mediaCoverage"].includes(doc._type) && !image) issues.push("An approved image is required.");
   for (const candidate of images) if (!meaningful(candidate.alt, 300) || !(candidate.asset?._ref || candidate.url)) issues.push("Image asset and descriptive alt text are required.");
   for (const key of ["link", "registrationUrl", "onlineUrl", "actionHref"]) if (doc[key] && !safeLink(doc[key])) issues.push(`${key} must be a safe public URL.`);
   if (doc._type === "siteSettings") { require("organisationName", 120); require("tagline", 120); require("summary", 1000); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(doc.email || "")) issues.push("A public contact email is required."); for (const social of doc.socials || []) if (!safeLink(social.href) || !meaningful(social.label, 50)) issues.push("Provide a valid public social link and label."); }
@@ -120,10 +120,21 @@ export function contentIssues(doc) {
     require("title",120); require("summary",500);
     if (!validSlug(doc.slug?.current??doc.slug)) issues.push("Use a lowercase, hyphenated, unique slug.");
     if (!Array.isArray(doc.photos)||!doc.photos.length) issues.push("Add at least one approved gallery photograph.");
+  }
+  if (doc._type === "galleryAlbum" || (doc._type === "eventStory" && doc.photos?.length)) {
     for (const photo of doc.photos||[]) {
       if (photo.consentStatus!=="approved") issues.push("Every gallery photograph requires publication consent.");
       if (imageProblem(photo.image || photo)) issues.push("Every gallery photograph needs an approved asset, dimensions and alternative text.");
     }
+  }
+  if (doc._type === "eventStory") {
+    require("body", 5000);
+    for (const link of doc.links || []) if (!meaningful(link.label, 60) || !safeLink(link.href)) issues.push("Related links need a label and an approved internal or HTTPS destination.");
+  }
+  if (doc._type === "mediaCoverage") {
+    require("publisher", 120); require("body", 5000);
+    if (!safeLink(doc.reportUrl) || !String(doc.reportUrl).startsWith("https://")) issues.push("Link to the publisher's full report with an HTTPS address.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(doc.publishedAt || "") || !Number.isFinite(Date.parse(doc.publishedAt))) issues.push("Give the date the publisher released the report.");
   }
   return issues;
 }
@@ -140,7 +151,7 @@ export function validateCmsDocuments(documents) {
     used.add(key);
     if (doc._type === "teamMember" && doc._id === founderId && !meaningfulText(doc.quote, 1000)) issues.push("The founder profile needs a quote.");
     if (issues.length) throw new Error(`CMS publication blocked (${doc._type} "${documentLabel(doc)}"): ${issues.join(" ")}`);
-    for (const image of [doc.image, doc.logo, doc.heroImage, doc.scrollImage,...(doc.sections||[]).flatMap(section=>(section.items||[]).map(item=>item.image).filter(Boolean))].filter(Boolean)) {
+    for (const image of [doc.image, doc.logo, doc.heroImage, doc.scrollImage, doc.supportingImage,...(doc.sections||[]).flatMap(section=>(section.items||[]).map(item=>item.image).filter(Boolean))].filter(Boolean)) {
       const url = new URL(image.url);
       if (url.protocol !== "https:" || url.hostname !== "cdn.sanity.io" || ![image.width, image.height].every(n => Number.isInteger(n) && n > 0)) throw new Error("CMS image must be a valid Sanity asset with dimensions");
     }

@@ -2,7 +2,10 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { localTestServer } from "./local-test-server.mjs";
 import { mkdir } from "node:fs/promises";
-import { eventStories } from "../src/content/event-stories.js";
+// Run against a site built from a CMS dataset that has the moved content published
+// (for example staging); it expects the albums, stories and coverage from
+// studio/migrations/move-editorial-content.
+import { eventStories } from "../studio/migrations/move-editorial-content/content.js";
 const server=await localTestServer();
 let browser;
 try {
