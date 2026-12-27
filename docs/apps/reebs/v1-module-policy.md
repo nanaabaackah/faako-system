@@ -94,8 +94,8 @@ item that comes back gets its page back and loses its redirect.
 
 The build writes `dist/_redirects` with every static rule, catalogue rules included,
 ahead of the splat rules, because Cloudflare Pages applies the first rule that matches.
-It no longer writes `/* /404.html 404`: Cloudflare does not support a 404 rule, and
-Pages serves `404.html` for unknown paths by itself. Cloudflare allows 2,000 static
+The repo's `/* /404.html 404` fallback (checked by `pnpm hosting:check`) is written
+last, so it can never shadow a real redirect. Cloudflare allows 2,000 static
 rules, and the build fails before that limit; prune the oldest entries in the retired
 list if it is ever reached.
 

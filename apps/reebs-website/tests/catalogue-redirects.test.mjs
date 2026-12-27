@@ -63,7 +63,7 @@ test("RB-46: earlier redirects are kept, repointed, and dropped when the item re
   ]);
 });
 
-test("RB-46: catalogue redirects come before splat rules and the unsupported 404 rule is gone", () => {
+test("RB-46: catalogue redirects come before splat rules, and the 404 fallback comes last", () => {
   const base = [
     "/admin https://portal.example/ 302",
     "/admin/* https://portal.example/:splat 302",
@@ -76,7 +76,7 @@ test("RB-46: catalogue redirects come before splat rules and the unsupported 404
   const lines = text.trim().split("\n");
   assert.equal(legacyCount, 1);
   assert.equal(retiredCount, 1);
-  assert.equal(lines.includes("/* /404.html 404"), false);
+  assert.equal(lines.at(-1), "/* /404.html 404");
   const firstSplat = lines.findIndex((line) => line.split(" ")[0].includes("*"));
   assert.ok(lines.indexOf("/rentals/1 /rentals/castle-1 301") < firstSplat);
   assert.ok(lines.indexOf("/shop/plates /shop 301") < firstSplat);
@@ -100,5 +100,5 @@ test("RB-46: the committed redirect list and public _redirects are valid", () =>
   assert.equal(retired.schemaVersion, 1);
   assert.ok(Array.isArray(retired.redirects));
   const base = readFileSync(new URL("../public/_redirects", import.meta.url), "utf8");
-  assert.doesNotMatch(base, /\s404\s*$/m);
+  assert.match(base, /^\/\* \/404\.html 404$/m, "repo convention, checked by hosting:check");
 });

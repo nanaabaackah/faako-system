@@ -5,8 +5,10 @@
 // src/content/retired-catalogue-paths.json and sent to its category page, or to
 // /shop or /rentals when the category has gone too.
 //
-// Cloudflare applies the first matching rule, supports only 301/302/303/307/308
-// and 200, and allows 2,000 static rules, which should come before splat rules.
+// Cloudflare applies the first matching rule and allows 2,000 static rules, which
+// should come before splat rules. The repo's `/* /404.html 404` fallback (a Faako
+// convention checked by scripts/check-cloudflare-railway-readiness.mjs) goes last,
+// so it can never shadow a real redirect.
 
 export const MAX_STATIC_REDIRECTS = 2000;
 
@@ -75,17 +77,17 @@ const isDynamicRule = (line) => {
   return source.includes("*") || /\/:[A-Za-z]/.test(source);
 };
 
-// `/* /404.html 404` is not a rule Cloudflare supports; Pages serves 404.html
-// for unmatched paths by itself.
-const isUnsupportedNotFoundRule = (line) => /^\/\*\s+\S+\s+404$/.test(line);
+const isCatchAllRule = (line) => /^\/\*\s/.test(line);
 
 export const buildRedirectsFile = (baseText, catalogue, retired = []) => {
   const baseLines = String(baseText || "")
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("#") && !isUnsupportedNotFoundRule(line));
-  const baseStatic = baseLines.filter((line) => !isDynamicRule(line));
-  const baseDynamic = baseLines.filter(isDynamicRule);
+    .filter((line) => line && !line.startsWith("#"));
+  const catchAll = baseLines.filter(isCatchAllRule);
+  const ruleLines = baseLines.filter((line) => !isCatchAllRule(line));
+  const baseStatic = ruleLines.filter((line) => !isDynamicRule(line));
+  const baseDynamic = ruleLines.filter(isDynamicRule);
 
   const livePaths = new Set(itemsOf(catalogue).flatMap(pathsOf));
   const legacy = (Array.isArray(catalogue?.rentals) ? catalogue.rentals : [])
@@ -116,7 +118,7 @@ export const buildRedirectsFile = (baseText, catalogue, retired = []) => {
   }
 
   return {
-    text: `${[...baseStatic, ...catalogueRules, ...baseDynamic].join("\n")}\n`,
+    text: `${[...baseStatic, ...catalogueRules, ...baseDynamic, ...catchAll].join("\n")}\n`,
     legacyCount: legacy.length,
     retiredCount: retiredRules.length,
   };
