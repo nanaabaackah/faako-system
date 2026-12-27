@@ -1,17 +1,19 @@
-/* eslint-disable no-undef */
-// Intentionally public: storefront aggregate stats for the configured public organization only.
-import { resolvePgSslConfig } from "../../runtimeEnv.js";
-import { Client } from "pg";
+// Aggregate counts (products, open bookings, orders) for the signed-in Owner or Admin's
+// organisation. It used to be public for the old storefront, which exposed order and
+// booking volumes to anyone (RB-26). Nothing public calls it now, and it sits behind the
+// Reports module gate as well.
+import { createDatabaseClient } from "./_shared/databaseClient.js";
 import { buildResponseHeaders } from "./_shared/http.js";
-import {
-  applyRequestOrganizationContext,
-  resolveConfiguredPublicOrganizationId,
-} from "./_shared/organization.js";
+import { requireAdmin } from "./_shared/internalApi.js";
+import { createLogger } from "./_shared/logger.js";
+
+const METHODS = "GET,OPTIONS";
+const logger = createLogger("public-stats");
 
 const responseHeaders = (event) => ({
   "Content-Type": "application/json",
   ...buildResponseHeaders(event, {
-    methods: "GET,OPTIONS",
+    methods: METHODS,
   }),
 });
 
@@ -30,40 +32,37 @@ export async function handler(event = {}) {
     return json(event, 405, { error: "Method not allowed" });
   }
 
-  const client = new Client({
-    connectionString: process.env.DATABASE_URL,
-    ssl: resolvePgSslConfig(),
-  });
+  const client = createDatabaseClient({ component: "public-stats" });
 
   try {
     await client.connect();
-    const organizationId = await resolveConfiguredPublicOrganizationId(client);
-    await applyRequestOrganizationContext(client, organizationId);
+    const authResult = await requireAdmin(client, event, { methods: METHODS });
+    if (authResult.errorResponse) return authResult.errorResponse;
+    const { organizationId } = authResult;
 
-    const [inventoryRes, bookingsRes, ordersRes] = await Promise.all([
-      client.query(
-        `SELECT COUNT(*)::int AS count
-         FROM "product"
-         WHERE "organizationId" = $1
-           AND COALESCE("isDeleted", false) = false
-           AND COALESCE("isArchived", false) = false`,
-        [organizationId]
-      ),
-      client.query(
-        `SELECT COUNT(*)::int AS count
-         FROM "booking"
-         WHERE "organizationId" = $1
-           AND COALESCE(status, '') NOT ILIKE 'cancelled'
-           AND COALESCE(status, '') NOT ILIKE 'canceled'`,
-        [organizationId]
-      ),
-      client.query(
-        `SELECT COUNT(*)::int AS count
-         FROM "order"
-         WHERE "organizationId" = $1`,
-        [organizationId]
-      ),
-    ]);
+    // One connection runs one query at a time (pg 9 refuses overlapping queries).
+    const inventoryRes = await client.query(
+      `SELECT COUNT(*)::int AS count
+       FROM "product"
+       WHERE "organizationId" = $1
+         AND COALESCE("isDeleted", false) = false
+         AND COALESCE("isArchived", false) = false`,
+      [organizationId]
+    );
+    const bookingsRes = await client.query(
+      `SELECT COUNT(*)::int AS count
+       FROM "booking"
+       WHERE "organizationId" = $1
+         AND COALESCE(status, '') NOT ILIKE 'cancelled'
+         AND COALESCE(status, '') NOT ILIKE 'canceled'`,
+      [organizationId]
+    );
+    const ordersRes = await client.query(
+      `SELECT COUNT(*)::int AS count
+       FROM "order"
+       WHERE "organizationId" = $1`,
+      [organizationId]
+    );
 
     return json(event, 200, {
       inventoryCount: Number(inventoryRes.rows[0]?.count || 0),
@@ -72,7 +71,7 @@ export async function handler(event = {}) {
       updatedAt: new Date().toISOString(),
     });
   } catch (err) {
-    console.error("publicStats error", err);
+    logger.error({ error: err instanceof Error ? err.message : String(err) }, "Public stats failed.");
     return json(event, 500, { error: "Failed to load public stats" });
   } finally {
     await client.end().catch(() => {});
