@@ -36,7 +36,7 @@ test("R7: every cart control is behind the switch", () => {
 
 test("R7: products lead with a WhatsApp enquiry that names the item", () => {
   const url = new URL(buildWhatsAppEnquiryUrl("Giant Alphabet Floor Puzzle"));
-  assert.equal(url.origin + url.pathname, "https://wa.me/233244238419");
+  assert.equal(url.origin + url.pathname, "https://wa.me/233277741943");
   assert.equal(url.searchParams.get("text"), "Hello REEBS, I would like to ask about Giant Alphabet Floor Puzzle.");
   assert.match(new URL(buildWhatsAppEnquiryUrl()).searchParams.get("text"), /an item on your website/);
   const button = read("components/AddToCartButton/AddToCartButton.jsx");

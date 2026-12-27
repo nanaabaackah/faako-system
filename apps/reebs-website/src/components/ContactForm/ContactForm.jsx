@@ -8,6 +8,7 @@ import {
   loadExpiringDraft,
   saveExpiringDraft,
 } from '@faako/utils';
+import { PHONE_INPUT_PLACEHOLDER } from "../../config/contact.js";
 
 const CONTACT_DRAFT_KEY = "contactFormDraft";
 const MAX_NAME_LENGTH = 80;
@@ -287,7 +288,7 @@ function ContactForm() {
               name="phone"
               inputMode="tel"
               autoComplete="tel"
-              placeholder="+233 24 423 8419"
+              placeholder={PHONE_INPUT_PLACEHOLDER}
               pattern={"^[0-9+\\-()\\s]{7,}$"}
               value={formValues.phone}
               onChange={updateField("phone", MAX_PHONE_LENGTH)}

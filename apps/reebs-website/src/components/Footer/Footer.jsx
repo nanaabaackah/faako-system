@@ -22,6 +22,7 @@ import {
 } from '@faako/utils';
 import { openReebsCookiePreferences } from '../../utils/analytics';
 import { STOREFRONT_CART_ENABLED } from "../../config/storefrontCommerce.js";
+import { REEBS_PHONE_DISPLAY, REEBS_PHONE_HREF, REEBS_WHATSAPP_URL } from "../../config/contact.js";
 
 const MENU_LINKS = [
   { to: '/', label: 'Home' },
@@ -196,7 +197,7 @@ function Footer() {
                 <span>TikTok</span>
               </a>
               <a
-                href="https://wa.me/233244238419"
+                href={REEBS_WHATSAPP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="footer-link footer-social-link"
@@ -212,9 +213,9 @@ function Footer() {
               <Location size="18" variant="Linear" />
               <span>Sakumono Broadway, Tema, Ghana</span>
             </a>
-            <a href="tel:+233244238419">
+            <a href={REEBS_PHONE_HREF}>
               <Call size="18" variant="Linear" />
-              <span>+233 24 423 8419</span>
+              <span>{REEBS_PHONE_DISPLAY}</span>
             </a>
             <a href="mailto:info@reebspartythemes.com">
               <Sms size="18" variant="Linear" />

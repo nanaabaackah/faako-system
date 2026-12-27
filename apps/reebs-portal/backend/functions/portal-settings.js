@@ -11,6 +11,7 @@ import {
   STOCK_DEFAULTS_CONFIG_KEY,
   sanitizeStockDefaults,
 } from "./_shared/stockUnits.js";
+import { REEBS_CONTACT } from "@faako/config";
 
 const logger = createLogger("portal-settings");
 const METHODS = "GET,PUT,OPTIONS";
@@ -23,7 +24,7 @@ export const DEFAULT_PORTAL_PREFERENCES = Object.freeze({
 export const DEFAULT_DOCUMENT_IDENTITY = Object.freeze({
   storeName: "REEBS Party Themes",
   storeEmail: "info@reebspartythemes.com",
-  storePhone: "+233 24 478 1819",
+  storePhone: REEBS_CONTACT.phoneDisplay,
   storeAddress: "Sakumono Broadway, Tema, Ghana",
 });
 

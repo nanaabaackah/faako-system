@@ -52,7 +52,7 @@ test("document identity sanitizer trims values and validates strict updates", ()
       {
         storeName: "  REEBS   Party Themes ",
         storeEmail: " INFO@REEBSPARTYTHEMES.COM ",
-        storePhone: " +233 24 478 1819 ",
+        storePhone: " +233 27 774 1943 ",
         storeAddress: " Sakumono Broadway,   Tema, Ghana ",
       },
       { strict: true }

@@ -43,11 +43,12 @@ import {
   getVariantUnitPrice,
   isVariantParentItem,
 } from "../../utils/productVariants";
+import { REEBS_CONTACT } from "@faako/config";
 
 const COMPANY = {
   name: "REEBS Party Themes",
   location: "Sakumono Broadway, Tema, Ghana",
-  phone: "+233 24 478 1819",
+  phone: REEBS_CONTACT.phoneDisplay,
   email: "info@reebspartythemes.com",
   logo: "/imgs/brand/reebs_logo.png",
 };

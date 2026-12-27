@@ -2,9 +2,10 @@ import React from "react";
 import "./FAQ.css";
 import { Link } from "react-router-dom";
 import { faqSections } from "/src/content/faqContent";
+import { REEBS_PHONE_HREF, REEBS_WHATSAPP_URL } from "../../config/contact.js";
 
-const FAQ_PHONE_HREF = "tel:+233244238419";
-const FAQ_WHATSAPP_URL = "https://wa.me/233244238419";
+const FAQ_PHONE_HREF = REEBS_PHONE_HREF;
+const FAQ_WHATSAPP_URL = REEBS_WHATSAPP_URL;
 const FAQ_EMAIL_HREF = "mailto:info@reebspartythemes.com";
 
 const toAnchorId = (value = "") =>

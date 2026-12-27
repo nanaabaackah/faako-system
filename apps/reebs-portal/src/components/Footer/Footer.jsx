@@ -11,6 +11,7 @@ import {
   saveExpiringDraft,
 } from '@faako/utils';
 import { buildWebsiteUrl } from '/src/utils/website';
+import { REEBS_CONTACT } from "@faako/config";
 
 const MENU_LINKS = [
   { to: '/', label: 'Home' },
@@ -195,7 +196,7 @@ function Footer() {
                 <span>TikTok</span>
               </a>
               <a
-                href="https://wa.me/233244238419"
+                href={REEBS_CONTACT.whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="footer-link footer-social-link"
@@ -211,9 +212,9 @@ function Footer() {
               <Location size="18" variant="Linear" />
               <span>Sakumono Broadway, Tema, Ghana</span>
             </a>
-            <a href="tel:+233244238419">
+            <a href={REEBS_CONTACT.phoneHref}>
               <Call size="18" variant="Linear" />
-              <span>+233 24 423 8419</span>
+              <span>{REEBS_CONTACT.phoneDisplay}</span>
             </a>
             <a href="mailto:info@reebspartythemes.com">
               <Sms size="18" variant="Linear" />

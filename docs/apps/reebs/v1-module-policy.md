@@ -74,7 +74,11 @@ true only when one of the two is on.
   already did.
 - Products lead with an enquiry. Cards say "Enquire on WhatsApp", and the shop and
   rentals heroes and both detail pages say "Ask on WhatsApp", with a message that names
-  the item, sent to +233 24 423 8419, the number used across the site.
+  the item, sent to +233 27 774 1943.
+- The site has one phone and WhatsApp number, +233 27 774 1943 (owner, 27 Dec), held in
+  `REEBS_CONTACT` in `packages/config`. The website and the portal's document fallbacks
+  read it there. A business phone saved in Portal Settings still overrides it on portal
+  documents.
 - The home page "New arrivals" popup is removed.
 - Switching checkout or booking back on restores every cart control. That is still a
   reviewed code change (see the comment in `reebsPublicCommerce.js`).

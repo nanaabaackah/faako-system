@@ -30,6 +30,7 @@ import {
   shouldExcludeFrontendRental,
   slugifyRentalValue,
 } from "/src/utils/rentalCatalog";
+import { PHONE_INPUT_PLACEHOLDER } from "../../config/contact.js";
 // Bouncy castles are loaded from the database
 
 const rentalSlug = (item) => {
@@ -832,7 +833,7 @@ function Book({ initialRentals = [] }) {
                         name="phone"
                         inputMode="tel"
                         autoComplete="tel"
-                        placeholder="+233 24 423 8419"
+                        placeholder={PHONE_INPUT_PLACEHOLDER}
                         pattern="^[0-9+\\-()\\s]{7,}$"
                         value={formValues.phone}
                         onChange={updateFormValue("phone")}

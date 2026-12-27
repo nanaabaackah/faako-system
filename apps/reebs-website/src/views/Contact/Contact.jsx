@@ -5,11 +5,12 @@ import ContactForm from '/src/components/ContactForm/ContactForm';
 import { AppIcon } from '/src/components/Icon/Icon';
 import { faEnvelope, faPhone, faLocationDot, faClock } from '/src/icons/iconSet';
 import { faWhatsapp, faFacebook, faInstagram, faTiktok } from '/src/icons/iconSet';
+import { REEBS_PHONE_DISPLAY, REEBS_PHONE_HREF, REEBS_WHATSAPP_URL } from "../../config/contact.js";
 
-const CONTACT_PHONE_LABEL = '+233 24 423 8419';
-const CONTACT_PHONE_HREF = 'tel:+233244238419';
+const CONTACT_PHONE_LABEL = REEBS_PHONE_DISPLAY;
+const CONTACT_PHONE_HREF = REEBS_PHONE_HREF;
 const CONTACT_EMAIL = 'info@reebspartythemes.com';
-const CONTACT_WHATSAPP_URL = 'https://wa.me/233244238419';
+const CONTACT_WHATSAPP_URL = REEBS_WHATSAPP_URL;
 const CONTACT_MAP_URL = 'https://maps.app.goo.gl/ykfi2iVEBfEneTx16';
 const Map = lazy(() => import('/src/components/Map/Map'));
 

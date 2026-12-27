@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import "./About.css";
 import { Link } from 'react-router-dom';
 import { fetchInventoryWithCache, splitInventory } from '/src/utils/inventoryCache';
+import { REEBS_PHONE_HREF, REEBS_WHATSAPP_URL } from "../../config/contact.js";
 
 const formatCount = (value) => (Number.isFinite(value) ? `${value}+` : '…');
 
@@ -212,11 +213,11 @@ function About() {
                         <h3>Tell us the theme, we’ll handle the sparkle.</h3>
                     </div>
                     <div className="cta-actions">
-                        <a href="tel:+233244238419" className="cta-chip" aria-label="Call REEBS Party Themes">
+                        <a href={REEBS_PHONE_HREF} className="cta-chip" aria-label="Call REEBS Party Themes">
                             Call us
                         </a>
                         <a
-                            href="https://wa.me/233244238419"
+                            href={REEBS_WHATSAPP_URL}
                             className="cta-chip"
                             target="_blank"
                             rel="noopener noreferrer"
