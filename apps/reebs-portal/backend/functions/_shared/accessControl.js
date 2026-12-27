@@ -26,9 +26,10 @@ const LEGACY_ROLE_ALIASES = {
   viewer: "staff",
   custodian: "staff",
   sales: "staff",
-  // Owner decision (25 Dec 2026): v1 has no Manager, Warehouse or Driver role. The
-  // migration 20261225130000_remove_v1_roles moves those accounts to Staff; these
-  // aliases keep any label that slips past it on Staff, never on more.
+  // Owner decisions (25 and 27 Dec 2026): v1 has no Manager, Warehouse or Driver role,
+  // and no Sales, Viewer or Custodian label. The migration
+  // 20261225130000_remove_v1_roles moves all of them to Staff; these aliases keep any
+  // label that slips past it on Staff, never on more.
   manager: "staff",
   warehouse: "staff",
   driver: "staff",

@@ -168,15 +168,16 @@ the role replaces that.)
   - Production had one Driver and one Sales account on 24 Dec. Both gain Staff access:
     they can view stock and send edit requests for approval. A former Manager or Warehouse account
     loses access, including cost prices. An owner can give the cost switch back per user.
-- The API refuses a removed role on create, update and invite (400, "Manager,
-  Warehouse and Driver roles were removed in v1.0.0"); it does not quietly save them
-  as Staff. The role pickers no longer offer them.
+- The API refuses a removed role or label on create, update and invite (400, "That
+  role was removed in v1.0.0"); it does not quietly save them as Staff. The role pickers no longer offer them.
 - A stored label that slips past the migration reads as Staff (`LEGACY_ROLE_ALIASES`).
   It never gets more than Staff: allowed-role lists are compared by name, without the
   aliases (`hasAnyRole`, and `roleMatchesAllowedRoles` in the portal), so a list that
   still names `manager` or `driver` matches no one. Stock's own role helpers in
-  `inventory.js` read the label as written, so such a label is read only in Stock
-  (Viewer and Custodian labels too; production had none on 24 Dec).
+  `inventory.js` read the label as written, so such a label is read only in Stock.
+- The old Viewer and Custodian labels are removed the same way (owner, 27 Dec 2026):
+  the migration moves them to Staff and the API refuses them. Production had none
+  on 24 Dec.
 - Stock adjustments (`POST /api/stock`, `inventory:adjust`) and direct item edits are
   now Owner and Admin only. Staff send edit requests that an Owner or Admin approves.
 - Code in switched-off modules (Delivery, HR, Orders, Accounting) still names the

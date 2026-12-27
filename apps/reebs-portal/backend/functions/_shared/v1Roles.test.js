@@ -9,7 +9,7 @@ import {
   VALID_USER_ROLE_KEYS,
 } from "../users.js";
 
-const REMOVED = ["manager", "warehouse", "driver"];
+const REMOVED = ["manager", "warehouse", "driver", "sales", "viewer", "custodian"];
 
 test("v1 roles: only Owner, Admin, Staff and Water can be assigned", () => {
   assert.deepEqual([...VALID_USER_ROLE_KEYS].sort(), ["admin", "owner", "staff", "water"]);
@@ -60,7 +60,7 @@ test("v1 roles: the migration moves removed roles to Staff with an audit entry",
     new URL("../../../prisma/migrations/20261225130000_remove_v1_roles/migration.sql", import.meta.url),
     "utf8"
   );
-  assert.match(sql, /IN \('manager', 'warehouse', 'driver', 'sales'\)/);
+  assert.match(sql, /IN \('manager', 'warehouse', 'driver', 'sales', 'viewer', 'custodian'\)/);
   assert.match(sql, /SET role = 'Staff'/);
   assert.match(sql, /'previousRole', t\.previous_role/);
   assert.match(sql, /"acceptedAt" IS NULL/);

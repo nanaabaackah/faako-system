@@ -32,16 +32,20 @@ export const buildEmailFromNames = (firstName, lastName) => {
 export const buildFullName = (firstName, lastName) => {
   return [cleanNamePart(firstName), cleanNamePart(lastName)].filter(Boolean).join(" ").trim();
 };
-const LEGACY_ROLE_ALIASES = {
-  viewer: "staff",
-  custodian: "staff",
-  sales: "staff",
-};
-// Owner decision (25 Dec 2026): v1 has no Manager, Warehouse or Driver role. Asking
-// for one is refused, not quietly saved as Staff; a stored label reads as Staff.
-export const REMOVED_USER_ROLE_KEYS = new Set(["manager", "warehouse", "driver"]);
+// Owner decisions (25 and 27 Dec 2026): v1 has Owner, Admin, Staff and Water only. The
+// Manager, Warehouse and Driver roles and the old Sales, Viewer and Custodian labels
+// are removed. Asking for one is refused, not quietly saved as Staff; a stored label
+// that slips past the migration reads as Staff.
+export const REMOVED_USER_ROLE_KEYS = new Set([
+  "manager",
+  "warehouse",
+  "driver",
+  "sales",
+  "viewer",
+  "custodian",
+]);
 export const REMOVED_ROLE_ERROR =
-  "Manager, Warehouse and Driver roles were removed in v1.0.0. Choose Owner, Admin, Staff or Water.";
+  "That role was removed in v1.0.0. Choose Owner, Admin, Staff or Water.";
 export const isRemovedUserRole = (value) =>
   REMOVED_USER_ROLE_KEYS.has(String(value || "").trim().toLowerCase());
 // "superuser" is deliberately missing: that role is only given by a reviewed
@@ -54,8 +58,7 @@ export const VALID_USER_ROLE_KEYS = new Set([
 ]);
 export const normalizeRoleKey = (value) => {
   const normalized = String(value || "").trim().toLowerCase();
-  if (REMOVED_USER_ROLE_KEYS.has(normalized)) return "staff";
-  return LEGACY_ROLE_ALIASES[normalized] || normalized;
+  return REMOVED_USER_ROLE_KEYS.has(normalized) ? "staff" : normalized;
 };
 export const formatStoredRole = (value) => {
   const normalized = normalizeRoleKey(value);
@@ -66,7 +69,7 @@ const resolveRoleFilterKeys = (value) => {
   const normalized = normalizeRoleKey(value);
   if (!normalized) return [];
   if (normalized === "staff") {
-    return ["staff", "viewer", "custodian", "sales", ...REMOVED_USER_ROLE_KEYS];
+    return ["staff", ...REMOVED_USER_ROLE_KEYS];
   }
   return [normalized];
 };
