@@ -18,7 +18,7 @@
     "predeploy:local": "pnpm run prisma:generate && pnpm run prisma:migrate:deploy && pnpm run prisma:migrate:status",
     "predeploy": "pnpm run predeploy:local",
     "build": "echo \"No build step required for faako-api\"",
-    "start": "pnpm run server:with-migrate",
+    "start": "APP_ENV=production node ../../scripts/run-with-env-file.mjs .env.dev -- prisma migrate deploy && APP_ENV=production exec node src/server.js",
     "prisma:migrate:status": "node ../../scripts/run-with-env-file.mjs .env.dev -- prisma migrate status"
   },
   "dependencies": {

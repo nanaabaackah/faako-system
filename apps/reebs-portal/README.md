@@ -180,7 +180,7 @@ The API service should run the Express adapter from the monorepo root with `RAIL
 - Root build command: `node ./scripts/railway-service.mjs build`
 - Root start command: `node ./scripts/railway-service.mjs start`
 - Workspace build script: `pnpm --filter @faako/reebs-portal run db:generate`
-- Workspace start script: `pnpm --filter @faako/reebs-portal run server:with-migrate`
+- Workspace start script: `pnpm --filter @faako/reebs-portal run start` (API only; migrations run in the Railway pre-deploy command `db:deploy:prod` / `db:deploy:staging`)
 - Railway supplies `APP_ENV` and `NODE_ENV`; generic build/start scripts do not override them.
 - Staging uses `APP_ENV=staging` with `NODE_ENV=production`; production uses `APP_ENV=production` with `NODE_ENV=production`.
 - Public API base: `https://api.reebspartythemes.com`

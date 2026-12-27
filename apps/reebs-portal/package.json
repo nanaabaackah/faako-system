@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "start": "pnpm run server:with-migrate",
+    "start": "node backend/server.js",
     "dev": "pnpm run predeploy:local && pnpm run dev:frontend",
     "dev:frontend": "VITE_API_BASE_URL=http://localhost:8888 vite --host 0.0.0.0 --port 5174",
     "dev:backend": "APP_ENV=development NODE_ENV=development node backend/server.js",

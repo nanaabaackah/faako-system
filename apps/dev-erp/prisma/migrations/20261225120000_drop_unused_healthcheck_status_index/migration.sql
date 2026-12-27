@@ -1,0 +1,12 @@
+-- Drops an index that no query uses (0 scans in production; every HealthCheck
+-- query filters by "serviceId" or by "startedAt" alone). It takes about 80 MB
+-- on disk and is updated on every health-check insert and archival delete.
+--
+-- CONCURRENTLY does not block health-check inserts. It cannot run inside a
+-- transaction block, so it must stay the only statement in this file.
+--
+-- Rollback (run outside a transaction; builds without blocking writes):
+--   CREATE INDEX CONCURRENTLY IF NOT EXISTS "HealthCheck_status_startedAt_idx"
+--     ON "HealthCheck"("status", "startedAt");
+-- and restore @@index([status, startedAt]) on HealthCheck in schema.prisma.
+DROP INDEX CONCURRENTLY IF EXISTS "HealthCheck_status_startedAt_idx";

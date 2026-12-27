@@ -1,7 +1,7 @@
 # REEBS Portal and API deployment
 
 - **Hosting/domain:** portal static frontend at the approved portal domain; Express/Prisma API on Railway at the approved API domain. The public Astro site is a separate deployment.
-- **Build/runtime:** frontend `pnpm --filter @faako/reebs-portal run build`; API `server:with-migrate`. Generate/deploy Prisma before starting Node 22.
+- **Build/runtime:** frontend `pnpm --filter @faako/reebs-portal run build`; API `start` (`node backend/server.js`). Prisma migrations run once per deploy in the Railway pre-deploy command (`db:deploy:prod` / `db:deploy:staging`), not at startup. Node 22.
 - **Health/logs:** API health endpoint, structured/request-ID logs where adopted, operational audit logs, and read-only analytics-service health.
 - **Preview/production:** separate database, exact CORS origins, cookie domains, manager/user secrets, analytics secret and notification catchalls. Never point Playwright mutation suites at production.
 - **Cache/redirects/headers:** deploy portal `_headers`/`_redirects`; admin HTML should not be cached publicly; hashed assets may be immutable.

@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp from "./sharp.js";
 import { ContentError } from "./errors.js";
 
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
