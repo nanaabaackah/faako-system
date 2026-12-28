@@ -203,8 +203,11 @@ repeat-customer rate, and predicted inventory cover. The panel identifies whethe
 result came from the isolated Python service or the built-in fallback.
 
 ## UI and Styling
-- Global styles: `src/index.css`, `src/styles/reset.css`.
-- Page styles: `src/pages/master.css` and per-component CSS files.
+- Global styles: `src/index.css` (which loads `src/styles/global.css`) and `@faako/ui/compat.css`.
+- Shared admin styles: `src/styles/admin.css`. Import it from JavaScript, just before the page's
+  own stylesheet (`import "../../styles/admin.css";`), never with a CSS `@import`: a CSS import
+  copies the whole file into that page's chunk. `src/styles/adminStylesLoadOnce.test.js` checks this.
+- Page styles: per-page and per-component CSS files beside their components.
 - `ClickSpark` adds cursor spark effects site-wide.
 - `BackToTop` provides navigation back to the top of long pages.
 

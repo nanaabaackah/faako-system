@@ -1,5 +1,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatedLoadingState, DateField, ERPFormNotice, SelectField } from "@faako/ui";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminInvoicing.css";
 import { AppIcon } from "/src/components/Icon/Icon";
 import {

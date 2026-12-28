@@ -17,6 +17,8 @@ import {
   faXmark,
 } from "../../icons/iconSet";
 import ProductSetupDialog from "./ProductSetupDialog";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminInventorySettings.css";
 
 const sourceCategoriesUrl = "/api/sourceCategories?includeInactive=1";

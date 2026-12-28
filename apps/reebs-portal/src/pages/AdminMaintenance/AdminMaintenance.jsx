@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminMaintenance.css";
 import { AppIcon } from "/src/components/Icon/Icon";
 import { faWrench, faPlus, faRotateRight } from "/src/icons/iconSet";

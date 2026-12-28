@@ -1,4 +1,7 @@
-  @import "./global.css";
+/* Shared admin styles. Pages import this file from JavaScript, never with a CSS
+   @import, so Vite ships it once as a shared chunk instead of copying it into
+   every page stylesheet (PERF-01). */
+@import "./global.css";
 
 /**************************************            ADMIN PAGE               *****************************************/
 /*********************************************************************************************************************/

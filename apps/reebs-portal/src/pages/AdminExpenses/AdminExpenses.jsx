@@ -1,6 +1,8 @@
 /* eslint-disable no-unused-vars */
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatedLoadingState, DateField, ERPFormNotice, MonthField, SelectField } from "@faako/ui";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminExpenses.css";
 import { AppIcon } from "/src/components/Icon/Icon";
 import { faPlus, faReceipt } from "/src/icons/iconSet";

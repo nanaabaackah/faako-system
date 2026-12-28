@@ -1,5 +1,3 @@
-@import "../../styles/admin.css";
-
 .settings-page .settings-actions {
   /* Stay after the fields: bottom-sticky bars cover controls in short cards. */
   position: relative;

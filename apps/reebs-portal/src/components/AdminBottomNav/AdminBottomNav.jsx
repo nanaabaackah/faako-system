@@ -1,4 +1,6 @@
 import React, { useMemo } from "react";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminBottomNav.css";
 import { Link, useLocation } from "react-router-dom";
 import { ErpStatusBadge } from "@faako/ui";
