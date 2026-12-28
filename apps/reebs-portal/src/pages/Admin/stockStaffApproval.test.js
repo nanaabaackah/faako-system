@@ -26,3 +26,11 @@ test("the editor opens without the role helper line, except for read-only roles 
   assert.doesNotMatch(stock, /Staff can edit the name, stock, price, and description/);
   assert.match(stock, /canSubmitInventoryEdits \? "" : "This item is read only for your role\."/);
 });
+
+test("Stock asks for suppliers only when the role may read them (UI-19)", () => {
+  assert.match(stock, /const canReadSuppliers = isOwnerOrAdmin;/);
+  assert.match(stock, /if \(canReadSuppliers\) loadVendors\(\);/);
+  const access = readFileSync(new URL("../../../backend/functions/_shared/accessControl.js", import.meta.url), "utf8");
+  const staff = access.slice(access.indexOf("staff: ["), access.indexOf("],", access.indexOf("staff: [")));
+  assert.doesNotMatch(staff, /vendors:read/, "if Staff gains vendors:read, load suppliers for Staff too");
+});

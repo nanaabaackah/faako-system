@@ -854,9 +854,12 @@ function Admin() {
     }
   }, []);
 
+  // Only owners and admins hold vendors:read; asking as Staff got a 403 on every
+  // visit (UI-19). Staff already saw an empty list, so nothing on screen changes.
+  const canReadSuppliers = isOwnerOrAdmin;
   useEffect(() => {
-    loadVendors();
-  }, [loadVendors]);
+    if (canReadSuppliers) loadVendors();
+  }, [canReadSuppliers, loadVendors]);
 
   const loadSourceCategories = useCallback(async () => {
     setSourceCategoryError("");
