@@ -7,7 +7,7 @@ import { createTravelPlanDraft, formatTravelPlanDateRange, formatTravelPlanLabel
 import "../styles/travel-plans.css";
 import EnquiryField from "./EnquiryField.jsx";
 import { travelPlanNextStep } from "../lib/nextStep.js";
-import { enquiryTrip } from "../lib/enquiryTrip.js";
+import { enquiryTrip, isGroupTrip, proposalGroupOnlyMessage } from "../lib/enquiryTrip.js";
 
 const pageSize = 25;
 const viewStage = { proposals: "proposal", packs: "pack" };
@@ -67,6 +67,7 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
       const enquiry = await api.get(`/api/agent/inquiries/${id}`, { responseMode: "data" });
       if (request !== sourceRequest.current) return;
       const { trip, summary } = enquiryTrip(enquiry), next = createTravelPlanDraft();
+      if (!isPack && !isGroupTrip(enquiry)) { setSource(null); setSourceError(proposalGroupOnlyMessage); return; }
       setSource({ id, name: enquiry.contact?.name || "Traveller", summary });
       setDraft({ ...next, trip: { ...next.trip, ...trip } });
     } catch (nextError) {

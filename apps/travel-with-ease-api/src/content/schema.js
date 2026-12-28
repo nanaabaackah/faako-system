@@ -270,6 +270,14 @@ export const contentBodySchema = z
       visible: z.boolean().default(true),
       order: z.number().int().min(0).max(999).default(0),
     }).strict()).max(40).default([]).refine(items => new Set(items.map(item => item.id)).size === items.length, "Footer link IDs must be unique."),
+    // About only: a name and a logo from the media library, with an optional
+    // secure link to the accrediting body.
+    accreditations: z.array(z.object({
+      id: z.string().uuid(),
+      name: text(120).min(1, "Enter the accreditation's name."),
+      logoId: z.string({ error: "Choose a logo." }).uuid({ error: "Choose a logo." }),
+      url: text(500).refine(value => value === "" || (/^https:\/\/[^\s]+$/.test(value) && URL.canParse(value)), "Enter a secure link starting with https://.").default(""),
+    }).strict()).max(24).default([]).refine(items => new Set(items.map(item => item.id)).size === items.length, "Accreditation IDs must be unique."),
     articles: z
       .array(articleSchema)
       .max(20)
@@ -350,6 +358,7 @@ export function contentForPage(page, body) {
   }
   if (page !== "home" && value.reviews !== undefined) throw new ContentError(400, "validation_error", "Edit traveller reviews in Home.");
   if (page !== "footer" && value.footerLinks.length) throw new ContentError(400, "validation_error", "Edit footer links in Footer.");
+  if (page !== "about" && value.accreditations.length) throw new ContentError(400, "validation_error", "Edit accreditations in About.");
   const allowed=new Set(placementSlots(page).map(slot=>slot.id));
   for(const [key,placement] of Object.entries(value.imagePlacements)) {
     if(!allowed.has(key)||(!placementSlots(page).find(slot=>slot.id===key)?.split&&placement.layout!=='default')) throw new ContentError(400,'validation_error','Choose a supported image placement and layout for this section.');
@@ -415,6 +424,7 @@ export function contentMediaIds(body) {
         body.branding?.socialImageId,
         ...[...Object.values(body.imagePlacements||{}),...body.entries.map(entry=>entry.imagePlacement),...body.tips.map(tip=>tip.imagePlacement),...[...body.packages,...body.articles].map(item=>item.imagePlacement)].filter(Boolean).flatMap(placement=>[placement.imageId,placement.mobileImageId]),
         ...body.tips.map((tip) => tip.imageId),
+        ...(body.accreditations || []).map((item) => item.logoId),
         ...[...body.packages, ...body.articles].flatMap((item) => [
           item.imageId,
           ...item.galleryImageIds,

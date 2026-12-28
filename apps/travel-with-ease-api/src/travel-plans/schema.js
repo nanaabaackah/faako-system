@@ -45,7 +45,9 @@ const overviewSection = sectionBase.extend({
 const flightsSection = sectionBase.extend({
   type: z.literal("flights"),
   content: z.object({ items: z.array(z.object({
-    id, carrier: boundedText(120), flightNumber: optionalText(30), departure: locationDateTime,
+    // carrierCode is the IATA code of an airline chosen from the list; typed
+    // airlines and flights saved before the list existed have none.
+    id, carrier: boundedText(120), carrierCode: z.string().regex(/^[A-Z0-9]{2}$/).optional(), flightNumber: optionalText(30), departure: locationDateTime,
     arrival: locationDateTime, cabin: optionalText(80), bookingReference: optionalText(80), notes: optionalText(1_000), clientNotes: optionalText(1_000),
     direction: z.enum(["outbound", "return", "connection", "internal"]).optional(), seat: optionalText(80), stops: optionalText(200),
     cabinBaggage: optionalText(200), holdBaggage: optionalText(200), checkIn: optionalText(200), policies: textList(20, 300),

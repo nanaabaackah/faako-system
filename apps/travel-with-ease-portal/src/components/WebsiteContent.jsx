@@ -72,6 +72,7 @@ const emptyBody = () => ({
   contactEmail: "",
   contactPhone: "",
   footerLinks: [],
+  accreditations: [],
   articles: [],
   tips: [],
   packages: [],

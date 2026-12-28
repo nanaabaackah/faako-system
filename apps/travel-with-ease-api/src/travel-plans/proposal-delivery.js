@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { assertProposalAllowed } from "./trip-type.js";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { hasPermission } from "../auth/permissions.js";
@@ -88,6 +89,8 @@ export class ProposalDelivery {
     return transaction(this.pool,async client=>{
       const participants=new ProposalParticipants(this.pool,this.organisationId);
       const plan=await participants.lockPlan(client,reference,true);
+      // Revoking stays available for every plan so staff can always cut access.
+      if (input.action!=="revoke") await assertProposalAllowed(client,this.organisationId,plan.id);
       if (plan.version!==input.expectedVersion || !["approved","sent","viewed","accepted","declined","expired"].includes(plan.status)) throw conflict("Refresh the current proposal.");
       if (input.action!=="revoke" && !["approved","sent","viewed","accepted","declined"].includes(plan.status)) throw conflict("This proposal is no longer available for sending.");
       const roster=await participants.state(client,plan);
@@ -118,6 +121,7 @@ export class ProposalDelivery {
     return transaction(this.pool,async client=>{
       const participants=new ProposalParticipants(this.pool,this.organisationId);
       const plan=await participants.lockPlan(client,reference,true);
+      await assertProposalAllowed(client,this.organisationId,plan.id);
       if (plan.version!==expectedVersion || !plan.approved_revision_id || !["approved","sent","viewed"].includes(plan.status)) throw conflict("Approve the current proposal before sending.");
       const roster=await participants.state(client,plan);
       if (roster.total<2) throw conflict("Lock the complete group roster before sending.");

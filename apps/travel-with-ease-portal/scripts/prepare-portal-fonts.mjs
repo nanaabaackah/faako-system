@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
-// Fontsource's open-license WOFF2 distributions, pinned to an inspected
-// upstream commit. Git blob IDs verify the exact published bytes, not secrets.
-const source = "https://raw.githubusercontent.com/fontsource/font-files/5a72889057f592bb0659629e38337359f94d53b2/";
-const entries = [
+// Fontsource's open-license WOFF2 distributions, from an inspected upstream
+// commit (fontsource/font-files 5a72889057f592bb0659629e38337359f94d53b2).
+// The files are committed in public/fonts/twe, so starting or building the
+// portal never needs the network. Git blob IDs pin the exact bytes.
+export const portalFonts = [
   ["fonts/google/poiret-one/files/poiret-one-latin-400-normal.woff2", "poiret-one.woff2", "c9420ef53c9149151d29c6ee53ca350765a3b726", 7824],
   ["fonts/google/poiret-one/files/poiret-one-latin-ext-400-normal.woff2", "poiret-one-latin-ext.woff2", "71619a96c832041f6a995a670f3b52ca6fc0aa81", 5280],
   ["fonts/variable/quicksand/files/quicksand-latin-wght-normal.woff2", "quicksand.woff2", "b29be8d0ef8caac5c9cdf359c600ae4aca081ef6", 28244],
@@ -19,25 +20,12 @@ const entries = [
 ];
 const valid = (bytes, hash, size) => bytes.length === size &&
   createHash("sha1").update("blob " + size + "\0").update(bytes).digest("hex") === hash;
+export const portalFontDirectory = fileURLToPath(new URL("../public/fonts/twe/", import.meta.url));
 export async function preparePortalFonts() {
-  const dir = fileURLToPath(new URL("../public/fonts/twe/", import.meta.url));
-  await mkdir(dir, { recursive: true });
-  await Promise.all(entries.map(async ([path, file, hash, size]) => {
-    const target = join(dir, file);
-    try { if (valid(await readFile(target), hash, size)) return; } catch (error) { if (error.code !== "ENOENT") throw error; }
-    const response = await fetch(source + path, { redirect: "error", signal: AbortSignal.timeout(25000) });
-    if (!response.ok || !response.body) throw new Error("Could not fetch pinned portal font: " + file);
-    const chunks = [];
-    let length = 0;
-    for await (const chunk of response.body) {
-      length += chunk.length;
-      if (length > size) throw new Error("Unexpected portal font size: " + file);
-      chunks.push(Buffer.from(chunk));
-    }
-    const bytes = Buffer.concat(chunks);
-    if (!valid(bytes, hash, size)) throw new Error("Portal font integrity check failed: " + file);
-    const temporary = target + "." + process.pid + ".tmp";
-    await writeFile(temporary, bytes);
-    await rename(temporary, target);
+  await Promise.all(portalFonts.map(async ([, file, hash, size]) => {
+    let bytes;
+    try { bytes = await readFile(join(portalFontDirectory, file)); }
+    catch (error) { if (error.code === "ENOENT") throw new Error("Portal font is missing: " + file + ". Restore public/fonts/twe from git."); throw error; }
+    if (!valid(bytes, hash, size)) throw new Error("Portal font changed: " + file + ". Restore public/fonts/twe from git.");
   }));
 }

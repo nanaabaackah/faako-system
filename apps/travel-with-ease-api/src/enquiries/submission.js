@@ -96,7 +96,8 @@ export function continuationRecord(priorDetails, data, clock = () => new Date().
       ...priorDetails,
       ...record.details,
       ...(serviceChanged ? { initialServiceId: priorDetails.selectedServiceId, initialServiceTitle: priorDetails.selectedServiceTitle || null } : {}),
-      source: "website_progressive_enquiry",
+      // A staff-recorded enquiry keeps its channel once the questionnaire is in.
+      source: /^manual_/.test(priorDetails.source || "") ? priorDetails.source : "website_progressive_enquiry",
       intakeSourcePath: priorDetails.sourcePath || "/",
       continuationSourcePath: data.sourcePath,
       sourcePath: priorDetails.sourcePath || "/",

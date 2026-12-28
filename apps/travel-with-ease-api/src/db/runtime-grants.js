@@ -46,6 +46,8 @@ export async function grantRuntimeAccess(client, role) {
   await client.query(`GRANT SELECT, INSERT ON twe.feedback_responses, twe.feedback_followups TO ${identifier}`);
   await client.query(`GRANT UPDATE (private_note, private_note_purged_at) ON twe.feedback_responses TO ${identifier}`);
   await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON twe.feedback_outbox TO ${identifier}`);
+  // Questionnaire invitations: the send record doubles as its delivery queue.
+  await client.query(`GRANT SELECT, INSERT, UPDATE ON twe.questionnaire_invitations TO ${identifier}`);
   // Data retention: only the entry points, which decide eligibility and holds
   // themselves. The redaction helpers are never granted.
   await client.query(`GRANT EXECUTE ON FUNCTION twe.retention_anonymise_enquiry(UUID,TEXT,UUID,TEXT), twe.retention_anonymise_plan(UUID,TEXT,UUID,TEXT),

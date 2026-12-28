@@ -45,6 +45,7 @@ export const pagePresentation = Object.freeze({
   about: [
     section("introduction", "About introduction", { imageSlots: ["header"] }),
     section("story", "Our story", { imageSlots: ["story"], collection: "entries" }),
+    section("accreditations", "Accreditations", { collection: "accreditations", fieldKeys: ["accreditationsHeading"] }),
   ],
   faqs: [section("introduction", "FAQ introduction", { imageSlots: ["header"] }), section("questions", "Questions and answers", { collection: "entries" })],
   contact: [section("introduction", "Contact introduction", { imageSlots: ["header"] }), section("contact-details", "Contact details"), section("enquiry", "Enquiry section", { fieldKeys: ["enquiryHeading", "enquiryBody", "enquiryCta", "whatsappCta"] })],

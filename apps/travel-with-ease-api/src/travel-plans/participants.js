@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { assertProposalAllowed } from "./trip-type.js";
 import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
@@ -69,6 +70,7 @@ export class ProposalParticipants {
     const value = participantRosterSchema.parse(input);
     return transaction(this.pool, async client => {
       const plan = await this.lockPlan(client, reference, true);
+      await assertProposalAllowed(client, this.organisationId, plan.id);
       if (plan.version !== value.expectedVersion || plan.status !== "approved" || !plan.approved_revision_id) throw conflict("Approve the current proposal before locking its participants.");
       const existing = await this.state(client, plan);
       if (existing.total) {
