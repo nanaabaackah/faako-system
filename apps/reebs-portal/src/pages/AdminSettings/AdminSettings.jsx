@@ -1318,17 +1318,19 @@ function AdminSettings({ profileOnly = false }) {
                   )}
                 </fieldset>
                 {regionalSettings && (
-                  <dl className="settings-regional">
-                    <div>
-                      <dt>Currency</dt>
-                      <dd>{regionalSettings.currencyLabel}</dd>
-                    </div>
-                    <div>
-                      <dt>Time zone</dt>
-                      <dd>{regionalSettings.timezoneLabel}</dd>
-                    </div>
+                  <div className="settings-regional">
+                    <dl className="settings-regional__list">
+                      <div>
+                        <dt>Currency</dt>
+                        <dd>{regionalSettings.currencyLabel}</dd>
+                      </div>
+                      <div>
+                        <dt>Time zone</dt>
+                        <dd>{regionalSettings.timezoneLabel}</dd>
+                      </div>
+                    </dl>
                     <p className="settings-muted">Fixed for this release. Prices, documents and dates all use them.</p>
-                  </dl>
+                  </div>
                 )}
                 {stockDefaultsStatus && (
                   <ERPFormNotice tone="success" title="Stock defaults saved" onDismiss={() => setStockDefaultsStatus("")}>

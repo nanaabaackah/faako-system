@@ -454,6 +454,30 @@ body.admin-theme .inventory-table-scroll .inventory-table-product-meta {
   white-space: nowrap;
 }
 
+/* The product name opens the item (UI-07): a real button that still reads as the name. */
+.inventory-row-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inventory-row-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inventory-row-open:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .inventory-table-product-meta {
   color: var(--muted);
   font-size: 0.78rem;

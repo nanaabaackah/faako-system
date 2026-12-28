@@ -194,7 +194,7 @@ function AdminDashboard() {
   const stockOnlyActivity = !permissions.canReadOrders && !permissions.canReadBookings;
 
   return (
-    <main className="reebs-dashboard-page">
+    <div className="reebs-dashboard-page">
       <AdminPageHeader
         className="reebs-dashboard-header"
         copyClassName="reebs-dashboard-header-copy"
@@ -265,7 +265,7 @@ function AdminDashboard() {
         </details>
         <p className="reebs-dashboard-freshness reebs-dashboard-page-freshness">Data generated {formatDashboardDateTime(data.generatedAt)} · Manual refresh · Stale after 5 minutes</p>
       </> : null}
-    </main>
+    </div>
   );
 }
 

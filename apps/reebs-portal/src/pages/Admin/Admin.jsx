@@ -17,6 +17,7 @@ import "../../styles/admin.css";
 import "./Admin.css";
 import { Link, useLocation } from "react-router-dom";
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
+import TableSelectionCheckbox from "../../components/TableControls/TableSelectionCheckbox";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import ModuleTopbarMenu from "../../components/ModuleTopbarMenu/ModuleTopbarMenu";
 import { useAuth } from "../../components/AuthContext/AuthContext";
@@ -4738,12 +4739,11 @@ function Admin() {
                 <thead>
                   <tr>
                     <th className="inventory-select-cell">
-                      <input
-                        type="checkbox"
+                      <TableSelectionCheckbox
+                        label="Select visible inventory items"
                         checked={allVisibleSelected}
                         onChange={toggleVisibleSelection}
                         disabled={!canBulkSelectInventory}
-                        aria-label="Select visible inventory items"
                       />
                     </th>
                     <th className="inventory-cell-id">
@@ -4783,7 +4783,7 @@ function Admin() {
                         Stock value <span className="sort-indicator">{sortIndicator("inventoryValue")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-actions" aria-label="Actions" />
+                    <th className="inventory-cell-actions"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4805,27 +4805,25 @@ function Admin() {
                     const isMenuOpen = openMenuId === item.id;
                     const vendorLabel = formatItemVendorLabel(item, vendorNameById);
                     const stockStateClass = isOut ? "is-out" : isLow ? "is-low" : "is-healthy";
+                    const stockNote = isOut
+                      ? { status: "out_of_stock", word: "Out", rest: " of stock" }
+                      : isLow
+                        ? { status: "low_stock", word: "Low", rest: " stock" }
+                        : null;
+                    // The product name is the row's button; the row click is only a
+                    // pointer shortcut, so the checkbox and menu are not nested in a button (UI-07).
                     return (
                       <tr
                         key={item.id}
                         className={[stockStateClass, isMenuOpen ? "menu-open" : ""].filter(Boolean).join(" ")}
                         onClick={() => openItemEditor(item)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            openItemEditor(item);
-                          }
-                        }}
                       >
                         <td className="inventory-select-cell" onClick={(event) => event.stopPropagation()}>
-                          <input
-                            type="checkbox"
+                          <TableSelectionCheckbox
+                            label={`Select ${formatInventoryItemName(item.name, "item")}`}
                             checked={selectedItemIds.has(item.id)}
                             onChange={() => toggleItemSelection(item.id)}
                             disabled={!canBulkSelectInventory}
-                            aria-label={`Select ${formatInventoryItemName(item.name, "item")}`}
                           />
                         </td>
                         <td className="inventory-cell-id">
@@ -4833,9 +4831,17 @@ function Admin() {
                         </td>
                         <td className="inventory-cell-product">
                           <div className="admin-product inventory-table-product">
-                            <span className="admin-product-name" title={formatInventoryItemName(item.name)}>
+                            <button
+                              type="button"
+                              className="admin-product-name inventory-row-open"
+                              title={formatInventoryItemName(item.name)}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openItemEditor(item);
+                              }}
+                            >
                               {formatInventoryItemName(item.name)}
-                            </span>
+                            </button>
                             <span className="inventory-table-product-meta">
                               {[
                                 item.sku ? `SKU ${item.sku}` : "No SKU",
@@ -4865,6 +4871,12 @@ function Admin() {
                         <td className="inventory-cell-stock">
                           <div className="inventory-table-stock">
                             <strong className="admin-stock">{quantity}</strong>
+                            {/* Words as well as the row tint, so status is not colour only (UI-02). */}
+                            {stockNote && (
+                              <span className={`inventory-stock-status is-${stockNote.status}`}>
+                                {stockNote.word}<span className="sr-only">{stockNote.rest}</span>
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="inventory-cell-price">

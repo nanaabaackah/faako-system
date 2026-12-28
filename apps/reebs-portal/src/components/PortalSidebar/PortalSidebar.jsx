@@ -874,7 +874,7 @@ function PortalSidebar({ apps = DEFAULT_APPS }) {
           return (
             <React.Fragment key={app.label}>
             {startsGroup ? (
-              <li className="portal-sidebar__group-label" role="presentation">
+              <li className="portal-sidebar__group-label">
                 <span>{app.navigationGroup}</span>
               </li>
             ) : null}
@@ -922,7 +922,7 @@ function PortalSidebar({ apps = DEFAULT_APPS }) {
         return (
           <React.Fragment key={app.label}>
           {startsGroup ? (
-            <li className={`portal-sidebar__group-label${app.navigationGroup === "Water Business" ? " portal-sidebar__group-label--water" : ""}`} role="presentation">
+            <li className={`portal-sidebar__group-label${app.navigationGroup === "Water Business" ? " portal-sidebar__group-label--water" : ""}`}>
               <span>{app.navigationGroup}</span>
             </li>
           ) : null}

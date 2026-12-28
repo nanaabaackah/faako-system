@@ -107,13 +107,17 @@ for (const { name, size } of viewports) {
       const { unhandled, pageErrors } = await openPortal(page);
       await signIn(page);
       await expect(page.getByRole('heading', { level: 1, name: /Welcome back, Ama/ })).toBeVisible();
+      // One main landmark per page, from the shell (UI-07).
+      await expect(page.getByRole('main')).toHaveCount(1);
 
       await page.goto('/admin/inventory');
       await expect(page.getByRole('heading', { level: 1, name: 'Stock Management' })).toBeVisible();
       await expect(page.getByText('Smoke Test Balloon Pack').first()).toBeVisible();
+      await expect(page.getByRole('main')).toHaveCount(1);
 
       await page.goto('/admin/settings');
       await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+      await expect(page.getByRole('main')).toHaveCount(1);
       // Users are added only in Users & Permissions; the old Settings tab link goes there.
       await expect(page.getByRole('tab', { name: 'User Management' })).toHaveCount(0);
       await page.goto('/admin/settings?tab=users');
@@ -122,6 +126,7 @@ for (const { name, size } of viewports) {
       await page.goto('/admin/roles');
       await expect(page.getByRole('heading', { level: 1, name: 'Users & Permissions' })).toBeVisible();
       await expect(page.getByText('Kofi Staff').first()).toBeVisible();
+      await expect(page.getByRole('main')).toHaveCount(1);
 
       // Orders is switched off for v1.0.0 and must not open.
       await page.goto('/admin/orders');

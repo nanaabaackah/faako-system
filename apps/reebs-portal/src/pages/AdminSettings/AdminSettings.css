@@ -690,17 +690,23 @@
 .settings-stock-unit-add input { flex: 1 1 12rem; max-width: 20rem; }
 .settings-regional {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 16px;
+  gap: 8px;
   margin: 16px 0 0;
   padding: 12px 0 0;
   border-top: 1px solid var(--admin-border, var(--sys-border));
 }
-.settings-regional div { display: grid; gap: 4px; }
+/* The note sits outside the <dl>: a definition list may only hold dt/dd groups (UI-07). */
+.settings-regional__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+.settings-regional__list div { display: grid; gap: 4px; }
 .settings-regional dt { color: var(--admin-muted, var(--sys-text-muted)); font-size: 0.8rem; }
 .settings-regional dd { margin: 0; font-weight: 600; }
-.settings-regional > p { grid-column: 1 / -1; margin: 0; }
+.settings-regional > p { margin: 0; }
 @media (max-width: 560px) {
-  .settings-regional { grid-template-columns: 1fr; }
+  .settings-regional__list { grid-template-columns: 1fr; }
 }
 .settings-stock-level { max-width: 16rem; }

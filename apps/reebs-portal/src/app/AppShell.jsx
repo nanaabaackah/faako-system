@@ -152,8 +152,8 @@ export default function AppShell() {
           {commonChrome}
           <div className="portal-app-shell portal-app-shell--store-mode">
             <div className="portal-app-content portal-app-content--store-mode portal-app-content--with-bottom-bar">
-              <ErpPageContent as="div" className="portal-app-content__body">{routes}</ErpPageContent>
-              <div className="ui-bottom-bar-shell portal-app-bottom-bar-shell"><AppBottomBar /></div>
+              <ErpPageContent id="main" className="portal-app-content__body">{routes}</ErpPageContent>
+              <footer className="ui-bottom-bar-shell portal-app-bottom-bar-shell"><AppBottomBar /></footer>
             </div>
           </div>
         </>
@@ -171,8 +171,8 @@ export default function AppShell() {
           sidebar={<Suspense fallback={null}><PortalSidebar /></Suspense>}
           topbar={<Suspense fallback={null}><AdminBottomNav /></Suspense>}
         >
-          <ErpPageContent as="div" className="portal-app-content__body">{routes}</ErpPageContent>
-          <div className="ui-bottom-bar-shell portal-app-bottom-bar-shell"><AppBottomBar /></div>
+          <ErpPageContent id="main" className="portal-app-content__body">{routes}</ErpPageContent>
+          <footer className="ui-bottom-bar-shell portal-app-bottom-bar-shell"><AppBottomBar /></footer>
         </ErpShellFrame>
       </>
     );

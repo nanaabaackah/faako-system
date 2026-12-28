@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+// WCAG relative luminance and contrast, for the colours fixed in UI-07.
+const luminance = (hex) => {
+  const channels = hex.match(/[0-9a-f]{2}/gi).map((part) => parseInt(part, 16) / 255);
+  const [r, g, b] = channels.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+// The light active tint is color-mix(accent #ff9932 14%, white 86%).
+const activeTint = "#" + [0xff, 0x99, 0x32].map((v) => Math.round(v * 0.14 + 255 * 0.86).toString(16).padStart(2, "0")).join("");
+
+test("every admin page gets one main landmark from the shell (UI-07)", () => {
+  const shell = read("app/AppShell.jsx");
+  assert.doesNotMatch(shell, /ErpPageContent as="div"/);
+  assert.match(shell, /<ErpPageContent id="main" className="portal-app-content__body">/);
+  assert.doesNotMatch(read("pages/AdminDashboard/AdminDashboard.jsx"), /<main\b/);
+  assert.match(shell, /<footer className="ui-bottom-bar-shell portal-app-bottom-bar-shell">/);
+  assert.match(read("components/AdminBottomNav/AdminBottomNav.jsx"), /<header className="reebs-quick-access-shell">/);
+});
+
+test("the sidebar list holds only list items (UI-07)", () => {
+  assert.doesNotMatch(read("components/PortalSidebar/PortalSidebar.jsx"), /role="presentation"/);
+});
+
+test("the light active sidebar label meets 4.5:1 (UI-07)", () => {
+  const css = read("components/PortalSidebar/PortalSidebar.css");
+  const ink = css.match(/--portal-sidebar-link-active-ink:\s*(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(ink, "portal sets its own light active ink");
+  assert.ok(contrast(ink, activeTint) >= 4.5, `${ink} on ${activeTint} is ${contrast(ink, activeTint).toFixed(2)}:1`);
+});
+
+test("Stock rows are not buttons around other controls, and say low or out in words (UI-07, UI-02)", () => {
+  const stock = read("pages/Admin/Admin.jsx");
+  const row = stock.slice(stock.indexOf("{paginatedInventory.map((item, index) => {"), stock.indexOf("<tfoot"));
+  assert.doesNotMatch(row, /role="button"/);
+  assert.doesNotMatch(row, /type="checkbox"/);
+  assert.match(row, /<TableSelectionCheckbox/);
+  assert.match(row, /className="admin-product-name inventory-row-open"/);
+  assert.match(row, /word: "Low"/);
+  assert.match(row, /word: "Out"/);
+  assert.match(row, /className={`inventory-stock-status is-\${stockNote.status}`}/);
+});
+
+test("action columns have a header screen readers can read (UI-07)", () => {
+  for (const path of ["pages/Admin/Admin.jsx", "pages/AdminRoles/AdminRoles.jsx"]) {
+    assert.doesNotMatch(read(path), /<th[^>]*aria-label="Actions"\s*\/>/, path);
+  }
+});
+
+test("the Business settings definition list holds only term groups (UI-07)", () => {
+  const settings = read("pages/AdminSettings/AdminSettings.jsx");
+  const list = settings.slice(settings.indexOf('<dl className="settings-regional__list">'), settings.indexOf("</dl>"));
+  assert.ok(list.length > 0);
+  assert.doesNotMatch(list, /<p\b/);
+});

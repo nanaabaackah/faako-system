@@ -509,7 +509,7 @@ function AdminRoles() {
                     <TableSortHeader {...table} column="user">User</TableSortHeader>
                     <TableSortHeader {...table} column="role">Role</TableSortHeader>
                     <TableSortHeader {...table} column="lastLogin">Last login</TableSortHeader>
-                    <th aria-label="Actions" />
+                    <th><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
