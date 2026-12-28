@@ -2,6 +2,13 @@
 
 Status: completed implementation pass (2026-09-02)
 
+> **v1.0.0 update (28 Dec 2026).** This page records the September pass. Some of it no longer holds:
+>
+> - Variant quantities change only through Adjust stock (`POST /api/stock` with `variantId`). A variant save may carry `stockQty` only when it matches the current quantity (RB-03), so "variant absolute stock edits" under Remaining debt is closed.
+> - Stock adjustments are limited to Owner and Admin (and Superuser). The Manager role no longer exists: v1 has Owner, Admin, Staff and Water. Staff send edits for approval.
+> - Product changes are audited, stale saves are refused, the catalogue has Show on website, unit and ownership fields, and money fields are whole minor units. See [stock catalogue fields](../reebs-portal/stock-catalogue-fields.md).
+> - Which modules are on, and the API gate behind them: [v1 module policy](v1-module-policy.md). Release order: [REEBS 1.0.0 release plan](release-1.0.0.md).
+
 ## Outcome and boundary
 
 REEBS Core Inventory now has an explicit adjustment domain boundary, transactional stock mutations, idempotency support, clearer operational quantities and a read-only reconciliation tool. The work preserves the existing Faako portal design and stops short of rewriting the large Inventory page or every legacy stock-writing integration.
