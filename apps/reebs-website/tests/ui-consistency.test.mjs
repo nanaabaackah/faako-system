@@ -73,3 +73,9 @@ test("no cart, checkout, payment or booking wording while commerce is paused (WE
   const footer = read("src/components/Footer/Footer.jsx");
   assert.match(footer, /\.\.\.\(REEBS_PUBLIC_COMMERCE\.bookingEnabled\n\s+\? \[\n\s+\{ to: '\/customer-login', label: 'Continue booking' \},\n\s+\{ to: '\/book', label: 'Booking portal' \},/);
 });
+
+test("the footer logo reserves the logo's real 600x253 ratio", () => {
+  // width 176 with height 96 reserved a box 17 px too tall until the image loaded.
+  const footer = read("src/components/Footer/Footer.jsx");
+  assert.match(footer, /src="\/imgs\/brand\/reebs_logo2\.webp"\s+alt="REEBS Logo"\s+width="176"\s+height="74"/);
+});

@@ -134,7 +134,7 @@ function Footer() {
               src="/imgs/brand/reebs_logo2.webp"
               alt="REEBS Logo"
               width="176"
-              height="96"
+              height="74"
               loading="lazy"
               decoding="async"
             />
