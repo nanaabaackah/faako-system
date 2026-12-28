@@ -37,6 +37,13 @@ Only the low-risk audit backend adapter was moved behind a representative domain
 - Shared framework-neutral code stays in existing packages rather than new REEBS-specific packages.
 - Water follows the standalone rules in `docs/architecture/reebs-water-domain.md`.
 
+## Stock catalogue fields
+
+- `product."showOnWebsite"`, `"unit"` and `"ownership"` are added in R4.1
+  (`stock-catalogue-fields.md`). Website visibility is an explicit flag set by staff,
+  not inferred from names or categories. Ownership is stored, not inferred from supplier
+  links. Both are set from today's behaviour, so nothing changes until R4.2 reads them.
+
 ## Deferred refactors
 
 - Split the largest page components into domain-local views, hooks and API adapters one workflow at a time.
