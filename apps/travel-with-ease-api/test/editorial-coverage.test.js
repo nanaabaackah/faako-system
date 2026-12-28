@@ -16,7 +16,7 @@ const sources = [
   "components/HowItWorksTabs.astro", "components/PublicFooter.astro", "components/FloatingActions.astro",
   "components/ServicePanels.astro", "pages/services/[slug].astro", "components/PackageListing.astro",
   "components/PackageDetail.astro", "components/PackagePrices.astro", "components/JournalListing.astro",
-  "components/JournalArticle.astro"
+  "components/JournalArticle.astro", "components/PublishedContent.astro"
 ].map(read).join("\n");
 test("every declared editorial field is scoped, prefilled and connected to a real public renderer", () => {
   for (const [page, fields] of Object.entries(editorialFields)) {

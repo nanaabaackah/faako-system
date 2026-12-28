@@ -118,6 +118,7 @@ export async function preparePublication(job, media, directory, { approvedBaseli
       favicon: (await imageFor(body.branding.faviconId)).image,
       socialImage: (await imageFor(body.branding.socialImageId)).socialImage,
     };
+    const accreditations = await Promise.all(body.accreditations.map(async entry => ({ ...entry, logo: (await imageFor(entry.logoId)).image })));
     const packages = await records(body.packages,'packages');
     const articles = await records(body.articles,'articles');
     pages[item.slug] = {
@@ -128,6 +129,7 @@ export async function preparePublication(job, media, directory, { approvedBaseli
       tips,
       packages,
       articles,
+      accreditations,
       image,
       socialImage,
     };

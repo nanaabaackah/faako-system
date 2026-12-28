@@ -13,9 +13,9 @@ const APPROVED_EDITOR_FIELDS = [
   "heading", "body", "ctaLabel", "ctaPath", "seoTitle", "seoDescription",
   "imageId", "entries", "editorialCopy", "reviews", "processFlows",
   "contactEmail", "contactPhone", "footerLinks", "articles", "tips",
-  "packages", "footprint", "experienceCountries",
+  "packages", "footprint", "experienceCountries", "accreditations",
 ];
-const RESOLVED_ASSET_FIELDS = new Set(["image", "socialImage", "gallery"]);
+const RESOLVED_ASSET_FIELDS = new Set(["image", "socialImage", "gallery", "logo"]);
 
 // Resolved public asset URLs are not database Media UUIDs. Selecting an R2
 // image remains a separate explicit editor action.

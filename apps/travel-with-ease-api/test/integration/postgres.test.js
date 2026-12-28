@@ -1453,12 +1453,25 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     await assert.rejects(content.save('site-appearance',sharedImages,0,{...actor,role:'owner'},'owner-layout-denied'),{status:403});
     const globals=await content.save('site-appearance',sharedImages,0,platform,'shared-images');
     const directory=await mkdtemp(path.join(tmpdir(),'twe-image-placement-'));
-    const artifact=await preparePublication({id:randomUUID(),source_sha:'1'.repeat(40),manifest:{version:1,pages:[{slug:'services',body:reverted.body},{slug:'site-appearance',body:globals.body}]}},media,directory);
+    const artifact=await preparePublication({id:randomUUID(),source_sha:'1'.repeat(40),manifest:{version:1,pages:[{slug:'services',body:reverted.body},{slug:'site-appearance',body:globals.body},
+      {slug:'about',body:{heading:'About',body:'',seoTitle:'About',seoDescription:'About us',accreditations:[{id:randomUUID(),name:'Example Travel Association',logoId:asset.id,url:'https://example.org/'}]}}]}},media,directory);
     const snapshot=JSON.parse(await readFile(artifact.snapshot,'utf8'));
     assert.equal(snapshot.pages.services.entries[0].imagePlacement.image.src,`/media/${asset.id}.webp`);
+    assert.equal(snapshot.pages.about.accreditations[0].logo.src,`/media/${asset.id}.webp`,'Accreditation logos publish like other images');
+    assert.equal(snapshot.pages.about.accreditations[0].url,'https://example.org/');
     assert.equal(snapshot.pages['site-appearance'].imagePlacements['footer-background'].focalY,20);
     assert.ok(snapshot.pages['site-appearance'].imagePlacements['cta-laptop'].image);
     await assert.rejects(media.archive(asset.id,actor,'protected-placement'),{status:409});
+  });
+  await context.test("About accreditation logos must be available library images and can't be archived while used", async () => {
+    const logo = await media.upload(image, "image/png", { alt: "Accreditation logo", rights: "Test fixture" }, actor, "accreditation-upload", null, null, false, "brand");
+    const unused = await media.upload(image, "image/png", { alt: "Unused logo", rights: "Test fixture" }, actor, "accreditation-unused", null, null, false, "brand");
+    await media.archive(unused.id, actor, "accreditation-archive-unused");
+    const about = { ...body, accreditations: [{ id: randomUUID(), name: "Example Travel Association", logoId: logo.id, url: "https://example.org/" }] };
+    await assert.rejects(content.save("about", { ...about, accreditations: [{ ...about.accreditations[0], logoId: unused.id }] }, 0, actor, "accreditation-archived"), /available image/);
+    const saved = await content.save("about", about, 0, actor, "accreditation-save");
+    assert.equal(saved.body.accreditations[0].logoId, logo.id);
+    await assert.rejects(media.archive(logo.id, actor, "accreditation-protected"), { status: 409 });
   });
   await context.test("email template drafts, activation and audit survive recreation under runtime grants", async () => {
     const client = await pool.connect();

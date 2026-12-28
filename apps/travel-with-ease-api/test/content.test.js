@@ -110,6 +110,30 @@ test("Footer content uses stable ordered links and responsive managed background
   assert.throws(() => contentForPage("home", { ...body }));
 });
 
+test("About accreditations need a name and a library logo, take only secure links, and belong to About", () => {
+  const logo = "41000000-0000-4000-8000-000000000001";
+  const id = "41000000-0000-4000-8000-000000000002";
+  const base = { heading: "About", body: "Our story", seoTitle: "About", seoDescription: "About Travel With Ease" };
+  const item = { id, name: "Example Travel Association", logoId: logo, url: "https://example.org/members" };
+  const body = contentForPage("about", { ...base, accreditations: [item, { ...item, id: "41000000-0000-4000-8000-000000000003", url: "" }] });
+  assert.equal(body.accreditations.length, 2);
+  assert.equal(body.accreditations[1].url, "");
+  assert.deepEqual(contentMediaIds(body), [logo], "Logos are tracked like other content images");
+  assert.deepEqual(contentForPage("about", base).accreditations, [], "Older About revisions have none");
+  for (const url of ["http://example.org/", "javascript:alert(1)", "https://", "https://exa mple.org", "/about"])
+    assert.throws(() => contentForPage("about", { ...base, accreditations: [{ ...item, url }] }), /secure link/, url);
+  assert.throws(() => contentForPage("about", { ...base, accreditations: [{ ...item, logoId: null }] }), /Choose a logo/);
+  assert.throws(() => contentForPage("about", { ...base, accreditations: [{ ...item, name: " " }] }));
+  assert.throws(() => contentForPage("about", { ...base, accreditations: [item, item] }), /unique/);
+  assert.throws(() => contentForPage("about", { ...base, accreditations: [{ ...item, description: "No text line" }] }));
+  assert.throws(() => contentForPage("about", { ...base, accreditations: Array.from({ length: 25 }, (_, index) => ({ ...item, id: `41000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}` })) }));
+  assert.throws(() => contentForPage("home", { ...base, accreditations: [item] }), /Edit accreditations in About/);
+  assert.equal(contentForPage("about", { ...base, editorialCopy: { accreditationsHeading: "Memberships" } }).editorialCopy.accreditationsHeading, "Memberships");
+  // A published About page seeds a draft without its resolved logo files.
+  const seeded = approvedEditorCopy({ ...body, accreditations: [{ ...item, logo: { src: "/media/x.webp", width: 1, height: 1 } }] });
+  assert.deepEqual(seeded.accreditations, [item]);
+});
+
 test("CMS cannot be mounted without staff session protection", () => {
   assert.throws(
     () => createApp({ contentRepository: {} }),
