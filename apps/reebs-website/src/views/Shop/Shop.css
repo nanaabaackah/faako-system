@@ -783,6 +783,11 @@
   margin-top: 0.5rem;
 }
 
+.shop-category-pagination .table-pagination-controls button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 .shop-stock {
   margin: 0;
   font-size: 0.84rem;

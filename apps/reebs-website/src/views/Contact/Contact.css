@@ -242,9 +242,19 @@
   gap: 0.8rem;
 }
 
+.contact-shell .contact-socials {
+  gap: 0.25rem;
+  margin-inline: -0.7rem;
+}
+
+/* 44px targets around the 21px icons (UI-18); the negative margin keeps the
+   first icon aligned with the text above. */
 .contact-shell .contact-socials a {
-  width: auto;
-  height: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
   padding: 0;
 }
 

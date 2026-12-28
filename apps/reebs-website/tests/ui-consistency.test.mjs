@@ -25,3 +25,25 @@ test("one close icon: faTimes and faXmark are CloseCircle, like the portal (UI-1
   assert.match(icons, /export const faTimes = CloseCircle;/);
   assert.match(icons, /export const faXmark = CloseCircle;/);
 });
+
+test("header, filter, pager, back and social controls are at least 44px (UI-18)", () => {
+  const rule = (css, selector) => {
+    const start = css.indexOf(`${selector} {`);
+    assert.ok(start >= 0, `${selector} has a rule`);
+    return css.slice(start, css.indexOf("}", start));
+  };
+  const navbar = read("src/components/Navbar/Navbar.css");
+  for (const selector of [".navbar-icon-btn", ".navbar-mobile-toggle", ".navbar-search-btn-mobile", ".navbar-search-close"]) {
+    const body = rule(navbar, selector);
+    assert.match(body, /width: 44px;/, `${selector} width`);
+    assert.match(body, /height: 44px;/, `${selector} height`);
+  }
+  assert.match(rule(navbar, ".navbar-currency-select-mobile"), /min-height: 44px;/);
+  assert.match(rule(navbar, ".navbar-search-clear::before"), /inset: -3px;/);
+  assert.match(rule(read("src/views/Rentals/Rentals.css"), ".filter-chip"), /min-height: 44px;/);
+  assert.match(rule(read("src/views/RentalItem/RentalItem.css"), ".rental-item-page .breadcrumb-back"), /min-height: 44px;/);
+  assert.match(rule(read("src/views/Shop/Shop.css"), ".shop-category-pagination .table-pagination-controls button"), /min-height: 44px;/);
+  const contact = read("src/views/Contact/Contact.css");
+  const socials = contact.slice(contact.lastIndexOf(".contact-shell .contact-socials a {"));
+  assert.match(socials, /width: 44px;\n  height: 44px;/);
+});

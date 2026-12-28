@@ -204,8 +204,8 @@
 
 .navbar-icon-btn {
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border-radius: 12px;
   flex-shrink: 0;
@@ -328,8 +328,8 @@
 }
 
 .navbar-mobile-toggle {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
   border: 1px solid rgba(var(--back3-rgb), 0.22);
   background: rgba(var(--white-rgb), 0.96);
@@ -379,7 +379,7 @@
 .navbar-currency-select-mobile {
   grid-column: 1 / -1;
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
 }
 
 .navbar-mobile-actions .navbar-signout,
@@ -423,8 +423,8 @@
 }
 
 .navbar-search-btn-mobile {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
 }
 
@@ -490,8 +490,8 @@
 }
 
 .navbar-search-close {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 14px;
   border: 1px solid rgba(var(--back3-rgb), 0.18);
   background: rgba(var(--white-rgb), 0.84);
@@ -576,6 +576,13 @@
   transition:
     background var(--transition-fast),
     transform var(--transition-fast);
+}
+
+/* The clear button sits inside the field at 38px; its layer reaches 44px. */
+.navbar-search-clear::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
 }
 
 .navbar-search-clear:hover,

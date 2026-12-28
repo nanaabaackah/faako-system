@@ -29,6 +29,7 @@
 }
 
 .rental-item-page .breadcrumb-back {
+  min-height: 44px;
   background: rgba(var(--white-rgb), 0.08);
   border-color: rgba(var(--white-rgb), 0.18);
   color: var(--white);
