@@ -139,18 +139,18 @@ test("v1 controls get a 44px target, and small ones a 44px hit layer (UI-18)", (
   ]) {
     assert.ok(block.includes(selector), `${selector} has a 44px rule`);
   }
-  assert.match(block, /body\.admin-theme \.portal-app-shell :is\([^)]*\) \{\n  min-height: 44px;/);
+  assert.match(block, /body\.admin-theme \.portal-app-shell :is\([^)]*\) \{\n {2}min-height: 44px;/);
   // A 20px Remove text gets 12px above and below (44px); a 32px row menu 6px each side.
-  assert.match(block, /\.settings-stock-unit-list button::before \{\n  content: "";\n  position: absolute;\n  inset: -12px -8px;/);
-  assert.match(block, /\.inventory-menu-trigger::before \{\n  content: "";\n  position: absolute;\n  inset: -6px;/);
+  assert.match(block, /\.settings-stock-unit-list button::before \{\n {2}content: "";\n {2}position: absolute;\n {2}inset: -12px -8px;/);
+  assert.match(block, /\.inventory-menu-trigger::before \{\n {2}content: "";\n {2}position: absolute;\n {2}inset: -6px;/);
   // The whole filter card opens the list, not only its value line.
-  assert.match(block, /\.inventory-register-filter-select :is\(\.ui-dropdown-field, \.ui-dropdown-field__shell\) \{\n  position: static;/);
-  assert.match(block, /\.inventory-register-filter-trigger::before \{\n  content: "";\n  position: absolute;\n  inset: 0;/);
-  assert.match(read("pages/Admin/styles/AdminInventoryRegister.css"), /\.inventory-register-filter-select \{\n  position: relative;/);
+  assert.match(block, /\.inventory-register-filter-select :is\(\.ui-dropdown-field, \.ui-dropdown-field__shell\) \{\n {2}position: static;/);
+  assert.match(block, /\.inventory-register-filter-trigger::before \{\n {2}content: "";\n {2}position: absolute;\n {2}inset: 0;/);
+  assert.match(read("pages/Admin/styles/AdminInventoryRegister.css"), /\.inventory-register-filter-select \{\n {2}position: relative;/);
   // Show password sits inside the field (36-38px); 4px each side reaches 44px.
   const login = read("pages/Login/Login.css");
-  assert.match(login, /\.login-toggle \{\n  position: absolute;/);
-  assert.match(login, /\.login-toggle::before \{\n  content: "";\n  position: absolute;\n  inset: -4px;/);
+  assert.match(login, /\.login-toggle \{\n {2}position: absolute;/);
+  assert.match(login, /\.login-toggle::before \{\n {2}content: "";\n {2}position: absolute;\n {2}inset: -4px;/);
   assert.match(read("pages/ResetPassword/ResetPassword.css"), /@import "\.\.\/Login\/Login\.css";/);
 });
 
@@ -170,8 +170,8 @@ test("Business settings: two fields a row, a divider instead of a nested Save ca
   const actions = css.slice(css.indexOf(".settings-page .settings-actions {"), css.indexOf("}", css.indexOf(".settings-page .settings-actions {")));
   assert.match(actions, /border-top: 1px solid var\(--admin-border\);/);
   assert.doesNotMatch(actions, /box-shadow|background|backdrop-filter|border-radius/);
-  assert.match(css, /\.settings-page \.settings-panel-head \{\n  margin-bottom: 1rem;/);
-  assert.match(css, /\.settings-page \.settings-grid--business \{\n  grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.settings-page \.settings-panel-head \{\n {2}margin-bottom: 1rem;/);
+  assert.match(css, /\.settings-page \.settings-grid--business \{\n {2}grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(read("pages/AdminSettings/AdminSettings.jsx"), /<form className="settings-form" onSubmit=\{saveConfig\}>\n\s+<div className="settings-grid settings-grid--business">/);
 });
 
@@ -207,12 +207,12 @@ test("icons: Water has its own mark, in-app links use a chevron, external links 
 
 test("dropdowns show a plain chevron at the edge, not the turned ArrowRight4 (UI-12)", () => {
   const css = read("styles/admin.css");
-  assert.match(css, /body\.admin-theme \.ui-dropdown-field__caret svg \{\n  display: none;/);
-  assert.match(css, /body\.admin-theme \.ui-dropdown-field__caret::before \{\n  content: "";/);
-  assert.match(css, /body\.admin-theme \.ui-dropdown-field\.is-open \.ui-dropdown-field__caret::before \{\n  transform: translateY\(2px\) rotate\(225deg\);/);
+  assert.match(css, /body\.admin-theme \.ui-dropdown-field__caret svg \{\n {2}display: none;/);
+  assert.match(css, /body\.admin-theme \.ui-dropdown-field__caret::before \{\n {2}content: "";/);
+  assert.match(css, /body\.admin-theme \.ui-dropdown-field\.is-open \.ui-dropdown-field__caret::before \{\n {2}transform: translateY\(2px\) rotate\(225deg\);/);
   // Settings keeps the shared flex trigger, so the caret is not glued to the text.
   const settings = read("pages/AdminSettings/AdminSettings.css");
-  assert.doesNotMatch(settings, /\.settings-select \.ui-dropdown-field__trigger \{\n  display: block;/);
+  assert.doesNotMatch(settings, /\.settings-select \.ui-dropdown-field__trigger \{\n {2}display: block;/);
   assert.doesNotMatch(settings, /\.settings-select \.ui-dropdown-field__shell,\n\.settings-select \.ui-dropdown-field__trigger \{/);
 });
 
