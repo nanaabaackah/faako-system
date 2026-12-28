@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { travelPlanRoutes } from "../src/travel-plans/routes.js";
 import { enquiriesRoutes } from "../src/enquiries/routes.js";
+import { questionnaireInvitationRoutes } from "../src/enquiries/questionnaire-invitations.js";
 import http from "node:http";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
@@ -74,6 +75,18 @@ test("every enquiry API route, including answer corrections, is reachable throug
     assert.equal(isAllowedPortalApiRoute(method, url), true, method + " " + path);
   }
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/inquiries/234c845f-49e7-4566-8752-a23a3ad0185c/edit-form"), false);
+});
+
+test("questionnaire send and history routes are reachable through the hosted portal", () => {
+  const pass = (_req, _res, next) => next();
+  const router = questionnaireInvitationRoutes({ service: {}, auth: { requireMutation: pass, requirePermission: () => pass }, limiter: () => pass });
+  const routes = router.stack.filter(layer => layer.route).flatMap(layer => Object.keys(layer.route.methods).map(method => [method.toUpperCase(), layer.route.path]));
+  assert.deepEqual(routes.sort(), [["GET", "/:id/questionnaire-invitations"], ["POST", "/:id/questionnaire-invitations"]]);
+  for (const [method, path] of routes) {
+    assert.equal(isAllowedPortalApiRoute(method, "/api/agent/inquiries" + path.replace(":id", "234c845f-49e7-4566-8752-a23a3ad0185c")), true, method + " " + path);
+  }
+  assert.equal(isAllowedPortalApiRoute("DELETE", "/api/agent/inquiries/234c845f-49e7-4566-8752-a23a3ad0185c/questionnaire-invitations"), false);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/inquiries/not-an-id/questionnaire-invitations"), false);
 });
 
 test("portal verifies Access, restricts proxy routes and preserves only scoped credentials", async () => {

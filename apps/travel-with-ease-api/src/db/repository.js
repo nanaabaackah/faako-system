@@ -4,6 +4,7 @@ import { DETAILED_FORM_ID } from "../enquiries/questionnaires/configuration.js";
 import { QUESTIONNAIRE_VERSION } from "../enquiries/questionnaires/index.js";
 import { INTAKE_FORM_ID, INTAKE_BASELINE_VERSION } from "../enquiries/intake-definition.js";
 import { assertContinuationContext, continuationRecord, replayContinuation, submissionRecord, replaySubmission } from "../enquiries/submission.js";
+import { continuableEnquiry, latestInvitationExpiry, linkIsCurrent } from "../enquiries/questionnaire-invitations.js";
 
 export class PostgresLeadRepository {
   constructor(pool, { organisationId, environment }) {
@@ -57,13 +58,15 @@ export class PostgresLeadRepository {
     });
   }
 
-  async continuationContext(enquiryId) {
+  // linkExpiresAt comes from the verified link; only the newest one opens.
+  async continuationContext(enquiryId, linkExpiresAt) {
     const { rows } = await this.pool.query(
       `SELECT id, contact, details FROM twe.enquiries
-       WHERE organisation_id = $1 AND id = $2`,
+       WHERE organisation_id = $1 AND id = $2 AND anonymised_at IS NULL`,
       [this.organisationId, enquiryId]);
     const row = rows[0];
-    if (!row || !["website_intake", "website_progressive_enquiry"].includes(row.details?.source) || row.details?.questionnaireCompletedAt) return null;
+    if (!row || !continuableEnquiry(row.details) || row.details?.questionnaireCompletedAt) return null;
+    if (!linkIsCurrent(linkExpiresAt, await latestInvitationExpiry(this.pool, this.organisationId, enquiryId))) return null;
     return {
       inquiryId: row.id,
       contact: row.contact,
@@ -80,14 +83,16 @@ export class PostgresLeadRepository {
     };
   }
 
-  async completeEnquiryContinuation(enquiryId, data) {
+  async completeEnquiryContinuation(enquiryId, data, linkExpiresAt) {
     return transaction(this.pool, async (client) => {
       const { rows } = await client.query(
         `SELECT id, details FROM twe.enquiries
-         WHERE organisation_id = $1 AND id = $2 FOR UPDATE`,
+         WHERE organisation_id = $1 AND id = $2 AND anonymised_at IS NULL FOR UPDATE`,
         [this.organisationId, enquiryId]);
       const prior = rows[0];
-      if (!prior || !["website_intake", "website_progressive_enquiry"].includes(prior.details?.source)) {
+      const replaced = prior && !prior.details?.questionnaireCompletedAt
+        && !linkIsCurrent(linkExpiresAt, await latestInvitationExpiry(client, this.organisationId, enquiryId));
+      if (!prior || !continuableEnquiry(prior.details) || replaced) {
         const error = new Error("Enquiry continuation is unavailable.");
         error.code = "enquiry_continuation_unavailable";
         throw error;

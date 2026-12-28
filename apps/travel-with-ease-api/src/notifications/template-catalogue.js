@@ -6,6 +6,7 @@ import {
   invitationTemplate,
   proposalDeliveryTemplate,
   proposalVerificationTemplate,
+  questionnaireInvitationTemplate,
   reviewNotificationTemplate,
   travelPackDeliveryTemplate,
 } from "./enquiry-template.js";
@@ -75,6 +76,7 @@ const samplePortal = "https://portal.travelwitheasegh.com/?section=plans";
 // Sample client emails for the CMS preview and test sends. Links point nowhere
 // private; codes are obviously fake.
 const transactionalPreviews = {
+  "questionnaire-invitation": copy => questionnaireInvitationTemplate({ ...sample, copy, url: "https://travelwitheasegh.com/plan-your-trip", openUntil: "26 February 2027" }),
   "questionnaire-acknowledgement": copy => enquiryTemplate({ name: sample.name, copy, questionnaireSubmitted: true, context: { details: { destination: sample.destination, travelTimeframe: "2027-02-12 to 2027-02-19", travellers: 2 } } }),
   "proposal-client": copy => proposalDeliveryTemplate({ ...sample, copy, url: "https://travelwitheasegh.com/proposal", openUntil: "27 February 2027" }),
   "travel-pack-client": copy => travelPackDeliveryTemplate({ ...sample, copy, url: "https://travelwitheasegh.com/travel-pack", accessUntil: "19 March 2027" }),

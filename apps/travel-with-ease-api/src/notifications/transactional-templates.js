@@ -31,6 +31,7 @@ const system = (slug, label, group) =>
 const documentFields = ["subject", "updatedSubject", "heading", "message", "updatedMessage", "ctaLabel"];
 
 export const transactionalTemplateOptions = Object.freeze([
+  client("questionnaire-invitation", "Questionnaire invitation", "questionnaires", ["subject", "heading", "message", "ctaLabel"], ["firstName", "customer", "trip"]),
   client("questionnaire-acknowledgement", "Questionnaire received", "questionnaires", ["subject", "heading", "message", "ctaLabel"], ["firstName", "customer", "trip"]),
   client("proposal-client", "Proposal ready", "proposals", documentFields, ["firstName", "customer", "proposal"]),
   system("proposal-staff", "Proposal sent (staff alert)", "proposals"),
@@ -48,6 +49,13 @@ export const transactionalTemplateOptions = Object.freeze([
 
 // The wording sent before these became editable, unchanged.
 export const transactionalDefaults = Object.freeze({
+  // Sent from the CMS. The private link and its expiry date are added by the system.
+  "questionnaire-invitation": Object.freeze({
+    subject: "Your trip questionnaire, {{firstName}}",
+    heading: "Tell us about your {{trip}}",
+    message: "So we can plan your trip properly, please answer a few questions about it. It only takes a few minutes, and you can check your answers before you send them.",
+    ctaLabel: "Open your questionnaire",
+  }),
   "questionnaire-acknowledgement": Object.freeze({
     subject: "Your {{trip}}, {{firstName}}",
     heading: "Your {{trip}}",

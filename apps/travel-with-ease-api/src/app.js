@@ -7,6 +7,7 @@ import { createInlinePortal } from "./portal/inline.js";
 import { portalSearchRoutes } from "./portal/search.js";
 import { contentRoutes } from "./content/routes.js";
 import { enquiriesRoutes } from "./enquiries/routes.js";
+import { QuestionnaireInvitations, questionnaireInvitationRoutes } from "./enquiries/questionnaire-invitations.js";
 import { configuredSmartEnquirySchema, configuredQuestionnaireSnapshot } from "./enquiries/questionnaire-validation.js";
 import { DETAILED_FORM_ID } from "./enquiries/questionnaires/configuration.js";
 import { IntakeConfiguration, intakeConfigurationRoutes } from "./enquiries/intake-configuration.js";
@@ -101,7 +102,11 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
     app.use("/api/agent/leads", staffAuth.requirePermission("enquiries.read"));
     if (staffAuth.administrationRouter) app.use("/api/agent/administration", staffAuth.administrationRouter);
   }
-  if (contentRepository && repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/inquiries", enquiriesRoutes({ pool: repository.pool, organisationId: repository.organisationId, auth: staffAuth }));
+  if (contentRepository && repository?.pool && repository?.organisationId && staffAuth) {
+    app.use("/api/agent/inquiries", enquiriesRoutes({ pool: repository.pool, organisationId: repository.organisationId, auth: staffAuth }));
+    app.use("/api/agent/inquiries", questionnaireInvitationRoutes({ auth: staffAuth, limiter: createLimiter,
+      service: new QuestionnaireInvitations(repository.pool, repository.organisationId, environment, continuationLinks) }));
+  }
   if (contentRepository) app.use("/api/agent/content", contentRoutes({ repository: contentRepository, publication: publicationRepository, preview: previewService, auth: staffAuth }));
   if (mediaService) app.use("/api/agent/media", mediaRoutes({ service: mediaService, auth: staffAuth }));
   if (repository?.pool && staffAuth) app.use("/api/agent/templates", emailTemplateRoutes(new EmailTemplates(repository.pool, repository.organisationId, templateTestSenderFactory), staffAuth));
@@ -168,7 +173,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
     const verified = parsed.success && continuationLinks?.verify(parsed.data.continuationToken);
     if (!verified || typeof repository?.continuationContext !== "function") return continuationUnavailable(req, res);
     try {
-      const context = await repository.continuationContext(verified.enquiryId);
+      const context = await repository.continuationContext(verified.enquiryId, verified.expiresAt);
       if (!context) return continuationUnavailable(req, res);
       return res.json(createSuccessResponse({
         contact: context.contact,
@@ -216,7 +221,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
     try {
       await verifyEnquiryChallenge(req, parsed.data.turnstileToken);
       const data = definition ? { ...parsed.data, configuredSnapshot: configuredQuestionnaireSnapshot(parsed.data, definition) } : parsed.data;
-      const result = await repository.completeEnquiryContinuation(verified.enquiryId, data);
+      const result = await repository.completeEnquiryContinuation(verified.enquiryId, data, verified.expiresAt);
       return res.status(result.replayed ? 200 : 201).json(createSuccessResponse(result, { requestId: req.requestId }));
     } catch (error) {
       if (error instanceof TurnstileError) return res.status(error.status).json(createErrorResponse({ code: error.code, message: error.message }, { requestId: req.requestId }));

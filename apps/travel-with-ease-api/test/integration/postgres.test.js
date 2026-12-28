@@ -51,6 +51,7 @@ import { feedbackChecks } from "./feedback-checks.js";
 import { retentionChecks } from "./retention-checks.js";
 import { tripTypeChecks } from "./trip-type-checks.js";
 import { answerCorrectionChecks } from "./answer-correction-checks.js";
+import { questionnaireInvitationChecks } from "./questionnaire-invitation-checks.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -1942,5 +1943,14 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
 
   await context.test("staff correct submitted answers through approval, stale-version checks, audit and revision history", async () => {
     await answerCorrectionChecks({ pool, organisationId, staffId: preservedUser });
+  });
+
+  await context.test("staff send and resend the questionnaire: fresh 14-day links, only the newest opens, limits hold", async () => {
+    const contact = { name: "Invite Drill", email: "invite-drill@example.invalid", phone: "+233200000004" };
+    const completion = () => smartEnquirySchema.parse({
+      submissionId: randomUUID(), turnstileToken: "", questionnaireId: QUESTIONNAIRE_ID, questionnaireVersion: QUESTIONNAIRE_VERSION,
+      entryType: "general", sourcePath: "/plan-your-trip", context: {}, answers: progressiveAnswers(contact), contact, consent: true, website: "",
+    });
+    await questionnaireInvitationChecks({ pool, organisationId, staffId: preservedUser, leads: new PostgresLeadRepository(pool, options), completion });
   });
 });
