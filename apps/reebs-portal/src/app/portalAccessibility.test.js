@@ -61,3 +61,11 @@ test("the Business settings definition list holds only term groups (UI-07)", () 
   assert.ok(list.length > 0);
   assert.doesNotMatch(list, /<p\b/);
 });
+
+test("sign-in and password reset use the plain portal frame, not the website shell (UI-08)", () => {
+  const shell = read("app/AppShell.jsx");
+  for (const storefront of ["Navbar", "CartOverlay", "PartyConfetti", "BackToTop", "components/Footer"]) {
+    assert.doesNotMatch(shell, new RegExp(storefront), storefront);
+  }
+  assert.match(shell, /<header className="portal-auth-header">/);
+});
