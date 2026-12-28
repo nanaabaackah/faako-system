@@ -21,6 +21,7 @@ import {
   saveExpiringDraft,
 } from '@faako/utils';
 import { openReebsCookiePreferences } from '../../utils/analytics';
+import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
 import { STOREFRONT_CART_ENABLED } from "../../config/storefrontCommerce.js";
 import { REEBS_PHONE_DISPLAY, REEBS_PHONE_HREF, REEBS_WHATSAPP_URL } from "../../config/contact.js";
 
@@ -35,8 +36,13 @@ const MENU_LINKS = [
 
 const ACCOUNT_LINKS = [
   { to: '/login', label: 'Staff login' },
-  { to: '/customer-login', label: 'Continue booking' },
-  { to: '/book', label: 'Booking portal' },
+  // Booking links lead only to paused pages while public booking is off (WEB-07).
+  ...(REEBS_PUBLIC_COMMERCE.bookingEnabled
+    ? [
+      { to: '/customer-login', label: 'Continue booking' },
+      { to: '/book', label: 'Booking portal' },
+    ]
+    : []),
   ...(STOREFRONT_CART_ENABLED ? [{ to: '/checkout', label: 'Checkout' }] : []),
 ];
 

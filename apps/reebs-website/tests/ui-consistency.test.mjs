@@ -64,3 +64,12 @@ test("currency picker and mobile menu are named and linked, contents label meets
   const label = policy.slice(policy.indexOf(".legal-toc-label {"), policy.indexOf("}", policy.indexOf(".legal-toc-label {")));
   assert.match(label, /color: rgba\(var\(--ink-rgb\), 0\.68\);/);
 });
+
+test("no cart, checkout, payment or booking wording while commerce is paused (WEB-07)", () => {
+  const banner = read("src/components/CookieBanner/CookieBanner.jsx");
+  assert.match(banner, /const ESSENTIAL_SUMMARY = STOREFRONT_CART_ENABLED\n\s+\?/);
+  assert.match(banner, /: "Essential storage keeps your form drafts, currency choice and sign-in secure\. Optional analytics helps us improve the site\.";/);
+  assert.doesNotMatch(banner.slice(banner.indexOf("return (")), /cart|checkout|payment/i, "the markup uses the constants only");
+  const footer = read("src/components/Footer/Footer.jsx");
+  assert.match(footer, /\.\.\.\(REEBS_PUBLIC_COMMERCE\.bookingEnabled\n\s+\? \[\n\s+\{ to: '\/customer-login', label: 'Continue booking' \},\n\s+\{ to: '\/book', label: 'Booking portal' \},/);
+});
