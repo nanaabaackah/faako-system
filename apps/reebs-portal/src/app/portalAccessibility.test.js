@@ -147,6 +147,11 @@ test("v1 controls get a 44px target, and small ones a 44px hit layer (UI-18)", (
   assert.match(block, /\.inventory-register-filter-select :is\(\.ui-dropdown-field, \.ui-dropdown-field__shell\) \{\n  position: static;/);
   assert.match(block, /\.inventory-register-filter-trigger::before \{\n  content: "";\n  position: absolute;\n  inset: 0;/);
   assert.match(read("pages/Admin/styles/AdminInventoryRegister.css"), /\.inventory-register-filter-select \{\n  position: relative;/);
+  // Show password sits inside the field (36-38px); 4px each side reaches 44px.
+  const login = read("pages/Login/Login.css");
+  assert.match(login, /\.login-toggle \{\n  position: absolute;/);
+  assert.match(login, /\.login-toggle::before \{\n  content: "";\n  position: absolute;\n  inset: -4px;/);
+  assert.match(read("pages/ResetPassword/ResetPassword.css"), /@import "\.\.\/Login\/Login\.css";/);
 });
 
 test("the pending edit card follows the theme, so dark mode is not a pale card with pale text", () => {
