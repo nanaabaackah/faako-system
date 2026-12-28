@@ -17,6 +17,7 @@ import {
 } from "@faako/ui";
 import { displayValue, enquiryAnswerSections, enquiryFieldLabel, formatEnquiryAnswer, initialEnquiryFields, legacyEnquiryFields, versionedIntakeFields } from "../lib/enquiryView.js";
 import { staffDate, staffDateTime } from "../lib/staffDates.js";
+import { isGroupTrip } from "../lib/enquiryTrip.js";
 
 const statuses = ["new", "contacted", "closed"];
 const displayLabel = (value = "") => {
@@ -338,7 +339,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
               {!selected.anonymisedAt && <RetentionHold api={api} session={session} type="enquiry" id={selected.id} hold={selected.hold}
                 onChange={hold => setSelected(current => current && current.id === selected.id ? { ...current, hold } : current)}/>}
               {!selected.anonymisedAt && (canCreateProposal || session.user.permissions?.includes("enquiries.write")) && <div className="editor-actions enquiry-record-actions">
-                {canCreateProposal && <Button type="button" variant="primary" disabled={busy || Boolean(saving) || selected.archived} onClick={() => onCreateProposal(selected.id)}>Create proposal</Button>}
+                {canCreateProposal && <Button type="button" variant="primary" disabled={busy || Boolean(saving) || selected.archived} onClick={() => onCreateProposal(selected.id, isGroupTrip(selected))}>{isGroupTrip(selected) ? "Create proposal" : "Create travel plan"}</Button>}
                 {session.user.permissions?.includes("enquiries.write") && <>
                 <Button type="button" disabled={busy || saving || selected.archived || corrections.loading || Boolean(corrections.error) || Boolean(pendingCorrection) || (!canSubmitCorrection && !canApproveCorrection)} onClick={openEdit}>Edit enquiry</Button>
                 <Button type="button" variant={selected.archived ? "primary" : "danger"} icon={selected.archived ? "refresh" : "archive"} disabled={busy || saving}

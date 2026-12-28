@@ -166,3 +166,16 @@ test("retention demo lets only Owners and Superadmins see and set holds", async 
   await owner.post("/api/agent/retention/holds", { json: { type: "enquiry", id: enquiryId, hold: false } });
   assert.equal((await owner.get("/api/agent/retention")).holds.length, 0);
 });
+
+test("demo proposals are for group enquiries; older solo proposals turn into travel plans", async () => {
+  const api = createWorkspaceFixture({ interactivePreview: true });
+  const [group, other] = (await api.get("/api/agent/inquiries")).items;
+  assert.deepEqual([group.serviceId, other.serviceId], ["group", null]);
+  const body = (await api.get("/api/agent/travel-plans/TP-A10000000001")).body;
+  await assert.rejects(api.post("/api/agent/travel-plans", { json: { stage: "proposal", sourceKind: "enquiry", sourceId: other.id, body } }), { status: 409 });
+  assert.equal((await api.post("/api/agent/travel-plans", { json: { stage: "pack", sourceKind: "enquiry", sourceId: other.id, body } })).stage, "pack");
+  assert.equal((await api.post("/api/agent/travel-plans", { json: { stage: "proposal", sourceKind: "enquiry", sourceId: group.id, body } })).stage, "proposal");
+  await assert.rejects(api.post("/api/agent/travel-plans/TP-A10000000001/turn-into-travel-plan", { json: { expectedVersion: 1 } }), { status: 409 });
+  const turned = await api.post("/api/agent/travel-plans/TP-A10000000004/turn-into-travel-plan", { json: { expectedVersion: 1 } });
+  assert.deepEqual([turned.stage, turned.status, turned.version, turned.approved_revision_id], ["pack", "draft", 2, null]);
+});

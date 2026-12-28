@@ -33,3 +33,8 @@ export function enquiryTrip(enquiry) {
     ].filter(Boolean).join(" · "),
   };
 }
+
+// Proposals are for group trips only; the API enforces the same rule.
+// Every other enquiry becomes a travel plan, delivered as a Travel Pack.
+export const isGroupTrip = enquiry => enquiry?.serviceId === "group";
+export const proposalGroupOnlyMessage = "Proposals are only for group trips. Create a travel plan from Travel Packs instead.";

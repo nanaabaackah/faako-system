@@ -26,3 +26,10 @@ test("unclear answers are shown to staff but never guessed", () => {
   assert.deepEqual(enquiryTrip({ contact: {}, details: { summary: "Phone call" } }), { trip: { travellerLabel: "" }, summary: "" });
   assert.equal(enquiryTrip({ contact, package: "Zanzibar Escape", details: { destination: "Zanzibar" } }).trip.title, "Zanzibar Escape");
 });
+
+test("only group enquiries are group trips; packages and every other service are not", async () => {
+  const { isGroupTrip } = await import("../src/lib/enquiryTrip.js");
+  assert.equal(isGroupTrip({ serviceId: "group" }), true);
+  for (const serviceId of ["full_planning", "premium", "readiness", null, undefined]) assert.equal(isGroupTrip({ serviceId, packageId: "pkg" }), false);
+  assert.equal(isGroupTrip(null), false);
+});

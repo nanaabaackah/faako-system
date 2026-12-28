@@ -535,7 +535,7 @@ function StaffWorkspace() {
           {!state.loading &&
             session?.user.permissions?.includes("enquiries.read") &&
             section === "enquiries" && (
-              <Enquiries key={`enquiries-${navigationRevision}`} api={api} session={session} initialStatus={destination.status} initialEnquiryId={destination.enquiryId} onCreateProposal={id => navigate("plans", { createFromEnquiryId: id })} onRefreshBlockedChange={setEditorBusy} />
+              <Enquiries key={`enquiries-${navigationRevision}`} api={api} session={session} initialStatus={destination.status} initialEnquiryId={destination.enquiryId} onCreateProposal={(id, group) => navigate(group ? "plans" : "packs", { createFromEnquiryId: id })} onRefreshBlockedChange={setEditorBusy} />
             )}
           {!state.loading && session?.user.permissions?.includes("plans.read") && ["plans", "packs"].includes(section) && (
             <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} initialStatus={destination.status} initialReference={destination.planReference} initialEnquiryId={destination.createFromEnquiryId} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
