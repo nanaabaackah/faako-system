@@ -1,6 +1,7 @@
 import Button from "./ActionButton.jsx";
 import CommunicationHistory from "./CommunicationHistory.jsx";
 import EnquiryCorrectionForm from "./EnquiryCorrectionForm.jsx";
+import QuestionnaireInvitations from "./QuestionnaireInvitations.jsx";
 import { AnonymisedNotice, RetentionHold } from "./DataRetention.jsx";
 import { useEffect, useRef, useState } from "react";
 import "../styles/dashboard-navigation.css";
@@ -365,6 +366,8 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                 <h4>{section.title}</h4>
                 <dl className="detail-fields">{section.items.map((item) => <div key={item.id}><dt>{item.label}</dt><dd className="preserve-lines">{formatEnquiryAnswer(item.value)}</dd></div>)}</dl>
               </section>)}
+              {!selected.anonymisedAt && <QuestionnaireInvitations api={api} session={session} enquiry={selected} disabled={busy || Boolean(saving)}
+                onSent={() => setRevision(value => value + 1)}/>}
               <section className="workspace-panel" aria-labelledby="enquiry-corrections-heading">
                 <h4 id="enquiry-corrections-heading">Correction requests</h4>
                 {corrections.loading && <AnimatedLoadingState layout="list" count={2} title="Loading corrections"/>}

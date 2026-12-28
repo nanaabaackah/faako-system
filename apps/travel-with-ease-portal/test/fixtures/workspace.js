@@ -12,6 +12,7 @@ import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 import { createFeedbackFixture } from "./feedback.js";
 import { createRetentionFixture } from "./retention.js";
+import { createQuestionnaireInvitationFixture } from "./questionnaire-invitations.js";
 import { QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, branching, questions } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
 import { validatedQuestionnaireSnapshot } from "../../../travel-with-ease-api/src/enquiries/questionnaire-validation.js";
 import { hasIntakeAnswers, hasQuestionnaireAnswers, questionnaireEditIssues, questionnaireModel, questionnaireSnapshot, withContactAnswers } from "../../../travel-with-ease-api/src/enquiries/answer-edits.js";
@@ -148,6 +149,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   const copy = (value) => structuredClone(value);
   const feedback = createFeedbackFixture({ session, fail, copy, plans: travelPlans });
   const retention = createRetentionFixture({ session, fail, copy, enquiries, plans: travelPlans });
+  const invitations = createQuestionnaireInvitationFixture({ session, fail, copy, enquiries });
   const pageBody = (page) => ({
     heading: `Demo ${page}`,
     body: "Synthetic draft. Changes stay in this browser tab and disappear on reload.",
@@ -207,6 +209,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       if (retentionResult !== undefined) return retentionResult;
       const feedbackResult = feedback.get(url);
       if (feedbackResult !== undefined) return feedbackResult;
+      const invitationResult = invitations.get(url);
+      if (invitationResult !== undefined) return invitationResult;
       if (url.pathname === "/api/agent/inquiries/summary") {
         return { counts: Object.fromEntries(["new", "contacted", "closed"].map(status => [status, enquiries.filter(item => item.status === status).length])) };
       }
@@ -424,6 +428,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       if (retentionResult !== undefined) return retentionResult;
       const feedbackResult = signedIn ? feedback.post(path, json) : undefined;
       if (feedbackResult !== undefined) return feedbackResult;
+      const invitationResult = signedIn ? invitations.post(path, json) : undefined;
+      if (invitationResult !== undefined) return invitationResult;
       if (path === "/api/auth/logout" || path === "/api/auth/logout-all") {
         signedIn = false;
         return { signedOut: true };
