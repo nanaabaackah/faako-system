@@ -1,15 +1,42 @@
 .settings-page .settings-actions {
-  /* Stay after the fields: bottom-sticky bars cover controls in short cards. */
+  /* Stay after the fields: bottom-sticky bars cover controls in short cards.
+     A divider, not a card inside the card (UI-17). */
   position: relative;
   z-index: 4;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   margin-top: 0.5rem;
-  padding: 0.7rem;
-  border: 1px solid var(--admin-border);
-  border-radius: 1rem;
-  background: color-mix(in srgb, var(--card) 92%, transparent);
-  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.12);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--admin-border);
+}
+
+/* Space between a section's description and its fields (UI-17). The
+   description's own margin only showed in some heads. */
+.settings-page .settings-panel-head {
+  margin-bottom: 1rem;
+}
+
+.settings-page .settings-panel-head p {
+  margin: 0;
+}
+
+/* Business details: two fields a row, so the address and email are not cut
+   off; one a row on phones (UI-17). */
+.settings-page .settings-grid--business {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 640px) {
+  .settings-page .settings-grid--business {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* One width for every button in the bar on phones. */
+  .settings-page .settings-actions > * {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
 }
 
 .settings-page .settings-primary {

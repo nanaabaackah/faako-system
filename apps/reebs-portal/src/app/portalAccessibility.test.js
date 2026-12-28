@@ -159,3 +159,13 @@ test("the pending edit card follows the theme, so dark mode is not a pale card w
   assert.match(meta, /color: var\(--admin-muted,/);
   assert.doesNotMatch(meta, /opacity/);
 });
+
+test("Business settings: two fields a row, a divider instead of a nested Save card, space under descriptions (UI-17)", () => {
+  const css = read("pages/AdminSettings/AdminSettings.css");
+  const actions = css.slice(css.indexOf(".settings-page .settings-actions {"), css.indexOf("}", css.indexOf(".settings-page .settings-actions {")));
+  assert.match(actions, /border-top: 1px solid var\(--admin-border\);/);
+  assert.doesNotMatch(actions, /box-shadow|background|backdrop-filter|border-radius/);
+  assert.match(css, /\.settings-page \.settings-panel-head \{\n  margin-bottom: 1rem;/);
+  assert.match(css, /\.settings-page \.settings-grid--business \{\n  grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(read("pages/AdminSettings/AdminSettings.jsx"), /<form className="settings-form" onSubmit=\{saveConfig\}>\n\s+<div className="settings-grid settings-grid--business">/);
+});

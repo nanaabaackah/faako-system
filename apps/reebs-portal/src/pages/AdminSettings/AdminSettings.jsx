@@ -1189,7 +1189,7 @@ function AdminSettings({ profileOnly = false }) {
                 </ERPFormNotice>
               )}
               <form className="settings-form" onSubmit={saveConfig}>
-                <div className="settings-grid">
+                <div className="settings-grid settings-grid--business">
                   <label>
                     Business name
                     <input
