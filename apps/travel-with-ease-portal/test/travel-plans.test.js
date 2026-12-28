@@ -308,6 +308,18 @@ test("section photos are added several at a time, within the space left", () => 
   assert.match(library, /onSelectMany\(selectedAssets\)/);
 });
 
+test("the proposal enquiry picker lists only group trips; travel packs list every enquiry", async () => {
+  const plans = source("components/TravelPlans.jsx"), field = source("components/EnquiryField.jsx");
+  assert.match(plans, /<EnquiryField [^>]*service=\{isPack \? "" : "group"\}/);
+  assert.match(field, /\.\.\.\(service \? \{ service \} : \{\}\)/);
+  const fixture = createWorkspaceFixture({ interactivePreview: true });
+  const all = await fixture.get("/api/agent/inquiries");
+  const group = await fixture.get("/api/agent/inquiries?service=group");
+  assert.ok(all.items.length > group.items.length);
+  assert.ok(group.items.length > 0);
+  assert.ok(group.items.every(item => item.serviceId === "group"));
+});
+
 test("enquiries offer a proposal for group trips and a travel plan for everything else", () => {
   const enquiries = source("components/Enquiries.jsx"), app = source("App.jsx"), builder = source("components/TravelPlanBuilder.jsx"), plans = source("components/TravelPlans.jsx");
   assert.match(enquiries, /isGroupTrip\(selected\) \? "Create proposal" : "Create travel plan"/);

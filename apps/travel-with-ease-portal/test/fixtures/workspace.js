@@ -221,6 +221,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
               item.status === url.searchParams.get("status")) &&
             (!url.searchParams.get("kind") ||
               item.kind === url.searchParams.get("kind")) &&
+            (!url.searchParams.get("service") ||
+              item.serviceId === url.searchParams.get("service")) &&
             [item.contact.name, item.contact.email, item.details.destination, item.id].join(" ").toLowerCase()
               .includes((url.searchParams.get("search") || "").trim().toLowerCase()),
         ).map((item) => ({
