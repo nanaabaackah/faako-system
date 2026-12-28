@@ -53,3 +53,14 @@ test("dropdowns show a plain chevron, not the turned ArrowRight4 (UI-12)", () =>
   assert.match(css, /\n\.ui-dropdown-field__caret svg \{\n  display: none;/);
   assert.match(css, /\n\.ui-dropdown-field__caret::before \{\n  content: "";/);
 });
+
+test("currency picker and mobile menu are named and linked, contents label meets contrast (WEB-06)", () => {
+  const navbar = read("src/components/Navbar/Navbar.jsx");
+  // SelectField reads ariaLabel; a plain aria-label fell back to "Select option".
+  assert.match(navbar, /inputClassName=\{`navbar-currency-select \$\{className\}`\.trim\(\)\}\n\s+ariaLabel="Currency"/);
+  assert.match(navbar, /aria-controls="navbar-mobile-panel"/);
+  assert.match(navbar, /<div id="navbar-mobile-panel" className=/);
+  const policy = read("src/styles/Policy.css");
+  const label = policy.slice(policy.indexOf(".legal-toc-label {"), policy.indexOf("}", policy.indexOf(".legal-toc-label {")));
+  assert.match(label, /color: rgba\(var\(--ink-rgb\), 0\.68\);/);
+});

@@ -25,7 +25,8 @@
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(var(--ink-rgb), 0.58);
+  /* 0.58 was 3.8:1; 0.68 is at least 5:1 on the page backgrounds (WEB-06). */
+  color: rgba(var(--ink-rgb), 0.68);
 }
 
 .legal-header h1,

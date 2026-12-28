@@ -533,7 +533,7 @@ const Navbar = ({ scrollContainerRef }) => {
       value={currency}
       onChange={(event) => setCurrency(event.target.value)}
       inputClassName={`navbar-currency-select ${className}`.trim()}
-      aria-label="Set global currency"
+      ariaLabel="Currency"
       title="Set global currency"
     >
       {SUPPORTED_CURRENCIES.map((code) => (
@@ -660,6 +660,7 @@ const Navbar = ({ scrollContainerRef }) => {
               className="navbar-mobile-toggle"
               aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={mobileOpen}
+              aria-controls="navbar-mobile-panel"
               onClick={() => setMobileOpen((prev) => !prev)}
             >
               <span />
@@ -669,7 +670,7 @@ const Navbar = ({ scrollContainerRef }) => {
           </div>
         </div>
 
-        <div className={`navbar-mobile-panel ${mobileOpen ? 'is-open' : ''}`}>
+        <div id="navbar-mobile-panel" className={`navbar-mobile-panel ${mobileOpen ? 'is-open' : ''}`}>
           {renderLinks(() => setMobileOpen(false))}
           <div className="navbar-mobile-actions">
             {renderCurrencySelect('navbar-currency-select-mobile')}
