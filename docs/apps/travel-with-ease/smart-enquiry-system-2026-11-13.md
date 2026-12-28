@@ -57,6 +57,18 @@ Endpoint remains `POST /api/public/enquiries`; strict versioned payloads and leg
 
 The Traveller inbox adds status, category, service, package and traveller/reference filters with existing pagination. List queries return only the traveller display name and operational summary fields; they do not fetch or serialize full contact or enquiry details. Opening one authorised, tenant-scoped record retrieves its contact details and readable questionnaire sections. Legacy records use a bounded fallback that hides submission idempotency metadata. Tenant SQL, role permissions, CSRF, optimistic status versions and atomic status audit are unchanged.
 
+### Answer corrections — 28 December 2026
+
+`PATCH /api/agent/inquiries/:id` also accepts `answers` (the detailed questionnaire) and `intake` (the first enquiry's trip fields and additional answers). Both are optional and only sent when changed; contact and summary edits work as before.
+
+- Answers are validated with the same rules as a website submission, against the questionnaire version stored on the enquiry: the built-in questionnaire, or `cms.N` loaded from `twe.enquiry_form_versions`. First-enquiry answers use the stored `intakeSnapshot.version`. Versions are immutable, so a correction can never use questions the traveller didn't see.
+- The service type (the support and "not sure" routing questions, and the first-enquiry service) can't be changed. Other branching answers can, and questions that stop applying are removed.
+- The questionnaire's name, phone and email answers follow the contact details.
+- `GET /api/agent/inquiries/:id/edit-form` returns the CMS questionnaire definitions for that enquiry, or `available: false` when a version is missing (those answers stay read-only). It is on the portal proxy allowlist.
+- `GET …/corrections` adds `diff` to pending requests: each changed field with its label, before and after.
+- Approval, stale-version and fingerprint checks, audit actions and revision history are unchanged. No migration: changes are stored in the existing JSONB columns.
+- Manual and older enquiries with no questionnaire keep contact and summary editing only.
+
 ## Email and notifications
 
 New enquiries still create the existing notification event transactionally; notification failure cannot erase a saved enquiry.
