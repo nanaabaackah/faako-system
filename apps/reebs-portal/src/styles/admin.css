@@ -15803,3 +15803,76 @@ body.admin-theme :is(
   padding-block: 0.35rem;
   margin-block: -0.35rem;
 }
+
+/* 44px touch targets on the v1 pages (UI-18, Faako UI rule). Prefixed so the
+   page stylesheets, which load after this file, do not undercut them. */
+body.admin-theme .portal-app-shell :is(
+  .ui-erp-action--md,
+  .admin-primary,
+  .admin-chip,
+  .table-pagination-controls button,
+  .settings-tabs button,
+  .inventory-tab-button,
+  .roles-menu-trigger
+) {
+  min-height: 44px;
+}
+
+/* Icon-only below 480px (TablePagination.css hides the text). */
+body.admin-theme .portal-app-shell .table-pagination-controls button {
+  min-width: 44px;
+}
+
+body.admin-theme .portal-app-shell :is(
+  .portal-sidebar__toggle-btn,
+  .inventory-menu-trigger,
+  .inventory-admin-settings-icon-button
+) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* These keep their look and an invisible layer widens what a finger can hit:
+   the unit chip's Remove text, and the stock table's row menu, which stays
+   2rem wide so the actions column does not grow. */
+body.admin-theme :is(
+  .settings-stock-unit-list button,
+  .inventory-table-scroll td.inventory-cell-actions .inventory-menu-trigger
+) {
+  position: relative;
+}
+
+body.admin-theme .settings-stock-unit-list button::before {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+
+body.admin-theme .inventory-table-scroll td.inventory-cell-actions .inventory-menu-trigger {
+  min-height: 2rem;
+}
+
+body.admin-theme .inventory-table-scroll td.inventory-cell-actions .inventory-menu-trigger::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+/* Stock filter cards: only the value line opened the list, and a tap on the
+   label focused the hidden native select. The trigger's layer now covers the
+   whole card (the label is positioned; the list is portalled and placed from
+   the trigger, so it does not move). */
+body.admin-theme .inventory-register-filter-select :is(.ui-dropdown-field, .ui-dropdown-field__shell) {
+  position: static;
+}
+
+body.admin-theme .inventory-register-filter-select .ui-dropdown-field__trigger.inventory-register-filter-trigger {
+  min-height: 1.35rem;
+}
+
+body.admin-theme .inventory-register-filter-select .inventory-register-filter-trigger::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}

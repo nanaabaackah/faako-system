@@ -119,3 +119,32 @@ test("v1 primary actions use the shared ERPPrimaryAction, so they look the same 
   const stock = read("pages/Admin/Admin.jsx");
   assert.doesNotMatch(stock, /className="admin-approval-btn"/);
 });
+
+test("v1 controls get a 44px target, and small ones a 44px hit layer (UI-18)", () => {
+  const css = read("styles/admin.css");
+  const start = css.indexOf("/* 44px touch targets on the v1 pages (UI-18");
+  assert.ok(start >= 0, "the UI-18 block exists");
+  const block = css.slice(start);
+  for (const selector of [
+    ".ui-erp-action--md",
+    ".admin-primary",
+    ".admin-chip",
+    ".table-pagination-controls button",
+    ".settings-tabs button",
+    ".inventory-tab-button",
+    ".roles-menu-trigger",
+    ".portal-sidebar__toggle-btn",
+    ".inventory-menu-trigger",
+    ".inventory-admin-settings-icon-button",
+  ]) {
+    assert.ok(block.includes(selector), `${selector} has a 44px rule`);
+  }
+  assert.match(block, /body\.admin-theme \.portal-app-shell :is\([^)]*\) \{\n  min-height: 44px;/);
+  // A 20px Remove text gets 12px above and below (44px); a 32px row menu 6px each side.
+  assert.match(block, /\.settings-stock-unit-list button::before \{\n  content: "";\n  position: absolute;\n  inset: -12px -8px;/);
+  assert.match(block, /\.inventory-menu-trigger::before \{\n  content: "";\n  position: absolute;\n  inset: -6px;/);
+  // The whole filter card opens the list, not only its value line.
+  assert.match(block, /\.inventory-register-filter-select :is\(\.ui-dropdown-field, \.ui-dropdown-field__shell\) \{\n  position: static;/);
+  assert.match(block, /\.inventory-register-filter-trigger::before \{\n  content: "";\n  position: absolute;\n  inset: 0;/);
+  assert.match(read("pages/Admin/styles/AdminInventoryRegister.css"), /\.inventory-register-filter-select \{\n  position: relative;/);
+});
