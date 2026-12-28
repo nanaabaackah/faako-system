@@ -1,7 +1,1 @@
 @import "@faako/ui/reebs-sidebar.css";
-
-/* Light theme: the shared active ink (#c07a33) is 3.1:1 on the active tint.
-   #a8550f keeps the REEBS orange at 4.8:1 (UI-07). Dark keeps its own ink. */
-body.admin-theme .portal-app-shell {
-  --portal-sidebar-link-active-ink: #a8550f;
-}

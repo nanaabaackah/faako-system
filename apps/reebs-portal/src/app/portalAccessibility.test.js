@@ -31,8 +31,10 @@ test("the sidebar list holds only list items (UI-07)", () => {
 });
 
 test("the light active sidebar label meets 4.5:1 (UI-07)", () => {
-  const css = read("components/PortalSidebar/PortalSidebar.css");
-  const ink = css.match(/--portal-sidebar-link-active-ink:\s*(#[0-9a-f]{6})/i)?.[1];
+  // PortalSidebar.css stays the bare shared import (Water's boundary test).
+  assert.equal(read("components/PortalSidebar/PortalSidebar.css").trim(), '@import "@faako/ui/reebs-sidebar.css";');
+  const css = read("styles/admin.css");
+  const ink = css.match(/body\.admin-theme \.portal-app-shell \{\s*--portal-sidebar-link-active-ink:\s*(#[0-9a-f]{6})/i)?.[1];
   assert.ok(ink, "portal sets its own light active ink");
   assert.ok(contrast(ink, activeTint) >= 4.5, `${ink} on ${activeTint} is ${contrast(ink, activeTint).toFixed(2)}:1`);
 });
