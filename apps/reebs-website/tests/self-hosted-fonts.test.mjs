@@ -24,10 +24,11 @@ test("R7: each self-hosted font ships with its OFL licence", () => {
   }
 });
 
-test("R7: the CSP no longer allows Google font hosts; Holiday Mango's CDN stays until its licence is settled", () => {
+test("WEB-02: no font comes from another host; the unused Holiday Mango is not loaded", () => {
   const headers = read("public/_headers");
-  assert.doesNotMatch(headers, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
-  assert.match(headers, /font-src 'self' data: https:\/\/fonts\.cdnfonts\.com;/);
-  assert.match(read("src/styles/global.css"), /fonts\.cdnfonts\.com\/css\/holiday-mango/);
+  assert.doesNotMatch(headers, /fonts\.googleapis\.com|fonts\.gstatic\.com|fonts\.cdnfonts\.com/);
+  assert.match(headers, /font-src 'self' data:;/);
+  assert.match(headers, /style-src 'self' 'unsafe-inline';/);
+  assert.doesNotMatch(read("src/styles/global.css"), /cdnfonts|holiday-mango/i);
   assert.equal(existsSync(new URL("../public/fonts/HolidayMango.woff", import.meta.url)), false);
 });

@@ -3,8 +3,9 @@
  * /fonts with the same weights. Latin and Latin Extended subsets only; the browser
  * downloads a file only when the page uses characters in its range.
  * Licences: SIL Open Font License 1.1, in /fonts/licences/.
- * Holiday Mango still loads from fonts.cdnfonts.com (global.css): it is a commercial
- * font ("All Rights Reserved") and is not copied here until its licence is confirmed. */
+ * Holiday Mango, a commercial font that was loaded from fonts.cdnfonts.com but used by
+ * no style, is no longer loaded (owner decision, 28 Dec 2026). Modak stays the display
+ * face, so nothing visible changes and no font comes from another host. */
 
 /* Modak, latin */
 @font-face {
