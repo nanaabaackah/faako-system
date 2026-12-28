@@ -19,3 +19,9 @@ test("card and button arrows are icons, not → glyphs (UI-15)", () => {
   }
   assert.match(read("src/styles/global.css"), /\.cta-arrow-icon \{/);
 });
+
+test("one close icon: faTimes and faXmark are CloseCircle, like the portal (UI-10)", () => {
+  const icons = read("src/icons/iconSet.js");
+  assert.match(icons, /export const faTimes = CloseCircle;/);
+  assert.match(icons, /export const faXmark = CloseCircle;/);
+});

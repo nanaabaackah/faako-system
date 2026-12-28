@@ -101,3 +101,9 @@ test("Stock sorts show icons, not ↕ ↑ ↓ glyphs, and announce the order wit
   for (const header of headers) assert.match(header, /aria-sort=\{ariaSortFor\("/);
   assert.doesNotMatch(stock, /<span className="sort-indicator">/, "the icon wrapper is aria-hidden");
 });
+
+test("one close icon: faTimes and faXmark are CloseCircle, like the shared drawer and toasts (UI-10)", () => {
+  const icons = read("icons/iconSet.js");
+  assert.match(icons, /export const faTimes = CloseCircle;/);
+  assert.match(icons, /export const faXmark = CloseCircle;/);
+});

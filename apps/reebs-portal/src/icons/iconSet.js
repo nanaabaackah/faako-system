@@ -16,7 +16,7 @@ import {
   ClipboardText,
   Clock,
   CloudAdd,
-  CloseSquare,
+  CloseCircle,
   Diagram,
   Document,
   DocumentDownload,
@@ -156,7 +156,8 @@ export const faSun = Sun;
 export const faTableCells = TableDocument;
 export const faTags = Tag;
 export const faTiktok = IconsaxIcon;
-export const faTimes = CloseSquare;
+// One close icon everywhere, matching the shared drawer and toasts (UI-10).
+export const faTimes = CloseCircle;
 export const faTools = Setting2;
 export const faTrash = Trash;
 export const faTruck = Truck;
@@ -171,7 +172,7 @@ export const faWallet = Wallet;
 export const faWandMagicSparkles = MagicStar;
 export const faWhatsapp = Whatsapp;
 export const faWrench = Setting;
-export const faXmark = CloseSquare;
+export const faXmark = CloseCircle;
 
 // Table sort states (UI-15): icons instead of the ↕ ↑ ↓ text glyphs.
 export const faSort = ArrowSwapVertical;
