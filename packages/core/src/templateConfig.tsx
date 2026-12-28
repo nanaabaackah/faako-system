@@ -30,7 +30,6 @@ interface TemplateConfigContextValue {
 
 const STORAGE_KEY = "reebs_template_config";
 const PREVIEW_KEY = `${STORAGE_KEY}_preview`;
-const TEMPLATE_CONTENT_URL = "/api/websiteContent?section=template&key=config";
 const TEMPLATE_CONTENT_SECTION = "template";
 const TEMPLATE_CONTENT_KEY = "config";
 
@@ -70,8 +69,9 @@ const readErrorMessage = async (response: Response) => {
   }
 };
 
-const fetchTemplateConfig = async (): Promise<TemplateConfig | null> => {
-  const response = await fetch(TEMPLATE_CONTENT_URL);
+const fetchTemplateConfig = async (contentUrl: string): Promise<TemplateConfig | null> => {
+  const query = new URLSearchParams({ section: TEMPLATE_CONTENT_SECTION, key: TEMPLATE_CONTENT_KEY });
+  const response = await fetch(`${contentUrl}?${query}`);
   if (!response.ok) {
     throw new Error(await readErrorMessage(response));
   }
@@ -83,8 +83,8 @@ const fetchTemplateConfig = async (): Promise<TemplateConfig | null> => {
     : null;
 };
 
-const saveTemplateConfig = async (config: TemplateConfig) => {
-  const response = await fetch("/api/websiteContent", {
+const saveTemplateConfig = async (contentUrl: string, config: TemplateConfig) => {
+  const response = await fetch(contentUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -120,12 +120,25 @@ const getPreviewConfig = (): TemplateConfig | null => {
   }
 };
 
-export function TemplateConfigProvider({ children }: { children: React.ReactNode }) {
+/**
+ * Website template copy. Pass `contentUrl`, the URL of the content API
+ * endpoint, to load and save it remotely. Without it the provider uses the
+ * defaults (or a stored preview) and sends no request. REEBS has no template
+ * content yet (CMS is v2), so each page spent one API call per island on an
+ * answer of `{ content: null }`.
+ */
+export function TemplateConfigProvider({
+  children,
+  contentUrl,
+}: {
+  children: React.ReactNode;
+  contentUrl?: string;
+}) {
   const [previewConfig] = useState<TemplateConfig | null>(() => getPreviewConfig());
   const [config, setConfig] = useState<TemplateConfig>(() =>
     previewConfig || { ...DEFAULT_TEMPLATE_CONFIG },
   );
-  const [isLoading, setIsLoading] = useState<boolean>(() => !previewConfig);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !previewConfig && Boolean(contentUrl));
   const [error, setError] = useState("");
   const configRef = useRef(config);
 
@@ -134,13 +147,13 @@ export function TemplateConfigProvider({ children }: { children: React.ReactNode
   }, [config]);
 
   useEffect(() => {
-    if (previewConfig) return;
+    if (previewConfig || !contentUrl) return;
 
     let active = true;
     setIsLoading(true);
     setError("");
 
-    fetchTemplateConfig()
+    fetchTemplateConfig(contentUrl)
       .then((remoteConfig) => {
         if (!active) return;
         if (remoteConfig) {
@@ -160,7 +173,7 @@ export function TemplateConfigProvider({ children }: { children: React.ReactNode
     return () => {
       active = false;
     };
-  }, [previewConfig]);
+  }, [contentUrl, previewConfig]);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -178,7 +191,7 @@ export function TemplateConfigProvider({ children }: { children: React.ReactNode
     setError("");
 
     try {
-      const savedConfig = await saveTemplateConfig(nextConfig);
+      const savedConfig = contentUrl ? await saveTemplateConfig(contentUrl, nextConfig) : nextConfig;
       setConfig(savedConfig);
       return savedConfig;
     } catch (err) {
@@ -187,7 +200,7 @@ export function TemplateConfigProvider({ children }: { children: React.ReactNode
       setError(message);
       throw err;
     }
-  }, []);
+  }, [contentUrl]);
 
   const resetTemplateConfig = useCallback(async () => {
     const previous = configRef.current;
@@ -196,7 +209,7 @@ export function TemplateConfigProvider({ children }: { children: React.ReactNode
     setError("");
 
     try {
-      const savedConfig = await saveTemplateConfig(nextConfig);
+      const savedConfig = contentUrl ? await saveTemplateConfig(contentUrl, nextConfig) : nextConfig;
       setConfig(savedConfig);
       return savedConfig;
     } catch (err) {
@@ -205,7 +218,7 @@ export function TemplateConfigProvider({ children }: { children: React.ReactNode
       setError(message);
       throw err;
     }
-  }, []);
+  }, [contentUrl]);
 
   const storePreviewConfig = useCallback((draft: Partial<TemplateConfig>) => {
     if (typeof window === "undefined") return;
