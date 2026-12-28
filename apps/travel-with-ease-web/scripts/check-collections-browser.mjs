@@ -261,8 +261,10 @@ try {
     await expect(page.locator(".ui-date-field__popover")).toBeVisible();
     await page.keyboard.press("Escape");
     await wizard.getByLabel("My dates are flexible").check();
-    await expect(departure).toBeDisabled();
-    await expect(returning).toBeDisabled();
+    // Flexible dates keep an optional range and ask how flexible (28 December 2026).
+    await expect(wizard.getByRole("button", { name: "Departure date (optional)", exact: true })).toBeEnabled();
+    await expect(wizard.getByRole("button", { name: "Return date (optional)", exact: true })).toBeEnabled();
+    await expect(wizard.getByLabel("How flexible? (optional)")).toBeVisible();
     await wizard.getByLabel("Leisure/Holiday").check();
     await wizard.getByLabel(/How many people are currently planning to travel/).fill("2");
     await wizard.getByLabel("No", { exact: true }).check();
