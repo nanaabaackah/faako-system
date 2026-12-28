@@ -248,3 +248,39 @@ test("both built-in and CMS questionnaires accept a newly chosen service on a ge
   const definition = defaultDetailedDefinition();
   assert.equal(configuredSmartEnquirySchema(definition, 3).safeParse({ ...input, questionnaireVersion: "cms.3" }).success, true);
 });
+
+test("flexible dates keep an optional range and flexibility, and older answers still validate", async () => {
+  const { formatTravelDates, parseTravelDates, FLEXIBLE_TRAVEL_DATES } = await import("../src/enquiries/questionnaires/index.js");
+  const valid = [
+    "2027-06-01 to 2027-06-08", FLEXIBLE_TRAVEL_DATES,
+    "Flexible dates: 2027-06-01 to 2027-06-08, ±3 days", "Flexible dates: from 2027-06-01",
+    "Flexible dates: until 2027-06-08, ±1 week", "Flexible dates: ±2 weeks",
+  ];
+  for (const value of valid) assert.equal(formatTravelDates(parseTravelDates(value)), value, value);
+  assert.deepEqual(parseTravelDates("Flexible dates: 2027-06-01 to 2027-06-08, ±3 days"), { flexible: true, start: "2027-06-01", end: "2027-06-08", flexibilityDays: 3 });
+  const invalid = ["2027-06-08 to 2027-06-01", "Flexible dates: 2027-06-08 to 2027-06-01", "2027-06-01 to ", "Flexible dates: ",
+    "Flexible dates: ±4 days", "Flexible dates: from 2027-02-30", "Flexible dates: soon", "flexible dates"];
+  for (const value of invalid) assert.equal(parseTravelDates(value), null, value);
+  // Both built-in questionnaires and a CMS questionnaire accept the same shapes.
+  const definition = defaultDetailedDefinition();
+  for (const [payload, id] of [[planningPayload(), "2025794352"], [groupPayload(), "300000011"]]) {
+    assert.ok(id in payload.answers, id);
+    for (const value of valid) {
+      const input = { ...payload, answers: { ...payload.answers, [id]: value } };
+      assert.equal(smartEnquirySchema.safeParse(input).success, true, value);
+      assert.equal(configuredSmartEnquirySchema(definition, 3).safeParse({ ...input, questionnaireVersion: "cms.3" }).success, true, value);
+    }
+    for (const value of invalid) assert.equal(smartEnquirySchema.safeParse({ ...payload, answers: { ...payload.answers, [id]: value } }).success, false, value);
+  }
+});
+
+test("client emails show flexible dates and their range, and hide flexible dates without one", async () => {
+  const { tripLine } = await import("../src/notifications/trip-details.js");
+  const line = dates => tripLine({ destination: "Lisbon", dates, travellers: 2 });
+  assert.equal(line("2027-02-12 to 2027-02-19"), "Lisbon · 12–19 Feb 2027 · 2 travellers");
+  assert.equal(line("Flexible dates: 2027-02-12 to 2027-02-19, ±3 days"), "Lisbon · 12–19 Feb 2027 (flexible, ±3 days) · 2 travellers");
+  assert.equal(line("Flexible dates: from 2027-02-12"), "Lisbon · from 12 Feb 2027 (flexible) · 2 travellers");
+  assert.equal(line("Flexible dates"), "Lisbon · 2 travellers");
+  assert.equal(line("Flexible dates: ±1 week"), "Lisbon · 2 travellers");
+  assert.equal(line("Summer 2027"), "Lisbon · Summer 2027 · 2 travellers");
+});

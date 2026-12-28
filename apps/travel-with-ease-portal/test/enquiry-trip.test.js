@@ -33,3 +33,17 @@ test("only group enquiries are group trips; packages and every other service are
   for (const serviceId of ["full_planning", "premium", "readiness", null, undefined]) assert.equal(isGroupTrip({ serviceId, packageId: "pkg" }), false);
   assert.equal(isGroupTrip(null), false);
 });
+
+test("flexible dates show their range and flexibility, and a flexible range still fills the plan", async () => {
+  const { formatEnquiryAnswer } = await import("../src/lib/enquiryView.js");
+  assert.equal(formatEnquiryAnswer("Flexible dates"), "Flexible dates");
+  assert.match(formatEnquiryAnswer("Flexible dates: 2027-02-12 to 2027-02-19, ±3 days"), /^12 Feb 2027 – 19 Feb 2027 \(flexible, ±3 days\)$/);
+  assert.match(formatEnquiryAnswer("Flexible dates: until 2027-02-19"), /^until 19 Feb 2027 \(flexible\)$/);
+  assert.match(formatEnquiryAnswer("2027-02-12 to 2027-02-19"), /^12 Feb 2027 – 19 Feb 2027$/);
+  const flexible = enquiryTrip({ contact, details: { answers: { "2025794352": "Flexible dates: 2027-06-01 to 2027-06-08, ±3 days" } } });
+  assert.deepEqual([flexible.trip.startDate, flexible.trip.endDate], ["2027-06-01", "2027-06-08"]);
+  assert.match(flexible.summary, /\(flexible, ±3 days\)/);
+  const open = enquiryTrip({ contact, details: { answers: { "300000011": "Flexible dates: from 2027-06-01" } } });
+  assert.equal(open.trip.startDate, undefined);
+  assert.match(open.summary, /^from .*\(flexible\)$/);
+});

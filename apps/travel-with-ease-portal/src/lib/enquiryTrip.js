@@ -1,5 +1,5 @@
 import { destinationName, tripName } from "../../../travel-with-ease-api/src/notifications/trip-details.js";
-import { isValidTravelDateRange } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
+import { describeTravelDates, parseTravelDates } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
 import { formatTravelPlanDateRange } from "./travelPlanDraft.js";
 
 const text = value => typeof value === "string" ? value.trim() : "";
@@ -13,7 +13,9 @@ export function enquiryTrip(enquiry) {
   const details = enquiry?.details || {}, answers = details.answers || {};
   const destination = destinationName(first([answers["541981576"], answers["300000010"], details.destination]));
   const dates = text(first([answers["2025794352"], answers["300000011"], details.travelTimeframe]));
-  const range = /^\d{4}/.test(dates) && isValidTravelDateRange(dates) ? dates.split(" to ") : null;
+  // Flexible answers can carry a range too; one date alone is left for staff.
+  const parsed = parseTravelDates(dates);
+  const range = parsed?.start && parsed?.end ? [parsed.start, parsed.end] : null;
   const count = Number(first([answers["836507955"], answers["300000015"], details.travellers]));
   const travellerCount = Number.isInteger(count) && count >= 1 && count <= 500 ? count : undefined;
   const name = text(enquiry?.contact?.name).slice(0, 160);
@@ -28,7 +30,7 @@ export function enquiryTrip(enquiry) {
     },
     summary: [
       enquiry?.package || enquiry?.service,
-      range ? formatTravelPlanDateRange(...range) : dates,
+      parsed ? describeTravelDates(dates, formatTravelPlanDateRange, date => formatTravelPlanDateRange(date, date)) : dates,
       travellerCount && `${travellerCount} traveller${travellerCount === 1 ? "" : "s"}`,
     ].filter(Boolean).join(" · "),
   };

@@ -98,3 +98,14 @@ test("the footer enquiry form defers hydration while the dedicated questionnaire
   assert.match(footer, /<EnquiryForm client:idle=\{\{ timeout: 1000 \}\}/);
   assert.match(questionnaire, /<EnquiryWizard client:load/);
 });
+
+test("flexible dates keep both date fields usable, optional, and add an optional flexibility choice", () => {
+  const wizard = source("components/EnquiryWizard.jsx");
+  const field = wizard.slice(wizard.indexOf("function TravelDateRange("), wizard.indexOf("export function Question("));
+  assert.doesNotMatch(field, /disabled=\{flexible\}|disabled=\{state\.flexible\}/);
+  assert.match(field, /required=\{question\.required && !state\.flexible\}/g);
+  assert.match(field, /label="How flexible\? \(optional\)"/);
+  assert.match(field, /TRAVEL_DATE_FLEXIBILITY\.map/);
+  assert.match(field, /formatTravelDates\(\{ \.\.\.state, \.\.\.next \}\)/);
+  assert.doesNotMatch(field, /onChange\(event\.target\.checked \? FLEXIBLE_TRAVEL_DATES/);
+});
