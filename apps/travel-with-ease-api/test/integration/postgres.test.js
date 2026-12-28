@@ -50,6 +50,7 @@ import { WebsiteReviews } from "../../src/feedback/reviews.js";
 import { feedbackChecks } from "./feedback-checks.js";
 import { retentionChecks } from "./retention-checks.js";
 import { tripTypeChecks } from "./trip-type-checks.js";
+import { answerCorrectionChecks } from "./answer-correction-checks.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -1937,5 +1938,9 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
 
   await context.test("proposals are for group trips; other trips become travel plans and older plans keep working", async () => {
     await tripTypeChecks({ pool, organisationId, staffId: preservedUser });
+  });
+
+  await context.test("staff correct submitted answers through approval, stale-version checks, audit and revision history", async () => {
+    await answerCorrectionChecks({ pool, organisationId, staffId: preservedUser });
   });
 });

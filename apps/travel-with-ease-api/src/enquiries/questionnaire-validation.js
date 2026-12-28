@@ -7,7 +7,7 @@ import {
 
 import { detailedApplicableIds, detailedDefinitionSchema, detailedRoute } from "./questionnaires/configuration.js";
 
-const answerValue = z.union([
+export const answerValue = z.union([
   z.string().trim().max(2000),
   z.array(z.string().trim().min(1).max(500)).max(20),
 ]);
@@ -40,7 +40,8 @@ const smartEnquiryBase = z.object({
   website: z.string().max(200).default(""),
 }).strict();
 
-function validateAnswers(data, validation, applicableIds, questionMap) {
+// Also used for staff answer corrections, so edits follow the submission rules.
+export function validateAnswers(data, validation, applicableIds, questionMap) {
   if (data.entryType === "service" && !data.context.serviceId) validation.addIssue({ code: z.ZodIssueCode.custom, path: ["context", "serviceId"], message: "Choose a valid service." });
   if (data.entryType === "package" && !data.context.packageId) validation.addIssue({ code: z.ZodIssueCode.custom, path: ["context", "packageId"], message: "Choose a valid package." });
   const applicable = new Set(applicableIds);

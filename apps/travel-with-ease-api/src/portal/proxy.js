@@ -36,7 +36,7 @@ const routes = [
   ["GET", /^\/api\/agent\/leads$/],
   ["GET", /^\/api\/agent\/search$/],
   ["GET", /^\/api\/agent\/inquiries(?:\/(?:summary|[a-fA-F0-9-]{36}))?$/],
-  ["GET", /^\/api\/agent\/inquiries\/[a-fA-F0-9-]{36}\/(?:revisions|corrections)$/],
+  ["GET", /^\/api\/agent\/inquiries\/[a-fA-F0-9-]{36}\/(?:revisions|corrections|edit-form)$/],
   ["POST", /^\/api\/agent\/inquiries$/],
   ["PATCH", /^\/api\/agent\/inquiries\/[a-fA-F0-9-]{36}$/],
   ["POST", /^\/api\/agent\/inquiries\/[a-fA-F0-9-]{36}\/(?:status|archive|corrections)$/],

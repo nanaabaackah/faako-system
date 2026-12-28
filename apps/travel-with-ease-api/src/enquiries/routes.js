@@ -5,6 +5,15 @@ import { createErrorResponse, createSuccessResponse } from "@faako/api-contracts
 import { transaction } from "../db/database.js";
 import { hasPermission } from "../auth/permissions.js";
 import { enqueueReviewNotification } from "../notifications/review-notifications.js";
+import { intakeTripFields } from "../validation.js";
+import { answerValue } from "./questionnaire-validation.js";
+import { intakeAdditionalAnswersSchema, validateIntakeAdditionalAnswers } from "./intake-definition.js";
+import { IntakeConfiguration } from "./intake-configuration.js";
+import { DETAILED_FORM_ID } from "./questionnaires/configuration.js";
+import {
+  correctionChanges, hasIntakeAnswers, hasQuestionnaireAnswers, intakeSnapshotWith, questionnaireDefinitionVersion,
+  questionnaireEditIssues, questionnaireModel, questionnaireSnapshot, syncedContactAnswers, withContactAnswers,
+} from "./answer-edits.js";
 
 const uuid = z.string().uuid();
 const statuses = z.enum(["new", "contacted", "closed"]);
@@ -22,7 +31,10 @@ const enquiryEdit = z.object({
   email: z.string().trim().email().max(254).optional().or(z.literal("")),
   phone: z.string().trim().max(40).optional(),
   summary: z.string().trim().min(1).max(4000).optional(),
-}).strict().refine(value => ["name", "email", "phone", "summary"].some(field => Object.hasOwn(value, field)), {
+  // Answers are checked against the version the enquiry was submitted under.
+  answers: z.record(z.string().regex(/^\d{1,12}$/), answerValue).optional(),
+  intake: z.object({ ...intakeTripFields, additionalAnswers: intakeAdditionalAnswersSchema.optional() }).strict().optional(),
+}).strict().refine(value => ["name", "email", "phone", "summary", "answers", "intake"].some(field => Object.hasOwn(value, field)), {
   message: "Provide at least one enquiry change.",
 });
 const manualEnquiry = z.object({
@@ -89,9 +101,44 @@ function correctionFingerprint(row) {
   return createHash("sha256").update(JSON.stringify([row.contact, row.details])).digest("hex");
 }
 
-function proposedCorrection(row, input) {
+const issue = (field, message) => ({ field, code: "custom", message });
+const apiIssue = (prefix, item) => ({ field: [prefix, ...item.path].filter(Boolean).join("."), code: item.code, message: item.message });
+
+// The questionnaire versions an enquiry was answered under. Versions are
+// immutable, so a correction is always checked against what the visitor saw.
+async function editForms(forms, details, client) {
+  let questionnaire = null;
+  let intake = null;
+  if (hasQuestionnaireAnswers(details)) {
+    const version = questionnaireDefinitionVersion(details);
+    if (version === undefined) questionnaire = { available: false };
+    else {
+      try {
+        const definition = version === null ? null : (await forms.detailed.version(version, client)).definition;
+        questionnaire = { available: true, definition, model: questionnaireModel(details, definition) };
+      } catch (cause) {
+        if (cause.status !== 404 && !(cause instanceof z.ZodError)) throw cause;
+        questionnaire = { available: false };
+      }
+    }
+  }
+  if (hasIntakeAnswers(details)) {
+    const version = details.intakeSnapshot?.version;
+    if (version === undefined) intake = { available: true, definition: null };
+    else {
+      try { intake = { available: true, definition: (await forms.intake.version(version, client)).definition }; }
+      catch (cause) {
+        if (cause.status !== 404 && !(cause instanceof z.ZodError)) throw cause;
+        intake = { available: false, definition: null };
+      }
+    }
+  }
+  return { questionnaire, intake };
+}
+
+async function proposedCorrection(client, forms, row, input) {
   const contact = { ...row.contact };
-  const details = { ...row.details };
+  const details = structuredClone(row.details || {});
   if (input.name !== undefined) contact.name = input.name;
   if (input.email !== undefined) {
     if (input.email) contact.email = input.email.toLowerCase();
@@ -103,12 +150,36 @@ function proposedCorrection(row, input) {
   }
   if (!contact.email && !contact.phone) return { invalidContact: true };
   if (input.summary !== undefined) details.summary = input.summary;
+  const loaded = input.answers || input.intake ? await editForms(forms, details, client) : {};
+  if (input.intake) {
+    if (!loaded.intake?.available) return { invalid: [issue("intake", "These first-enquiry answers can't be corrected.")] };
+    const { additionalAnswers, ...values } = input.intake;
+    // The package form never asks for a budget, so it stays as submitted.
+    if (details.entryType === "package") values.budget = details.budget ?? "";
+    let additional = details.intakeSnapshot?.additional;
+    if (additionalAnswers !== undefined) {
+      if (!loaded.intake.definition) return { invalid: [issue("intake.additionalAnswers", "This enquiry has no additional answers to correct.")] };
+      try { additional = validateIntakeAdditionalAnswers(loaded.intake.definition, details.entryType || "general", additionalAnswers); }
+      catch (cause) {
+        if (!(cause instanceof z.ZodError)) throw cause;
+        return { invalid: cause.issues.map(item => apiIssue("intake.additionalAnswers", item)) };
+      }
+    }
+    Object.assign(details, values);
+    if (details.intakeSnapshot && loaded.intake.definition) details.intakeSnapshot = intakeSnapshotWith(details, loaded.intake.definition, additional);
+  }
+  if (input.answers) {
+    if (!loaded.questionnaire?.available) return { invalid: [issue("answers", "These questionnaire answers can't be corrected.")] };
+    const { model } = loaded.questionnaire;
+    const answers = withContactAnswers(model, input.answers, contact);
+    const issues = questionnaireEditIssues(details, model, answers, contact);
+    if (issues.length) return { invalid: issues.map(item => apiIssue("", item)) };
+    Object.assign(details, questionnaireSnapshot(details, model, answers));
+  } else if (hasQuestionnaireAnswers(details)) details.answers = syncedContactAnswers(details.answers, contact);
   return { contact, details };
 }
 
-async function applyCorrection(client, organisationId, row, input, actorId, requestId) {
-  const proposal = proposedCorrection(row, input);
-  if (proposal.invalidContact) return proposal;
+async function applyCorrection(client, organisationId, row, proposal, input, actorId, requestId) {
   const { contact, details } = proposal;
   await client.query(
     `INSERT INTO twe.enquiry_revisions
@@ -139,9 +210,13 @@ async function applyCorrection(client, organisationId, row, input, actorId, requ
 }
 
 // No generated data or artificial enquiry counts. All reads are tenant-scoped.
-export function enquiriesRoutes({ pool, organisationId, auth }) {
+export function enquiriesRoutes({ pool, organisationId, auth, forms: formServices }) {
   if (!pool || !organisationId || !auth) throw new Error("Enquiry inbox requires database and staff authentication.");
   const router = Router();
+  const forms = formServices || {
+    intake: new IntakeConfiguration(pool, organisationId),
+    detailed: new IntakeConfiguration(pool, organisationId, DETAILED_FORM_ID),
+  };
   const send = (req, res, data, status = 200) =>
     res.status(status).json(createSuccessResponse(data, { requestId: req.requestId }));
   const error = (req, res, status, code, message) =>
@@ -287,6 +362,22 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
     } catch (cause) { return next(cause); }
   });
 
+  // The questionnaire versions needed to correct this enquiry's answers.
+  router.get("/:id/edit-form", async (req, res, next) => {
+    const id = uuid.safeParse(req.params.id);
+    if (!id.success) return error(req, res, 400, "validation_error", "Invalid enquiry reference.");
+    try {
+      const result = await pool.query(
+        "SELECT details,version FROM twe.enquiries WHERE organisation_id=$1 AND id=$2 AND anonymised_at IS NULL",
+        [organisationId, id.data]);
+      const row = result.rows[0];
+      if (!row) return error(req, res, 404, "not_found", "Enquiry not found.");
+      const loaded = await editForms(forms, row.details || {}, pool);
+      const form = item => item && { available: item.available, definition: item.definition ?? null };
+      return send(req, res, { version: Number(row.version), questionnaire: form(loaded.questionnaire), intake: form(loaded.intake) });
+    } catch (cause) { return next(cause); }
+  });
+
   router.patch("/:id", auth.requireMutation, auth.requirePermission("enquiries.write"), async (req, res, next) => {
     const id = uuid.safeParse(req.params.id);
     const payload = enquiryEdit.safeParse(req.body);
@@ -301,10 +392,10 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
         if (!current.rows.length) return null;
         const row = current.rows[0];
         if (row.archived_at) return null;
-        const proposal = proposedCorrection(row, payload.data);
-        if (proposal.invalidContact) return proposal;
+        const proposal = await proposedCorrection(client, forms, row, payload.data);
+        if (proposal.invalidContact || proposal.invalid) return proposal;
         if (hasPermission(req.staff, "enquiries.correction.approve", organisationId)) {
-          return applyCorrection(client, organisationId, row, payload.data, req.staff.id, req.requestId);
+          return applyCorrection(client, organisationId, row, proposal, payload.data, req.staff.id, req.requestId);
         }
         if (!hasPermission(req.staff, "enquiries.correction.submit", organisationId)) return { forbidden: true };
         const { expectedVersion: baseVersion, reason, ...changes } = payload.data;
@@ -328,6 +419,7 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
       if (record?.alreadyPending) return error(req, res, 409, "conflict", "An enquiry correction is already awaiting review.");
       if (record?.pending) return send(req, res, { status: "pending", correctionId: record.correctionId }, 202);
       if (record?.invalidContact) return error(req, res, 400, "validation_error", "Keep at least one email address or phone number.");
+      if (record?.invalid) return res.status(400).json(createErrorResponse({ code: "validation_error", message: "Check the corrected answers.", issues: record.invalid }, { requestId: req.requestId }));
       if (!record) return error(req, res, 409, "conflict", "Enquiry changed or is unavailable. Refresh before retrying.");
       return send(req, res, detailedRecord(record));
     } catch (cause) { return next(cause); }
@@ -341,7 +433,20 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
         `SELECT id,base_version,changes,reason,status,requested_at,decided_at
          FROM twe.enquiry_correction_requests WHERE organisation_id=$1 AND enquiry_id=$2
          ORDER BY requested_at DESC LIMIT 50`, [organisationId,id.data]);
-      return send(req,res,{items:result.rows});
+      const items = result.rows;
+      // Reviewers see each pending change against the enquiry as it is now.
+      if (items.some(item => item.status === "pending")) {
+        const current = await pool.query(
+          "SELECT contact,details FROM twe.enquiries WHERE organisation_id=$1 AND id=$2 AND anonymised_at IS NULL",
+          [organisationId,id.data]);
+        const row = current.rows[0];
+        for (const item of items.filter(entry => entry.status === "pending")) {
+          const input = row && enquiryEdit.safeParse({ ...item.changes, expectedVersion: item.base_version, reason: item.reason });
+          const proposal = input?.success ? await proposedCorrection(pool, forms, row, input.data) : null;
+          item.diff = proposal?.contact ? correctionChanges(row, proposal) : null;
+        }
+      }
+      return send(req,res,{items});
     } catch (cause) { return next(cause); }
   });
 
@@ -366,8 +471,10 @@ export function enquiriesRoutes({ pool, organisationId, auth }) {
           if (row.archived_at || Number(row.version) !== request.base_version || correctionFingerprint(row) !== request.base_fingerprint) return { stale: true };
           const input = enquiryEdit.safeParse({ ...request.changes, expectedVersion: request.base_version, reason: request.reason });
           if (!input.success) return { stale: true };
-          const corrected = await applyCorrection(client,organisationId,row,input.data,request.requested_by,req.requestId);
-          if (!corrected || corrected.invalidContact) throw new Error("Correction could not be applied.");
+          const proposal = await proposedCorrection(client, forms, row, input.data);
+          if (proposal.invalidContact || proposal.invalid) return { stale: true };
+          const corrected = await applyCorrection(client,organisationId,row,proposal,input.data,request.requested_by,req.requestId);
+          if (!corrected) throw new Error("Correction could not be applied.");
         }
         const status = approved ? "approved" : "returned";
         await client.query(
