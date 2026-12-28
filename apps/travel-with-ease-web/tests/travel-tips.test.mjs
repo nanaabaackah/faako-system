@@ -80,6 +80,11 @@ test("prerendered Journal tips, homepage links and legacy redirects expose no ot
     journal:{...base,heading:"Fixture journal heading",body:"Fixture journal introduction",articles:[tip]},
     "site-appearance":{...base,editorialCopy:{navCta:"Fixture navigation action",whatsappUrl:"https://wa.me/233200000000",companyDetails:"Fixture company details"}},
     "travel-tips":{...base,tips:[]},
+    about:{...base,heading:"Fixture about",editorialCopy:{accreditationsHeading:"Fixture memberships"},accreditations:[
+      {id:"51000000-0000-4000-8000-000000000001",name:"Fixture Linked Body",logoId:"51000000-0000-4000-8000-000000000011",url:"https://example.org/members",logo:{src:"/media/fixture-linked.webp",width:320,height:160,sources:[{src:"/media/fixture-linked-480.webp",width:480}]}},
+      {id:"51000000-0000-4000-8000-000000000002",name:"Fixture Plain Body",logoId:"51000000-0000-4000-8000-000000000012",url:"",logo:{src:"/media/fixture-plain.webp",width:200,height:200}},
+      {id:"51000000-0000-4000-8000-000000000003",name:"Fixture Logo Missing",logoId:"51000000-0000-4000-8000-000000000013",url:"",logo:null},
+    ]},
   }}));
   execFileSync("pnpm", ["run", "build"], {
     cwd: new URL("../", import.meta.url),
@@ -96,6 +101,14 @@ test("prerendered Journal tips, homepage links and legacy redirects expose no ot
   const listing=readFileSync(path.join(rendered,"journal/index.html"),"utf8");
   const article=readFileSync(path.join(rendered,"journal/fixture-tip/index.html"),"utf8");
   const old=readFileSync(path.join(rendered,"travel-tips/index.html"),"utf8");
+  const about=readFileSync(path.join(rendered,"about/index.html"),"utf8");
+  assert.match(about,/<h2 id="accreditations-heading">Fixture memberships<\/h2>/);
+  assert.match(about,/<a class="accreditations__item" href="https:\/\/example\.org\/members" target="_blank" rel="noopener noreferrer" aria-label="Fixture Linked Body \(opens in a new tab\)">/);
+  assert.match(about,/<img src="\/media\/fixture-linked\.webp" srcset="\/media\/fixture-linked-480\.webp 480w"[^>]*alt="Fixture Linked Body"/);
+  assert.match(about,/<div class="accreditations__item"><img src="\/media\/fixture-plain\.webp"[^>]*alt="Fixture Plain Body"/);
+  assert.doesNotMatch(about,/Fixture Logo Missing/, "An accreditation without a logo is not shown");
+  assert.ok(about.indexOf("accreditations-heading") > about.indexOf("Fixture about"));
+  assert.doesNotMatch(readFileSync(path.join(rendered,"contact/index.html"),"utf8"),/accreditations/);
   for (const copy of ["Fixture primary action","Fixture practical advice","Fixture all tips","Fixture closing line","Fixture reviews","Fixture customer review","Fixture enquiry heading","Fixture enquiry body","Fixture navigation action","Fixture company details","https://wa.me/233200000000"]) assert.ok(home.includes(copy), `Missing published editorial copy: ${copy}`);
   assert.match(listing,/Fixture journal heading/);
   assert.match(listing,/Fixture journal introduction/);
