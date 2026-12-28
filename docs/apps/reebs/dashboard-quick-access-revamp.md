@@ -48,6 +48,10 @@ come back unchanged when those modules are switched on again.
 - **Recent stock movements.** This is the existing activity table. With Orders and
   Bookings off it lists stock movements only, and the period selector is labelled
   "Activity period", because the stock cards always show current figures.
+  Each movement reads "Balloons: 5 added" or "Cups: 3 removed · Damaged", with status
+  "Added" or "Removed". The reason is shown only when it says more than the
+  direction (UI-05, 28 Dec 2026). The `summary` and `status` fields keep their names,
+  and `status` is now `added`, `removed` or `updated` instead of the raw movement type.
 
 `summary.inventory` is still sent for older consumers. It now carries the Stock-list
 figures (`activeProducts`, `unavailable`, `lowStock`, `missingPrice`).

@@ -4,7 +4,7 @@ import { faExternalLinkAlt } from "../../icons/iconSet";
 import TablePagination from "../../components/TablePagination/TablePagination";
 import TableSortHeader from "../../components/TableControls/TableSortHeader";
 import { nextTableSort, sortTableRows, tableDate } from "../../components/TableControls/tableRows";
-import { formatDashboardDateTime } from "./dashboardViewModel";
+import { formatActivityStatus, formatDashboardDateTime } from "./dashboardViewModel";
 
 const accessors = { reference: (row) => row.reference, summary: (row) => row.summary, status: (row) => row.status, date: (row) => tableDate(row.createdAt) };
 
@@ -29,7 +29,7 @@ export default function DashboardActivity({ activity, incomplete, stockOnly = fa
           <th><span className="sr-only">Open record</span></th>
         </tr></thead><tbody>{rows.slice(page * pageSize, (page + 1) * pageSize).map((item) => <tr key={item.id}>
           <td data-label="Record">{item.reference || item.kind}</td><td data-label="Activity">{item.summary}</td>
-          <td data-label="Status">{item.status.replaceAll("_", " ")}</td>
+          <td data-label="Status">{formatActivityStatus(item.status)}</td>
           <td data-label="Date">{formatDashboardDateTime(item.createdAt)}</td>
           <td><PortalAction to={item.href} action="open" icon={faExternalLinkAlt} label={`Open ${item.reference || item.kind}`} /></td>
         </tr>)}</tbody></table>

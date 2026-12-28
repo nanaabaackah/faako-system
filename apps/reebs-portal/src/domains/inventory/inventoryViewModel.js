@@ -72,3 +72,30 @@ export const formatStockStatus = (status) => {
     default: return "Available";
   }
 };
+
+// Title-cases a name for display: a letter is capitalised at the start of a
+// word (after a space, hyphen, slash or opening bracket), never after an
+// apostrophe, so "men's socks" reads "Men's Socks", not "Men'S Socks" (UI-04).
+// Letters already in capitals stay as typed (SKU, XL).
+export const capitalizeWords = (value) =>
+  String(value || "")
+    .replace(/(^|[\s\-/(])([a-z])/g, (_match, before, letter) => `${before}${letter.toUpperCase()}`)
+    .trim();
+
+export const formatInventoryItemName = (name, fallback = "Untitled") => capitalizeWords(name || "") || fallback;
+
+// Reason codes as words for the item history; unknown codes read as a plain
+// adjustment instead of a raw code such as "RECEIVE" (UI-05).
+const STOCK_MOVEMENT_REASON_LABELS = Object.freeze({
+  RECEIVE: "Received",
+  REMOVE: "Removed",
+  RETURN: "Returned",
+  CORRECTION: "Correction",
+  CAPACITY_CORRECTION: "Capacity change",
+  DAMAGE: "Damaged",
+  LOSS: "Lost",
+  DISPOSAL: "Disposed of",
+});
+
+export const formatStockMovementReason = (code) =>
+  STOCK_MOVEMENT_REASON_LABELS[String(code || "").trim().toUpperCase()] || "Inventory adjustment";

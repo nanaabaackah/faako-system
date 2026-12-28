@@ -48,6 +48,9 @@ import {
   isQueuedInventoryAdjustmentForScope,
 } from "./offlineInventoryAdjustmentQueue";
 import {
+  capitalizeWords,
+  formatInventoryItemName,
+  formatStockMovementReason,
   formatStockStatus,
   getAvailableQuantity,
   getInUseQuantity,
@@ -255,22 +258,12 @@ const formatMoney = (value, currency = "GHS") => {
   }
 };
 
-const capitalizeWords = (value) =>
-  String(value || "")
-    .replace(/\b([a-z])/gi, (match) => match.toUpperCase())
-    .trim();
-
 const normalizeInventoryCategoryName = (value) =>
   capitalizeWords(
     String(value || "")
       .replace(/\s+/g, " ")
       .trim()
   );
-
-const formatInventoryItemName = (name, fallback = "Untitled") => {
-  const formatted = capitalizeWords(name || "");
-  return formatted || fallback;
-};
 
 const formatUser = (name) => capitalizeWords(name || "Admin");
 const formatUpdatedDetails = (value, name) => {
@@ -5896,7 +5889,7 @@ function Admin() {
           open
           side="right"
           className="inventory-detail-drawer"
-          title={detailForm.name || "Edit item"}
+          title={formatInventoryItemName(detailForm.name, "Edit item")}
           description={`ID ${detailForm.id} · SKU ${detailForm.sku || "-"}${detailForm.barcode ? ` · Barcode ${detailForm.barcode}` : ""}`}
           closeLabel="Close item"
           onClose={requestCloseItemDetails}
@@ -6662,7 +6655,7 @@ function Admin() {
                         <article key={movement.id} className="inventory-detail-history-row">
                           <div>
                             <strong>{isIncoming ? "Stock added" : "Stock removed"}</strong>
-                            <span>{movement.reference || movement.sourceType || "Inventory adjustment"}</span>
+                            <span>{movement.reference || formatStockMovementReason(movement.sourceType)}</span>
                             <small>{movement.performedByName || "System"} · {formatDateTime(movement.date)}</small>
                           </div>
                           <div className="inventory-detail-history-quantity">

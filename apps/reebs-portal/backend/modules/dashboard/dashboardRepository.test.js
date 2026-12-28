@@ -133,3 +133,25 @@ test("R5: every stock attention item opens the Stock view that matches its count
   assert.equal(result.summary.inventory.unavailable, 2);
   assert.equal(result.summary.orders, null);
 });
+
+test("Dashboard stock movements say added or removed, not stockin or stockout (UI-05)", async () => {
+  const { fetchDashboardOverview } = await import("./dashboardRepository.js");
+  const window = { start: new Date("2026-12-01T00:00:00Z"), end: new Date("2026-12-29T00:00:00Z") };
+  const client = { query: async (sql) => {
+    if (sql.includes('FROM "stockMovement" sm') && sql.includes("LIMIT 8")) {
+      assert.doesNotMatch(sql, /' stock ', LOWER/);
+      return { rows: [
+        { id: "stock-1", productName: "5pk Black School Socks", type: "StockOut", quantity: 2, reasonCode: "REMOVE", reference: "SKU-1", createdAt: "2026-12-20T10:00:00Z" },
+        { id: "stock-2", productName: "Balloons", type: "StockIn", quantity: 5, reasonCode: "RECEIVE", reference: null, createdAt: "2026-12-21T10:00:00Z" },
+      ] };
+    }
+    return { rows: [] };
+  } };
+  const result = await fetchDashboardOverview({ client, organizationId: 7, window, permissions: { canReadInventory: true } });
+  const stockRows = result.activity.filter((row) => row.kind === "inventory");
+  assert.deepEqual(stockRows.map((row) => [row.summary, row.status]).sort(), [
+    ["5pk Black School Socks: 2 removed", "removed"],
+    ["Balloons: 5 added", "added"],
+  ]);
+  assert.doesNotMatch(JSON.stringify(stockRows), /stockin|stockout/i);
+});

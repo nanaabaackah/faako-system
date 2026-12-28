@@ -3,6 +3,7 @@ import {
   sortAttentionItems,
 } from "./dashboardPolicy.js";
 import { fetchCoreCollectionSummary } from "../payments/collectionSummary.js";
+import { describeStockMovement } from "../inventory/inventoryDomain.js";
 
 const numberValue = (value) => Number(value || 0);
 const textValue = (value, fallback = "") => String(value || fallback).trim();
@@ -412,9 +413,11 @@ const fetchInventoryActivity = async ({ client, organizationId, window }) => {
   const result = await client.query(
     `SELECT
        CONCAT('stock-', sm.id) AS id,
-       CONCAT(COALESCE(p.name, 'Inventory item'), ' stock ', LOWER(COALESCE(sm.type, 'updated'))) AS summary,
+       p.name AS "productName",
+       sm.type,
+       sm.quantity,
+       sm."sourceType" AS "reasonCode",
        COALESCE(NULLIF(BTRIM(sm.reference), ''), p.sku) AS reference,
-       sm.type AS status,
        COALESCE(sm.date, sm."createdAt") AS "createdAt"
      FROM "stockMovement" sm
      JOIN "product" p
@@ -427,15 +430,19 @@ const fetchInventoryActivity = async ({ client, organizationId, window }) => {
      LIMIT 8`,
     [organizationId, window.start.toISOString(), window.end.toISOString()]
   );
-  return result.rows.map((row) => ({
-    id: row.id,
-    kind: "inventory",
-    summary: textValue(row.summary, "Inventory updated"),
-    reference: textValue(row.reference),
-    status: textValue(row.status, "updated").toLowerCase(),
-    createdAt: row.createdAt,
-    href: "/admin/inventory?view=activity",
-  }));
+  return result.rows.map((row) => {
+    // "Balloons: 5 added", not "Balloons stock stockin" (UI-05).
+    const { summary, status } = describeStockMovement(row);
+    return {
+      id: row.id,
+      kind: "inventory",
+      summary,
+      reference: textValue(row.reference),
+      status,
+      createdAt: row.createdAt,
+      href: "/admin/inventory?view=activity",
+    };
+  });
 };
 
 const buildAttention = ({ orders, bookings, stock, delivery, permissions }) => sortAttentionItems([

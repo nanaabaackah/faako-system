@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   STOCK_MOVEMENT_TYPES,
+  describeStockMovement,
   normalizeInventoryAdjustment,
   normalizeInventoryIdempotencyKey,
   normalizeSoldMonth,
@@ -45,4 +46,23 @@ test("accepts only stable idempotency keys and supported month formats", () => {
   assert.equal(normalizeInventoryIdempotencyKey("inventory-123"), "inventory-123");
   assert.equal(normalizeSoldMonth("2026-08"), "2026-08-01");
   assert.equal(normalizeSoldMonth("31/08/2026"), undefined);
+});
+
+test("stock movements read as added or removed with a useful reason (UI-05)", () => {
+  assert.deepEqual(
+    describeStockMovement({ productName: "5pk Black School Socks", type: "StockOut", quantity: 2, reasonCode: "REMOVE" }),
+    { status: "removed", summary: "5pk Black School Socks: 2 removed" }
+  );
+  assert.deepEqual(
+    describeStockMovement({ productName: "Balloons", type: "stockin", quantity: 5, reasonCode: "RECEIVE" }),
+    { status: "added", summary: "Balloons: 5 added" }
+  );
+  assert.deepEqual(
+    describeStockMovement({ productName: "Bouncy Castle", type: "StockOut", quantity: 1, reasonCode: "CAPACITY_CORRECTION" }),
+    { status: "removed", summary: "Bouncy Castle: 1 removed · Capacity change" }
+  );
+  assert.equal(describeStockMovement({ productName: "Cups", type: "StockOut", quantity: 3, reasonCode: "damage" }).summary, "Cups: 3 removed · Damaged");
+  // Unknown types and missing names never leak raw codes.
+  assert.deepEqual(describeStockMovement({ type: "Weird", quantity: 4 }), { status: "updated", summary: "Inventory item: stock updated" });
+  assert.equal(describeStockMovement({ productName: "Cups", type: "StockIn", quantity: 2, reasonCode: "ORDER_RETURN_X" }).summary, "Cups: 2 added");
 });

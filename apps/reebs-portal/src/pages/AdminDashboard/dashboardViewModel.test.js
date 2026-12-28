@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   appendHealthSample,
+  formatActivityStatus,
   formatGhs,
   getHealthUptime,
   normalizeHealthStatus,
@@ -34,4 +35,12 @@ test("R5: the valuation line only mentions cost when the server sent coverage", 
     "At selling price · cost known for 2 of 882 items in stock");
   assert.equal(describeStockValuation({ basis: "cost", inStockItems: 1, costedItems: 1 }),
     "At cost · cost known for 1 of 1 item in stock");
+});
+
+test("activity statuses read as words (UI-05)", () => {
+  assert.equal(formatActivityStatus("added"), "Added");
+  assert.equal(formatActivityStatus("removed"), "Removed");
+  assert.equal(formatActivityStatus("ready_for_pickup"), "Ready for pickup");
+  assert.equal(formatActivityStatus(""), "");
+  assert.equal(formatActivityStatus(null), "");
 });

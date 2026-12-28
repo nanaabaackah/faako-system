@@ -65,11 +65,18 @@ const appendHealthSample = (samples = [], nextStatus, limit = 20) => [
   normalizeHealthStatus(nextStatus),
 ].slice(-Math.max(1, limit));
 
+// "stock_low" -> "Stock low", "added" -> "Added": status words read as words (UI-05).
+const formatActivityStatus = (value) => {
+  const text = String(value || "").replaceAll("_", " ").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+};
+
 export {
   WINDOW_OPTIONS,
   appendHealthSample,
   describeStockValuation,
   formatCount,
+  formatActivityStatus,
   formatDashboardDateTime,
   formatGhs,
   formatRelativeTime,
