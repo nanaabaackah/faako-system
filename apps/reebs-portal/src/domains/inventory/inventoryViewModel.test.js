@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   capitalizeWords,
+  formatDate,
+  formatDateTime,
   formatInventoryItemName,
+  formatMoney,
+  formatStockActivityMonth,
   formatStockMovementReason,
   formatStockStatus,
   getAvailableQuantity,
@@ -60,4 +64,30 @@ test("item history shows reasons as words, never raw codes (UI-05)", () => {
   assert.equal(formatStockMovementReason("capacity_correction"), "Capacity change");
   assert.equal(formatStockMovementReason("MANUAL_ADJUSTMENT"), "Inventory adjustment");
   assert.equal(formatStockMovementReason(null), "Inventory adjustment");
+});
+
+test("cached Stock formatters give the same text as the per-call versions (PERF-02)", () => {
+  const values = ["2026-12-28T10:05:00Z", "2026-01-03", 1767000000000];
+  for (const value of values) {
+    const date = new Date(value);
+    assert.equal(
+      formatDateTime(value),
+      date.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    );
+    assert.equal(formatDate(value), date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }));
+  }
+  for (const empty of [null, "", "not a date"]) {
+    assert.equal(formatDateTime(empty), "-");
+    assert.equal(formatDate(empty), "-");
+  }
+  assert.equal(formatStockActivityMonth("2026-12"), "December 2026");
+  assert.equal(formatStockActivityMonth("2026-13"), "2026-13");
+  for (const [amount, currency] of [[1250.5, "GHS"], [0, "GHS"], [19.999, "GBP"]]) {
+    assert.equal(
+      formatMoney(amount, currency),
+      new Intl.NumberFormat("en-GH", { style: "currency", currency, maximumFractionDigits: 2 }).format(amount)
+    );
+  }
+  assert.equal(formatMoney("abc"), "-");
+  assert.equal(formatMoney(5, "NOT-A-CURRENCY"), "NOT-A-CURRENCY 5.00");
 });

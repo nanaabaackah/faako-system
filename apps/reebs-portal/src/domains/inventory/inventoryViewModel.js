@@ -99,3 +99,58 @@ const STOCK_MOVEMENT_REASON_LABELS = Object.freeze({
 
 export const formatStockMovementReason = (code) =>
   STOCK_MOVEMENT_REASON_LABELS[String(code || "").trim().toUpperCase()] || "Inventory adjustment";
+
+// Stock renders these for every visible row on every render, so the Intl
+// formatters are built once instead of per call (PERF-02). Output matches
+// toLocaleString/toLocaleDateString with the same locale and options.
+const DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+const MONTH_FORMAT = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const moneyFormats = new Map();
+
+const toValidDate = (value) => {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+export const formatDateTime = (value) => {
+  const date = toValidDate(value);
+  return date ? DATE_TIME_FORMAT.format(date) : "-";
+};
+
+export const formatDate = (value) => {
+  const date = toValidDate(value);
+  return date ? DATE_FORMAT.format(date) : "-";
+};
+
+export const formatStockActivityMonth = (value) => {
+  const [year, month] = String(value || "").split("-");
+  const parsedYear = Number(year);
+  const parsedMonth = Number(month);
+  if (!Number.isFinite(parsedYear) || !Number.isFinite(parsedMonth) || parsedMonth < 1 || parsedMonth > 12) {
+    return value || "-";
+  }
+  return MONTH_FORMAT.format(new Date(Date.UTC(parsedYear, parsedMonth - 1, 1)));
+};
+
+export const formatMoney = (value, currency = "GHS") => {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return "-";
+  try {
+    let format = moneyFormats.get(currency);
+    if (!format) {
+      format = new Intl.NumberFormat("en-GH", { style: "currency", currency, maximumFractionDigits: 2 });
+      moneyFormats.set(currency, format);
+    }
+    return format.format(numeric);
+  } catch {
+    return `${currency} ${numeric.toFixed(2)}`;
+  }
+};

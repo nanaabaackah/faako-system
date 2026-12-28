@@ -49,7 +49,11 @@ import {
 } from "./offlineInventoryAdjustmentQueue";
 import {
   capitalizeWords,
+  formatDate,
+  formatDateTime,
   formatInventoryItemName,
+  formatMoney,
+  formatStockActivityMonth,
   formatStockMovementReason,
   formatStockStatus,
   getAvailableQuantity,
@@ -196,19 +200,6 @@ const formatItemVendorLabel = (item, vendorNameById) => {
 
 const isVendorLinkedInventoryItem = (item) => getItemVendorIds(item).length > 0;
 
-const formatDateTime = (value) => {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
-
 const BOOKING_STATUS_LABELS = { pending: "Pending", confirmed: "Confirmed" };
 
 const formatBookingWindowDates = (window) => {
@@ -216,46 +207,6 @@ const formatBookingWindowDates = (window) => {
   return window.eventEndDate && window.eventEndDate !== window.eventDate
     ? `${start} – ${formatDate(window.eventEndDate)}`
     : start;
-};
-
-const formatDate = (value) => {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-};
-
-const formatStockActivityMonth = (value) => {
-  const [year, month] = String(value || "").split("-");
-  const parsedYear = Number(year);
-  const parsedMonth = Number(month);
-  if (!Number.isFinite(parsedYear) || !Number.isFinite(parsedMonth) || parsedMonth < 1 || parsedMonth > 12) {
-    return value || "-";
-  }
-  const date = new Date(Date.UTC(parsedYear, parsedMonth - 1, 1));
-  return date.toLocaleDateString("en-GB", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-};
-
-const formatMoney = (value, currency = "GHS") => {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return "-";
-  try {
-    return new Intl.NumberFormat("en-GH", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(numeric);
-  } catch {
-    return `${currency} ${numeric.toFixed(2)}`;
-  }
 };
 
 const normalizeInventoryCategoryName = (value) =>
