@@ -148,3 +148,14 @@ test("v1 controls get a 44px target, and small ones a 44px hit layer (UI-18)", (
   assert.match(block, /\.inventory-register-filter-trigger::before \{\n  content: "";\n  position: absolute;\n  inset: 0;/);
   assert.match(read("pages/Admin/styles/AdminInventoryRegister.css"), /\.inventory-register-filter-select \{\n  position: relative;/);
 });
+
+test("the pending edit card follows the theme, so dark mode is not a pale card with pale text", () => {
+  const css = read("styles/admin.css");
+  const card = css.slice(css.indexOf(".admin-approval-item {"), css.indexOf("}", css.indexOf(".admin-approval-item {")));
+  assert.match(card, /background: var\(--admin-surface,/);
+  assert.match(card, /border: 1px solid var\(--admin-border,/);
+  assert.match(card, /color: var\(--admin-text,/);
+  const meta = css.slice(css.indexOf(".admin-approval-meta {"), css.indexOf("}", css.indexOf(".admin-approval-meta {")));
+  assert.match(meta, /color: var\(--admin-muted,/);
+  assert.doesNotMatch(meta, /opacity/);
+});
