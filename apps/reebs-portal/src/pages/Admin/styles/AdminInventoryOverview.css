@@ -325,3 +325,52 @@ body.admin-theme .inventory-page .admin-shell {
   background: rgba(45, 212, 191, 0.12);
   border-color: rgba(45, 212, 191, 0.28);
 }
+
+/* Phones: the KPI panel folds into one summary line (UI-06). */
+.inventory-kpi-disclosure {
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background: var(--admin-surface, rgba(255, 255, 255, 0.6));
+}
+
+.inventory-kpi-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.inventory-kpi-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.inventory-kpi-disclosure-icon {
+  flex: 0 0 auto;
+  transition: transform 0.15s ease;
+}
+
+.inventory-kpi-disclosure[open] .inventory-kpi-disclosure-icon {
+  transform: rotate(180deg);
+}
+
+.inventory-kpi-disclosure-title {
+  flex: 0 0 auto;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.inventory-kpi-disclosure-line {
+  min-width: 0;
+  margin-left: auto;
+  text-align: right;
+  color: var(--admin-muted, var(--muted));
+  font-size: 0.85rem;
+}
+
+.inventory-kpi-disclosure > .inventory-kpi-panel {
+  padding: 0 8px 8px;
+}

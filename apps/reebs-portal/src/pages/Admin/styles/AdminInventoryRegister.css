@@ -1526,6 +1526,40 @@ body.admin-theme .admin-table tbody tr.is-out td {
   }
 }
 
+/* Adjust stock drawer (UI-01): the editor's solid panel, one column wide. */
+.ui-erp-drawer.inventory-adjust-drawer {
+  width: min(100%, 32rem);
+  background: #ffffff;
+}
+
+[data-admin-theme="dark"] .ui-erp-drawer.inventory-adjust-drawer {
+  background: #0f172a;
+}
+
+.inventory-adjust-drawer .ui-erp-dialog__header h2 {
+  font-size: 1.25rem;
+}
+
+.inventory-adjust-drawer .ui-erp-dialog__body {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+@media (max-width: 720px) {
+  .ui-erp-drawer.inventory-adjust-drawer {
+    width: 100%;
+  }
+
+  .inventory-adjust-drawer .ui-erp-action-bar {
+    width: 100%;
+  }
+
+  .inventory-adjust-drawer .ui-erp-action-bar > * {
+    flex: 1 1 0;
+  }
+}
+
 .inventory-detail-drawer-lifecycle {
   display: flex;
   justify-content: flex-start;

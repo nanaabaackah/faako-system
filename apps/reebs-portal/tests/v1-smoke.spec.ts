@@ -115,6 +115,18 @@ for (const { name, size } of viewports) {
       await expect(page.getByText('Smoke Test Balloon Pack').first()).toBeVisible();
       await expect(page.getByRole('main')).toHaveCount(1);
 
+      // Adjust stock is a drawer with its actions in view, on phones too (UI-01).
+      const openItem = name === 'mobile'
+        ? page.locator('.inventory-mobile-row').first()
+        : page.getByRole('button', { name: 'Smoke Test Balloon Pack', exact: true });
+      await openItem.click();
+      await page.getByRole('button', { name: 'Adjust stock', exact: true }).last().click();
+      const adjustSheet = page.getByRole('dialog', { name: 'Smoke Test Balloon Pack' });
+      await expect(adjustSheet).toContainText('Adjust stock · ID 101');
+      await expect(page.getByRole('button', { name: 'Confirm update' })).toBeInViewport({ ratio: 1 });
+      await page.getByRole('button', { name: 'Close stock adjustment' }).click();
+      await expect(adjustSheet).toHaveCount(0);
+
       await page.goto('/admin/settings');
       await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
       await expect(page.getByRole('main')).toHaveCount(1);

@@ -79,6 +79,7 @@ import {
   faTags,
   faTrash,
   faXmark,
+  faChevronDown,
   faChevronLeft,
   faChevronRight,
 } from "../../icons/iconSet";
@@ -4092,6 +4093,148 @@ function Admin() {
     }
   };
 
+  const inventoryKpiPanel = (
+    <section className="inventory-kpi-panel" aria-label="Inventory hub KPIs">
+      <div className="inventory-kpi-panel-head">
+        <div className="inventory-kpi-panel-aside">
+        </div>
+      </div>
+
+      <div className="inventory-kpi-grid inventory-kpi-grid--primary">
+        <article className="inventory-kpi-card bubble-card">
+          <p className="inventory-kpi-label">Units on hand</p>
+          <h2 className="inventory-kpi-value">{primaryInventoryStats.totalUnits}</h2>
+          <p className="inventory-kpi-meta">
+            Average {primaryInventoryStats.avgUnitsPerSku} units per SKU
+          </p>
+          <div className="inventory-kpi-meter inventory-kpi-meter--accent" aria-hidden="true">
+            <span
+              style={{
+                width: `${Math.min(
+                  100,
+                  Math.round(Number(primaryInventoryStats.avgUnitsPerSku) * 10)
+                )}%`,
+              }}
+            />
+          </div>
+        </article>
+        <article className="inventory-kpi-card bubble-card">
+          <p className="inventory-kpi-label">{showCostValuation ? "Stock value at cost" : "Stock value"}</p>
+          <h2 className="inventory-kpi-value inventory-kpi-value--money">
+            {formatMoney(showCostValuation ? primaryValuation.costValue : primaryValuation.sellingValue)}
+          </h2>
+          <p className="inventory-kpi-meta">
+            {showCostValuation
+              ? `${formatMoney(primaryValuation.sellingValue)} at selling price`
+              : "At selling price"}
+          </p>
+          {canViewCostPrices && (
+            <p className="inventory-kpi-meta">{describeCostCoverage(primaryValuation)}</p>
+          )}
+        </article>
+        <article className="inventory-kpi-card bubble-card">
+          <p className="inventory-kpi-label">Needs attention</p>
+          <h2 className="inventory-kpi-value">{primaryAttentionCount}</h2>
+          <p className="inventory-kpi-meta">
+            {primaryInventoryStats.outOfStock} out of stock · {primaryInventoryStats.lowStock} low stock
+          </p>
+          <div className="inventory-kpi-meter inventory-kpi-meter--danger" aria-hidden="true">
+            <span style={{ width: `${primaryAttentionRate}%` }} />
+          </div>
+        </article>
+      </div>
+
+      <div className="inventory-kpi-visuals">
+        <article className="inventory-kpi-chart-card bubble-card">
+          <div className="inventory-kpi-chart-head">
+            <h3>{stockHealthTitle}</h3>
+          </div>
+          <div className="inventory-kpi-donut-wrap">
+            <div className="inventory-kpi-donut-shell" role="img" aria-label="Stock health breakdown chart">
+              <svg viewBox="0 0 112 112" aria-hidden="true">
+                <circle
+                  className="inventory-kpi-donut-track"
+                  cx="56"
+                  cy="56"
+                  r={donutRadius}
+                  fill="none"
+                  strokeWidth="10"
+                />
+                {stockHealthDonut
+                  .filter((segment) => segment.value > 0)
+                  .map((segment) => (
+                    <circle
+                      key={segment.key}
+                      cx="56"
+                      cy="56"
+                      r={donutRadius}
+                      fill="none"
+                      stroke={segment.color}
+                      strokeWidth="10"
+                      strokeLinecap="round"
+                      strokeDasharray={`${segment.dash} ${Math.max(
+                        0,
+                        donutCircumference - segment.dash
+                      )}`}
+                      strokeDashoffset={segment.offset}
+                      transform="rotate(-90 56 56)"
+                    />
+                  ))}
+              </svg>
+              <div className="inventory-kpi-donut-center">
+                <strong>{stockHealthTotal}</strong>
+                <span>SKUs</span>
+              </div>
+            </div>
+            <ul className="inventory-kpi-legend">
+              {stockHealthSegments.map((segment) => (
+                <li key={segment.key}>
+                  <span
+                    className="inventory-kpi-dot"
+                    style={{ "--dot-color": segment.color }}
+                    aria-hidden="true"
+                  />
+                  <span>{segment.label}</span>
+                  <strong>{segment.value}</strong>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </article>
+
+        <article className="inventory-kpi-chart-card bubble-card">
+          <div className="inventory-kpi-chart-head">
+            <h3>{categoryUnitsTitle}</h3>
+            <span>Top 5</span>
+          </div>
+          {categoryUnits.length === 0 ? (
+            <p className="inventory-kpi-empty">No category data available.</p>
+          ) : (
+            <div className="inventory-kpi-bars">
+              {categoryUnits.map((entry) => {
+                const width =
+                  entry.value > 0
+                    ? Math.max(8, Math.round((entry.value / categoryUnitsMax) * 100))
+                    : 0;
+                return (
+                  <div key={entry.label} className="inventory-kpi-bar-row">
+                    <span className="inventory-kpi-bar-label" title={entry.label}>
+                      {entry.label}
+                    </span>
+                    <div className="inventory-kpi-bar-track" aria-hidden="true">
+                      <span style={{ width: `${width}%` }} />
+                    </div>
+                    <span className="inventory-kpi-bar-value">{entry.value}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </article>
+      </div>
+    </section>
+  );
+
   return (
     <div className="admin-page inventory-page">
       <div className="admin-shell">
@@ -4197,147 +4340,22 @@ function Admin() {
           })}
         </section>
 
-        <section className="inventory-kpi-panel" aria-label="Inventory hub KPIs">
-          <div className="inventory-kpi-panel-head">
-            <div className="inventory-kpi-panel-aside">
-            </div>
-          </div>
+        {/* Phones fold the KPIs into one line so the stock list starts near the top (UI-06). */}
+        {isMobileView ? (
+          <details className="inventory-kpi-disclosure">
+            <summary>
+              <span className="inventory-kpi-disclosure-title">Stock summary</span>
+              <span className="inventory-kpi-disclosure-line">
+                {primaryInventoryStats.totalUnits} units · {primaryAttentionCount} need attention
+              </span>
+              <AppIcon icon={faChevronDown} size={14} className="inventory-kpi-disclosure-icon" aria-hidden="true" />
+            </summary>
+            {inventoryKpiPanel}
+          </details>
+        ) : inventoryKpiPanel}
 
-          <div className="inventory-kpi-grid inventory-kpi-grid--primary">
-            <article className="inventory-kpi-card bubble-card">
-              <p className="inventory-kpi-label">Units on hand</p>
-              <h2 className="inventory-kpi-value">{primaryInventoryStats.totalUnits}</h2>
-              <p className="inventory-kpi-meta">
-                Average {primaryInventoryStats.avgUnitsPerSku} units per SKU
-              </p>
-              <div className="inventory-kpi-meter inventory-kpi-meter--accent" aria-hidden="true">
-                <span
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      Math.round(Number(primaryInventoryStats.avgUnitsPerSku) * 10)
-                    )}%`,
-                  }}
-                />
-              </div>
-            </article>
-            <article className="inventory-kpi-card bubble-card">
-              <p className="inventory-kpi-label">{showCostValuation ? "Stock value at cost" : "Stock value"}</p>
-              <h2 className="inventory-kpi-value inventory-kpi-value--money">
-                {formatMoney(showCostValuation ? primaryValuation.costValue : primaryValuation.sellingValue)}
-              </h2>
-              <p className="inventory-kpi-meta">
-                {showCostValuation
-                  ? `${formatMoney(primaryValuation.sellingValue)} at selling price`
-                  : "At selling price"}
-              </p>
-              {canViewCostPrices && (
-                <p className="inventory-kpi-meta">{describeCostCoverage(primaryValuation)}</p>
-              )}
-            </article>
-            <article className="inventory-kpi-card bubble-card">
-              <p className="inventory-kpi-label">Needs attention</p>
-              <h2 className="inventory-kpi-value">{primaryAttentionCount}</h2>
-              <p className="inventory-kpi-meta">
-                {primaryInventoryStats.outOfStock} out of stock · {primaryInventoryStats.lowStock} low stock
-              </p>
-              <div className="inventory-kpi-meter inventory-kpi-meter--danger" aria-hidden="true">
-                <span style={{ width: `${primaryAttentionRate}%` }} />
-              </div>
-            </article>
-          </div>
-
-          <div className="inventory-kpi-visuals">
-            <article className="inventory-kpi-chart-card bubble-card">
-              <div className="inventory-kpi-chart-head">
-                <h3>{stockHealthTitle}</h3>
-              </div>
-              <div className="inventory-kpi-donut-wrap">
-                <div className="inventory-kpi-donut-shell" role="img" aria-label="Stock health breakdown chart">
-                  <svg viewBox="0 0 112 112" aria-hidden="true">
-                    <circle
-                      className="inventory-kpi-donut-track"
-                      cx="56"
-                      cy="56"
-                      r={donutRadius}
-                      fill="none"
-                      strokeWidth="10"
-                    />
-                    {stockHealthDonut
-                      .filter((segment) => segment.value > 0)
-                      .map((segment) => (
-                        <circle
-                          key={segment.key}
-                          cx="56"
-                          cy="56"
-                          r={donutRadius}
-                          fill="none"
-                          stroke={segment.color}
-                          strokeWidth="10"
-                          strokeLinecap="round"
-                          strokeDasharray={`${segment.dash} ${Math.max(
-                            0,
-                            donutCircumference - segment.dash
-                          )}`}
-                          strokeDashoffset={segment.offset}
-                          transform="rotate(-90 56 56)"
-                        />
-                      ))}
-                  </svg>
-                  <div className="inventory-kpi-donut-center">
-                    <strong>{stockHealthTotal}</strong>
-                    <span>SKUs</span>
-                  </div>
-                </div>
-                <ul className="inventory-kpi-legend">
-                  {stockHealthSegments.map((segment) => (
-                    <li key={segment.key}>
-                      <span
-                        className="inventory-kpi-dot"
-                        style={{ "--dot-color": segment.color }}
-                        aria-hidden="true"
-                      />
-                      <span>{segment.label}</span>
-                      <strong>{segment.value}</strong>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </article>
-
-            <article className="inventory-kpi-chart-card bubble-card">
-              <div className="inventory-kpi-chart-head">
-                <h3>{categoryUnitsTitle}</h3>
-                <span>Top 5</span>
-              </div>
-              {categoryUnits.length === 0 ? (
-                <p className="inventory-kpi-empty">No category data available.</p>
-              ) : (
-                <div className="inventory-kpi-bars">
-                  {categoryUnits.map((entry) => {
-                    const width =
-                      entry.value > 0
-                        ? Math.max(8, Math.round((entry.value / categoryUnitsMax) * 100))
-                        : 0;
-                    return (
-                      <div key={entry.label} className="inventory-kpi-bar-row">
-                        <span className="inventory-kpi-bar-label" title={entry.label}>
-                          {entry.label}
-                        </span>
-                        <div className="inventory-kpi-bar-track" aria-hidden="true">
-                          <span style={{ width: `${width}%` }} />
-                        </div>
-                        <span className="inventory-kpi-bar-value">{entry.value}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </article>
-          </div>
-        </section>
-
-        {canApproveInventoryEdits && (
+        {/* On phones the approvals panel shows only when an edit is waiting (UI-06). */}
+        {canApproveInventoryEdits && (!isMobileView || editRequests.length > 0) && (
           <section className="admin-card inventory-edit-approvals" aria-label="Inventory edit approvals">
             <div className="admin-focus-header">
               <div >
@@ -6699,64 +6717,65 @@ function Admin() {
       )}
 
       {activeItem && (
-        <div className="admin-modal" role="dialog" aria-modal="true">
-          <div className="admin-modal-panel">
-            <header>
-              <div>
-                <p className="admin-eyebrow">Adjust stock</p>
-                <h2>{formatInventoryItemName(activeItem.name)}</h2>
-                <span className="admin-modal-meta">ID {activeItem.id}</span>
-              </div>
-              {activeItem.image && (
-                <div className="admin-modal-thumb">
-                  <img src={activeItem.image} alt={formatInventoryItemName(activeItem.name, "Product Image")} />
-                </div>
-              )}
-              <button className="admin-close" onClick={closeAdjustForm} aria-label="Close">
-                Close
-              </button>
-            </header>
-
+        // Same drawer as the item editor: a full-height sheet on phones with the
+        // actions pinned at the bottom (UI-01).
+        <ERPDrawer
+          open
+          side="right"
+          className="inventory-adjust-drawer"
+          title={formatInventoryItemName(activeItem.name)}
+          description={`Adjust stock · ID ${activeItem.id}`}
+          closeLabel="Close stock adjustment"
+          closeDisabled={submitting}
+          onClose={closeAdjustForm}
+          footer={(
+            <ERPActionBar align="end">
+              <ERPSecondaryAction onClick={closeAdjustForm} disabled={submitting}>
+                Cancel
+              </ERPSecondaryAction>
+              <ERPPrimaryAction
+                type="submit"
+                form="inventory-adjust-form"
+                loading={submitting}
+                loadingLabel="Saving..."
+              >
+                {isOnline ? "Confirm update" : "Save offline adjustment"}
+              </ERPPrimaryAction>
+            </ERPActionBar>
+          )}
+        >
             {activeIndex !== -1 && inventory.length > 1 && (
-              <div className="admin-modal-nav-row" aria-label="Inventory item navigation">
-                <div className="admin-detail-nav">
-                  <button
-                    type="button"
-                    onClick={() => navigateActiveItem(-1)}
-                    disabled={!activeHasPrev}
-                    aria-label="Previous item"
-                  >
-                    ‹
-                  </button>
-                  <span className="admin-detail-nav-count">
-                    {activeIndex + 1} / {inventory.length}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => navigateActiveItem(1)}
-                    disabled={!activeHasNext}
-                    aria-label="Next item"
-                  >
-                    ›
-                  </button>
-                </div>
+              <div className="inventory-detail-drawer-nav" aria-label="Inventory item navigation">
+                <button
+                  type="button"
+                  onClick={() => navigateActiveItem(-1)}
+                  disabled={!activeHasPrev || submitting}
+                  aria-label="Previous item"
+                >
+                  <AppIcon icon={faChevronLeft} size={12} />
+                  <span>Previous</span>
+                </button>
+                <span className="admin-detail-nav-count">
+                  {activeIndex + 1} of {inventory.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigateActiveItem(1)}
+                  disabled={!activeHasNext || submitting}
+                  aria-label="Next item"
+                >
+                  <span>Next</span>
+                  <AppIcon icon={faChevronRight} size={12} />
+                </button>
               </div>
             )}
 
-            <form onSubmit={onSubmit} className="admin-form">
-              <p className="admin-form-tip">
-                Choose Add or Remove, enter the number of items, then confirm.
-              </p>
-              <InlineNotice
-                tone="info"
-                title={isOnline ? "Online - ready to submit" : "Offline"}
-                message={
-                  isOnline
-                    ? "Inventory changes will be sent to the server for validation."
-                    : "Inventory adjustments save locally first and sync only after the server validates them."
-                }
-                compact
-              />
+            <form id="inventory-adjust-form" onSubmit={onSubmit} className="admin-form inventory-adjust-form">
+              {!isOnline && (
+                <ERPFormNotice tone="warning" title="Offline">
+                  This adjustment saves on this device and syncs after the server validates it.
+                </ERPFormNotice>
+              )}
               <label>
                 Stock change
                 <SelectField
@@ -6769,11 +6788,11 @@ function Admin() {
                   <option value="StockIn">Add stock</option>
                   <option value="StockOut">Remove stock</option>
                 </SelectField>
-                <small className="admin-form-hint">
-                  {getInventorySegment(activeItem) === "rental"
-                    ? "Add or remove physical rental capacity. Existing bookings protect the minimum capacity."
-                    : "Add for new deliveries, remove for sales or damage."}
-                </small>
+                {getInventorySegment(activeItem) === "rental" && (
+                  <small className="admin-form-hint">
+                    Changes physical rental capacity. Existing bookings protect the minimum capacity.
+                  </small>
+                )}
               </label>
 
               {isVariantParentItem(activeItem) && (
@@ -6813,7 +6832,6 @@ function Admin() {
                   placeholder="e.g., 5"
                   required
                 />
-                <small className="admin-form-hint">Enter the number of items added or removed.</small>
               </label>
 
               {formState.type === "StockOut" && getInventorySegment(activeItem) !== "rental" && (
@@ -6826,7 +6844,6 @@ function Admin() {
                     }
                     required
                   />
-                  <small className="admin-form-hint">Choose the month the item was sold.</small>
                 </div>
               )}
 
@@ -6862,23 +6879,8 @@ function Admin() {
                   {submitError}
                 </ERPFormNotice>
               )}
-
-              <div className="admin-form-actions">
-                <button
-                  type="button"
-                  className="admin-secondary"
-                  onClick={closeAdjustForm}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="admin-primary" disabled={submitting}>
-                  {submitting ? "Saving..." : isOnline ? "Confirm update" : "Save offline adjustment"}
-                </button>
-              </div>
             </form>
-          </div>
-        </div>
+        </ERPDrawer>
       )}
     </div>
   );
