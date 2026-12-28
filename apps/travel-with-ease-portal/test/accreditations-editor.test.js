@@ -14,7 +14,7 @@ test("About lists Accreditations after Our story, with its editable heading", ()
 
 test("the editor adds a name, a library logo and an optional secure link, within the API limit", async () => {
   const editor = await source("../src/components/AccreditationsEditor.jsx");
-  const MAX_ACCREDITATIONS = Number(editor.match(/export const MAX_ACCREDITATIONS = (\d+);/)[1]);
+  const MAX_ACCREDITATIONS = Number(editor.match(/^const MAX_ACCREDITATIONS = (\d+);/m)[1]);
   assert.match(editor, /<TextField label="Name" value=\{item\.name\} maxLength=\{120\} required/);
   assert.match(editor, /<MediaLibrary key=\{picker\} api=\{api\} session=\{session\} assetKind="brand" logoMode/);
   assert.match(editor, /label="Link \(optional\)" type="url"[^>]*pattern="https:\/\/\.\+"/);

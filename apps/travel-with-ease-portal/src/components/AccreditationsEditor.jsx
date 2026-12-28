@@ -4,7 +4,7 @@ import Button from "./ActionButton.jsx";
 import BuilderDisclosure from "./BuilderDisclosure.jsx";
 import MediaLibrary, { AssetThumbnail } from "./MediaLibrary.jsx";
 
-export const MAX_ACCREDITATIONS = 24;
+const MAX_ACCREDITATIONS = 24;
 
 // About page accreditations: a name and a logo from the media library, with
 // an optional link to the accrediting body.
