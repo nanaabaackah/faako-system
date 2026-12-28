@@ -90,6 +90,9 @@ import {
   faChevronDown,
   faChevronLeft,
   faChevronRight,
+  faSort,
+  faSortDown,
+  faSortUp,
 } from "../../icons/iconSet";
 import { loadPortalSettings } from "../../utils/portalSettings";
 
@@ -1892,10 +1895,13 @@ function Admin() {
     });
   };
 
+  // Icons, not ↕ ↑ ↓ glyphs (UI-15). The state is announced through aria-sort.
   const sortIndicator = (key) => {
-    if (sortConfig.key !== key) return "↕";
-    return sortConfig.direction === "asc" ? "↑" : "↓";
+    if (sortConfig.key !== key) return <AppIcon icon={faSort} size={14} />;
+    return <AppIcon icon={sortConfig.direction === "asc" ? faSortUp : faSortDown} size={14} />;
   };
+  const ariaSortFor = (key) =>
+    sortConfig.key === key ? (sortConfig.direction === "asc" ? "ascending" : "descending") : undefined;
 
   const updateNewItemRow = (index, field, value) => {
     setNewItemRows((prev) =>
@@ -4693,41 +4699,41 @@ function Admin() {
                         disabled={!canBulkSelectInventory}
                       />
                     </th>
-                    <th className="inventory-cell-id">
+                    <th className="inventory-cell-id" aria-sort={ariaSortFor("id")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("id")}>
-                        ID <span className="sort-indicator">{sortIndicator("id")}</span>
+                        ID <span className="sort-indicator" aria-hidden="true">{sortIndicator("id")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-product">
+                    <th className="inventory-cell-product" aria-sort={ariaSortFor("name")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("name")}>
-                        Product <span className="sort-indicator">{sortIndicator("name")}</span>
+                        Product <span className="sort-indicator" aria-hidden="true">{sortIndicator("name")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-category">
+                    <th className="inventory-cell-category" aria-sort={ariaSortFor("category")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("category")}>
-                        Category <span className="sort-indicator">{sortIndicator("category")}</span>
+                        Category <span className="sort-indicator" aria-hidden="true">{sortIndicator("category")}</span>
                       </button>
                     </th>
                     {shouldShowUpdatedColumn && (
-                      <th className="inventory-cell-updated">
+                      <th className="inventory-cell-updated" aria-sort={ariaSortFor("lastUpdatedAt")}>
                         <button type="button" className="sort-header" onClick={() => requestSort("lastUpdatedAt")}>
-                          Last Updated <span className="sort-indicator">{sortIndicator("lastUpdatedAt")}</span>
+                          Last Updated <span className="sort-indicator" aria-hidden="true">{sortIndicator("lastUpdatedAt")}</span>
                         </button>
                       </th>
                     )}
-                    <th className="inventory-cell-stock">
+                    <th className="inventory-cell-stock" aria-sort={ariaSortFor("quantity")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("quantity")}>
-                        Stock <span className="sort-indicator">{sortIndicator("quantity")}</span>
+                        Stock <span className="sort-indicator" aria-hidden="true">{sortIndicator("quantity")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-price">
+                    <th className="inventory-cell-price" aria-sort={ariaSortFor("price")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("price")}>
-                        Price <span className="sort-indicator">{sortIndicator("price")}</span>
+                        Price <span className="sort-indicator" aria-hidden="true">{sortIndicator("price")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-value">
+                    <th className="inventory-cell-value" aria-sort={ariaSortFor("inventoryValue")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("inventoryValue")}>
-                        Stock value <span className="sort-indicator">{sortIndicator("inventoryValue")}</span>
+                        Stock value <span className="sort-indicator" aria-hidden="true">{sortIndicator("inventoryValue")}</span>
                       </button>
                     </th>
                     <th className="inventory-cell-actions"><span className="sr-only">Actions</span></th>

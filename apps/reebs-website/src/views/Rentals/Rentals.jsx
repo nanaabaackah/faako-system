@@ -7,6 +7,7 @@ import SideNav from '/src/components/SideNav/SideNav';
 import AddToCartButton from "/src/components/AddToCartButton/AddToCartButton";
 import { useCart } from "/src/components/CartContext/CartContext";
 import { AppIcon } from '/src/components/Icon/Icon';
+import { faArrowRight } from '/src/icons/iconSet';
 import SearchField from "/src/components/SearchField/SearchField";
 import SiteLoader from '/src/components/SiteLoader/SiteLoader';
 import { fetchInventoryWithCache } from '/src/utils/inventoryCache';
@@ -612,7 +613,7 @@ function Rentals({ initialRentals = [] }) {
                                             <div className="rentals-popular-copy">
                                                 <p>{getCategory(item)}</p>
                                                 <h3>{itemDisplayName}</h3>
-                                                <span className="rentals-popular-cta">View rental →</span>
+                                                <span className="rentals-popular-cta">View rental <AppIcon icon={faArrowRight} size={14} className="cta-arrow-icon" aria-hidden="true" /></span>
                                             </div>
                                         </Link>
                                     );
@@ -728,7 +729,7 @@ function Rentals({ initialRentals = [] }) {
                                                         />
                                                         <span className="rent-tag">{getCategory(item)}</span>
                                                     </div>
-                                                    <span className="rent-card-arrow" aria-hidden="true">→</span>
+                                                    <span className="rent-card-arrow" aria-hidden="true"><AppIcon icon={faArrowRight} size={16} /></span>
                                                     <div className="rent-details">
                                                         <div className="rent-title-row">
                                                             <h3>

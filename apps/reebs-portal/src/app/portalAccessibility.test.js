@@ -90,3 +90,14 @@ test("figures are text, not headings, and section titles follow the page h1 as h
   }
   assert.match(read("styles/admin.css"), /:where\(\.admin-figure\) \{/);
 });
+
+test("Stock sorts show icons, not ↕ ↑ ↓ glyphs, and announce the order with aria-sort (UI-15)", () => {
+  const stock = read("pages/Admin/Admin.jsx");
+  const indicator = stock.slice(stock.indexOf("const sortIndicator = (key) =>"), stock.indexOf("const ariaSortFor"));
+  assert.doesNotMatch(indicator, /[↕↑↓]/);
+  assert.match(indicator, /faSortUp/);
+  const headers = stock.match(/<th [^>]*>\s*<button type="button" className="sort-header"/g) || [];
+  assert.ok(headers.length >= 7, `found ${headers.length} sortable headers`);
+  for (const header of headers) assert.match(header, /aria-sort=\{ariaSortFor\("/);
+  assert.doesNotMatch(stock, /<span className="sort-indicator">/, "the icon wrapper is aria-hidden");
+});

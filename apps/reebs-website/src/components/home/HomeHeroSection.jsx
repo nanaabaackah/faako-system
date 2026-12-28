@@ -1,3 +1,5 @@
+import { AppIcon } from "/src/components/Icon/Icon";
+import { faArrowRight } from "/src/icons/iconSet";
 import {
   HERO_PROOF_ITEMS,
   HERO_STATS,
@@ -57,7 +59,7 @@ function HomeHeroSection({
           />
           <button type="submit" className="hero-lead-submit">
             <span>Get planning updates</span>
-            <span aria-hidden="true">→</span>
+            <AppIcon icon={faArrowRight} size={18} aria-hidden="true" />
           </button>
         </form>
 

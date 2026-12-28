@@ -902,3 +902,10 @@ hr {
     width: min(42vw, 240px);
   }
 }
+
+/* Arrow icon after link text in cards (UI-15: an icon, not a "→" glyph). */
+.cta-arrow-icon {
+  display: inline-block;
+  vertical-align: -0.15em;
+  margin-left: 0.15em;
+}

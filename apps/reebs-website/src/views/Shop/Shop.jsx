@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { SelectField } from "@faako/ui";
 import { AppIcon } from "/src/components/Icon/Icon";
 import {
+  faArrowRight,
   faMagnifyingGlass,
   faShoppingCart,
   faTimes,
@@ -816,7 +817,7 @@ function Shop({ initialInventory = [] }) {
                     <div className="shop-hero-panel-copy">
                       <p>{getCategoryLabel(item)}</p>
                       <h3>{itemDisplayName}</h3>
-                      <span className="shop-hero-panel-cta">Browse this category →</span>
+                      <span className="shop-hero-panel-cta">Browse this category <AppIcon icon={faArrowRight} size={14} className="cta-arrow-icon" aria-hidden="true" /></span>
                     </div>
                   </button>
                 );
