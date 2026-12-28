@@ -125,6 +125,17 @@ All website fonts are self-hosted from `/fonts` (SIL Open Font License); the
 site no longer loads Google Fonts, and the security policy allows fonts from
 this site only.
 
+## About: accreditations
+
+Pages, About, **Accreditations** lists the bodies Travel With Ease is accredited
+by or a member of. Each needs a **Name** and a **Logo** chosen from the brand
+asset library (import it from Google Drive first). **Link (optional)** must
+start with `https://`; on the website the logo then opens that page in a new
+tab. Use Move up and Move down to set the order, up to 24. The heading reads
+"Accreditations" unless you change it. The section appears after Our story and
+stays hidden until at least one accreditation is published. A logo can't be
+archived while the About page uses it.
+
 ## Travel footprint
 
 Countries explored uses the supplied countries and visit wording. Keep About,
