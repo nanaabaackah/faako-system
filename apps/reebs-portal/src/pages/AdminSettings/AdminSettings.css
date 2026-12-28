@@ -535,8 +535,7 @@
   .settings-profile-remove,
   .settings-advanced-link,
   .settings-advanced-refresh,
-  .settings-advanced-kpi,
-  .settings-sidebar
+  .settings-advanced-kpi
 ) {
   background: var(--admin-surface);
   border-color: var(--admin-border);

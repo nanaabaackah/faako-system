@@ -114,6 +114,10 @@ for (const { name, size } of viewports) {
 
       await page.goto('/admin/settings');
       await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+      // Users are added only in Users & Permissions; the old Settings tab link goes there.
+      await expect(page.getByRole('tab', { name: 'User Management' })).toHaveCount(0);
+      await page.goto('/admin/settings?tab=users');
+      await page.waitForURL((url) => url.pathname === '/admin/roles');
 
       await page.goto('/admin/roles');
       await expect(page.getByRole('heading', { level: 1, name: 'Users & Permissions' })).toBeVisible();

@@ -9497,42 +9497,6 @@ html[data-admin-font-size] body.admin-theme {
   cursor: pointer;
 }
 
-.settings-users {
-  display: grid;
-  grid-template-columns: 1.4fr 0.6fr;
-  gap: 16px;
-  align-items: start;
-}
-
-.settings-users-list {
-  display: grid;
-  gap: 10px;
-}
-
-.settings-user-card {
-  border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  padding: 12px 14px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.settings-role {
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(255, 122, 89, 0.2);
-  font-weight: 700;
-}
-
-.settings-sidebar {
-  border: 1px solid var(--glass-border);
-  border-radius: 16px;
-  padding: 14px;
-  background: rgba(255, 255, 255, 0.06);
-}
-
 .settings-muted {
   margin: 0;
   opacity: 0.7;
@@ -9546,12 +9510,6 @@ html[data-admin-font-size] body.admin-theme {
 .settings-success {
   color: var(--back2);
   font-weight: 600;
-}
-
-@media (max-width: 900px) {
-  .settings-users {
-    grid-template-columns: 1fr;
-  }
 }
 
 /*********************************************************************************************************************/

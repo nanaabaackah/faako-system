@@ -184,12 +184,6 @@ function AdminSettings({ profileOnly = false }) {
   const [preferencesSaving, setPreferencesSaving] = useState(false);
   const preferencesRevisionRef = useRef(0);
 
-  const [users, setUsers] = useState([]);
-  const [usersLoading, setUsersLoading] = useState(false);
-  const [usersError, setUsersError] = useState("");
-  const [inviteForm, setInviteForm] = useState({ firstName: "", lastName: "", role: "Staff", password: "" });
-  const [inviteStatus, setInviteStatus] = useState("");
-
   const [configForm, setConfigForm] = useState(() => ({
     ...defaultConfig,
     ...readCachedPortalConfig(),
@@ -227,10 +221,8 @@ function AdminSettings({ profileOnly = false }) {
   });
 
   const roleKey = (user?.role || "staff").toLowerCase();
-  // UX only: the API decides (RB-28).
-  const isSystemAdmin = user?.capabilities?.isSuperuser === true;
-  const canViewUsers = ["owner", "admin"].includes(roleKey);
-  const canCreateUsers = ["owner", "admin"].includes(roleKey);
+  // Users are added and managed only in Users & Permissions (owner, 28 Dec 2026).
+  const canManageUsers = ["owner", "admin"].includes(roleKey);
   const canManageIdentityForRole = ["owner", "admin"].includes(roleKey);
   const commercialScheduleAccess = getCommercialScheduleAccess(roleKey);
   const canManageCommercialSchedule = commercialScheduleAccess.canManage;
@@ -242,7 +234,7 @@ function AdminSettings({ profileOnly = false }) {
   const pageTitle = profileOnly ? "My Profile" : "Settings";
   const pageSubtitle = profileOnly
     ? "Update your name, username, delivery email, password, photo, and system preferences."
-    : "Manage your profile, staff access, business details and stock defaults.";
+    : "Manage your profile, business details and stock defaults.";
   const breadcrumbItems = [{ label: profileOnly ? "Profile" : "Settings" }];
   const legacyModuleLinks = useMemo(() => getAdminQuickActions(roleKey), [roleKey]);
 
@@ -283,14 +275,19 @@ function AdminSettings({ profileOnly = false }) {
     }
     const params = new URLSearchParams(location.search);
     const requestedTab = params.get("tab") === "commercial" ? "config" : params.get("tab");
-    const allowedTabs = new Set(["profile", "users", "config", "advanced"]);
-    if (!allowedTabs.has(requestedTab)) return;
-    if (requestedTab === "users" && !canViewUsers) {
-      setActiveTab("profile");
+    // The old users tab moved to Users & Permissions; keep its link working.
+    if (requestedTab === "users") {
+      if (canManageUsers) {
+        navigate("/admin/roles", { replace: true });
+      } else {
+        setActiveTab("profile");
+      }
       return;
     }
+    const allowedTabs = new Set(["profile", "config", "advanced"]);
+    if (!allowedTabs.has(requestedTab)) return;
     setActiveTab(requestedTab);
-  }, [canViewUsers, location.search, profileOnly]);
+  }, [canManageUsers, location.search, navigate, profileOnly]);
 
   useEffect(() => {
     document.body.classList.add("admin-theme");
@@ -506,27 +503,6 @@ function AdminSettings({ profileOnly = false }) {
     [profileForm.firstName, profileForm.lastName, user?.firstName, user?.lastName, user?.fullName, user?.name],
   );
 
-  const fetchUsers = async () => {
-    setUsersLoading(true);
-    setUsersError("");
-    try {
-      const res = await fetch("/api/users");
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Failed to load users");
-      setUsers(Array.isArray(data) ? data : []);
-    } catch (err) {
-      console.error("Users load failed", err);
-      setUsersError(err.message || "Failed to load users");
-    } finally {
-      setUsersLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activeTab !== "users" || !canViewUsers) return;
-    fetchUsers();
-  }, [activeTab, canViewUsers]);
-
   const saveProfile = async (event) => {
     event.preventDefault();
     setProfileStatus("");
@@ -600,28 +576,6 @@ function AdminSettings({ profileOnly = false }) {
     setProfileError("");
     setProfileImageError("");
     setProfileForm((prev) => ({ ...prev, imageUrl: "" }));
-  };
-
-  const inviteUser = async (event) => {
-    event.preventDefault();
-    if (!canCreateUsers) return;
-    setInviteStatus("");
-    setUsersError("");
-    try {
-      const res = await fetch("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(inviteForm),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Failed to add user");
-      setUsers((prev) => [data, ...prev]);
-      setInviteStatus("User added.");
-      setInviteForm({ firstName: "", lastName: "", role: "Staff", password: "" });
-    } catch (err) {
-      console.error("Invite failed", err);
-      setUsersError(err.message || "Failed to add user");
-    }
   };
 
   const postCommercialResource = async (payload) => {
@@ -804,17 +758,6 @@ function AdminSettings({ profileOnly = false }) {
               onClick={() => selectSettingsTab("profile")}
             >
               Profile
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "users"}
-              tabIndex={activeTab === "users" ? 0 : -1}
-              className={activeTab === "users" ? "is-active" : ""}
-              onClick={() => selectSettingsTab("users")}
-              disabled={!canViewUsers}
-            >
-              User Management
             </button>
             <button
               type="button"
@@ -1058,118 +1001,6 @@ function AdminSettings({ profileOnly = false }) {
               </form>
             </section>
           </>
-        )}
-
-        {activeTab === "users" && (
-          <section className="glass-card settings-panel">
-            <div className="settings-panel-head settings-panel-head--split">
-              <div>
-                <h3>User management</h3>
-                <p className="settings-muted">
-                  Review staff access. Owners and admins can add standard operational accounts.
-                </p>
-              </div>
-              {isSystemAdmin && (
-                <button
-                  type="button"
-                  className="settings-advanced-refresh"
-                  onClick={() => navigate("/admin/roles")}
-                >
-                  Manage roles &amp; permissions
-                </button>
-              )}
-            </div>
-            {usersLoading && (
-              <AnimatedLoadingState
-                compact
-                className="glass-card admin-module-loading"
-                title="Loading users"
-                message="Fetching staff accounts and role assignments."
-                variant="dashboard"
-              />
-            )}
-            {usersError && (
-              <ERPFormNotice tone="danger" title="User update failed" onDismiss={() => setUsersError("")}>
-                {usersError}
-              </ERPFormNotice>
-            )}
-            <div className="settings-users">
-              <div className="settings-users-list">
-                {users.map((member) => (
-                  <div key={member.id} className="glass-card settings-user-card">
-                    <div>
-                      <strong>{member.fullName || member.name || "Unnamed"}</strong>
-                      <p className="settings-muted">{member.email}</p>
-                    </div>
-                    <span className="settings-role">{member.role}</span>
-                  </div>
-                ))}
-                {!usersLoading && users.length === 0 && (
-                  <p className="settings-muted">No users found.</p>
-                )}
-              </div>
-              <aside className="settings-sidebar">
-                <h4>{canCreateUsers ? "Add new user" : "Account access"}</h4>
-                {canCreateUsers ? (
-                  <form className="settings-form" onSubmit={inviteUser}>
-                  <label>
-                    First name
-                    <input
-                      type="text"
-                      value={inviteForm.firstName}
-                      onChange={(e) => setInviteForm((prev) => ({ ...prev, firstName: e.target.value }))}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Last name
-                    <input
-                      type="text"
-                      value={inviteForm.lastName}
-                      onChange={(e) => setInviteForm((prev) => ({ ...prev, lastName: e.target.value }))}
-                      required
-                    />
-                  </label>
-                  <SelectField
-                    label="Role"
-                    fieldClassName="settings-select"
-                    value={inviteForm.role}
-                    onChange={(e) => setInviteForm((prev) => ({ ...prev, role: e.target.value }))}
-                  >
-                    <option value="Staff">Staff</option>
-                    {isSystemAdmin && <option value="Owner">Owner</option>}
-                    {isSystemAdmin && <option value="Admin">Admin</option>}
-                    {isSystemAdmin && <option value="Water">Water</option>}
-                  </SelectField>
-                  <label>
-                    Initial password
-                    <input
-                      type="password"
-                      value={inviteForm.password}
-                      onChange={(e) => setInviteForm((prev) => ({ ...prev, password: e.target.value }))}
-                      minLength={8}
-                      autoComplete="new-password"
-                      required
-                    />
-                    <span className="settings-muted">
-                      Use at least 8 characters and share it through a secure channel.
-                    </span>
-                  </label>
-                  {inviteStatus && (
-                    <ERPFormNotice tone="success" title="User added" onDismiss={() => setInviteStatus("")}>
-                      {inviteStatus}
-                    </ERPFormNotice>
-                  )}
-                  <button type="submit" className="settings-primary">Add user</button>
-                  </form>
-                ) : (
-                  <p className="settings-muted">
-                    Your role can review staff accounts. An owner or administrator must create new accounts.
-                  </p>
-                )}
-              </aside>
-            </div>
-          </section>
         )}
 
         {activeTab === "config" && (
