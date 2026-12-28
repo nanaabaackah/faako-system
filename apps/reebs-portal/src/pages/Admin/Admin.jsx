@@ -51,6 +51,7 @@ import {
   capitalizeWords,
   formatDate,
   formatDateTime,
+  formatDetailAutosaveStatus,
   formatInventoryItemName,
   formatMoney,
   formatStockActivityMonth,
@@ -226,24 +227,6 @@ const formatUpdatedDetails = (value, name) => {
 const toNumber = (value, fallback = 0) => {
   const num = Number(value);
   return Number.isFinite(num) ? num : fallback;
-};
-
-const formatDetailAutosaveStatus = (status, savedAt) => {
-  switch (status) {
-    case "saving":
-    case "manual-saving":
-      return "Saving...";
-    case "pending":
-      return "Autosave pending";
-    case "saved":
-      return `Saved${savedAt ? ` ${formatDateTime(savedAt)}` : ""}`;
-    case "error":
-      return "Not saved";
-    case "conflict":
-      return "Changed by someone else";
-    default:
-      return "Autosave on";
-  }
 };
 
 const getInventorySegment = (item) => {
@@ -694,12 +677,11 @@ function Admin() {
   const canViewUpdatedColumn = isSystemAdmin;
   const canAccessWaterBusiness = isOwnerOrAdmin;
   const shouldShowUpdatedColumn = canViewUpdatedColumn;
-  const detailAccessMessage = canEditAllInventoryFields
-    ? "Admins can update every editable field on this item."
-    : userRole === "staff"
-      ? "Staff can edit the name, stock, price, and description. An owner or admin must approve the changes before they apply."
-      : "This item is read only for your role.";
-  const detailSubmitLabel = userRole === "staff" ? "Send for approval" : "Save changes";
+  const inventoryEditsNeedApproval = userRole === "staff";
+  const canAutosaveInventoryEdits = canSubmitInventoryEdits && !inventoryEditsNeedApproval;
+  // Only a read-only role needs telling; the footer button says what a save does (UI-13, UI-19).
+  const detailAccessMessage = canSubmitInventoryEdits ? "" : "This item is read only for your role.";
+  const detailSubmitLabel = inventoryEditsNeedApproval ? "Send for approval" : "Save changes";
   const inventoryModuleMenuItems = useMemo(
     () => [
       {
@@ -3860,7 +3842,7 @@ function Admin() {
       detailAutosaveTimerRef.current = null;
     }
 
-    if (!detailForm || !canSubmitInventoryEdits || detailSaving) return undefined;
+    if (!detailForm || !canAutosaveInventoryEdits || detailSaving) return undefined;
 
     const currentSignature = getDetailAutosaveSignature(detailForm);
     if (!detailAutosaveBaselineRef.current) {
@@ -3894,7 +3876,7 @@ function Admin() {
       }
     };
   }, [
-    canSubmitInventoryEdits,
+    canAutosaveInventoryEdits,
     detailAutosaveStatus,
     detailForm,
     detailSaving,
@@ -5851,7 +5833,9 @@ function Admin() {
                 role="status"
                 aria-live="polite"
               >
-                {formatDetailAutosaveStatus(detailAutosaveStatus, detailAutosaveAt)}
+                {formatDetailAutosaveStatus(detailAutosaveStatus, detailAutosaveAt, {
+                  needsApproval: inventoryEditsNeedApproval,
+                })}
               </span>
               <ERPActionBar align="end">
                 {canRecordStockAdjustments && (
@@ -5865,7 +5849,7 @@ function Admin() {
                     type="submit"
                     form="inventory-detail-form"
                     loading={detailSaving}
-                    loadingLabel={userRole === "staff" ? "Sending..." : "Saving..."}
+                    loadingLabel={inventoryEditsNeedApproval ? "Sending..." : "Saving..."}
                   >
                     {detailSubmitLabel}
                   </ERPPrimaryAction>
@@ -5908,7 +5892,7 @@ function Admin() {
                 saveItemDetails();
               }}
             >
-              <p className="admin-form-tip">{detailAccessMessage}</p>
+              {detailAccessMessage && <p className="admin-form-tip">{detailAccessMessage}</p>}
               {detailConflict && (
                 <ERPFormNotice tone="warning" title="Someone else changed this item">
                   {detailConflict.fields.length

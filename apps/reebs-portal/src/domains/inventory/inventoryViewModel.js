@@ -154,3 +154,31 @@ export const formatMoney = (value, currency = "GHS") => {
     return `${currency} ${numeric.toFixed(2)}`;
   }
 };
+
+// Staff edits go to an owner or admin for approval, so they are sent with
+// "Send for approval", never autosaved: an autosave per pause made one edit
+// into several pending requests (UI-19).
+export const formatDetailAutosaveStatus = (status, savedAt, { needsApproval = false } = {}) => {
+  if (needsApproval) {
+    if (status === "saving" || status === "manual-saving") return "Sending...";
+    if (status === "saved") return `Sent for approval${savedAt ? ` ${formatDateTime(savedAt)}` : ""}`;
+    if (status === "error") return "Not sent";
+    if (status === "conflict") return "Changed by someone else";
+    return "";
+  }
+  switch (status) {
+    case "saving":
+    case "manual-saving":
+      return "Saving...";
+    case "pending":
+      return "Autosave pending";
+    case "saved":
+      return `Saved${savedAt ? ` ${formatDateTime(savedAt)}` : ""}`;
+    case "error":
+      return "Not saved";
+    case "conflict":
+      return "Changed by someone else";
+    default:
+      return "Autosave on";
+  }
+};
