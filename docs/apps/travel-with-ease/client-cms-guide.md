@@ -146,6 +146,21 @@ into public articles or analytics. Inbox lists show only the traveller name and
 an operational summary; email, phone and questionnaire details load only after
 an authorised staff member opens the individual enquiry.
 
+### Sending the questionnaire
+
+An enquiry's **Questionnaire** panel shows whether the traveller has completed
+it, and every time it was sent: by whom, when, until when the link works, and
+the email's delivery status. **Send questionnaire** emails the traveller a
+private link that works for 14 days. **Resend questionnaire** sends a new link
+for another 14 days, and earlier links stop working. Enquiries recorded from
+WhatsApp, phone or a walk-in can be sent one too if they have an email address.
+
+You can send it once every 10 minutes, 3 times a day for one enquiry, and 30
+times a day in total. When sending isn't possible the panel says why. Once the
+questionnaire is completed there is nothing more to send. Change the wording
+under Emails, Questionnaires, **Questionnaire invitation**. On staging every
+email goes to the test mailbox.
+
 ### Detailed questionnaire
 
 Choose a **Service** at the top to see the steps that service's clients are

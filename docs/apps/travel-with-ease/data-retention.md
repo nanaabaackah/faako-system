@@ -34,6 +34,8 @@ Records stay so reports, counts and money still add up. What goes:
   destination, dates, status, totals and payments stay.
 - **Email history:** the address, name, subject and provider details. The
   template, status and dates stay.
+  Questionnaire sends keep who sent them, when, the version and link expiry,
+  none of which is the traveller's personal data.
 - **Feedback:** name, email, review and private note. The rating stays. A review
   the traveller agreed to share that is on the website stays there.
 

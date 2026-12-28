@@ -69,6 +69,19 @@ The Traveller inbox adds status, category, service, package and traveller/refere
 - Approval, stale-version and fingerprint checks, audit actions and revision history are unchanged. No migration: changes are stored in the existing JSONB columns.
 - Manual and older enquiries with no questionnaire keep contact and summary editing only.
 
+### Questionnaire sends — 28 December 2026
+
+Staff can send, and resend, the private questionnaire link from an enquiry in the CMS.
+
+- `POST /api/agent/inquiries/:id/questionnaire-invitations` (body `{ idempotencyKey }`) needs `enquiries.write`, a CSRF token and a session, and is audited as `enquiries.questionnaire_sent`. The same key never sends twice. `GET …/questionnaire-invitations` (`enquiries.read`) returns the send history, whether a send is allowed now, and why not. Both are on the portal proxy allowlist.
+- Limits (owner decision): one send per enquiry every 10 minutes, 3 per enquiry a day, 30 a day for the business. Each staff member can also make at most 20 send requests per 10 minutes.
+- Every send gives a link that works for 14 days from the send, not from the enquiry. Only the newest delivered link opens; earlier links are refused, both when opening and when completing. Links stop working once the questionnaire is completed. Tampered links fail their signature.
+- Website enquiries and staff-recorded ones (WhatsApp, phone, walk-in) can be sent the link if they have an email address. A staff-recorded enquiry is pinned to the active questionnaire on its first send. Archived, anonymised and completed enquiries can't be sent the link.
+- The email uses the **Questionnaire invitation** template (CMS Emails, Questionnaires), with a staff preview. It is delivered by the notification worker under a stable provider key. Outside production it goes only to the test mailbox and the subject starts `[STAGING]`. A send replaced or completed before delivery is cancelled, not sent.
+- Each send is recorded in `twe.questionnaire_invitations` (migration 048): who, when, which questionnaire version, the link's expiry and the delivery state. Its email status comes from the Resend webhook through `twe.communication_messages`. Log lines carry only the job ID.
+- Migration 048 is additive apart from one owner-approved exception: it drops and re-adds the `email_templates` slug check to add `questionnaire-invitation`, and the three feedback templates, which the CMS could already edit but the database refused to save.
+- Asking a second, different set of questions is a separate later feature.
+
 ## Email and notifications
 
 New enquiries still create the existing notification event transactionally; notification failure cannot erase a saved enquiry.
