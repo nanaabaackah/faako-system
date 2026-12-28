@@ -968,6 +968,41 @@ Until it is delivered, the pack shows the same **Before sending** list. When a
 proposal started from an enquiry, the group roster starts with that client's
 name and email.
 
+## Proposals are for group trips only — 28 December 2026
+
+Owner decisions: proposals are for group trips only. Every other enquiry gets
+a travel plan, which the client receives only through Travel Pack delivery.
+
+- **What counts as a group trip:** an enquiry whose service is Group Trip
+  Planning (`details.selectedServiceId = 'group'`), checked live each time, so
+  it follows the enquiry's current service. Package enquiries count as
+  non-group unless the visitor chose the group service. Plans made from scratch
+  or a template stay allowed, because staff created them as group proposals on
+  purpose.
+- **CMS:** group enquiries show **Create proposal** (Proposals). Others show
+  **Create travel plan**, which opens Travel Packs and creates a draft at the
+  Travel Pack stage. Picking a non-group enquiry in the Proposals create form
+  shows an error.
+- **API (authoritative):** for a non-group plan, these are refused with `409
+  proposal_group_only` and audited as `travel_plan.proposal_rejected_not_group`
+  (references only, written after the refused transaction rolls back):
+  - creating a proposal;
+  - locking a roster;
+  - sending;
+  - link resend and regenerate;
+  - starting or publishing a proposal update;
+  - starting a linked proposal from a pack.
+
+  Revoking a link, converting an accepted proposal, pack delivery and client
+  links that are already out are unchanged.
+- **Older non-group proposals:** if none was ever sent, staff use **Turn into
+  travel plan** (`POST /:reference/turn-into-travel-plan`, `plans.write`,
+  audited as `travel_plan.turned_into_travel_plan`). It moves the plan to the
+  Travel Pack stage as a draft with the same content, and it needs review and
+  approval before delivery. If one was already sent, its links keep working and
+  can be revoked, and acceptance still converts it, but it can't be sent again.
+- No migration.
+
 ## Dining price levels follow the trip currency — 21 December 2026
 
 Dining price levels (1–4, stored as numbers) show the sign of the currency set
