@@ -48,7 +48,7 @@ import {
 } from "../../utils/adminAccess";
 
 const MOBILE_QUERY = "(max-width: 720px)";
-const REEBS_PORTAL_LOGO_LIGHT = "/imgs/brand/reebs_logo2.svg";
+const REEBS_PORTAL_LOGO_LIGHT = "/imgs/brand/reebs_logo2.webp";
 const REEBS_PORTAL_LOGO_DARK = "/imgs/icons/logo2-white.svg";
 const ADMIN_THEME_MEDIA_QUERY = "(prefers-color-scheme: dark)";
 

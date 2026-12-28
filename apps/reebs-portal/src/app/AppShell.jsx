@@ -30,7 +30,7 @@ import AppRouter, { RouteFallback } from "./AppRouter";
 const PortalSidebar = lazy(() => import("../components/PortalSidebar/PortalSidebar"));
 const AdminBottomNav = lazy(() => import("../components/AdminBottomNav/AdminBottomNav"));
 // The portal logo, as in the sidebar; sign-in always uses the light theme.
-const PORTAL_AUTH_LOGO = "/imgs/brand/reebs_logo2.svg";
+const PORTAL_AUTH_LOGO = "/imgs/brand/reebs_logo2.webp";
 
 export default function AppShell() {
   const { user, authReady } = useAuth();
