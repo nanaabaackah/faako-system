@@ -929,7 +929,7 @@ function AdminSettings({ profileOnly = false }) {
             <section className="glass-card settings-panel">
               <div className="settings-panel-head">
                 <div>
-                  <h3>System preferences</h3>
+                  <h2>System preferences</h2>
                   <p className="settings-muted">
                     Choose how REEBS Portal looks for your account across signed-in devices.
                   </p>
@@ -1050,7 +1050,7 @@ function AdminSettings({ profileOnly = false }) {
               <div className="settings-panel-head settings-panel-head--split">
                 <div>
                   <p className="settings-commercial-eyebrow">REEBS</p>
-                  <h3>Booking, delivery and deposit rules</h3>
+                  <h2>Booking, delivery and deposit rules</h2>
                   <p className="settings-muted">
                     Shared, effective-dated rules for the REEBS rental and event business. Water is excluded.
                   </p>
@@ -1164,7 +1164,7 @@ function AdminSettings({ profileOnly = false }) {
             <section className="glass-card settings-panel">
               <div className="settings-panel-head settings-panel-head--split">
                 <div>
-                  <h3>Business details</h3>
+                  <h2>Business details</h2>
                   <p className="settings-muted">
                     The name and contact details used on REEBS documents and emails.
                   </p>
@@ -1255,7 +1255,7 @@ function AdminSettings({ profileOnly = false }) {
             <section className="glass-card settings-panel" aria-labelledby="settings-stock-defaults-title">
               <div className="settings-panel-head settings-panel-head--split">
                 <div>
-                  <h3 id="settings-stock-defaults-title">Stock defaults</h3>
+                  <h2 id="settings-stock-defaults-title">Stock defaults</h2>
                   <p className="settings-muted">
                     Used when a stock item is added. Existing items keep their own low-stock limit and unit.
                   </p>
@@ -1366,7 +1366,7 @@ function AdminSettings({ profileOnly = false }) {
             <section className="glass-card settings-panel">
               <div className="settings-panel-head">
                 <div>
-                  <h3>Legacy modules</h3>
+                  <h2>Legacy modules</h2>
                   <p className="settings-muted">
                     Quick access to modules that still use the older flow.
                   </p>
@@ -1395,7 +1395,7 @@ function AdminSettings({ profileOnly = false }) {
             <section className="glass-card settings-panel">
               <div className="settings-panel-head settings-panel-head--split">
                 <div>
-                  <h3>System health</h3>
+                  <h2>System health</h2>
                   <p className="settings-muted">
                     Local queue and saved fallback data on this device.
                   </p>

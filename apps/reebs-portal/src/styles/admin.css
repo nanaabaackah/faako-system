@@ -529,7 +529,7 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
   gap: 8px;
 }
 
-.inventory-kpi-chart-head h3 {
+.inventory-kpi-chart-head :is(h2, h3) {
   margin: 0;
   font-size: 1rem;
 }
@@ -721,7 +721,8 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
   gap: 16px;
 }
 
-.admin-table-header h3 {
+.admin-table-header h3,
+.maintenance-table-head h2 {
   margin: 0;
   font-size: 1.4rem;
 }
@@ -1151,8 +1152,9 @@ body.admin-theme .admin-table:not(.inventory-table-scroll) tbody td.table-row-in
   gap: 12px;
 }
 
-.admin-focus-header h3 {
+.admin-focus-header :is(h2, h3) {
   margin: 0;
+  font-size: 1.17em;
 }
 
 .admin-focus-count {
@@ -9072,8 +9074,9 @@ body.admin-readonly .delivery-form .delivery-primary {
   gap: 10px;
 }
 
-.roles-panel-head h3 {
+.roles-panel-head :is(h2, h3) {
   margin: 4px 0 6px;
+  font-size: 1.17em;
 }
 
 .roles-filters {
@@ -9324,7 +9327,7 @@ body.admin-readonly .delivery-form .delivery-primary {
   padding: 12px 14px;
 }
 
-.roles-session-summary h3 {
+.roles-session-summary :is(h3, .admin-figure) {
   margin: 0;
 }
 
@@ -9465,8 +9468,9 @@ html[data-admin-font-size] body.admin-theme {
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.12);
 }
 
-.settings-panel-head h3 {
+.settings-panel-head :is(h2, h3) {
   margin: 0 0 6px;
+  font-size: 1.17em;
 }
 
 .settings-form {
@@ -12860,6 +12864,29 @@ body.admin-theme :is(
   .marketing-page,
   .aw-shell
 ) :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--admin-text);
+  font-family: var(--admin-font);
+}
+
+/* KPI figures were headings, which broke the heading order (axe heading-order).
+   As plain text they keep the look the h3 gave them; classes such as
+   .inventory-kpi-value still set their own size (:where keeps this at zero
+   specificity). */
+:where(.admin-figure) {
+  display: block;
+  margin: 0;
+  font-size: 1.17em;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+body.admin-theme :is(
+  .portal-app-shell,
+  .admin-page,
+  .marketing-page,
+  .aw-shell
+) .admin-figure {
   color: var(--admin-text);
   font-family: var(--admin-font);
 }

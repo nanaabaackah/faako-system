@@ -418,12 +418,12 @@ function AdminRoles() {
         <section className="roles-kpis">
           <div className="glass-card roles-card">
             <p className="roles-label">Total users</p>
-            <h3>{users.length}</h3>
+            <p className="admin-figure">{users.length}</p>
             <p className="roles-sub">People with access</p>
           </div>
           <div className="glass-card roles-card">
             <p className="roles-label">Active sessions</p>
-            <h3>{loading ? "..." : totalActiveSessions}</h3>
+            <p className="admin-figure">{loading ? "..." : totalActiveSessions}</p>
             <p className="roles-sub">
               {loading
                 ? "Checking live sessions"
@@ -448,7 +448,7 @@ function AdminRoles() {
           <div className="roles-panel-head">
             <div>
               <p className="roles-label">User management</p>
-              <h3>User directory</h3>
+              <h2>User directory</h2>
               <p className="roles-sub">Edit permissions, reset credentials, or deactivate portal access.</p>
             </div>
             <div className="roles-filters">
@@ -767,7 +767,7 @@ function AdminRoles() {
               <div className="roles-session-summary">
                 <div>
                   <p className="roles-label">Active sessions</p>
-                  <h3>{getSessionCount(detailUser.activeSessionCount)}</h3>
+                  <p className="admin-figure">{getSessionCount(detailUser.activeSessionCount)}</p>
                   <p className="roles-sub">
                     {getSessionCount(detailUser.activeSessionCount) > detailSessions.length
                       ? `Showing the latest ${detailSessions.length} active sessions.`

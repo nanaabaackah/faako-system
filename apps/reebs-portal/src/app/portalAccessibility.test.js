@@ -71,3 +71,22 @@ test("sign-in and password reset use the plain portal frame, not the website she
   }
   assert.match(shell, /<header className="portal-auth-header">/);
 });
+
+test("figures are text, not headings, and section titles follow the page h1 as h2 (heading order)", () => {
+  const pages = {
+    "pages/Admin/Admin.jsx": ["{stockHealthTitle}", "{categoryUnitsTitle}", "Pending stock item edits"],
+    "pages/AdminSettings/AdminSettings.jsx": ["System preferences", "Business details", "Stock defaults"],
+    "pages/AdminRoles/AdminRoles.jsx": ["User directory"],
+    "pages/AdminMaintenance/AdminMaintenance.jsx": ["Maintenance log"],
+  };
+  for (const [path, titles] of Object.entries(pages)) {
+    const source = read(path);
+    // A number or amount in a heading tag is what broke the order.
+    assert.doesNotMatch(source, /<h[1-6][^>]*>\{(users\.length|maintenanceStats\.|primaryInventoryStats\.totalUnits|primaryAttentionCount|loading \? "\.\.\." : totalActiveSessions|getSessionCount)/, path);
+    assert.doesNotMatch(source, /<h[1-6] className="inventory-kpi-value/, path);
+    for (const title of titles) {
+      assert.ok(new RegExp(`<h2[^>]*>${title.replace(/[{}.]/g, "\\$&")}</h2>`).test(source), `${path}: "${title}" is an h2`);
+    }
+  }
+  assert.match(read("styles/admin.css"), /:where\(\.admin-figure\) \{/);
+});

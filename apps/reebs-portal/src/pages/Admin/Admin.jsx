@@ -4032,7 +4032,7 @@ function Admin() {
       <div className="inventory-kpi-grid inventory-kpi-grid--primary">
         <article className="inventory-kpi-card bubble-card">
           <p className="inventory-kpi-label">Units on hand</p>
-          <h2 className="inventory-kpi-value">{primaryInventoryStats.totalUnits}</h2>
+          <p className="admin-figure inventory-kpi-value">{primaryInventoryStats.totalUnits}</p>
           <p className="inventory-kpi-meta">
             Average {primaryInventoryStats.avgUnitsPerSku} units per SKU
           </p>
@@ -4049,9 +4049,9 @@ function Admin() {
         </article>
         <article className="inventory-kpi-card bubble-card">
           <p className="inventory-kpi-label">{showCostValuation ? "Stock value at cost" : "Stock value"}</p>
-          <h2 className="inventory-kpi-value inventory-kpi-value--money">
+          <p className="admin-figure inventory-kpi-value inventory-kpi-value--money">
             {formatMoney(showCostValuation ? primaryValuation.costValue : primaryValuation.sellingValue)}
-          </h2>
+          </p>
           <p className="inventory-kpi-meta">
             {showCostValuation
               ? `${formatMoney(primaryValuation.sellingValue)} at selling price`
@@ -4063,7 +4063,7 @@ function Admin() {
         </article>
         <article className="inventory-kpi-card bubble-card">
           <p className="inventory-kpi-label">Needs attention</p>
-          <h2 className="inventory-kpi-value">{primaryAttentionCount}</h2>
+          <p className="admin-figure inventory-kpi-value">{primaryAttentionCount}</p>
           <p className="inventory-kpi-meta">
             {primaryInventoryStats.outOfStock} out of stock · {primaryInventoryStats.lowStock} low stock
           </p>
@@ -4076,7 +4076,7 @@ function Admin() {
       <div className="inventory-kpi-visuals">
         <article className="inventory-kpi-chart-card bubble-card">
           <div className="inventory-kpi-chart-head">
-            <h3>{stockHealthTitle}</h3>
+            <h2>{stockHealthTitle}</h2>
           </div>
           <div className="inventory-kpi-donut-wrap">
             <div className="inventory-kpi-donut-shell" role="img" aria-label="Stock health breakdown chart">
@@ -4133,7 +4133,7 @@ function Admin() {
 
         <article className="inventory-kpi-chart-card bubble-card">
           <div className="inventory-kpi-chart-head">
-            <h3>{categoryUnitsTitle}</h3>
+            <h2>{categoryUnitsTitle}</h2>
             <span>Top 5</span>
           </div>
           {categoryUnits.length === 0 ? (
@@ -4288,7 +4288,7 @@ function Admin() {
           <section className="admin-card inventory-edit-approvals" aria-label="Inventory edit approvals">
             <div className="admin-focus-header">
               <div >
-                <h3>Pending stock item edits</h3>
+                <h2>Pending stock item edits</h2>
               </div>
               <span className="admin-focus-count">{editRequests.length} waiting</span>
             </div>

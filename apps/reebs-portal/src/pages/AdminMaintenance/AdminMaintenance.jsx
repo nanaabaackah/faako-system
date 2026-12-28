@@ -262,17 +262,17 @@ function AdminMaintenance() {
         <section className="maintenance-kpis">
           <div className="maintenance-kpi">
             <p className="maintenance-label">Open issues</p>
-            <h3>{maintenanceStats.openCount}</h3>
+            <p className="admin-figure">{maintenanceStats.openCount}</p>
             <p className="maintenance-sub">{maintenanceStats.offlineAssets} assets offline</p>
           </div>
           <div className="maintenance-kpi">
             <p className="maintenance-label">Resolved</p>
-            <h3>{maintenanceStats.resolvedCount}</h3>
+            <p className="admin-figure">{maintenanceStats.resolvedCount}</p>
             <p className="maintenance-sub">Completed maintenance logs</p>
           </div>
           <div className="maintenance-kpi">
             <p className="maintenance-label">Maintenance spend</p>
-            <h3>{formatCurrency(maintenanceStats.totalCost)}</h3>
+            <p className="admin-figure">{formatCurrency(maintenanceStats.totalCost)}</p>
             <p className="maintenance-sub">Total recorded costs</p>
           </div>
         </section>
@@ -356,7 +356,7 @@ function AdminMaintenance() {
           <section className="admin-table maintenance-table">
             <div className="admin-table-header maintenance-table-head">
               <div>
-                <h3>Maintenance log</h3>
+                <h2>Maintenance log</h2>
                 <span>{logs.length} entries</span>
               </div>
               <div className="maintenance-toolbar">
