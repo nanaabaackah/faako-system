@@ -424,8 +424,9 @@ body.admin-theme .reebs-dashboard-header .admin-subtitle { color: var(--dashboar
 .reebs-dashboard-main-grid .reebs-dashboard-collections { margin: 0; min-height: 23rem; }
 .reebs-dashboard-summary-card.is-finance .reebs-dashboard-summary-copy strong { white-space: normal; overflow-wrap: anywhere; }
 .reebs-dashboard-lower-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
-.reebs-dashboard-lower-grid .reebs-dashboard-alert { grid-template-columns: auto minmax(0, 1fr); }
-.reebs-dashboard-lower-grid .reebs-dashboard-alert > a { grid-column: 2; justify-self: start; }
+.reebs-dashboard-lower-grid .reebs-dashboard-alert { grid-template-columns: auto minmax(0, 1fr) auto; }
+/* The open action is one icon, so it stays on the item's row (UI-14). */
+.reebs-dashboard-lower-grid .reebs-dashboard-alert > a { grid-column: 3; justify-self: end; }
 .reebs-dashboard-create { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.75rem; text-decoration: none; }
 .reebs-dashboard-header-actions .reebs-dashboard-icon-button { width: 2.75rem; padding: 0.5rem; }
 .reebs-dashboard-collections-chart { width: 100%; height: auto; min-height: 12rem; display: block; }

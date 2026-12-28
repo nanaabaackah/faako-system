@@ -9,6 +9,7 @@ import {
   ArrowSwapVertical,
   ArrowUp2,
   Box,
+  Drop,
   Calendar2,
   CalendarTick,
   Call,
@@ -152,6 +153,8 @@ export const faSignInAlt = Login;
 export const faSignOutAlt = Logout;
 export const faSliders = Setting4;
 export const faStore = Shop;
+// Water has its own mark, not Stock's box or the shop (UI-14).
+export const faDroplet = Drop;
 export const faSun = Sun;
 export const faTableCells = TableDocument;
 export const faTags = Tag;

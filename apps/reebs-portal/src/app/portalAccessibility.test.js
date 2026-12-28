@@ -191,3 +191,16 @@ test("Users table: the count is not cut off, one pager for one page, REEBS role 
   assert.ok(contrast("#a8550f", tint) >= 4.5);
   assert.match(pill('[data-admin-theme="dark"] body.admin-theme .roles-page .roles-session-pill'), /color: #86efac;/);
 });
+
+test("icons: Water has its own mark, in-app links use a chevron, external links keep the external icon (UI-14)", () => {
+  assert.match(read("icons/iconSet.js"), /export const faDroplet = Drop;/);
+  const nav = read("config/adminNavigation.js");
+  assert.equal((nav.match(/ {2}water: faDroplet,/g) || []).length, 2, "sidebar and bottom bar");
+  const dashboard = read("pages/AdminDashboard/AdminDashboard.jsx");
+  assert.match(dashboard, /item\.action && <PortalAction to=\{item\.action\.href\} action="open" icon=\{faChevronRight\}/);
+  assert.match(dashboard, /href=\{WATER_APP_URL\} action="open" icon=\{faExternalLinkAlt\}/);
+  assert.doesNotMatch(dashboard, /faArrowRight/);
+  assert.match(read("pages/AdminDashboard/DashboardActivity.jsx"), /icon=\{faChevronRight\}/);
+  assert.match(read("pages/AdminDashboard/DashboardSummaryCard.jsx"), /<AppIcon icon=\{faChevronRight\} size=\{20\} \/>/);
+  assert.match(read("pages/AdminDashboard/AdminDashboard.css"), /\.reebs-dashboard-lower-grid \.reebs-dashboard-alert > a \{ grid-column: 3; justify-self: end; \}/);
+});

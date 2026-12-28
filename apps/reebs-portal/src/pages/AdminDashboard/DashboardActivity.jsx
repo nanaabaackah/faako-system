@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import PortalAction from "../../components/PortalAction/PortalAction";
-import { faExternalLinkAlt } from "../../icons/iconSet";
+import { faChevronRight } from "../../icons/iconSet";
 import TablePagination from "../../components/TablePagination/TablePagination";
 import TableSortHeader from "../../components/TableControls/TableSortHeader";
 import { nextTableSort, sortTableRows, tableDate } from "../../components/TableControls/tableRows";
@@ -31,7 +31,7 @@ export default function DashboardActivity({ activity, incomplete, stockOnly = fa
           <td data-label="Record">{item.reference || item.kind}</td><td data-label="Activity">{item.summary}</td>
           <td data-label="Status">{formatActivityStatus(item.status)}</td>
           <td data-label="Date">{formatDashboardDateTime(item.createdAt)}</td>
-          <td><PortalAction to={item.href} action="open" icon={faExternalLinkAlt} label={`Open ${item.reference || item.kind}`} /></td>
+          <td><PortalAction to={item.href} action="open" icon={faChevronRight} label={`Open ${item.reference || item.kind}`} /></td>
         </tr>)}</tbody></table>
       </div>
       <TablePagination total={rows.length} pageIndex={page} pageSize={pageSize} pageCount={pageCount} onPrevious={() => setPageIndex(Math.max(0, page - 1))} onNext={() => setPageIndex(Math.min(pageCount - 1, page + 1))} />

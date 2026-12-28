@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import AppIcon from "../../components/Icon/Icon";
-import { faArrowRight } from "../../icons/iconSet";
+import { faChevronRight } from "../../icons/iconSet";
 
 export default function DashboardSummaryCard({ icon, label, value, detail, href, tone = "default" }) {
   return (
@@ -12,7 +12,7 @@ export default function DashboardSummaryCard({ icon, label, value, detail, href,
         <strong>{value}</strong>
         <small>{detail}</small>
       </span>
-      <span className="reebs-dashboard-card-action" aria-hidden="true"><AppIcon icon={faArrowRight} size={20} /></span>
+      <span className="reebs-dashboard-card-action" aria-hidden="true"><AppIcon icon={faChevronRight} size={20} /></span>
     </Link>
   );
 }

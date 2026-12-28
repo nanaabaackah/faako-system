@@ -19,8 +19,8 @@ import {
   faPlus,
   faReceipt,
   faRotateRight,
-  faStore,
-  faArrowRight,
+  faDroplet,
+  faChevronRight,
   faChevronDown,
   faExternalLinkAlt,
 } from "../../icons/iconSet";
@@ -238,8 +238,8 @@ function AdminDashboard() {
             {(summary.bookings || summary.delivery) && <section className="glass-card reebs-dashboard-section" aria-labelledby="dashboard-operations-heading">
               <div className="reebs-dashboard-section-head"><div><h2 id="dashboard-operations-heading">Operational snapshot</h2><p>Today’s schedule. Water excluded.</p></div></div>
               <dl className="reebs-dashboard-operations">
-                {summary.bookings && <div><dt>Events today</dt><dd>{summary.bookings.today}</dd><dd><PortalAction to="/admin/bookings" action="view" icon={faArrowRight} label="View bookings" /></dd></div>}
-                {summary.delivery && <div><dt>Deliveries today</dt><dd>{summary.delivery.today}</dd><dd><PortalAction to="/admin/delivery" action="view" icon={faArrowRight} label="View deliveries" /></dd></div>}
+                {summary.bookings && <div><dt>Events today</dt><dd>{summary.bookings.today}</dd><dd><PortalAction to="/admin/bookings" action="view" icon={faChevronRight} label="View bookings" /></dd></div>}
+                {summary.delivery && <div><dt>Deliveries today</dt><dd>{summary.delivery.today}</dd><dd><PortalAction to="/admin/delivery" action="view" icon={faChevronRight} label="View deliveries" /></dd></div>}
               </dl>
             </section>}
           </div>
@@ -249,14 +249,14 @@ function AdminDashboard() {
               <article className={`reebs-dashboard-alert is-${item.severity}`} key={item.id}>
                 <span className="reebs-dashboard-alert-icon"><AppIcon icon={faBell} size={20} /></span>
                 <div className="reebs-dashboard-alert-copy"><div><strong>{item.label}</strong><span>{item.count}</span></div><p>{item.detail}</p></div>
-                {item.action && <PortalAction to={item.action.href} action="open" icon={faExternalLinkAlt} label={item.action.label} />}
+                {item.action && <PortalAction to={item.action.href} action="open" icon={faChevronRight} label={item.action.label} />}
               </article>
             ))}</div> : <p className="reebs-dashboard-empty">{unavailable.length ? "Attention checks are incomplete. Retry the unavailable sections." : "No urgent actions."}</p>}
           </section>
         </div>
 
         <aside className="reebs-dashboard-water-boundary" aria-label="Water business boundary">
-          <div><AppIcon icon={faStore} size={22} /><div><strong>Water remains separate</strong><span>No Water sales, revenue, costs, customers or profit are included above.</span></div></div>
+          <div><AppIcon icon={faDroplet} size={22} /><div><strong>Water remains separate</strong><span>No Water sales, revenue, costs, customers or profit are included above.</span></div></div>
           {permissions.canReadWater && <PortalAction href={WATER_APP_URL} action="open" icon={faExternalLinkAlt} label="Open Water Business" />}
         </aside>
         <details className="glass-card reebs-dashboard-service-details" onToggle={(event) => setHealthVisible(event.currentTarget.open)}>

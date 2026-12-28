@@ -24,6 +24,7 @@ import {
   faShieldAlt,
   faSliders,
   faStore,
+  faDroplet,
   faTools,
   faTruck,
   faUserGroup,
@@ -72,7 +73,7 @@ const SIDEBAR_ICONS_BY_KEY = {
   team: faUserGroup,
   timesheets: faClock,
   vendors: faStore,
-  water: faStore,
+  water: faDroplet,
   website: faGlobe,
 };
 
@@ -86,7 +87,7 @@ const BOTTOM_ICONS_BY_KEY = {
   payments: faMoneyCheckDollar,
   purchases: faReceipt,
   settings: faSliders,
-  water: faBoxesStacked,
+  water: faDroplet,
 };
 
 const getRolesForPermission = (requiredPermission) => {
