@@ -729,7 +729,13 @@ function Shop({ initialInventory = [] }) {
     return () => scrollTarget.removeEventListener("scroll", handleScroll);
   }, [groupedProducts]);
 
+  // Scroll to the grid only when the category filter changes. The effect also
+  // runs when the island mounts and when a hero-panel scroll finishes, and
+  // neither should move the page.
+  const scrolledFilterRef = useRef(categoryFilter);
   useEffect(() => {
+    if (scrolledFilterRef.current === categoryFilter) return;
+    scrolledFilterRef.current = categoryFilter;
     const gridEl = gridRef.current;
     if (pendingScrollTarget) return;
     if (!gridEl || typeof gridEl.scrollIntoView !== "function") return;
