@@ -215,3 +215,17 @@ test("dropdowns show a plain chevron at the edge, not the turned ArrowRight4 (UI
   assert.doesNotMatch(settings, /\.settings-select \.ui-dropdown-field__trigger \{\n  display: block;/);
   assert.doesNotMatch(settings, /\.settings-select \.ui-dropdown-field__shell,\n\.settings-select \.ui-dropdown-field__trigger \{/);
 });
+
+test("one page header: no eyebrows on v1 pages, one centred breadcrumb pill, no duplicate account chip (UI-09)", () => {
+  for (const path of ["pages/AdminRoles/AdminRoles.jsx", "pages/AdminMaintenance/AdminMaintenance.jsx", "pages/AdminSettings/AdminSettings.jsx", "pages/Admin/Admin.jsx", "pages/AdminDashboard/AdminDashboard.jsx"]) {
+    const page = read(path);
+    const start = page.indexOf("<AdminPageHeader");
+    assert.ok(start >= 0, `${path} uses AdminPageHeader`);
+    assert.doesNotMatch(page.slice(start, start + 400), /eyebrow=/, `${path} has no header eyebrow`);
+  }
+  assert.doesNotMatch(read("pages/AdminRoles/AdminRoles.jsx"), /User management<\/p>/);
+  const css = read("styles/admin.css");
+  const crumb = css.slice(css.indexOf("\n.admin-breadcrumb {"), css.indexOf("\n.admin-breadcrumb ol {"));
+  assert.match(crumb, /justify-self: center;/);
+  assert.match(read("components/AdminBottomNav/AdminBottomNav.css"), /@media \(min-width: 1025px\) \{\n {2}\.reebs-quick-access-shell \{ display: none; \}/);
+});

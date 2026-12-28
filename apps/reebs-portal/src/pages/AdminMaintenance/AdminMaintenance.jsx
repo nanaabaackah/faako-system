@@ -237,7 +237,6 @@ function AdminMaintenance() {
         <AdminBreadcrumb items={[{ label: "Maintenance" }]} />
 
         <AdminPageHeader
-          eyebrow="Asset Health"
           title="Maintenance Tracker"
           subtitle="Flag rental assets for repairs or cleanings and keep the booking catalog safe."
           actionsClassName="admin-header-actions"

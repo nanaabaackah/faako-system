@@ -68,6 +68,9 @@ h1{
   display: flex;
   align-items: center;
   align-self: center;
+  /* Centred in grid shells too (Settings, Users, Maintenance), as in Stock's
+     flex shell, so every page has the same pill (UI-09). */
+  justify-self: center;
   max-width: 100%;
   padding: 0.44rem 0.5rem;
   border: 1px solid var(--admin-breadcrumb-border);

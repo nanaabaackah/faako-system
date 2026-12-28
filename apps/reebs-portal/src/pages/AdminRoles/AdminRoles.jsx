@@ -396,7 +396,6 @@ function AdminRoles() {
         <AdminBreadcrumb items={[{ label: "Users & Permissions" }]} />
 
         <AdminPageHeader
-          eyebrow="Security Command Center"
           title="Users & Permissions"
           subtitle="Monitor access, roles, and active sessions across your portal."
           actionsClassName="admin-header-actions roles-actions"
@@ -449,7 +448,6 @@ function AdminRoles() {
         <section className="glass-card roles-panel">
           <div className="roles-panel-head">
             <div>
-              <p className="roles-label">User management</p>
               <h2>User directory</h2>
               <p className="roles-sub">Edit permissions, reset credentials, or deactivate portal access.</p>
             </div>
