@@ -60,9 +60,12 @@ test("Traveller inbox provides tenant API filters, lifecycle controls and no raw
   assert.match(source, /enquiryAnswerSections/);
   assert.doesNotMatch(source, /JSON\.stringify\(value/);
   assert.match(source, /enquiries\.write/);
-  assert.match(source, /api\.patch\(`\/api\/agent\/inquiries\/\$\{selected\.id\}`/);
+  // Corrections are saved by the correction form the inbox opens.
+  assert.match(source, /<EnquiryCorrectionForm /);
+  const correction = readFileSync(new URL("../src/components/EnquiryCorrectionForm.jsx", import.meta.url), "utf8");
+  assert.match(correction, /api\.patch\(`\/api\/agent\/inquiries\/\$\{enquiry\.id\}`/);
+  assert.match(correction, /Reason for correction/);
   assert.match(source, /\/archive`/);
-  assert.match(source, /Reason for correction/);
   assert.match(source, /Correction history/);
 });
 

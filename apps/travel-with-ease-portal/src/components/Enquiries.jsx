@@ -1,5 +1,6 @@
 import Button from "./ActionButton.jsx";
 import CommunicationHistory from "./CommunicationHistory.jsx";
+import EnquiryCorrectionForm from "./EnquiryCorrectionForm.jsx";
 import { AnonymisedNotice, RetentionHold } from "./DataRetention.jsx";
 import { useEffect, useRef, useState } from "react";
 import "../styles/dashboard-navigation.css";
@@ -52,7 +53,6 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
   const [error, setError] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  const [edit, setEdit] = useState({ name: "", email: "", phone: "", summary: "", reason: "" });
   const [confirmation, setConfirmation] = useState(null);
   const [history, setHistory] = useState({ items: [], loading: false, error: "" });
   const [corrections, setCorrections] = useState({ items: [], loading: false, error: "" });
@@ -182,41 +182,10 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
       setSaving("");
     }
   }
-  function openEdit() {
-    setEdit({
-      name: selected.contact.name || "",
-      email: selected.contact.email || "",
-      phone: selected.contact.phone || "",
-      summary: selected.details?.summary || "",
-      reason: "",
-    });
-    setEditOpen(true);
-  }
-  async function saveEdit(event) {
-    event.preventDefault();
-    if (saving || !selected) return;
-    setSaving("edit");
-    try {
-      const result = await api.patch(`/api/agent/inquiries/${selected.id}`, {
-        responseMode: "data",
-        json: {
-          name: edit.name,
-          email: edit.email,
-          phone: edit.phone,
-          ...(edit.summary.trim() ? { summary: edit.summary } : {}),
-          reason: edit.reason,
-          expectedVersion: selected.version,
-        },
-        headers: { "X-CSRF-Token": session.csrfToken },
-      });
-      setEditOpen(false);
-      setRevision(value => value + 1);
-      pushToast({ tone: "success", title: result.status === "pending" ? "Correction submitted for review" : "Enquiry corrected", message: result.status === "pending" ? "The enquiry remains unchanged until approval." : "The original response remains in revision history." });
-    } catch (err) {
-      pushToast({ tone: "error", title: "Enquiry not corrected", message: err.message });
-    } finally {
-      setSaving("");
-    }
+  function correctionSaved(result) {
+    setEditOpen(false);
+    setRevision(value => value + 1);
+    pushToast({ tone: "success", title: result.status === "pending" ? "Correction submitted for review" : "Enquiry corrected", message: result.status === "pending" ? "The enquiry remains unchanged until approval." : "The original response remains in revision history." });
   }
   async function changeArchiveState(nextArchived) {
     if (saving || !selected) return;
@@ -341,7 +310,7 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
               {!selected.anonymisedAt && (canCreateProposal || session.user.permissions?.includes("enquiries.write")) && <div className="editor-actions enquiry-record-actions">
                 {canCreateProposal && <Button type="button" variant="primary" disabled={busy || Boolean(saving) || selected.archived} onClick={() => onCreateProposal(selected.id, isGroupTrip(selected))}>{isGroupTrip(selected) ? "Create proposal" : "Create travel plan"}</Button>}
                 {session.user.permissions?.includes("enquiries.write") && <>
-                <Button type="button" disabled={busy || saving || selected.archived || corrections.loading || Boolean(corrections.error) || Boolean(pendingCorrection) || (!canSubmitCorrection && !canApproveCorrection)} onClick={openEdit}>Edit enquiry</Button>
+                <Button type="button" disabled={busy || saving || selected.archived || corrections.loading || Boolean(corrections.error) || Boolean(pendingCorrection) || (!canSubmitCorrection && !canApproveCorrection)} onClick={() => setEditOpen(true)}>Edit enquiry</Button>
                 <Button type="button" variant={selected.archived ? "primary" : "danger"} icon={selected.archived ? "refresh" : "archive"} disabled={busy || saving}
                   onClick={() => setConfirmation({ archived: !selected.archived })}>{selected.archived ? "Restore enquiry" : "Archive enquiry"}</Button></>}
               </div>}
@@ -405,7 +374,9 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
                   <div><strong>Correction request</strong><StatusPill tone={item.status === "pending" ? "warning" : item.status === "approved" ? "success" : "neutral"}>{item.status === "pending" ? "Awaiting review" : displayLabel(item.status)}</StatusPill></div>
                   <p>{item.reason}</p>
                   {item.status === "pending" && <>
-                    <dl className="detail-fields">{Object.entries(item.changes || {}).map(([key, value]) => <div key={key}><dt>{({ name: "Customer name", email: "Email", phone: "Phone", summary: "Enquiry summary" })[key] || displayLabel(key)}</dt><dd>Current: {key === "summary" ? selected.details?.summary || "—" : selected.contact[key] || "—"}</dd><dd>Proposed: {value || "—"}</dd></div>)}</dl>
+                    {item.diff ? <dl className="detail-fields enquiry-correction-diff">{item.diff.map(change => <div key={change.key}><dt>{change.label}</dt><dd>Before: {formatEnquiryAnswer(change.before) || "—"}</dd><dd>After: {formatEnquiryAnswer(change.after) || "—"}</dd></div>)}</dl>
+                      : <p className="workspace-caption">This correction no longer matches the enquiry. Return it and request an updated one.</p>}
+                    {item.diff?.length === 0 && <p className="workspace-caption">No fields change.</p>}
                     {canApproveCorrection && <div className="editor-actions"><Button type="button" variant="secondary" disabled={Boolean(saving)} onClick={() => decideCorrection(item.id, "return")}>Return for correction</Button><Button type="button" variant="primary" disabled={Boolean(saving) || selected.archived || selected.version !== item.base_version} loading={saving === "correction"} onClick={() => decideCorrection(item.id, "approve")}>Approve correction</Button></div>}
                   </>}
                 </li>)}</ol>}
@@ -534,22 +505,10 @@ export default function Enquiries({ api, session, initialStatus = "", initialEnq
           </div>
         </form>
       </ERPModal>
-      <ERPModal open={editOpen} title="Correct enquiry details" description="The original response is retained. Record why this correction is needed."
-        size="md" closeDisabled={saving === "edit"} onClose={() => { if (!saving) setEditOpen(false); }}>
-        <form className="manual-enquiry-form" onSubmit={saveEdit} aria-busy={saving === "edit"}>
-          <TextField label="Customer name" required maxLength={120} value={edit.name} onChange={event => setEdit(value => ({ ...value, name: event.target.value }))}/>
-          <div className="manual-enquiry-form__contacts">
-            <TextField label="Email address" type="email" maxLength={254} value={edit.email} onChange={event => setEdit(value => ({ ...value, email: event.target.value }))}/>
-            <TextField label="Phone number" type="tel" maxLength={40} value={edit.phone} onChange={event => setEdit(value => ({ ...value, phone: event.target.value }))}/>
-          </div>
-          <TextareaField label="Enquiry summary" maxLength={4000} value={edit.summary} onChange={event => setEdit(value => ({ ...value, summary: event.target.value }))}/>
-          <TextareaField label="Reason for correction" required maxLength={1000} value={edit.reason} onChange={event => setEdit(value => ({ ...value, reason: event.target.value }))}/>
-          <div className="editor-actions">
-            <Button type="button" variant="ghost" disabled={saving === "edit"} onClick={() => setEditOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="primary" icon="save" loading={saving === "edit"} loadingLabel={canSubmitCorrection ? "Submitting correction…" : "Saving correction…"}
-              disabled={!edit.name.trim() || (!edit.email.trim() && !edit.phone.trim()) || !edit.reason.trim()}>{canSubmitCorrection ? "Send for review" : "Save correction"}</Button>
-          </div>
-        </form>
+      <ERPModal open={editOpen} title="Correct enquiry" description="The original response is retained. Record why this correction is needed."
+        size="lg" onClose={() => setEditOpen(false)}>
+        {editOpen && selected && <EnquiryCorrectionForm api={api} session={session} enquiry={selected} canSubmitCorrection={canSubmitCorrection}
+          onCancel={() => setEditOpen(false)} onSaved={correctionSaved}/>}
       </ERPModal>
       <ERPConfirmDialog open={Boolean(confirmation)}
         title={confirmation?.archived ? "Archive this enquiry?" : "Restore this enquiry?"}

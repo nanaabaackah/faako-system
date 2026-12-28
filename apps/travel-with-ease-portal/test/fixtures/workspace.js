@@ -12,6 +12,31 @@ import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 import { createFeedbackFixture } from "./feedback.js";
 import { createRetentionFixture } from "./retention.js";
+import { QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, branching, questions } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
+import { validatedQuestionnaireSnapshot } from "../../../travel-with-ease-api/src/enquiries/questionnaire-validation.js";
+import { hasIntakeAnswers, hasQuestionnaireAnswers, questionnaireEditIssues, questionnaireModel, questionnaireSnapshot, withContactAnswers } from "../../../travel-with-ease-api/src/enquiries/answer-edits.js";
+
+// A complete Full Trip Planning questionnaire, so answer corrections can be tried.
+function plannedQuestionnaireDemo(timestamp) {
+  const contact = { name: "Demo Planner", email: "planner@example.invalid", phone: "+233200000000" };
+  const answers = { [branching.serviceRouterQuestionId]: "I want full trip planning (itinerary, accommodation, activities, bookings)" };
+  const fixed = { "476632894": contact.name, "1078451195": contact.phone, "214964047": contact.email, "836507955": "2", [branching.visaQuestionId]: "No" };
+  for (const id of applicableQuestionIds({}, answers)) {
+    const question = questions[id];
+    if (answers[id] !== undefined || !(question.required || fixed[id])) continue;
+    answers[id] = fixed[id] ?? (question.type === "DATE_RANGE" ? "2027-03-01 to 2027-03-10" : question.type === "CHECKBOX" ? question.options.slice(0, 1)
+      : question.type === "MULTIPLE_CHOICE" ? question.options[0] : "Synthetic answer for interface testing");
+  }
+  return {
+    id: "10000000-0000-4000-8000-000000000003", kind: "personalised", status: "new", service: "Full Trip Planning", serviceId: "full_planning", version: 1, contact,
+    details: {
+      source: "website_progressive_enquiry", entryType: "general", enquiryType: "trip", service: "full_planning", destination: "Zanzibar",
+      travelTimeframe: "March 2027", travellers: 2, budget: "", selectedServiceId: "full_planning", selectedServiceTitle: "Full Trip Planning",
+      ...validatedQuestionnaireSnapshot({ questionnaireId: QUESTIONNAIRE_ID, questionnaireVersion: QUESTIONNAIRE_VERSION, context: {}, answers }),
+    },
+    created_at: timestamp,
+  };
+}
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
   if(!Object.hasOwn(ROLE_PERMISSIONS,role))role='owner';
   const templates = new Map([...Object.entries(defaultTemplateCopies), ...Object.entries(transactionalDefaults)].map(([slug, defaults]) => [slug, { version: 0, draft: { ...defaults }, active: { ...defaults }, active_version: null }]));
@@ -63,6 +88,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       created_at: timestamp,
     },
   ];
+  if (interactivePreview) enquiries.push(plannedQuestionnaireDemo(timestamp));
   const pages = new Map();
   const history = new Map();
   const demoMedia = [];
@@ -206,6 +232,14 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
           packageId: null,
         }));
         return copy({ items, nextOffset: null });
+      }
+      const editForm = url.pathname.match(/^\/api\/agent\/inquiries\/([^/]+)\/edit-form$/);
+      if (editForm) {
+        const item = enquiries.find(value => value.id === editForm[1]);
+        if (!item) return fail(404, "Demo enquiry not found.");
+        // The demo uses the built-in questionnaire and first-enquiry fields.
+        return { version: item.version, questionnaire: hasQuestionnaireAnswers(item.details) ? { available: true, definition: null } : null,
+          intake: hasIntakeAnswers(item.details) ? { available: true, definition: null } : null };
       }
       const enquiryHistory = url.pathname.match(/^\/api\/agent\/inquiries\/([^/]+)\/(revisions|corrections)$/);
       if (enquiryHistory) {
@@ -356,6 +390,32 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         );
       }
       return fail(404, "This operation is not part of the local demo.");
+    },
+    async patch(path, { json } = {}) {
+      const match = path.match(/^\/api\/agent\/inquiries\/([^/]+)$/);
+      if (!match) return fail(404, "This operation is not part of the local demo.");
+      const item = enquiries.find(value => value.id === match[1]);
+      if (!item || item.version !== json?.expectedVersion) return fail(409, "Demo enquiry changed. Refresh.");
+      if (!String(json.reason || "").trim()) return fail(400, "Record why this correction is needed.");
+      const contact = { ...item.contact, ...Object.fromEntries(["name", "email", "phone"].filter(key => json[key] !== undefined).map(key => [key, json[key]])) };
+      if (!contact.email && !contact.phone) return fail(400, "Keep at least one email address or phone number.");
+      const details = copy(item.details);
+      if (json.summary !== undefined) details.summary = json.summary;
+      if (json.intake) {
+        const values = { ...json.intake };
+        delete values.additionalAnswers;
+        Object.assign(details, values);
+      }
+      if (json.answers) {
+        const model = questionnaireModel(details);
+        const answers = withContactAnswers(model, json.answers, contact);
+        const issues = questionnaireEditIssues(details, model, answers, contact);
+        if (issues.length) throw Object.assign(new Error("Check the corrected answers."), { status: 400,
+          issues: issues.map(issue => ({ field: issue.path.join("."), code: issue.code, message: issue.message })) });
+        Object.assign(details, questionnaireSnapshot(details, model, answers));
+      }
+      Object.assign(item, { contact, details, version: item.version + 1 });
+      return copy(item);
     },
     async post(path, { json } = {}) {
       // Rendering is separately tested against real Astro private previews.
