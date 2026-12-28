@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getPublicStockUnits, getPublicVariantUnits } from "../../utils/publicStock.js";
+import "../../styles/public.css";
 import "./Shop.css";
 import { Link, useSearchParams } from "react-router-dom";
 import { SelectField } from "@faako/ui";

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { getPublicStockUnits } from "../../utils/publicStock.js";
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
+import "../../styles/public.css";
 import "./RentalItem.css";
 import { Link, useParams } from "react-router-dom";
 import { goBack, goToPage } from "../../utils/siteNavigation.js";

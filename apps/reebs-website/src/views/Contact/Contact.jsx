@@ -1,4 +1,5 @@
 import React, { lazy, Suspense } from 'react';
+import "../../styles/public.css";
 import "./Contact.css";
 import { Link } from 'react-router-dom';
 import ContactForm from '/src/components/ContactForm/ContactForm';

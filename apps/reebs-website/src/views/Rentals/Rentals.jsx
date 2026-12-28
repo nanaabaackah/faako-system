@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getPublicStockUnits } from "../../utils/publicStock.js";
+import "../../styles/public.css";
 import "./Rentals.css";
 import { Link, useSearchParams } from 'react-router-dom';
 import { goToPage } from '../../utils/siteNavigation.js';

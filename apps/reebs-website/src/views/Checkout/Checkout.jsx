@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { getPublicStockUnits } from "../../utils/publicStock.js";
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
 import PublicCommercePaused from "../../components/PublicCommercePaused/PublicCommercePaused";
+import "../../styles/public.css";
 import "./Checkout.css";
 import { Link } from "react-router-dom";
 import { DateField, SelectField } from "@faako/ui";

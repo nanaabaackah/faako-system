@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import "../../styles/public.css";
 import "./About.css";
 import { Link } from 'react-router-dom';
 import { fetchInventoryWithCache, splitInventory } from '/src/utils/inventoryCache';

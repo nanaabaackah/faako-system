@@ -1,4 +1,5 @@
 import React from "react";
+import "../../styles/public.css";
 import "./FAQ.css";
 import { Link } from "react-router-dom";
 import { faqSections } from "/src/content/faqContent";

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
 import PublicCommercePaused from "../../components/PublicCommercePaused/PublicCommercePaused";
+import "../../styles/public.css";
 import "./Book.css";
 import { Link, useSearchParams } from "react-router-dom";
 import { DateField, SelectField } from "@faako/ui";

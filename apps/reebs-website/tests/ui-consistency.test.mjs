@@ -50,8 +50,8 @@ test("header, filter, pager, back and social controls are at least 44px (UI-18)"
 
 test("dropdowns show a plain chevron, not the turned ArrowRight4 (UI-12)", () => {
   const css = read("src/styles/global.css");
-  assert.match(css, /\n\.ui-dropdown-field__caret svg \{\n  display: none;/);
-  assert.match(css, /\n\.ui-dropdown-field__caret::before \{\n  content: "";/);
+  assert.match(css, /\n\.ui-dropdown-field \.ui-dropdown-field__caret svg \{\n  display: none;/);
+  assert.match(css, /\n\.ui-dropdown-field \.ui-dropdown-field__caret::before \{\n  content: "";/);
 });
 
 test("currency picker and mobile menu are named and linked, contents label meets contrast (WEB-06)", () => {
