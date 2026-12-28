@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatedLoadingState, ERPFormNotice, SelectField, DateField } from "@faako/ui";
+import { AnimatedLoadingState, ERPFormNotice, ERPPrimaryAction, SelectField, DateField } from "@faako/ui";
 // Shared admin styles load once from their own chunk (PERF-01), before page rules.
 import "../../styles/admin.css";
 import "./AdminSettings.css";
@@ -921,7 +921,7 @@ function AdminSettings({ profileOnly = false }) {
                   </ERPFormNotice>
                 )}
                 <div className="settings-actions">
-                  <button type="submit" className="settings-primary">Save profile</button>
+                  <ERPPrimaryAction type="submit">Save profile</ERPPrimaryAction>
                 </div>
               </form>
             </section>
@@ -992,13 +992,14 @@ function AdminSettings({ profileOnly = false }) {
                   </ERPFormNotice>
                 )}
                 <div className="settings-actions">
-                  <button
+                  <ERPPrimaryAction
                     type="submit"
-                    className="settings-primary"
-                    disabled={portalSettingsLoading || preferencesSaving}
+                    disabled={portalSettingsLoading}
+                    loading={preferencesSaving}
+                    loadingLabel="Saving…"
                   >
-                    {preferencesSaving ? "Saving…" : "Save preferences"}
-                  </button>
+                    Save preferences
+                  </ERPPrimaryAction>
                 </div>
               </form>
             </section>
@@ -1241,13 +1242,14 @@ function AdminSettings({ profileOnly = false }) {
                   </ERPFormNotice>
                 )}
                 <div className="settings-actions">
-                  <button
+                  <ERPPrimaryAction
                     type="submit"
-                    className="settings-primary"
-                    disabled={!canManageDocumentIdentity || configSaving || portalSettingsLoading}
+                    disabled={!canManageDocumentIdentity || portalSettingsLoading}
+                    loading={configSaving}
+                    loadingLabel="Saving…"
                   >
-                    {configSaving ? "Saving…" : canManageDocumentIdentity ? "Save business details" : "Read only"}
-                  </button>
+                    {canManageDocumentIdentity ? "Save business details" : "Read only"}
+                  </ERPPrimaryAction>
                 </div>
               </form>
             </section>
@@ -1348,13 +1350,14 @@ function AdminSettings({ profileOnly = false }) {
                       Manage categories
                     </button>
                   )}
-                  <button
+                  <ERPPrimaryAction
                     type="submit"
-                    className="settings-primary"
-                    disabled={!canManageStockDefaults || stockDefaultsSaving || portalSettingsLoading}
+                    disabled={!canManageStockDefaults || portalSettingsLoading}
+                    loading={stockDefaultsSaving}
+                    loadingLabel="Saving…"
                   >
-                    {stockDefaultsSaving ? "Saving…" : canManageStockDefaults ? "Save stock defaults" : "Read only"}
-                  </button>
+                    {canManageStockDefaults ? "Save stock defaults" : "Read only"}
+                  </ERPPrimaryAction>
                 </div>
               </form>
             </section>

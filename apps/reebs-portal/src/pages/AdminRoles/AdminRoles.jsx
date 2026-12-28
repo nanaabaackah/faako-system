@@ -7,7 +7,13 @@ import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import { useAuth } from "../../components/AuthContext/AuthContext";
 import { AppIcon } from "/src/components/Icon/Icon";
 import { faEllipsisVertical, faXmark } from "/src/icons/iconSet";
-import { AnimatedLoadingState, ERPFormNotice, SelectField } from "@faako/ui";
+import {
+  AnimatedLoadingState,
+  ERPFormNotice,
+  ERPPrimaryAction,
+  ERPSecondaryAction,
+  SelectField,
+} from "@faako/ui";
 import SearchField from "../../components/SearchField/SearchField";
 import TablePagination from "../../components/TablePagination/TablePagination";
 import TableSortHeader from "../../components/TableControls/TableSortHeader.jsx";
@@ -396,12 +402,8 @@ function AdminRoles() {
           actionsClassName="admin-header-actions roles-actions"
           actions={
             <>
-              <button type="button" className="bookings-secondary" onClick={fetchUsers}>
-                Refresh
-              </button>
-              <button
-                type="button"
-                className="bookings-primary"
+              <ERPSecondaryAction onClick={fetchUsers}>Refresh</ERPSecondaryAction>
+              <ERPPrimaryAction
                 onClick={() => {
                   setInviteError("");
                   setInviteResult(null);
@@ -410,7 +412,7 @@ function AdminRoles() {
                 }}
               >
                 Add user
-              </button>
+              </ERPPrimaryAction>
             </>
           }
         />
@@ -681,12 +683,12 @@ function AdminRoles() {
                 </ERPFormNotice>
               )}
               <div className="customers-form-actions">
-                <button type="button" className="customers-secondary" onClick={() => { setInviteOpen(false); setInviteResult(null); setInviteForm({ firstName: "", lastName: "", role: "Staff" }); }} disabled={inviteSaving}>
+                <ERPSecondaryAction onClick={() => { setInviteOpen(false); setInviteResult(null); setInviteForm({ firstName: "", lastName: "", role: "Staff" }); }} disabled={inviteSaving}>
                   {inviteResult ? "Done" : "Cancel"}
-                </button>
-                <button type="submit" className="customers-primary" disabled={inviteSaving || Boolean(inviteResult)}>
-                  {inviteSaving ? "Inviting..." : "Invite user"}
-                </button>
+                </ERPSecondaryAction>
+                <ERPPrimaryAction type="submit" disabled={Boolean(inviteResult)} loading={inviteSaving} loadingLabel="Inviting...">
+                  Invite user
+                </ERPPrimaryAction>
               </div>
             </form>
           </div>
@@ -803,17 +805,15 @@ function AdminRoles() {
               )}
             </section>
               <div className="customers-form-actions">
-                <button type="button" className="customers-secondary" onClick={() => setDetailUser(null)}>
-                  Close
-                </button>
-                <button
-                  type="button"
-                  className="customers-primary"
+                <ERPSecondaryAction onClick={() => setDetailUser(null)}>Close</ERPSecondaryAction>
+                <ERPPrimaryAction
                   onClick={savePermissions}
-                  disabled={permissionSaving || !isSystemAdmin || !permissionDirty}
+                  disabled={!isSystemAdmin || !permissionDirty}
+                  loading={permissionSaving}
+                  loadingLabel="Saving..."
                 >
-                  {permissionSaving ? "Saving..." : "Save changes"}
-                </button>
+                  Save changes
+                </ERPPrimaryAction>
               </div>
           </div>
         </div>

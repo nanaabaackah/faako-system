@@ -107,3 +107,15 @@ test("one close icon: faTimes and faXmark are CloseCircle, like the shared drawe
   assert.match(icons, /export const faTimes = CloseCircle;/);
   assert.match(icons, /export const faXmark = CloseCircle;/);
 });
+
+test("v1 primary actions use the shared ERPPrimaryAction, so they look the same everywhere (UI-11)", () => {
+  const settings = read("pages/AdminSettings/AdminSettings.jsx");
+  for (const label of ["Save preferences", "Save profile"]) assert.match(settings, new RegExp(`<ERPPrimaryAction[^>]*>\\s*${label}`));
+  assert.match(settings, /<ERPPrimaryAction[\s\S]{0,200}loading=\{configSaving\}/);
+  assert.match(settings, /<ERPPrimaryAction[\s\S]{0,200}loading=\{stockDefaultsSaving\}/);
+  const roles = read("pages/AdminRoles/AdminRoles.jsx");
+  assert.doesNotMatch(roles, /className="(bookings|customers)-primary"/);
+  assert.match(roles, /<ERPPrimaryAction[\s\S]{0,300}Add user/);
+  const stock = read("pages/Admin/Admin.jsx");
+  assert.doesNotMatch(stock, /className="admin-approval-btn"/);
+});

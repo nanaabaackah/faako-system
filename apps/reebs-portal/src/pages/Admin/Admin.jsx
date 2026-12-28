@@ -4330,22 +4330,19 @@ function Admin() {
                       <p className="admin-approval-meta">{formatEditRequestSummary(request)}</p>
                     </div>
                     <div className="admin-approval-actions">
-                      <button
-                        type="button"
-                        className="admin-approval-btn"
+                      <ERPPrimaryAction
                         onClick={() => reviewEditRequest(request, "approve-edit-request")}
-                        disabled={activeEditRequestId === request.id}
+                        loading={activeEditRequestId === request.id}
+                        loadingLabel="Working..."
                       >
-                        {activeEditRequestId === request.id ? "Working..." : "Approve"}
-                      </button>
-                      <button
-                        type="button"
-                        className="admin-chip"
+                        Approve
+                      </ERPPrimaryAction>
+                      <ERPSecondaryAction
                         onClick={() => reviewEditRequest(request, "reject-edit-request")}
                         disabled={activeEditRequestId === request.id}
                       >
                         Reject
-                      </button>
+                      </ERPSecondaryAction>
                     </div>
                   </li>
                 ))}
