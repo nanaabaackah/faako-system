@@ -43,7 +43,7 @@ test("portal upstream allows only fixed HTTPS origins outside local tests", () =
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/media/drive/import"), false);
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/media/drive/delete"), false);
   const travelPlan="/api/agent/travel-plans/TP-ABCDEF123456";
-  for(const path of [travelPlan+"/client-preview",travelPlan+"/start-update",travelPlan+"/start-proposal-update",travelPlan+"/update/review",travelPlan+"/update/approve",travelPlan+"/update/return",travelPlan+"/update/publish",travelPlan+"/update/discard"]){
+  for(const path of [travelPlan+"/client-preview",travelPlan+"/start-update",travelPlan+"/start-proposal-update",travelPlan+"/update/review",travelPlan+"/update/approve",travelPlan+"/update/return",travelPlan+"/update/publish",travelPlan+"/update/discard",travelPlan+"/turn-into-travel-plan"]){
     assert.equal(isAllowedPortalApiRoute("POST",path),true);
     assert.equal(isAllowedPortalApiRoute("GET",path),false);
   }

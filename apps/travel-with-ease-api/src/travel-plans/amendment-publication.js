@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { assertProposalAllowed } from "./trip-type.js";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { hasPermission } from "../auth/permissions.js";
@@ -31,6 +32,7 @@ export class TravelPlanAmendmentPublication {
       const before=bodies.get(plan.approved_revision_id),next=bodies.get(plan.draft_revision_id);
       if(!before||!next)throw conflict("The approved update is unavailable.");
       await this.repository.validateReferences(client,next,plan.id,plan.stage);
+      if(plan.stage==="proposal")await assertProposalAllowed(client,this.organisationId,plan.id);
       const result=plan.stage==="proposal"
         ?await this.publishProposal(client,plan,before,next,actor)
         :await this.publishPack(client,plan,next,actor);

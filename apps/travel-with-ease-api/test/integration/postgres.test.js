@@ -49,6 +49,7 @@ import { enquiriesRoutes } from "../../src/enquiries/routes.js";
 import { WebsiteReviews } from "../../src/feedback/reviews.js";
 import { feedbackChecks } from "./feedback-checks.js";
 import { retentionChecks } from "./retention-checks.js";
+import { tripTypeChecks } from "./trip-type-checks.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -1932,5 +1933,9 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
 
   await context.test("data retention anonymises due records, honours holds and never touches payments", async () => {
     await retentionChecks({ pool, organisationId, staffId: preservedUser });
+  });
+
+  await context.test("proposals are for group trips; other trips become travel plans and older plans keep working", async () => {
+    await tripTypeChecks({ pool, organisationId, staffId: preservedUser });
   });
 });
