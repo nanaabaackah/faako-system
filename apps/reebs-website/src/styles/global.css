@@ -909,3 +909,36 @@ hr {
   vertical-align: -0.15em;
   margin-left: 0.15em;
 }
+
+/* Dropdown caret (UI-12). The shared field draws Iconsax ArrowRight4 turned
+   90 degrees, which TWE uses on purpose but reads as a shield at 16px here.
+   REEBS draws a plain chevron in the same 16px box, like the Stock filter
+   cards, and turns it when the list is open. The shared package is unchanged. */
+.ui-dropdown-field__caret {
+  width: 16px;
+  height: 16px;
+}
+
+.ui-dropdown-field__caret svg {
+  display: none;
+}
+
+.ui-dropdown-field__caret::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.18s ease;
+}
+
+.ui-dropdown-field.is-open .ui-dropdown-field__caret::before {
+  transform: translateY(2px) rotate(225deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dropdown-field__caret::before {
+    transition: none;
+  }
+}

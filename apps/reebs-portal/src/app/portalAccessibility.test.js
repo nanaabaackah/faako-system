@@ -204,3 +204,14 @@ test("icons: Water has its own mark, in-app links use a chevron, external links 
   assert.match(read("pages/AdminDashboard/DashboardSummaryCard.jsx"), /<AppIcon icon=\{faChevronRight\} size=\{20\} \/>/);
   assert.match(read("pages/AdminDashboard/AdminDashboard.css"), /\.reebs-dashboard-lower-grid \.reebs-dashboard-alert > a \{ grid-column: 3; justify-self: end; \}/);
 });
+
+test("dropdowns show a plain chevron at the edge, not the turned ArrowRight4 (UI-12)", () => {
+  const css = read("styles/admin.css");
+  assert.match(css, /body\.admin-theme \.ui-dropdown-field__caret svg \{\n  display: none;/);
+  assert.match(css, /body\.admin-theme \.ui-dropdown-field__caret::before \{\n  content: "";/);
+  assert.match(css, /body\.admin-theme \.ui-dropdown-field\.is-open \.ui-dropdown-field__caret::before \{\n  transform: translateY\(2px\) rotate\(225deg\);/);
+  // Settings keeps the shared flex trigger, so the caret is not glued to the text.
+  const settings = read("pages/AdminSettings/AdminSettings.css");
+  assert.doesNotMatch(settings, /\.settings-select \.ui-dropdown-field__trigger \{\n  display: block;/);
+  assert.doesNotMatch(settings, /\.settings-select \.ui-dropdown-field__shell,\n\.settings-select \.ui-dropdown-field__trigger \{/);
+});

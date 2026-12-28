@@ -47,3 +47,9 @@ test("header, filter, pager, back and social controls are at least 44px (UI-18)"
   const socials = contact.slice(contact.lastIndexOf(".contact-shell .contact-socials a {"));
   assert.match(socials, /width: 44px;\n  height: 44px;/);
 });
+
+test("dropdowns show a plain chevron, not the turned ArrowRight4 (UI-12)", () => {
+  const css = read("src/styles/global.css");
+  assert.match(css, /\n\.ui-dropdown-field__caret svg \{\n  display: none;/);
+  assert.match(css, /\n\.ui-dropdown-field__caret::before \{\n  content: "";/);
+});

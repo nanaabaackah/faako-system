@@ -280,9 +280,14 @@
 
 .settings-select,
 .settings-select .ui-dropdown-field,
-.settings-select .ui-dropdown-field__shell,
-.settings-select .ui-dropdown-field__trigger {
+.settings-select .ui-dropdown-field__shell {
   display: block;
+  width: 100%;
+}
+
+/* Keep the shared flex trigger, so the caret sits at the edge, not after the
+   text (UI-12). */
+.settings-select .ui-dropdown-field__trigger {
   width: 100%;
 }
 

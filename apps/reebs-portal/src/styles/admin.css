@@ -15924,3 +15924,36 @@ body.admin-theme .inventory-register-filter-select .inventory-register-filter-tr
   inset: 0;
   border-radius: inherit;
 }
+
+/* Dropdown caret (UI-12). The shared field draws Iconsax ArrowRight4 turned
+   90 degrees, which TWE uses on purpose but reads as a shield at 16px here.
+   REEBS draws a plain chevron in the same 16px box, like the Stock filter
+   cards, and turns it when the list is open. The shared package is unchanged. */
+body.admin-theme .ui-dropdown-field__caret {
+  width: 16px;
+  height: 16px;
+}
+
+body.admin-theme .ui-dropdown-field__caret svg {
+  display: none;
+}
+
+body.admin-theme .ui-dropdown-field__caret::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.18s ease;
+}
+
+body.admin-theme .ui-dropdown-field.is-open .ui-dropdown-field__caret::before {
+  transform: translateY(2px) rotate(225deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.admin-theme .ui-dropdown-field__caret::before {
+    transition: none;
+  }
+}
