@@ -564,10 +564,12 @@ function AdminRoles() {
                 {filteredUsers.length > 0 && (
                   <tfoot className="admin-table-footer">
                     <tr>
-                      <td className="admin-table-summary-cell is-count">
-                        <span className="admin-table-summary-value">{filteredUsers.length} users</span>
+                      {/* Spans # and Name, so "6 users" is not cut to "6.." (UI-16). */}
+                      <td className="admin-table-summary-cell is-count" colSpan={2}>
+                        <span className="admin-table-summary-value">
+                          {filteredUsers.length} {filteredUsers.length === 1 ? "user" : "users"}
+                        </span>
                       </td>
-                      <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell is-empty" />
@@ -575,7 +577,8 @@ function AdminRoles() {
                   </tfoot>
                 )}
               </table>
-              <TablePagination {...table.pagination} />
+              {/* The header pager already covers a single page (UI-16). */}
+              {table.pagination.pageCount > 1 && <TablePagination {...table.pagination} />}
             </div>
           )}
         </section>

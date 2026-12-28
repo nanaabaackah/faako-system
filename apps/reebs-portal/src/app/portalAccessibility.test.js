@@ -174,3 +174,20 @@ test("Business settings: two fields a row, a divider instead of a nested Save ca
   assert.match(css, /\.settings-page \.settings-grid--business \{\n  grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(read("pages/AdminSettings/AdminSettings.jsx"), /<form className="settings-form" onSubmit=\{saveConfig\}>\n\s+<div className="settings-grid settings-grid--business">/);
 });
+
+test("Users table: the count is not cut off, one pager for one page, REEBS role tints (UI-16)", () => {
+  const roles = read("pages/AdminRoles/AdminRoles.jsx");
+  assert.match(roles, /<td className="admin-table-summary-cell is-count" colSpan=\{2\}>/);
+  assert.match(roles, /\{table\.pagination\.pageCount > 1 && <TablePagination \{\.\.\.table\.pagination\} \/>\}/);
+  assert.match(read("pages/Admin/Admin.jsx"), /\{pageCount > 1 && inventoryPagination\}/);
+  assert.match(read("pages/AdminMaintenance/AdminMaintenance.jsx"), /\{pageCount > 1 && renderLogsPagination\(\)\}/);
+  const css = read("styles/admin.css");
+  const pill = (selector) => css.slice(css.indexOf(`${selector} {`), css.indexOf("}", css.indexOf(`${selector} {`)));
+  assert.match(pill(".roles-page .pill.purple"), /color: #a8550f;/);
+  assert.match(pill(".roles-page .pill.purple"), /background: rgba\(255, 153, 50, 0\.14\);/);
+  assert.doesNotMatch(pill(".roles-page .pill"), /gradient/);
+  // Owner ink on its 14% tint over white is the sidebar's measured 4.5:1 pair.
+  const tint = "#" + [0xff, 0x99, 0x32].map((v) => Math.round(v * 0.14 + 255 * 0.86).toString(16).padStart(2, "0")).join("");
+  assert.ok(contrast("#a8550f", tint) >= 4.5);
+  assert.match(pill('[data-admin-theme="dark"] body.admin-theme .roles-page .roles-session-pill'), /color: #86efac;/);
+});

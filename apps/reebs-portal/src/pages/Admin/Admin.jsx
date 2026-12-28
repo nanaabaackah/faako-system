@@ -4959,7 +4959,8 @@ function Admin() {
                   </tfoot>
                 )}
               </table>
-              {inventoryPagination}
+              {/* The table has a pager above it; repeat it below only when there are more pages (UI-16). */}
+              {pageCount > 1 && inventoryPagination}
             </div>
           )}
 

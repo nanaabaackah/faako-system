@@ -474,7 +474,7 @@ function AdminMaintenance() {
                   </tfoot>
                 )}
               </table>
-              {renderLogsPagination()}
+              {pageCount > 1 && renderLogsPagination()}
             </div>
           </section>
         </div>

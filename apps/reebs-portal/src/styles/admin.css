@@ -9314,6 +9314,51 @@ body.admin-readonly .delivery-form .delivery-primary {
 .pill.green { background: linear-gradient(90deg, #48c774, #32a65f); }
 .pill.red { background: linear-gradient(90deg, #fb7185, #f43f5e); }
 
+/* Users & Permissions role pills: soft REEBS tints, not saturated gradients
+   (UI-16). Owner and Admin use the portal accent; the light ink is the
+   sidebar's 4.5:1 active ink. */
+.roles-page .pill {
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  background: rgba(100, 116, 139, 0.12);
+  color: #334155;
+  font-size: 0.8rem;
+}
+
+.roles-page .pill.purple {
+  background: rgba(255, 153, 50, 0.14);
+  border-color: rgba(255, 153, 50, 0.28);
+  color: #a8550f;
+}
+
+.roles-page .pill.green {
+  background: rgba(20, 184, 166, 0.12);
+  border-color: rgba(20, 184, 166, 0.26);
+  color: #0f6b5f;
+}
+
+[data-admin-theme="dark"] body.admin-theme .roles-page .pill {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+
+[data-admin-theme="dark"] body.admin-theme .roles-page .pill.purple {
+  background: rgba(255, 153, 50, 0.16);
+  border-color: rgba(255, 153, 50, 0.32);
+  color: #ffc58f;
+}
+
+[data-admin-theme="dark"] body.admin-theme .roles-page .roles-session-pill {
+  background: rgba(72, 199, 116, 0.16);
+  color: #86efac;
+}
+
+[data-admin-theme="dark"] body.admin-theme .roles-page .pill.green {
+  background: rgba(94, 234, 212, 0.12);
+  border-color: rgba(94, 234, 212, 0.28);
+  color: #5eead4;
+}
+
 .roles-detail .customers-form-actions {
   justify-content: flex-end;
 }
