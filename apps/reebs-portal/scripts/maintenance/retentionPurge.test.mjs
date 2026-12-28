@@ -9,6 +9,7 @@ const {
   deleteQuery,
   parseMode,
   planRetention,
+  resolveLoadedTarget,
   resolveTarget,
 } = await import("./retentionPurge.mjs");
 
@@ -141,5 +142,37 @@ test("deployed environments must run inside their own Railway service", () => {
   assert.deepEqual(
     resolveTarget({ APP_ENV: "staging", RAILWAY_ENVIRONMENT_NAME: "staging", REEBS_PUBLIC_ORGANIZATION_ID: "1" }),
     { environment: "staging", organizationId: 1 },
+  );
+});
+
+test("the target is checked against the environment after the env files load", () => {
+  const env = { APP_ENV: "development", REEBS_PUBLIC_ORGANIZATION_ID: "1" };
+  assert.deepEqual(
+    resolveLoadedTarget({ requestedEnvironment: undefined, runtimeEnvironment: "development", env }),
+    { environment: "development", organizationId: 1 }
+  );
+  assert.deepEqual(
+    resolveLoadedTarget({ requestedEnvironment: "development", runtimeEnvironment: "development", env }),
+    { environment: "development", organizationId: 1 }
+  );
+  assert.throws(
+    () => resolveLoadedTarget({ requestedEnvironment: "staging", runtimeEnvironment: "development", env }),
+    /changed it to development/
+  );
+  assert.throws(
+    () => resolveLoadedTarget({ requestedEnvironment: "", runtimeEnvironment: "staging", env }),
+    /runtime resolved staging/
+  );
+  assert.throws(
+    () => resolveLoadedTarget({ requestedEnvironment: "", runtimeEnvironment: "development", env: { APP_ENV: "development" } }),
+    /must be a positive integer/
+  );
+  assert.throws(
+    () => resolveLoadedTarget({
+      requestedEnvironment: "production",
+      runtimeEnvironment: "production",
+      env: { APP_ENV: "production", REEBS_PUBLIC_ORGANIZATION_ID: "1" },
+    }),
+    /RAILWAY_ENVIRONMENT_NAME must be production/
   );
 });

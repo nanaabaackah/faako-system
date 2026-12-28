@@ -90,6 +90,23 @@ export const resolveTarget = (env = process.env) => {
   return { environment, organizationId };
 };
 
+// The target is checked after runtimeEnv.js has loaded the local env files, so
+// the environment and organisation checked are the ones the connection uses.
+// A local .env.development loads with override, so it must not be allowed to
+// change an APP_ENV the operator set on the command line.
+export const resolveLoadedTarget = ({ requestedEnvironment, runtimeEnvironment, env = process.env }) => {
+  const requested = cleanText(requestedEnvironment).toLowerCase();
+  const runtime = cleanText(runtimeEnvironment).toLowerCase();
+  const target = resolveTarget(env);
+  if (target.environment !== runtime) {
+    throw new Error(`Retention purge refused: APP_ENV is ${target.environment} but the runtime resolved ${runtime || "nothing"}.`);
+  }
+  if (requested && requested !== target.environment) {
+    throw new Error(`Retention purge refused: APP_ENV was ${requested} on the command line but the env files changed it to ${target.environment}.`);
+  }
+  return target;
+};
+
 export const parseMode = (argv, environment) => {
   const apply = argv.includes(APPLY_FLAG);
   const confirmFlag = `--confirm-${environment}`;
@@ -162,10 +179,15 @@ export const applyRetention = async (
 };
 
 const main = async (argv = process.argv.slice(2)) => {
-  const { environment, organizationId } = resolveTarget();
+  const requestedEnvironment = process.env.APP_ENV;
+  const runtime = await import("../../runtimeEnv.js");
+  const { DATABASE_URL, resolvePgSslConfig } = runtime;
+  const { environment, organizationId } = resolveLoadedTarget({
+    requestedEnvironment,
+    runtimeEnvironment: runtime.APP_ENV,
+  });
   const { apply, confirmFlag } = parseMode(argv, environment);
 
-  const { DATABASE_URL, resolvePgSslConfig } = await import("../../runtimeEnv.js");
   const { Client } = (await import("pg")).default;
   console.error("Database host:", new URL(DATABASE_URL).host);
   const client = new Client({
