@@ -22,7 +22,7 @@
 
 
 .shop-page .shop-hero {
-  --page-hero-image: url("/imgs/backgrounds/29.png");
+  --page-hero-image: url("/imgs/backgrounds/29.webp");
   min-height: min(760px, 82vh);
   align-content: center;
   justify-items: center;

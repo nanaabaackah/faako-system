@@ -1,31 +1,31 @@
 const SHOP_BG_ASSETS = [
-  "/imgs/shopbg/img_1.png",
-  "/imgs/shopbg/img_2.png",
-  "/imgs/shopbg/img_3.png",
-  "/imgs/shopbg/img_4.png",
-  "/imgs/shopbg/img_5.png",
-  "/imgs/shopbg/img_6.png",
-  "/imgs/shopbg/img_7.png",
+  "/imgs/shopbg/img_1.webp",
+  "/imgs/shopbg/img_2.webp",
+  "/imgs/shopbg/img_3.webp",
+  "/imgs/shopbg/img_4.webp",
+  "/imgs/shopbg/img_5.webp",
+  "/imgs/shopbg/img_6.webp",
+  "/imgs/shopbg/img_7.webp",
 ];
 
 const SHOP_CATEGORY_BG_MAP = {
-  "party supplies": "/imgs/shopbg/img_1.png",
-  "kids toys": "/imgs/shopbg/img_2.png",
-  toys: "/imgs/shopbg/img_2.png",
-  "household supplies": "/imgs/shopbg/img_3.png",
-  "home supplies": "/imgs/shopbg/img_3.png",
-  stationery: "/imgs/shopbg/img_4.png",
-  "event supplies": "/imgs/shopbg/img_5.png",
-  "gift items": "/imgs/shopbg/img_6.png",
-  other: "/imgs/shopbg/img_7.png",
-  test: "/imgs/shopbg/img_7.png",
+  "party supplies": "/imgs/shopbg/img_1.webp",
+  "kids toys": "/imgs/shopbg/img_2.webp",
+  toys: "/imgs/shopbg/img_2.webp",
+  "household supplies": "/imgs/shopbg/img_3.webp",
+  "home supplies": "/imgs/shopbg/img_3.webp",
+  stationery: "/imgs/shopbg/img_4.webp",
+  "event supplies": "/imgs/shopbg/img_5.webp",
+  "gift items": "/imgs/shopbg/img_6.webp",
+  other: "/imgs/shopbg/img_7.webp",
+  test: "/imgs/shopbg/img_7.webp",
 };
 
 const RENTAL_CATEGORY_BG_MAP = {
-  "bouncy castles": "/imgs/rentalbg/img_1.png",
-  "kids rentals": "/imgs/rentalbg/img_2.png",
-  "indoor games": "/imgs/rentalbg/img_3.png",
-  setup: "/imgs/rentalbg/img_4.png",
+  "bouncy castles": "/imgs/rentalbg/img_1.webp",
+  "kids rentals": "/imgs/rentalbg/img_2.webp",
+  "indoor games": "/imgs/rentalbg/img_3.webp",
+  setup: "/imgs/rentalbg/img_4.webp",
 };
 
 const hashString = (value = "") => {

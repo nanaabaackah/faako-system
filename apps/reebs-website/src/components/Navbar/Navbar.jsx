@@ -604,7 +604,7 @@ const Navbar = ({ scrollContainerRef }) => {
         <div className="navbar-col navbar-col-logo">
           <Link to="/" className="navbar-logo-link" aria-label="REEBS home">
             <img
-              src="/imgs/brand/reebs_logo.svg"
+              src="/imgs/brand/reebs_logo.webp"
               alt="REEBS"
               width="174"
               height="58"
@@ -646,7 +646,7 @@ const Navbar = ({ scrollContainerRef }) => {
         <div className="navbar-mobile-top">
           <Link to="/" className="navbar-logo-link" aria-label="REEBS home">
             <img
-              src="/imgs/brand/reebs_logo.svg"
+              src="/imgs/brand/reebs_logo.webp"
               alt="REEBS"
               width="164"
               height="54"

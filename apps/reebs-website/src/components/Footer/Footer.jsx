@@ -125,7 +125,7 @@ function Footer() {
         <div className="footer-brand">
           <Link className="footer-logo" to="/">
             <img
-              src="/imgs/brand/reebs_logo2.svg"
+              src="/imgs/brand/reebs_logo2.webp"
               alt="REEBS Logo"
               width="176"
               height="96"

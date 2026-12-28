@@ -49,7 +49,7 @@
 }
 
 .footer-promo::before {
-  background: url("/imgs/backgrounds/49.png") center / cover no-repeat;
+  background: url("/imgs/backgrounds/49.webp") center / cover no-repeat;
   filter: blur(5px);
   transform: scale(1.05);
   transform-origin: center;
