@@ -26,6 +26,7 @@ test("a DEV ERP change does not launch unrelated app browser suites", () => {
   assert.equal(result.faako_public, false);
   assert.equal(result.reebs_public, false);
   assert.equal(result.reebs_water, false);
+  assert.equal(result.reebs_portal, false);
   assert.equal(result.twe, false);
   assert.deepEqual(result.affected_apps, ["@faako/dev-erp"]);
 });
@@ -40,6 +41,7 @@ test("a TWE website change only selects TWE integration suite", () => {
 test("a REEBS Portal edit triggers Water integration tests without treating every app as changed", () => {
   const result = impact("apps/reebs-portal/src/App.jsx");
   assert.equal(result.reebs_water, true);
+  assert.equal(result.reebs_portal, true);
   assert.equal(result.twe, false);
   assert.equal(result.dev_erp, false);
 });
