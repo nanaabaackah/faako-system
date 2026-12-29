@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import "../../styles/public.css";
 import "./Cart.css";
 import { AppIcon } from "/src/components/Icon/Icon";
 import { faArrowLeft, faGift, faLock, faTrash, faTruck } from "/src/icons/iconSet";

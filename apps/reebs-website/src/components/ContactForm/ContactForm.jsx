@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { DateField, InlineNotice, SelectField } from "@faako/ui";
 import { emailSchema, phoneSchema } from "@faako/validation";
 import { useLocation } from 'react-router-dom';
+import { takeContactLeadEmail } from "../../utils/siteNavigation.js";
 import {
   clearExpiringDraft,
   loadExpiringDraft,
   saveExpiringDraft,
 } from '@faako/utils';
+import { PHONE_INPUT_PLACEHOLDER } from "../../config/contact.js";
 
 const CONTACT_DRAFT_KEY = "contactFormDraft";
 const MAX_NAME_LENGTH = 80;
@@ -60,10 +62,16 @@ function RequiredMark() {
 
 function ContactForm() {
   const location = useLocation();
+  // An email typed on the home page or in the footer arrives through session
+  // storage, read after mount so the server-rendered form still matches.
+  const [storedLeadEmail, setStoredLeadEmail] = useState("");
+  useEffect(() => {
+    setStoredLeadEmail(takeContactLeadEmail());
+  }, []);
   const prefillEmail = useMemo(() => {
-    const nextEmail = typeof location.state?.leadEmail === "string" ? location.state.leadEmail.trim() : "";
-    return clampValue(nextEmail, MAX_EMAIL_LENGTH);
-  }, [location.state]);
+    const stateEmail = typeof location.state?.leadEmail === "string" ? location.state.leadEmail.trim() : "";
+    return clampValue(stateEmail || storedLeadEmail, MAX_EMAIL_LENGTH);
+  }, [location.state, storedLeadEmail]);
 
   const [formValues, setFormValues] = useState(() => createInitialValues(prefillEmail));
   const [submitting, setSubmitting] = useState(false);
@@ -280,7 +288,7 @@ function ContactForm() {
               name="phone"
               inputMode="tel"
               autoComplete="tel"
-              placeholder="+233 24 423 8419"
+              placeholder={PHONE_INPUT_PLACEHOLDER}
               pattern={"^[0-9+\\-()\\s]{7,}$"}
               value={formValues.phone}
               onChange={updateField("phone", MAX_PHONE_LENGTH)}

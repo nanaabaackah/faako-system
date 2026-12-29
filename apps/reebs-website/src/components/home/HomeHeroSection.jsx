@@ -1,3 +1,5 @@
+import { AppIcon } from "/src/components/Icon/Icon";
+import { faArrowRight } from "/src/icons/iconSet";
 import {
   HERO_PROOF_ITEMS,
   HERO_STATS,
@@ -6,6 +8,7 @@ import { formatHeroStatValue } from "/src/components/home/homeCatalog";
 
 function HomeHeroSection({
   heroVideoRef,
+  heroVideoEnabled = false,
   templateSettings,
   heroEmail,
   onHeroEmailChange,
@@ -22,10 +25,12 @@ function HomeHeroSection({
           loop
           muted
           playsInline
-          preload="metadata"
+          preload="none"
+          poster="/imgs/moving/background18-poster.webp"
           disablePictureInPicture
         >
-          <source src="/imgs/moving/background18.mp4" type="video/mp4" />
+          {/* No source in the server HTML, so phones never download the video (WEB-01). */}
+          {heroVideoEnabled && <source src="/imgs/moving/background18.mp4" type="video/mp4" />}
         </video>
       </div>
 
@@ -54,7 +59,7 @@ function HomeHeroSection({
           />
           <button type="submit" className="hero-lead-submit">
             <span>Get planning updates</span>
-            <span aria-hidden="true">→</span>
+            <AppIcon icon={faArrowRight} size={18} aria-hidden="true" />
           </button>
         </form>
 

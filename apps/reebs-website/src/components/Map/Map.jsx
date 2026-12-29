@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { GoogleMap, LoadScript, Marker, InfoWindow } from "@react-google-maps/api";
+import { REEBS_PHONE_HREF, REEBS_WHATSAPP_URL } from "../../config/contact.js";
 
 const containerStyle = {
   width: "100%",
@@ -250,8 +251,8 @@ function MapComponent() {
                     Get directions
                   </button>
                   <div style={{ display: "flex", gap: "8px" }}>
-                    <a href="tel:+233244238419" style={secondaryActionButtonStyle}>Call</a>
-                    <a href="https://wa.me/233244238419" target="_blank" rel="noopener noreferrer" style={secondaryActionButtonStyle}>WhatsApp</a>
+                    <a href={REEBS_PHONE_HREF} style={secondaryActionButtonStyle}>Call</a>
+                    <a href={REEBS_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" style={secondaryActionButtonStyle}>WhatsApp</a>
                   </div>
                 </div>
               </div>

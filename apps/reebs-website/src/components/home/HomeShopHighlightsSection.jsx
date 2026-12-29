@@ -1,3 +1,5 @@
+import { AppIcon } from "/src/components/Icon/Icon";
+import { faArrowRight } from "/src/icons/iconSet";
 import { Link } from "react-router-dom";
 import {
   getHomeShopBackground,
@@ -79,7 +81,7 @@ function HomeShopHighlightsSection({
                   <span className="home-shop-panel-price">
                     {itemPrice ? formatCurrency(convertPrice(itemPrice)) : "Browse in shop"}
                   </span>
-                  <span className="home-shop-panel-cta">View item →</span>
+                  <span className="home-shop-panel-cta">View item <AppIcon icon={faArrowRight} size={14} className="cta-arrow-icon" aria-hidden="true" /></span>
                 </div>
               </Link>
             );

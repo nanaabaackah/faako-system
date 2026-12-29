@@ -1,7 +1,6 @@
-@import "../../styles/public.css";
 
 .booking-hero {
-  --page-hero-image: url("/imgs/backgrounds/44.png");
+  --page-hero-image: url("/imgs/backgrounds/44.webp");
 }
 
 .booking-shell > section:not(.page-hero) {

@@ -1,4 +1,5 @@
 import React from "react";
+import { REEBS_PHONE_DISPLAY, REEBS_PHONE_HREF, REEBS_WHATSAPP_URL } from "../../config/contact.js";
 
 const DEFAULT_CONTACT_LINKS = [
   {
@@ -6,13 +7,13 @@ const DEFAULT_CONTACT_LINKS = [
     label: "info@reebspartythemes.com",
   },
   {
-    href: "https://wa.me/233244781819",
-    label: "WhatsApp: +233 244 781 819",
+    href: REEBS_WHATSAPP_URL,
+    label: `WhatsApp: ${REEBS_PHONE_DISPLAY}`,
     external: true,
   },
   {
-    href: "tel:+233244781819",
-    label: "+233 244 781 8419",
+    href: REEBS_PHONE_HREF,
+    label: REEBS_PHONE_DISPLAY,
   },
 ];
 

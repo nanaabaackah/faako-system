@@ -5,7 +5,17 @@ import {
   REEBS_ANALYTICS_PREFS_STORAGE_KEY,
   updateReebsGoogleAnalyticsConsent,
 } from "../../utils/analytics";
+import { STOREFRONT_CART_ENABLED } from "../../config/storefrontCommerce.js";
 import "./CookieBanner.css";
+
+// While online ordering and booking are paused there is no cart, checkout or
+// payment, so the banner names only what the site stores now (WEB-07).
+const ESSENTIAL_SUMMARY = STOREFRONT_CART_ENABLED
+  ? "Essential storage keeps your cart, booking drafts, checkout and account secure. Optional analytics helps us improve the site. Payment details stay with your payment provider."
+  : "Essential storage keeps your form drafts, currency choice and sign-in secure. Optional analytics helps us improve the site.";
+const ESSENTIAL_DETAIL = STOREFRONT_CART_ENABLED
+  ? "Required for cart, checkout, booking drafts, account access, security, and this consent choice."
+  : "Required for form drafts, your currency choice, sign-in, security, and this consent choice.";
 
 const CONSENT_COOKIE_NAME = 'reebsCookieConsent_v2';
 const CONSENT_MAX_AGE_SECONDS = 150 * 24 * 60 * 60;
@@ -114,8 +124,7 @@ const CookieBanner = () => {
         <div className="cookie-copy">
           <h3 className="cookie-title">Cookie Settings</h3>
           <p className="cookie-sub">
-            Essential storage keeps your cart, booking drafts, checkout and account secure.
-            Optional analytics helps us improve the site. Payment details stay with your payment provider.
+            {ESSENTIAL_SUMMARY}
             {' '}
             Read our
             {' '}
@@ -145,7 +154,7 @@ const CookieBanner = () => {
           <div className="cookie-preference-card is-locked">
             <div>
               <p>Essential</p>
-              <small>Required for cart, checkout, booking drafts, account access, security, and this consent choice.</small>
+              <small>{ESSENTIAL_DETAIL}</small>
             </div>
             <span className="cookie-chip">Always on</span>
           </div>

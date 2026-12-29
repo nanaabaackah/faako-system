@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { getPublicStockUnits } from "../../utils/publicStock.js";
+import "../../styles/public.css";
 import "./Rentals.css";
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { goToPage } from '../../utils/siteNavigation.js';
 import SideNav from '/src/components/SideNav/SideNav';
 import AddToCartButton from "/src/components/AddToCartButton/AddToCartButton";
 import { useCart } from "/src/components/CartContext/CartContext";
 import { AppIcon } from '/src/components/Icon/Icon';
+import { faArrowRight } from '/src/icons/iconSet';
 import SearchField from "/src/components/SearchField/SearchField";
 import SiteLoader from '/src/components/SiteLoader/SiteLoader';
 import { fetchInventoryWithCache } from '/src/utils/inventoryCache';
@@ -24,6 +28,7 @@ import {
     shouldExcludeFrontendRental,
     slugifyRentalValue,
 } from '/src/utils/rentalCatalog';
+import { STOREFRONT_CART_ENABLED, buildWhatsAppEnquiryUrl } from "../../config/storefrontCommerce.js";
 
 const MAX_RENTALS_QUERY_LENGTH = 80;
 const SEARCH_DIACRITICS = /[\u0300-\u036f]/g;
@@ -124,14 +129,10 @@ const isContactPricing = (item = {}) => {
 
 const getRentalImage = (item = {}) => getCatalogItemImage(item);
 const getRentalCategoryBackground = (item = {}) => getCatalogItemBackground(item);
-const asNumber = (value, fallback = 0) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-};
 const getPopularityScore = (item = {}) => {
     const name = `${item.name || ""}`.toLowerCase();
     const category = getCategory(item);
-    const quantity = Math.max(0, asNumber(item.quantity ?? item.stock, 0));
+    const quantity = getPublicStockUnits(item);
     const image = getRentalImage(item);
     let score = 0;
 
@@ -188,7 +189,6 @@ function Rentals({ initialRentals = [] }) {
     const [loading, setLoading] = useState(initialRentals.length === 0);
     const [showSideNav, setShowSideNav] = useState(false);
     const [activeHeroPanelIndex, setActiveHeroPanelIndex] = useState(0);
-    const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const routeSearchQuery = clampRentalsQuery(searchParams.get("q") || "");
 
@@ -563,13 +563,24 @@ function Rentals({ initialRentals = [] }) {
                                 Bounce houses, decor, concessions, and full setup help. We prep, deliver, and style so you can enjoy the celebration.
                             </p>
                             <div className="rentals-hero-actions">
-                                <button
-                                    type="button"
-                                    className="hero-btn hero-btn-primary"
-                                    onClick={() => openCart()}
-                                >
-                                    View cart
-                                </button>
+                                {STOREFRONT_CART_ENABLED ? (
+                                    <button
+                                        type="button"
+                                        className="hero-btn hero-btn-primary"
+                                        onClick={() => openCart()}
+                                    >
+                                        View cart
+                                    </button>
+                                ) : (
+                                    <a
+                                        className="hero-btn hero-btn-primary"
+                                        href={buildWhatsAppEnquiryUrl()}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                    >
+                                        Ask on WhatsApp
+                                    </a>
+                                )}
                                 <Link className="hero-btn hero-btn-ghost" to="/shop">
                                     Browse shop
                                 </Link>
@@ -603,7 +614,7 @@ function Rentals({ initialRentals = [] }) {
                                             <div className="rentals-popular-copy">
                                                 <p>{getCategory(item)}</p>
                                                 <h3>{itemDisplayName}</h3>
-                                                <span className="rentals-popular-cta">View rental →</span>
+                                                <span className="rentals-popular-cta">View rental <AppIcon icon={faArrowRight} size={14} className="cta-arrow-icon" aria-hidden="true" /></span>
                                             </div>
                                         </Link>
                                     );
@@ -697,15 +708,11 @@ function Rentals({ initialRentals = [] }) {
                                                 <div
                                                     key={item.productId || item.id || rentalPath(item)}
                                                     className={`bubble-card rent-card ${getCategory(item) === "Indoor Games" ? "rent-card-indoor" : ""}`}
-                                                    role="button"
-                                                    tabIndex={0}
-                                                    aria-label={`View ${itemDisplayName}`}
-                                                    onClick={() => navigate(rentalPath(item))}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === "Enter" || e.key === " ") {
-                                                            e.preventDefault();
-                                                            navigate(rentalPath(item));
-                                                        }
+                                                    onClick={(event) => {
+                                                        // Mouse convenience only: the heading link is the
+                                                        // card's one keyboard and screen reader target.
+                                                        if (event.target.closest("a, button")) return;
+                                                        goToPage(rentalPath(item));
                                                     }}
                                                 >
                                                     <div
@@ -723,14 +730,13 @@ function Rentals({ initialRentals = [] }) {
                                                         />
                                                         <span className="rent-tag">{getCategory(item)}</span>
                                                     </div>
-                                                    <span className="rent-card-arrow" aria-hidden="true">→</span>
+                                                    <span className="rent-card-arrow" aria-hidden="true"><AppIcon icon={faArrowRight} size={16} /></span>
                                                     <div className="rent-details">
                                                         <div className="rent-title-row">
                                                             <h3>
                                                                 <Link
                                                                     className="catalogue-heading-link"
                                                                     to={rentalPath(item)}
-                                                                    onClick={(event) => event.stopPropagation()}
                                                                 >
                                                                     {itemDisplayName}
                                                                 </Link>
@@ -747,11 +753,7 @@ function Rentals({ initialRentals = [] }) {
                                                                 <strong>{getRentalAgeRange(item)}</strong>
                                                             </p>
                                                             {cartItem ? (
-                                                                <div
-                                                                    className="rent-card-actions"
-                                                                    onClick={(event) => event.stopPropagation()}
-                                                                    onKeyDown={(event) => event.stopPropagation()}
-                                                                >
+                                                                <div className="rent-card-actions">
                                                                     <AddToCartButton
                                                                         item={cartItem}
                                                                         variant="compact"

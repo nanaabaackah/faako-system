@@ -1,7 +1,8 @@
 import React, { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { SelectField } from "@faako/ui";
 import "./Navbar.css";
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { goToPage } from '../../utils/siteNavigation.js';
 import { useAuth } from "../AuthContext/AuthContext";
 import { useCart } from "../CartContext/CartContext";
 import { SUPPORTED_CURRENCY_CODES as SUPPORTED_CURRENCIES } from "@faako/finance";
@@ -11,6 +12,7 @@ import { fetchInventoryWithCache, splitInventory } from '/src/utils/inventoryCac
 import { isOnlineShopItem, isTestCategoryItem } from '/src/utils/frontendInventoryFilters';
 import { getCatalogItemDisplayName } from '/src/utils/itemMediaBackgrounds';
 import { buildPortalUrl } from '../../utils/portal';
+import { STOREFRONT_CART_ENABLED } from "../../config/storefrontCommerce.js";
 
 const NAV_LINKS = [
   { label: 'Home', path: '/' },
@@ -82,7 +84,7 @@ const SEARCH_SHORTCUTS = [
   },
 ];
 
-const AI_SEARCH_GUIDES = [
+const SEARCH_GUIDES = [
   {
     path: '/rentals',
     title: 'This sounds like a rental request',
@@ -222,7 +224,7 @@ const getSearchResults = (query, inventoryEntries = []) => {
     .map(({ entry }) => entry);
 };
 
-const getAiSearchGuide = (query) => {
+const getSearchGuide = (query) => {
   const normalizedQuery = normalizeSearchValue(query);
   if (!normalizedQuery) return null;
 
@@ -230,7 +232,7 @@ const getAiSearchGuide = (query) => {
   let bestGuide = null;
   let bestScore = 0;
 
-  AI_SEARCH_GUIDES.forEach((guide) => {
+  SEARCH_GUIDES.forEach((guide) => {
     const keywords = normalizeSearchValue(guide.keywords);
     let score = 0;
 
@@ -255,8 +257,8 @@ const getAiSearchGuide = (query) => {
   if (bestGuide && bestScore > 0) {
     const includeQuery = bestGuide.path === '/shop' || bestGuide.path === '/rentals';
     return {
-      kind: 'ai',
-      label: 'AI Guide',
+      kind: 'guide',
+      label: 'Suggested',
       title: bestGuide.title,
       description: bestGuide.description,
       path: includeQuery ? `${bestGuide.path}?q=${encodeURIComponent(query.trim())}` : bestGuide.path,
@@ -264,8 +266,8 @@ const getAiSearchGuide = (query) => {
   }
 
   return {
-    kind: 'ai',
-    label: 'AI Guide',
+    kind: 'guide',
+    label: 'Suggested',
     title: `Ask about "${query.trim()}"`,
     description: 'No exact hit yet. Open contact for a tailored recommendation from REEBS.',
     path: '/contact',
@@ -282,7 +284,6 @@ const isPathActive = (pathname, path) => {
 
 const Navbar = ({ scrollContainerRef }) => {
   const location = useLocation();
-  const navigate = useNavigate();
   const { user, logout, authReady } = useAuth();
   const { cart, openCart, currency, setCurrency } = useCart();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -441,7 +442,7 @@ const Navbar = ({ scrollContainerRef }) => {
   const handleLogout = () => {
     logout();
     setMobileOpen(false);
-    navigate('/login', { replace: true, state: { signedOut: true } });
+    goToPage('/login');
   };
 
   const isAuthenticated = Boolean(authReady && user);
@@ -457,9 +458,9 @@ const Navbar = ({ scrollContainerRef }) => {
     cartItemCount > 0 ? `Cart with ${cartItemCount} items` : 'Cart';
   const searchResults = getSearchResults(deferredSearchQuery, inventorySearchEntries);
   const hasSearchQuery = Boolean(deferredSearchQuery.trim());
-  const aiSearchGuide = hasSearchQuery ? getAiSearchGuide(deferredSearchQuery) : null;
-  const displayedSearchResults = aiSearchGuide
-    ? [aiSearchGuide, ...searchResults.filter((result) => result.path !== aiSearchGuide.path)]
+  const searchGuide = hasSearchQuery ? getSearchGuide(deferredSearchQuery) : null;
+  const displayedSearchResults = searchGuide
+    ? [searchGuide, ...searchResults.filter((result) => result.path !== searchGuide.path)]
         .slice(0, 8)
     : searchResults;
 
@@ -494,7 +495,7 @@ const Navbar = ({ scrollContainerRef }) => {
 
   const handleSearchNavigate = (path) => {
     closeSearch();
-    navigate(path);
+    goToPage(path);
   };
 
   const renderLinks = (onClick) => (
@@ -532,7 +533,7 @@ const Navbar = ({ scrollContainerRef }) => {
       value={currency}
       onChange={(event) => setCurrency(event.target.value)}
       inputClassName={`navbar-currency-select ${className}`.trim()}
-      aria-label="Set global currency"
+      ariaLabel="Currency"
       title="Set global currency"
     >
       {SUPPORTED_CURRENCIES.map((code) => (
@@ -603,7 +604,7 @@ const Navbar = ({ scrollContainerRef }) => {
         <div className="navbar-col navbar-col-logo">
           <Link to="/" className="navbar-logo-link" aria-label="REEBS home">
             <img
-              src="/imgs/brand/reebs_logo.svg"
+              src="/imgs/brand/reebs_logo.webp"
               alt="REEBS"
               width="174"
               height="58"
@@ -615,61 +616,7 @@ const Navbar = ({ scrollContainerRef }) => {
         <div className="navbar-col navbar-col-actions">
           {renderCurrencySelect()}
           {renderSearchTrigger()}
-          <button
-            type="button"
-            className="navbar-cart-btn navbar-icon-btn"
-            aria-label={cartAriaLabel}
-            title={cartAriaLabel}
-            onClick={handleCartOpen}
-          >
-            <AppIcon icon={faShoppingCart} aria-hidden="true" />
-            <span className="sr-only">Cart</span>
-            {cartItemCount > 0 ? (
-              <span className="navbar-cart-count" aria-hidden="true">
-                {cartItemCount > 99 ? "99+" : cartItemCount}
-              </span>
-            ) : null}
-          </button>
-          {renderAuthAction()}
-          {authReady && user ? (
-            <button type="button" className="navbar-signout" onClick={handleLogout}>
-              Sign out
-            </button>
-          ) : null}
-        </div>
-      </nav>
-
-      <nav className={`navbar navbar-mobile ${mobileOpen ? 'is-open' : ''}`} aria-label="Mobile navigation">
-        <div className="navbar-mobile-top">
-          <Link to="/" className="navbar-logo-link" aria-label="REEBS home">
-            <img
-              src="/imgs/brand/reebs_logo.svg"
-              alt="REEBS"
-              width="164"
-              height="54"
-              decoding="async"
-            />
-          </Link>
-          <div className="navbar-mobile-top-actions">
-            {renderSearchTrigger('navbar-search-btn-mobile')}
-            <button
-              type="button"
-              className="navbar-mobile-toggle"
-              aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-              aria-expanded={mobileOpen}
-              onClick={() => setMobileOpen((prev) => !prev)}
-            >
-              <span />
-              <span />
-              <span />
-            </button>
-          </div>
-        </div>
-
-        <div className={`navbar-mobile-panel ${mobileOpen ? 'is-open' : ''}`}>
-          {renderLinks(() => setMobileOpen(false))}
-          <div className="navbar-mobile-actions">
-            {renderCurrencySelect('navbar-currency-select-mobile')}
+          {STOREFRONT_CART_ENABLED ? (
             <button
               type="button"
               className="navbar-cart-btn navbar-icon-btn"
@@ -685,6 +632,65 @@ const Navbar = ({ scrollContainerRef }) => {
                 </span>
               ) : null}
             </button>
+          ) : null}
+          {renderAuthAction()}
+          {authReady && user ? (
+            <button type="button" className="navbar-signout" onClick={handleLogout}>
+              Sign out
+            </button>
+          ) : null}
+        </div>
+      </nav>
+
+      <nav className={`navbar navbar-mobile ${mobileOpen ? 'is-open' : ''}`} aria-label="Mobile navigation">
+        <div className="navbar-mobile-top">
+          <Link to="/" className="navbar-logo-link" aria-label="REEBS home">
+            <img
+              src="/imgs/brand/reebs_logo.webp"
+              alt="REEBS"
+              width="164"
+              height="54"
+              decoding="async"
+            />
+          </Link>
+          <div className="navbar-mobile-top-actions">
+            {renderSearchTrigger('navbar-search-btn-mobile')}
+            <button
+              type="button"
+              className="navbar-mobile-toggle"
+              aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileOpen}
+              aria-controls="navbar-mobile-panel"
+              onClick={() => setMobileOpen((prev) => !prev)}
+            >
+              <span />
+              <span />
+              <span />
+            </button>
+          </div>
+        </div>
+
+        <div id="navbar-mobile-panel" className={`navbar-mobile-panel ${mobileOpen ? 'is-open' : ''}`}>
+          {renderLinks(() => setMobileOpen(false))}
+          <div className="navbar-mobile-actions">
+            {renderCurrencySelect('navbar-currency-select-mobile')}
+            {STOREFRONT_CART_ENABLED ? (
+              <button
+                type="button"
+                className="navbar-cart-btn navbar-icon-btn"
+                aria-label={cartAriaLabel}
+                title={cartAriaLabel}
+                onClick={handleCartOpen}
+              >
+                <AppIcon icon={faShoppingCart} aria-hidden="true" />
+                <span className="sr-only">Cart</span>
+                {cartItemCount > 0 ? (
+                  <span className="navbar-cart-count" aria-hidden="true">
+                    {cartItemCount > 99 ? "99+" : cartItemCount}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
             {renderAuthAction(() => setMobileOpen(false))}
             {authReady && user ? (
               <button type="button" className="navbar-signout" onClick={handleLogout}>
@@ -737,7 +743,7 @@ const Navbar = ({ scrollContainerRef }) => {
             </div>
 
             <p className="navbar-search-note">
-              Smart matching across core pages, rental inventory, and shop inventory.
+              Matches pages, rentals and shop items by keyword.
             </p>
 
             <div className="navbar-search-results">
@@ -752,14 +758,14 @@ const Navbar = ({ scrollContainerRef }) => {
               {displayedSearchResults.length ? (
                 <>
                   <p className="navbar-search-section-label">
-                    {hasSearchQuery ? 'Smart Matches' : 'Quick Links'}
+                    {hasSearchQuery ? 'Best matches' : 'Quick Links'}
                   </p>
                   <div className="navbar-search-result-list" role="list">
                     {displayedSearchResults.map((result) => (
                       <button
                         key={`${result.path}-${result.title}`}
                         type="button"
-                        className={`navbar-search-result ${result.kind === 'ai' ? 'is-ai-guide' : ''}`.trim()}
+                        className={`navbar-search-result ${result.kind === 'guide' ? 'is-guide' : ''}`.trim()}
                         role="listitem"
                         onClick={() => handleSearchNavigate(result.path)}
                       >
