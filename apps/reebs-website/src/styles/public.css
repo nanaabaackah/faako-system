@@ -669,7 +669,7 @@
   background: rgba(58, 63, 69, 0.1);
   border-radius: 12px;
   color: var(--ink);
-  padding: 0.62rem 0.72rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
   outline: none;
 }.search-bar{
   padding-left: 2.2rem;
@@ -1430,7 +1430,7 @@
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
 }.form-group{
   display: grid;
-  gap: 0.45rem;
+  gap: var(--sys-space-2, 8px);
   align-content: start;
   min-width: 0;
 }.form-group label,
@@ -1462,7 +1462,7 @@
   border-bottom: 1px solid rgba(var(--ink-rgb), 0.16);
   border-radius: 0;
   background: transparent;
-  padding: 0.72rem 0 0.68rem;
+  padding: var(--sys-space-3, 12px) 0;
   color: var(--ink);
   box-shadow: none;
 }.form-shell .form-group.is-error :is(input, select, textarea, .ui-date-field__trigger, .ui-dropdown-field__trigger){
