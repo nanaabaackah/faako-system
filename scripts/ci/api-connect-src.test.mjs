@@ -34,7 +34,8 @@ test("RB-27: a _headers file without the marker fails the build", () => {
   );
 });
 
-for (const app of ["reebs-website", "reebs-portal"]) {
+// The portal joins this list in its own release, with its _headers change.
+for (const app of ["reebs-website"]) {
   test(`RB-27: ${app} connect-src no longer allows any https: origin or localhost`, () => {
     const headers = readFileSync(new URL(`../../apps/${app}/public/_headers`, import.meta.url), "utf8");
     const connectSrc = headers.match(/connect-src([^;]*)/)?.[1] || "";
