@@ -97,7 +97,7 @@ test("core models include only controlled REEBS Core rule definitions", () => {
   assert.equal(formatCommercialRuleValue(models[0].current, models[0].metadata), "35%");
 });
 
-test("only owners/admins manage Core commercial rules; managers can view them", () => {
+test("only owners/admins manage or view Core commercial rules (no Manager role in v1)", () => {
   assert.deepEqual(getCommercialScheduleAccess("owner"), {
     canManage: true,
     canViewCore: true,
@@ -108,7 +108,7 @@ test("only owners/admins manage Core commercial rules; managers can view them", 
   });
   assert.deepEqual(getCommercialScheduleAccess("manager"), {
     canManage: false,
-    canViewCore: true,
+    canViewCore: false,
   });
   assert.deepEqual(getCommercialScheduleAccess("water"), {
     canManage: false,
@@ -125,7 +125,7 @@ test("AdminSettings removes Water price scheduling from Commercial Settings", ()
 test("AdminSettings retires browser-only commercial controls and persists shared document identity", () => {
   const source = readFileSync(new URL("./AdminSettings.jsx", import.meta.url), "utf8");
   assert.match(source, /Legacy browser-only currency, tax and transport controls remain retired/);
-  assert.match(source, /Save document identity/);
+  assert.match(source, /Save business details/);
   assert.match(source, /savePortalSettingsSection\("documentIdentity"/);
   assert.doesNotMatch(source, /localStorage\.setItem\("reebs_erp_config"/);
   assert.doesNotMatch(source, />\s*Base currency\s*</);

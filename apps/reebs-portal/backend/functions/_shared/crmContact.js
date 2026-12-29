@@ -6,59 +6,6 @@ import {
 
 const CUSTOMER_SEGMENTS = new Set(["prospect", "active", "loyal", "risk"]);
 
-const crmTableStatements = [
-  `ALTER TABLE "customer" ADD COLUMN IF NOT EXISTS "deletedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "customer" ADD COLUMN IF NOT EXISTS "deletedByUserId" INTEGER`,
-  `ALTER TABLE "customer" ADD COLUMN IF NOT EXISTS "segmentOverride" TEXT`,
-  `CREATE TABLE IF NOT EXISTS "contactRequest" (
-    id SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "customerId" INTEGER,
-    source TEXT NOT NULL DEFAULT 'contact_form',
-    status TEXT NOT NULL DEFAULT 'new',
-    priority TEXT NOT NULL DEFAULT 'normal',
-    name TEXT NOT NULL,
-    email TEXT NOT NULL,
-    phone TEXT NOT NULL,
-    topic TEXT,
-    "eventDate" TEXT,
-    location TEXT,
-    message TEXT NOT NULL,
-    "followUpDueAt" TIMESTAMPTZ,
-    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `CREATE INDEX IF NOT EXISTS "contactRequest_org_status_created_idx"
-   ON "contactRequest" ("organizationId", status, "createdAt" DESC)`,
-  `CREATE INDEX IF NOT EXISTS "contactRequest_customer_created_idx"
-   ON "contactRequest" ("customerId", "createdAt" DESC)`,
-  `CREATE INDEX IF NOT EXISTS "contactRequest_followUpDueAt_idx"
-   ON "contactRequest" ("followUpDueAt")`,
-  `CREATE TABLE IF NOT EXISTS "customerActivity" (
-    id SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "customerId" INTEGER NOT NULL,
-    "contactRequestId" INTEGER,
-    type TEXT NOT NULL,
-    title TEXT NOT NULL,
-    description TEXT,
-    status TEXT NOT NULL DEFAULT 'open',
-    "dueAt" TIMESTAMPTZ,
-    "completedAt" TIMESTAMPTZ,
-    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `CREATE INDEX IF NOT EXISTS "customerActivity_customer_created_idx"
-   ON "customerActivity" ("customerId", "createdAt" DESC)`,
-  `CREATE INDEX IF NOT EXISTS "customerActivity_org_status_due_idx"
-   ON "customerActivity" ("organizationId", status, "dueAt")`,
-];
-
-let crmTablesEnsured = false;
-let crmTablesPromise = null;
-
 const addBusinessDays = (date, days) => {
   const next = new Date(date);
   let remaining = Math.max(0, Number(days) || 0);
@@ -69,21 +16,6 @@ const addBusinessDays = (date, days) => {
   }
   next.setUTCHours(17, 0, 0, 0);
   return next;
-};
-
-export const ensureCrmContactTables = async (client) => {
-  if (crmTablesEnsured) return;
-  if (!crmTablesPromise) {
-    crmTablesPromise = (async () => {
-      for (const statement of crmTableStatements) {
-        await client.query(statement);
-      }
-      crmTablesEnsured = true;
-    })().finally(() => {
-      crmTablesPromise = null;
-    });
-  }
-  await crmTablesPromise;
 };
 
 export const getDefaultFollowUpDueAt = (now = new Date()) => addBusinessDays(now, 1).toISOString();
@@ -145,7 +77,6 @@ export const createCrmContactRequest = async (
     metadata = {},
   } = {}
 ) => {
-  await ensureCrmContactTables(client);
   const followUpDueAt = getDefaultFollowUpDueAt();
 
   await client.query("BEGIN");

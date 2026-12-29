@@ -1,11 +1,9 @@
 // Filename: inventory.js (Now serving ALL Products from the unified 'product' table)
 
-import { ensureAuditColumns } from "./auditHelpers.js";
 import { createDatabaseClient } from "./_shared/databaseClient.js";
-import { buildResponseHeaders, isCrossSiteBrowserRequest } from "./_shared/http.js";
+import { buildResponseHeaders, isCrossSiteBrowserRequest, json } from "./_shared/http.js";
 import { notifyManager } from "./_shared/managerPush.js";
 import {
-  ensureProductVendorLinksTable,
   getProductVendorIdsMap,
   parseVendorIdsInput,
   setProductVendorLinks,
@@ -15,24 +13,40 @@ import {
   resolveConfiguredPublicOrganizationId,
 } from "./_shared/organization.js";
 import { requireInternalUser } from "./_shared/internalApi.js";
+import { canViewCostPrices, redactCostFields } from "./_shared/accessControl.js";
+import { isSuperuserRole } from "./_shared/superuser.js";
+import { STOCK_UNIT_PATTERN, readStockDefaults } from "./_shared/stockUnits.js";
+import {
+  describeProductChanges,
+  findStaleFields,
+  hasProductChanges,
+  parseExpectedValues,
+  writeProductAudit,
+} from "./_shared/productAudit.js";
 import { requireUser } from "./_shared/userAuth.js";
 import {
   cleanInventoryText,
   createSourceCategory,
   createSpecificCategory,
-  ensureInventoryVariantSchema,
   findSourceCategoryById,
   findSourceCategoryByName,
   normalizeInventoryItemType,
   seedDefaultSourceCategories,
 } from "./_shared/inventoryExtensions.js";
 
+const INVENTORY_METHODS = "GET,POST,PATCH,DELETE,OPTIONS";
+
 const getCorsHeaders = (event) => ({
   "Content-Type": "application/json",
   ...buildResponseHeaders(event, {
-    methods: "GET,POST,PATCH,DELETE,OPTIONS",
+    methods: INVENTORY_METHODS,
   }),
 });
+
+// New errors use the shared envelope (apiError and meta.requestId) and keep the
+// legacy error and code fields for current consumers.
+const errorResponse = (event, statusCode, payload) =>
+  json(event, statusCode, payload, { methods: INVENTORY_METHODS });
 
 const DEFAULT_SOURCE_CATEGORY_CODE = "INVENTORY";
 const CORE_INVENTORY_SCOPE_SQL = `NOT EXISTS (
@@ -114,122 +128,90 @@ const INVENTORY_OPERATIONAL_STATE_SQL = `
     WHEN UPPER(COALESCE(p."sourceCategoryCode", '')) = 'RENTAL' THEN 'DATE_BASED'
     ELSE 'ON_HAND'
   END AS "availabilityMode"`;
-const statusColumnStatements = [
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isArchived" BOOLEAN DEFAULT false`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "archivedByUserId" INTEGER`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isDeleted" BOOLEAN DEFAULT false`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "deletedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "deletedByUserId" INTEGER`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "reorderLevel" INTEGER DEFAULT 2`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "reorderQuantity" INTEGER DEFAULT 0`,
-];
-const barcodeColumnStatements = [
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "barcode" TEXT`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "product_barcode_org_unique"
-    ON "product" ("organizationId", "barcode")`,
-];
-const inventoryAuditColumnStatements = [
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "lastUpdatedByUserId" INTEGER`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "lastUpdatedAt" TIMESTAMPTZ DEFAULT NOW()`,
-];
-const vendorColumnStatements = [`ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "vendorId" INTEGER`];
-const inventoryEditRequestStatements = [
-  `CREATE TABLE IF NOT EXISTS "inventoryEditRequest" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER NOT NULL,
-    "productId" INTEGER NOT NULL,
-    "status" TEXT NOT NULL DEFAULT 'pending',
-    "requestedFields" JSONB NOT NULL DEFAULT '{}'::jsonb,
-    "submittedByUserId" INTEGER,
-    "submittedByName" TEXT,
-    "submittedByEmail" TEXT,
-    "submittedByRole" TEXT,
-    "reviewedByUserId" INTEGER,
-    "reviewedByName" TEXT,
-    "reviewedByEmail" TEXT,
-    "reviewedAt" TIMESTAMPTZ,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "organizationId" INTEGER`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "productId" INTEGER`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "status" TEXT DEFAULT 'pending'`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "requestedFields" JSONB DEFAULT '{}'::jsonb`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "submittedByUserId" INTEGER`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "submittedByName" TEXT`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "submittedByEmail" TEXT`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "submittedByRole" TEXT`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "reviewedByUserId" INTEGER`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "reviewedByName" TEXT`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "reviewedByEmail" TEXT`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "reviewedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-  `ALTER TABLE "inventoryEditRequest" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-  `CREATE INDEX IF NOT EXISTS "inventoryEditRequest_org_status_idx"
-    ON "inventoryEditRequest" ("organizationId", "status", "createdAt")`,
-];
 const EDITABLE_FIELDS_BY_MANAGER = new Set(["name", "description", "priceCents"]);
-
-let hasEnsuredInventoryReadSchema = false;
-let inventoryReadSchemaPromise = null;
-let hasEnsuredInventoryWriteSchema = false;
-let inventoryWriteSchemaPromise = null;
 
 const parseNumber = (value, fallback = 0) => {
   const num = Number(value);
   return Number.isFinite(num) ? num : fallback;
 };
 
-const ensureInventoryReadSchema = async (client) => {
-  if (hasEnsuredInventoryReadSchema) return;
+const DEFAULT_REORDER_LEVEL = 2;
+const DEFAULT_REORDER_QUANTITY = 0;
 
-  if (!inventoryReadSchemaPromise) {
-    inventoryReadSchemaPromise = (async () => {
-      for (const statement of inventoryAuditColumnStatements) {
-        try {
-          await client.query(statement);
-        } catch (err) {
-          console.warn("Inventory audit column check failed:", err?.message || err);
-        }
-      }
-      await ensureProductStatusColumns(client);
-      await ensureProductBarcodeColumn(client);
-      await ensureProductVendorColumn(client);
-      await ensureProductVendorLinksTable(client);
-      await ensureInventoryVariantSchema(client);
-      hasEnsuredInventoryReadSchema = true;
-    })().finally(() => {
-      inventoryReadSchemaPromise = null;
-    });
+// Missing (undefined, null, blank) is "not provided"; anything else must be a
+// finite number of zero or more, rounded to a whole number.
+export const parseReorderInput = (value) => {
+  if (value === undefined || value === null || String(value).trim() === "") {
+    return { provided: false, invalid: false, value: null };
   }
-
-  await inventoryReadSchemaPromise;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return { provided: true, invalid: true, value: null };
+  }
+  return { provided: true, invalid: false, value: Math.round(parsed) };
 };
 
-const ensureInventoryWriteSchema = async (client) => {
-  await ensureInventoryReadSchema(client);
-  if (hasEnsuredInventoryWriteSchema) return;
+export const DEFAULT_STOCK_UNIT = "each";
+const OWNERSHIP_VALUES = new Set(["owned", "outsourced"]);
 
-  if (!inventoryWriteSchemaPromise) {
-    inventoryWriteSchemaPromise = (async () => {
-      await ensureAuditColumns(client);
-      await ensureInventoryEditRequestTable(client);
-      await ensureSourceCategoryValue(client, "WATER");
-      await ensureInventoryVariantSchema(client);
-      hasEnsuredInventoryWriteSchema = true;
-    })().finally(() => {
-      inventoryWriteSchemaPromise = null;
-    });
+// Each field is undefined when not sent, so an update keeps the stored value.
+// Bulk "Show on website" (R4.3c). One request changes up to this many items.
+export const BULK_VISIBILITY_MAX_ITEMS = 200;
+
+export const parseBulkVisibilityInput = (payload = {}) => {
+  if (typeof payload.showOnWebsite !== "boolean") {
+    return { error: "showOnWebsite must be true or false." };
   }
-
-  await inventoryWriteSchemaPromise;
+  const rawIds = Array.isArray(payload.ids) ? payload.ids : [];
+  if (rawIds.length === 0) return { error: "Choose at least one item." };
+  if (rawIds.length > BULK_VISIBILITY_MAX_ITEMS) {
+    return { error: `Change at most ${BULK_VISIBILITY_MAX_ITEMS} items at a time.` };
+  }
+  const ids = [...new Set(rawIds.map((id) => (typeof id === "number" || typeof id === "string" ? Number(id) : NaN)))];
+  if (ids.some((id) => !Number.isInteger(id) || id <= 0)) {
+    return { error: "Item ids must be positive whole numbers." };
+  }
+  return { ids, showOnWebsite: payload.showOnWebsite, error: "" };
 };
 
-const toCents = (value) => {
+export const parseCatalogueFieldsInput = (payload = {}) => {
+  const result = { showOnWebsite: undefined, unit: undefined, ownership: undefined, error: "" };
+  if (hasOwn(payload, "showOnWebsite")) {
+    if (typeof payload.showOnWebsite !== "boolean") {
+      return { ...result, error: "Show on website must be true or false." };
+    }
+    result.showOnWebsite = payload.showOnWebsite;
+  }
+  if (hasOwn(payload, "unit")) {
+    const unit = String(payload.unit ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (!STOCK_UNIT_PATTERN.test(unit)) {
+      return { ...result, error: "Unit must be a short word such as each, pack or set." };
+    }
+    result.unit = unit;
+  }
+  if (hasOwn(payload, "ownership")) {
+    const ownership = String(payload.ownership ?? "").trim().toLowerCase();
+    if (!OWNERSHIP_VALUES.has(ownership)) {
+      return { ...result, error: "Ownership must be owned or outsourced." };
+    }
+    result.ownership = ownership;
+  }
+  return result;
+};
+
+// Money fields are whole minor units (pesewas or pence): every portal caller sends
+// Math.round(amount * 100), under both the plain and the ...Cents keys. A decimal used to
+// be read as a major amount and multiplied by 100, so 12 meant 0.12 while 12.5 meant
+// 12.50 (RB-37). A decimal is now refused instead of guessed.
+export const MONEY_FORMAT_ERROR =
+  "Prices must be whole amounts in pesewas or pence, for example 1250 for 12.50.";
+
+// Returns whole minor units, null when the field is absent, or NaN when it is a decimal.
+export const toCents = (value) => {
   const num = parseNumber(value, Number.NaN);
   if (!Number.isFinite(num)) return null;
-  return Math.max(0, Math.round(Number.isInteger(num) ? num : num * 100));
+  if (!Number.isInteger(num)) return Number.NaN;
+  return Math.max(0, num);
 };
 
 const sanitizeString = (value, max = 120) => {
@@ -325,6 +307,62 @@ const withInventoryAliases = (item = {}) => {
   };
 };
 
+// The public catalogue's allow-list (owner decision, 27 Dec 2026). Anything not named here
+// never leaves the API for an anonymous request, even if the query above gains a column.
+export const PUBLIC_CATALOGUE_FIELDS = Object.freeze([
+  "id",
+  "name",
+  "description",
+  "itemType",
+  "sourceCategoryId",
+  "sourceCategoryName",
+  "sourceCategorySlug",
+  "sourceCategoryCode",
+  "specificCategory",
+  "rate",
+  "page",
+  "age",
+  "price",
+  "image",
+  "imageUrl",
+  "stockStatus",
+  "availability",
+  "attendantsNeeded",
+  "currency",
+  "variants",
+  // Category aliases the website already reads (withInventoryAliases).
+  "inventoryProductId",
+  "inventoryProductName",
+  "inventoryProductCode",
+  "productGroupId",
+  "productGroupName",
+  "productGroupCode",
+  "sourceCategory",
+  "sourcecategory",
+  "source_category",
+  "category",
+  "inventoryCategory",
+]);
+const PUBLIC_VARIANT_FIELDS = Object.freeze([
+  "id",
+  "variantName",
+  "variantNumber",
+  "color",
+  "size",
+  "inStock",
+  "priceOverride",
+]);
+const pickFields = (source, fields) =>
+  Object.fromEntries(fields.filter((field) => Object.hasOwn(source, field)).map((field) => [field, source[field]]));
+
+export const toPublicCatalogueItem = (row = {}) => {
+  const item = pickFields(withInventoryAliases(row), PUBLIC_CATALOGUE_FIELDS);
+  item.variants = (Array.isArray(row.variants) ? row.variants : []).map((variant) =>
+    pickFields(variant || {}, PUBLIC_VARIANT_FIELDS)
+  );
+  return item;
+};
+
 const INVENTORY_IMAGE_FALLBACK_SQL = `COALESCE(
   NULLIF(p."imageUrl", ''),
   NULLIF(si.image, ''),
@@ -361,77 +399,6 @@ const resolveSourceCategoryCodeForCategory = (category) => {
   ) || DEFAULT_SOURCE_CATEGORY_CODE;
 };
 
-const ensureSourceCategoryValue = async (client, value) => {
-  try {
-    const typeRes = await client.query(
-      `SELECT t.typname AS enum_name
-       FROM pg_attribute a
-       JOIN pg_class c ON c.oid = a.attrelid
-       JOIN pg_type t ON t.oid = a.atttypid
-       WHERE c.relname = 'product'
-         AND a.attname = 'sourceCategoryCode'
-         AND t.typtype = 'e'
-       LIMIT 1`
-    );
-    if (typeRes.rowCount === 0) return;
-    const enumName = typeRes.rows[0]?.enum_name;
-    if (!enumName) return;
-    const existsRes = await client.query(
-      `SELECT 1
-       FROM pg_enum
-       WHERE enumtypid = (SELECT oid FROM pg_type WHERE typname = $1)
-         AND enumlabel = $2
-       LIMIT 1`,
-      [enumName, value]
-    );
-    if (existsRes.rowCount === 0) {
-      await client.query(`ALTER TYPE "${enumName}" ADD VALUE '${value}'`);
-    }
-  } catch (err) {
-    console.warn("Product enum check failed:", err?.message || err);
-  }
-};
-
-const ensureProductStatusColumns = async (client) => {
-  for (const statement of statusColumnStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Product status column check failed:", err?.message || err);
-    }
-  }
-};
-
-const ensureProductBarcodeColumn = async (client) => {
-  for (const statement of barcodeColumnStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Product barcode column check failed:", err?.message || err);
-    }
-  }
-};
-
-const ensureProductVendorColumn = async (client) => {
-  for (const statement of vendorColumnStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Product vendor column check failed:", err?.message || err);
-    }
-  }
-};
-
-const ensureInventoryEditRequestTable = async (client) => {
-  for (const statement of inventoryEditRequestStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Inventory edit request table check failed:", err?.message || err);
-    }
-  }
-};
-
 const isSystemAdmin = async (client, userId, organizationId = null) => {
   const parsedId = Number(userId);
   if (!Number.isFinite(parsedId)) return false;
@@ -441,21 +408,39 @@ const isSystemAdmin = async (client, userId, organizationId = null) => {
     hasOrg ? [parsedId, organizationId] : [parsedId]
   );
   const role = result.rows[0]?.role || "";
-  return ["owner", "admin"].includes(role.toLowerCase());
+  // This reads the stored role, so a Superuser (RB-28) must be named here too.
+  return isSuperuserRole(role) || ["owner", "admin"].includes(role.toLowerCase());
 };
 
 const normalizeRole = (value) => String(value || "").trim().toLowerCase();
 
 const isAdminRole = (role) => ["owner", "admin"].includes(normalizeRole(role));
 
+// Archive, restore and delete: the change and its audit entry commit together (RB-11).
+// No matching row means nothing changed and nothing is recorded.
+const runProductLifecycleChange = async (client, { event, user, organizationId, action, sql, params }) => {
+  await client.query("BEGIN");
+  try {
+    const result = await client.query(sql, params);
+    if (result.rows[0]) {
+      await writeProductAudit(client, { event, user, organizationId, action, product: result.rows[0] });
+    }
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  }
+};
+
 const canApproveInventoryEditRequests = (role) => {
   const normalized = normalizeRole(role);
-  return normalized === "owner" || normalized === "admin" || normalized === "manager";
+  return normalized === "owner" || normalized === "admin";
 };
 
 const canEditInventoryDirectly = (role) => {
   const normalized = normalizeRole(role);
-  return normalized === "owner" || normalized === "admin" || normalized === "manager";
+  return normalized === "owner" || normalized === "admin";
 };
 
 const canRequestInventoryEdit = (role) => normalizeRole(role) === "staff";
@@ -621,14 +606,16 @@ export async function handler(event = {}) {
       }
 
       // Intentionally public: storefront inventory reads for the configured public organization only.
+      // Only active items staff marked "Show on website" (owner decisions D1 and R7, 27 Dec 2026).
+      // The response is an allow-list (PUBLIC_CATALOGUE_FIELDS): no SKU, no stock or variant
+      // quantities, no reservations, cost or internal settings. Stock is a status only:
+      // "in-stock" or "out-of-stock" for shop items, "check-date" for rentals.
       const organizationId = await resolveConfiguredPublicOrganizationId(client);
       await applyRequestOrganizationContext(client, organizationId);
-      await ensureInventoryReadSchema(client);
       await seedDefaultSourceCategories(client, organizationId);
       const result = await client.query(
         `SELECT
            p.id,
-           p.sku,
            p.name,
            p.description,
            p."itemType" AS "itemType",
@@ -641,12 +628,14 @@ export async function handler(event = {}) {
            p.page,
            p.age,
            (p."price"::numeric / 100) AS price,
-           p.stock AS quantity,
            ${INVENTORY_IMAGE_FALLBACK_SQL} AS image,
            ${INVENTORY_IMAGE_FALLBACK_SQL} AS "imageUrl",
-           p."isActive" AS status,
            CASE
-             WHEN COALESCE(p."isActive", true) = false THEN 'Unavailable'
+             WHEN UPPER(COALESCE(p."sourceCategoryCode", '')) = 'RENTAL' THEN 'check-date'
+             WHEN p.stock IS NOT NULL AND p.stock <= 0 THEN 'out-of-stock'
+             ELSE 'in-stock'
+           END AS "stockStatus",
+           CASE
              WHEN UPPER(COALESCE(p."sourceCategoryCode", '')) = 'RENTAL' THEN 'Available'
              WHEN p.stock IS NOT NULL AND p.stock <= 0 THEN 'Unavailable'
              ELSE 'Available'
@@ -657,24 +646,19 @@ export async function handler(event = {}) {
              SELECT json_agg(
                json_build_object(
                  'id', v.id,
-                 'inventoryItemId', v."inventoryItemId",
-                 'sku', v.sku,
                  'variantName', v."variantName",
                  'variantNumber', v."variantNumber",
                  'color', v.color,
                  'size', v.size,
-                 'stockQty', v."stockQty",
-                 'reservedQty', v."reservedQty",
-                 'availableQty', GREATEST(v."stockQty" - v."reservedQty", 0),
-                 'reorderLevel', v."reorderLevel",
-                 'priceOverride', CASE WHEN v."priceOverride" IS NULL THEN NULL ELSE (v."priceOverride"::numeric / 100) END,
-                 'status', v.status
+                 'inStock', (v."stockQty" - v."reservedQty") > 0,
+                 'priceOverride', CASE WHEN v."priceOverride" IS NULL THEN NULL ELSE (v."priceOverride"::numeric / 100) END
                )
                ORDER BY v.id
              )
              FROM "inventoryVariant" v
              WHERE v."organizationId" = p."organizationId"
                AND v."inventoryItemId" = p.id
+               AND LOWER(COALESCE(v.status, 'active')) = 'active'
            ), '[]'::json) AS variants
          FROM "product" p
          ${INVENTORY_IMAGE_FALLBACK_JOINS}
@@ -685,6 +669,8 @@ export async function handler(event = {}) {
            AND ${CORE_INVENTORY_SCOPE_SQL}
            AND COALESCE(p."isDeleted", false) = false
            AND COALESCE(p."isArchived", false) = false
+           AND COALESCE(p."isActive", true) = true
+           AND p."showOnWebsite" = true
          ORDER BY p.id ASC`,
         [organizationId]
       );
@@ -692,7 +678,9 @@ export async function handler(event = {}) {
       return {
         statusCode: 200,
         headers: getCorsHeaders(event),
-        body: JSON.stringify((Array.isArray(result.rows) ? result.rows : []).map(withInventoryAliases)),
+        body: JSON.stringify(
+          (Array.isArray(result.rows) ? result.rows : []).map(toPublicCatalogueItem)
+        ),
       };
     }
 
@@ -714,12 +702,6 @@ export async function handler(event = {}) {
       return access.errorResponse;
     }
     const { authUser: authenticatedUser, organizationId } = access;
-    const needsWriteSchema = method !== "GET" || requestedView === "edit-requests";
-    if (needsWriteSchema) {
-      await ensureInventoryWriteSchema(client);
-    } else {
-      await ensureInventoryReadSchema(client);
-    }
     await seedDefaultSourceCategories(client, organizationId);
 
     if (
@@ -786,6 +768,9 @@ export async function handler(event = {}) {
             p."deletedAt" AS "deletedAt",
             p."reorderLevel" AS "reorderLevel",
             p."reorderQuantity" AS "reorderQuantity",
+            p."showOnWebsite" AS "showOnWebsite",
+            p.unit,
+            p.ownership,
             p.currency,
             p."lastUpdatedAt",
             p."lastUpdatedByUserId",
@@ -845,11 +830,11 @@ export async function handler(event = {}) {
         return {
           statusCode: 200,
           headers: getCorsHeaders(event),
-          body: JSON.stringify(withInventoryAliases({
+          body: JSON.stringify(redactCostFields(withInventoryAliases({
             ...singleRow,
             vendorId: primaryVendorId,
             vendorIds: primaryVendorId && !linkedVendorIds.length ? [primaryVendorId] : linkedVendorIds,
-          })),
+          }), canViewCostPrices(authenticatedUser))),
         };
       }
 
@@ -859,7 +844,7 @@ export async function handler(event = {}) {
           return {
             statusCode: 403,
             headers: getCorsHeaders(event),
-            body: JSON.stringify({ error: "Only owners, admins, and managers can view edit approvals." }),
+            body: JSON.stringify({ error: "Only owners and admins can view edit approvals." }),
           };
         }
 
@@ -947,6 +932,9 @@ export async function handler(event = {}) {
           p."deletedAt" AS "deletedAt",
           p."reorderLevel" AS "reorderLevel",
           p."reorderQuantity" AS "reorderQuantity",
+          p."showOnWebsite" AS "showOnWebsite",
+          p.unit,
+          p.ownership,
           p.currency,
           p."lastUpdatedAt",
           p."lastUpdatedByUserId",
@@ -990,15 +978,16 @@ export async function handler(event = {}) {
         organizationId,
         productIds: rows.map((row) => row.id),
       });
+      const canViewCost = canViewCostPrices(authenticatedUser);
       const items = rows.map((row) => {
         const linkedVendorIds = vendorIdsByProduct.get(Number(row.id)) || [];
         const primaryVendorId = linkedVendorIds[0]
           ?? (Number.isFinite(Number(row.vendorId)) ? Number(row.vendorId) : null);
-        return withInventoryAliases({
+        return redactCostFields(withInventoryAliases({
           ...row,
           vendorId: primaryVendorId,
           vendorIds: primaryVendorId && !linkedVendorIds.length ? [primaryVendorId] : linkedVendorIds,
-        });
+        }), canViewCost);
       });
 
       return {
@@ -1016,7 +1005,7 @@ export async function handler(event = {}) {
           return {
             statusCode: 403,
             headers: getCorsHeaders(event),
-            body: JSON.stringify({ error: "Only owners, admins, and managers can review edit requests." }),
+            body: JSON.stringify({ error: "Only owners and admins can review edit requests." }),
           };
         }
 
@@ -1195,6 +1184,19 @@ export async function handler(event = {}) {
             reference: `Inventory edit request #${requestId}`,
           });
 
+          const approvalDiff = describeProductChanges(currentProduct, productUpdateRes.rows[0]);
+          if (hasProductChanges(approvalDiff)) {
+            await writeProductAudit(client, {
+              event,
+              user: authenticatedUser,
+              organizationId,
+              action: "PRODUCT_UPDATED",
+              product: { ...currentProduct, ...productUpdateRes.rows[0] },
+              diff: approvalDiff,
+              metadata: { editRequestId: requestId },
+            });
+          }
+
           await client.query("COMMIT");
 
           return {
@@ -1213,6 +1215,64 @@ export async function handler(event = {}) {
         } catch (approvalError) {
           await client.query("ROLLBACK").catch(() => {});
           throw approvalError;
+        }
+      }
+
+      if (action === "set-website-visibility") {
+        // Same roles that may tick Show on website in the editor (decision #3: not staff).
+        if (!canEditInventoryDirectly(authenticatedUser.role)) {
+          return errorResponse(event, 403, {
+            error: "Only owners and admins can change what the website shows.",
+          });
+        }
+        const visibilityInput = parseBulkVisibilityInput(payload);
+        if (visibilityInput.error) {
+          return errorResponse(event, 400, { error: visibilityInput.error, code: "VALIDATION_ERROR" });
+        }
+        const visibilityActor = buildActorFromUser(authenticatedUser);
+        await client.query("BEGIN");
+        try {
+          // Only live, non-Water items in this organisation that actually change are
+          // updated, and each one gets its own audit entry in the same transaction.
+          const visibilityRes = await client.query(
+            `UPDATE "product" p
+             SET "showOnWebsite" = $2,
+                 "lastUpdatedByUserId" = $3,
+                 "lastUpdatedAt" = NOW(),
+                 "updatedAt" = NOW()
+             WHERE p."organizationId" = $1
+               AND p.id = ANY($4::int[])
+               AND COALESCE(p."isArchived", false) = false
+               AND COALESCE(p."isDeleted", false) = false
+               AND p."showOnWebsite" IS DISTINCT FROM $2
+               AND ${CORE_INVENTORY_SCOPE_SQL}
+             RETURNING p.id, p.sku, p.name`,
+            [organizationId, visibilityInput.showOnWebsite, visibilityActor.userId, visibilityInput.ids]
+          );
+          for (const row of visibilityRes.rows) {
+            await writeProductAudit(client, {
+              event,
+              user: authenticatedUser,
+              organizationId,
+              action: "PRODUCT_UPDATED",
+              product: row,
+              diff: {
+                changes: { showOnWebsite: { from: !visibilityInput.showOnWebsite, to: visibilityInput.showOnWebsite } },
+                costFieldsChanged: [],
+              },
+              metadata: { bulk: true, requestedCount: visibilityInput.ids.length },
+            });
+          }
+          await client.query("COMMIT");
+          const updatedIds = visibilityRes.rows.map((row) => Number(row.id));
+          return json(event, 200, {
+            showOnWebsite: visibilityInput.showOnWebsite,
+            updatedIds,
+            unchangedCount: visibilityInput.ids.length - updatedIds.length,
+          }, { methods: INVENTORY_METHODS });
+        } catch (visibilityError) {
+          await client.query("ROLLBACK").catch(() => {});
+          throw visibilityError;
         }
       }
 
@@ -1238,8 +1298,12 @@ export async function handler(event = {}) {
             body: JSON.stringify({ error: "Only owners and admins can archive inventory items." }),
           };
         }
-        const result = await client.query(
-          `UPDATE "product"
+        const result = await runProductLifecycleChange(client, {
+          event,
+          user: authenticatedUser,
+          organizationId,
+          action: "PRODUCT_ARCHIVED",
+          sql: `UPDATE "product"
            SET "isArchived" = true,
                "isActive" = false,
                "archivedAt" = NOW(),
@@ -1249,8 +1313,8 @@ export async function handler(event = {}) {
                "updatedAt" = NOW()
            WHERE id = $1 AND "organizationId" = $3
            RETURNING id, sku, name, stock, "isArchived" AS "isArchived", "archivedAt" AS "archivedAt"`,
-          [parsedId, actor.userId, organizationId]
-        );
+          params: [parsedId, actor.userId, organizationId],
+        });
         return {
           statusCode: 200,
           headers: getCorsHeaders(event),
@@ -1266,8 +1330,12 @@ export async function handler(event = {}) {
             body: JSON.stringify({ error: "Only owners and admins can restore archived inventory items." }),
           };
         }
-        const result = await client.query(
-          `UPDATE "product"
+        const result = await runProductLifecycleChange(client, {
+          event,
+          user: authenticatedUser,
+          organizationId,
+          action: "PRODUCT_RESTORED",
+          sql: `UPDATE "product"
            SET "isArchived" = false,
                "isActive" = true,
                "archivedAt" = NULL,
@@ -1277,8 +1345,8 @@ export async function handler(event = {}) {
                "updatedAt" = NOW()
            WHERE id = $1 AND "organizationId" = $3
            RETURNING id, sku, name, stock, "isArchived" AS "isArchived"`,
-          [parsedId, actor.userId, organizationId]
-        );
+          params: [parsedId, actor.userId, organizationId],
+        });
         return {
           statusCode: 200,
           headers: getCorsHeaders(event),
@@ -1302,7 +1370,6 @@ export async function handler(event = {}) {
           body: JSON.stringify({ error: "Product id is required." }),
         };
       }
-
 
       if (await isWaterScopedInventoryProduct(client, organizationId, parsedId)) {
         return waterScopeConflictResponse(event);
@@ -1354,8 +1421,12 @@ export async function handler(event = {}) {
         };
       }
 
-      const result = await client.query(
-        `UPDATE "product"
+      const result = await runProductLifecycleChange(client, {
+        event,
+        user: authenticatedUser,
+        organizationId,
+        action: "PRODUCT_DELETED",
+        sql: `UPDATE "product"
          SET "isDeleted" = true,
              "isArchived" = false,
              "isActive" = false,
@@ -1368,8 +1439,8 @@ export async function handler(event = {}) {
              "updatedAt" = NOW()
          WHERE id = $1 AND "organizationId" = $3
          RETURNING id, sku, name, stock, "deletedAt" AS "deletedAt"`,
-        [parsedId, actor.userId, organizationId]
-      );
+        params: [parsedId, actor.userId, organizationId],
+      });
       return {
         statusCode: 200,
         headers: getCorsHeaders(event),
@@ -1468,7 +1539,6 @@ export async function handler(event = {}) {
           getPayloadProductCode(payload)
         );
         sourceCategoryCode = requestedSourceCategoryCode || resolveSourceCategoryCodeForCategory(sourceCategory);
-        await ensureSourceCategoryValue(client, sourceCategoryCode);
       }
 
       if (specificCategory) {
@@ -1484,11 +1554,9 @@ export async function handler(event = {}) {
           ) || await createSourceCategory(client, organizationId, resolvedSpecificSource.sourceName);
           sourceCategory = linkedSourceCategory;
           sourceCategoryCode = resolvedSpecificSource.sourceCode;
-          await ensureSourceCategoryValue(client, sourceCategoryCode);
         }
         if (sourceCategory && !sourceCategoryCode) {
           sourceCategoryCode = resolveSourceCategoryCodeForCategory(sourceCategory);
-          await ensureSourceCategoryValue(client, sourceCategoryCode);
         }
         if (sourceCategory) {
           await createSpecificCategory(client, organizationId, {
@@ -1639,7 +1707,6 @@ export async function handler(event = {}) {
       const resolvedSourceCode = normalizeSourceCategoryCodeValue(
         getPayloadProductCode(payload)
       ) || resolveSourceCategoryCodeForCategory(category);
-      await ensureSourceCategoryValue(client, resolvedSourceCode);
       await createSpecificCategory(client, organizationId, {
         name: specificCategory,
         sourceCategoryId: category.id,
@@ -1756,7 +1823,6 @@ export async function handler(event = {}) {
         };
       }
       const sourceCategoryCode = resolveSourceCategoryCodeForCategory(category);
-      await ensureSourceCategoryValue(client, sourceCategoryCode);
 
       const actor = buildActorFromUser(authUser);
       const beforeRes = await client.query(
@@ -1900,11 +1966,8 @@ export async function handler(event = {}) {
     }
 
     const priceInput = payload.price ?? payload.priceCents ?? payload.price_cents;
-    const priceValue = parseNumber(priceInput);
-    const priceCents = Math.max(
-      0,
-      Math.round(Number.isInteger(priceValue) ? priceValue : priceValue * 100)
-    );
+    const priceCentsInput = toCents(priceInput);
+    const priceCents = priceCentsInput ?? 0;
 
     const hasStockInput = Object.prototype.hasOwnProperty.call(payload, "stock")
       || Object.prototype.hasOwnProperty.call(payload, "quantity");
@@ -1924,9 +1987,14 @@ export async function handler(event = {}) {
     const purchasePriceCad = toCents(purchasePriceCadInput);
     const saleValueInput = payload.saleValue ?? payload.saleValueCents ?? payload.sale_value;
     const saleValue = toCents(saleValueInput);
+    if (
+      [priceCentsInput, purchasePriceGbp, purchasePriceGhs, purchasePriceCad, saleValue].some(Number.isNaN)
+    ) {
+      return errorResponse(event, 400, { error: MONEY_FORMAT_ERROR, code: "VALIDATION_ERROR" });
+    }
     const parsedId = Number(payload.id);
-    const reorderLevelRaw = Number(payload.reorderLevel ?? payload.reorder_level);
-    const reorderQuantityRaw = Number(payload.reorderQuantity ?? payload.reorder_quantity);
+    const reorderLevelInput = parseReorderInput(payload.reorderLevel ?? payload.reorder_level);
+    const reorderQuantityInput = parseReorderInput(payload.reorderQuantity ?? payload.reorder_quantity);
     const hasVendorIdsInput = Object.prototype.hasOwnProperty.call(payload, "vendorIds");
     const hasVendorIdInput = Object.prototype.hasOwnProperty.call(payload, "vendorId");
     const hasVendorLinkInput = hasVendorIdsInput || hasVendorIdInput;
@@ -1938,16 +2006,19 @@ export async function handler(event = {}) {
     const { vendorIds: requestedVendorIds, invalid: hasInvalidVendorIds } =
       parseVendorIdsInput(vendorLinkInput);
     const isUpdate = Number.isFinite(parsedId) && parsedId > 0;
-    const reorderLevel = Number.isFinite(reorderLevelRaw)
-      ? Math.max(0, Math.round(reorderLevelRaw))
+    // A missing reorder value keeps the stored one on update (RB-40); NULL would
+    // violate the NOT NULL columns before the upsert's COALESCE could apply.
+    // A new item without a level takes the default from Settings (RB-17).
+    const reorderLevel = reorderLevelInput.provided
+      ? reorderLevelInput.value
       : isUpdate
         ? null
-        : 2;
-    const reorderQuantity = Number.isFinite(reorderQuantityRaw)
-      ? Math.max(0, Math.round(reorderQuantityRaw))
+        : (await readStockDefaults(client, organizationId)).lowStockLevel;
+    const reorderQuantity = reorderQuantityInput.provided
+      ? reorderQuantityInput.value
       : isUpdate
         ? null
-        : 0;
+        : DEFAULT_REORDER_QUANTITY;
 
     const authUser = authenticatedUser;
     const actor = buildActorFromUser(authUser);
@@ -1957,7 +2028,7 @@ export async function handler(event = {}) {
       return {
         statusCode: 403,
         headers: getCorsHeaders(event),
-        body: JSON.stringify({ error: "Only owners, admins, and managers can create inventory items." }),
+        body: JSON.stringify({ error: "Only owners and admins can create inventory items." }),
       };
     }
 
@@ -2009,6 +2080,34 @@ export async function handler(event = {}) {
     let nextReorderLevel = reorderLevel;
     let nextReorderQuantity = reorderQuantity;
     let previousStock = null;
+    let previousProduct = null;
+    let previousVendorIds = [];
+    // Website visibility (D1), unit (RB-12) and ownership (owner decision #5).
+    // New items start hidden and counted in "each"; without an explicit choice,
+    // an item saved with a supplier is outsourced, as the Stock page inferred.
+    const catalogueFieldsInput = parseCatalogueFieldsInput(payload);
+    if (catalogueFieldsInput.error) {
+      return errorResponse(event, 400, { error: catalogueFieldsInput.error, code: "VALIDATION_ERROR" });
+    }
+    const expectedInput = parseExpectedValues(payload, { includeCost: canViewCostPrices(authUser) });
+    if (expectedInput.error) {
+      return errorResponse(event, 400, { error: expectedInput.error, code: "VALIDATION_ERROR" });
+    }
+    let nextShowOnWebsite = catalogueFieldsInput.showOnWebsite ?? false;
+    let nextUnit = catalogueFieldsInput.unit ?? DEFAULT_STOCK_UNIT;
+    let nextOwnership = catalogueFieldsInput.ownership
+      ?? (hasVendorLinkInput && requestedVendorIds.length ? "outsourced" : "owned");
+
+    if (reorderLevelInput.invalid || reorderQuantityInput.invalid) {
+      return {
+        statusCode: 400,
+        headers: getCorsHeaders(event),
+        body: JSON.stringify({
+          error: "Reorder level and reorder quantity must be zero or more.",
+          code: "VALIDATION_ERROR",
+        }),
+      };
+    }
 
     if (hasVendorLinkInput && hasInvalidVendorIds) {
       return {
@@ -2051,7 +2150,10 @@ export async function handler(event = {}) {
            "attendantsNeeded",
            "imageUrl",
            "reorderLevel",
-           "reorderQuantity"
+           "reorderQuantity",
+           "showOnWebsite",
+           unit,
+           ownership
          FROM "product"
          WHERE id = $1 AND "organizationId" = $2
            AND NOT EXISTS (
@@ -2073,6 +2175,12 @@ export async function handler(event = {}) {
       }
 
       const currentProduct = existing.rows[0];
+      if (nextReorderLevel === null) {
+        nextReorderLevel = Number(currentProduct.reorderLevel ?? DEFAULT_REORDER_LEVEL);
+      }
+      if (nextReorderQuantity === null) {
+        nextReorderQuantity = Number(currentProduct.reorderQuantity ?? DEFAULT_REORDER_QUANTITY);
+      }
       previousStock = Number(currentProduct.stock || 0);
       if (!hasStockInput) nextStock = previousStock;
       if (nextStock !== previousStock) {
@@ -2095,6 +2203,19 @@ export async function handler(event = {}) {
             ? [Number(currentProduct.vendorId)]
             : []
       );
+      if (expectedInput.expected) {
+        const stale = findStaleFields(currentProduct, expectedInput.expected, { vendorIds: currentVendorIds });
+        if (stale.fields.length) {
+          return errorResponse(event, 409, {
+            error: "Someone else changed this item since you opened it. Review their changes, then save again.",
+            code: "STALE_EDIT",
+            fields: stale.fields,
+            current: stale.current,
+          });
+        }
+      }
+      previousProduct = currentProduct;
+      previousVendorIds = currentVendorIds;
       sku = currentProduct.sku;
       nextVendorIds = hasVendorLinkInput ? requestedVendorIds : currentVendorIds;
       nextItemType = requestedItemType || currentProduct.itemType || "STANDARD";
@@ -2187,7 +2308,7 @@ export async function handler(event = {}) {
           headers: getCorsHeaders(event),
           body: JSON.stringify({
             status: "pending_approval",
-            message: "Changes sent for manager approval.",
+            message: "Changes sent for owner or admin approval.",
             request: requestResult.rows[0],
           }),
         };
@@ -2212,11 +2333,26 @@ export async function handler(event = {}) {
         nextReorderLevel = currentProduct.reorderLevel;
         nextReorderQuantity = currentProduct.reorderQuantity;
       }
+      if (!canEditInventoryDirectly(actorRole) || catalogueFieldsInput.showOnWebsite === undefined) {
+        nextShowOnWebsite = currentProduct.showOnWebsite === true;
+      }
+      if (!canEditInventoryDirectly(actorRole) || catalogueFieldsInput.unit === undefined) {
+        nextUnit = currentProduct.unit || DEFAULT_STOCK_UNIT;
+      }
+      if (!canEditInventoryDirectly(actorRole) || catalogueFieldsInput.ownership === undefined) {
+        nextOwnership = currentProduct.ownership || "owned";
+      }
     } else {
       sku = generateSku(name, nextSourceCategoryCode);
+      if (!canViewCostPrices(authUser)) {
+        // Someone who cannot see cost prices cannot set them either (RB-08).
+        nextPurchasePriceGbp = null;
+        nextPurchasePriceGhs = null;
+        nextPurchasePriceCad = null;
+        nextSaleValue = null;
+      }
     }
 
-    await ensureSourceCategoryValue(client, nextSourceCategoryCode);
     if (nextSpecificCategory) {
       await createSpecificCategory(client, organizationId, {
         name: nextSpecificCategory,
@@ -2256,12 +2392,15 @@ export async function handler(event = {}) {
         "imageUrl",
         "reorderLevel",
         "reorderQuantity",
+        "showOnWebsite",
+        "unit",
+        "ownership",
         "isActive",
         "lastUpdatedByUserId",
         "lastUpdatedAt",
         "createdAt",
         "updatedAt"
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,true,$25,NOW(),NOW(),NOW())
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,true,$28,NOW(),NOW(),NOW())
       ON CONFLICT ("organizationId", "sku") DO UPDATE
       SET "barcode" = EXCLUDED."barcode",
           "name" = EXCLUDED."name",
@@ -2285,6 +2424,9 @@ export async function handler(event = {}) {
           "imageUrl" = COALESCE(EXCLUDED."imageUrl", "product"."imageUrl"),
           "reorderLevel" = COALESCE(EXCLUDED."reorderLevel", "product"."reorderLevel"),
           "reorderQuantity" = COALESCE(EXCLUDED."reorderQuantity", "product"."reorderQuantity"),
+          "showOnWebsite" = EXCLUDED."showOnWebsite",
+          "unit" = EXCLUDED."unit",
+          "ownership" = EXCLUDED."ownership",
           "isActive" = true,
           "lastUpdatedByUserId" = EXCLUDED."lastUpdatedByUserId",
           "lastUpdatedAt" = NOW(),
@@ -2314,6 +2456,9 @@ export async function handler(event = {}) {
         "attendantsNeeded" AS "attendantsNeeded",
         "reorderLevel",
         "reorderQuantity",
+        "showOnWebsite",
+        unit,
+        ownership,
         "isActive" AS status,
         CASE
           WHEN COALESCE("isActive", true) = false THEN 'Unavailable'
@@ -2355,6 +2500,9 @@ export async function handler(event = {}) {
         nextImageUrl,
         nextReorderLevel,
         nextReorderQuantity,
+        nextShowOnWebsite,
+        nextUnit,
+        nextOwnership,
         actor.userId,
       ]);
 
@@ -2386,6 +2534,36 @@ export async function handler(event = {}) {
         });
       }
 
+      if (isUpdate) {
+        const diff = describeProductChanges(previousProduct, created, {
+          vendorIds: { from: previousVendorIds, to: syncedVendorIds },
+        });
+        if (hasProductChanges(diff)) {
+          await writeProductAudit(client, {
+            event,
+            user: authUser,
+            organizationId,
+            action: "PRODUCT_UPDATED",
+            product: created,
+            diff,
+          });
+        }
+      } else if (created) {
+        await writeProductAudit(client, {
+          event,
+          user: authUser,
+          organizationId,
+          action: "PRODUCT_CREATED",
+          product: created,
+          metadata: {
+            showOnWebsite: created.showOnWebsite === true,
+            unit: created.unit,
+            ownership: created.ownership,
+            openingStock: nextStock,
+          },
+        });
+      }
+
       await client.query("COMMIT");
     } catch (transactionError) {
       await client.query("ROLLBACK").catch(() => {});
@@ -2395,7 +2573,7 @@ export async function handler(event = {}) {
     return {
       statusCode: isUpdate ? 200 : 201,
       headers: getCorsHeaders(event),
-      body: JSON.stringify(withInventoryAliases({
+      body: JSON.stringify(redactCostFields(withInventoryAliases({
         ...created,
         sourceCategoryName: selectedSourceCategory?.name || null,
         sourceCategorySlug: selectedSourceCategory?.slug || null,
@@ -2404,7 +2582,7 @@ export async function handler(event = {}) {
         vendorIds: syncedVendorIds,
         lastUpdatedByName: actor.userName,
         lastUpdatedByEmail: actor.userEmail,
-      })),
+      }), canViewCostPrices(authUser))),
     };
   } catch (err) {
     console.error("❌ Database error:", err);

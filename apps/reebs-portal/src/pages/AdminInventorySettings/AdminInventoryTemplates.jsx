@@ -4,6 +4,8 @@ import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import { InlineNotice } from "../../components/InlineNotice/InlineNotice";
 import { reebsApiResponse } from "../../api/client.js";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminInventorySettings.css";
 
 const inventoryTemplateSection = "inventory-templates";
@@ -135,7 +137,7 @@ function AdminInventoryTemplates() {
   return (
     <div className="admin-page inventory-admin-settings-page">
       <div className="admin-shell">
-        <AdminBreadcrumb items={[{ label: "Inventory", to: "/admin/inventory" }, { label: "Templates" }]} />
+        <AdminBreadcrumb items={[{ label: "Stock", to: "/admin/inventory" }, { label: "Templates" }]} />
         <AdminPageHeader
           title="Inventory template drafts"
           subtitle="Review stored draft wording. These drafts are not applied to outgoing messages or documents."

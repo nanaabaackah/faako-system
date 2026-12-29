@@ -3,7 +3,6 @@ import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
 import {
   backfillProductVendorLinksFromProducts,
-  ensureProductVendorLinksTable,
   getProductVendorIdsMap,
   getVendorProductSummaries,
   setProductVendorLinks,
@@ -23,66 +22,6 @@ export const requiredVendorsPermission = (method) =>
 
 export const canAccessVendorsMethod = (user, method) =>
   hasPermission(user, requiredVendorsPermission(method));
-
-const tableStatements = [
-  `CREATE TABLE IF NOT EXISTS "vendor" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER DEFAULT 1,
-    "name" TEXT NOT NULL,
-    "contactName" TEXT,
-    "email" TEXT,
-    "phone" TEXT,
-    "mobileMoneyNumber" TEXT,
-    "address" TEXT,
-    "bankName" TEXT,
-    "bankAccount" TEXT,
-    "leadTimeDays" INTEGER,
-    "suppliedItems" TEXT[] NOT NULL DEFAULT '{}'::text[],
-    "notes" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "organizationId" INTEGER DEFAULT 1`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "contactName" TEXT`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "email" TEXT`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "phone" TEXT`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "mobileMoneyNumber" TEXT`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "address" TEXT`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "bankName" TEXT`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "bankAccount" TEXT`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "leadTimeDays" INTEGER`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "suppliedItems" TEXT[] DEFAULT '{}'::text[]`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "notes" TEXT`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-  `ALTER TABLE "vendor" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-];
-
-const productLinkStatements = [
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "organizationId" INTEGER DEFAULT 1`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "vendorId" INTEGER`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isDeleted" BOOLEAN DEFAULT false`,
-  `ALTER TABLE "product" ADD COLUMN IF NOT EXISTS "isArchived" BOOLEAN DEFAULT false`,
-];
-
-const ensureVendorTable = async (client) => {
-  for (const statement of tableStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Vendor table check failed:", err?.message || err);
-    }
-  }
-};
-
-const ensureProductLinkColumns = async (client) => {
-  for (const statement of productLinkStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Product link column check failed:", err?.message || err);
-    }
-  }
-};
 
 const hasColumn = async (client, tableName, columnName) => {
   const result = await client.query(
@@ -227,9 +166,6 @@ export async function handler(event = {}) {
       return authResult.errorResponse;
     }
     const { organizationId } = authResult;
-    await ensureVendorTable(client);
-    await ensureProductLinkColumns(client);
-    await ensureProductVendorLinksTable(client);
     await backfillProductVendorLinksFromProducts(client, organizationId);
     const hasVendorOrganizationId = await hasColumn(client, "vendor", "organizationId");
     const hasProductOrganizationId = await hasColumn(client, "product", "organizationId");

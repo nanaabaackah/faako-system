@@ -33,7 +33,7 @@ body.admin-theme .reebs-dashboard-header .admin-subtitle { color: var(--dashboar
   align-items: center;
 }
 
-.reebs-dashboard-header-actions { flex: 0 0 auto; gap: 0.65rem; }
+.reebs-dashboard-header-actions { flex: 0 0 auto; gap: var(--sys-space-2, 8px); }
 .reebs-dashboard-activity-stack { min-width: 0; }
 .reebs-dashboard-operations { margin: 0; }
 .reebs-dashboard-operations > div { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 0.75rem; padding: 0.5rem 0; }
@@ -194,10 +194,10 @@ body.admin-theme .reebs-dashboard-header .admin-subtitle { color: var(--dashboar
   position: relative;
   display: grid;
   align-content: start;
-  gap: 0.35rem;
+  gap: var(--sys-space-1, 4px);
   min-width: 0;
   min-height: 9.25rem;
-  padding: 0.9rem 0.9rem 3.75rem;
+  padding: var(--sys-space-4, 16px) var(--sys-space-4, 16px) 3.75rem;
   color: var(--sys-text);
   text-decoration: none;
   transition: transform 160ms ease, box-shadow 160ms ease;
@@ -385,7 +385,7 @@ body.admin-theme .reebs-dashboard-header .admin-subtitle { color: var(--dashboar
 }
 
 @media (max-width: 560px) {
-  .reebs-dashboard-section { padding: 0.85rem; }
+  .reebs-dashboard-section { padding: var(--sys-space-3, 12px); }
   .reebs-dashboard-section-head { align-items: flex-start; flex-direction: column; }
   .reebs-dashboard-section-actions { width: 100%; justify-content: space-between; }
   .reebs-dashboard-summary-card { min-height: 8.6rem; }
@@ -424,8 +424,9 @@ body.admin-theme .reebs-dashboard-header .admin-subtitle { color: var(--dashboar
 .reebs-dashboard-main-grid .reebs-dashboard-collections { margin: 0; min-height: 23rem; }
 .reebs-dashboard-summary-card.is-finance .reebs-dashboard-summary-copy strong { white-space: normal; overflow-wrap: anywhere; }
 .reebs-dashboard-lower-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
-.reebs-dashboard-lower-grid .reebs-dashboard-alert { grid-template-columns: auto minmax(0, 1fr); }
-.reebs-dashboard-lower-grid .reebs-dashboard-alert > a { grid-column: 2; justify-self: start; }
+.reebs-dashboard-lower-grid .reebs-dashboard-alert { grid-template-columns: auto minmax(0, 1fr) auto; }
+/* The open action is one icon, so it stays on the item's row (UI-14). */
+.reebs-dashboard-lower-grid .reebs-dashboard-alert > a { grid-column: 3; justify-self: end; }
 .reebs-dashboard-create { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.75rem; text-decoration: none; }
 .reebs-dashboard-header-actions .reebs-dashboard-icon-button { width: 2.75rem; padding: 0.5rem; }
 .reebs-dashboard-collections-chart { width: 100%; height: auto; min-height: 12rem; display: block; }
@@ -515,4 +516,40 @@ body.admin-theme .reebs-dashboard-page .reebs-dashboard-activity .admin-table :i
   .reebs-dashboard-create { grid-column: auto; }
   .reebs-dashboard-collections-chart text { font-size: 22px; }
   .reebs-dashboard-lower-grid .reebs-dashboard-alert-icon { display: grid; }
+}
+
+/* R5: stock at a glance. A plain heading (openings are not carded), then a card grid. */
+.reebs-dashboard-stock { margin-top: 16px; }
+.reebs-dashboard-stock-head { display: grid; gap: 4px; margin-bottom: 12px; }
+.reebs-dashboard-stock-head h2 {
+  margin: 0;
+  color: var(--sys-text);
+  font-family: var(--sys-font-display);
+  font-size: clamp(1.08rem, 2vw, 1.28rem);
+  line-height: 1.25;
+}
+.reebs-dashboard-stock-head p { max-width: 48rem; margin: 0; color: var(--dashboard-muted); font-size: 0.86rem; }
+.reebs-dashboard-stock-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.reebs-dashboard-stock-grid .reebs-dashboard-summary-card { min-height: 9rem; }
+.reebs-dashboard-stock-grid .reebs-dashboard-summary-card.is-finance .reebs-dashboard-summary-copy strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1150px) {
+  .reebs-dashboard-stock-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .reebs-dashboard-stock-grid { gap: 8px; }
+  .reebs-dashboard-stock-grid .reebs-dashboard-summary-card {
+    min-height: 0;
+    padding: 12px;
+    gap: 4px;
+  }
+  .reebs-dashboard-stock-grid .reebs-dashboard-summary-icon,
+  .reebs-dashboard-stock-grid .reebs-dashboard-card-action { display: none; }
+  .reebs-dashboard-stock-grid .reebs-dashboard-summary-copy strong { font-size: 1.3rem; }
 }

@@ -7,22 +7,24 @@ import { Client } from "pg";
 import { hashPassword, verifyPassword } from "../../utils/passwords.js";
 import { isCrossSiteBrowserRequest, json } from "./_shared/http.js";
 import { buildUserSessionCookie, signUserToken } from "./_shared/userAuth.js";
-import { ensureUserPersonalEmailColumn } from "./_shared/userPersonalEmail.js";
 import { getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
 import { toReebsSessionUserDto } from "@faako/api-contracts/reebs";
+import { canViewCostPrices } from "./_shared/accessControl.js";
+import { isSuperuser, presentSessionUser } from "./_shared/superuser.js";
 import { reebsLoginInputSchema, validationIssues } from "@faako/validation";
 import {
   createUserSession,
-  ensureUserSessionsTable,
   USER_SESSION_TTL_MS,
 } from "./_shared/userSessions.js";
 import { applyWindowRateLimit, getRequestClientIp } from "./_shared/requestRateLimit.js";
+import { clearLoginLockout, recordFailedLogin } from "./_shared/loginLockout.js";
 const SESSION_ONLY_TTL_MS = 1000 * 60 * 60 * 12;
 
 const respond = (event, statusCode, payload = {}, extraHeaders = {}) =>
   json(event, statusCode, payload, { methods: "POST, OPTIONS", extraHeaders });
 
-export const toSafeLoginUser = (user = {}) => toReebsSessionUserDto(user);
+// A Superuser signs in as an Owner plus capabilities.isSuperuser (RB-28).
+export const toSafeLoginUser = (user = {}) => toReebsSessionUserDto(presentSessionUser(user));
 
 export const buildSuccessfulLoginResponse = (
   event,
@@ -33,6 +35,11 @@ export const buildSuccessfulLoginResponse = (
   sessionCreatedAt: session.createdAt,
   sessionLastSeenAt: session.lastSeenAt,
   expiresInHours: Math.round(sessionTtlMs / (1000 * 60 * 60)),
+  // UX only, as in authSession: the API strips cost fields itself (RB-08).
+  capabilities: {
+    canViewCostPrices: canViewCostPrices(presentSessionUser(user)),
+    isSuperuser: isSuperuser(user),
+  },
 }, {
   "Set-Cookie": buildUserSessionCookie(event, token, { ttlMs: sessionTtlMs }),
 });
@@ -98,17 +105,16 @@ export async function handler(event) {
         retryAfterSeconds: requestLimit.retryAfterSeconds,
       }, { "Retry-After": String(requestLimit.retryAfterSeconds) });
     }
-    await ensureUserPersonalEmailColumn(client);
     const result = isUsernameOnly
       ? await client.query(
-        `SELECT id, "firstName", "lastName", "fullName", email, "personalEmail", role, "organizationId", password, "loginAttempts", "lockedUntil"
+        `SELECT id, "firstName", "lastName", "fullName", email, "personalEmail", role, "organizationId", permissions, password, "loginAttempts", "lockedUntil"
          FROM "user"
          WHERE SPLIT_PART(LOWER(email), '@', 1) = $1
          LIMIT 1`,
         [normalizedEmail]
       )
       : await client.query(
-        `SELECT id, "firstName", "lastName", "fullName", email, "personalEmail", role, "organizationId", password, "loginAttempts", "lockedUntil"
+        `SELECT id, "firstName", "lastName", "fullName", email, "personalEmail", role, "organizationId", permissions, password, "loginAttempts", "lockedUntil"
          FROM "user"
          WHERE LOWER(email) = $1
          LIMIT 1`,
@@ -129,14 +135,7 @@ export async function handler(event) {
 
     const { isValid, needsRehash } = await verifyPassword(normalizedPassword, user.password);
     if (!isValid) {
-      const maxAttempts = 5;
-      const lockoutMs = 15 * 60 * 1000;
-      const newAttempts = (user.loginAttempts || 0) + 1;
-      const shouldLock = newAttempts >= maxAttempts;
-      await client.query(
-        `UPDATE "user" SET "loginAttempts" = $1, "lockedUntil" = $2 WHERE id = $3`,
-        [newAttempts, shouldLock ? new Date(Date.now() + lockoutMs) : null, user.id]
-      );
+      const { attempts: newAttempts, locked: shouldLock } = await recordFailedLogin(client, user.id);
       await writeAuditLog(client, {
         userId: user.id,
         organizationId: user.organizationId ?? null,
@@ -167,14 +166,8 @@ export async function handler(event) {
       }
     }
 
-    if (user.loginAttempts > 0 || user.lockedUntil) {
-      await client.query(
-        `UPDATE "user" SET "loginAttempts" = 0, "lockedUntil" = NULL WHERE id = $1`,
-        [user.id]
-      );
-    }
+    await clearLoginLockout(client, user.id);
 
-    await ensureUserSessionsTable(client);
     const session = await createUserSession(client, {
       organizationId: user.organizationId,
       userId: user.id,

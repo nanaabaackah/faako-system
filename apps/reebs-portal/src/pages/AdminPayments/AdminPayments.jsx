@@ -12,6 +12,8 @@ import TableSortHeader from "../../components/TableControls/TableSortHeader.jsx"
 import { nextTableSort } from "../../components/TableControls/tableRows.js";
 import { faRotateRight } from "../../icons/iconSet";
 import { formatCurrencyFromCents, formatDateTime, formatStatusLabel } from "../Orders/orderUi";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminPayments.css";
 
 const METHOD_OPTIONS = [

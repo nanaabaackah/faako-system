@@ -34,7 +34,7 @@ input[type="search"]::-webkit-search-results-decoration {
   z-index: 1;
   width: 100%;
   min-width: 0;
-  padding-left: 2.6rem !important;
+  padding-left: var(--sys-space-10, 40px) !important;
 }
 
 .search-field.has-value .search-field__input {

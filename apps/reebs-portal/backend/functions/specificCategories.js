@@ -5,7 +5,6 @@ import { requireInternalUser, respond } from "./_shared/internalApi.js";
 import {
   cleanInventoryText,
   createSpecificCategory,
-  ensureSpecificCategorySchema,
   findSourceCategoryById,
   findSourceCategoryByName,
   seedDefaultSourceCategories,
@@ -240,7 +239,6 @@ export async function handler(event = {}) {
     if (auth.errorResponse) return auth.errorResponse;
 
     const { authUser, organizationId } = auth;
-    await ensureSpecificCategorySchema(client);
     await seedDefaultSourceCategories(client, organizationId);
 
     if (method === "GET") {

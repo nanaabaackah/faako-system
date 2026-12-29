@@ -305,7 +305,9 @@ role. Verify that the deployed `DATABASE_URL` user is not a superuser, table own
 - Authenticated REEBS customer accounts and customer-owned order/invoice APIs do
   not exist. Design them separately with a customer session and ownership tests.
 - Runtime DDL blocks full database least privilege and makes RLS activation unsafe
-  without a staged migration programme.
+  without a staged migration programme. Update, 24 Dec 2026 (RB-05): handlers
+  reachable in v1.0.0 no longer run DDL. The remainder is in switched-off modules
+  and the Water webhook, listed in `backend/requestTimeDdl.test.js`.
 - Water currently links an optional generic customer row for sale context. A
   dedicated Water customer persistence boundary needs an approved data migration
   before changing existing behavior.

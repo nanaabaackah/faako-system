@@ -1,7 +1,7 @@
-@import url("https://fonts.cdnfonts.com/css/holiday-mango");
-@import url("https://fonts.googleapis.com/css2?family=Modak&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;500;600;700;800&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+/* Fonts are self-hosted (R8), as on the website. A third-party @import here could
+   blank the portal: this sheet arrives through lazily loaded route CSS, and Vite
+   rejects a route whose stylesheet reports an error, which a failed @import does. */
+@import "./fonts.css";
 
 :root {
   color-scheme: light;
@@ -271,6 +271,39 @@ body.admin-readonly::after {
 .portal-route-shell {
   position: relative;
   z-index: 1;
+}
+
+/* Plain frame for sign-in and password reset (UI-08). */
+.portal-auth-header {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #23262c;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.portal-auth-header img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+@media (max-width: 720px) {
+  /* Phones: the mark sits above the page instead of over its heading. */
+  .portal-auth-header {
+    position: relative;
+    top: auto;
+    left: auto;
+    margin: 8px 8px 0;
+  }
 }
 
 .shell-bottom-cta {

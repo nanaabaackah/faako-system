@@ -12,6 +12,7 @@
 ## Auth and roles
 
 - Verify login, session behavior, password reset, lockout behavior, and role-gated navigation.
+- Outside production, password reset email needs `EMAIL_FORCE_TO`: every email is sent to that one test inbox instead of the account's own address. Without it, `forgotPassword` answers 503 before looking up the account.
 - Check Owner, Admin, Manager, Staff, Warehouse, Driver, and Water access where relevant.
 
 ## API permissions
@@ -26,6 +27,8 @@
 - Run `pnpm --filter @faako/reebs-portal run predeploy:local` manually before deployment when Prisma migrations changed and you are not starting dev.
 - Root shortcut: `pnpm run predeploy:reebs-portal`.
 - Confirm backup or rollback strategy for any production data change.
+- New tables, columns and indexes go in a Prisma migration, never in a request handler
+  (`backend/requestTimeDdl.test.js` enforces this; see `architecture-foundation.md`).
 
 ## Customer/user data
 
@@ -54,7 +57,7 @@
 - Confirm Cloudflare Pages build command is `pnpm --filter @faako/reebs-portal build`.
 - Confirm Cloudflare Pages output directory is `apps/reebs-portal/dist`.
 - Confirm frontend `VITE_API_BASE_URL` points to `https://api.reebspartythemes.com`.
-- Confirm the API service currently starts with `pnpm --filter @faako/reebs-portal run server:with-migrate`. This compatibility path couples migration to startup; keep one deploying instance and follow the separation plan in `docs/apps/reebs/phase-9-operations.md`.
+- Confirm the API service starts with `pnpm --filter @faako/reebs-portal run start` (runs `node backend/server.js`; no migration at startup) and that its Railway pre-deploy command is `pnpm --filter @faako/reebs-portal run db:deploy:prod` (`db:deploy:staging` in staging). See `docs/apps/reebs/phase-9-operations.md`.
 - Confirm API service env includes server-only secrets such as `DATABASE_URL`, `USER_APP_SECRET`, email provider keys, and messaging provider keys.
 - Confirm hosted Postgres SSL config is valid. For Railway/self-signed chains, set `DATABASE_SSL_REJECT_UNAUTHORIZED=false` or provide `DATABASE_SSL_CA`.
 

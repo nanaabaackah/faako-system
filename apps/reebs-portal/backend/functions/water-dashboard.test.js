@@ -392,7 +392,7 @@ const assertDashboard = (response, role) => {
   assert.equal(dashboard.scope, "water");
   assert.equal(dashboard.businessUnit, "WATER");
   assert.equal(fixture.closed, true);
-  assert.deepEqual(fixture.authorization.roles, ["owner", "admin", "manager", "water"]);
+  assert.deepEqual(fixture.authorization.roles, ["owner", "admin", "water"]);
   assert.equal(fixture.authorization.allowCrossOrgForRoles, undefined);
   return dashboard;
 };
@@ -526,7 +526,7 @@ test("Water dashboard includes partial collections once, separate from sales rev
   assert.equal(fixture.queries.some(({ statement }) => /^UPDATE "waterSale"/.test(statement)), false);
 });
 
-for (const role of ["owner", "admin", "manager", "water"]) {
+for (const role of ["owner", "admin", "water"]) {
   test(`Water GET returns ${role} capabilities with its standalone dashboard`, async () => {
     fixture = createFixture(role);
     const dashboard = assertDashboard(await handler({ httpMethod: "GET", headers: {} }), role);
@@ -543,7 +543,7 @@ for (const role of ["owner", "admin", "manager", "water"]) {
     }
   });
 
-  if (role === "water" || role === "manager") continue;
+  if (role === "water") continue;
 
   test(`Water restock response retains ${role} capabilities and entered cost`, async () => {
     fixture = createFixture(role);
@@ -572,20 +572,21 @@ test("Water backend denies users without Water access", async () => {
   fixture = createFixture("staff");
   const response = await handler({ httpMethod: "GET", headers: {} });
   assert.equal(response.statusCode, 403);
-  assert.deepEqual(fixture.authorization.roles, ["owner", "admin", "manager", "water"]);
+  assert.deepEqual(fixture.authorization.roles, ["owner", "admin", "water"]);
   assert.deepEqual(fixture.queries, []);
 });
 
-test("Water Managers can read but cannot write Water data", async () => {
-  fixture = createFixture("manager");
-  const response = await handler({
-    httpMethod: "POST",
-    headers: {},
-    body: JSON.stringify({ action: "restock", quantity: 3, unitCost: "24.00" }),
-  });
-  assert.equal(response.statusCode, 403);
-  assert.equal(fixture.authorization.permission, "water:write");
-  assert.deepEqual(fixture.queries, []);
+// v1 has no Manager role (owner, 25 Dec 2026): a leftover label reads as Staff.
+test("a leftover Manager label can neither read nor write Water data", async () => {
+  for (const request of [
+    { httpMethod: "GET", headers: {} },
+    { httpMethod: "POST", headers: {}, body: JSON.stringify({ action: "restock", quantity: 3, unitCost: "24.00" }) },
+  ]) {
+    fixture = createFixture("manager");
+    const response = await handler(request);
+    assert.equal(response.statusCode, 403, request.httpMethod);
+    assert.deepEqual(fixture.queries, [], request.httpMethod);
+  }
 });
 
 test("Water GET never supplies an invented purchase cost on an empty ledger", async () => {
@@ -925,7 +926,7 @@ test("an order line price override still needs pricing permission", async () => 
   assert.equal(JSON.parse(response.body).code, "WATER_PRICE_OVERRIDE_FORBIDDEN");
 });
 
-test("a Water manager cannot create orders", async () => {
+test("a leftover Manager label cannot create Water orders", async () => {
   fixture = createFixture("manager");
   const response = await postWater(mixedOrder());
   assert.equal(response.statusCode, 403);
@@ -1090,7 +1091,7 @@ test("a turned-off payment method is refused on new orders, and pay-later uses t
 });
 
 test("only an owner or admin can change Water settings", async () => {
-  for (const role of ["water", "manager"]) {
+  for (const role of ["water"]) {
     fixture = createFixture(role);
     const response = await postWater({ action: "update_water_settings", creditTermsDays: 7,
       paymentMethods: { momo: true, credit: true }, products: [] });
@@ -1104,7 +1105,7 @@ test("only an owner or admin can change Water settings", async () => {
 const getReport = (query) => handler({ httpMethod: "GET", headers: {}, queryStringParameters: query });
 
 test("reports are for owners and admins only", async () => {
-  for (const role of ["water", "manager"]) {
+  for (const role of ["water"]) {
     fixture = createFixture(role);
     const response = await getReport({ report: "sales" });
     assert.equal(response.statusCode, 403, role);
@@ -1177,7 +1178,7 @@ test("phone numbers are read and exported only when asked, and corrections follo
 
 // Activity (RW-12).
 test("the activity log is for owners and admins, Water events only, and never returns raw metadata", async () => {
-  for (const role of ["water", "manager"]) {
+  for (const role of ["water"]) {
     fixture = createFixture(role);
     const response = await getReport({ activity: "1" });
     assert.equal(response.statusCode, 403, role);

@@ -6,9 +6,10 @@ import {
   getReebsNavigationOrder,
 } from "./adminNavigationHierarchy.js";
 
-test("portal navigation follows the Phase 2 business hierarchy", () => {
+test("portal navigation follows the business hierarchy, with Stock as its own group", () => {
   assert.deepEqual(REEBS_NAVIGATION_GROUPS, [
     "Overview",
+    "Stock",
     "Sales & Rentals",
     "Operations",
     "Finance",
@@ -19,6 +20,10 @@ test("portal navigation follows the Phase 2 business hierarchy", () => {
   assert.equal(REEBS_NAVIGATION_GROUP_BY_KEY.documents, "Operations");
   assert.equal(REEBS_NAVIGATION_GROUP_BY_KEY.customers, "Sales & Rentals");
   assert.equal(REEBS_NAVIGATION_GROUP_BY_KEY.water, "Water Business");
+  assert.equal(REEBS_NAVIGATION_GROUP_BY_KEY.inventory, "Stock");
+  assert.equal(REEBS_NAVIGATION_GROUP_BY_KEY.maintenance, "Stock");
+  assert.equal(REEBS_NAVIGATION_GROUP_BY_KEY.roles, "Administration");
+  assert.equal(REEBS_NAVIGATION_GROUP_BY_KEY.settings, "Administration");
 });
 
 test("Water remains separate and core task order is intentional", () => {

@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { ErpStatusBadge, SidebarEdgeToggle, useSidebarCollapsedState } from "@faako/ui";
+import { REEBS_MODULE_KEYS, isReebsModuleActive } from "@faako/config";
 import "./PortalSidebar.css";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -47,8 +48,8 @@ import {
 } from "../../utils/adminAccess";
 
 const MOBILE_QUERY = "(max-width: 720px)";
-const REEBS_PORTAL_LOGO_LIGHT = "/imgs/brand/reebs_logo2.svg";
-const REEBS_PORTAL_LOGO_DARK = "/imgs/icons/logo2-white.svg";
+// One REEBS logo in both themes (owner, 29 Dec): the old dark-theme SVG was a generic icon.
+const REEBS_PORTAL_LOGO = "/imgs/brand/reebs_logo2.webp";
 const ADMIN_THEME_MEDIA_QUERY = "(prefers-color-scheme: dark)";
 
 const getSearchShortcutLabel = () => {
@@ -237,11 +238,18 @@ function PortalSidebar({ apps = DEFAULT_APPS }) {
   const isAuthenticated = Boolean(user);
   const userRole = normalizeAdminRole(user?.role);
   const isWaterUser = isWaterPortalRole(userRole);
-  const canSearchInvoices = canAccessPrivilegedPortalArea(userRole);
-  const canAccessCustomers = canAccessPortalCustomerDirectory(userRole);
-  const canAccessInventoryRecords = canAccessPortalInventory(userRole);
-  const canAccessOrdersModule = canAccessPortalOrders(userRole);
-  const canAccessBookingsModule = canAccessPortalBookings(userRole);
+  // Role access and the REEBS v1.0.0 module policy must both allow a module
+  // before search or notifications request its records (RB-10).
+  const canSearchInvoices =
+    canAccessPrivilegedPortalArea(userRole) && isReebsModuleActive(REEBS_MODULE_KEYS.INVOICING);
+  const canAccessCustomers =
+    canAccessPortalCustomerDirectory(userRole) && isReebsModuleActive(REEBS_MODULE_KEYS.CUSTOMERS);
+  const canAccessInventoryRecords =
+    canAccessPortalInventory(userRole) && isReebsModuleActive(REEBS_MODULE_KEYS.STOCK);
+  const canAccessOrdersModule =
+    canAccessPortalOrders(userRole) && isReebsModuleActive(REEBS_MODULE_KEYS.ORDERS);
+  const canAccessBookingsModule =
+    canAccessPortalBookings(userRole) && isReebsModuleActive(REEBS_MODULE_KEYS.BOOKINGS);
   const canViewNotifications = canAccessOrdersModule || canAccessBookingsModule;
   const authLabel = isAuthenticated ? "Sign out" : "Sign in";
   const authIcon = isAuthenticated ? faArrowRightFromBracket : faArrowRightToBracket;
@@ -268,8 +276,7 @@ function PortalSidebar({ apps = DEFAULT_APPS }) {
     [user?.id]
   );
   const searchShortcutLabel = useMemo(() => getSearchShortcutLabel(), []);
-  const portalLogoSrc =
-    resolvedAdminTheme === "dark" ? REEBS_PORTAL_LOGO_DARK : REEBS_PORTAL_LOGO_LIGHT;
+  const portalLogoSrc = REEBS_PORTAL_LOGO;
   const expanded = !isSidebarCollapsed;
 
   const normalizedPath = useMemo(() => normalizePath(location.pathname), [location.pathname]);
@@ -866,7 +873,7 @@ function PortalSidebar({ apps = DEFAULT_APPS }) {
           return (
             <React.Fragment key={app.label}>
             {startsGroup ? (
-              <li className="portal-sidebar__group-label" role="presentation">
+              <li className="portal-sidebar__group-label">
                 <span>{app.navigationGroup}</span>
               </li>
             ) : null}
@@ -914,7 +921,7 @@ function PortalSidebar({ apps = DEFAULT_APPS }) {
         return (
           <React.Fragment key={app.label}>
           {startsGroup ? (
-            <li className={`portal-sidebar__group-label${app.navigationGroup === "Water Business" ? " portal-sidebar__group-label--water" : ""}`} role="presentation">
+            <li className={`portal-sidebar__group-label${app.navigationGroup === "Water Business" ? " portal-sidebar__group-label--water" : ""}`}>
               <span>{app.navigationGroup}</span>
             </li>
           ) : null}

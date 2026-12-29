@@ -1,12 +1,15 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatedLoadingState, ERPFormNotice, SelectField, DateField } from "@faako/ui";
+import { AnimatedLoadingState, ERPFormNotice, ERPPrimaryAction, SelectField, DateField } from "@faako/ui";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminSettings.css";
 import { useLocation, useNavigate } from "react-router-dom";
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import PortalAction from "../../components/PortalAction/PortalAction";
 import { faCalendarDays } from "../../icons/iconSet";
+import { REEBS_MODULE_KEYS, isReebsModuleActive } from "@faako/config";
 import { useAuth } from "../../components/AuthContext/AuthContext";
 import { getAdminQuickActions } from "../../utils/adminQuickActions";
 import {
@@ -45,7 +48,6 @@ const defaultConfig = {
   transportRate: "0",
   ...DEFAULT_DOCUMENT_IDENTITY,
 };
-const SYSTEM_ADMIN_EMAIL = "system_admin@reebs.com";
 const PROFILE_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 const PROFILE_IMAGE_TARGET_SIZE = 320;
 const PROFILE_IMAGE_TYPES = new Set([
@@ -152,6 +154,12 @@ const getInitials = (firstName, lastName, fallback = "") => {
   return "TM";
 };
 
+// Mirrors backend/functions/_shared/stockUnits.js (a test checks they match).
+const STOCK_UNIT_PATTERN = /^[a-z][a-z0-9 -]{0,23}$/;
+const DEFAULT_STOCK_UNITS = ["each", "pack", "set", "pair", "box", "roll", "bag", "metre"];
+const DEFAULT_LOW_STOCK_LEVEL = 2;
+const MAX_STOCK_UNITS = 30;
+
 function AdminSettings({ profileOnly = false }) {
   const { user, updateUser } = useAuth();
   const location = useLocation();
@@ -178,12 +186,6 @@ function AdminSettings({ profileOnly = false }) {
   const [preferencesSaving, setPreferencesSaving] = useState(false);
   const preferencesRevisionRef = useRef(0);
 
-  const [users, setUsers] = useState([]);
-  const [usersLoading, setUsersLoading] = useState(false);
-  const [usersError, setUsersError] = useState("");
-  const [inviteForm, setInviteForm] = useState({ firstName: "", lastName: "", role: "Staff", password: "" });
-  const [inviteStatus, setInviteStatus] = useState("");
-
   const [configForm, setConfigForm] = useState(() => ({
     ...defaultConfig,
     ...readCachedPortalConfig(),
@@ -194,6 +196,17 @@ function AdminSettings({ profileOnly = false }) {
   const [portalSettingsLoading, setPortalSettingsLoading] = useState(false);
   const [portalSettingsError, setPortalSettingsError] = useState("");
   const [canManageDocumentIdentity, setCanManageDocumentIdentity] = useState(false);
+  // Stock defaults (RB-17): the low-stock level new items start with, and the unit list.
+  const [stockDefaultsForm, setStockDefaultsForm] = useState({
+    lowStockLevel: String(DEFAULT_LOW_STOCK_LEVEL),
+    units: [...DEFAULT_STOCK_UNITS],
+  });
+  const [unitDraft, setUnitDraft] = useState("");
+  const [stockDefaultsSaving, setStockDefaultsSaving] = useState(false);
+  const [stockDefaultsStatus, setStockDefaultsStatus] = useState("");
+  const [stockDefaultsError, setStockDefaultsError] = useState("");
+  const [canManageStockDefaults, setCanManageStockDefaults] = useState(false);
+  const [regionalSettings, setRegionalSettings] = useState(null);
   const [commercialSchedule, setCommercialSchedule] = useState(null);
   const [commercialLoading, setCommercialLoading] = useState(false);
   const [commercialLoadError, setCommercialLoadError] = useState("");
@@ -210,19 +223,20 @@ function AdminSettings({ profileOnly = false }) {
   });
 
   const roleKey = (user?.role || "staff").toLowerCase();
-  const isSystemAdmin = String(user?.email || "").trim().toLowerCase() === SYSTEM_ADMIN_EMAIL;
-  const canViewUsers = ["owner", "admin", "manager"].includes(roleKey);
-  const canCreateUsers = ["owner", "admin"].includes(roleKey);
+  // Users are added and managed only in Users & Permissions (owner, 28 Dec 2026).
+  const canManageUsers = ["owner", "admin"].includes(roleKey);
   const canManageIdentityForRole = ["owner", "admin"].includes(roleKey);
   const commercialScheduleAccess = getCommercialScheduleAccess(roleKey);
   const canManageCommercialSchedule = commercialScheduleAccess.canManage;
   const canViewCoreCommercialSchedule = commercialScheduleAccess.canViewCore;
-  const canViewCommercialSchedule = canViewCoreCommercialSchedule;
+  // Booking, delivery and deposit rules only matter while Bookings is switched on (R6).
+  const showCommercialRules = isReebsModuleActive(REEBS_MODULE_KEYS.BOOKINGS);
+  const canViewCommercialSchedule = canViewCoreCommercialSchedule && showCommercialRules;
   const showTabs = !profileOnly;
   const pageTitle = profileOnly ? "My Profile" : "Settings";
   const pageSubtitle = profileOnly
     ? "Update your name, username, delivery email, password, photo, and system preferences."
-    : "Manage your profile, staff access, commercial configuration, and portal controls.";
+    : "Manage your profile, business details and stock defaults.";
   const breadcrumbItems = [{ label: profileOnly ? "Profile" : "Settings" }];
   const legacyModuleLinks = useMemo(() => getAdminQuickActions(roleKey), [roleKey]);
 
@@ -263,14 +277,19 @@ function AdminSettings({ profileOnly = false }) {
     }
     const params = new URLSearchParams(location.search);
     const requestedTab = params.get("tab") === "commercial" ? "config" : params.get("tab");
-    const allowedTabs = new Set(["profile", "users", "config", "advanced"]);
-    if (!allowedTabs.has(requestedTab)) return;
-    if (requestedTab === "users" && !canViewUsers) {
-      setActiveTab("profile");
+    // The old users tab moved to Users & Permissions; keep its link working.
+    if (requestedTab === "users") {
+      if (canManageUsers) {
+        navigate("/admin/roles", { replace: true });
+      } else {
+        setActiveTab("profile");
+      }
       return;
     }
+    const allowedTabs = new Set(["profile", "config", "advanced"]);
+    if (!allowedTabs.has(requestedTab)) return;
     setActiveTab(requestedTab);
-  }, [canViewUsers, location.search, profileOnly]);
+  }, [canManageUsers, location.search, navigate, profileOnly]);
 
   useEffect(() => {
     document.body.classList.add("admin-theme");
@@ -381,6 +400,16 @@ function AdminSettings({ profileOnly = false }) {
         setCanManageDocumentIdentity(
           Boolean(data?.capabilities?.canManageDocumentIdentity) && canManageIdentityForRole,
         );
+        if (data?.stockDefaults) {
+          setStockDefaultsForm({
+            lowStockLevel: String(data.stockDefaults.lowStockLevel ?? DEFAULT_LOW_STOCK_LEVEL),
+            units: Array.isArray(data.stockDefaults.units) ? data.stockDefaults.units : [...DEFAULT_STOCK_UNITS],
+          });
+        }
+        if (data?.regional) setRegionalSettings(data.regional);
+        setCanManageStockDefaults(
+          Boolean(data?.capabilities?.canManageStockDefaults) && canManageIdentityForRole,
+        );
       } catch (error) {
         if (error?.name !== "AbortError" && !ignore) {
           setPortalSettingsError(error.message || "Shared portal settings could not be loaded.");
@@ -476,27 +505,6 @@ function AdminSettings({ profileOnly = false }) {
     [profileForm.firstName, profileForm.lastName, user?.firstName, user?.lastName, user?.fullName, user?.name],
   );
 
-  const fetchUsers = async () => {
-    setUsersLoading(true);
-    setUsersError("");
-    try {
-      const res = await fetch("/api/users");
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Failed to load users");
-      setUsers(Array.isArray(data) ? data : []);
-    } catch (err) {
-      console.error("Users load failed", err);
-      setUsersError(err.message || "Failed to load users");
-    } finally {
-      setUsersLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activeTab !== "users" || !canViewUsers) return;
-    fetchUsers();
-  }, [activeTab, canViewUsers]);
-
   const saveProfile = async (event) => {
     event.preventDefault();
     setProfileStatus("");
@@ -572,28 +580,6 @@ function AdminSettings({ profileOnly = false }) {
     setProfileForm((prev) => ({ ...prev, imageUrl: "" }));
   };
 
-  const inviteUser = async (event) => {
-    event.preventDefault();
-    if (!canCreateUsers) return;
-    setInviteStatus("");
-    setUsersError("");
-    try {
-      const res = await fetch("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(inviteForm),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Failed to add user");
-      setUsers((prev) => [data, ...prev]);
-      setInviteStatus("User added.");
-      setInviteForm({ firstName: "", lastName: "", role: "Staff", password: "" });
-    } catch (err) {
-      console.error("Invite failed", err);
-      setUsersError(err.message || "Failed to add user");
-    }
-  };
-
   const postCommercialResource = async (payload) => {
     const response = await fetch(COMMERCIAL_CONFIG_ENDPOINT, {
       method: "POST",
@@ -650,6 +636,63 @@ function AdminSettings({ profileOnly = false }) {
       setConfigError(error.message || "Document identity could not be saved.");
     } finally {
       setConfigSaving(false);
+    }
+  };
+
+  const addStockUnit = () => {
+    const unit = unitDraft.trim().toLowerCase().replace(/\s+/g, " ");
+    setStockDefaultsError("");
+    if (!STOCK_UNIT_PATTERN.test(unit)) {
+      setStockDefaultsError("Use a short word for the unit, such as each, pack or set.");
+      return;
+    }
+    if (stockDefaultsForm.units.includes(unit)) {
+      setUnitDraft("");
+      return;
+    }
+    if (stockDefaultsForm.units.length >= MAX_STOCK_UNITS) {
+      setStockDefaultsError(`Keep the list to ${MAX_STOCK_UNITS} units or fewer.`);
+      return;
+    }
+    setStockDefaultsForm((previous) => ({ ...previous, units: [...previous.units, unit] }));
+    setUnitDraft("");
+  };
+
+  const removeStockUnit = (unit) => {
+    if (unit === "each") return;
+    setStockDefaultsForm((previous) => ({
+      ...previous,
+      units: previous.units.filter((entry) => entry !== unit),
+    }));
+  };
+
+  const saveStockDefaults = async (event) => {
+    event.preventDefault();
+    if (!canManageStockDefaults) return;
+    setStockDefaultsStatus("");
+    setStockDefaultsError("");
+    const level = Number(stockDefaultsForm.lowStockLevel);
+    if (!Number.isInteger(level) || level < 0) {
+      setStockDefaultsError("The low-stock level must be a whole number, 0 or more.");
+      return;
+    }
+    setStockDefaultsSaving(true);
+    try {
+      const data = await savePortalSettingsSection("stockDefaults", {
+        lowStockLevel: level,
+        units: stockDefaultsForm.units,
+      });
+      if (data?.stockDefaults) {
+        setStockDefaultsForm({
+          lowStockLevel: String(data.stockDefaults.lowStockLevel),
+          units: data.stockDefaults.units,
+        });
+      }
+      setStockDefaultsStatus("Stock defaults saved. New items will use them; existing items keep their own limits.");
+    } catch (error) {
+      setStockDefaultsError(error.message || "Stock defaults could not be saved.");
+    } finally {
+      setStockDefaultsSaving(false);
     }
   };
 
@@ -721,23 +764,12 @@ function AdminSettings({ profileOnly = false }) {
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === "users"}
-              tabIndex={activeTab === "users" ? 0 : -1}
-              className={activeTab === "users" ? "is-active" : ""}
-              onClick={() => selectSettingsTab("users")}
-              disabled={!canViewUsers}
-            >
-              User Management
-            </button>
-            <button
-              type="button"
-              role="tab"
               aria-selected={activeTab === "config"}
               tabIndex={activeTab === "config" ? 0 : -1}
               className={activeTab === "config" ? "is-active" : ""}
               onClick={() => selectSettingsTab("config")}
             >
-              Commercial Config
+              Business
             </button>
             <button
               type="button"
@@ -889,7 +921,7 @@ function AdminSettings({ profileOnly = false }) {
                   </ERPFormNotice>
                 )}
                 <div className="settings-actions">
-                  <button type="submit" className="settings-primary">Save profile</button>
+                  <ERPPrimaryAction type="submit">Save profile</ERPPrimaryAction>
                 </div>
               </form>
             </section>
@@ -897,7 +929,7 @@ function AdminSettings({ profileOnly = false }) {
             <section className="glass-card settings-panel">
               <div className="settings-panel-head">
                 <div>
-                  <h3>System preferences</h3>
+                  <h2>System preferences</h2>
                   <p className="settings-muted">
                     Choose how REEBS Portal looks for your account across signed-in devices.
                   </p>
@@ -960,136 +992,23 @@ function AdminSettings({ profileOnly = false }) {
                   </ERPFormNotice>
                 )}
                 <div className="settings-actions">
-                  <button
+                  <ERPPrimaryAction
                     type="submit"
-                    className="settings-primary"
-                    disabled={portalSettingsLoading || preferencesSaving}
+                    disabled={portalSettingsLoading}
+                    loading={preferencesSaving}
+                    loadingLabel="Saving…"
                   >
-                    {preferencesSaving ? "Saving…" : "Save preferences"}
-                  </button>
+                    Save preferences
+                  </ERPPrimaryAction>
                 </div>
               </form>
             </section>
           </>
         )}
 
-        {activeTab === "users" && (
-          <section className="glass-card settings-panel">
-            <div className="settings-panel-head settings-panel-head--split">
-              <div>
-                <h3>User management</h3>
-                <p className="settings-muted">
-                  Review staff access. Owners and admins can add standard operational accounts.
-                </p>
-              </div>
-              {isSystemAdmin && (
-                <button
-                  type="button"
-                  className="settings-advanced-refresh"
-                  onClick={() => navigate("/admin/roles")}
-                >
-                  Manage roles &amp; permissions
-                </button>
-              )}
-            </div>
-            {usersLoading && (
-              <AnimatedLoadingState
-                compact
-                className="glass-card admin-module-loading"
-                title="Loading users"
-                message="Fetching staff accounts and role assignments."
-                variant="dashboard"
-              />
-            )}
-            {usersError && (
-              <ERPFormNotice tone="danger" title="User update failed" onDismiss={() => setUsersError("")}>
-                {usersError}
-              </ERPFormNotice>
-            )}
-            <div className="settings-users">
-              <div className="settings-users-list">
-                {users.map((member) => (
-                  <div key={member.id} className="glass-card settings-user-card">
-                    <div>
-                      <strong>{member.fullName || member.name || "Unnamed"}</strong>
-                      <p className="settings-muted">{member.email}</p>
-                    </div>
-                    <span className="settings-role">{member.role}</span>
-                  </div>
-                ))}
-                {!usersLoading && users.length === 0 && (
-                  <p className="settings-muted">No users found.</p>
-                )}
-              </div>
-              <aside className="settings-sidebar">
-                <h4>{canCreateUsers ? "Add new user" : "Account access"}</h4>
-                {canCreateUsers ? (
-                  <form className="settings-form" onSubmit={inviteUser}>
-                  <label>
-                    First name
-                    <input
-                      type="text"
-                      value={inviteForm.firstName}
-                      onChange={(e) => setInviteForm((prev) => ({ ...prev, firstName: e.target.value }))}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Last name
-                    <input
-                      type="text"
-                      value={inviteForm.lastName}
-                      onChange={(e) => setInviteForm((prev) => ({ ...prev, lastName: e.target.value }))}
-                      required
-                    />
-                  </label>
-                  <SelectField
-                    label="Role"
-                    fieldClassName="settings-select"
-                    value={inviteForm.role}
-                    onChange={(e) => setInviteForm((prev) => ({ ...prev, role: e.target.value }))}
-                  >
-                    <option value="Staff">Staff</option>
-                    <option value="Warehouse">Warehouse</option>
-                    <option value="Driver">Driver</option>
-                    {isSystemAdmin && <option value="Owner">Owner</option>}
-                    {isSystemAdmin && <option value="Admin">Admin</option>}
-                    {isSystemAdmin && <option value="Manager">Manager</option>}
-                    {isSystemAdmin && <option value="Water">Water</option>}
-                  </SelectField>
-                  <label>
-                    Initial password
-                    <input
-                      type="password"
-                      value={inviteForm.password}
-                      onChange={(e) => setInviteForm((prev) => ({ ...prev, password: e.target.value }))}
-                      minLength={8}
-                      autoComplete="new-password"
-                      required
-                    />
-                    <span className="settings-muted">
-                      Use at least 8 characters and share it through a secure channel.
-                    </span>
-                  </label>
-                  {inviteStatus && (
-                    <ERPFormNotice tone="success" title="User added" onDismiss={() => setInviteStatus("")}>
-                      {inviteStatus}
-                    </ERPFormNotice>
-                  )}
-                  <button type="submit" className="settings-primary">Add user</button>
-                  </form>
-                ) : (
-                  <p className="settings-muted">
-                    Your role can review staff accounts. An owner or administrator must create new accounts.
-                  </p>
-                )}
-              </aside>
-            </div>
-          </section>
-        )}
-
         {activeTab === "config" && (
           <>
+            {showCommercialRules && (<>
             {commercialSaveError && (
               <ERPFormNotice
                 tone="danger"
@@ -1132,7 +1051,7 @@ function AdminSettings({ profileOnly = false }) {
               <div className="settings-panel-head settings-panel-head--split">
                 <div>
                   <p className="settings-commercial-eyebrow">REEBS</p>
-                  <h3>Booking, delivery and deposit rules</h3>
+                  <h2>Booking, delivery and deposit rules</h2>
                   <p className="settings-muted">
                     Shared, effective-dated rules for the REEBS rental and event business. Water is excluded.
                   </p>
@@ -1241,23 +1160,26 @@ function AdminSettings({ profileOnly = false }) {
                 </div>
               )}
             </section>
+            </>)}
 
             <section className="glass-card settings-panel">
               <div className="settings-panel-head settings-panel-head--split">
                 <div>
-                  <h3>Organization document identity</h3>
+                  <h2>Business details</h2>
                   <p className="settings-muted">
-                    Shared business contact details used when preparing REEBS documents.
+                    The name and contact details used on REEBS documents and emails.
                   </p>
                 </div>
                 {!canManageDocumentIdentity && (
                   <span className="settings-commercial-access">Read only</span>
                 )}
               </div>
-              <div className="settings-commercial-retired" role="note">
-                Legacy browser-only currency, tax and transport controls remain retired. They are not used as
-                shared commercial policy and are not migrated into the schedules above.
-              </div>
+              {showCommercialRules && (
+                <div className="settings-commercial-retired" role="note">
+                  Legacy browser-only currency, tax and transport controls remain retired. They are not used as
+                  shared commercial policy and are not migrated into the schedules above.
+                </div>
+              )}
               {portalSettingsLoading && (
                 <p className="settings-muted" role="status">Loading shared document identity…</p>
               )}
@@ -1267,7 +1189,7 @@ function AdminSettings({ profileOnly = false }) {
                 </ERPFormNotice>
               )}
               <form className="settings-form" onSubmit={saveConfig}>
-                <div className="settings-grid">
+                <div className="settings-grid settings-grid--business">
                   <label>
                     Business name
                     <input
@@ -1320,13 +1242,122 @@ function AdminSettings({ profileOnly = false }) {
                   </ERPFormNotice>
                 )}
                 <div className="settings-actions">
-                  <button
+                  <ERPPrimaryAction
                     type="submit"
-                    className="settings-primary"
-                    disabled={!canManageDocumentIdentity || configSaving || portalSettingsLoading}
+                    disabled={!canManageDocumentIdentity || portalSettingsLoading}
+                    loading={configSaving}
+                    loadingLabel="Saving…"
                   >
-                    {configSaving ? "Saving…" : canManageDocumentIdentity ? "Save document identity" : "Read only"}
-                  </button>
+                    {canManageDocumentIdentity ? "Save business details" : "Read only"}
+                  </ERPPrimaryAction>
+                </div>
+              </form>
+            </section>
+
+            <section className="glass-card settings-panel" aria-labelledby="settings-stock-defaults-title">
+              <div className="settings-panel-head settings-panel-head--split">
+                <div>
+                  <h2 id="settings-stock-defaults-title">Stock defaults</h2>
+                  <p className="settings-muted">
+                    Used when a stock item is added. Existing items keep their own low-stock limit and unit.
+                  </p>
+                </div>
+                {!canManageStockDefaults && (
+                  <span className="settings-commercial-access">Read only</span>
+                )}
+              </div>
+              <form className="settings-form" onSubmit={saveStockDefaults}>
+                <div className="settings-grid">
+                  <label className="settings-stock-level">
+                    Low-stock level for new items
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="numeric"
+                      value={stockDefaultsForm.lowStockLevel}
+                      onChange={(e) => setStockDefaultsForm((prev) => ({ ...prev, lowStockLevel: e.target.value }))}
+                      disabled={!canManageStockDefaults || stockDefaultsSaving}
+                      required
+                    />
+                  </label>
+                </div>
+                <fieldset className="settings-stock-units" disabled={!canManageStockDefaults || stockDefaultsSaving}>
+                  <legend>Units</legend>
+                  <p className="settings-muted">Offered when an item&apos;s unit is chosen. &ldquo;each&rdquo; is always kept.</p>
+                  <ul className="settings-stock-unit-list">
+                    {stockDefaultsForm.units.map((unit) => (
+                      <li key={unit}>
+                        <span>{unit}</span>
+                        {unit !== "each" && canManageStockDefaults && (
+                          <button type="button" onClick={() => removeStockUnit(unit)} aria-label={`Remove ${unit}`}>
+                            Remove
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {canManageStockDefaults && (
+                    <div className="settings-stock-unit-add">
+                      <input
+                        type="text"
+                        value={unitDraft}
+                        onChange={(e) => setUnitDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addStockUnit();
+                          }
+                        }}
+                        placeholder="e.g. carton"
+                        aria-label="New unit"
+                        maxLength={24}
+                      />
+                      <button type="button" className="settings-advanced-refresh" onClick={addStockUnit}>
+                        Add unit
+                      </button>
+                    </div>
+                  )}
+                </fieldset>
+                {regionalSettings && (
+                  <div className="settings-regional">
+                    <dl className="settings-regional__list">
+                      <div>
+                        <dt>Currency</dt>
+                        <dd>{regionalSettings.currencyLabel}</dd>
+                      </div>
+                      <div>
+                        <dt>Time zone</dt>
+                        <dd>{regionalSettings.timezoneLabel}</dd>
+                      </div>
+                    </dl>
+                    <p className="settings-muted">Fixed for this release. Prices, documents and dates all use them.</p>
+                  </div>
+                )}
+                {stockDefaultsStatus && (
+                  <ERPFormNotice tone="success" title="Stock defaults saved" onDismiss={() => setStockDefaultsStatus("")}>
+                    {stockDefaultsStatus}
+                  </ERPFormNotice>
+                )}
+                {stockDefaultsError && (
+                  <ERPFormNotice tone="danger" title="Stock defaults not saved" onDismiss={() => setStockDefaultsError("")}>
+                    {stockDefaultsError}
+                  </ERPFormNotice>
+                )}
+                <div className="settings-actions">
+                  {canManageIdentityForRole && (
+                    <button type="button" className="settings-advanced-refresh" onClick={() => navigate("/admin/inventory/products")}>
+                      Manage categories
+                    </button>
+                  )}
+                  <ERPPrimaryAction
+                    type="submit"
+                    disabled={!canManageStockDefaults || portalSettingsLoading}
+                    loading={stockDefaultsSaving}
+                    loadingLabel="Saving…"
+                  >
+                    {canManageStockDefaults ? "Save stock defaults" : "Read only"}
+                  </ERPPrimaryAction>
                 </div>
               </form>
             </section>
@@ -1338,7 +1369,7 @@ function AdminSettings({ profileOnly = false }) {
             <section className="glass-card settings-panel">
               <div className="settings-panel-head">
                 <div>
-                  <h3>Legacy modules</h3>
+                  <h2>Legacy modules</h2>
                   <p className="settings-muted">
                     Quick access to modules that still use the older flow.
                   </p>
@@ -1367,7 +1398,7 @@ function AdminSettings({ profileOnly = false }) {
             <section className="glass-card settings-panel">
               <div className="settings-panel-head settings-panel-head--split">
                 <div>
-                  <h3>System health</h3>
+                  <h2>System health</h2>
                   <p className="settings-muted">
                     Local queue and saved fallback data on this device.
                   </p>

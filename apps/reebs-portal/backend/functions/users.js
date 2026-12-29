@@ -5,17 +5,17 @@ import { Client } from "pg";
 import { hashPassword } from "../../utils/passwords.js";
 import { isCrossSiteBrowserRequest, json } from "./_shared/http.js";
 import {
+  USER_GRANTABLE_PERMISSIONS,
   hasPermission,
   isSystemAdminUser,
-  normalizeRole,
 } from "./_shared/accessControl.js";
 import { createLogger } from "./_shared/logger.js";
 import { requireUser } from "./_shared/userAuth.js";
 import {
-  ensureUserSessionsTable,
   revokeUserSessionsForUser,
 } from "./_shared/userSessions.js";
 import { getEventHeader, getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
+import { isSuperuserRole } from "./_shared/superuser.js";
 
 const logger = createLogger("users");
 const respond = (event, statusCode, body = {}) =>
@@ -32,23 +32,33 @@ export const buildEmailFromNames = (firstName, lastName) => {
 export const buildFullName = (firstName, lastName) => {
   return [cleanNamePart(firstName), cleanNamePart(lastName)].filter(Boolean).join(" ").trim();
 };
-const LEGACY_ROLE_ALIASES = {
-  viewer: "staff",
-  custodian: "staff",
-  sales: "staff",
-};
+// Owner decisions (25 and 27 Dec 2026): v1 has Owner, Admin, Staff and Water only. The
+// Manager, Warehouse and Driver roles and the old Sales, Viewer and Custodian labels
+// are removed. Asking for one is refused, not quietly saved as Staff; a stored label
+// that slips past the migration reads as Staff.
+export const REMOVED_USER_ROLE_KEYS = new Set([
+  "manager",
+  "warehouse",
+  "driver",
+  "sales",
+  "viewer",
+  "custodian",
+]);
+export const REMOVED_ROLE_ERROR =
+  "That role was removed in v1.0.0. Choose Owner, Admin, Staff or Water.";
+export const isRemovedUserRole = (value) =>
+  REMOVED_USER_ROLE_KEYS.has(String(value || "").trim().toLowerCase());
+// "superuser" is deliberately missing: that role is only given by a reviewed
+// migration, never through this API (RB-28).
 export const VALID_USER_ROLE_KEYS = new Set([
   "owner",
   "admin",
-  "manager",
   "staff",
-  "warehouse",
-  "driver",
   "water",
 ]);
 export const normalizeRoleKey = (value) => {
   const normalized = String(value || "").trim().toLowerCase();
-  return LEGACY_ROLE_ALIASES[normalized] || normalized;
+  return REMOVED_USER_ROLE_KEYS.has(normalized) ? "staff" : normalized;
 };
 export const formatStoredRole = (value) => {
   const normalized = normalizeRoleKey(value);
@@ -59,7 +69,7 @@ const resolveRoleFilterKeys = (value) => {
   const normalized = normalizeRoleKey(value);
   if (!normalized) return [];
   if (normalized === "staff") {
-    return ["staff", "viewer", "custodian", "sales"];
+    return ["staff", ...REMOVED_USER_ROLE_KEYS];
   }
   return [normalized];
 };
@@ -80,18 +90,30 @@ const normalizeUserRecord = (row = {}, { limited = false } = {}) => {
     updatedAt: normalized.updatedAt,
   };
 };
-const cleanPermissions = (value) => {
+const parsePermissionsInput = (value) => {
   if (!value) return null;
-  if (typeof value === "object") return value;
+  if (typeof value === "object" && !Array.isArray(value)) return value;
   if (typeof value === "string") {
     try {
       const parsed = JSON.parse(value);
-      if (parsed && typeof parsed === "object") return parsed;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
     } catch {
       return null;
     }
   }
   return null;
+};
+
+// Only the per-user switches in USER_GRANTABLE_PERMISSIONS are accepted (RB-07).
+// Returns null when the input names none of them, so nothing is changed.
+export const cleanPermissions = (value) => {
+  const parsed = parsePermissionsInput(value);
+  if (!parsed) return null;
+  const picked = {};
+  for (const key of USER_GRANTABLE_PERMISSIONS) {
+    if (Object.prototype.hasOwnProperty.call(parsed, key)) picked[key] = parsed[key] === true;
+  }
+  return Object.keys(picked).length ? picked : null;
 };
 
 export const requiredUsersPermission = (method) =>
@@ -102,13 +124,10 @@ export const requiredUsersPermission = (method) =>
 export const canAccessUsersMethod = (user, method) => {
   const normalizedMethod = String(method || "").toUpperCase();
   if (isSystemAdminUser(user)) return true;
-  if (normalizedMethod === "GET" && normalizeRole(user?.role) === "driver") {
-    return true;
-  }
   return hasPermission(user, requiredUsersPermission(normalizedMethod));
 };
 
-const STANDARD_ASSIGNABLE_ROLES = new Set(["staff", "warehouse", "driver"]);
+const STANDARD_ASSIGNABLE_ROLES = new Set(["staff"]);
 export const isValidUserPassword = (value) =>
   typeof value === "string" && value.trim().length >= 8;
 
@@ -148,7 +167,6 @@ export async function handler(event) {
     }
     const organizationId = authUser.organizationId;
     const isSystemAdmin = isSystemAdminUser(authUser);
-    const requesterRoleKey = normalizeRoleKey(authUser.role);
     if (!canAccessUsersMethod(authUser, method)) {
       return respond(event, 403, {
         error: "You do not have permission to manage users.",
@@ -169,19 +187,23 @@ export async function handler(event) {
         return respond(event, 400, { error: "firstName and lastName are required." });
       }
 
+      if (isRemovedUserRole(payload.role)) {
+        return respond(event, 400, { error: REMOVED_ROLE_ERROR });
+      }
+
       if (!VALID_USER_ROLE_KEYS.has(roleKey)) {
         return respond(event, 400, { error: "Invalid user role." });
       }
 
       if (!canAssignUserRole(authUser, roleKey)) {
         return respond(event, 403, {
-          error: "Only the system administrator can assign privileged or Water roles.",
+          error: "Only a Superuser can assign Owner, Admin or Water roles.",
         });
       }
 
-      if (Object.keys(permissions).length > 0 && !isSystemAdmin) {
+      if (Object.values(permissions).some((granted) => granted === true) && !isSystemAdmin) {
         return respond(event, 403, {
-          error: "Only the system administrator can assign custom permissions.",
+          error: "Only a Superuser can give per-user switches.",
         });
       }
 
@@ -263,17 +285,27 @@ export async function handler(event) {
       const nextFirstName = firstName === null ? current.firstName : firstName;
       const nextLastName = lastName === null ? current.lastName : lastName;
 
+      // Only a Superuser can change a Superuser account: name, password, role or
+      // switches (RB-28). Owners and Admins could otherwise take it over.
+      if (isSuperuserRole(current.role) && !isSystemAdmin) {
+        return respond(event, 403, { error: "Only a Superuser can change a Superuser account." });
+      }
+
       const currentRoleNormalized = normalizeRoleKey(current.role);
       const wantsRoleChange =
         requestedRoleNormalized && requestedRoleNormalized !== currentRoleNormalized;
       if (wantsRoleChange && !isSystemAdmin) {
-        return respond(event, 403, { error: "Only system administrator can change roles." });
+        return respond(event, 403, { error: "Only a Superuser can change roles." });
       }
 
       if (parsedPermissions !== null && !isSystemAdmin) {
         return respond(event, 403, {
-          error: "Only the system administrator can change permissions.",
+          error: "Only a Superuser can change per-user switches.",
         });
+      }
+
+      if (isRemovedUserRole(requestedRole)) {
+        return respond(event, 400, { error: REMOVED_ROLE_ERROR });
       }
 
       if (requestedRoleNormalized && !VALID_USER_ROLE_KEYS.has(requestedRoleNormalized)) {
@@ -317,8 +349,9 @@ export async function handler(event) {
       }
 
       if (parsedPermissions !== null) {
-        updates.push(`"permissions" = $${index++}`);
-        values.push(parsedPermissions);
+        // Merge, so other keys already stored on the user are kept as they are.
+        updates.push(`"permissions" = COALESCE("permissions", '{}'::jsonb) || $${index++}::jsonb`);
+        values.push(JSON.stringify(parsedPermissions));
       }
 
       if (password) {
@@ -349,10 +382,8 @@ export async function handler(event) {
         }
 
         if (password || wantsRoleChange || parsedPermissions !== null) {
-          await ensureUserSessionsTable(client);
           await revokeUserSessionsForUser(client, id, organizationId);
         }
-
 
         await writeAuditLog(client, {
           userId: authUser.id,
@@ -370,6 +401,7 @@ export async function handler(event) {
           metadata: {
             roleChanged: Boolean(wantsRoleChange),
             permissionsChanged: parsedPermissions !== null,
+            ...(parsedPermissions ? { grants: parsedPermissions } : {}),
             passwordChanged: Boolean(password),
           },
         });
@@ -387,12 +419,9 @@ export async function handler(event) {
       return respond(event, 405, { error: "Method Not Allowed" });
     }
 
-    await ensureUserSessionsTable(client);
     const requestedRoleFilter = event.queryStringParameters?.role || "";
     const effectiveRoleFilterKeys =
-      requesterRoleKey === "driver"
-        ? ["driver"]
-        : resolveRoleFilterKeys(requestedRoleFilter);
+      resolveRoleFilterKeys(requestedRoleFilter);
     const values = [organizationId];
     const roleFilterClause = effectiveRoleFilterKeys.length
       ? ` AND LOWER(u.role) = ANY($2)`
@@ -474,7 +503,7 @@ export async function handler(event) {
     return respond(
       event,
       200,
-      (result.rows || []).map((row) => normalizeUserRecord(row, { limited: requesterRoleKey === "driver" }))
+      (result.rows || []).map((row) => normalizeUserRecord(row))
     );
   } catch (err) {
     logger.error(

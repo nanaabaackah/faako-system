@@ -1,11 +1,19 @@
 import React, { useEffect, useMemo, useState } from "react";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminRoles.css";
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import { useAuth } from "../../components/AuthContext/AuthContext";
 import { AppIcon } from "/src/components/Icon/Icon";
-import { faEllipsisVertical } from "/src/icons/iconSet";
-import { AnimatedLoadingState, ERPFormNotice, SelectField } from "@faako/ui";
+import { faEllipsisVertical, faXmark } from "/src/icons/iconSet";
+import {
+  AnimatedLoadingState,
+  ERPFormNotice,
+  ERPPrimaryAction,
+  ERPSecondaryAction,
+  SelectField,
+} from "@faako/ui";
 import SearchField from "../../components/SearchField/SearchField";
 import TablePagination from "../../components/TablePagination/TablePagination";
 import TableSortHeader from "../../components/TableControls/TableSortHeader.jsx";
@@ -19,13 +27,9 @@ import useUnsavedChanges from "../../hooks/useUnsavedChanges";
 const ROLE_OPTIONS = [
   "Owner",
   "Admin",
-  "Manager",
   "Staff",
-  "Warehouse",
-  "Driver",
   "Water",
 ];
-const SYSTEM_ADMIN_EMAIL = "system_admin@reebs.com";
 const normalizeRoleKey = (value) => String(value || "").trim().toLowerCase();
 const formatRoleLabel = (value) => {
   const normalized = normalizeRoleKey(value);
@@ -90,28 +94,15 @@ const describeSessionDevice = (userAgent = "") => {
   return `${device} · ${browser}`;
 };
 
-const buildDefaultPermissions = (role = "") => {
-  const normalized = normalizeRoleKey(role);
-  const isAdmin = normalized === "admin";
-  return {
-    inventoryView: true,
-    inventoryEdit: true,
-    inventoryAdjustStock: isAdmin,
-    bookingsView: true,
-    bookingsCreate: true,
-    financialViewDash: isAdmin,
-    crmView: true,
-    crmEditContacts: true,
-  };
-};
+// Access comes from the role, plus one per-user switch (owner decision RB-07). The API
+// accepts and enforces only this key; the older switches were never enforced.
+const COST_VIEW_PERMISSION = "inventory:cost_view";
+const ROLES_WITH_COST_VIEW = new Set(["owner", "admin"]);
+const roleIncludesCostView = (role) => ROLES_WITH_COST_VIEW.has(normalizeRoleKey(role));
 
-const normalizePermissions = (value, fallbackRole = "") => {
-  const defaults = buildDefaultPermissions(fallbackRole);
-  if (!value || typeof value !== "object") {
-    return defaults;
-  }
-  return { ...defaults, ...value };
-};
+const normalizePermissions = (value) => ({
+  [COST_VIEW_PERMISSION]: Boolean(value && typeof value === "object" && value[COST_VIEW_PERMISSION] === true),
+});
 
 function AdminRoles() {
   const [users, setUsers] = useState([]);
@@ -138,7 +129,7 @@ function AdminRoles() {
     detailUser &&
     (detailRole !== (detailUser.role || "Staff") ||
       JSON.stringify(detailPermissions) !==
-        JSON.stringify(normalizePermissions(detailUser.permissions, detailUser.role)))
+        JSON.stringify(normalizePermissions(detailUser.permissions)))
   );
   useUnsavedChanges((inviteDirty && !inviteSaving) || (permissionDirty && !permissionSaving));
   const openDetailModal = (user) => {
@@ -157,12 +148,12 @@ function AdminRoles() {
   };
 
   const { user: authUser } = useAuth();
-  const normalizedAuthEmail = (authUser?.email || "").toLowerCase();
-  const isSystemAdmin = normalizedAuthEmail === SYSTEM_ADMIN_EMAIL;
+  // UX only: the API decides (RB-28). The Superuser role arrives as capabilities.isSuperuser.
+  const isSystemAdmin = authUser?.capabilities?.isSuperuser === true;
 
   useEffect(() => {
-    setDetailPermissions(normalizePermissions(detailUser?.permissions, detailUser?.role));
-  }, [detailUser?.id, detailUser?.permissions, detailUser?.role]);
+    setDetailPermissions(normalizePermissions(detailUser?.permissions));
+  }, [detailUser?.id, detailUser?.permissions]);
 
   useEffect(() => {
     document.body.classList.add("admin-theme");
@@ -368,15 +359,14 @@ function AdminRoles() {
     setPermissionStatus("");
     setPermissionError("");
     try {
-      const body = {
-      id: targetUserId,
-      firstName: detailUser.firstName || detailUser.fullName?.split(" ")?.[0] || "",
-      lastName:
-        detailUser.lastName || detailUser.fullName?.split(" ").slice(1).join(" ") || "",
-      permissions: detailPermissions,
-      };
+      // No names: this panel does not edit them, and the API rebuilds the login email
+      // from any names it receives, which would change the user's sign-in.
+      const body = { id: targetUserId };
+      // Only a Superuser may change roles or the per-user switch; the API
+      // refuses both from anyone else.
       if (isSystemAdmin) {
         body.role = detailRole;
+        body.permissions = detailPermissions;
       }
       const response = await reebsApiResponse("/api/users", {
         method: "PUT",
@@ -390,7 +380,7 @@ function AdminRoles() {
       );
       setDetailUser((prev) => (prev?.id === data.id ? { ...prev, ...data } : prev));
       setDetailRole(data.role || detailRole);
-      setDetailPermissions(normalizePermissions(data.permissions, data.role || detailRole));
+      setDetailPermissions(normalizePermissions(data.permissions));
       setPermissionStatus("Permissions saved.");
     } catch (err) {
       console.error("Permission save failed", err);
@@ -406,18 +396,13 @@ function AdminRoles() {
         <AdminBreadcrumb items={[{ label: "Users & Permissions" }]} />
 
         <AdminPageHeader
-          eyebrow="Security Command Center"
           title="Users & Permissions"
           subtitle="Monitor access, roles, and active sessions across your portal."
           actionsClassName="admin-header-actions roles-actions"
           actions={
             <>
-              <button type="button" className="bookings-secondary" onClick={fetchUsers}>
-                Refresh
-              </button>
-              <button
-                type="button"
-                className="bookings-primary"
+              <ERPSecondaryAction onClick={fetchUsers}>Refresh</ERPSecondaryAction>
+              <ERPPrimaryAction
                 onClick={() => {
                   setInviteError("");
                   setInviteResult(null);
@@ -426,7 +411,7 @@ function AdminRoles() {
                 }}
               >
                 Add user
-              </button>
+              </ERPPrimaryAction>
             </>
           }
         />
@@ -434,12 +419,12 @@ function AdminRoles() {
         <section className="roles-kpis">
           <div className="glass-card roles-card">
             <p className="roles-label">Total users</p>
-            <h3>{users.length}</h3>
+            <p className="admin-figure">{users.length}</p>
             <p className="roles-sub">People with access</p>
           </div>
           <div className="glass-card roles-card">
             <p className="roles-label">Active sessions</p>
-            <h3>{loading ? "..." : totalActiveSessions}</h3>
+            <p className="admin-figure">{loading ? "..." : totalActiveSessions}</p>
             <p className="roles-sub">
               {loading
                 ? "Checking live sessions"
@@ -463,8 +448,7 @@ function AdminRoles() {
         <section className="glass-card roles-panel">
           <div className="roles-panel-head">
             <div>
-              <p className="roles-label">User management</p>
-              <h3>User directory</h3>
+              <h2>User directory</h2>
               <p className="roles-sub">Edit permissions, reset credentials, or deactivate portal access.</p>
             </div>
             <div className="roles-filters">
@@ -525,7 +509,7 @@ function AdminRoles() {
                     <TableSortHeader {...table} column="user">User</TableSortHeader>
                     <TableSortHeader {...table} column="role">Role</TableSortHeader>
                     <TableSortHeader {...table} column="lastLogin">Last login</TableSortHeader>
-                    <th aria-label="Actions" />
+                    <th><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -578,10 +562,12 @@ function AdminRoles() {
                 {filteredUsers.length > 0 && (
                   <tfoot className="admin-table-footer">
                     <tr>
-                      <td className="admin-table-summary-cell is-count">
-                        <span className="admin-table-summary-value">{filteredUsers.length} users</span>
+                      {/* Spans # and Name, so "6 users" is not cut to "6.." (UI-16). */}
+                      <td className="admin-table-summary-cell is-count" colSpan={2}>
+                        <span className="admin-table-summary-value">
+                          {filteredUsers.length} {filteredUsers.length === 1 ? "user" : "users"}
+                        </span>
                       </td>
-                      <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell is-empty" />
                       <td className="admin-table-summary-cell is-empty" />
@@ -589,7 +575,8 @@ function AdminRoles() {
                   </tfoot>
                 )}
               </table>
-              <TablePagination {...table.pagination} />
+              {/* The header pager already covers a single page (UI-16). */}
+              {table.pagination.pageCount > 1 && <TablePagination {...table.pagination} />}
             </div>
           )}
         </section>
@@ -642,7 +629,7 @@ function AdminRoles() {
                 onClick={() => setInviteOpen(false)}
                 aria-label="Close"
               >
-                ×
+                <AppIcon icon={faXmark} size={18} aria-hidden="true" />
               </button>
             </header>
             <form className="customers-form" onSubmit={addUser}>
@@ -697,12 +684,12 @@ function AdminRoles() {
                 </ERPFormNotice>
               )}
               <div className="customers-form-actions">
-                <button type="button" className="customers-secondary" onClick={() => { setInviteOpen(false); setInviteResult(null); setInviteForm({ firstName: "", lastName: "", role: "Staff" }); }} disabled={inviteSaving}>
+                <ERPSecondaryAction onClick={() => { setInviteOpen(false); setInviteResult(null); setInviteForm({ firstName: "", lastName: "", role: "Staff" }); }} disabled={inviteSaving}>
                   {inviteResult ? "Done" : "Cancel"}
-                </button>
-                <button type="submit" className="customers-primary" disabled={inviteSaving || Boolean(inviteResult)}>
-                  {inviteSaving ? "Inviting..." : "Invite user"}
-                </button>
+                </ERPSecondaryAction>
+                <ERPPrimaryAction type="submit" disabled={Boolean(inviteResult)} loading={inviteSaving} loadingLabel="Inviting...">
+                  Invite user
+                </ERPPrimaryAction>
               </div>
             </form>
           </div>
@@ -732,7 +719,7 @@ function AdminRoles() {
                     ))}
                   </SelectField>
                   {!isSystemAdmin && (
-                    <p className="roles-note">Only the system administrator can change roles.</p>
+                    <p className="roles-note">Only a Superuser can change roles.</p>
                   )}
                 </label>
                 {permissionStatus && (
@@ -752,100 +739,38 @@ function AdminRoles() {
                 onClick={() => setDetailUser(null)}
                 aria-label="Close"
               >
-                ×
+                <AppIcon icon={faXmark} size={18} aria-hidden="true" />
               </button>
             </header>
             <div className="roles-matrix">
               <div className="roles-matrix-row">
-                <span>Inventory</span>
+                <span>Stock</span>
                 <div className="roles-matrix-perms">
                   <label>
                     <input
                       type="checkbox"
-                      checked={Boolean(detailPermissions.inventoryView)}
-                      onChange={() => togglePermission("inventoryView")}
+                      checked={roleIncludesCostView(detailRole) || detailPermissions[COST_VIEW_PERMISSION] === true}
+                      onChange={() => togglePermission(COST_VIEW_PERMISSION)}
+                      disabled={!isSystemAdmin || roleIncludesCostView(detailRole)}
                     />
-                    View
-                  </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.inventoryEdit)}
-                      onChange={() => togglePermission("inventoryEdit")}
-                    />
-                    Edit
-                  </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.inventoryAdjustStock)}
-                      onChange={() => togglePermission("inventoryAdjustStock")}
-                    />
-                    Adjust stock
+                    Can view cost prices
                   </label>
                 </div>
               </div>
-              <div className="roles-matrix-row">
-                <span>Bookings</span>
-                <div className="roles-matrix-perms">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.bookingsView)}
-                      onChange={() => togglePermission("bookingsView")}
-                    />
-                    View
-                  </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.bookingsCreate)}
-                      onChange={() => togglePermission("bookingsCreate")}
-                    />
-                    Create
-                  </label>
-                </div>
-              </div>
-              <div className="roles-matrix-row">
-                <span>Financials</span>
-                <div className="roles-matrix-perms">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.financialViewDash)}
-                      onChange={() => togglePermission("financialViewDash")}
-                    />
-                    View dashboards
-                  </label>
-                </div>
-              </div>
-              <div className="roles-matrix-row">
-                <span>CRM</span>
-                <div className="roles-matrix-perms">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.crmView)}
-                      onChange={() => togglePermission("crmView")}
-                    />
-                    View
-                  </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(detailPermissions.crmEditContacts)}
-                      onChange={() => togglePermission("crmEditContacts")}
-                    />
-                    Edit contacts
-                  </label>
-                </div>
-              </div>
+              <p className="roles-note">
+                {roleIncludesCostView(detailRole)
+                  ? `Included with the ${formatRoleLabel(detailRole)} role.`
+                  : isSystemAdmin
+                    ? "Purchase prices and sales value stay hidden from this user unless this is on."
+                    : "Only a Superuser can change this."}
+                {" "}Everything else this user can do comes from their role.
+              </p>
             </div>
             <section className="glass-card roles-session-panel">
               <div className="roles-session-summary">
                 <div>
                   <p className="roles-label">Active sessions</p>
-                  <h3>{getSessionCount(detailUser.activeSessionCount)}</h3>
+                  <p className="admin-figure">{getSessionCount(detailUser.activeSessionCount)}</p>
                   <p className="roles-sub">
                     {getSessionCount(detailUser.activeSessionCount) > detailSessions.length
                       ? `Showing the latest ${detailSessions.length} active sessions.`
@@ -881,17 +806,15 @@ function AdminRoles() {
               )}
             </section>
               <div className="customers-form-actions">
-                <button type="button" className="customers-secondary" onClick={() => setDetailUser(null)}>
-                  Close
-                </button>
-                <button
-                  type="button"
-                  className="customers-primary"
+                <ERPSecondaryAction onClick={() => setDetailUser(null)}>Close</ERPSecondaryAction>
+                <ERPPrimaryAction
                   onClick={savePermissions}
-                  disabled={permissionSaving}
+                  disabled={!isSystemAdmin || !permissionDirty}
+                  loading={permissionSaving}
+                  loadingLabel="Saving..."
                 >
-                  {permissionSaving ? "Saving..." : "Save changes"}
-                </button>
+                  Save changes
+                </ERPPrimaryAction>
               </div>
           </div>
         </div>

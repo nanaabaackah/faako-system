@@ -123,6 +123,13 @@ The API response shape should migrate incrementally through
 `@faako/api-client`. Existing endpoint payloads remain authoritative until an
 explicit compatibility migration is completed.
 
+## Module boundary
+
+Which portal modules are switched on is a reviewed release policy in
+`@faako/config` (`REEBS_ACTIVE_MODULES`). The API gate in
+`apps/reebs-portal/backend/moduleGate.js` is authoritative; portal navigation
+only mirrors it. See `docs/apps/reebs/v1-module-policy.md`.
+
 ## Package boundaries
 
 Use existing packages before creating a REEBS-specific package:

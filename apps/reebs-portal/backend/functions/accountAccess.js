@@ -23,7 +23,9 @@ import {
   canAssignUserRole,
   cleanNamePart,
   formatStoredRole,
+  isRemovedUserRole,
   normalizeRoleKey,
+  REMOVED_ROLE_ERROR,
   VALID_USER_ROLE_KEYS,
 } from "./users.js";
 
@@ -111,7 +113,7 @@ const handleBootstrap = async (client, event, payload) => {
     const created = await client.query(
       `INSERT INTO "user" (
          "organizationId", email, "personalEmail", password, "firstName", "lastName", "fullName", role, permissions, "createdAt", "updatedAt"
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'Owner', '{}'::jsonb, NOW(), NOW())
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'Superuser', '{}'::jsonb, NOW(), NOW())
        RETURNING id`,
       [organizationId, SYSTEM_ADMIN_EMAIL, personalEmail, passwordHash, firstName, lastName, buildFullName(firstName, lastName)]
     );
@@ -145,12 +147,13 @@ const handleCreateInvitation = async (client, event, payload) => {
 
   const firstName = cleanNamePart(payload.firstName);
   const lastName = cleanNamePart(payload.lastName);
+  if (isRemovedUserRole(payload.role)) return respond(event, 400, { error: REMOVED_ROLE_ERROR });
   const roleKey = normalizeRoleKey(payload.role || "Staff");
   if (!firstName || !lastName || !VALID_USER_ROLE_KEYS.has(roleKey)) {
     return respond(event, 400, { error: "First name, last name, and a valid role are required." });
   }
   if (!canAssignUserRole(authUser, roleKey)) {
-    return respond(event, 403, { error: "Only the system administrator can invite privileged or Water roles." });
+    return respond(event, 403, { error: "Only a Superuser can invite Owner, Admin or Water roles." });
   }
   const email = buildEmailFromNames(firstName, lastName);
   const duplicate = await client.query(`SELECT id FROM "user" WHERE LOWER(email) = LOWER($1) LIMIT 1`, [email]);

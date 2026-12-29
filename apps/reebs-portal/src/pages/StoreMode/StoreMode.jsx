@@ -41,6 +41,8 @@ import {
   todayValue,
   writeStoreModeDraft,
 } from "./storeModeShared";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./StoreMode.css";
 import { computeHasDraft } from "./storeModeUtils.js";
 

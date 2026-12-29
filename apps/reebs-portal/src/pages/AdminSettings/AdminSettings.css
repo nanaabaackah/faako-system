@@ -1,17 +1,42 @@
-@import "../../styles/admin.css";
-
 .settings-page .settings-actions {
-  /* Stay after the fields: bottom-sticky bars cover controls in short cards. */
+  /* Stay after the fields: bottom-sticky bars cover controls in short cards.
+     A divider, not a card inside the card (UI-17). */
   position: relative;
   z-index: 4;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   margin-top: 0.5rem;
-  padding: 0.7rem;
-  border: 1px solid var(--admin-border);
-  border-radius: 1rem;
-  background: color-mix(in srgb, var(--card) 92%, transparent);
-  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.12);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--admin-border);
+}
+
+/* Space between a section's description and its fields (UI-17). The
+   description's own margin only showed in some heads. */
+.settings-page .settings-panel-head {
+  margin-bottom: 1rem;
+}
+
+.settings-page .settings-panel-head p {
+  margin: 0;
+}
+
+/* Business details: two fields a row, so the address and email are not cut
+   off; one a row on phones (UI-17). */
+.settings-page .settings-grid--business {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 640px) {
+  .settings-page .settings-grid--business {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* One width for every button in the bar on phones. */
+  .settings-page .settings-actions > * {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
 }
 
 .settings-page .settings-primary {
@@ -69,7 +94,7 @@
 .settings-profile-media-copy {
   min-width: 0;
   display: grid;
-  gap: 0.55rem;
+  gap: var(--sys-space-2, 8px);
 }
 
 .settings-profile-media-copy > p:first-child {
@@ -87,7 +112,7 @@
 .settings-profile-remove {
   border: 1px solid var(--glass-border);
   border-radius: 999px;
-  padding: 0.65rem 1rem;
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
   background: rgba(255, 255, 255, 0.75);
   color: var(--text-main);
   font: inherit;
@@ -212,8 +237,8 @@
 
 .settings-advanced-kpi {
   display: grid;
-  gap: 0.35rem;
-  padding: 0.95rem 1rem;
+  gap: var(--sys-space-1, 4px);
+  padding: var(--sys-space-4, 16px);
   border: 1px solid var(--glass-border);
   border-radius: 1rem;
   background: rgba(255, 255, 255, 0.72);
@@ -255,9 +280,14 @@
 
 .settings-select,
 .settings-select .ui-dropdown-field,
-.settings-select .ui-dropdown-field__shell,
-.settings-select .ui-dropdown-field__trigger {
+.settings-select .ui-dropdown-field__shell {
   display: block;
+  width: 100%;
+}
+
+/* Keep the shared flex trigger, so the caret sits at the edge, not after the
+   text (UI-12). */
+.settings-select .ui-dropdown-field__trigger {
   width: 100%;
 }
 
@@ -535,8 +565,7 @@
   .settings-profile-remove,
   .settings-advanced-link,
   .settings-advanced-refresh,
-  .settings-advanced-kpi,
-  .settings-sidebar
+  .settings-advanced-kpi
 ) {
   background: var(--admin-surface);
   border-color: var(--admin-border);
@@ -641,3 +670,75 @@
     min-height: 2.9rem;
   }
 }
+
+/* R6 stock defaults (RB-17): neutral borders, 4/8 spacing. */
+.settings-stock-units {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.settings-stock-units legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+.settings-stock-units > p { margin: 0; }
+.settings-stock-unit-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.settings-stock-unit-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--admin-border, var(--sys-border));
+  border-radius: 999px;
+}
+.settings-stock-unit-list button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--admin-muted, var(--sys-text-muted));
+  font: inherit;
+  font-size: 0.8rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.settings-stock-unit-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.settings-stock-unit-add input { flex: 1 1 12rem; max-width: 20rem; }
+.settings-regional {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--admin-border, var(--sys-border));
+}
+/* The note sits outside the <dl>: a definition list may only hold dt/dd groups (UI-07). */
+.settings-regional__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+.settings-regional__list div { display: grid; gap: 4px; }
+.settings-regional dt { color: var(--admin-muted, var(--sys-text-muted)); font-size: 0.8rem; }
+.settings-regional dd { margin: 0; font-weight: 600; }
+.settings-regional > p { margin: 0; }
+@media (max-width: 560px) {
+  .settings-regional__list { grid-template-columns: 1fr; }
+}
+.settings-stock-level { max-width: 16rem; }

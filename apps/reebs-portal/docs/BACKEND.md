@@ -587,7 +587,6 @@ Optional integrations:
 - `WHATSAPP_PHONE_NUMBER_ID`
 - `WHATSAPP_MANAGER_PHONE`
 - `GOOGLE_MAPS_API_KEY` (or `GOOGLE_GEOCODING_API_KEY`)
-- `OPENAI_API_KEY` (used by `backend/utils/openaiClient.js` if AI search is enabled)
 
 ## Deployment and Ops
 Cloudflare Pages + API service:

@@ -1,6 +1,6 @@
 # CI quality-gate gaps
 
-Updated: 2026-12-24. This replaces the July 2026 version, which described a Stroane-only workflow that no longer exists.
+Updated: 2026-12-28. This replaces the July 2026 version, which described a Stroane-only workflow that no longer exists.
 
 ## Current coverage
 
@@ -14,6 +14,7 @@ Every pull request and every push to `develop` and `main` runs `.github/workflow
 | Affected JavaScript quality gates | Any JavaScript app, service or package is affected | `turbo run build`, then `lint typecheck test`, both `--affected`; security gate, monitoring, project registry and hosting checks |
 | Shared Analytics quality gates | The Python analytics service is affected | ruff, mypy and pytest |
 | Public-site browser smoke | Faako Website or REEBS Website is affected | Build, preview and a browser smoke test of each |
+| REEBS Portal browser smoke | REEBS Portal is affected | Builds the portal against a closed local port, serves it with `vite preview` and runs `tests/v1-smoke.spec.ts`: sign-in, the four v1 modules, an inactive-module redirect, desktop and mobile. Every `/api` call comes from synthetic fixtures and every other off-machine request is aborted |
 | REEBS Water isolated browser regressions | REEBS Water is affected | Water browser suite |
 | Dev ERP browser regressions | Dev ERP is affected | Dev ERP browser suite |
 | TTNGH website and Studio | The TTNGH site or Studio is affected | Site build, SEO check, Studio build, and homepage, consistency and performance browser checks |
@@ -23,7 +24,7 @@ Every pull request and every push to `develop` and `main` runs `.github/workflow
 
 ## Remaining gaps
 
-1. **No browser suite runs in CI for Stroane, Portfolio, Faako ERP or REEBS Portal.** Stroane and REEBS Portal have Playwright suites (`test:e2e`), but they need isolated API and database fixtures before CI can run them.
+1. **No browser suite runs in CI for Stroane, Portfolio or Faako ERP, and REEBS Portal has only the v1 smoke.** Stroane's suite and the portal's older specs (`test:e2e`) need isolated API and database fixtures before CI can run them.
 2. **REEBS Website's `sitemap:check` doesn't run in CI**, so a stale committed sitemap can still merge.
 3. **Dependency advisories aren't gated in CI.** `pnpm security:deps` runs locally but not in a required job. Triage the current advisories before making it blocking.
 4. **Deployments are checked after merging, not before.** Cloudflare and Railway build after GitHub CI finishes. Use `scripts/ci/deployment-report.mjs` and the providers' failure notifications; see `release-verification.md`.

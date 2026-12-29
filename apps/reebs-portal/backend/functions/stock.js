@@ -1,7 +1,5 @@
-import { ensureAuditColumns, backfillAuditDefaults } from "./auditHelpers.js";
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import { requireInternalUser, respond } from "./_shared/internalApi.js";
-import { ensureInventoryVariantSchema } from "./_shared/inventoryExtensions.js";
 import {
   INVENTORY_ERROR_CODES,
   normalizeInventoryAdjustment,
@@ -43,13 +41,11 @@ export async function handler(event = {}) {
   const client = createDatabaseClient({ component: "inventory-stock" });
   try {
     await client.connect();
-    await ensureAuditColumns(client);
-    await ensureInventoryVariantSchema(client);
     const access = await requireInternalUser(client, event, {
       methods: STOCK_METHODS,
-      roles: ["owner", "admin", "manager"],
-      permission: "inventory:write",
-      roleError: "Only owners, admins, and managers can adjust stock directly.",
+      roles: ["owner", "admin"],
+      permission: "inventory:adjust",
+      roleError: "Only owners and admins can adjust stock.",
       permissionError: "You do not have permission to adjust inventory stock.",
       body,
     });
@@ -61,7 +57,6 @@ export async function handler(event = {}) {
       userName: authUser.fullName || authUser.email || "Internal user",
       userEmail: authUser.email || null,
     };
-    await backfillAuditDefaults(client, actor.userId, organizationId);
 
     const result = await adjustInventoryStock(client, {
       organizationId,

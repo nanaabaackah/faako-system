@@ -3,10 +3,6 @@ import crypto from "crypto";
 export const PASSWORD_RESET_TTL_MS = 1000 * 60 * 30;
 const PASSWORD_RESET_CLEANUP_INTERVAL_MS = 1000 * 60 * 10;
 
-let hasEnsuredPasswordResetTable = false;
-let hasEnsuredPasswordResetUserIndex = false;
-let hasEnsuredPasswordResetActiveIndex = false;
-let passwordResetEnsurePromise = null;
 let passwordResetCleanupPromise = null;
 let lastPasswordResetCleanupAt = 0;
 
@@ -39,57 +35,6 @@ const getClientIp = (event) => {
 const getUserAgent = (event) => {
   const userAgent = getHeaderValue(event?.headers, "user-agent");
   return userAgent || null;
-};
-
-export const ensurePasswordResetTokensTable = async (client) => {
-  if (
-    hasEnsuredPasswordResetTable
-    && hasEnsuredPasswordResetUserIndex
-    && hasEnsuredPasswordResetActiveIndex
-  ) {
-    return;
-  }
-
-  if (!passwordResetEnsurePromise) {
-    passwordResetEnsurePromise = (async () => {
-      if (!hasEnsuredPasswordResetTable) {
-        await client.query(
-          `CREATE TABLE IF NOT EXISTS "userPasswordResetToken" (
-            "id" SERIAL PRIMARY KEY,
-            "organizationId" INTEGER NOT NULL,
-            "userId" INTEGER NOT NULL,
-            "tokenHash" TEXT NOT NULL UNIQUE,
-            "ipAddress" TEXT,
-            "userAgent" TEXT,
-            "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            "expiresAt" TIMESTAMPTZ NOT NULL,
-            "usedAt" TIMESTAMPTZ
-          )`
-        );
-        hasEnsuredPasswordResetTable = true;
-      }
-
-      if (!hasEnsuredPasswordResetUserIndex) {
-        await client.query(
-          `CREATE INDEX IF NOT EXISTS "userPasswordResetToken_user_idx"
-           ON "userPasswordResetToken" ("userId", "organizationId")`
-        );
-        hasEnsuredPasswordResetUserIndex = true;
-      }
-
-      if (!hasEnsuredPasswordResetActiveIndex) {
-        await client.query(
-          `CREATE INDEX IF NOT EXISTS "userPasswordResetToken_active_idx"
-           ON "userPasswordResetToken" ("organizationId", "expiresAt", "usedAt")`
-        );
-        hasEnsuredPasswordResetActiveIndex = true;
-      }
-    })().finally(() => {
-      passwordResetEnsurePromise = null;
-    });
-  }
-
-  await passwordResetEnsurePromise;
 };
 
 export const cleanupPasswordResetTokens = async (client) => {

@@ -1,11 +1,3 @@
-export const ensureUserImageUrlColumn = async (client) => {
-  try {
-    await client.query(`ALTER TABLE "user" ADD COLUMN IF NOT EXISTS "imageUrl" TEXT`);
-  } catch (error) {
-    console.warn("User image column check failed:", error?.message || error);
-  }
-};
-
 const MAX_PROFILE_IMAGE_URL_LENGTH = 500000;
 
 export const normalizeProfileImageUrl = (value) => {

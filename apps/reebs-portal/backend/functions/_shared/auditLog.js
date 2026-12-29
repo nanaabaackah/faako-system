@@ -14,25 +14,6 @@ const RANGE_HOURS = {
   all: null,
 };
 
-const ensureAuditLogSchemaStatements = [
-  `ALTER TABLE "auditLog" ADD COLUMN IF NOT EXISTS "appKey" TEXT`,
-  `ALTER TABLE "auditLog" ADD COLUMN IF NOT EXISTS "environment" TEXT`,
-  `ALTER TABLE "auditLog" ADD COLUMN IF NOT EXISTS "source" TEXT`,
-  `ALTER TABLE "auditLog" ADD COLUMN IF NOT EXISTS "category" TEXT`,
-  `ALTER TABLE "auditLog" ADD COLUMN IF NOT EXISTS "severity" TEXT`,
-  `ALTER TABLE "auditLog" ADD COLUMN IF NOT EXISTS "status" TEXT`,
-  `ALTER TABLE "auditLog" ADD COLUMN IF NOT EXISTS "summary" TEXT`,
-  `ALTER TABLE "auditLog" ADD COLUMN IF NOT EXISTS "actorType" TEXT`,
-  `ALTER TABLE "auditLog" ADD COLUMN IF NOT EXISTS "actorLabel" TEXT`,
-  `ALTER TABLE "auditLog" ADD COLUMN IF NOT EXISTS "requestId" TEXT`,
-  `ALTER TABLE "auditLog" ADD COLUMN IF NOT EXISTS "externalRef" TEXT`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "auditLog_externalRef_key" ON "auditLog"("externalRef")`,
-  `CREATE INDEX IF NOT EXISTS "auditLog_organizationId_createdAt_idx" ON "auditLog"("organizationId", "createdAt")`,
-  `CREATE INDEX IF NOT EXISTS "auditLog_source_createdAt_idx" ON "auditLog"("source", "createdAt")`,
-  `CREATE INDEX IF NOT EXISTS "auditLog_category_createdAt_idx" ON "auditLog"("category", "createdAt")`,
-  `CREATE INDEX IF NOT EXISTS "auditLog_severity_createdAt_idx" ON "auditLog"("severity", "createdAt")`,
-];
-
 const normalizeString = (value) => String(value || "").trim();
 
 const normalizeOptionalString = (value, max = 255) => {
@@ -175,16 +156,6 @@ export const getRailwayWebhookDiagnostics = ({
     : null,
 });
 
-export const ensureExtendedAuditLogSchema = async (client) => {
-  for (const statement of ensureAuditLogSchemaStatements) {
-    try {
-      await client.query(statement);
-    } catch (error) {
-      console.warn("Audit log schema check failed:", error?.message || error);
-    }
-  }
-};
-
 export const buildAuditSummary = ({
   action,
   summary,
@@ -284,7 +255,6 @@ const emitAppActivity = async (record) => {
 };
 
 export const writeAuditLog = async (client, data = {}, options = {}) => {
-  await ensureExtendedAuditLogSchema(client);
   const record = buildAuditEventData(data, options);
   await client.query(
     `INSERT INTO "auditLog" (
@@ -427,7 +397,6 @@ const buildAuditWhereClause = ({
 };
 
 export const listAuditLogs = async (client, options = {}) => {
-  await ensureExtendedAuditLogSchema(client);
   const take = parseAuditTake(options.take, 100, 300);
   const { whereSql, values } = buildAuditWhereClause(options);
   const limitIndex = values.length + 1;
