@@ -49,3 +49,32 @@ test("the payments panel shows unresolved credit with its choices and asks befor
   assert.doesNotMatch(panel, /Payment must be within the outstanding balance/);
   assert.doesNotMatch(panel, /data\.balanceMinor === 0\} onClick=\{\(\) => open\("payment"\)\}/, "payments can still be recorded when the fee is paid");
 });
+
+test("the credit email is sent only by hand, to the enquiry contact, while credit exists", async () => {
+  const fixture = createWorkspaceFixture({ role: "owner", interactivePreview: true });
+  const notices = pack + "/overpayment-notices";
+  const none = await fixture.get(notices);
+  assert.deepEqual([none.canSend, none.items.length], [false, 0]);
+  assert.match(none.unavailableReason, /no unresolved credit/);
+  await fixture.post(pack + "/payments", { json: { operationId: randomUUID(), expectedVersion: 1, amountMinor: 2500, receivedDate: day, paymentReference: null, note: "Extra", confirmOverpayment: true } });
+  const ready = await fixture.get(notices);
+  assert.equal(ready.canSend, true);
+  assert.equal(ready.recipient.email, "ama.demo@example.test");
+  const key = randomUUID();
+  const sent = await fixture.post(notices, { json: { idempotencyKey: key } });
+  assert.equal(sent.creditMinor, 2500);
+  assert.deepEqual(await fixture.post(notices, { json: { idempotencyKey: key } }), sent, "a retried click is not sent twice");
+  await assert.rejects(fixture.post(notices, { json: { idempotencyKey: randomUUID() } }), { status: 429 });
+  const editor = createWorkspaceFixture({ role: "editor", interactivePreview: true });
+  await assert.rejects(editor.post(notices, { json: { idempotencyKey: randomUUID() } }), { status: 403 });
+});
+
+test("the credit notice offers the email with a confirmation naming the recipient", () => {
+  const email = readFileSync(new URL("../src/components/CreditEmail.jsx", import.meta.url), "utf8");
+  assert.match(panel, /\{canManage && <CreditEmail api=\{api\} session=\{session\} reference=\{reference\} credit=\{credit\}/);
+  assert.match(email, />Send credit email<\/Button>/);
+  assert.match(email, /<ERPConfirmDialog open=\{Boolean\(confirming\)\} title="Email the client about this credit\?"/);
+  assert.match(email, /json: \{ idempotencyKey: confirming\.key \}, headers: \{ "X-CSRF-Token": session\.csrfToken \}/);
+  assert.match(email, /recipient \|\| "The enquiry contact"\} gets an email saying \$\{credit\}/);
+  assert.doesNotMatch(email, /useEffect\([^)]*api\.post/, "never sent on load");
+});

@@ -174,7 +174,7 @@ export function reviewNotificationTemplate({ heading, message, ctaUrl, staging =
 }
 
 const safeName = value => typeof value === "string" ? [...value].map(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127 ? " " : character).join("").trim().slice(0, 160) : "";
-const fillPattern = /\{\{(customer|firstName|trip|proposal|travelPack|code)\}\}/g;
+const fillPattern = /\{\{(customer|firstName|trip|proposal|travelPack|code|paid|credit|fee)\}\}/g;
 // Saved wording with the client's details. Without a usable first name, or when
 // the document name already has a comma, ", {{firstName}}" is dropped from a
 // subject so it never reads "Your trip, ," or doubles the comma.
@@ -250,6 +250,20 @@ export function questionnaireInvitationTemplate({ url, openUntil, staging = fals
       trip: "",
       next: "Your answers go straight into your enquiry, so you won’t need to repeat anything you’ve already told us.",
       smallPrint: `This private link is just for you and works until ${openUntil}. Please don’t forward it.`,
+    },
+  });
+}
+
+// Amounts arrive already formatted ("US$25.00"), as staff saw them when sending.
+export function overpaymentNoticeTemplate({ staging = false, name = "", destination = "", startDate, endDate, paid, credit, fee, copy = transactionalDefaults["overpayment-client"] }) {
+  const values = { ...documentValues(name, destination, "trip", "trip"), paid, credit, fee };
+  return brandedEmail({
+    heading: fillCopy(copy.heading, values), greeting: greetingFor(name), message: fillCopy(copy.message, values),
+    copy: {}, subject: (staging ? "[STAGING] " : "") + fillCopy(copy.subject, values, "trip"),
+    client: {
+      trip: tripLine({ destination, startDate, endDate }),
+      next: "",
+      smallPrint: "If anything here doesn’t match your records, reply to this email and we’ll check it with you.",
     },
   });
 }

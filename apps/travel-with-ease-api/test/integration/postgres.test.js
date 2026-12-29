@@ -52,6 +52,7 @@ import { retentionChecks } from "./retention-checks.js";
 import { tripTypeChecks } from "./trip-type-checks.js";
 import { answerCorrectionChecks } from "./answer-correction-checks.js";
 import { questionnaireInvitationChecks } from "./questionnaire-invitation-checks.js";
+import { overpaymentNoticeChecks } from "./overpayment-notice-checks.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -2077,5 +2078,9 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
       entryType: "general", sourcePath: "/plan-your-trip", context: {}, answers: progressiveAnswers(contact), contact, consent: true, website: "",
     });
     await questionnaireInvitationChecks({ pool, organisationId, staffId: preservedUser, leads: new PostgresLeadRepository(pool, options), completion });
+  });
+
+  await context.test("staff email the enquiry contact about unresolved credit, within limits, never with a changed amount", async () => {
+    await overpaymentNoticeChecks({ pool, organisationId, otherOrg, staffId: preservedUser });
   });
 });
