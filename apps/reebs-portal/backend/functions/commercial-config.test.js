@@ -8,10 +8,11 @@ import {
 
 test("commercial configuration reads require a scoped view permission", () => {
   assert.equal(canAccessCommercialConfigMethod({}, "GET"), false);
-  for (const role of ["owner", "admin", "manager", "water"]) {
+  for (const role of ["owner", "admin", "water"]) {
     assert.equal(canAccessCommercialConfigMethod({ role }, "GET"), true);
   }
-  for (const role of ["staff", "warehouse", "driver"]) {
+  // Manager, Warehouse and Driver are removed v1 roles whose labels read as Staff.
+  for (const role of ["staff", "manager", "warehouse", "driver"]) {
     assert.equal(canAccessCommercialConfigMethod({ role }, "GET"), false);
   }
 });
@@ -26,7 +27,11 @@ test("only owners and admins may create commercial rules", () => {
 
 test("Water and Core roles can read their applicable commercial rules", () => {
   assert.deepEqual(readableCommercialBusinessUnits({ role: "water" }), ["WATER"]);
-  assert.deepEqual(readableCommercialBusinessUnits({ role: "manager" }), ["REEBS_CORE", "SHARED"]);
+  assert.deepEqual(
+    readableCommercialBusinessUnits({ role: "manager" }),
+    readableCommercialBusinessUnits({ role: "staff" })
+  );
+  assert.deepEqual(readableCommercialBusinessUnits({ role: "admin" }), ["REEBS_CORE", "WATER", "SHARED"]);
   assert.deepEqual(readableCommercialBusinessUnits({ role: "owner" }), [
     "REEBS_CORE",
     "WATER",

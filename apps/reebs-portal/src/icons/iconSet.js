@@ -6,7 +6,10 @@ import {
   ArrowLeft2,
   ArrowRight,
   ArrowRight2,
+  ArrowSwapVertical,
+  ArrowUp2,
   Box,
+  Drop,
   Calendar2,
   CalendarTick,
   Call,
@@ -14,7 +17,7 @@ import {
   ClipboardText,
   Clock,
   CloudAdd,
-  CloseSquare,
+  CloseCircle,
   Diagram,
   Document,
   DocumentDownload,
@@ -150,11 +153,14 @@ export const faSignInAlt = Login;
 export const faSignOutAlt = Logout;
 export const faSliders = Setting4;
 export const faStore = Shop;
+// Water has its own mark, not Stock's box or the shop (UI-14).
+export const faDroplet = Drop;
 export const faSun = Sun;
 export const faTableCells = TableDocument;
 export const faTags = Tag;
 export const faTiktok = IconsaxIcon;
-export const faTimes = CloseSquare;
+// One close icon everywhere, matching the shared drawer and toasts (UI-10).
+export const faTimes = CloseCircle;
 export const faTools = Setting2;
 export const faTrash = Trash;
 export const faTruck = Truck;
@@ -169,4 +175,9 @@ export const faWallet = Wallet;
 export const faWandMagicSparkles = MagicStar;
 export const faWhatsapp = Whatsapp;
 export const faWrench = Setting;
-export const faXmark = CloseSquare;
+export const faXmark = CloseCircle;
+
+// Table sort states (UI-15): icons instead of the ↕ ↑ ↓ text glyphs.
+export const faSort = ArrowSwapVertical;
+export const faSortUp = ArrowUp2;
+export const faSortDown = ArrowDown2;

@@ -8,38 +8,6 @@ const chunk = (list, size) => {
   return chunks;
 };
 
-export const ensureManagerDeviceTable = async (client) => {
-  const statements = [
-    `CREATE TABLE IF NOT EXISTS "managerDevice" (
-      "id" SERIAL PRIMARY KEY,
-      "organizationId" INTEGER NOT NULL DEFAULT 1,
-      "token" TEXT NOT NULL UNIQUE,
-      "platform" TEXT,
-      "deviceId" TEXT,
-      "lastSeenAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )`,
-    `ALTER TABLE "managerDevice" ADD COLUMN IF NOT EXISTS "token" TEXT NOT NULL`,
-    `ALTER TABLE "managerDevice" ADD COLUMN IF NOT EXISTS "organizationId" INTEGER NOT NULL DEFAULT 1`,
-    `ALTER TABLE "managerDevice" ADD COLUMN IF NOT EXISTS "platform" TEXT`,
-    `ALTER TABLE "managerDevice" ADD COLUMN IF NOT EXISTS "deviceId" TEXT`,
-    `ALTER TABLE "managerDevice" ADD COLUMN IF NOT EXISTS "lastSeenAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-    `ALTER TABLE "managerDevice" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-    `ALTER TABLE "managerDevice" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS "managerDevice_token_key" ON "managerDevice" ("token")`,
-    `CREATE INDEX IF NOT EXISTS "managerDevice_organizationId_idx" ON "managerDevice" ("organizationId")`,
-  ];
-
-  for (const statement of statements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Manager device table check failed:", err?.message || err);
-    }
-  }
-};
-
 export const fetchManagerTokens = async (client, { organizationId = null } = {}) => {
   const hasOrganizationId = Number.isInteger(Number(organizationId)) && Number(organizationId) > 0;
   const result = await client.query(
@@ -82,7 +50,6 @@ export const sendManagerPush = async (tokens, message) => {
 };
 
 export const notifyManager = async (client, message, { organizationId = null } = {}) => {
-  await ensureManagerDeviceTable(client);
   const tokens = await fetchManagerTokens(client, { organizationId });
   await sendManagerPush(tokens, message);
 };

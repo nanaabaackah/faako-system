@@ -13,9 +13,9 @@ import {
   sendNotificationEmail,
 } from "./_shared/email.js";
 import { resolveConfiguredPublicOrganizationId } from "./_shared/organization.js";
+import { SYSTEM_ADMIN_EMAIL } from "./_shared/accessControl.js";
 import {
   createPasswordResetToken,
-  ensurePasswordResetTokensTable,
   maybeCleanupPasswordResetTokens,
   PASSWORD_RESET_TTL_MS,
 } from "./_shared/passwordReset.js";
@@ -24,7 +24,6 @@ import {
   getRequestClientIp,
 } from "./_shared/requestRateLimit.js";
 import {
-  ensureUserPersonalEmailColumn,
   isValidPersonalEmail,
   normalizePersonalEmail,
 } from "./_shared/userPersonalEmail.js";
@@ -40,7 +39,6 @@ const {
 } = emailKit;
 
 const DEFAULT_RESET_BASE_URL = "https://portal.reebspartythemes.com";
-const SYSTEM_ADMIN_EMAIL = "system_admin@reebs.com";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FORGOT_PASSWORD_POOL_KEY = "__reebsForgotPasswordPool";
 const REEBS_THEME = EMAIL_THEMES.reebs;
@@ -226,8 +224,10 @@ const resolveLocalResetDeliveryRecipient = async (client, organizationId) => {
     `SELECT "personalEmail", email
      FROM "user"
      WHERE "organizationId" = $1
-       AND LOWER(role) = 'admin'
-     ORDER BY CASE WHEN LOWER(email) = $2 THEN 0 ELSE 1 END, id ASC
+       AND LOWER(role) IN ('superuser', 'admin')
+     -- The Superuser (the system admin account since RB-28) first, as before R6
+     -- moved it from Admin to Superuser.
+     ORDER BY CASE WHEN LOWER(role) = 'superuser' THEN 0 WHEN LOWER(email) = $2 THEN 1 ELSE 2 END, id ASC
      LIMIT 5`,
     [organizationId, SYSTEM_ADMIN_EMAIL]
   );
@@ -278,10 +278,6 @@ export async function handler(event = {}) {
 
   try {
     client = await pool.connect();
-    await Promise.all([
-      ensureUserPersonalEmailColumn(client),
-      ensurePasswordResetTokensTable(client),
-    ]);
     await maybeCleanupPasswordResetTokens(client).catch((error) => {
       logger.warn({ err: error }, "Password reset token cleanup skipped");
     });

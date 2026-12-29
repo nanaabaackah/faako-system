@@ -22,3 +22,11 @@ test("fingerprinted Vite assets remain immutable", () => {
     /\/assets\/\*\n\s+Cache-Control: public, max-age=31536000, immutable/
   );
 });
+
+test("no font or font stylesheet comes from another host (WEB-02)", () => {
+  const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(headerSource, /fonts\.googleapis\.com|fonts\.gstatic\.com|fonts\.cdnfonts\.com/);
+  assert.match(headerSource, /font-src 'self' data:;/);
+  assert.match(headerSource, /style-src 'self' 'unsafe-inline';/);
+  assert.doesNotMatch(html, /cdnfonts|holiday-mango/i);
+});

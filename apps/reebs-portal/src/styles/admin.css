@@ -1,4 +1,15 @@
-  @import "./global.css";
+/* Shared admin styles. Pages import this file from JavaScript, never with a CSS
+   @import, so Vite ships it once as a shared chunk instead of copying it into
+   every page stylesheet (PERF-01). */
+@import "./global.css";
+
+/* Sidebar, light theme: the shared active ink (#c07a33) is 3.1:1 on the active
+   tint. #a8550f keeps the REEBS orange at 4.8:1 (UI-07). Dark keeps its own ink.
+   It lives here, not in PortalSidebar.css, which stays the shared import that
+   Water also uses. */
+body.admin-theme .portal-app-shell {
+  --portal-sidebar-link-active-ink: #a8550f;
+}
 
 /**************************************            ADMIN PAGE               *****************************************/
 /*********************************************************************************************************************/
@@ -57,8 +68,11 @@ h1{
   display: flex;
   align-items: center;
   align-self: center;
+  /* Centred in grid shells too (Settings, Users, Maintenance), as in Stock's
+     flex shell, so every page has the same pill (UI-09). */
+  justify-self: center;
   max-width: 100%;
-  padding: 0.44rem 0.5rem;
+  padding: var(--sys-space-2, 8px);
   border: 1px solid var(--admin-breadcrumb-border);
   border-radius: 999px;
   background: var(--admin-breadcrumb-bg);
@@ -93,7 +107,7 @@ h1{
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
-  padding: 0.45rem 0.8rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
   border: 1px solid transparent;
   border-radius: 999px;
   background: var(--admin-breadcrumb-link-bg);
@@ -194,7 +208,7 @@ h1{
   display: flex;
   flex: 0 1 auto;
   align-items: center;
-  gap: 10px;
+  gap: var(--sys-space-2, 8px);
   flex-wrap: wrap;
   justify-content: flex-end;
   margin-left: auto;
@@ -301,7 +315,7 @@ body.admin-theme :is(
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
   font: inherit;
   line-height: 1.35;
-  padding: 0.72rem 0.9rem;
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
   transition:
     border-color 0.18s ease,
     box-shadow 0.18s ease,
@@ -434,7 +448,7 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
 .inventory-kpi-card {
   
   border: 1px solid var(--glass-border);
-  padding: 18px 20px;
+  padding: var(--sys-space-4, 16px);
   box-shadow: 0 24px 50px rgba(0, 0, 0, 0.15);
   display: grid;
   gap: 8px;
@@ -502,10 +516,10 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
 
 .inventory-kpi-chart-card {
   border: 1px solid var(--glass-border);
-  padding: 18px 20px;
+  padding: var(--sys-space-4, 16px);
   box-shadow: 0 24px 50px rgba(0, 0, 0, 0.15);
   display: grid;
-  gap: 14px;
+  gap: var(--sys-space-4, 16px);
   background: transparent;
   backdrop-filter: blur(15px);
   -webkit-backdrop-filter: blur(15px);
@@ -518,7 +532,7 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
   gap: 8px;
 }
 
-.inventory-kpi-chart-head h3 {
+.inventory-kpi-chart-head :is(h2, h3) {
   margin: 0;
   font-size: 1rem;
 }
@@ -535,7 +549,7 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
-  gap: 14px;
+  gap: var(--sys-space-4, 16px);
 }
 
 .inventory-kpi-donut-shell {
@@ -602,14 +616,14 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
 
 .inventory-kpi-bars {
   display: grid;
-  gap: 10px;
+  gap: var(--sys-space-2, 8px);
 }
 
 .inventory-kpi-bar-row {
   display: grid;
   grid-template-columns: minmax(96px, 160px) 1fr auto;
   align-items: center;
-  gap: 10px;
+  gap: var(--sys-space-2, 8px);
 }
 
 .inventory-kpi-bar-label {
@@ -670,7 +684,7 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
 @media (max-width: 720px) {
   .inventory-kpi-card,
   .inventory-kpi-chart-card {
-    padding: 14px;
+    padding: var(--sys-space-4, 16px);
   }
 
   .inventory-kpi-donut-shell,
@@ -710,7 +724,8 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
   gap: 16px;
 }
 
-.admin-table-header h3 {
+.admin-table-header h3,
+.maintenance-table-head h2 {
   margin: 0;
   font-size: 1.4rem;
 }
@@ -1140,8 +1155,9 @@ body.admin-theme .admin-table:not(.inventory-table-scroll) tbody td.table-row-in
   gap: 12px;
 }
 
-.admin-focus-header h3 {
+.admin-focus-header :is(h2, h3) {
   margin: 0;
+  font-size: 1.17em;
 }
 
 .admin-focus-count {
@@ -1151,7 +1167,7 @@ body.admin-theme .admin-table:not(.inventory-table-scroll) tbody td.table-row-in
 
 .admin-focus-muted {
   margin: 0;
-  opacity: 0.7;
+  color: var(--admin-muted, var(--muted));
 }
 
 .admin-focus-error {
@@ -1171,11 +1187,14 @@ body.admin-theme .admin-table:not(.inventory-table-scroll) tbody td.table-row-in
 .admin-approval-item {
   display: flex;
   justify-content: space-between;
-  gap: 14px;
-  padding: 12px 14px;
+  gap: var(--sys-space-4, 16px);
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.5);
-  border: 1px solid var(--glass-border);
+  /* Theme tokens, so the card is dark in dark mode, not a pale card with
+     pale text on it. */
+  background: var(--admin-surface, rgba(255, 255, 255, 0.5));
+  border: 1px solid var(--admin-border, var(--glass-border));
+  color: var(--admin-text, inherit);
 }
 
 .admin-approval-title {
@@ -1193,7 +1212,7 @@ body.admin-theme .admin-table:not(.inventory-table-scroll) tbody td.table-row-in
 .admin-approval-meta {
   margin: 4px 0 0;
   font-size: 0.85rem;
-  opacity: 0.7;
+  color: var(--admin-muted, inherit);
 }
 
 .admin-approval-actions {
@@ -1224,7 +1243,7 @@ body.admin-theme .admin-table:not(.inventory-table-scroll) tbody td.table-row-in
 
 .inventory-edit-approvals {
   display: grid;
-  gap: 14px;
+  gap: var(--sys-space-4, 16px);
 }
 
 .inventory-edit-approvals .admin-approval-item {
@@ -1661,7 +1680,7 @@ body.admin-theme .admin-table:not(.inventory-table-scroll) tbody td.table-row-in
 .admin-select {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--sys-space-2, 8px);
   font-weight: 700;
   color: var(--text-main);
 }
@@ -3121,7 +3140,7 @@ button.admin-kpi-card {
   display: inline-flex;
   align-items: center;
   min-height: 2rem;
-  padding: 0.35rem 0.65rem;
+  padding: var(--sys-space-1, 4px) var(--sys-space-3, 12px);
   border: 1px solid var(--glass-border);
   border-radius: 8px;
   color: var(--text-main);
@@ -3183,7 +3202,7 @@ button.admin-kpi-card {
 .admin-detail-form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--sys-space-4, 16px);
 }
 
 .admin-detail-grid {
@@ -3236,11 +3255,11 @@ button.admin-kpi-card {
   background: rgba(99, 231, 198, 0.12);
   border: 1px dashed rgba(15, 23, 42, 0.15);
   border-radius: 12px;
-  padding: 10px 14px;
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
   min-width: 180px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--sys-space-1, 4px);
   font-weight: 700;
 }
 
@@ -8248,7 +8267,8 @@ button.admin-kpi-card {
 
 .maintenance-muted {
   margin: 0;
-  opacity: 0.7;
+  /* A muted colour, not opacity, so the text keeps 4.5:1 (UI-07). */
+  color: var(--admin-muted, var(--muted));
 }
 
 .maintenance-card-head {
@@ -8318,7 +8338,7 @@ button.admin-kpi-card {
 }
 
 .maintenance-table-head span {
-  opacity: 0.7;
+  color: var(--admin-muted, var(--muted));
 }
 
 .maintenance-table-head {
@@ -9060,8 +9080,9 @@ body.admin-readonly .delivery-form .delivery-primary {
   gap: 10px;
 }
 
-.roles-panel-head h3 {
+.roles-panel-head :is(h2, h3) {
   margin: 4px 0 6px;
+  font-size: 1.17em;
 }
 
 .roles-filters {
@@ -9174,7 +9195,8 @@ body.admin-readonly .delivery-form .delivery-primary {
   padding: 4px 9px;
   border-radius: 999px;
   background: rgba(72, 199, 116, 0.14);
-  color: #2d8a53;
+  /* #1f7a45 is 4.8:1 on the tint; #2d8a53 was 3.9:1 (UI-07). */
+  color: #1f7a45;
   font-size: 0.72rem;
   font-weight: 800;
 }
@@ -9295,6 +9317,51 @@ body.admin-readonly .delivery-form .delivery-primary {
 .pill.green { background: linear-gradient(90deg, #48c774, #32a65f); }
 .pill.red { background: linear-gradient(90deg, #fb7185, #f43f5e); }
 
+/* Users & Permissions role pills: soft REEBS tints, not saturated gradients
+   (UI-16). Owner and Admin use the portal accent; the light ink is the
+   sidebar's 4.5:1 active ink. */
+.roles-page .pill {
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  background: rgba(100, 116, 139, 0.12);
+  color: #334155;
+  font-size: 0.8rem;
+}
+
+.roles-page .pill.purple {
+  background: rgba(255, 153, 50, 0.14);
+  border-color: rgba(255, 153, 50, 0.28);
+  color: #a8550f;
+}
+
+.roles-page .pill.green {
+  background: rgba(20, 184, 166, 0.12);
+  border-color: rgba(20, 184, 166, 0.26);
+  color: #0f6b5f;
+}
+
+[data-admin-theme="dark"] body.admin-theme .roles-page .pill {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+
+[data-admin-theme="dark"] body.admin-theme .roles-page .pill.purple {
+  background: rgba(255, 153, 50, 0.16);
+  border-color: rgba(255, 153, 50, 0.32);
+  color: #ffc58f;
+}
+
+[data-admin-theme="dark"] body.admin-theme .roles-page .roles-session-pill {
+  background: rgba(72, 199, 116, 0.16);
+  color: #86efac;
+}
+
+[data-admin-theme="dark"] body.admin-theme .roles-page .pill.green {
+  background: rgba(94, 234, 212, 0.12);
+  border-color: rgba(94, 234, 212, 0.28);
+  color: #5eead4;
+}
+
 .roles-detail .customers-form-actions {
   justify-content: flex-end;
 }
@@ -9311,7 +9378,7 @@ body.admin-readonly .delivery-form .delivery-primary {
   padding: 12px 14px;
 }
 
-.roles-session-summary h3 {
+.roles-session-summary :is(h3, .admin-figure) {
   margin: 0;
 }
 
@@ -9448,22 +9515,23 @@ html[data-admin-font-size] body.admin-theme {
   
   border: 1px solid var(--glass-border);
   border-radius: 20px;
-  padding: 18px 20px;
+  padding: var(--sys-space-4, 16px);
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.12);
 }
 
-.settings-panel-head h3 {
+.settings-panel-head :is(h2, h3) {
   margin: 0 0 6px;
+  font-size: 1.17em;
 }
 
 .settings-form {
   display: grid;
-  gap: 14px;
+  gap: var(--sys-space-4, 16px);
 }
 
 .settings-form label {
   display: grid;
-  gap: 6px;
+  gap: var(--sys-space-2, 8px);
   font-weight: 600;
 }
 
@@ -9497,42 +9565,6 @@ html[data-admin-font-size] body.admin-theme {
   cursor: pointer;
 }
 
-.settings-users {
-  display: grid;
-  grid-template-columns: 1.4fr 0.6fr;
-  gap: 16px;
-  align-items: start;
-}
-
-.settings-users-list {
-  display: grid;
-  gap: 10px;
-}
-
-.settings-user-card {
-  border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  padding: 12px 14px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.settings-role {
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(255, 122, 89, 0.2);
-  font-weight: 700;
-}
-
-.settings-sidebar {
-  border: 1px solid var(--glass-border);
-  border-radius: 16px;
-  padding: 14px;
-  background: rgba(255, 255, 255, 0.06);
-}
-
 .settings-muted {
   margin: 0;
   opacity: 0.7;
@@ -9546,12 +9578,6 @@ html[data-admin-font-size] body.admin-theme {
 .settings-success {
   color: var(--back2);
   font-weight: 600;
-}
-
-@media (max-width: 900px) {
-  .settings-users {
-    grid-template-columns: 1fr;
-  }
 }
 
 /*********************************************************************************************************************/
@@ -9879,6 +9905,11 @@ html[data-admin-font-size] body.admin-theme {
 }
 
 .customers-modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
   border: none;
   background: transparent;
   color: var(--text-main);
@@ -10633,7 +10664,7 @@ html[data-admin-font-size] body.admin-theme {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: var(--sys-space-2, 8px);
   margin: 6px 0 10px;
 }
 
@@ -10646,11 +10677,11 @@ html[data-admin-font-size] body.admin-theme {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
+  gap: var(--sys-space-1, 4px);
   border: 1px solid var(--glass-border);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.6);
-  padding: 6px 10px;
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
   cursor: pointer;
   font-weight: 700;
 }
@@ -10732,7 +10763,7 @@ html[data-admin-font-size] body.admin-theme {
   font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sys-space-1, 4px);
   cursor: pointer;
 }
 
@@ -10743,6 +10774,8 @@ html[data-admin-font-size] body.admin-theme {
 }
 
 .sort-indicator {
+  display: inline-flex;
+  align-items: center;
   font-size: 0.8rem;
   opacity: 0.7;
 }
@@ -12058,7 +12091,7 @@ body.admin-theme .admin-header {
 }
 
 body.admin-theme .admin-header h1 {
-  margin: 0.4rem 0 0.6rem;
+  margin: var(--sys-space-2, 8px) 0;
   font-size: clamp(1.8rem, 3vw, 2.6rem);
 }
 
@@ -12643,8 +12676,8 @@ body.admin-theme :is(button, a)[class$="-primary"],
 body.admin-theme .orders-create {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.55rem 1.1rem;
+  gap: var(--sys-space-2, 8px);
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
   border-radius: 999px;
   border: 1px solid transparent;
   background: var(--accent);
@@ -12658,8 +12691,8 @@ body.admin-theme .orders-create {
 body.admin-theme :is(button, a)[class$="-secondary"] {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.55rem 1.1rem;
+  gap: var(--sys-space-2, 8px);
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
   border-radius: 999px;
   border: 1px solid var(--border);
   background: transparent;
@@ -12692,7 +12725,7 @@ body.admin-theme :is(
 body.admin-theme :is(.settings-tabs, .scheduler-seg) button {
   border: none;
   background: transparent;
-  padding: 0.4rem 0.9rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
   border-radius: 999px;
   cursor: pointer;
   color: var(--muted);
@@ -12884,6 +12917,29 @@ body.admin-theme :is(
   .marketing-page,
   .aw-shell
 ) :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--admin-text);
+  font-family: var(--admin-font);
+}
+
+/* KPI figures were headings, which broke the heading order (axe heading-order).
+   As plain text they keep the look the h3 gave them; classes such as
+   .inventory-kpi-value still set their own size (:where keeps this at zero
+   specificity). */
+:where(.admin-figure) {
+  display: block;
+  margin: 0;
+  font-size: 1.17em;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+body.admin-theme :is(
+  .portal-app-shell,
+  .admin-page,
+  .marketing-page,
+  .aw-shell
+) .admin-figure {
   color: var(--admin-text);
   font-family: var(--admin-font);
 }
@@ -13913,7 +13969,7 @@ body.admin-theme button.inventory-card-quick:focus-visible {
     width: 100%;
     border-radius: 1.15rem;
     justify-content: center;
-    padding: 0.55rem 0.7rem;
+    padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
   }
 
   body.admin-theme .admin-breadcrumb ol {
@@ -13922,7 +13978,7 @@ body.admin-theme button.inventory-card-quick:focus-visible {
 
   body.admin-theme .admin-breadcrumb a,
   body.admin-theme .admin-breadcrumb .erp-breadcrumb__current {
-    padding-inline: 0.72rem;
+    padding-inline: var(--sys-space-3, 12px);
   }
 
   body.admin-theme .admin-refresh {
@@ -14905,7 +14961,7 @@ body.admin-theme .portal-app-content :is(
   .store-mode-table
 ) :is(th, td) {
   min-width: 0 !important;
-  padding: 0.75rem 0.65rem !important;
+  padding: var(--sys-space-3, 12px) var(--sys-space-2, 8px) !important;
   border-bottom: 1px solid var(--admin-portal-border, var(--admin-border)) !important;
   color: var(--admin-text, var(--text-main)) !important;
   font-size: 0.82rem !important;
@@ -15102,46 +15158,59 @@ body.admin-theme .portal-app-content :is(
   white-space: normal !important;
 }
 
+/* Stock table columns (R4.3b). Every column but Product has a set width and Product
+   takes the rest, so the actions button is never squeezed. Below 56rem the table
+   scrolls sideways instead of crushing the columns. */
 body.admin-theme .admin-table-scroll.inventory-table-scroll table {
   table-layout: fixed !important;
-  min-width: 0 !important;
+  min-width: 56rem !important;
   width: 100% !important;
 }
 
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-select-cell, tbody td.inventory-select-cell) {
-  width: 3% !important;
+  width: 2.75rem !important;
 }
 
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.table-row-index, tbody td.table-row-index),
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-id, tbody td.inventory-cell-id) {
-  width: 4% !important;
+  width: 3.5rem !important;
 }
 
-body.admin-theme .admin-table-scroll.inventory-table-scroll :is(
-  thead th.inventory-cell-product,
-  thead th.inventory-cell-vendor,
-  thead th.inventory-cell-sku,
-  thead th.inventory-cell-category,
-  thead th.inventory-cell-updated,
-  thead th.inventory-cell-price,
-  thead th.inventory-cell-value,
-  tbody td.inventory-cell-product,
-  tbody td.inventory-cell-vendor,
-  tbody td.inventory-cell-sku,
-  tbody td.inventory-cell-category,
-  tbody td.inventory-cell-updated,
-  tbody td.inventory-cell-price,
-  tbody td.inventory-cell-value
-) {
-  width: 10% !important;
+body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-product, tbody td.inventory-cell-product) {
+  width: auto !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-category, tbody td.inventory-cell-category) {
+  width: 9rem !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-updated, tbody td.inventory-cell-updated) {
+  width: 7rem !important;
 }
 
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-stock, tbody td.inventory-cell-stock) {
-  width: 5% !important;
+  width: 4.5rem !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-price, tbody td.inventory-cell-price) {
+  width: 6.75rem !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-value, tbody td.inventory-cell-value) {
+  width: 7.25rem !important;
 }
 
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(thead th.inventory-cell-actions, tbody td.inventory-cell-actions) {
-  width: 3% !important;
+  width: 3.5rem !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll tbody td.inventory-cell-actions {
+  padding-inline: 0.25rem !important;
+}
+
+body.admin-theme .admin-table-scroll.inventory-table-scroll tbody td.inventory-cell-actions .inventory-menu-trigger {
+  width: 2rem;
+  min-width: 2rem !important;
 }
 
 body.admin-theme .admin-table-scroll.inventory-table-scroll :is(tbody td.table-row-index, tbody td.inventory-cell-stock) {
@@ -15210,7 +15279,7 @@ body.admin-theme .admin-table-scroll.inventory-table-scroll .sort-header {
 
 @media (min-width: 1500px) {
   body.admin-theme .admin-table-scroll.inventory-table-scroll :is(th, td) {
-    padding-inline: 0.65rem !important;
+    padding-inline: var(--sys-space-3, 12px) !important;
   }
 }
 
@@ -15784,4 +15853,148 @@ body.admin-theme :is(
   overflow-y: visible !important;
   padding-block: 0.35rem;
   margin-block: -0.35rem;
+}
+
+/* 44px touch targets on the v1 pages (UI-18, Faako UI rule). Prefixed so the
+   page stylesheets, which load after this file, do not undercut them. */
+body.admin-theme .portal-app-shell :is(
+  .ui-erp-action--md,
+  .admin-primary,
+  .admin-chip,
+  .table-pagination-controls button,
+  .settings-tabs button,
+  .inventory-tab-button,
+  .roles-menu-trigger
+) {
+  min-height: 44px;
+}
+
+/* Icon-only below 480px (TablePagination.css hides the text). */
+body.admin-theme .portal-app-shell .table-pagination-controls button {
+  min-width: 44px;
+}
+
+body.admin-theme .portal-app-shell :is(
+  .portal-sidebar__toggle-btn,
+  .inventory-menu-trigger,
+  .inventory-admin-settings-icon-button
+) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* These keep their look and an invisible layer widens what a finger can hit:
+   the unit chip's Remove text, and the stock table's row menu, which stays
+   2rem wide so the actions column does not grow. */
+body.admin-theme :is(
+  .settings-stock-unit-list button,
+  .inventory-table-scroll td.inventory-cell-actions .inventory-menu-trigger
+) {
+  position: relative;
+}
+
+body.admin-theme .settings-stock-unit-list button::before {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+
+body.admin-theme .inventory-table-scroll td.inventory-cell-actions .inventory-menu-trigger {
+  min-height: 2rem;
+}
+
+body.admin-theme .inventory-table-scroll td.inventory-cell-actions .inventory-menu-trigger::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+/* Stock filter cards: only the value line opened the list, and a tap on the
+   label focused the hidden native select. The trigger's layer now covers the
+   whole card (the label is positioned; the list is portalled and placed from
+   the trigger, so it does not move). */
+body.admin-theme .inventory-register-filter-select :is(.ui-dropdown-field, .ui-dropdown-field__shell) {
+  position: static;
+}
+
+body.admin-theme .inventory-register-filter-select .ui-dropdown-field__trigger.inventory-register-filter-trigger {
+  min-height: 1.35rem;
+}
+
+body.admin-theme .inventory-register-filter-select .inventory-register-filter-trigger::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* Dropdown caret (UI-12). The shared field draws Iconsax ArrowRight4 turned
+   90 degrees, which TWE uses on purpose but reads as a shield at 16px here.
+   REEBS draws a plain chevron in the same 16px box, like the Stock filter
+   cards, and turns it when the list is open. The shared package is unchanged. */
+body.admin-theme .ui-dropdown-field__caret {
+  width: 16px;
+  height: 16px;
+}
+
+body.admin-theme .ui-dropdown-field__caret svg {
+  display: none;
+}
+
+body.admin-theme .ui-dropdown-field__caret::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.18s ease;
+}
+
+body.admin-theme .ui-dropdown-field.is-open .ui-dropdown-field__caret::before {
+  transform: translateY(2px) rotate(225deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.admin-theme .ui-dropdown-field__caret::before {
+    transition: none;
+  }
+}
+
+/* Sidebar on the 4px spacing scale (spacing pass, 29 Dec). REEBS's sidebar
+   tokens live in @faako/ui/reebs-sidebar.css, which REEBS Water also
+   loads; overriding them here changes the portal only. Links keep a 44px
+   minimum now that their padding is 8px. */
+body.admin-theme .portal-app-shell {
+  --ui-app-sidebar-panel-padding: var(--sys-space-4, 16px);
+  --ui-app-sidebar-collapsed-panel-padding-inline: var(--sys-space-2, 8px);
+  --ui-app-sidebar-panel-gap: var(--sys-space-3, 12px);
+  --ui-app-sidebar-brand-gap: var(--sys-space-3, 12px);
+  --ui-app-sidebar-search-gap: var(--sys-space-3, 12px);
+  --ui-app-sidebar-search-padding-block: var(--sys-space-2, 8px);
+  --ui-app-sidebar-search-padding-inline: var(--sys-space-3, 12px);
+  --ui-app-sidebar-nav-gap: var(--sys-space-1, 4px);
+  --ui-app-sidebar-link-padding-block: var(--sys-space-2, 8px);
+  --ui-app-sidebar-link-padding-inline: var(--sys-space-3, 12px);
+  --ui-app-sidebar-link-padding-inline-start: var(--sys-space-3, 12px);
+  --ui-app-sidebar-link-gap: var(--sys-space-2, 8px);
+  --ui-app-sidebar-footer-padding-top: var(--sys-space-2, 8px);
+  --ui-app-sidebar-footer-gap: var(--sys-space-2, 8px);
+}
+
+body.admin-theme .portal-app-shell .portal-sidebar__link {
+  min-height: 44px;
+}
+
+body.admin-theme .portal-app-shell .portal-sidebar__group-label {
+  padding-inline: var(--sys-space-4, 16px);
+}
+
+body.admin-theme .portal-app-shell :is(.portal-sidebar__link-label-row, .portal-sidebar__module-badges) {
+  gap: var(--sys-space-1, 4px);
+}
+
+body.admin-theme .portal-app-shell :is(.portal-sidebar__notifications-toggle, .portal-sidebar__user-button) {
+  gap: var(--sys-space-2, 8px);
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
 }

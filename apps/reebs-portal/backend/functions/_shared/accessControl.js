@@ -5,12 +5,15 @@ import {
   applyRequestOrganizationContext,
   resolveAuthorizedOrganizationId,
 } from "./organization.js";
+import { isSuperuser } from "./superuser.js";
 import {
   getBearerUserTokenFromEvent,
   getCookieUserTokenFromEvent,
   requireUser,
 } from "./userAuth.js";
 
+// The sign-in address given to the first account at first-run setup. Since RB-28
+// (25 Dec 2026) it grants nothing by itself: the Superuser role does (superuser.js).
 export const SYSTEM_ADMIN_EMAIL = String(
   process.env.SYSTEM_ADMIN_EMAIL || "system_admin@reebs.com"
 )
@@ -18,62 +21,27 @@ export const SYSTEM_ADMIN_EMAIL = String(
   .toLowerCase();
 
 const LEGACY_ROLE_ALIASES = {
+  // A Superuser is an Owner for every role-name check (RB-28).
+  superuser: "owner",
   viewer: "staff",
   custodian: "staff",
   sales: "staff",
+  // Owner decisions (25 and 27 Dec 2026): v1 has no Manager, Warehouse or Driver role,
+  // and no Sales, Viewer or Custodian label. The migration
+  // 20261225130000_remove_v1_roles moves all of them to Staff; these aliases keep any
+  // label that slips past it on Staff, never on more.
+  manager: "staff",
+  warehouse: "staff",
+  driver: "staff",
 };
+
+// Removed roles still named in allowed-role lists (mostly in switched-off modules)
+// must not match anyone, so allowed roles are compared by name, without aliases.
+const normalizeAllowedRole = (role) => String(role || "").trim().toLowerCase();
 
 const ROLE_PERMISSIONS = {
   owner: ["*"],
   admin: ["*"],
-  manager: [
-    "inventory:read",
-    "inventory:write",
-    "inventory:approve",
-    "orders:read",
-    "orders:write",
-    "payments:read",
-    "payments:record_manual",
-    "payments:verify",
-    "payments:reconcile",
-    "payments:provider_details_view",
-    "bookings:read",
-    "bookings:write",
-    "bookings:price_override",
-    "bookings:discount",
-    "customers:read",
-    "customers:write",
-    "deliveries:read",
-    "deliveries:write",
-    "maintenance:read",
-    "maintenance:write",
-    "financials:read",
-    "documents:read",
-    "documents:write",
-    "invoices:read",
-    "invoices:write",
-    "invoices:issue",
-    "invoices:send",
-    "invoices:void",
-    "invoices:export",
-    "marketing:read",
-    "marketing:write",
-    "expenses:read",
-    "expenses:write",
-    "commercial-config:view",
-    "timesheets:manage",
-    "vendors:read",
-    "vendors:write",
-    "users:read",
-    "website-content:write",
-    "water:read",
-  ],
-  warehouse: [
-    "inventory:read",
-    "inventory:write",
-    "maintenance:read",
-    "maintenance:write",
-  ],
   staff: [
     "inventory:read",
     "orders:read",
@@ -85,13 +53,6 @@ const ROLE_PERMISSIONS = {
     "customers:read",
     "customers:write",
   ],
-  driver: [
-    "orders:read",
-    "bookings:read",
-    "customers:read",
-    "deliveries:read",
-    "deliveries:write",
-  ],
   water: ["water:read", "water:write", "water-pricing:view"],
 };
 
@@ -100,14 +61,36 @@ export const normalizeRole = (role) => {
   return LEGACY_ROLE_ALIASES[normalized] || normalized;
 };
 
-export const isSystemAdminUser = (user) =>
-  String(user?.email || "").trim().toLowerCase() === SYSTEM_ADMIN_EMAIL;
+export const isSystemAdminUser = (user) => isSuperuser(user);
 
 export const hasAnyRole = (user, roles = []) => {
   if (!Array.isArray(roles) || roles.length === 0) return true;
   const role = normalizeRole(user?.role);
-  return roles.some((allowedRole) => role === normalizeRole(allowedRole));
+  return roles.some((allowedRole) => role === normalizeAllowedRole(allowedRole));
 };
+
+// Owner decision (RB-07, 24 Dec 2026): access comes from roles, plus one
+// per-user switch. Only the permissions listed here can be granted to a single
+// user, by storing true under that key in "user".permissions. Every other key
+// stored there is ignored, as it always was.
+export const USER_GRANTABLE_PERMISSIONS = Object.freeze(["inventory:cost_view"]);
+
+const readUserPermissions = (user) => {
+  const value = user?.permissions;
+  if (value && typeof value === "object" && !Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+};
+
+export const hasUserGrant = (user, permission) =>
+  USER_GRANTABLE_PERMISSIONS.includes(permission) && readUserPermissions(user)[permission] === true;
 
 export const hasPermission = (user, permission) => {
   if (!permission) return true;
@@ -115,7 +98,25 @@ export const hasPermission = (user, permission) => {
 
   const role = normalizeRole(user?.role);
   const permissions = ROLE_PERMISSIONS[role] || [];
-  return hasPermissionIdentifier(permissions, permission);
+  return hasPermissionIdentifier(permissions, permission) || hasUserGrant(user, permission);
+};
+
+// Cost prices and historical sales value (RB-08). Retail stock value is price
+// times stock, not cost, and stays visible.
+export const INVENTORY_COST_FIELDS = Object.freeze([
+  "purchasePriceGbp",
+  "purchasePriceGhs",
+  "purchasePriceCad",
+  "saleValue",
+]);
+
+export const canViewCostPrices = (user) => hasPermission(user, "inventory:cost_view");
+
+export const redactCostFields = (item, allowed) => {
+  if (allowed || !item || typeof item !== "object") return item;
+  const next = { ...item };
+  for (const field of INVENTORY_COST_FIELDS) delete next[field];
+  return next;
 };
 
 export const respond = (event, statusCode, payload = {}, options = {}) =>

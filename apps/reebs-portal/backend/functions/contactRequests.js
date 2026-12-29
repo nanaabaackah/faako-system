@@ -1,7 +1,6 @@
 /* eslint-disable no-undef */
 import { Client } from "pg";
 import { resolvePgSslConfig } from "../../runtimeEnv.js";
-import { ensureCrmContactTables } from "./_shared/crmContact.js";
 import { requireInternalUser, respond } from "./_shared/internalApi.js";
 
 const CONTACT_REQUEST_METHODS = "GET,PATCH,OPTIONS";
@@ -84,8 +83,6 @@ export async function handler(event = {}) {
     });
     if (authResult.errorResponse) return authResult.errorResponse;
     const { authUser, organizationId } = authResult;
-
-    await ensureCrmContactTables(client);
 
     if (event.httpMethod === "GET") {
       const status = normalizeStatus(event.queryStringParameters?.status || "");

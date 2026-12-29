@@ -3,69 +3,17 @@ import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
 import { hashPassword } from "../../utils/passwords.js";
 import { isCrossSiteBrowserRequest, json } from "./_shared/http.js";
+import { isSuperuserRole } from "./_shared/superuser.js";
 import { requireUser } from "./_shared/userAuth.js";
-import { ensureUserSessionsTable, revokeUserSessionsForUser } from "./_shared/userSessions.js";
-import { ensureUserImageUrlColumn, normalizeProfileImageUrl } from "./_shared/userProfileImage.js";
+import { revokeUserSessionsForUser } from "./_shared/userSessions.js";
+import { normalizeProfileImageUrl } from "./_shared/userProfileImage.js";
 import {
-  ensureUserPersonalEmailColumn,
   isValidPersonalEmail,
   normalizePersonalEmail,
 } from "./_shared/userPersonalEmail.js";
 
 const respond = (event, statusCode, body = {}) =>
   json(event, statusCode, body, { methods: "GET, PUT, OPTIONS" });
-
-const profileTableStatements = [
-  `CREATE TABLE IF NOT EXISTS "employeeProfile" (
-    "id" SERIAL PRIMARY KEY,
-    "organizationId" INTEGER DEFAULT 1,
-    "userId" INTEGER NOT NULL,
-    "jobTitle" TEXT,
-    "phone" TEXT,
-    "address" TEXT,
-    "emergencyContactName" TEXT,
-    "emergencyContactPhone" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "organizationId" INTEGER`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "jobTitle" TEXT`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "phone" TEXT`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "address" TEXT`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "emergencyContactName" TEXT`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "emergencyContactPhone" TEXT`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-  `ALTER TABLE "employeeProfile" ADD COLUMN IF NOT EXISTS "userId" INTEGER`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "employeeProfile_userId_key" ON "employeeProfile" ("userId")`,
-  `ALTER TABLE "employeeProfile"
-    ADD CONSTRAINT "employeeProfile_userId_fkey"
-    FOREIGN KEY ("userId") REFERENCES "user"("id")
-    ON DELETE CASCADE ON UPDATE CASCADE`,
-];
-
-const ensureEmployeeProfileTable = async (client) => {
-  for (const statement of profileTableStatements) {
-    try {
-      await client.query(statement);
-    } catch (error) {
-      console.warn("Employee profile table check failed:", error?.message || error);
-    }
-  }
-
-  try {
-    await client.query(`ALTER TABLE "employeeProfile" ALTER COLUMN "organizationId" SET DEFAULT 1`);
-    await client.query(
-      `UPDATE "employeeProfile" p
-       SET "organizationId" = u."organizationId"
-       FROM "user" u
-       WHERE p."userId" = u.id
-         AND (p."organizationId" IS NULL OR p."organizationId" = 1)`,
-    );
-  } catch (error) {
-    console.warn("Employee profile organization backfill failed:", error?.message || error);
-  }
-};
 
 const cleanString = (value) => (typeof value === "string" ? value.trim() : "");
 const stripSpaces = (value) => cleanString(value).replace(/\s+/g, "");
@@ -82,7 +30,7 @@ const buildEmailFromNames = (firstName, lastName) => {
 const buildFullName = (firstName, lastName) =>
   [cleanString(firstName), cleanString(lastName)].filter(Boolean).join(" ").trim();
 
-const selectCurrentProfile = async (client, userId, organizationId) => {
+export const selectCurrentProfile = async (client, userId, organizationId) => {
   const result = await client.query(
     `SELECT
       u.id,
@@ -105,7 +53,11 @@ const selectCurrentProfile = async (client, userId, organizationId) => {
     [userId, organizationId],
   );
 
-  return result.rows[0] || null;
+  const row = result.rows[0] || null;
+  // The portal copies this role into the signed-in session, so present it as sign-in
+  // does: a Superuser is an Owner there (RB-28). The flag comes from authSession.
+  if (row && isSuperuserRole(row.role)) return { ...row, role: "Owner" };
+  return row;
 };
 
 export async function handler(event = {}) {
@@ -133,10 +85,6 @@ export async function handler(event = {}) {
     if (!authUser) {
       return respond(event, 401, { error: "Unauthorized" });
     }
-
-    await ensureUserImageUrlColumn(client);
-    await ensureUserPersonalEmailColumn(client);
-    await ensureEmployeeProfileTable(client);
 
     const userId = Number(authUser.id);
     const organizationId = Number(authUser.organizationId);
@@ -256,7 +204,6 @@ export async function handler(event = {}) {
     );
 
     if (password) {
-      await ensureUserSessionsTable(client);
       await revokeUserSessionsForUser(client, userId, organizationId, {
         exceptSessionTokenId: authUser.sessionTokenId,
       });

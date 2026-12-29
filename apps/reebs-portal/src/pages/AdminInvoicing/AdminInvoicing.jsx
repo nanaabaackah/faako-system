@@ -1,5 +1,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatedLoadingState, DateField, ERPFormNotice, SelectField } from "@faako/ui";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminInvoicing.css";
 import { AppIcon } from "/src/components/Icon/Icon";
 import {
@@ -43,11 +45,12 @@ import {
   getVariantUnitPrice,
   isVariantParentItem,
 } from "../../utils/productVariants";
+import { REEBS_CONTACT } from "@faako/config";
 
 const COMPANY = {
   name: "REEBS Party Themes",
   location: "Sakumono Broadway, Tema, Ghana",
-  phone: "+233 24 478 1819",
+  phone: REEBS_CONTACT.phoneDisplay,
   email: "info@reebspartythemes.com",
   logo: "/imgs/brand/reebs_logo.png",
 };

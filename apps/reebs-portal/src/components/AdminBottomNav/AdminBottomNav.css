@@ -1,5 +1,3 @@
-@import "../../styles/admin.css";
-
 .reebs-quick-access-shell {
   display: flex;
   align-items: center;
@@ -14,8 +12,8 @@
   align-items: center;
   flex: 1;
   min-width: 0;
-  gap: 0.4rem;
-  padding: 0.4rem;
+  gap: var(--sys-space-2, 8px);
+  padding: var(--sys-space-2, 8px);
   border: 1px solid var(--sys-border);
   border-radius: var(--sys-radius-md);
   background: var(--sys-surface-strong);
@@ -26,10 +24,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: var(--sys-space-2, 8px);
   min-width: 0;
   min-height: 2.75rem;
-  padding: 0.4rem;
+  padding: var(--sys-space-2, 8px);
   color: var(--sys-text);
   text-decoration: none;
   font-size: 0.78rem;
@@ -79,6 +77,12 @@
   overflow: hidden;
 }
 .reebs-quick-access-account__avatar img { width: 100%; height: 100%; object-fit: cover; }
+/* Desktop already has the grouped sidebar and its account card; the tabs and
+   the "Your account" chip only repeated them (UI-09). Show the bar on tablet
+   and mobile only. */
+@media (min-width: 1025px) {
+  .reebs-quick-access-shell { display: none; }
+}
 @media (max-width: 1024px) {
   .reebs-quick-access-shell {
     position: fixed;
@@ -91,14 +95,18 @@
   }
   .reebs-quick-access {
     gap: 0.15rem;
-    padding: 0.4rem max(0.4rem, env(safe-area-inset-right)) max(0.4rem, env(safe-area-inset-bottom)) max(0.4rem, env(safe-area-inset-left));
+    padding: var(--sys-space-2, 8px) max(var(--sys-space-2, 8px), env(safe-area-inset-right)) max(var(--sys-space-2, 8px), env(safe-area-inset-bottom)) max(var(--sys-space-2, 8px), env(safe-area-inset-left));
     box-shadow: var(--sys-shadow-lg);
   }
-  .reebs-quick-access__item { flex-direction: column; gap: 0.2rem; padding: 0.3rem 0.1rem; min-height: 3.1rem; font-size: 0.65rem; }
+  .reebs-quick-access__item { flex-direction: column; gap: var(--sys-space-1, 4px); padding: var(--sys-space-1, 4px) 0.1rem; min-height: 3.1rem; font-size: 0.65rem; }
   .reebs-quick-access__item.is-primary { min-height: 3.65rem; font-size: 0.72rem; }
   .reebs-quick-access-account { display: none; }
   .portal-app-shell:not(.portal-app-shell--store-mode) .portal-app-content {
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
     scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  /* Shared toasts render at the bottom of the page body; keep them above this bar. */
+  body:has(.reebs-quick-access) .ui-toast-viewport {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
   }
 }

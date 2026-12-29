@@ -1,6 +1,8 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatedLoadingState, DateField, SelectField } from "@faako/ui";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminAccounting.css";
 import { AppIcon } from "/src/components/Icon/Icon";
 import { faRotateRight, faWandMagicSparkles } from "/src/icons/iconSet";

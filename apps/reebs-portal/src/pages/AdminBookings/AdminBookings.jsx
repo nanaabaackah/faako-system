@@ -1,6 +1,8 @@
 /* eslint-disable no-unused-vars */
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState, useDeferredValue } from "react";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminBookings.css";
 import {
   OFFLINE_QUEUE_ACTION_TYPES,

@@ -1,7 +1,6 @@
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import { requirePermission, respond } from "./_shared/internalApi.js";
 import { hasPermission } from "./_shared/accessControl.js";
-import { ensureAuditColumns } from "./auditHelpers.js";
 import { getEventHeader, getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
 import {
   calculateInvoiceFinancialSnapshot,
@@ -134,8 +133,6 @@ const tableStatements = [
 
 let hasEnsuredInvoiceDocumentTable = false;
 let invoiceDocumentTablePromise = null;
-let hasEnsuredInvoiceAuditColumns = false;
-let invoiceAuditColumnsPromise = null;
 
 const ensureInvoiceDocumentTable = async (client) => {
   if (hasEnsuredInvoiceDocumentTable) return;
@@ -156,21 +153,6 @@ const ensureInvoiceDocumentTable = async (client) => {
   }
 
   await invoiceDocumentTablePromise;
-};
-
-const ensureInvoiceAuditColumns = async (client) => {
-  if (hasEnsuredInvoiceAuditColumns) return;
-
-  if (!invoiceAuditColumnsPromise) {
-    invoiceAuditColumnsPromise = (async () => {
-      await ensureAuditColumns(client);
-      hasEnsuredInvoiceAuditColumns = true;
-    })().finally(() => {
-      invoiceAuditColumnsPromise = null;
-    });
-  }
-
-  await invoiceAuditColumnsPromise;
 };
 
 const cleanText = (value, maxLength = 400) => {
@@ -850,9 +832,6 @@ export async function handler(event = {}) {
     const { authUser, organizationId } = authResult;
 
     await ensureInvoiceDocumentTable(client);
-    if (event.httpMethod !== "GET") {
-      await ensureInvoiceAuditColumns(client);
-    }
 
     if (event.httpMethod === "GET") {
       const compact = String(event.queryStringParameters?.compact || "").trim() === "1";

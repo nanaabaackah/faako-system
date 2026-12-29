@@ -3,32 +3,6 @@ import crypto from "crypto";
 export const USER_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 6;
 const TOUCH_INTERVAL_SQL = "5 minutes";
 
-export const ensureUserSessionsTable = async (client) => {
-  await client.query(
-    `CREATE TABLE IF NOT EXISTS "userSession" (
-      "id" SERIAL PRIMARY KEY,
-      "organizationId" INTEGER NOT NULL,
-      "userId" INTEGER NOT NULL,
-      "sessionTokenId" TEXT NOT NULL UNIQUE,
-      "remember" BOOLEAN NOT NULL DEFAULT TRUE,
-      "ipAddress" TEXT,
-      "userAgent" TEXT,
-      "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      "lastSeenAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      "expiresAt" TIMESTAMPTZ NOT NULL,
-      "revokedAt" TIMESTAMPTZ
-    )`
-  );
-  await client.query(
-    `CREATE INDEX IF NOT EXISTS "userSession_user_idx"
-     ON "userSession" ("userId", "organizationId")`
-  );
-  await client.query(
-    `CREATE INDEX IF NOT EXISTS "userSession_active_idx"
-     ON "userSession" ("organizationId", "expiresAt", "revokedAt")`
-  );
-};
-
 const getHeaderValue = (headers = {}, key) => {
   if (!headers || typeof headers !== "object") return "";
   return headers[key] || headers[key.toLowerCase()] || headers[key.toUpperCase()] || "";

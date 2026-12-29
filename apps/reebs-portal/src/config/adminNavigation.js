@@ -24,6 +24,7 @@ import {
   faShieldAlt,
   faSliders,
   faStore,
+  faDroplet,
   faTools,
   faTruck,
   faUserGroup,
@@ -37,11 +38,12 @@ import {
   getReebsNavigationOrder,
 } from "./adminNavigationHierarchy.js";
 
-const STANDARD_NAV_ROLES = ["owner", "admin", "manager", "staff", "warehouse"];
-const PRIVILEGED_NAV_ROLES = ["owner", "admin", "manager"];
+// v1 roles: Owner, Admin, Staff and Water (Manager, Warehouse and Driver removed 25 Dec 2026).
+const STANDARD_NAV_ROLES = ["owner", "admin", "staff"];
+const PRIVILEGED_NAV_ROLES = ["owner", "admin"];
 const OWNER_ADMIN_NAV_ROLES = ["owner", "admin"];
-const WATER_NAV_ROLES = ["owner", "admin", "manager", "water"];
-const PAYMENTS_NAV_ROLES = ["owner", "admin", "manager", "staff"];
+const WATER_NAV_ROLES = ["owner", "admin", "water"];
+const PAYMENTS_NAV_ROLES = ["owner", "admin", "staff"];
 
 export { REEBS_NAVIGATION_GROUPS } from "./adminNavigationHierarchy.js";
 
@@ -71,7 +73,7 @@ const SIDEBAR_ICONS_BY_KEY = {
   team: faUserGroup,
   timesheets: faClock,
   vendors: faStore,
-  water: faStore,
+  water: faDroplet,
   website: faGlobe,
 };
 
@@ -84,7 +86,8 @@ const BOTTOM_ICONS_BY_KEY = {
   pos: faStore,
   payments: faMoneyCheckDollar,
   purchases: faReceipt,
-  water: faBoxesStacked,
+  settings: faSliders,
+  water: faDroplet,
 };
 
 const getRolesForPermission = (requiredPermission) => {
@@ -179,15 +182,17 @@ const buildBottomItem = (moduleKey, overrides = {}) => {
   };
 };
 
+// Modules switched off by the REEBS v1.0.0 policy resolve to null here and drop out.
 const BASE_BOTTOM_NAV_ITEMS = [
-  buildBottomItem("home", { label: "Home" }),
+  buildBottomItem("home", { label: "Dashboard" }),
   buildBottomItem("inventory", { label: "Stock" }),
   buildBottomItem("pos", { label: "POS" }),
   buildBottomItem("payments", { label: "Payments" }),
+  buildBottomItem("settings", { label: "Settings" }),
 ].filter(Boolean);
 
 const DRIVER_BOTTOM_NAV_ITEMS = [
-  buildBottomItem("home", { label: "Home" }),
+  buildBottomItem("home", { label: "Dashboard" }),
   buildBottomItem("bookings", { label: "Bookings" }),
   buildBottomItem("delivery", { label: "Delivery" }),
   buildBottomItem("directory", {

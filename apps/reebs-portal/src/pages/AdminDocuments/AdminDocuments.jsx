@@ -1,6 +1,8 @@
 /* eslint-disable no-unused-vars */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatedLoadingState, ERPFormNotice, SelectField } from "@faako/ui";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminDocuments.css";
 import { Link } from "react-router-dom";
 import { AppIcon } from "/src/components/Icon/Icon";
@@ -14,11 +16,12 @@ import {
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import SearchField from "../../components/SearchField/SearchField";
+import { REEBS_CONTACT } from "@faako/config";
 
 const COMPANY = {
   name: "REEBS Party Themes",
   location: "Sakumono Broadway, Tema, Ghana",
-  phone: "+233 24 423 8419",
+  phone: REEBS_CONTACT.phoneDisplay,
   email: "info@reebs.com",
   logo: "/imgs/brand/reebs_logo.png",
 };

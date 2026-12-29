@@ -1,6 +1,5 @@
 import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
-import { ensureAuditColumns, backfillAuditDefaults } from "./auditHelpers.js";
 import { getRecordedDeliveryDistanceKm } from "./_shared/deliveryFee.js";
 import { buildResponseHeaders, isCrossSiteBrowserRequest } from "./_shared/http.js";
 import { serializePgClientQueries } from "./_shared/serializedPgClient.js";
@@ -56,7 +55,6 @@ export async function handler(event = {}) {
 
   try {
     await client.connect();
-    await ensureAuditColumns(client);
 
     const authUser = await requireUser(client, event);
     if (!authUser) {
@@ -84,8 +82,6 @@ export async function handler(event = {}) {
     if (activityScope !== "team" && targetUserId !== authUserId && !canInspectOtherUsers(authUser.role)) {
       return json(event, 403, { error: "Only admins and managers can view another user's activity." });
     }
-
-    await backfillAuditDefaults(client, authUserId, organizationId);
 
     const [
       orderHasOrg,

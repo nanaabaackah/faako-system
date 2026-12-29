@@ -7,7 +7,7 @@ import { Client } from "pg";
 import { isCrossSiteBrowserRequest, isTrustedBrowserMutation, json } from "./_shared/http.js";
 import { clearUserSessionCookie, getUserFromEvent } from "./_shared/userAuth.js";
 import { getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
-import { ensureUserSessionsTable, revokeUserSession } from "./_shared/userSessions.js";
+import { revokeUserSession } from "./_shared/userSessions.js";
 
 const respond = (event, statusCode, body = {}, extraHeaders = {}) =>
   json(event, statusCode, body, { methods: "POST, OPTIONS", extraHeaders });
@@ -42,7 +42,6 @@ export async function handler(event) {
 
   try {
     await client.connect();
-    await ensureUserSessionsTable(client);
     const revoked = await revokeUserSession(client, sessionTokenId);
     if (revoked && payload?.userId) {
       await writeAuditLog(client, {

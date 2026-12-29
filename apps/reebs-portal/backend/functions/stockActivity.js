@@ -1,6 +1,5 @@
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import { requireInternalUser, respond } from "./_shared/internalApi.js";
-import { ensureProductVendorLinksTable } from "./_shared/productVendors.js";
 
 const json = (event, statusCode, body) =>
   respond(event, statusCode, body, { methods: "GET,OPTIONS" });
@@ -51,8 +50,6 @@ export async function handler(event = {}) {
     if (internal.errorResponse) {
       return internal.errorResponse;
     }
-
-    await ensureProductVendorLinksTable(client);
 
     const { organizationId } = internal;
     const params = [organizationId];

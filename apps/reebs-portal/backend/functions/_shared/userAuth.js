@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { touchUserSession } from "./userSessions.js";
 import { isTrustedBrowserMutation } from "./http.js";
+import { presentSessionUser } from "./superuser.js";
 
 const getSecret = () => process.env.USER_APP_SECRET || "";
 export const USER_SESSION_COOKIE_NAME =
@@ -234,7 +235,7 @@ export const requireUser = async (client, event) => {
 
       if (sessionResult.rowCount > 0) {
         await touchUserSession(client, sessionTokenId).catch(() => {});
-        return sessionResult.rows[0];
+        return presentSessionUser(sessionResult.rows[0]);
       }
       return null;
     } catch (error) {

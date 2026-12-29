@@ -333,6 +333,13 @@
   transform: translateY(-50%);
 }
 
+/* The toggle stays 36-38px inside the field; its layer reaches 44px (UI-18). */
+.login-toggle::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
 .login-aux {
   display: flex;
   flex-wrap: wrap;

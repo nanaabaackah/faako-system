@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminMaintenance.css";
 import { AppIcon } from "/src/components/Icon/Icon";
 import { faWrench, faPlus, faRotateRight } from "/src/icons/iconSet";
@@ -235,7 +237,6 @@ function AdminMaintenance() {
         <AdminBreadcrumb items={[{ label: "Maintenance" }]} />
 
         <AdminPageHeader
-          eyebrow="Asset Health"
           title="Maintenance Tracker"
           subtitle="Flag rental assets for repairs or cleanings and keep the booking catalog safe."
           actionsClassName="admin-header-actions"
@@ -260,17 +261,17 @@ function AdminMaintenance() {
         <section className="maintenance-kpis">
           <div className="maintenance-kpi">
             <p className="maintenance-label">Open issues</p>
-            <h3>{maintenanceStats.openCount}</h3>
+            <p className="admin-figure">{maintenanceStats.openCount}</p>
             <p className="maintenance-sub">{maintenanceStats.offlineAssets} assets offline</p>
           </div>
           <div className="maintenance-kpi">
             <p className="maintenance-label">Resolved</p>
-            <h3>{maintenanceStats.resolvedCount}</h3>
+            <p className="admin-figure">{maintenanceStats.resolvedCount}</p>
             <p className="maintenance-sub">Completed maintenance logs</p>
           </div>
           <div className="maintenance-kpi">
             <p className="maintenance-label">Maintenance spend</p>
-            <h3>{formatCurrency(maintenanceStats.totalCost)}</h3>
+            <p className="admin-figure">{formatCurrency(maintenanceStats.totalCost)}</p>
             <p className="maintenance-sub">Total recorded costs</p>
           </div>
         </section>
@@ -354,7 +355,7 @@ function AdminMaintenance() {
           <section className="admin-table maintenance-table">
             <div className="admin-table-header maintenance-table-head">
               <div>
-                <h3>Maintenance log</h3>
+                <h2>Maintenance log</h2>
                 <span>{logs.length} entries</span>
               </div>
               <div className="maintenance-toolbar">
@@ -472,7 +473,7 @@ function AdminMaintenance() {
                   </tfoot>
                 )}
               </table>
-              {renderLogsPagination()}
+              {pageCount > 1 && renderLogsPagination()}
             </div>
           </section>
         </div>

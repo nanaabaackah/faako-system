@@ -88,3 +88,35 @@ test("cookie-based session token validation remains functional", () => {
     else process.env.USER_APP_SECRET = previousSecret;
   }
 });
+
+test("RB-08: login returns the cost capability without exposing stored permissions", () => {
+  const previousSecret = process.env.USER_APP_SECRET;
+  process.env.USER_APP_SECRET = "test-user-app-secret";
+  const login = (user) => JSON.parse(buildSuccessfulLoginResponse(
+    { headers: { host: "portal.example.com", "x-forwarded-proto": "https" } },
+    {
+      user: { id: 9, email: "user@example.com", organizationId: 2, ...user },
+      session: { createdAt: "2026-12-24T10:00:00.000Z", lastSeenAt: "2026-12-24T10:00:00.000Z" },
+      token: "signed-session-token",
+      sessionTtlMs: 60 * 60 * 1000,
+    }
+  ).body);
+
+  try {
+    assert.deepEqual(login({ role: "admin" }).capabilities, { canViewCostPrices: true, isSuperuser: false });
+    // Manager was removed in v1 (25 Dec 2026); its label reads as Staff.
+    assert.deepEqual(login({ role: "manager" }).capabilities, { canViewCostPrices: false, isSuperuser: false });
+    assert.deepEqual(login({ role: "staff" }).capabilities, { canViewCostPrices: false, isSuperuser: false });
+    const granted = login({ role: "staff", permissions: { "inventory:cost_view": true } });
+    assert.deepEqual(granted.capabilities, { canViewCostPrices: true, isSuperuser: false });
+    // RB-28: a Superuser signs in as an Owner with the flag; the old address alone gets nothing.
+    const superuser = login({ role: "Superuser" });
+    assert.equal(superuser.role, "Owner");
+    assert.deepEqual(superuser.capabilities, { canViewCostPrices: true, isSuperuser: true });
+    assert.equal(login({ role: "staff", email: "system_admin@reebs.com" }).capabilities.isSuperuser, false);
+    assert.equal("permissions" in granted, false);
+  } finally {
+    if (previousSecret === undefined) delete process.env.USER_APP_SECRET;
+    else process.env.USER_APP_SECRET = previousSecret;
+  }
+});

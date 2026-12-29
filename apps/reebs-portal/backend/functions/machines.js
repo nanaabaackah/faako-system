@@ -1,8 +1,15 @@
 // Intentionally public: storefront catalog for the configured public organization only.
+// Anonymous requests get the website rules in _shared/publicRentalCatalogue.js.
 import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
 import { buildResponseHeaders, json } from "./_shared/http.js";
 import { resolveConfiguredPublicOrganizationId } from "./_shared/organization.js";
+import {
+  canFilterPublicRentals,
+  publicRentalProductFilter,
+  toPublicRentalRows,
+} from "./_shared/publicRentalCatalogue.js";
+import { requireUser } from "./_shared/userAuth.js";
 
 const responseHeaders = (event) => ({
   "Content-Type": "application/json",
@@ -10,6 +17,11 @@ const responseHeaders = (event) => ({
     methods: "GET,OPTIONS",
   }),
 });
+
+export const PUBLIC_MACHINE_FIELDS = Object.freeze([
+  "id", "name", "productId", "price", "rate", "availability", "category", "image", "page",
+  "power", "footprint", "output",
+]);
 
 const loadTableColumns = async (client, tableName) => {
   const result = await client.query(
@@ -45,6 +57,7 @@ export async function handler(event) {
   try {
     await client.connect();
     const organizationId = await resolveConfiguredPublicOrganizationId(client);
+    const isPublic = !(await requireUser(client, event));
 
     const [columns, productColumns] = await Promise.all([
       loadTableColumns(client, "machines"),
@@ -95,6 +108,9 @@ export async function handler(event) {
         body: JSON.stringify({ error: "Machines catalog is missing organization scoping." }),
       };
     }
+    if (isPublic && (!canFilterPublicRentals(productColumns) || !hasColumn("productId"))) {
+      return { statusCode: 200, headers: responseHeaders(event), body: JSON.stringify([]) };
+    }
     const orderBy = hasColumn("id")
       ? 'ORDER BY m."id" ASC'
       : hasColumn("name")
@@ -120,13 +136,16 @@ export async function handler(event) {
       FROM "machines" m
       ${productJoin}
       WHERE m."organizationId" = $1
+      ${isPublic ? `AND ${publicRentalProductFilter("p")}` : ""}
       ${orderBy}
     `, [organizationId]);
 
     return {
       statusCode: 200,
       headers: responseHeaders(event),
-      body: JSON.stringify(result.rows),
+      body: JSON.stringify(
+        isPublic ? toPublicRentalRows(result.rows, PUBLIC_MACHINE_FIELDS) : result.rows
+      ),
     };
   } catch (err) {
     if (err.code === "42P01") {

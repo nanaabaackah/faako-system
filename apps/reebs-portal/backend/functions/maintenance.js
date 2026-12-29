@@ -5,55 +5,6 @@ import { requirePermission, respond } from "./_shared/internalApi.js";
 const json = (event, statusCode, body) =>
   respond(event, statusCode, body, { methods: "GET,POST,PUT,OPTIONS" });
 
-const tableStatements = [
-  `CREATE TABLE IF NOT EXISTS "maintenanceLog" (
-    "id" SERIAL PRIMARY KEY,
-    "productId" INTEGER NOT NULL,
-    "issue" TEXT NOT NULL,
-    "type" TEXT NOT NULL,
-    "cost" INTEGER NOT NULL DEFAULT 0,
-    "status" TEXT NOT NULL DEFAULT 'open',
-    "notes" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    "resolvedAt" TIMESTAMPTZ,
-    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `ALTER TABLE "maintenanceLog" ADD COLUMN IF NOT EXISTS "issue" TEXT`,
-  `ALTER TABLE "maintenanceLog" ADD COLUMN IF NOT EXISTS "organizationId" INTEGER NOT NULL DEFAULT 1`,
-  `ALTER TABLE "maintenanceLog" ADD COLUMN IF NOT EXISTS "type" TEXT`,
-  `ALTER TABLE "maintenanceLog" ADD COLUMN IF NOT EXISTS "cost" INTEGER NOT NULL DEFAULT 0`,
-  `ALTER TABLE "maintenanceLog" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'open'`,
-  `ALTER TABLE "maintenanceLog" ADD COLUMN IF NOT EXISTS "notes" TEXT`,
-  `ALTER TABLE "maintenanceLog" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-  `ALTER TABLE "maintenanceLog" ADD COLUMN IF NOT EXISTS "resolvedAt" TIMESTAMPTZ`,
-  `ALTER TABLE "maintenanceLog" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-  `CREATE INDEX IF NOT EXISTS "maintenanceLog_productId_idx" ON "maintenanceLog" ("productId")`,
-  `CREATE INDEX IF NOT EXISTS "maintenanceLog_organizationId_status_idx" ON "maintenanceLog" ("organizationId", status)`,
-  `DO $$
-   BEGIN
-     IF NOT EXISTS (
-       SELECT 1
-       FROM pg_constraint
-       WHERE conname = 'maintenanceLog_productId_fkey'
-     ) THEN
-       ALTER TABLE "maintenanceLog"
-         ADD CONSTRAINT "maintenanceLog_productId_fkey"
-         FOREIGN KEY ("productId") REFERENCES "product"("id")
-         ON DELETE CASCADE ON UPDATE CASCADE;
-     END IF;
-   END $$;`,
-];
-
-const ensureMaintenanceTable = async (client) => {
-  for (const statement of tableStatements) {
-    try {
-      await client.query(statement);
-    } catch (err) {
-      console.warn("Maintenance table check failed:", err?.message || err);
-    }
-  }
-};
-
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 
 export async function handler(event = {}) {
@@ -76,7 +27,6 @@ export async function handler(event = {}) {
     if (access.errorResponse) return access.errorResponse;
 
     const { authUser, organizationId } = access;
-    await ensureMaintenanceTable(client);
 
     if (event.httpMethod === "GET") {
       const result = await client.query(
