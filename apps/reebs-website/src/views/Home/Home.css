@@ -159,7 +159,7 @@
 .hero-primary-action,
 .hero-secondary-action {
   min-height: 3rem;
-  padding: 0.75rem 1.15rem;
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
   border: 2px solid rgba(var(--white-rgb), 0.76);
   border-radius: 999px;
   display: inline-flex;

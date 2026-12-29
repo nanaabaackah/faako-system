@@ -77,14 +77,14 @@
 .suggested-link{
   border: 1px solid transparent;
   border-radius: 999px;
-  padding: 0.66rem 1.1rem;
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
   font-weight: 800;
   font-size: 0.95rem;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.42rem;
+  gap: var(--sys-space-2, 8px);
   cursor: pointer;
   transition: transform 0.2s var(--ease-snap), box-shadow 0.2s var(--ease-snap), background 0.2s var(--ease-snap), color 0.2s var(--ease-snap), border-color 0.2s var(--ease-snap);
 }.hero-btn:hover,
@@ -141,7 +141,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.66rem;
+  gap: var(--sys-space-3, 12px);
 }.hero-stats,
 .about-metrics,
 .gallery-hero-stats,
@@ -717,7 +717,7 @@
   border: 1px solid rgba(58, 63, 69, 0.17);
   background: rgba(255, 255, 255, 0.8);
   border-radius: 999px;
-  padding: 0.42rem 0.7rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
   font-weight: 700;
   color: var(--ink);
   cursor: pointer;
