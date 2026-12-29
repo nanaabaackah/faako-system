@@ -14,3 +14,9 @@ test("the sidebar and sign-in use the small WebP logo, not the 122 KB SVG", () =
   const size = statSync(new URL("../../../public/imgs/brand/reebs_logo2.webp", import.meta.url)).size;
   assert.ok(size < 20_000, `logo is ${size} bytes`);
 });
+
+test("the dark sidebar shows the REEBS logo, not the generic people icon", () => {
+  const source = read("src/components/PortalSidebar/PortalSidebar.jsx");
+  assert.doesNotMatch(source, /logo2-white\.svg/);
+  assert.match(source, /const portalLogoSrc = REEBS_PORTAL_LOGO;/);
+});
