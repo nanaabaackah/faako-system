@@ -270,7 +270,7 @@
 .inventory-register-pagination-meta {
   display: inline-flex;
   align-items: center;
-  gap: 0.8rem;
+  gap: var(--sys-space-3, 12px);
 }
 
 .inventory-register-pagination-page {
@@ -278,7 +278,7 @@
   align-items: center;
   justify-content: center;
   min-height: 2.35rem;
-  padding: 0.45rem 0.85rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
   border:none;
   background:transparent;
   color: var(--text-main);
@@ -288,7 +288,7 @@
 }
 
 .inventory-register-pagination-controls {
-  gap: 0.55rem;
+  gap: var(--sys-space-2, 8px);
 }
 
 .inventory-register-pagination-controls button {
@@ -299,7 +299,7 @@
   background: color-mix(in oklab, var(--card), white 20%);
   color: var(--text-main);
   box-shadow: none;
-  padding: 0.45rem 0.95rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
 }
 
 .inventory-register-pagination-controls button:hover:not(:disabled),

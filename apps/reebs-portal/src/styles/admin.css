@@ -10664,7 +10664,7 @@ html[data-admin-font-size] body.admin-theme {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: var(--sys-space-2, 8px);
   margin: 6px 0 10px;
 }
 
@@ -10677,11 +10677,11 @@ html[data-admin-font-size] body.admin-theme {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
+  gap: var(--sys-space-1, 4px);
   border: 1px solid var(--glass-border);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.6);
-  padding: 6px 10px;
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
   cursor: pointer;
   font-weight: 700;
 }
@@ -10763,7 +10763,7 @@ html[data-admin-font-size] body.admin-theme {
   font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sys-space-1, 4px);
   cursor: pointer;
 }
 
@@ -14961,7 +14961,7 @@ body.admin-theme .portal-app-content :is(
   .store-mode-table
 ) :is(th, td) {
   min-width: 0 !important;
-  padding: 0.75rem 0.65rem !important;
+  padding: var(--sys-space-3, 12px) !important;
   border-bottom: 1px solid var(--admin-portal-border, var(--admin-border)) !important;
   color: var(--admin-text, var(--text-main)) !important;
   font-size: 0.82rem !important;
@@ -15279,7 +15279,7 @@ body.admin-theme .admin-table-scroll.inventory-table-scroll .sort-header {
 
 @media (min-width: 1500px) {
   body.admin-theme .admin-table-scroll.inventory-table-scroll :is(th, td) {
-    padding-inline: 0.65rem !important;
+    padding-inline: var(--sys-space-3, 12px) !important;
   }
 }
 
