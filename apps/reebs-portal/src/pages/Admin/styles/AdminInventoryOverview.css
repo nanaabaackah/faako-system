@@ -6,14 +6,14 @@ body.admin-theme .inventory-page .admin-shell {
 
 .inventory-hub-copy {
   display: grid;
-  gap: 0.85rem;
+  gap: var(--sys-space-3, 12px);
   max-width: 100%;
 }
 
 .inventory-hub-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: var(--sys-space-3, 12px);
 }
 
 .inventory-header-actions .inventory-header-action {
@@ -59,10 +59,10 @@ body.admin-theme .inventory-page .admin-shell {
 
 .inventory-scope-card {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--sys-space-1, 4px);
   text-align: left;
   border: 1px solid var(--glass-border);
-  padding: 1rem 1.05rem;
+  padding: var(--sys-space-4, 16px);
   background: rgba(255, 255, 255, 0.38);
   color: inherit;
   cursor: pointer;

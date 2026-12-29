@@ -448,7 +448,7 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
 .inventory-kpi-card {
   
   border: 1px solid var(--glass-border);
-  padding: 18px 20px;
+  padding: var(--sys-space-4, 16px);
   box-shadow: 0 24px 50px rgba(0, 0, 0, 0.15);
   display: grid;
   gap: 8px;
@@ -516,10 +516,10 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
 
 .inventory-kpi-chart-card {
   border: 1px solid var(--glass-border);
-  padding: 18px 20px;
+  padding: var(--sys-space-4, 16px);
   box-shadow: 0 24px 50px rgba(0, 0, 0, 0.15);
   display: grid;
-  gap: 14px;
+  gap: var(--sys-space-4, 16px);
   background: transparent;
   backdrop-filter: blur(15px);
   -webkit-backdrop-filter: blur(15px);
@@ -549,7 +549,7 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
-  gap: 14px;
+  gap: var(--sys-space-4, 16px);
 }
 
 .inventory-kpi-donut-shell {
@@ -616,14 +616,14 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
 
 .inventory-kpi-bars {
   display: grid;
-  gap: 10px;
+  gap: var(--sys-space-2, 8px);
 }
 
 .inventory-kpi-bar-row {
   display: grid;
   grid-template-columns: minmax(96px, 160px) 1fr auto;
   align-items: center;
-  gap: 10px;
+  gap: var(--sys-space-2, 8px);
 }
 
 .inventory-kpi-bar-label {
@@ -684,7 +684,7 @@ body.admin-theme :is(.portal-app-content, .accounting-page) .bubble-card {
 @media (max-width: 720px) {
   .inventory-kpi-card,
   .inventory-kpi-chart-card {
-    padding: 14px;
+    padding: var(--sys-space-4, 16px);
   }
 
   .inventory-kpi-donut-shell,
@@ -1243,7 +1243,7 @@ body.admin-theme .admin-table:not(.inventory-table-scroll) tbody td.table-row-in
 
 .inventory-edit-approvals {
   display: grid;
-  gap: 14px;
+  gap: var(--sys-space-4, 16px);
 }
 
 .inventory-edit-approvals .admin-approval-item {
@@ -9515,7 +9515,7 @@ html[data-admin-font-size] body.admin-theme {
   
   border: 1px solid var(--glass-border);
   border-radius: 20px;
-  padding: 18px 20px;
+  padding: var(--sys-space-4, 16px);
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.12);
 }
 
