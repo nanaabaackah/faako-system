@@ -109,7 +109,7 @@
   color: var(--ink);
   border-radius: 999px;
   border: 1px solid transparent;
-  padding: 0.48rem clamp(0.58rem, 0.8vw, 0.8rem);
+  padding: var(--sys-space-2, 8px) clamp(var(--sys-space-2, 8px), 0.8vw, var(--sys-space-3, 12px));
   font-size: 0.88rem;
   font-weight: 700;
   white-space: nowrap;
@@ -138,7 +138,7 @@
   justify-content: center;
   text-decoration: none;
   border-radius: 14px;
-  padding: 0.16rem 0.3rem;
+  padding: 0.16rem var(--sys-space-1, 4px);
 }
 
 .navbar-logo-link img {
@@ -750,9 +750,9 @@
     box-sizing: border-box;
     top: 0;
     padding:
-      max(0.6rem, env(safe-area-inset-top, 0px))
-      0.74rem
-      max(0.8rem, env(safe-area-inset-bottom, 0px));
+      max(var(--sys-space-2, 8px), env(safe-area-inset-top, 0px))
+      var(--sys-space-3, 12px)
+      max(var(--sys-space-3, 12px), env(safe-area-inset-bottom, 0px));
     max-height: calc(100dvh - 0.5rem);
     overflow-y: auto;
     overscroll-behavior: contain;

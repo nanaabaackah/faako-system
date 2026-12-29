@@ -627,7 +627,7 @@ hr {
   position: fixed;
   left: 0.9rem;
   top: 0.85rem;
-  padding: 0.6rem 0.9rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
   border-radius: 10px;
   background: #ffffff;
   color: #23262c;
