@@ -16,6 +16,7 @@ import TravelPlanPhotoPicker from "./TravelPlanPhotoPicker.jsx";
 import LoadBoundary from "./LoadBoundary.jsx";
 import PreviewModal from "./PreviewModal.jsx";
 import ConversionSummary from "./ConversionSummary.jsx";
+import CreditEmail from "./CreditEmail.jsx";
 import { packOutstanding } from "../../../travel-with-ease-api/src/travel-plans/conversion.js";
 import { createDraftAutosave } from "../lib/draft-autosave.js";
 import { createTravelPlanSection, addMissingTravelPlanSections, travelPlanSectionOptionsFor, getTravelPlanLayouts, formatTravelPlanLabel as label, travelPlanStatus } from "../lib/travelPlanDraft.js";
@@ -148,6 +149,7 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
       {credit && <InlineNotice tone="warning" dismissible={false} title={"Unresolved credit: " + credit} message={<div className="travel-plan-credit">
         <p>The client has paid {credit} more than the planning fee. Refund it, or keep it as credit: a higher fee uses the credit first.{canManage ? "" : " Only an Owner or Superadmin can record a refund."}</p>
         {canManage && <div className="travel-plan-builder__actions"><Button type="button" disabled={unavailable} onClick={() => open("refund")}>Record refund</Button><Button type="button" variant="secondary" disabled={unavailable} onClick={() => open("terms")}>Edit terms</Button></div>}
+        {canManage && <CreditEmail api={api} session={session} reference={reference} credit={credit} refreshKey={data.paidMinor + ":" + data.feeMinor} disabled={unavailable}/>}
       </div>}/>}
       <dl className="travel-plan-payment-summary">
         {[["Planning fee", data.feeMinor], ["Required deposit", data.depositMinor], ["Total paid", data.paidMinor], ["Outstanding balance", data.balanceMinor], ...(credit ? [["Credit", data.overpaidMinor]] : [])].map(([name, value]) => <div key={name}><dt>{name}</dt><dd><strong>{paymentAmount(value, data.currency)}</strong></dd></div>)}

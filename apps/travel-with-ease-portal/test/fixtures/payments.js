@@ -8,6 +8,9 @@ const normalised = reference => reference?.toUpperCase().replace(/[^\p{L}\p{N}]/
 
 export function createPaymentsFixture({ session, fail, copy, plans, timestamp }) {
   const ledgers = new Map();
+  // Credit emails are only recorded here; the demo never sends email.
+  const notices = new Map();
+  const recipient = { name: "Ama Demo", email: "ama.demo@example.test" };
   const need = () => { if (!session.user.permissions.includes("plans.approve")) fail(403, "Payment confirmation requires Owner or Superadmin."); };
   const ledger = reference => {
     if (!plans.has(reference)) fail(404, "Demo travel plan not found.");
@@ -21,8 +24,21 @@ export function createPaymentsFixture({ session, fail, copy, plans, timestamp })
   const net = entries => entries.reduce((total, entry) => total + (entry.kind === "payment" ? entry.amount_minor : -entry.amount_minor), 0);
   const summary = state => paymentSummary(state.terms, net(state.entries));
   const reversed = (state, entry) => state.entries.some(item => item.reverses_id === entry.id);
+  const noticeBlocker = reference => {
+    if (!session.user.permissions.includes("plans.approve")) return "Only an Owner or Superadmin can email the client about credit.";
+    if (!(summary(ledger(reference)).overpaidMinor > 0)) return "There is no unresolved credit to tell the client about.";
+    const last = (notices.get(reference) || [])[0];
+    if (last && Date.now() - Date.parse(last.sentAt) < 10 * 60_000) return "The credit email was sent in the last 10 minutes. Wait before sending it again.";
+    return null;
+  };
   return {
     get(url) {
+      const noticeMatch = url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/overpayment-notices$/);
+      if (noticeMatch) {
+        const items = notices.get(noticeMatch[1]) || [];
+        const reason = noticeBlocker(noticeMatch[1]);
+        return copy({ canSend: !reason, unavailableReason: reason, recipient, items });
+      }
       const match = url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/payments$/);
       if (!match) return undefined;
       const state = ledger(match[1]);
@@ -30,6 +46,19 @@ export function createPaymentsFixture({ session, fail, copy, plans, timestamp })
       return copy({ ...summary(state), history, hasMore: false });
     },
     post(path, json) {
+      const noticeMatch = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/overpayment-notices$/);
+      if (noticeMatch) {
+        need();
+        const items = notices.get(noticeMatch[1]) || [];
+        const replay = items.find(item => item.id === json?.idempotencyKey);
+        if (replay) return copy(replay);
+        const reason = noticeBlocker(noticeMatch[1]);
+        if (reason) fail(/minutes/.test(reason) ? 429 : 409, reason);
+        const state = summary(ledger(noticeMatch[1]));
+        const notice = { id: json.idempotencyKey, sentAt: new Date().toISOString(), sentBy: session.user.displayName || "Demo Owner", currency: state.currency, creditMinor: state.overpaidMinor, deliveryStatus: "sent", emailStatus: "delivered" };
+        notices.set(noticeMatch[1], [notice, ...items]);
+        return copy(notice);
+      }
       const match = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/(payment-terms|payments|payment-reversals|payment-refunds)$/);
       if (!match) return undefined;
       need();

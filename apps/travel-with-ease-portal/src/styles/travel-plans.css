@@ -119,6 +119,7 @@ html[data-admin-theme="dark"] .travel-plan-builder__header p { color: #d8ba81; }
   /* Columns are at least 11rem, so long labels stack full width instead of wrapping. */
   .travel-plan-builder__view-switch,
   .travel-plan-builder__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); width: 100%; }
+  .travel-plan-credit-email .ui-button { width: 100%; }
   .travel-plan-builder__command .ui-button { width: 100%; }
   .travel-plan-editor-panel { padding: var(--sys-space-4); }
   .travel-plan-section-list__heading { align-items: flex-start; }
@@ -143,6 +144,8 @@ html[data-admin-theme="dark"] .travel-plan-builder__header p { color: #d8ba81; }
 .travel-plan-editor-panel > .ui-inline-notice { margin-bottom: 16px; }
 .travel-plan-credit { display: grid; gap: 8px; }
 .travel-plan-credit p { margin: 0; }
+.travel-plan-credit-email { display: grid; gap: 4px; justify-items: start; }
+.travel-plan-credit-email .workspace-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .travel-plan-payment-summary dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .travel-pack-delivery { display: grid; gap: 16px; }
 .travel-pack-delivery > :is(p,.travel-plan-editor-panel__title) { margin: 0; }

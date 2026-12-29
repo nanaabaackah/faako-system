@@ -20,6 +20,7 @@ import { createFeedbackCapabilities } from "../feedback/capabilities.js";
 import { FeedbackRepository } from "../feedback/repository.js";
 import { FeedbackOutbox, deliverOneFeedback } from "../feedback/outbox.js";
 import { QuestionnaireInvitationOutbox, deliverOneQuestionnaireInvitation } from "../enquiries/questionnaire-invitations.js";
+import { OverpaymentNoticeOutbox, deliverOneOverpaymentNotice } from "../travel-plans/overpayment-notices.js";
 
 const continuous = process.argv[2] === "--continuous";
 if (process.argv.slice(2).length > (continuous ? 1 : 0)) throw new Error("Unknown notification worker option.");
@@ -85,7 +86,9 @@ try {
     } else if (feedbackConfig) throw new Error("Feedback environment mismatch.");
   } catch { logger.warn({eventName:"feedback.configuration_invalid"},"Optional feedback delivery disabled"); }
   const questionnaireOutbox = new QuestionnaireInvitationOutbox(pool, process.env.TWE_ORGANISATION_ID, config, continuationLinks);
+  const noticeOutbox = new OverpaymentNoticeOutbox(pool, process.env.TWE_ORGANISATION_ID, config);
   let nextQuestionnaireReconciliation = 0;
+  let nextNoticeReconciliation = 0;
   let nextFeedbackSchedule=0;
   let nextFeedbackRetention=0;
   let nextPackReconciliation=0;
@@ -188,7 +191,16 @@ try {
       }
       questionnaireAttempted = await deliverOneQuestionnaireInvitation(questionnaireOutbox, reviewSender, logger);
     } catch { logger.warn({ eventName: "questionnaire_invitation.delivery_unavailable" }, "Questionnaire invitation delivery requires operator review"); }
-    return invitationAttempted || enquiryAttempted || reviewAttempted || proposalAttempted || packAttempted || feedbackAttempted || questionnaireAttempted;
+    // Credit emails staff send from the payments panel.
+    let noticeAttempted = false;
+    try {
+      if (Date.now() >= nextNoticeReconciliation) {
+        nextNoticeReconciliation = Date.now() + 60 * 60 * 1000;
+        await noticeOutbox.expire();
+      }
+      noticeAttempted = await deliverOneOverpaymentNotice(noticeOutbox, reviewSender, logger);
+    } catch { logger.warn({ eventName: "overpayment_notice.delivery_unavailable" }, "Credit email delivery requires operator review"); }
+    return invitationAttempted || enquiryAttempted || reviewAttempted || proposalAttempted || packAttempted || feedbackAttempted || questionnaireAttempted || noticeAttempted;
   };
   logger.info({ eventName: "notification.worker_ready", continuous }, "Notification worker verified its environment and database.");
   if (continuous) await runNotificationLoop({ tick, signal: shutdown.signal });

@@ -20,6 +20,7 @@ import { TurnstileError } from "./enquiries/turnstile.js";
 import { currencyDisplayRoutes } from "./currency/display-routes.js";
 import { z } from "zod";
 import { travelPlanRoutes } from "./travel-plans/routes.js";
+import { OverpaymentNotices } from "./travel-plans/overpayment-notices.js";
 import { isTravelPlanWrite, TRAVEL_PLAN_JSON_LIMIT } from "./travel-plans/request-limits.js";
 import { resendWebhookRoutes } from "./notifications/resend-webhook.js";
 import { proposalPublicRoutes } from "./travel-plans/proposal-public-routes.js";
@@ -112,7 +113,8 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
   if (repository?.pool && staffAuth) app.use("/api/agent/templates", emailTemplateRoutes(new EmailTemplates(repository.pool, repository.organisationId, templateTestSenderFactory), staffAuth));
   if (repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/search", portalSearchRoutes({ pool: repository.pool, organisationId: repository.organisationId }));
   if(repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/communications",communicationRoutes({pool:repository.pool,organisationId:repository.organisationId,environment}));
-  if (travelPlanRepository) app.use("/api/agent/travel-plans", travelPlanRoutes({ repository: travelPlanRepository, auth: staffAuth }));
+  if (travelPlanRepository) app.use("/api/agent/travel-plans", travelPlanRoutes({ repository: travelPlanRepository, auth: staffAuth, limiter: createLimiter,
+    notices: travelPlanRepository.pool ? new OverpaymentNotices(travelPlanRepository.pool, travelPlanRepository.organisationId, environment) : null }));
   if (retentionService && staffAuth) app.use("/api/agent/retention", retentionRoutes({ service: retentionService, auth: staffAuth }));
   if (feedbackRepository && staffAuth) app.use("/api/agent/feedback", feedbackStaffRoutes({ repository: feedbackRepository, reviews: feedbackReviews, auth: staffAuth }));
 

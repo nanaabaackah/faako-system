@@ -1068,8 +1068,8 @@ split per participant.
   `apps/travel-with-ease-api/src/travel-plans/payments.js`. It would record a
   pending refund request keyed by `operationId`, and insert the ledger row only
   when a different Owner or Superadmin approves it.
-- **No email is sent.** A client acknowledgement template is drafted for the
-  owner's approval and not wired to anything.
+- **Client email:** sent only when staff press "Send credit email" (see below).
+  Nothing sends it automatically.
 
 ### Migration 049 (`049_payment_refunds_and_reference_guard.sql`)
 
@@ -1088,3 +1088,42 @@ with a reference, so there were no duplicates.
   function, the index, the key function and the refund-details CHECK. Narrow the
   kind CHECK again only if no `refund` rows exist. Refund rows are financial
   records and must never be deleted to make a rollback fit.
+
+### Credit email to the client — 29 December 2026
+
+The owner approved the wording and these rules.
+
+- **Who and when:** an Owner or Superadmin (`plans.approve`) presses "Send
+  credit email" in the "Unresolved credit" notice, then confirms a dialog that
+  names the recipient. It can only be sent while credit is unresolved.
+- **Recipient:** the contact on the enquiry the pack came from. A pack made from
+  scratch or a template, or an enquiry without an email address, can't send it.
+- **Limits:** the questionnaire invitation limits. That is a 10-minute
+  cooldown, 3 a day per pack, 30 a day for the business, and 20 requests per
+  10 minutes per staff member.
+- **Route:** `GET` and `POST /api/agent/travel-plans/:reference/overpayment-notices`
+  (body `{ idempotencyKey }`), with CSRF and the portal proxy allowlist. It is
+  audited as `travel_plan.overpayment_notice_sent`. A repeated key returns the
+  same send.
+- **Delivery:** through the notification worker, once, under a stable provider
+  key. Outside production it goes only to the test mailbox, with a `[STAGING]`
+  subject. The amounts are stored as sent. If the credit changes before the
+  worker picks the email up, it is cancelled, never sent with an old amount.
+- **History:** the email appears in the plan's communication history (record
+  type `travel_plan`), and data retention redacts it with the plan.
+- **Wording:** editable in Email templates as "Overpayment received" (Travel
+  Packs group), with `{{paid}}`, `{{credit}}` and `{{fee}}`. `{{credit}}`
+  can't be removed. The default is the owner-approved text, adjusted only to
+  "your {{trip}}" so it reads correctly.
+- **Migration 050** (`050_overpayment_notices.sql`): one new table, and the
+  template slug check is widened to add `overpayment-client`, as 045 and 048
+  did. Deploy it before the API and worker. Rollback: once unused, drop the
+  table and restore the 048 slug list.
+
+### Terms page sentence (approved 29 December 2026, added through the CMS)
+
+> If you pay more than your agreed planning fee, we will let you know and, at
+> your choice, refund the difference to the account you paid from or keep it as
+> credit towards your planning fee; refunds are made within 7 working days of
+> your request, at no charge to you.
+
