@@ -3,6 +3,7 @@ import "../styles/components/traveller-reviews.css";
 import RichText from "./RichText.astro";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, StarIcon } from "@hugeicons/core-free-icons";
+import { IconsaxIcon } from "@faako/ui";
 
 import { publishedPage } from "../lib/published.js";
 import { siteCopy } from "../lib/editorial-copy.js";
@@ -18,13 +19,22 @@ const reviewValue = (review: TravellerReview) => review.fullReview
   || [review.preview, review.more].filter(Boolean).join("\n\n");
 ---
 
-{reviews.length > 0 && <section id="traveller-reviews" class="traveller-reviews" aria-labelledby="traveller-reviews-heading">
+{reviews.length > 0 && <section id="traveller-reviews" class="traveller-reviews" aria-labelledby="traveller-reviews-heading" data-review-count={reviews.length}>
   <div class="editorial-wrap traveller-reviews__inner">
     <header class="traveller-reviews__header">
       <h2 id="traveller-reviews-heading">{copy.reviewsHeading}</h2>
+      {reviews.length > 1 && <div class="traveller-reviews__steps" data-review-controls>
+        <button type="button" class="traveller-reviews__step" data-review-step="-1" aria-label="Previous reviews" aria-controls="traveller-reviews-track" disabled>
+          <IconsaxIcon name="ArrowLeft4" width={20} height={20} aria-hidden="true" focusable="false" />
+        </button>
+        <button type="button" class="traveller-reviews__step" data-review-step="1" aria-label="Next reviews" aria-controls="traveller-reviews-track">
+          <IconsaxIcon name="ArrowRight4" width={20} height={20} aria-hidden="true" focusable="false" />
+        </button>
+      </div>}
     </header>
 
     <div
+      id="traveller-reviews-track"
       class="traveller-reviews__track"
       data-traveller-reviews-track
       role="region"
@@ -47,13 +57,13 @@ const reviewValue = (review: TravellerReview) => review.fullReview
         </article>
       ))}
     </div>
-    <nav class="traveller-reviews__pagination" aria-label="Traveller review navigation">
+    {reviews.length > 1 && <nav class="traveller-reviews__pagination" aria-label="Traveller review navigation" data-review-controls>
       {reviews.map((_, index) => (
         <button type="button" class="traveller-reviews__dot" data-review-jump={index} aria-label={`Show review ${index + 1}`} aria-current={index === 0 ? "true" : undefined}>
           <span aria-hidden="true"></span>
         </button>
       ))}
-    </nav>
+    </nav>}
     {reviews.map((review, index) => (
       <dialog class="traveller-reviews__dialog" data-review-dialog={index} aria-labelledby={`traveller-review-dialog-${index}-title`}>
         <div class="traveller-reviews__dialog-header">
@@ -72,42 +82,80 @@ const reviewValue = (review: TravellerReview) => review.fullReview
 
 <script>
   const track = document.querySelector<HTMLElement>("[data-traveller-reviews-track]");
-  if (track) {
+  const section = track?.closest<HTMLElement>(".traveller-reviews");
+  if (track && section) {
     const cards = [...track.querySelectorAll<HTMLElement>(".traveller-reviews__card")];
-    const dots = [...document.querySelectorAll<HTMLButtonElement>(".traveller-reviews__dot")];
+    const dots = [...section.querySelectorAll<HTMLButtonElement>(".traveller-reviews__dot")];
+    const [previous, next] = [-1, 1].map(step => section.querySelector<HTMLButtonElement>(`[data-review-step="${step}"]`));
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const behavior = (): ScrollBehavior => (reducedMotion.matches ? "auto" : "smooth");
+    // A dot the visitor chose stays current while its card is in view, even
+    // when the row cannot scroll that card to the start (the last cards).
+    let chosen: number | null = null;
+    const fullyVisible = (card: HTMLElement) => {
+      const box = card.getBoundingClientRect(), frame = track.getBoundingClientRect();
+      return box.left >= frame.left - 2 && box.right <= frame.right + 2;
+    };
     const update = () => {
-      const scrollRange = Math.max(0, track.scrollWidth - track.clientWidth);
-      const active = scrollRange > 0
-        ? Math.round((track.scrollLeft / scrollRange) * (cards.length - 1))
-        : 0;
+      const range = Math.max(0, track.scrollWidth - track.clientWidth);
+      section.dataset.reviewOverflow = range > 1 ? "true" : "false";
+      const atEnd = track.scrollLeft >= range - 2;
+      let active = cards.findIndex(fullyVisible);
+      if (chosen !== null && fullyVisible(cards[chosen])) active = chosen;
+      else if (range > 1 && atEnd) active = cards.length - 1;
       dots.forEach((dot, index) => {
-        if (index === active) dot.setAttribute("aria-current", "true");
+        if (index === Math.max(0, active)) dot.setAttribute("aria-current", "true");
         else dot.removeAttribute("aria-current");
       });
+      if (previous) previous.disabled = track.scrollLeft <= 2;
+      if (next) next.disabled = range <= 1 || atEnd;
     };
+    const bringIntoView = (card: HTMLElement) => {
+      track.scrollBy({ left: card.getBoundingClientRect().left - track.getBoundingClientRect().left, behavior: behavior() });
+    };
+    // One card per step: the distance between neighbouring cards includes the gap.
+    const stepBy = (direction: number) => {
+      chosen = null;
+      const step = cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : track.clientWidth;
+      track.scrollBy({ left: direction * step, behavior: behavior() });
+    };
+    previous?.addEventListener("click", () => stepBy(-1));
+    next?.addEventListener("click", () => stepBy(1));
+    track.addEventListener("keydown", event => {
+      if (event.target !== track || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      stepBy(event.key === "ArrowLeft" ? -1 : 1);
+    });
+    // Tabbing to a Read more button in a card that is partly off-screen shows
+    // the whole card. Keyboard focus only: moving the card under a pointer
+    // between press and release would cancel the click.
+    track.addEventListener("focusin", event => {
+      const target = event.target as HTMLElement;
+      const card = target.closest<HTMLElement>(".traveller-reviews__card");
+      if (card && target.matches(":focus-visible") && !fullyVisible(card)) { chosen = cards.indexOf(card); bringIntoView(card); }
+    });
     dots.forEach((dot, index) => {
       dot.addEventListener("click", () => {
-        track.scrollTo({
-          left: cards[index].offsetLeft - track.offsetLeft,
-          behavior: reducedMotion.matches ? "auto" : "smooth",
-        });
-        dots.forEach((item, itemIndex) => {
-          if (itemIndex === index) item.setAttribute("aria-current", "true");
-          else item.removeAttribute("aria-current");
-        });
+        chosen = index;
+        bringIntoView(cards[index]);
+        update();
       });
     });
+    for (const type of ["wheel", "touchstart", "pointerdown"]) {
+      track.addEventListener(type, () => { chosen = null; }, { passive: true });
+    }
     let pending = false;
-    track.addEventListener("scroll", () => {
+    const schedule = () => {
       if (pending) return;
       pending = true;
       requestAnimationFrame(() => {
         update();
         pending = false;
       });
-    }, { passive: true });
-    window.addEventListener("resize", update, { passive: true });
+    };
+    track.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
+    update();
   }
   document.querySelectorAll<HTMLButtonElement>("[data-review-open]").forEach((button) => {
     const dialog = document.querySelector<HTMLDialogElement>(`[data-review-dialog="${button.dataset.reviewOpen}"]`);
