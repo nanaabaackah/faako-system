@@ -58,7 +58,7 @@
   border-radius: 12px;
   background: var(--card);
   box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
-  padding: 0.5rem 0.8rem 0.55rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
   transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
 
@@ -137,7 +137,7 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  padding: 0 1.9rem 0 0;
+  padding: 0 var(--sys-space-8, 32px) 0 0;
   min-height: 1.35rem;
   color: var(--text-main);
   -webkit-text-fill-color: currentColor;
@@ -212,7 +212,7 @@
   background: transparent;
   color: var(--text-main);
   opacity: 0.78;
-  padding: 0.5rem 0.9rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
   border-radius: 999px;
   cursor: pointer;
   font: inherit;

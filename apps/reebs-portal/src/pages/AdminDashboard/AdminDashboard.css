@@ -33,7 +33,7 @@ body.admin-theme .reebs-dashboard-header .admin-subtitle { color: var(--dashboar
   align-items: center;
 }
 
-.reebs-dashboard-header-actions { flex: 0 0 auto; gap: 0.65rem; }
+.reebs-dashboard-header-actions { flex: 0 0 auto; gap: var(--sys-space-2, 8px); }
 .reebs-dashboard-activity-stack { min-width: 0; }
 .reebs-dashboard-operations { margin: 0; }
 .reebs-dashboard-operations > div { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 0.75rem; padding: 0.5rem 0; }

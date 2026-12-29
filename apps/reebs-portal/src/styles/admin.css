@@ -208,7 +208,7 @@ h1{
   display: flex;
   flex: 0 1 auto;
   align-items: center;
-  gap: 10px;
+  gap: var(--sys-space-2, 8px);
   flex-wrap: wrap;
   justify-content: flex-end;
   margin-left: auto;
@@ -12725,7 +12725,7 @@ body.admin-theme :is(
 body.admin-theme :is(.settings-tabs, .scheduler-seg) button {
   border: none;
   background: transparent;
-  padding: 0.4rem 0.9rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
   border-radius: 999px;
   cursor: pointer;
   color: var(--muted);

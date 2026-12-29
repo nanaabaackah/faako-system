@@ -94,7 +94,7 @@
 .settings-profile-media-copy {
   min-width: 0;
   display: grid;
-  gap: 0.55rem;
+  gap: var(--sys-space-2, 8px);
 }
 
 .settings-profile-media-copy > p:first-child {
@@ -112,7 +112,7 @@
 .settings-profile-remove {
   border: 1px solid var(--glass-border);
   border-radius: 999px;
-  padding: 0.65rem 1rem;
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
   background: rgba(255, 255, 255, 0.75);
   color: var(--text-main);
   font: inherit;

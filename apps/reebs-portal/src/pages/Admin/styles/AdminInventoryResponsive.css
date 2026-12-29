@@ -30,7 +30,7 @@
     align-items: center;
     justify-content: center;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: var(--sys-space-2, 8px);
   }
 
   .inventory-kpi-grid.inventory-kpi-grid--primary  {
@@ -100,7 +100,7 @@
     width: auto;
     min-width: 0;
     min-height: 2.3rem;
-    padding: 0 0.75rem;
+    padding: 0 var(--sys-space-3, 12px);
     border-radius: 999px;
   }
 
@@ -178,7 +178,7 @@
     justify-content: center;
     flex: 0 1 auto;
     min-width: 5.3rem;
-    padding: 0.4rem 0.75rem;
+    padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
     text-align: center;
   }
 
