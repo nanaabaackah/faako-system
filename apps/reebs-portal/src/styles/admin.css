@@ -107,7 +107,7 @@ h1{
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
-  padding: 0.45rem 0.8rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
   border: 1px solid transparent;
   border-radius: 999px;
   background: var(--admin-breadcrumb-link-bg);
@@ -12091,7 +12091,7 @@ body.admin-theme .admin-header {
 }
 
 body.admin-theme .admin-header h1 {
-  margin: 0.4rem 0 0.6rem;
+  margin: var(--sys-space-2, 8px) 0;
   font-size: clamp(1.8rem, 3vw, 2.6rem);
 }
 
@@ -13969,7 +13969,7 @@ body.admin-theme button.inventory-card-quick:focus-visible {
     width: 100%;
     border-radius: 1.15rem;
     justify-content: center;
-    padding: 0.55rem 0.7rem;
+    padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
   }
 
   body.admin-theme .admin-breadcrumb ol {
@@ -13978,7 +13978,7 @@ body.admin-theme button.inventory-card-quick:focus-visible {
 
   body.admin-theme .admin-breadcrumb a,
   body.admin-theme .admin-breadcrumb .erp-breadcrumb__current {
-    padding-inline: 0.72rem;
+    padding-inline: var(--sys-space-3, 12px);
   }
 
   body.admin-theme .admin-refresh {
