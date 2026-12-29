@@ -14961,7 +14961,7 @@ body.admin-theme .portal-app-content :is(
   .store-mode-table
 ) :is(th, td) {
   min-width: 0 !important;
-  padding: var(--sys-space-3, 12px) !important;
+  padding: var(--sys-space-3, 12px) var(--sys-space-2, 8px) !important;
   border-bottom: 1px solid var(--admin-portal-border, var(--admin-border)) !important;
   color: var(--admin-text, var(--text-main)) !important;
   font-size: 0.82rem !important;
