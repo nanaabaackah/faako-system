@@ -15960,3 +15960,41 @@ body.admin-theme .ui-dropdown-field.is-open .ui-dropdown-field__caret::before {
     transition: none;
   }
 }
+
+/* Sidebar on the 4px spacing scale (spacing pass, 29 Dec). REEBS's sidebar
+   tokens live in @faako/ui/reebs-sidebar.css, which REEBS Water also
+   loads; overriding them here changes the portal only. Links keep a 44px
+   minimum now that their padding is 8px. */
+body.admin-theme .portal-app-shell {
+  --ui-app-sidebar-panel-padding: var(--sys-space-4, 16px);
+  --ui-app-sidebar-collapsed-panel-padding-inline: var(--sys-space-2, 8px);
+  --ui-app-sidebar-panel-gap: var(--sys-space-3, 12px);
+  --ui-app-sidebar-brand-gap: var(--sys-space-3, 12px);
+  --ui-app-sidebar-search-gap: var(--sys-space-3, 12px);
+  --ui-app-sidebar-search-padding-block: var(--sys-space-2, 8px);
+  --ui-app-sidebar-search-padding-inline: var(--sys-space-3, 12px);
+  --ui-app-sidebar-nav-gap: var(--sys-space-1, 4px);
+  --ui-app-sidebar-link-padding-block: var(--sys-space-2, 8px);
+  --ui-app-sidebar-link-padding-inline: var(--sys-space-3, 12px);
+  --ui-app-sidebar-link-padding-inline-start: var(--sys-space-3, 12px);
+  --ui-app-sidebar-link-gap: var(--sys-space-2, 8px);
+  --ui-app-sidebar-footer-padding-top: var(--sys-space-2, 8px);
+  --ui-app-sidebar-footer-gap: var(--sys-space-2, 8px);
+}
+
+body.admin-theme .portal-app-shell .portal-sidebar__link {
+  min-height: 44px;
+}
+
+body.admin-theme .portal-app-shell .portal-sidebar__group-label {
+  padding-inline: var(--sys-space-4, 16px);
+}
+
+body.admin-theme .portal-app-shell :is(.portal-sidebar__link-label-row, .portal-sidebar__module-badges) {
+  gap: var(--sys-space-1, 4px);
+}
+
+body.admin-theme .portal-app-shell :is(.portal-sidebar__notifications-toggle, .portal-sidebar__user-button) {
+  gap: var(--sys-space-2, 8px);
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
+}
