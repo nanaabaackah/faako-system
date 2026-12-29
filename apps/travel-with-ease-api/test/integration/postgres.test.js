@@ -41,7 +41,7 @@ import { createProposalCapabilities } from "../../src/travel-plans/proposal-capa
 import { createPackCapabilities } from "../../src/travel-plans/pack-capabilities.js";
 import { ProposalClient } from "../../src/travel-plans/proposal-client.js";
 import { TravelPackClient } from "../../src/travel-plans/pack-client.js";
-import { TravelPlanPayments } from "../../src/travel-plans/payments.js";
+import { TravelPlanPayments, assertPackDelivery } from "../../src/travel-plans/payments.js";
 import approved from "../../../travel-with-ease-web/content/approved-public-release.json" with { type: "json" };
 import express from "express";
 import { once } from "node:events";
@@ -823,6 +823,111 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     // Nothing from this organisation is visible to another one.
     const other=await new TravelPlanRepository(pool,otherOrg).attention({limit:50});
     for(const list of [other.reviews,other.responses,other.payments,other.upcoming])for(const reference of [review.reference,soon.reference,later.reference])assert.ok(!refs(list).includes(reference));
+  });
+
+  await context.test("overpayments are recorded in full, credit is refunded or used up, and payment references stay unique",async()=>{
+    const editor={id:preservedUser,role:"editor",organisationId};
+    const owner={...editor,role:"owner"};
+    const repository=new TravelPlanRepository(pool,organisationId);
+    const payments=new TravelPlanPayments(pool,organisationId);
+    const body=title=>({schemaVersion:1,trip:{title,destination:"Accra",startDate:"2028-05-01",endDate:"2028-05-05",currency:"GHS"},cover:{layout:"editorial",headline:title,heroMediaId:null},sections:[],closing:{visible:false,heading:"Closing",message:"Thanks",action:"none"}});
+    const pack=await repository.create({sourceKind:"scratch",sourceId:null,stage:"pack",body:body("Overpaid pack")},editor,"over-create");
+    const second=await repository.create({sourceKind:"scratch",sourceId:null,stage:"pack",body:body("Second pack")},editor,"over-second");
+    for(const plan of [pack,second])await payments.setTerms(plan.reference,{operationId:randomUUID(),expectedVersion:0,currency:"GHS",feeMinor:100000,depositMinor:50000},owner,"over-terms");
+    const pay=(plan,amountMinor,extra={})=>payments.record(plan.reference,{operationId:randomUUID(),expectedVersion:1,amountMinor,receivedDate:"2026-12-29",paymentReference:null,note:null,...extra},owner,"over-pay");
+    const ledger=async plan=>(await pool.query("SELECT count(*)::int AS rows FROM twe.travel_plan_payments p JOIN twe.travel_plans t ON t.organisation_id=p.organisation_id AND t.id=p.plan_id WHERE t.organisation_id=$1 AND t.reference=$2",[organisationId,plan.reference])).rows[0].rows;
+    const audits=async(plan,action)=>(await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND record_id=$2 AND action=$3",[organisationId,plan.id,action])).rows[0].n;
+
+    // Above the balance needs a confirmation and a note; then the full amount is kept.
+    await assert.rejects(pay(pack,120000,{paymentReference:"MP 2612-29A"}),{status:409});
+    await assert.rejects(pay(pack,120000,{paymentReference:"MP 2612-29A",confirmOverpayment:true}),{status:409});
+    assert.equal(await ledger(pack),0);
+    const overOperation=randomUUID();
+    const overInput={operationId:overOperation,expectedVersion:1,amountMinor:120000,receivedDate:"2026-12-29",paymentReference:"MP 2612-29A",note:"Client sent the full trip budget",confirmOverpayment:true};
+    const overpaid=await payments.record(pack.reference,overInput,owner,"over-pay");
+    assert.deepEqual([overpaid.status,overpaid.paidMinor,overpaid.balanceMinor,overpaid.overpaidMinor,overpaid.fullyPaid,overpaid.depositConfirmed],["overpaid",120000,0,20000,true,true]);
+    assert.equal(await audits(pack,"travel_plan.overpayment_recorded"),1);
+    // Replays return the same result and add nothing; a changed replay is refused.
+    assert.deepEqual(await payments.record(pack.reference,overInput,owner,"over-pay"),overpaid);
+    await assert.rejects(payments.record(pack.reference,{...overInput,amountMinor:110000},owner,"over-pay"),{status:409});
+    assert.equal(await ledger(pack),1);
+    assert.equal(await audits(pack,"travel_plan.overpayment_recorded"),1);
+    // Delivery is still allowed: the fee is fully paid.
+    assert.doesNotThrow(()=>assertPackDelivery({stage:"pack",status:"approved",approved_revision_id:randomUUID()},overpaid));
+
+    // Duplicate references are refused in any spelling and on any plan in the organisation.
+    for(const spelling of ["MP 2612-29A","mp261229a"]){
+      await assert.rejects(pay(pack,1000,{paymentReference:spelling,note:"dup",confirmOverpayment:true}),error=>error.status===409&&/already recorded/.test(error.message));
+      await assert.rejects(pay(second,1000,{paymentReference:spelling}),error=>error.status===409&&/already recorded/.test(error.message));
+    }
+    assert.equal(await ledger(second),0);
+    // Another organisation may use the same reference.
+    // A separate synthetic tenant, so the shared other organisation stays without an owner.
+    const paymentsOrg=randomUUID(), otherOwnerId=randomUUID();
+    await pool.query("INSERT INTO twe.organisations(id,name) VALUES($1,'Synthetic payments tenant')",[paymentsOrg]);
+    await pool.query("INSERT INTO twe.staff_users(id,organisation_id,issuer,subject,role) VALUES($1,$2,'https://synthetic.invalid',$3,'owner')",[otherOwnerId,paymentsOrg,"other-payments-"+otherOwnerId]);
+    const otherOwner={id:otherOwnerId,role:"owner",organisationId:paymentsOrg};
+    const otherRepository=new TravelPlanRepository(pool,paymentsOrg), otherPayments=new TravelPlanPayments(pool,paymentsOrg);
+    const otherPack=await otherRepository.create({sourceKind:"scratch",sourceId:null,stage:"pack",body:body("Other tenant pack")},{...otherOwner,role:"editor"},"other-create");
+    await otherPayments.setTerms(otherPack.reference,{operationId:randomUUID(),expectedVersion:0,currency:"GHS",feeMinor:100000,depositMinor:50000},otherOwner,"other-terms");
+    assert.equal((await otherPayments.record(otherPack.reference,{operationId:randomUUID(),expectedVersion:1,amountMinor:1000,receivedDate:"2026-12-29",paymentReference:"MP 2612-29A",note:null},otherOwner,"other-pay")).paidMinor,1000);
+    // A reversed payment frees its reference for the corrected entry.
+    const wrong=await pay(second,40000,{paymentReference:"BANK-777"});
+    assert.equal(wrong.paidMinor,40000);
+    const wrongId=(await pool.query("SELECT p.id FROM twe.travel_plan_payments p WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.kind='payment'",[organisationId,second.id])).rows[0].id;
+    await payments.record(second.reference,{operationId:randomUUID(),expectedVersion:1,paymentId:wrongId,receivedDate:"2026-12-29",note:"Wrong amount entered"},owner,"over-reverse","reversal");
+    assert.equal((await pay(second,45000,{paymentReference:"bank 777"})).paidMinor,45000);
+    // Two plans recording the same new reference at once: exactly one succeeds.
+    const raced=await Promise.allSettled([pay(pack,1000,{paymentReference:"RACE-1",note:"race",confirmOverpayment:true}),pay(second,1000,{paymentReference:"race 1"})]);
+    assert.deepEqual(raced.map(result=>result.status).sort(),["fulfilled","rejected"]);
+    assert.equal(raced.find(result=>result.status==="rejected").reason.status,409);
+    const raceWinner=raced[0].status==="fulfilled"?pack:second;
+    // Leave the pack with exactly 20000 credit for the refund checks.
+    if(raceWinner===pack){const id=(await pool.query("SELECT id FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND payment_reference='RACE-1'",[organisationId,pack.id])).rows[0].id;await payments.record(pack.reference,{operationId:randomUUID(),expectedVersion:1,paymentId:id,receivedDate:"2026-12-29",note:"Race test"},owner,"over-race-reverse","reversal");}
+    assert.equal((await payments.get(pack.reference)).overpaidMinor,20000);
+
+    // Refunds: Owner or Superadmin only, never above the credit, and they reduce net paid.
+    const refund=amountMinor=>({operationId:randomUUID(),expectedVersion:1,amountMinor,receivedDate:"2026-12-29",paymentReference:"MOMO-REFUND-1",note:"Refunded the extra"});
+    await assert.rejects(payments.record(pack.reference,refund(5000),editor,"over-refund","refund"),{status:403});
+    await assert.rejects(payments.record(pack.reference,refund(5000),otherOwner,"over-refund","refund"),{status:403});
+    await assert.rejects(payments.record(pack.reference,{...refund(5000),paymentReference:undefined},owner,"over-refund","refund"),{name:"ZodError"});
+    await assert.rejects(payments.record(pack.reference,refund(20001),owner,"over-refund","refund"),error=>error.status===409&&/unresolved credit/.test(error.message));
+    const refundInput=refund(5000);
+    const partly=await payments.record(pack.reference,refundInput,owner,"over-refund","refund");
+    assert.deepEqual([partly.status,partly.paidMinor,partly.overpaidMinor],["overpaid",115000,15000]);
+    assert.deepEqual(await payments.record(pack.reference,refundInput,owner,"over-refund","refund"),partly,"refund replay");
+    assert.equal(await audits(pack,"travel_plan.payment_refunded"),1);
+    await assert.rejects(payments.record(pack.reference,refund(15001),owner,"over-refund","refund"),{status:409});
+
+    // Raising the fee uses the credit first.
+    const raised=await payments.setTerms(pack.reference,{operationId:randomUUID(),expectedVersion:1,currency:"GHS",feeMinor:125000,depositMinor:50000},owner,"over-raise");
+    assert.deepEqual([raised.status,raised.overpaidMinor,raised.balanceMinor],["deposit_confirmed",0,10000]);
+    await assert.rejects(payments.record(pack.reference,{...refund(1),expectedVersion:2},owner,"over-refund","refund"),{status:409},"no credit left to refund");
+    // Lowering it below the amount paid needs a confirmation and a reason, and is audited.
+    const lower={operationId:randomUUID(),expectedVersion:2,currency:"GHS",feeMinor:100000,depositMinor:50000};
+    await assert.rejects(payments.setTerms(pack.reference,lower,owner,"over-lower"),{status:409});
+    await assert.rejects(payments.setTerms(pack.reference,{...lower,confirmOverpayment:true},owner,"over-lower"),{status:409});
+    const lowered=await payments.setTerms(pack.reference,{...lower,confirmOverpayment:true,reason:"Agreed discount"},owner,"over-lower");
+    assert.deepEqual([lowered.status,lowered.overpaidMinor,lowered.version],["overpaid",15000,3]);
+    assert.equal(await audits(pack,"travel_plan.fee_reduced_below_paid"),1);
+    const closed=await payments.record(pack.reference,{...refund(15000),expectedVersion:3},owner,"over-refund","refund");
+    assert.deepEqual([closed.status,closed.paidMinor,closed.overpaidMinor,closed.fullyPaid],["fully_paid",100000,0,true]);
+
+    // The database itself keeps refunds complete, unknown kinds out and history immutable.
+    const termsId=(await pool.query("SELECT id FROM twe.travel_plan_fee_terms WHERE organisation_id=$1 AND plan_id=$2 ORDER BY version DESC LIMIT 1",[organisationId,pack.id])).rows[0].id;
+    const raw=(kind,reference,note)=>pool.query("INSERT INTO twe.travel_plan_payments(id,organisation_id,plan_id,terms_id,currency,kind,amount_minor,payment_reference,received_date,note,recorded_by) VALUES($1,$2,$3,$4,'GHS',$5,1,$6,'2026-12-29',$7,$8)",[randomUUID(),organisationId,pack.id,termsId,kind,reference,note,preservedUser]);
+    await assert.rejects(raw("refund",null,"no reference"),{code:"23514"});
+    await assert.rejects(raw("refund","REF",null),{code:"23514"});
+    await assert.rejects(raw("credit","REF","unknown kind"),{code:"23514"});
+    for(const statement of ["UPDATE twe.travel_plan_payments SET note='changed' WHERE organisation_id=$1 AND plan_id=$2 AND kind='refund'","DELETE FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND kind='refund'"])
+      await assert.rejects(pool.query(statement,[organisationId,pack.id]),/append-only/);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND kind='refund'",[organisationId,pack.id])).rows[0].n,2);
+    // Reversals still match one original payment, never a refund.
+    const refundId=(await pool.query("SELECT id FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND kind='refund' LIMIT 1",[organisationId,pack.id])).rows[0].id;
+    await assert.rejects(payments.record(pack.reference,{operationId:randomUUID(),expectedVersion:3,paymentId:refundId,receivedDate:"2026-12-29",note:"Not allowed"},owner,"over-reverse","reversal"),{status:409});
+    // The dashboard sees the same net total.
+    const attention=await repository.attention({limit:50});
+    assert.ok(!attention.payments.items.some(item=>item.reference===pack.reference),"a fully paid pack is not listed as owing");
   });
 
   await context.test("activation is identity-bound, atomic, single-use and audited; tutorials survive service recreation", async () => {

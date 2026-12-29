@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { AnimatedLoadingState, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, StatusPill, TextareaField, TextField, useToast } from "@faako/ui";
+import { AnimatedLoadingState, Checkbox, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, StatusPill, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import DestinationsField from "./DestinationsField.jsx";
 import { destinationsHeadline } from "@faako/validation";
@@ -88,7 +88,7 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
     const code = data.currency || (/^[A-Z]{3}$/.test(currency) ? currency : "GHS");
     setModal({ kind, entry, version: data.version, operationId: crypto.randomUUID(), currency: code,
       fee: paymentInput(data.feeMinor, code), deposit: paymentInput(data.depositMinor, code),
-      amount: "", receivedDate: paymentToday(), paymentReference: "", note: "" });
+      amount: kind === "refund" ? paymentInput(data.overpaidMinor, code) : "", receivedDate: paymentToday(), paymentReference: "", note: "", reason: "", confirmOverpayment: false });
   };
   const change = (field, value) => setModal(current => ({ ...current, [field]: value, operationId: crypto.randomUUID() }));
   const submit = async event => {
@@ -101,14 +101,24 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
       if (modal.kind === "terms") {
         if (!/^[A-Z]{3}$/.test(modal.currency)) throw new Error("Enter a three-letter currency code.");
         const feeMinor = paymentMinor(modal.fee, modal.currency), depositMinor = paymentMinor(modal.deposit, modal.currency);
-        if (depositMinor > feeMinor || feeMinor < data.paidMinor) throw new Error("Check the fee, deposit and amount already paid.");
+        if (depositMinor > feeMinor) throw new Error("The deposit cannot be more than the planning fee.");
+        const belowPaid = feeMinor < data.paidMinor;
+        if (belowPaid && (!modal.confirmOverpayment || !modal.reason.trim())) throw new Error("Confirm the credit and give a reason for the lower fee.");
         route = "payment-terms";
-        json = { ...common, currency: modal.currency, feeMinor, depositMinor };
+        json = { ...common, currency: modal.currency, feeMinor, depositMinor, ...(belowPaid ? { reason: modal.reason.trim(), confirmOverpayment: true } : {}) };
       } else if (modal.kind === "payment") {
         const amountMinor = paymentMinor(modal.amount, modal.currency);
-        if (!amountMinor || amountMinor > data.balanceMinor) throw new Error("Payment must be within the outstanding balance.");
+        if (!amountMinor) throw new Error("Enter the amount received.");
+        const over = amountMinor > data.balanceMinor;
+        if (over && (!modal.confirmOverpayment || !modal.note.trim())) throw new Error("Confirm the overpayment and add a note.");
         route = "payments";
-        json = { ...common, amountMinor, receivedDate: modal.receivedDate, paymentReference: modal.paymentReference.trim() || null, note: modal.note.trim() || null };
+        json = { ...common, amountMinor, receivedDate: modal.receivedDate, paymentReference: modal.paymentReference.trim() || null, note: modal.note.trim() || null, ...(over ? { confirmOverpayment: true } : {}) };
+      } else if (modal.kind === "refund") {
+        const amountMinor = paymentMinor(modal.amount, modal.currency);
+        if (!amountMinor || amountMinor > data.overpaidMinor) throw new Error("A refund must be more than zero and no more than the unresolved credit.");
+        if (!modal.paymentReference.trim() || !modal.note.trim()) throw new Error("Enter the refund reference and a reason.");
+        route = "payment-refunds";
+        json = { ...common, amountMinor, receivedDate: modal.receivedDate, paymentReference: modal.paymentReference.trim(), note: modal.note.trim() };
       } else {
         if (!modal.note.trim()) throw new Error("Enter a reason for the reversal.");
         route = "payment-reversals";
@@ -118,41 +128,56 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
       setData(current => ({ ...current, ...result }));
       onDepositChange(result.depositConfirmed === true);
       setLoading(true); setOffset(0); setRefresh(value => value + 1); setModal(null);
-      pushToast({ tone: "success", title: modal.kind === "terms" ? "Payment terms saved" : modal.kind === "payment" ? "Payment recorded" : "Payment reversed" });
+      pushToast({ tone: "success", title: { terms: "Payment terms saved", payment: "Payment recorded", refund: "Refund recorded" }[modal.kind] || "Payment reversed" });
     } catch (error) {
       pushToast({ tone: "error", title: "Payment update unsuccessful", message: error.issues?.[0]?.message || error.message });
     } finally { lock.current = false; setBusy(false); }
   };
-  const title = modal?.kind === "terms" ? "Payment terms" : modal?.kind === "payment" ? "Record payment" : "Reverse payment";
+  const title = { terms: "Payment terms", payment: "Record payment", refund: "Record refund" }[modal?.kind] || "Reverse payment";
   const unavailable = disabled || loading || loadFailed || busy;
+  // Live hints while typing; the API enforces the same rules.
+  const typed = value => { try { return paymentMinor(value || "", modal.currency); } catch { return null; } };
+  const overBalance = modal?.kind === "payment" && data && typed(modal.amount) > data.balanceMinor;
+  const belowPaid = modal?.kind === "terms" && data && typed(modal.fee) !== null && typed(modal.fee) < data.paidMinor;
+  const credit = data?.overpaidMinor > 0 ? paymentAmount(data.overpaidMinor, data.currency) : null;
   return <section className="travel-plan-editor-panel" aria-labelledby="plan-payments-heading">
     <div className="travel-plan-editor-panel__title"><div><h3 id="plan-payments-heading">Payments</h3>{data && <p>{label(data.status)}</p>}</div>
-      {canManage && data && <div className="travel-plan-builder__actions"><Button type="button" icon={null} variant="secondary" disabled={unavailable} onClick={() => open("terms")}>{data.version ? "Edit terms" : "Set terms"}</Button>{data.version > 0 && <Button type="button" disabled={unavailable || data.balanceMinor === 0} onClick={() => open("payment")}>Record payment</Button>}</div>}
+      {canManage && data && <div className="travel-plan-builder__actions"><Button type="button" icon={null} variant="secondary" disabled={unavailable} onClick={() => open("terms")}>{data.version ? "Edit terms" : "Set terms"}</Button>{data.version > 0 && <Button type="button" disabled={unavailable} onClick={() => open("payment")}>Record payment</Button>}</div>}
     </div>
     {loadFailed ? <div className="travel-plan-field-list"><p role="status">Payments could not be loaded.</p><Button type="button" variant="secondary" icon={null} disabled={loading} onClick={() => setRefresh(value => value + 1)}>Retry payments</Button></div> : loading ? <AnimatedLoadingState layout="list" count={4} title="Loading payments" message={null}/> : data && <>
+      {credit && <InlineNotice tone="warning" dismissible={false} title={"Unresolved credit: " + credit} message={<div className="travel-plan-credit">
+        <p>The client has paid {credit} more than the planning fee. Refund it, or keep it as credit: a higher fee uses the credit first.{canManage ? "" : " Only an Owner or Superadmin can record a refund."}</p>
+        {canManage && <div className="travel-plan-builder__actions"><Button type="button" disabled={unavailable} onClick={() => open("refund")}>Record refund</Button><Button type="button" variant="secondary" disabled={unavailable} onClick={() => open("terms")}>Edit terms</Button></div>}
+      </div>}/>}
       <dl className="travel-plan-payment-summary">
-        {[["Planning fee", data.feeMinor], ["Required deposit", data.depositMinor], ["Total paid", data.paidMinor], ["Outstanding balance", data.balanceMinor]].map(([name, value]) => <div key={name}><dt>{name}</dt><dd><strong>{paymentAmount(value, data.currency)}</strong></dd></div>)}
+        {[["Planning fee", data.feeMinor], ["Required deposit", data.depositMinor], ["Total paid", data.paidMinor], ["Outstanding balance", data.balanceMinor], ...(credit ? [["Credit", data.overpaidMinor]] : [])].map(([name, value]) => <div key={name}><dt>{name}</dt><dd><strong>{paymentAmount(value, data.currency)}</strong></dd></div>)}
       </dl>
       <HistoryDisclosure title="Payment history" count={data.history?.length || 0}>
         {data.history?.length ? <div className="travel-plan-field-list">{data.history.map(entry => <div className="travel-plan-item" key={entry.id}>
-          <div className="travel-plan-field-list__heading"><strong>{entry.kind === "reversal" ? "Reversal" : "Payment"} · {paymentAmount(entry.amount_minor, entry.currency)}</strong><span>{entry.received_date}</span></div>
+          <div className="travel-plan-field-list__heading"><strong>{label(entry.kind)} · {paymentAmount(entry.amount_minor, entry.currency)}</strong><span>{entry.received_date}</span></div>
           {entry.payment_reference && <small>{entry.payment_reference}</small>}{entry.note && <p className="travel-plan-section-note">{entry.note}</p>}
           {canManage && entry.kind === "payment" && !entry.reversed && !data.history.some(item => item.reverses_id === entry.id) && <Button type="button" variant="secondary" icon={null} disabled={unavailable} onClick={() => open("reversal", entry)}>Reverse payment</Button>}
         </div>)}</div> : <p className="travel-plan-section-note">No payments recorded.</p>}
         {(offset > 0 || data.hasMore) && <div className="travel-plan-builder__actions"><Button type="button" disabled={unavailable || !offset} onClick={() => setOffset(value => Math.max(0, value - paymentPageSize))}>Previous</Button><Button type="button" disabled={unavailable || !data.hasMore || offset + paymentPageSize > 100000} onClick={() => setOffset(value => value + paymentPageSize)}>Next</Button></div>}
       </HistoryDisclosure>
     </>}
-    <ERPModal open={modalOpen} title={title} onClose={() => !lock.current && setModal(null)} closeDisabled={busy} size="md" footer={<><Button type="button" variant="ghost" icon={null} disabled={busy} onClick={() => setModal(null)}>Cancel</Button><Button type="submit" form="travel-plan-payment-form" variant="primary" loading={busy} loadingLabel="Saving…" disabled={disabled}>{modal?.kind === "reversal" ? "Reverse payment" : "Save"}</Button></>}>
+    <ERPModal open={modalOpen} title={title} onClose={() => !lock.current && setModal(null)} closeDisabled={busy} size="md" footer={<><Button type="button" variant="ghost" icon={null} disabled={busy} onClick={() => setModal(null)}>Cancel</Button><Button type="submit" form="travel-plan-payment-form" variant="primary" loading={busy} loadingLabel="Saving…" disabled={disabled}>{{ reversal: "Reverse payment", refund: "Record refund" }[modal?.kind] || "Save"}</Button></>}>
       {modal && <form id="travel-plan-payment-form" className="travel-plan-create" onSubmit={submit}><fieldset className="travel-plan-edit-lock" disabled={busy || disabled}>
         {modal.kind === "terms" ? <>
           <TravelCurrencyField disabled={Boolean(data?.version)} value={modal.currency} onChange={event => change("currency", event.target.value)}/>
           <div className="travel-plan-editor-grid"><TextField label="Planning fee" inputMode="decimal" required value={modal.fee} onChange={event => change("fee", event.target.value)}/><TextField label="Required deposit" inputMode="decimal" required value={modal.deposit} onChange={event => change("deposit", event.target.value)}/></div>
+          {belowPaid && <>
+            <Checkbox label={"The client has already paid " + paymentAmount(data.paidMinor, data.currency) + ". Lower the fee and keep the difference as credit."} checked={modal.confirmOverpayment} onChange={event => change("confirmOverpayment", event.target.checked)}/>
+            <TextareaField label="Reason for the lower fee" required maxLength={500} value={modal.reason} onChange={event => change("reason", event.target.value)}/>
+          </>}
         </> : <>
-          {modal.kind === "payment" ? <TextField label={"Amount (" + modal.currency + ")"} inputMode="decimal" required value={modal.amount} onChange={event => change("amount", event.target.value)}/> : <p>Reverse {paymentAmount(modal.entry.amount_minor, modal.entry.currency)}? The original payment remains in the history.</p>}
-          <DateField label={modal.kind === "reversal" ? "Reversal date" : "Received date"} required clearable={false} max={paymentToday()} value={modal.receivedDate} onChange={event => change("receivedDate", event.target.value)}/>
-          {modal.kind === "payment" && <TextField label="Payment reference" maxLength={160} value={modal.paymentReference} onChange={event => change("paymentReference", event.target.value)}/>}
+          {modal.kind === "refund" && <p>Unresolved credit: {credit}. Record the refund once it has been paid back to the client.</p>}
+          {modal.kind !== "reversal" ? <TextField label={(modal.kind === "refund" ? "Refund amount (" : "Amount (") + modal.currency + ")"} inputMode="decimal" required value={modal.amount} onChange={event => change("amount", event.target.value)}/> : <p>Reverse {paymentAmount(modal.entry.amount_minor, modal.entry.currency)}? The original payment remains in the history.</p>}
+          <DateField label={{ reversal: "Reversal date", refund: "Refund date" }[modal.kind] || "Received date"} required clearable={false} max={paymentToday()} value={modal.receivedDate} onChange={event => change("receivedDate", event.target.value)}/>
+          {modal.kind !== "reversal" && <TextField label={modal.kind === "refund" ? "Refund reference" : "Payment reference"} required={modal.kind === "refund"} maxLength={160} value={modal.paymentReference} onChange={event => change("paymentReference", event.target.value)}/>}
+          {overBalance && <Checkbox label={"This is more than the outstanding balance of " + paymentAmount(data.balanceMinor, data.currency) + ". Record the full amount received; the extra becomes credit."} checked={modal.confirmOverpayment} onChange={event => change("confirmOverpayment", event.target.checked)}/>}
         </>}
-        {modal.kind !== "terms" && <TextareaField label={modal.kind === "payment" ? "Note (optional)" : "Reason"} required={modal.kind !== "payment"} maxLength={500} value={modal.note} onChange={event => change("note", event.target.value)}/>}
+        {modal.kind !== "terms" && <TextareaField label={modal.kind === "payment" && !overBalance ? "Note (optional)" : modal.kind === "payment" ? "Note" : "Reason"} required={modal.kind !== "payment" || overBalance} maxLength={500} value={modal.note} onChange={event => change("note", event.target.value)}/>}
       </fieldset></form>}
     </ERPModal>
   </section>;

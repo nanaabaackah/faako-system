@@ -12,6 +12,7 @@ import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 import { createFeedbackFixture } from "./feedback.js";
 import { createRetentionFixture } from "./retention.js";
+import { createPaymentsFixture } from "./payments.js";
 import { createQuestionnaireInvitationFixture } from "./questionnaire-invitations.js";
 import { QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, branching, questions } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
 import { validatedQuestionnaireSnapshot } from "../../../travel-with-ease-api/src/enquiries/questionnaire-validation.js";
@@ -152,6 +153,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   const feedback = createFeedbackFixture({ session, fail, copy, plans: travelPlans });
   const retention = createRetentionFixture({ session, fail, copy, enquiries, plans: travelPlans });
   const invitations = createQuestionnaireInvitationFixture({ session, fail, copy, enquiries });
+  const payments = createPaymentsFixture({ session, fail, copy, plans: travelPlans, timestamp });
   const pageBody = (page) => ({
     heading: `Demo ${page}`,
     body: "Synthetic draft. Changes stay in this browser tab and disappear on reload.",
@@ -288,11 +290,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
         const status = url.searchParams.get("status");
         return copy({ items: [...travelPlans.values()].filter(item => (!stage || item.stage === stage) && (!status || item.status === status)).map(({ body: _body, revisions: _revisions, ...item }) => item) });
       }
-      const paymentMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/payments$/);
-      if(paymentMatch){
-        if(!travelPlans.has(paymentMatch[1]))return fail(404,"Demo travel plan not found.");
-        return {status:"fully_paid",version:1,currency:"USD",feeMinor:10000,depositMinor:5000,paidMinor:10000,balanceMinor:0,depositConfirmed:true,fullyPaid:true,history:[],hasMore:false};
-      }
+      const paymentsResult = payments.get(url);
+      if (paymentsResult !== undefined) return paymentsResult;
       const participantsMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/participants$/);
       if(participantsMatch){
         if(!travelPlans.has(participantsMatch[1]))return fail(404,"Demo travel plan not found.");
@@ -434,6 +433,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       if (feedbackResult !== undefined) return feedbackResult;
       const invitationResult = signedIn ? invitations.post(path, json) : undefined;
       if (invitationResult !== undefined) return invitationResult;
+      const paymentsResult = signedIn ? payments.post(path, json) : undefined;
+      if (paymentsResult !== undefined) return paymentsResult;
       if (path === "/api/auth/logout" || path === "/api/auth/logout-all") {
         signedIn = false;
         return { signedOut: true };

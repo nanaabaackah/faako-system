@@ -1028,3 +1028,63 @@ approved and the feature is built (implementation notes in section 14 of that
 document). Travel plans show a Feedback panel once the trip has ended, and staff
 can mark a trip cancelled so no request goes out. v1.1.0 release acceptance
 includes that checklist.
+
+## Overpayments, credit and refunds — 29 December 2026
+
+The ledger records what the MoMo or bank statement shows, even when a client
+pays more than the planning fee. Payments stay per plan; group trips are not
+split per participant.
+
+- **Overpayment:** a payment above the outstanding balance is recorded in full.
+  Staff must tick a confirmation and add a note. The audit action is
+  `travel_plan.overpayment_recorded`.
+- **Credit:** `overpaidMinor = max(0, net paid − fee)`, with status `overpaid`
+  while it is above zero. The pack still counts as fully paid, so delivery is
+  allowed. The payments panel shows an "Unresolved credit" notice with the
+  amount and two choices: record a refund, or edit the terms.
+- **Fee changes:** raising the fee uses the credit first (balance = fee − net
+  paid). Lowering the fee below the amount paid needs a confirmation and a
+  reason, and adds a `travel_plan.fee_reduced_below_paid` audit record next to
+  the usual `travel_plan.fee_terms_saved`.
+- **Refund:** a new immutable ledger kind, `refund`, posted to
+  `POST /api/agent/travel-plans/:reference/payment-refunds`. It needs a
+  reference, a date and a note, cannot exceed the credit, and reduces net paid.
+  Owner or Superadmin only (`plans.approve`), with CSRF and an audit record
+  (`travel_plan.payment_refunded`). Refunds cannot be reversed, because a
+  reversal still matches one original payment.
+- **Net paid:** each kind is named explicitly (payment +, reversal −,
+  refund −). The API refuses a ledger that contains an unknown kind. The
+  dashboard's "payments due" list uses the same SQL.
+- **Duplicate references:** a payment reference can be live on only one payment
+  in an organisation, across all plans. Matching ignores case, spaces and
+  punctuation. A reversed payment frees its reference for the corrected entry.
+  A database trigger enforces this, with an advisory lock for concurrent
+  entries, and the API reports it as a 409.
+- **Replays:** a repeated `operationId` returns the current summary and adds
+  nothing; a changed replay is refused.
+- **Not built:** transfers of credit between plans, and a second approver for
+  refunds. A second approver would plug in at
+  `TravelPlanPayments.assertRefundApprover` in
+  `apps/travel-with-ease-api/src/travel-plans/payments.js`. It would record a
+  pending refund request keyed by `operationId`, and insert the ledger row only
+  when a different Owner or Superadmin approves it.
+- **No email is sent.** A client acknowledgement template is drafted for the
+  owner's approval and not wired to anything.
+
+### Migration 049 (`049_payment_refunds_and_reference_guard.sql`)
+
+Additive. It widens the `kind` CHECK to add `refund` (the same drop-and-add
+pattern as migration 006), adds a CHECK that refunds have a reference and a
+note, and adds the `twe.payment_reference_key` function, a lookup index and the
+`guard_travel_plan_payment_reference` trigger. Existing rows are never
+rechecked. Staging was checked read-only on 29 December 2026: 12 payments, none
+with a reference, so there were no duplicates.
+
+- **Order:** deploy the migration before the API. The previous API keeps
+  working against it: it never writes refunds, already subtracts non-payment
+  rows, and gets a database error instead of a friendly 409 if it records a
+  duplicate reference.
+- **Rollback:** roll the API back first, then drop the trigger, the guard
+  function, the index, the key function and the refund-details CHECK. Narrow the
+  kind CHECK again only if no `refund` rows exist. Refund rows are financial
+  records and must never be deleted to make a rollback fit.

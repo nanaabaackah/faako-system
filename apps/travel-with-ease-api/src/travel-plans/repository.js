@@ -5,7 +5,7 @@ import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { enqueueReviewNotification } from "../notifications/review-notifications.js";
 import { hasPermission } from "../auth/permissions.js";
-import { TravelPlanPayments, assertPackDeposit, assertPackDelivery } from "./payments.js";
+import { TravelPlanPayments, assertPackDeposit, assertPackDelivery, ledgerAmountSql } from "./payments.js";
 import { ProposalParticipants, assertGroupAccepted } from "./participants.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
 import { chosenOptionIds, conversionSummary, packBodyFromProposal } from "./conversion.js";
@@ -119,7 +119,7 @@ export class TravelPlanRepository {
         extra: ",t.currency,t.fee_minor::text AS fee_minor,t.deposit_minor::text AS deposit_minor,COALESCE(paid.amount,0)::text AS paid_minor",
         joins: `JOIN LATERAL (SELECT ft.currency,ft.fee_minor,ft.deposit_minor FROM twe.travel_plan_fee_terms ft
             WHERE ft.organisation_id=p.organisation_id AND ft.plan_id=p.id ORDER BY ft.version DESC LIMIT 1) t ON true
-          LEFT JOIN LATERAL (SELECT sum(CASE WHEN pp.kind='payment' THEN pp.amount_minor ELSE -pp.amount_minor END) AS amount
+          LEFT JOIN LATERAL (SELECT sum(${ledgerAmountSql("pp")}) AS amount
             FROM twe.travel_plan_payments pp WHERE pp.organisation_id=p.organisation_id AND pp.plan_id=p.id) paid ON true`,
       }),
       query("p.start_date BETWEEN current_date AND current_date + $3::int AND (p.stage='pack' OR p.status='accepted')", "p.start_date ASC,p.id", { values: [upcomingDays] }),

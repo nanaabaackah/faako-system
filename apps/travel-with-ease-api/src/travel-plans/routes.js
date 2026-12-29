@@ -95,6 +95,9 @@ export function travelPlanRoutes({ repository, auth }) {
   router.post("/:reference/payment-reversals",auth.requireMutation,auth.requirePermission("plans.approve"),async (req,res)=>{
     send(req,res,await payments.record(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId,"reversal"));
   });
+  router.post("/:reference/payment-refunds",auth.requireMutation,auth.requirePermission("plans.approve"),async (req,res)=>{
+    send(req,res,await payments.record(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId,"refund"));
+  });
   router.post("/:reference/start-update", auth.requireMutation, auth.requirePermission("plans.write"), async (req,res)=>{
     const {expectedVersion}=transitionTravelPlanSchema.parse(req.body);
     send(req,res,await repository.startAmendment(travelPlanReferenceSchema.parse(req.params.reference),expectedVersion,req.staff,req.requestId));

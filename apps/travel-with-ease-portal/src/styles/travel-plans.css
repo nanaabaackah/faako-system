@@ -140,6 +140,9 @@ html[data-admin-theme="dark"] .travel-plan-builder__header p { color: #d8ba81; }
 .travel-plan-payment-summary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin: 0 0 16px; padding: 0; }
 .travel-plan-payment-summary > div { display: grid; align-content: start; gap: 4px; min-width: 0; }
 .travel-plan-payment-summary dt { color: var(--sys-muted); }
+.travel-plan-editor-panel > .ui-inline-notice { margin-bottom: 16px; }
+.travel-plan-credit { display: grid; gap: 8px; }
+.travel-plan-credit p { margin: 0; }
 .travel-plan-payment-summary dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .travel-pack-delivery { display: grid; gap: 16px; }
 .travel-pack-delivery > :is(p,.travel-plan-editor-panel__title) { margin: 0; }
