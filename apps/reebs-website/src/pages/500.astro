@@ -3,6 +3,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import StatusPage from "../components/catalogue/StatusPage.astro";
 import SiteFooter from "../components/catalogue/SiteFooter.astro";
 import SiteHeader from "../components/catalogue/SiteHeader.astro";
+import { REEBS_WHATSAPP_URL } from "../config/contact.js";
 ---
 
 <BaseLayout
@@ -22,7 +23,7 @@ import SiteHeader from "../components/catalogue/SiteHeader.astro";
     primaryLabel="Try again"
     secondaryHref="/"
     secondaryLabel="Go home"
-    tertiaryHref="https://wa.me/233244238419"
+    tertiaryHref={REEBS_WHATSAPP_URL}
     tertiaryLabel="WhatsApp REEBS"
   />
   <SiteFooter />

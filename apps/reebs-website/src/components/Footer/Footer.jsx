@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { AppBottomBar } from '@faako/ui';
 import "./Footer.css";
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { goToPage, rememberContactLeadEmail } from '../../utils/siteNavigation.js';
 import {
   ArrowRight2,
   Call,
@@ -20,6 +21,9 @@ import {
   saveExpiringDraft,
 } from '@faako/utils';
 import { openReebsCookiePreferences } from '../../utils/analytics';
+import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
+import { STOREFRONT_CART_ENABLED } from "../../config/storefrontCommerce.js";
+import { REEBS_PHONE_DISPLAY, REEBS_PHONE_HREF, REEBS_WHATSAPP_URL } from "../../config/contact.js";
 
 const MENU_LINKS = [
   { to: '/', label: 'Home' },
@@ -32,9 +36,14 @@ const MENU_LINKS = [
 
 const ACCOUNT_LINKS = [
   { to: '/login', label: 'Staff login' },
-  { to: '/customer-login', label: 'Continue booking' },
-  { to: '/book', label: 'Booking portal' },
-  { to: '/checkout', label: 'Checkout' },
+  // Booking links lead only to paused pages while public booking is off (WEB-07).
+  ...(REEBS_PUBLIC_COMMERCE.bookingEnabled
+    ? [
+      { to: '/customer-login', label: 'Continue booking' },
+      { to: '/book', label: 'Booking portal' },
+    ]
+    : []),
+  ...(STOREFRONT_CART_ENABLED ? [{ to: '/checkout', label: 'Checkout' }] : []),
 ];
 
 const COMPANY_LINKS = [
@@ -48,7 +57,6 @@ const COMPANY_LINKS = [
 const FOOTER_PROMO_DRAFT_KEY = "footerPromoDraft";
 
 function Footer() {
-  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const { currency, rates } = useCart();
 
@@ -85,9 +93,8 @@ function Footer() {
     event.preventDefault();
     const leadEmail = email.trim();
     clearExpiringDraft(FOOTER_PROMO_DRAFT_KEY);
-    navigate('/contact', {
-      state: leadEmail ? { leadEmail } : undefined,
-    });
+    rememberContactLeadEmail(leadEmail);
+    goToPage('/contact');
   };
 
   return (
@@ -124,10 +131,10 @@ function Footer() {
         <div className="footer-brand">
           <Link className="footer-logo" to="/">
             <img
-              src="/imgs/brand/reebs_logo2.svg"
+              src="/imgs/brand/reebs_logo2.webp"
               alt="REEBS Logo"
               width="176"
-              height="96"
+              height="74"
               loading="lazy"
               decoding="async"
             />
@@ -196,7 +203,7 @@ function Footer() {
                 <span>TikTok</span>
               </a>
               <a
-                href="https://wa.me/233244238419"
+                href={REEBS_WHATSAPP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="footer-link footer-social-link"
@@ -212,9 +219,9 @@ function Footer() {
               <Location size="18" variant="Linear" />
               <span>Sakumono Broadway, Tema, Ghana</span>
             </a>
-            <a href="tel:+233244238419">
+            <a href={REEBS_PHONE_HREF}>
               <Call size="18" variant="Linear" />
-              <span>+233 24 423 8419</span>
+              <span>{REEBS_PHONE_DISPLAY}</span>
             </a>
             <a href="mailto:info@reebspartythemes.com">
               <Sms size="18" variant="Linear" />

@@ -7,6 +7,7 @@ import { TemplateConfigProvider } from "@faako/core";
 import AuthProvider from "../AuthContext/AuthContext.jsx";
 import { CartProvider } from "../CartContext/CartContext.jsx";
 import CartOverlay from "../CartOverlay/CartOverlay.jsx";
+import { STOREFRONT_CART_ENABLED } from "../../config/storefrontCommerce.js";
 
 export const createCatalogueRouteIsland = (PageComponent, routePattern) => {
   function CatalogueRouteIsland({ path = routePattern, ...pageProps }) {
@@ -24,7 +25,7 @@ export const createCatalogueRouteIsland = (PageComponent, routePattern) => {
                     element={<PageComponent {...pageProps} />}
                   />
                 </Routes>
-                <CartOverlay />
+                {STOREFRONT_CART_ENABLED ? <CartOverlay /> : null}
               </div>
             </AuthProvider>
           </TemplateConfigProvider>

@@ -1,10 +1,12 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { computeRetiredCataloguePaths } from "./catalogueRedirects.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   isOnlineShopItem,
   isTestCategoryItem,
 } from "../src/utils/frontendInventoryFilters.js";
+import { getPublicStockStatus } from "../src/utils/publicStock.js";
 import {
   getFrontendRentalCategory,
   getFrontendRentalDetailSlug,
@@ -16,6 +18,16 @@ import {
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cataloguePath = path.join(appRoot, "src", "content", "public-catalogue.json");
+const retiredPath = path.join(appRoot, "src", "content", "retired-catalogue-paths.json");
+
+const readJson = async (file, fallback) => {
+  try {
+    return JSON.parse(await readFile(file, "utf8"));
+  } catch (error) {
+    if (error?.code === "ENOENT") return fallback;
+    throw error;
+  }
+};
 const defaultApiBaseUrl = "https://api.reebspartythemes.com";
 
 const normalizeApiBaseUrl = (value = "") => {
@@ -62,6 +74,8 @@ const safeVariants = (item) =>
     .filter((variant) => String(variant?.status || "active").toLowerCase() === "active")
     .map((variant) => ({
       id: Number(variant?.id) || null,
+      // Kept while the API still sends it: the production "Show on website" backfill
+      // matches on these SKUs. The pages never publish them (src/content/publicCatalogue.js).
       sku: asText(variant?.sku),
       name: asText(variant?.variantName),
       number: asText(variant?.variantNumber),
@@ -112,7 +126,8 @@ const sanitizeItem = (item, kind, usedSlugs) => {
     availability:
       kind === "rental"
         ? (isFrontendRentalBookable(item) ? "check-date" : "unavailable")
-        : (Number(item?.quantity ?? item?.stock ?? 0) > 0 ? "in-stock" : "out-of-stock"),
+        // The API sends a status, not a count (R7); older responses with counts still work.
+        : (getPublicStockStatus(item) === "out-of-stock" ? "out-of-stock" : "in-stock"),
     variants: safeVariants(item),
   };
 };
@@ -157,9 +172,25 @@ const main = async () => {
     shop,
   };
 
+  // Pages of items that drop out redirect to their category (RB-46).
+  const previous = await readJson(cataloguePath, { rentals: [], shop: [] });
+  const retiredFile = await readJson(retiredPath, { schemaVersion: 1, redirects: [] });
+  const redirects = computeRetiredCataloguePaths({
+    previous,
+    next: snapshot,
+    retired: retiredFile.redirects,
+    retiredOn: new Date().toISOString().slice(0, 10),
+  });
+
   await writeFile(cataloguePath, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
+  await writeFile(
+    retiredPath,
+    `${JSON.stringify({ schemaVersion: 1, redirects }, null, 2)}\n`,
+    "utf8",
+  );
   console.log(
-    `Refreshed public catalogue snapshot with ${rentals.length} rentals and ${shop.length} shop items`,
+    `Refreshed public catalogue snapshot with ${rentals.length} rentals and ${shop.length} shop items; `
+      + `${redirects.length} retired item addresses redirect to their category.`,
   );
 };
 
