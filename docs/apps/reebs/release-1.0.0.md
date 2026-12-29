@@ -64,7 +64,7 @@ two role migrations come with the portal release.
 ## How the release branches differ from develop
 
 The release branches start from `main` and take each REEBS app as it is on
-develop, plus only the shared changes it needs. Two lines are deliberately
+develop, plus only the shared changes it needs. Three things are deliberately
 different from develop:
 
 - The portal keeps `main`'s start command (`pnpm run server:with-migrate`).
@@ -73,6 +73,8 @@ different from develop:
 - The portal leaves out `import "@faako/validation/strict-csp"`. `main`'s
   `@faako/validation` is on zod 3, which has no eval probe. develop's zod 4 is
   shared with other apps, so it stays out of this release.
+- The portal stays on `react-router-dom` 7.18.2, the copy `@faako/ui` uses on
+  `main`. With 7.18.8 the build bundled two copies and failed on load.
 
 ## Rollback targets
 
