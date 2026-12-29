@@ -7,7 +7,7 @@
 }
 
 .home section:not(.home-hero) {
-  padding: clamp(2rem, 4vw, 3rem) clamp(1rem, 2.8vw, 2.2rem);
+  padding: clamp(2rem, 4vw, 3rem) clamp(var(--sys-space-4, 16px), 2.8vw, var(--sys-space-8, 32px));
   width: 100%;
   position: relative;
 }
@@ -1115,7 +1115,7 @@
 
 @media (max-width: 620px) {
   .home section:not(.home-hero) {
-    padding: 1rem 0.78rem;
+    padding: var(--sys-space-4, 16px) var(--sys-space-3, 12px);
   }
 
   .home-hero {
