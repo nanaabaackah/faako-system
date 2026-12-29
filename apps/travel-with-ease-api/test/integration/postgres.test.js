@@ -49,6 +49,9 @@ import { enquiriesRoutes } from "../../src/enquiries/routes.js";
 import { WebsiteReviews } from "../../src/feedback/reviews.js";
 import { feedbackChecks } from "./feedback-checks.js";
 import { retentionChecks } from "./retention-checks.js";
+import { tripTypeChecks } from "./trip-type-checks.js";
+import { answerCorrectionChecks } from "./answer-correction-checks.js";
+import { questionnaireInvitationChecks } from "./questionnaire-invitation-checks.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -1450,12 +1453,25 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     await assert.rejects(content.save('site-appearance',sharedImages,0,{...actor,role:'owner'},'owner-layout-denied'),{status:403});
     const globals=await content.save('site-appearance',sharedImages,0,platform,'shared-images');
     const directory=await mkdtemp(path.join(tmpdir(),'twe-image-placement-'));
-    const artifact=await preparePublication({id:randomUUID(),source_sha:'1'.repeat(40),manifest:{version:1,pages:[{slug:'services',body:reverted.body},{slug:'site-appearance',body:globals.body}]}},media,directory);
+    const artifact=await preparePublication({id:randomUUID(),source_sha:'1'.repeat(40),manifest:{version:1,pages:[{slug:'services',body:reverted.body},{slug:'site-appearance',body:globals.body},
+      {slug:'about',body:{heading:'About',body:'',seoTitle:'About',seoDescription:'About us',accreditations:[{id:randomUUID(),name:'Example Travel Association',logoId:asset.id,url:'https://example.org/'}]}}]}},media,directory);
     const snapshot=JSON.parse(await readFile(artifact.snapshot,'utf8'));
     assert.equal(snapshot.pages.services.entries[0].imagePlacement.image.src,`/media/${asset.id}.webp`);
+    assert.equal(snapshot.pages.about.accreditations[0].logo.src,`/media/${asset.id}.webp`,'Accreditation logos publish like other images');
+    assert.equal(snapshot.pages.about.accreditations[0].url,'https://example.org/');
     assert.equal(snapshot.pages['site-appearance'].imagePlacements['footer-background'].focalY,20);
     assert.ok(snapshot.pages['site-appearance'].imagePlacements['cta-laptop'].image);
     await assert.rejects(media.archive(asset.id,actor,'protected-placement'),{status:409});
+  });
+  await context.test("About accreditation logos must be available library images and can't be archived while used", async () => {
+    const logo = await media.upload(image, "image/png", { alt: "Accreditation logo", rights: "Test fixture" }, actor, "accreditation-upload", null, null, false, "brand");
+    const unused = await media.upload(image, "image/png", { alt: "Unused logo", rights: "Test fixture" }, actor, "accreditation-unused", null, null, false, "brand");
+    await media.archive(unused.id, actor, "accreditation-archive-unused");
+    const about = { ...body, accreditations: [{ id: randomUUID(), name: "Example Travel Association", logoId: logo.id, url: "https://example.org/" }] };
+    await assert.rejects(content.save("about", { ...about, accreditations: [{ ...about.accreditations[0], logoId: unused.id }] }, 0, actor, "accreditation-archived"), /available image/);
+    const saved = await content.save("about", about, 0, actor, "accreditation-save");
+    assert.equal(saved.body.accreditations[0].logoId, logo.id);
+    await assert.rejects(media.archive(logo.id, actor, "accreditation-protected"), { status: 409 });
   });
   await context.test("email template drafts, activation and audit survive recreation under runtime grants", async () => {
     const client = await pool.connect();
@@ -1932,5 +1948,22 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
 
   await context.test("data retention anonymises due records, honours holds and never touches payments", async () => {
     await retentionChecks({ pool, organisationId, staffId: preservedUser });
+  });
+
+  await context.test("proposals are for group trips; other trips become travel plans and older plans keep working", async () => {
+    await tripTypeChecks({ pool, organisationId, staffId: preservedUser });
+  });
+
+  await context.test("staff correct submitted answers through approval, stale-version checks, audit and revision history", async () => {
+    await answerCorrectionChecks({ pool, organisationId, staffId: preservedUser });
+  });
+
+  await context.test("staff send and resend the questionnaire: fresh 14-day links, only the newest opens, limits hold", async () => {
+    const contact = { name: "Invite Drill", email: "invite-drill@example.invalid", phone: "+233200000004" };
+    const completion = () => smartEnquirySchema.parse({
+      submissionId: randomUUID(), turnstileToken: "", questionnaireId: QUESTIONNAIRE_ID, questionnaireVersion: QUESTIONNAIRE_VERSION,
+      entryType: "general", sourcePath: "/plan-your-trip", context: {}, answers: progressiveAnswers(contact), contact, consent: true, website: "",
+    });
+    await questionnaireInvitationChecks({ pool, organisationId, staffId: preservedUser, leads: new PostgresLeadRepository(pool, options), completion });
   });
 });

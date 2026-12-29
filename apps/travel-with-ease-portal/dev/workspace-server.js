@@ -99,10 +99,10 @@ export function createWorkspaceServer(env) {
       if (req.headers["sec-fetch-site"] === "cross-site")
         fail(403, "Cross-site requests denied.");
       const url = new URL(req.url, "http://" + host);
-      if (!["GET", "POST"].includes(req.method))
+      if (!["GET", "POST", "PATCH"].includes(req.method))
         fail(405, "Unsupported preview method.");
       let json;
-      if (req.method === "POST") {
+      if (req.method === "POST" || req.method === "PATCH") {
         if (!String(req.headers["content-type"]).startsWith("application/json"))
           fail(415, "JSON required.");
         let body = "";
@@ -171,7 +171,9 @@ export function createWorkspaceServer(env) {
         data =
           req.method === "GET"
             ? await fixture.get(url.pathname + url.search)
-            : await fixture.post(url.pathname + url.search, { json });
+            : req.method === "PATCH"
+              ? await fixture.patch(url.pathname + url.search, { json })
+              : await fixture.post(url.pathname + url.search, { json });
       }
       reply(200, {
         ok: true,
@@ -192,6 +194,7 @@ export function createWorkspaceServer(env) {
             status === 500
               ? "Local preview could not complete this operation."
               : error.message,
+          ...(status === 400 && Array.isArray(error.issues) ? { issues: error.issues } : {}),
         },
         meta: { requestId: "isolated-local-workspace" },
       });

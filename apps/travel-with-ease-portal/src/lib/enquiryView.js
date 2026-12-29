@@ -1,4 +1,5 @@
 import { staffDate } from "./staffDates.js";
+import { FLEXIBLE_TRAVEL_DATES, describeTravelDates } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
 
 const privateMetadata = new Set([
   "submissionId", "submissionFingerprint", "continuationSubmissionId",
@@ -13,6 +14,10 @@ const isoRange = /^(\d{4}-\d{2}-\d{2})\s+(?:to|–|-)\s+(\d{4}-\d{2}-\d{2})$/;
 const readableValue = value => {
   const text = String(value ?? "").trim();
   if (isoDate.test(text)) return staffDate(text, text);
+  if (text.startsWith(FLEXIBLE_TRAVEL_DATES)) {
+    const flexible = describeTravelDates(text, (start, end) => `${staffDate(start, start)} – ${staffDate(end, end)}`, date => staffDate(date, date));
+    if (flexible) return flexible;
+  }
   const range = text.match(isoRange);
   return range ? `${staffDate(range[1], range[1])} – ${staffDate(range[2], range[2])}` : text;
 };

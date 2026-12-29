@@ -9,6 +9,7 @@ import { TravelPlanPayments, assertPackDeposit, assertPackDelivery } from "./pay
 import { ProposalParticipants, assertGroupAccepted } from "./participants.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
 import { chosenOptionIds, conversionSummary, packBodyFromProposal } from "./conversion.js";
+import { ProposalGroupOnlyError, assertProposalAllowed, enquiryIsGroup, proposalAllowed, proposalAllowedSql } from "./trip-type.js";
 
 const referenceFor = (id) => `TP-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
 
@@ -70,6 +71,7 @@ export class TravelPlanRepository {
     const validated = travelPlanBodySchema.parse(body);
     return transaction(this.pool, async (client) => {
       const source = await this.validateSource(client, sourceKind, sourceId);
+      if (stage === "proposal" && source.sourceEnquiryId && !await enquiryIsGroup(client, this.organisationId, source.sourceEnquiryId)) throw new ProposalGroupOnlyError(source.sourceEnquiryId);
       await this.validateReferences(client, validated,null,stage);
       const planId = randomUUID();
       const revisionId = randomUUID();
@@ -147,7 +149,9 @@ export class TravelPlanRepository {
 
   async get(reference) {
     const result = await this.pool.query(`SELECT p.id,p.reference,p.stage,p.status,p.source_kind,p.source_enquiry_id,p.source_template_id,p.title,p.destination,p.start_date::text AS start_date,p.end_date::text AS end_date,p.currency,p.version,
-      p.draft_revision_id,p.approved_revision_id,p.proposal_snapshot_revision_id,p.amendment_status,p.amendment_base_revision_id,p.related_pack_id,p.applied_proposal_id,p.applied_proposal_revision_id,p.client_updated_at,p.created_at,p.updated_at,p.anonymised_at,p.retention_hold_reason,p.retention_hold_at,r.body,${changesRequested} AS changes_requested
+      p.draft_revision_id,p.approved_revision_id,p.proposal_snapshot_revision_id,p.amendment_status,p.amendment_base_revision_id,p.related_pack_id,p.applied_proposal_id,p.applied_proposal_revision_id,p.client_updated_at,p.created_at,p.updated_at,p.anonymised_at,p.retention_hold_reason,p.retention_hold_at,r.body,${changesRequested} AS changes_requested,
+      ${proposalAllowedSql("p")} AS proposal_allowed,
+      EXISTS (SELECT 1 FROM twe.proposal_shares s WHERE s.organisation_id=p.organisation_id AND s.plan_id=p.id) AS proposal_shared
       FROM twe.travel_plans p JOIN twe.travel_plan_revisions r ON r.organisation_id=p.organisation_id AND r.plan_id=p.id AND r.id=p.draft_revision_id
       WHERE p.organisation_id=$1 AND p.reference=$2 AND p.archived_at IS NULL`, [this.organisationId, reference]);
     return result.rows[0] || null;
@@ -168,6 +172,7 @@ export class TravelPlanRepository {
       const plan=(await client.query("SELECT id,stage,status,version,approved_revision_id,amendment_status FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL AND anonymised_at IS NULL FOR UPDATE",[this.organisationId,reference])).rows[0];
       this.assertTransition(plan,expectedVersion,plan?.status);
       if (!amendmentEligible(plan)) throw new TravelPlanError(409,"conflict","This travel plan cannot be updated in its current state.");
+      if (plan.stage==="proposal") await assertProposalAllowed(client,this.organisationId,plan.id);
       await this.requirePlanningDeposit(client,plan);
       const current=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,plan.approved_revision_id])).rows[0];
       if (!current) throw new TravelPlanError(409,"conflict","The approved revision is unavailable.");
@@ -188,6 +193,7 @@ export class TravelPlanRepository {
       const pack=(await client.query("SELECT * FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL AND anonymised_at IS NULL FOR UPDATE",[this.organisationId,reference])).rows[0];
       this.assertTransition(pack,expectedVersion,["approved","delivered"]);
       if(pack.stage!=="pack"||!pack.proposal_snapshot_revision_id)throw new TravelPlanError(409,"conflict","This Travel Pack was not created from a group proposal.");
+      await assertProposalAllowed(client,this.organisationId,pack.id);
       const existing=(await client.query("SELECT reference FROM twe.travel_plans WHERE organisation_id=$1 AND related_pack_id=$2 AND archived_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR SHARE",[this.organisationId,pack.id])).rows[0];
       if(existing)throw new TravelPlanError(409,"conflict",`Continue the linked proposal ${existing.reference}.`);
       const source=(await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,pack.id,pack.proposal_snapshot_revision_id])).rows[0];
@@ -351,6 +357,32 @@ export class TravelPlanRepository {
       await this.recordTransition(client, plan, { stage: "pack", status: "draft", revisionId }, actor, requestId);
       await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.converted_to_pack", recordId: plan.id, requestId });
       return { reference, stage: "pack", status: "draft", version, ...(changed ? { body: packBody } : {}) };
+    });
+  }
+
+  // A proposal made from a non-group enquiry, before any client link went
+  // out, becomes a draft travel plan (Travel Pack stage) with the same
+  // content. It needs its own review and approval before delivery.
+  async turnIntoTravelPlan(reference, expectedVersion, actor, requestId) {
+    this.assertActor(actor);
+    if (!hasPermission(actor, "plans.write", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Editing requires travel plan write access.");
+    return transaction(this.pool, async (client) => {
+      const plan = (await client.query("SELECT id,stage,status,version,draft_revision_id,amendment_status,related_pack_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL AND anonymised_at IS NULL FOR UPDATE", [this.organisationId, reference])).rows[0];
+      this.assertTransition(plan, expectedVersion, ["draft", "ready_for_review", "approved"]);
+      if (plan.stage !== "proposal" || plan.amendment_status || plan.related_pack_id) throw new TravelPlanError(409, "conflict", "Only a proposal that has not been sent can become a travel plan.");
+      const shared = await client.query("SELECT 1 FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 LIMIT 1", [this.organisationId, plan.id]);
+      if (shared.rowCount) throw new TravelPlanError(409, "conflict", "This proposal has already been sent, so it stays a proposal.");
+      if (await proposalAllowed(client, this.organisationId, plan.id)) throw new TravelPlanError(409, "conflict", "Group proposals become travel packs once everyone accepts.");
+      const current = (await client.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3", [this.organisationId, plan.id, plan.draft_revision_id])).rows[0];
+      if (!current) throw new TravelPlanError(409, "conflict", "The current draft is unavailable.");
+      const body = travelPlanBodySchema.parse(current.body);
+      await this.validateReferences(client, body, plan.id, "pack");
+      const revisionId = randomUUID(), version = plan.version + 1;
+      await client.query("INSERT INTO twe.travel_plan_revisions(id,organisation_id,plan_id,version,stage,body,created_by) VALUES($1,$2,$3,$4,'pack',$5,$6)", [revisionId, this.organisationId, plan.id, version, body, actor.id]);
+      await client.query("UPDATE twe.travel_plans SET stage='pack',status='draft',approved_revision_id=NULL,draft_revision_id=$3,version=$4,updated_by=$5,updated_at=now() WHERE organisation_id=$1 AND id=$2", [this.organisationId, plan.id, revisionId, version, actor.id]);
+      await this.recordTransition(client, plan, { stage: "pack", status: "draft", revisionId }, actor, requestId);
+      await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.turned_into_travel_plan", recordId: plan.id, requestId });
+      return { reference, stage: "pack", status: "draft", version, body, approved_revision_id: null, draft_revision_id: revisionId };
     });
   }
 

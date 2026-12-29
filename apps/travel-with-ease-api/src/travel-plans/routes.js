@@ -6,6 +6,7 @@ import { TravelPlanAmendmentPublication } from "./amendment-publication.js";
 import { readPackDeliveryConfig } from "./pack-outbox.js";
 import { ProposalParticipants } from "./participants.js";
 import { clientPreview } from "./client-preview.js";
+import { auditProposalRefusal } from "./trip-type.js";
 import { ProposalDelivery, proposalDeliveryConfig, proposalDeliveryAvailable } from "./proposal-delivery.js";
 import { z } from "zod";
 import { createErrorResponse, createSuccessResponse } from "@faako/api-contracts";
@@ -137,14 +138,23 @@ export function travelPlanRoutes({ repository, auth }) {
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
     send(req, res, await repository.returnToDraft(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
   });
+  router.post("/:reference/turn-into-travel-plan", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
+    const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
+    send(req, res, await repository.turnIntoTravelPlan(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
+  });
   router.get("/:reference/conversion", async (req, res) => send(req, res, await repository.conversion(travelPlanReferenceSchema.parse(req.params.reference))));
   router.post("/:reference/convert", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) => {
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
     send(req, res, await repository.convertAcceptedProposal(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
   });
 
-  router.use((error, req, res, next) => {
+  router.use(async (error, req, res, next) => {
     if (!(error instanceof z.ZodError) && !(error instanceof TravelPlanError)) return next(error);
+    try {
+      await auditProposalRefusal(repository.pool, error, { organisationId: repository.organisationId, actor: req.staff, requestId: req.requestId });
+    } catch (auditError) {
+      return next(auditError);
+    }
     return res.status(error.status || 400).json(createErrorResponse({
       code: error.code || "validation_error",
       message: error instanceof z.ZodError ? "Check the travel plan fields." : error.message,

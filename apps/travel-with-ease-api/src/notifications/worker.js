@@ -19,6 +19,7 @@ import { readFeedbackConfig } from "../feedback/config.js";
 import { createFeedbackCapabilities } from "../feedback/capabilities.js";
 import { FeedbackRepository } from "../feedback/repository.js";
 import { FeedbackOutbox, deliverOneFeedback } from "../feedback/outbox.js";
+import { QuestionnaireInvitationOutbox, deliverOneQuestionnaireInvitation } from "../enquiries/questionnaire-invitations.js";
 
 const continuous = process.argv[2] === "--continuous";
 if (process.argv.slice(2).length > (continuous ? 1 : 0)) throw new Error("Unknown notification worker option.");
@@ -83,6 +84,8 @@ try {
       };
     } else if (feedbackConfig) throw new Error("Feedback environment mismatch.");
   } catch { logger.warn({eventName:"feedback.configuration_invalid"},"Optional feedback delivery disabled"); }
+  const questionnaireOutbox = new QuestionnaireInvitationOutbox(pool, process.env.TWE_ORGANISATION_ID, config, continuationLinks);
+  let nextQuestionnaireReconciliation = 0;
   let nextFeedbackSchedule=0;
   let nextFeedbackRetention=0;
   let nextPackReconciliation=0;
@@ -176,7 +179,16 @@ try {
         feedbackAttempted=await deliverOneFeedback(feedback.outbox,reviewSender,logger);
       } catch { logger.warn({eventName:"feedback.delivery_unavailable"},"Feedback delivery requires operator review"); }
     }
-    return invitationAttempted || enquiryAttempted || reviewAttempted || proposalAttempted || packAttempted || feedbackAttempted;
+    // Questionnaires staff send from the CMS.
+    let questionnaireAttempted = false;
+    try {
+      if (Date.now() >= nextQuestionnaireReconciliation) {
+        nextQuestionnaireReconciliation = Date.now() + 60 * 60 * 1000;
+        await questionnaireOutbox.expire();
+      }
+      questionnaireAttempted = await deliverOneQuestionnaireInvitation(questionnaireOutbox, reviewSender, logger);
+    } catch { logger.warn({ eventName: "questionnaire_invitation.delivery_unavailable" }, "Questionnaire invitation delivery requires operator review"); }
+    return invitationAttempted || enquiryAttempted || reviewAttempted || proposalAttempted || packAttempted || feedbackAttempted || questionnaireAttempted;
   };
   logger.info({ eventName: "notification.worker_ready", continuous }, "Notification worker verified its environment and database.");
   if (continuous) await runNotificationLoop({ tick, signal: shutdown.signal });

@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { travelPlanRoutes } from "../src/travel-plans/routes.js";
+import { enquiriesRoutes } from "../src/enquiries/routes.js";
+import { questionnaireInvitationRoutes } from "../src/enquiries/questionnaire-invitations.js";
 import http from "node:http";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
@@ -43,7 +45,7 @@ test("portal upstream allows only fixed HTTPS origins outside local tests", () =
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/media/drive/import"), false);
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/media/drive/delete"), false);
   const travelPlan="/api/agent/travel-plans/TP-ABCDEF123456";
-  for(const path of [travelPlan+"/client-preview",travelPlan+"/start-update",travelPlan+"/start-proposal-update",travelPlan+"/update/review",travelPlan+"/update/approve",travelPlan+"/update/return",travelPlan+"/update/publish",travelPlan+"/update/discard"]){
+  for(const path of [travelPlan+"/client-preview",travelPlan+"/start-update",travelPlan+"/start-proposal-update",travelPlan+"/update/review",travelPlan+"/update/approve",travelPlan+"/update/return",travelPlan+"/update/publish",travelPlan+"/update/discard",travelPlan+"/turn-into-travel-plan"]){
     assert.equal(isAllowedPortalApiRoute("POST",path),true);
     assert.equal(isAllowedPortalApiRoute("GET",path),false);
   }
@@ -61,6 +63,30 @@ test("every travel plan API route is reachable through the hosted portal", () =>
     const url = "/api/agent/travel-plans" + path.replace(":reference", "TP-ABCDEF123456").replace(":action", "publish");
     assert.equal(isAllowedPortalApiRoute(method, url), !closed.has(method + " " + path), method + " " + path);
   }
+});
+
+test("every enquiry API route, including answer corrections, is reachable through the hosted portal", () => {
+  const pass = (_req, _res, next) => next();
+  const router = enquiriesRoutes({ pool: {}, organisationId: "tenant-a", auth: { requireMutation: pass, requirePermission: () => pass } });
+  const routes = router.stack.filter(layer => layer.route).flatMap(layer => Object.keys(layer.route.methods).map(method => [method.toUpperCase(), layer.route.path]));
+  assert.ok(routes.some(([method, path]) => method === "GET" && path === "/:id/edit-form"));
+  for (const [method, path] of routes) {
+    const url = "/api/agent/inquiries" + path.replace(/\/$/, "").replace(":id", "234c845f-49e7-4566-8752-a23a3ad0185c");
+    assert.equal(isAllowedPortalApiRoute(method, url), true, method + " " + path);
+  }
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/inquiries/234c845f-49e7-4566-8752-a23a3ad0185c/edit-form"), false);
+});
+
+test("questionnaire send and history routes are reachable through the hosted portal", () => {
+  const pass = (_req, _res, next) => next();
+  const router = questionnaireInvitationRoutes({ service: {}, auth: { requireMutation: pass, requirePermission: () => pass }, limiter: () => pass });
+  const routes = router.stack.filter(layer => layer.route).flatMap(layer => Object.keys(layer.route.methods).map(method => [method.toUpperCase(), layer.route.path]));
+  assert.deepEqual(routes.sort(), [["GET", "/:id/questionnaire-invitations"], ["POST", "/:id/questionnaire-invitations"]]);
+  for (const [method, path] of routes) {
+    assert.equal(isAllowedPortalApiRoute(method, "/api/agent/inquiries" + path.replace(":id", "234c845f-49e7-4566-8752-a23a3ad0185c")), true, method + " " + path);
+  }
+  assert.equal(isAllowedPortalApiRoute("DELETE", "/api/agent/inquiries/234c845f-49e7-4566-8752-a23a3ad0185c/questionnaire-invitations"), false);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/inquiries/not-an-id/questionnaire-invitations"), false);
 });
 
 test("portal verifies Access, restricts proxy routes and preserves only scoped credentials", async () => {

@@ -239,6 +239,21 @@ export function travelPackDeliveryTemplate({ staff = false, url, accessUntil, st
 // Post-trip feedback. The link, its closing date and the small print are added
 // here, so saved wording can never remove them. Staff alerts carry the rating
 // only: names and comments stay in the signed-in workspace.
+// The private questionnaire link, sent or resent by staff from the CMS.
+export function questionnaireInvitationTemplate({ url, openUntil, staging = false, name = "", destination = "", copy = transactionalDefaults["questionnaire-invitation"] }) {
+  const values = documentValues(name, destination, "trip", "trip");
+  return brandedEmail({
+    heading: fillCopy(copy.heading, values), greeting: greetingFor(name), message: fillCopy(copy.message, values),
+    copy: { ctaLabel: fillCopy(copy.ctaLabel, values) },
+    subject: (staging ? "[STAGING] " : "") + fillCopy(copy.subject, values, "trip"), ctaUrl: url,
+    client: {
+      trip: "",
+      next: "Your answers go straight into your enquiry, so you won’t need to repeat anything you’ve already told us.",
+      smallPrint: `This private link is just for you and works until ${openUntil}. Please don’t forward it.`,
+    },
+  });
+}
+
 export function feedbackTemplate({ kind, url = "", staging = false, name = "", destination = "", startDate, endDate, openUntil = "", rating = null, followUp = false, copy = transactionalDefaults[`feedback-${kind}`] }) {
   if (kind === "staff") {
     const scored = Number.isInteger(rating) ? `A traveller rated their trip ${rating} out of 5.` : "A traveller shared feedback about their trip.";

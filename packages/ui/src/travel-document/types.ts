@@ -4,7 +4,7 @@ export type TravelPhoto = { ref: string; alt: string; caption?: string };
 type Place = { location: string; dateTime: string; code?: string; terminal?: string; timeZone?: string };
 type Shared = { clientNotes?: string; photos?: TravelPhoto[] };
 export type TravelFlight = Shared & {
-  carrier: string; flightNumber?: string; departure: Place; arrival: Place; cabin?: string;
+  carrier: string; carrierCode?: string; flightNumber?: string; departure: Place; arrival: Place; cabin?: string;
   direction?: "outbound" | "return" | "connection" | "internal"; stops?: string; seat?: string; cabinBaggage?: string; holdBaggage?: string;
   checkIn?: string; policies?: string[]; bookingReference?: string;
 };

@@ -1,4 +1,5 @@
 import { formatDateRange } from "@faako/validation";
+import { describeTravelDates } from "../enquiries/questionnaires/index.js";
 
 // Short, safe trip wording for client emails. Values come from public forms or
 // staff, so control characters are removed, and text that an email app could
@@ -41,8 +42,11 @@ export function subjectFor(value, noun, name, { updated = false, staging = false
 export const tripDates = (start, end) => formatDateRange(start, end);
 function timeframe(value) {
   const text = clean(value);
-  const range = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/.exec(text);
-  return (range && tripDates(range[1], range[2])) || (linkLike.test(text) || undecided.test(text) ? "" : text);
+  // Fixed and flexible answers from the questionnaire; free text otherwise.
+  const dates = describeTravelDates(text, tripDates, date => tripDates(date, date));
+  // Flexible with no dates says nothing useful in a trip line.
+  if (dates !== null) return dates.startsWith("Flexible dates") ? "" : dates;
+  return linkLike.test(text) || undecided.test(text) ? "" : text;
 }
 function travellerCount(value) {
   const text = clean(String(value ?? ""), 40);

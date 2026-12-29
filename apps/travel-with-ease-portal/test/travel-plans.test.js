@@ -112,7 +112,7 @@ test("workspace preview uses the API client projection", async () => {
 test("isolated workspace preview keeps Travel Plan creation and autosave in memory", async () => {
   const fixture = createWorkspaceFixture({ role: "owner", interactivePreview: true });
   const initial = await fixture.get("/api/agent/travel-plans?stage=proposal");
-  assert.equal(initial.items.length, 2);
+  assert.equal(initial.items.length, 3);
   const body = createTravelPlanDraft({ start: new Date("2027-01-10T00:00:00Z") });
   const created = await fixture.post("/api/agent/travel-plans", { json: { sourceKind: "scratch", sourceId: null, body } });
   const saved = await fixture.post(`/api/agent/travel-plans/${created.reference}/draft`, { json: { expectedVersion: 1, body: { ...body, trip: { ...body.trip, title: "Saved locally" } } } });
@@ -281,7 +281,7 @@ test("new reference-pack sections validate against the API schema and the trip b
 
 test("staff see what each participant asked for, including while an update is open", async () => {
   const builder = source("components/TravelPlanBuilder.jsx");
-  assert.match(builder, /\{record\.stage === "proposal" && <ProposalParticipantsPanel /);
+  assert.match(builder, /\{record\.stage === "proposal" && \(!notGroupProposal\|\|record\.proposal_shared\) && <ProposalParticipantsPanel /);
   assert.match(builder, /if \(!showRoster\) return failed \?/);
   assert.match(builder, /className="travel-plan-feedback__comment">\{item\.comment\}</);
   const fixture = createWorkspaceFixture({ role: "owner", interactivePreview: true });
@@ -306,4 +306,31 @@ test("section photos are added several at a time, within the space left", () => 
   assert.match(picker, /onChange\(\[\.\.\.photos,\.\.\.items\.map/);
   assert.match(library, /current\.length < maximumSelection/);
   assert.match(library, /onSelectMany\(selectedAssets\)/);
+});
+
+test("the proposal enquiry picker lists only group trips; travel packs list every enquiry", async () => {
+  const plans = source("components/TravelPlans.jsx"), field = source("components/EnquiryField.jsx");
+  assert.match(plans, /<EnquiryField [^>]*service=\{isPack \? "" : "group"\}/);
+  assert.match(field, /\.\.\.\(service \? \{ service \} : \{\}\)/);
+  const fixture = createWorkspaceFixture({ interactivePreview: true });
+  const all = await fixture.get("/api/agent/inquiries");
+  const group = await fixture.get("/api/agent/inquiries?service=group");
+  assert.ok(all.items.length > group.items.length);
+  assert.ok(group.items.length > 0);
+  assert.ok(group.items.every(item => item.serviceId === "group"));
+});
+
+test("enquiries offer a proposal for group trips and a travel plan for everything else", () => {
+  const enquiries = source("components/Enquiries.jsx"), app = source("App.jsx"), builder = source("components/TravelPlanBuilder.jsx"), plans = source("components/TravelPlans.jsx");
+  assert.match(enquiries, /isGroupTrip\(selected\) \? "Create proposal" : "Create travel plan"/);
+  assert.match(app, /navigate\(group \? "plans" : "packs", \{ createFromEnquiryId: id \}\)/);
+  assert.match(plans, /if \(!isPack && !isGroupTrip\(enquiry\)\)/);
+  // Older non-group proposals: no sending, resending or roster; revoke and conversion stay.
+  assert.match(builder, /sendAllowed=\{!notGroupProposal\}/);
+  for (const action of ["setLinkAction({action:\"resend\"", "setLinkAction({action:\"regenerate\"", "setConfirmSend(true)"]) {
+    const index = builder.indexOf(action);
+    assert.ok(index > 0 && builder.lastIndexOf("sendAllowed", index) > builder.lastIndexOf("<Button", index - 400), action);
+  }
+  assert.match(builder, /!notGroupProposal&&canWrite&&planningAllowed/);
+  assert.match(builder, /Turn into travel plan<\/Button>/);
 });

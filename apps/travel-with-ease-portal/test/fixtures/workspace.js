@@ -12,6 +12,32 @@ import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 import { createFeedbackFixture } from "./feedback.js";
 import { createRetentionFixture } from "./retention.js";
+import { createQuestionnaireInvitationFixture } from "./questionnaire-invitations.js";
+import { QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, branching, questions } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
+import { validatedQuestionnaireSnapshot } from "../../../travel-with-ease-api/src/enquiries/questionnaire-validation.js";
+import { hasIntakeAnswers, hasQuestionnaireAnswers, questionnaireEditIssues, questionnaireModel, questionnaireSnapshot, withContactAnswers } from "../../../travel-with-ease-api/src/enquiries/answer-edits.js";
+
+// A complete Full Trip Planning questionnaire, so answer corrections can be tried.
+function plannedQuestionnaireDemo(timestamp) {
+  const contact = { name: "Demo Planner", email: "planner@example.invalid", phone: "+233200000000" };
+  const answers = { [branching.serviceRouterQuestionId]: "I want full trip planning (itinerary, accommodation, activities, bookings)" };
+  const fixed = { "476632894": contact.name, "1078451195": contact.phone, "214964047": contact.email, "836507955": "2", [branching.visaQuestionId]: "No" };
+  for (const id of applicableQuestionIds({}, answers)) {
+    const question = questions[id];
+    if (answers[id] !== undefined || !(question.required || fixed[id])) continue;
+    answers[id] = fixed[id] ?? (question.type === "DATE_RANGE" ? "2027-03-01 to 2027-03-10" : question.type === "CHECKBOX" ? question.options.slice(0, 1)
+      : question.type === "MULTIPLE_CHOICE" ? question.options[0] : "Synthetic answer for interface testing");
+  }
+  return {
+    id: "10000000-0000-4000-8000-000000000003", kind: "personalised", status: "new", service: "Full Trip Planning", serviceId: "full_planning", version: 1, contact,
+    details: {
+      source: "website_progressive_enquiry", entryType: "general", enquiryType: "trip", service: "full_planning", destination: "Zanzibar",
+      travelTimeframe: "March 2027", travellers: 2, budget: "", selectedServiceId: "full_planning", selectedServiceTitle: "Full Trip Planning",
+      ...validatedQuestionnaireSnapshot({ questionnaireId: QUESTIONNAIRE_ID, questionnaireVersion: QUESTIONNAIRE_VERSION, context: {}, answers }),
+    },
+    created_at: timestamp,
+  };
+}
 export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
   if(!Object.hasOwn(ROLE_PERMISSIONS,role))role='owner';
   const templates = new Map([...Object.entries(defaultTemplateCopies), ...Object.entries(transactionalDefaults)].map(([slug, defaults]) => [slug, { version: 0, draft: { ...defaults }, active: { ...defaults }, active_version: null }]));
@@ -30,6 +56,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       id: "10000000-0000-4000-8000-000000000001",
       kind: "personalised",
       status: "new",
+      service: "Group Trip Planning",
+      serviceId: "group",
       version: 1,
       contact: {
         name: "Demo Traveller",
@@ -61,6 +89,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       created_at: timestamp,
     },
   ];
+  if (interactivePreview) enquiries.push(plannedQuestionnaireDemo(timestamp));
   const pages = new Map();
   const history = new Map();
   const demoMedia = [];
@@ -107,6 +136,11 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
     title:"Group proposal with requested changes",destination:initialTravelBody.trip.destination,start_date:initialTravelBody.trip.startDate,end_date:initialTravelBody.trip.endDate,
     currency:initialTravelBody.trip.currency,version:1,body:{...structuredClone(initialTravelBody),trip:{...initialTravelBody.trip,title:"Group proposal with requested changes"}},updated_at:timestamp,client_updated_at:timestamp,
     approved_revision_id:"demo-proposal-approved-3",changes_requested:true,revisions:[{version:1,stage:"proposal",actorName:"Demo Owner",created_at:timestamp}],
+  }],["TP-A10000000004",{
+    id:"a1000000-0000-4000-8000-000000000004",reference:"TP-A10000000004",stage:"proposal",status:"approved",source_kind:"enquiry",
+    title:"Older proposal for a solo trip",destination:initialTravelBody.trip.destination,start_date:initialTravelBody.trip.startDate,end_date:initialTravelBody.trip.endDate,
+    currency:initialTravelBody.trip.currency,version:1,body:{...structuredClone(initialTravelBody),trip:{...initialTravelBody.trip,title:"Older proposal for a solo trip"}},updated_at:timestamp,
+    approved_revision_id:"demo-proposal-approved-4",proposal_allowed:false,proposal_shared:false,revisions:[{version:1,stage:"proposal",actorName:"Demo Owner",created_at:timestamp}],
   }]]:[])]);
   let signedIn = true;
   const fail = (status, message) => {
@@ -115,6 +149,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   const copy = (value) => structuredClone(value);
   const feedback = createFeedbackFixture({ session, fail, copy, plans: travelPlans });
   const retention = createRetentionFixture({ session, fail, copy, enquiries, plans: travelPlans });
+  const invitations = createQuestionnaireInvitationFixture({ session, fail, copy, enquiries });
   const pageBody = (page) => ({
     heading: `Demo ${page}`,
     body: "Synthetic draft. Changes stay in this browser tab and disappear on reload.",
@@ -174,6 +209,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       if (retentionResult !== undefined) return retentionResult;
       const feedbackResult = feedback.get(url);
       if (feedbackResult !== undefined) return feedbackResult;
+      const invitationResult = invitations.get(url);
+      if (invitationResult !== undefined) return invitationResult;
       if (url.pathname === "/api/agent/inquiries/summary") {
         return { counts: Object.fromEntries(["new", "contacted", "closed"].map(status => [status, enquiries.filter(item => item.status === status).length])) };
       }
@@ -184,6 +221,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
               item.status === url.searchParams.get("status")) &&
             (!url.searchParams.get("kind") ||
               item.kind === url.searchParams.get("kind")) &&
+            (!url.searchParams.get("service") ||
+              item.serviceId === url.searchParams.get("service")) &&
             [item.contact.name, item.contact.email, item.details.destination, item.id].join(" ").toLowerCase()
               .includes((url.searchParams.get("search") || "").trim().toLowerCase()),
         ).map((item) => ({
@@ -193,12 +232,20 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
           created_at: item.created_at,
           contact: { name: item.contact.name },
           category: item.kind === "package" ? "package" : "general",
-          service: null,
-          serviceId: null,
+          service: item.service || null,
+          serviceId: item.serviceId || null,
           package: item.details.package || null,
           packageId: null,
         }));
         return copy({ items, nextOffset: null });
+      }
+      const editForm = url.pathname.match(/^\/api\/agent\/inquiries\/([^/]+)\/edit-form$/);
+      if (editForm) {
+        const item = enquiries.find(value => value.id === editForm[1]);
+        if (!item) return fail(404, "Demo enquiry not found.");
+        // The demo uses the built-in questionnaire and first-enquiry fields.
+        return { version: item.version, questionnaire: hasQuestionnaireAnswers(item.details) ? { available: true, definition: null } : null,
+          intake: hasIntakeAnswers(item.details) ? { available: true, definition: null } : null };
       }
       const enquiryHistory = url.pathname.match(/^\/api\/agent\/inquiries\/([^/]+)\/(revisions|corrections)$/);
       if (enquiryHistory) {
@@ -350,6 +397,32 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       }
       return fail(404, "This operation is not part of the local demo.");
     },
+    async patch(path, { json } = {}) {
+      const match = path.match(/^\/api\/agent\/inquiries\/([^/]+)$/);
+      if (!match) return fail(404, "This operation is not part of the local demo.");
+      const item = enquiries.find(value => value.id === match[1]);
+      if (!item || item.version !== json?.expectedVersion) return fail(409, "Demo enquiry changed. Refresh.");
+      if (!String(json.reason || "").trim()) return fail(400, "Record why this correction is needed.");
+      const contact = { ...item.contact, ...Object.fromEntries(["name", "email", "phone"].filter(key => json[key] !== undefined).map(key => [key, json[key]])) };
+      if (!contact.email && !contact.phone) return fail(400, "Keep at least one email address or phone number.");
+      const details = copy(item.details);
+      if (json.summary !== undefined) details.summary = json.summary;
+      if (json.intake) {
+        const values = { ...json.intake };
+        delete values.additionalAnswers;
+        Object.assign(details, values);
+      }
+      if (json.answers) {
+        const model = questionnaireModel(details);
+        const answers = withContactAnswers(model, json.answers, contact);
+        const issues = questionnaireEditIssues(details, model, answers, contact);
+        if (issues.length) throw Object.assign(new Error("Check the corrected answers."), { status: 400,
+          issues: issues.map(issue => ({ field: issue.path.join("."), code: issue.code, message: issue.message })) });
+        Object.assign(details, questionnaireSnapshot(details, model, answers));
+      }
+      Object.assign(item, { contact, details, version: item.version + 1 });
+      return copy(item);
+    },
     async post(path, { json } = {}) {
       // Rendering is separately tested against real Astro private previews.
       if (path.endsWith("/visual-preview")) return null;
@@ -357,6 +430,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       if (retentionResult !== undefined) return retentionResult;
       const feedbackResult = signedIn ? feedback.post(path, json) : undefined;
       if (feedbackResult !== undefined) return feedbackResult;
+      const invitationResult = signedIn ? invitations.post(path, json) : undefined;
+      if (invitationResult !== undefined) return invitationResult;
       if (path === "/api/auth/logout" || path === "/api/auth/logout-all") {
         signedIn = false;
         return { signedOut: true };
@@ -372,16 +447,18 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       }
       if (path === "/api/agent/travel-plans") {
         const reference = `TP-A1${String(travelPlans.size + 1).padStart(10, "0")}`;
+        const stage = json.stage || "proposal";
+        if (stage === "proposal" && json.sourceKind === "enquiry" && enquiries.find(item => item.id === json.sourceId)?.serviceId !== "group") return fail(409, "Proposals are only for group trips. Create a travel plan instead.");
         const plan = {
-          id: `a1000000-0000-4000-8000-${String(travelPlans.size + 1).padStart(12, "0")}`, reference, stage: "proposal", status: "draft", source_kind: json.sourceKind,
+          id: `a1000000-0000-4000-8000-${String(travelPlans.size + 1).padStart(12, "0")}`, reference, stage, status: "draft", source_kind: json.sourceKind,
           title: json.body.trip.title, destination: json.body.trip.destination, start_date: json.body.trip.startDate, end_date: json.body.trip.endDate,
           currency: json.body.trip.currency, version: 1, body: copy(json.body), updated_at: new Date().toISOString(),
-          revisions: [{ version: 1, stage: "proposal", actorName: session.user.displayName, created_at: new Date().toISOString() }],
+          revisions: [{ version: 1, stage, actorName: session.user.displayName, created_at: new Date().toISOString() }],
         };
         travelPlans.set(reference, plan);
         return copy(plan);
       }
-      const travelPlanAction = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/(draft|submit-review|approve|return-draft|start-update|start-proposal-update|update\/(?:review|approve|return|publish|discard))$/);
+      const travelPlanAction = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/(draft|submit-review|approve|return-draft|start-update|start-proposal-update|turn-into-travel-plan|update\/(?:review|approve|return|publish|discard))$/);
       if (travelPlanAction) {
         const plan = travelPlans.get(travelPlanAction[1]);
         if (!plan) return fail(404, "Demo travel plan not found.");
@@ -393,6 +470,10 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
           Object.assign(plan, { title: plan.body.trip.title, destination: plan.body.trip.destination, start_date: plan.body.trip.startDate, end_date: plan.body.trip.endDate, currency: plan.body.trip.currency, updated_at: new Date().toISOString() });
           plan.revisions.unshift({ version: plan.version, stage: plan.stage, actorName: session.user.displayName, created_at: plan.updated_at });
           if(plan.amendment_status)plan.amendment_status="draft";
+        } else if(travelPlanAction[2]==="turn-into-travel-plan") {
+          if(plan.stage!=="proposal"||plan.proposal_allowed!==false||plan.proposal_shared)return fail(409,"Only a proposal that has not been sent can become a travel plan.");
+          plan.version++;Object.assign(plan,{stage:"pack",status:"draft",approved_revision_id:null,proposal_allowed:undefined,updated_at:new Date().toISOString()});
+          plan.revisions.unshift({version:plan.version,stage:"pack",actorName:session.user.displayName,created_at:plan.updated_at});
         } else if(travelPlanAction[2]==="start-update") {
           if(!plan.approved_revision_id||plan.amendment_status)return fail(409,"This demo plan cannot start an update.");
           plan.version++;plan.amendment_status="draft";plan.revisions.unshift({version:plan.version,stage:plan.stage,actorName:session.user.displayName,created_at:new Date().toISOString()});

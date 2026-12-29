@@ -125,6 +125,17 @@ All website fonts are self-hosted from `/fonts` (SIL Open Font License); the
 site no longer loads Google Fonts, and the security policy allows fonts from
 this site only.
 
+## About: accreditations
+
+Pages, About, **Accreditations** lists the bodies Travel With Ease is accredited
+by or a member of. Each needs a **Name** and a **Logo** chosen from the brand
+asset library (import it from Google Drive first). **Link (optional)** must
+start with `https://`; on the website the logo then opens that page in a new
+tab. Use Move up and Move down to set the order, up to 24. The heading reads
+"Accreditations" unless you change it. The section appears after Our story and
+stays hidden until at least one accreditation is published. A logo can't be
+archived while the About page uses it.
+
 ## Travel footprint
 
 Countries explored uses the supplied countries and visit wording. Keep About,
@@ -134,14 +145,32 @@ agency trip totals remain separate data; do not add personal visits into them.
 
 ## Enquiries and access
 
-Authorised staff can open enquiries, update their status, correct contact or
-summary details with a recorded reason, and inspect the retained correction
-history. Archive removes an enquiry from the active inbox without deleting it or
+Authorised staff can open enquiries, update their status, correct contact,
+summary and answer details with a recorded reason, and inspect the retained
+correction history. Edit enquiry shows the questions the traveller answered, as
+they saw them; the service type stays as submitted. Corrections from staff
+without approval permission wait for review, where the approver sees each
+changed answer before and after. Archive removes an enquiry from the active inbox without deleting it or
 changing its status; use the Archive filter to review or restore it. Website
 enquiry confirmation is not a booking confirmation. Do not copy personal details
 into public articles or analytics. Inbox lists show only the traveller name and
 an operational summary; email, phone and questionnaire details load only after
 an authorised staff member opens the individual enquiry.
+
+### Sending the questionnaire
+
+An enquiry's **Questionnaire** panel shows whether the traveller has completed
+it, and every time it was sent: by whom, when, until when the link works, and
+the email's delivery status. **Send questionnaire** emails the traveller a
+private link that works for 14 days. **Resend questionnaire** sends a new link
+for another 14 days, and earlier links stop working. Enquiries recorded from
+WhatsApp, phone or a walk-in can be sent one too if they have an email address.
+
+You can send it once every 10 minutes, 3 times a day for one enquiry, and 30
+times a day in total. When sending isn't possible the panel says why. Once the
+questionnaire is completed there is nothing more to send. Change the wording
+under Emails, Questionnaires, **Questionnaire invitation**. On staging every
+email goes to the test mailbox.
 
 ### Detailed questionnaire
 

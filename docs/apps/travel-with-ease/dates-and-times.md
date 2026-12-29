@@ -13,3 +13,24 @@ not change.
 
 "Dates to be confirmed" is for trips without dates. A missing received date is
 left out.
+
+## Travel dates in enquiries
+
+Visitors pick a departure and return date. If they tick **My dates are
+flexible**, both dates become optional (either one alone is fine) and they can
+say how flexible they are (from ±1 day up to ±2 weeks). The answer is stored as
+plain text, so older readers still show it:
+
+| Answer | Stored as | Shown as |
+|---|---|---|
+| Fixed dates | `2027-02-12 to 2027-02-19` | 12–19 Feb 2027 |
+| Flexible, no dates (and older answers) | `Flexible dates` | Flexible dates |
+| Flexible with dates | `Flexible dates: 2027-02-12 to 2027-02-19, ±3 days` | 12–19 Feb 2027 (flexible, ±3 days) |
+| Flexible, one date | `Flexible dates: from 2027-02-12` or `until …` | from 12 Feb 2027 (flexible) |
+
+`parseTravelDates`, `formatTravelDates` and `describeTravelDates` in
+`apps/travel-with-ease-api/src/enquiries/questionnaires/index.js` are the only
+place this format is read or written. The flexibility labels are part of stored
+answers: add new options, never reword existing ones. Client emails leave out
+flexible answers with no dates. A new plan copies the dates only when the answer
+has both.
