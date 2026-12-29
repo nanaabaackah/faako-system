@@ -16,6 +16,20 @@ export const proposalAllowedSql = (plan = "p") => `(${plan}.source_kind <> 'enqu
   SELECT 1 FROM twe.enquiries trip_enquiry WHERE trip_enquiry.organisation_id=${plan}.organisation_id
     AND trip_enquiry.id=${plan}.source_enquiry_id AND trip_enquiry.details->>'selectedServiceId'='${GROUP_SERVICE_ID}'))`;
 
+// SQL for "this plan is a group trip", for a travel_plans alias: it became a
+// pack from a group proposal, or its enquiry asked for a group trip.
+export const groupTripSql = (plan = "p") => `(${plan}.proposal_snapshot_revision_id IS NOT NULL OR (${plan}.source_kind = 'enquiry' AND EXISTS (
+  SELECT 1 FROM twe.enquiries group_enquiry WHERE group_enquiry.organisation_id=${plan}.organisation_id
+    AND group_enquiry.id=${plan}.source_enquiry_id AND group_enquiry.details->>'selectedServiceId'='${GROUP_SERVICE_ID}')))`;
+
+// SQL for the names of participants who accepted the proposal a pack came
+// from, in roster order. Staff use them to label seats; never sent to clients.
+export const groupTravellersSql = (plan = "p") => `COALESCE((SELECT json_agg(traveller.name ORDER BY traveller.created_at, lower(traveller.name), traveller.id)
+  FROM twe.proposal_participants traveller JOIN twe.proposal_participant_decisions traveller_decision
+    ON traveller_decision.organisation_id=traveller.organisation_id AND traveller_decision.plan_id=traveller.plan_id
+    AND traveller_decision.revision_id=traveller.revision_id AND traveller_decision.participant_id=traveller.id AND traveller_decision.decision='accepted'
+  WHERE traveller.organisation_id=${plan}.organisation_id AND traveller.plan_id=${plan}.id AND traveller.revision_id=${plan}.proposal_snapshot_revision_id), '[]'::json)`;
+
 export class ProposalGroupOnlyError extends TravelPlanError {
   constructor(recordId) {
     super(409, PROPOSAL_GROUP_ONLY, proposalGroupOnlyMessage);

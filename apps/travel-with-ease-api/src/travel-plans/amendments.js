@@ -47,7 +47,7 @@ export function proposalAmendmentImpact(previous,next) {
 
 // Details staff add only while preparing the pack. A proposal update keeps them.
 const packOnlyItemFields={
-  flights:["clientNotes","seat","cabinBaggage","holdBaggage","checkIn","policies","showBookingReference"],
+  flights:["clientNotes","seat","seats","cabinBaggage","holdBaggage","checkIn","policies","showBookingReference"],
   accommodation:["clientNotes","media","checkInTime","checkOutTime","inclusions","phone","email","directionsUrl","arrivalTransfer","showBookingReference"],
   dining:["clientNotes","media"],transportation:["clientNotes","media"],recommendations:["clientNotes","media"],
 };

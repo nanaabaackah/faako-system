@@ -130,6 +130,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
     title:demoPackBody.trip.title,destination:demoPackBody.trip.destination,start_date:demoPackBody.trip.startDate,end_date:demoPackBody.trip.endDate,
     currency:demoPackBody.trip.currency,version:1,body:demoPackBody,updated_at:timestamp,client_updated_at:timestamp,
     approved_revision_id:"demo-pack-approved-1",proposal_snapshot_revision_id:"demo-proposal-snapshot-1",
+    // Synthetic group: the API reports a pack made from a group proposal and who accepted it.
+    group_trip:true,group_travellers:["Ama Demo","Kofi Demo","Esi Demo"],
     revisions:[{version:1,stage:"pack",actorName:"Demo Owner",created_at:timestamp}],
   }],["TP-A10000000003",{
     id:"a1000000-0000-4000-8000-000000000003",reference:"TP-A10000000003",stage:"proposal",status:"viewed",source_kind:"enquiry",

@@ -3,6 +3,7 @@ import { countryCodes, destinationsHeadline, isTimeZone, matchesTimeZone } from 
 
 const boundedText = (maximum) => z.string().trim().min(1).max(maximum);
 const optionalText = (maximum) => z.string().trim().max(maximum).optional();
+export const MAX_FLIGHT_SEATS = 100;
 const id = z.string().uuid();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -49,7 +50,9 @@ const flightsSection = sectionBase.extend({
     // airlines and flights saved before the list existed have none.
     id, carrier: boundedText(120), carrierCode: z.string().regex(/^[A-Z0-9]{2}$/).optional(), flightNumber: optionalText(30), departure: locationDateTime,
     arrival: locationDateTime, cabin: optionalText(80), bookingReference: optionalText(80), notes: optionalText(1_000), clientNotes: optionalText(1_000),
-    direction: z.enum(["outbound", "return", "connection", "internal"]).optional(), seat: optionalText(80), stops: optionalText(200),
+    direction: z.enum(["outbound", "return", "connection", "internal"]).optional(), seat: optionalText(80),
+    // One seat per traveller for group trips. Older flights keep the single seat.
+    seats: z.array(z.string().trim().max(80)).max(MAX_FLIGHT_SEATS).optional(), stops: optionalText(200),
     cabinBaggage: optionalText(200), holdBaggage: optionalText(200), checkIn: optionalText(200), policies: textList(20, 300),
     // Booking references stay private unless staff choose to show one in the pack.
     showBookingReference: z.boolean().optional(),

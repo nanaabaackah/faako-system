@@ -479,6 +479,9 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal(approved.status, "approved");
     const approvedRecord = await repository.get(created.reference);
     assert.equal(approvedRecord.approved_revision_id, approvedRecord.draft_revision_id);
+    // A scratch proposal is not a group pack yet: no seat boxes per traveller.
+    assert.equal(approvedRecord.group_trip, false);
+    assert.deepEqual(approvedRecord.group_travellers, []);
     // Lock the actual approved revision's group roster before testing conversion.
     const participants = new ProposalParticipants(pool, organisationId);
     const roster = await participants.lockRoster(created.reference, { expectedVersion: 2, participants: [
@@ -505,6 +508,10 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal(converted.stage, "pack");
     assert.equal(converted.version, 3);
     const pack = await repository.get(created.reference);
+    // A pack from a group proposal is a group trip; accepted travellers label its seats.
+    assert.equal(pack.group_trip, true);
+    assert.deepEqual(pack.group_travellers, ["Synthetic participant A", "Synthetic participant B"]);
+    assert.equal((await new TravelPlanRepository(pool, otherOrg).get(created.reference)), null);
     // The pack keeps the chosen option; the accepted proposal is unchanged.
     assert.deepEqual(pack.body.sections[1].content.options.map(option => option.name), ["Upgraded"]);
     const snapshot = (await pool.query("SELECT body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND id=$2", [organisationId, pack.proposal_snapshot_revision_id])).rows[0].body;

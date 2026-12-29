@@ -69,6 +69,11 @@
 .travel-plan-experience { display: grid; grid-template-columns: minmax(160px, .8fr) minmax(0, 1.4fr) auto; align-items: end; gap: var(--sys-space-3); }
 .travel-plan-item > legend { padding: 0 var(--sys-space-2); color: var(--twe-navy); font-weight: 750; }
 .travel-plan-item > .ui-button:last-child { justify-self: end; }
+/* One seat box per traveller on a group flight. */
+.travel-plan-seats { display: grid; gap: var(--sys-space-3); min-width: 0; margin: 0; padding: 0; border: 0; }
+.travel-plan-seats > legend { margin-bottom: var(--sys-space-2); padding: 0; color: var(--twe-navy); font-weight: 750; }
+.travel-plan-seats__actions { display: flex; flex-wrap: wrap; gap: var(--sys-space-2); }
+html[data-admin-theme="dark"] .travel-plan-seats > legend { color: #f3eee7; }
 .travel-plan-check { align-self: end; justify-self: start; font-weight: 650; }
 .travel-plan-feedback__comment { margin: 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .travel-plan-section-note { margin: 0; color: var(--twe-muted); line-height: 1.6; }
