@@ -79,3 +79,13 @@ test("the footer logo reserves the logo's real 600x253 ratio", () => {
   const footer = read("src/components/Footer/Footer.jsx");
   assert.match(footer, /src="\/imgs\/brand\/reebs_logo2\.webp"\s+alt="REEBS Logo"\s+width="176"\s+height="74"/);
 });
+
+test("the framed page scrolls only vertically, and footer rates wrap (WEB-03)", () => {
+  const main = read("src/styles/global.css").match(/\n\.main \{[^}]*\}/)[0];
+  assert.match(main, /overflow-x: hidden;/);
+  assert.match(main, /overflow-y: auto;/);
+  const rates = read("src/components/Footer/Footer.css").match(/\n\.footer-rates-row \{[^}]*\}/)[0];
+  assert.match(rates, /flex-wrap: wrap;/);
+  assert.doesNotMatch(rates, /overflow-x: auto/);
+  assert.doesNotMatch(read("src/components/Footer/Footer.jsx"), /footer-rates-row"[^>]*tabIndex/);
+});

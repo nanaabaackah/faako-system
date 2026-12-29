@@ -233,6 +233,10 @@ body.admin-readonly::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  /* The page scrolls inside the frame (owner, 29 Dec), only vertically.
+     Without overflow-x the browser computes auto, so anything wider than
+     the frame would let the whole page slide sideways. */
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;

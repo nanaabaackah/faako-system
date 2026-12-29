@@ -240,7 +240,7 @@ function Footer() {
           <span className="footer-rates-active">Active: {currency}</span>
         </div>
 
-        <div className="footer-rates-row" role="list" aria-label="Currency conversion rates" tabIndex={0}>
+        <div className="footer-rates-row" role="list" aria-label="Currency conversion rates">
           {conversionRows.map((row) => (
             <div
               key={row.code}

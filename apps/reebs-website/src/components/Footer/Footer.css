@@ -319,19 +319,15 @@
   color: rgba(var(--white-rgb), 0.78);
 }
 
+/* The rates wrap rather than scroll, so no width leaves part of the row
+   hidden behind a sideways scroll. Phones use the two-column grid below. */
 .footer-rates-row {
   width: 100%;
-  overflow-x: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.55rem;
   padding-bottom: 0.1rem;
-}
-
-.footer-rates-row:focus-visible {
-  outline: 2px solid rgba(var(--white-rgb), 0.9);
-  outline-offset: 4px;
-  border-radius: 12px;
 }
 
 .footer-rate-pill {
