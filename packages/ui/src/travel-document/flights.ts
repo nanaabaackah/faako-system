@@ -30,3 +30,15 @@ export function flightDuration(flight: TravelFlight): string {
 }
 
 export const flightDirectionLabels: Record<string, string> = { outbound: "Outbound flight", return: "Return flight", connection: "Connecting flight", internal: "Internal flight" };
+
+// Every filled seat on a flight. A group flight lists one per traveller; an
+// older flight has a single seat, shown as the only entry.
+export function flightSeats(flight: { seat?: string; seats?: string[] }): string[] {
+  const seats = (flight.seats || []).map(seat => seat.trim()).filter(Boolean);
+  return seats.length ? seats : flight.seat?.trim() ? [flight.seat.trim()] : [];
+}
+// The seat fact as a label and value: "Seat" for one, "Seats" for several.
+export function flightSeatFact(flight: { seat?: string; seats?: string[] }): [string, string | undefined] {
+  const seats = flightSeats(flight);
+  return [seats.length > 1 ? "Seats" : "Seat", seats.length ? seats.join(", ") : undefined];
+}

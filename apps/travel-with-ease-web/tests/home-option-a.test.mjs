@@ -155,3 +155,27 @@ test("package tickets reuse the React Bits ticket with visible headings, currenc
   assert.match(ticketSkin, /twe-package-ticket/);
   assert.match(reactBitsTilt, /const TiltedCard =/);
 });
+
+test("package ticket image follows the rounded corners without masking the 3-D face", () => {
+  // Safari ignores the face's rounded overflow for the composited parallax
+  // image, so the image wrapper carries its own rounded clip.
+  const rule = /\.twe-package-ticket \.tilted-card__front > picture\s*\{([\s\S]*?)\}/.exec(ticketSkin)?.[1] || "";
+  assert.match(rule, /position: absolute;/);
+  assert.match(rule, /inset: 0;/);
+  assert.match(rule, /overflow: hidden;/);
+  assert.match(rule, /border-radius: var\(--twe-ticket-radius\);/);
+  assert.match(rule, /clip-path: inset\(0 round var\(--twe-ticket-radius\)\);/);
+  assert.doesNotMatch(rule, /mask/);
+  // The faces themselves stay unmasked (Safari can hide a masked 3-D face).
+  const faceRules = [...ticketSkin.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter(([, selectors]) => selectors.split(",").some(selector => /\.tilted-card__(front|back|face)\s*$/.test(selector.trim())));
+  assert.ok(faceRules.length > 0);
+  for (const [, , body] of faceRules) {
+    assert.doesNotMatch(body, /clip-path/);
+    for (const [, value] of body.matchAll(/(?:^|[;\s])(?:-webkit-)?mask:\s*([^;]+)/g)) assert.equal(value.trim(), "none");
+  }
+  // Image size, responsive sources and decorative alt text are unchanged.
+  assert.match(reactBitsTilt, /srcSet=\{imageSrcSet\}/);
+  assert.match(reactBitsTilt, /width: `calc\(100% \+ \$\{bleed \* 2\}px\)`/);
+  assert.match(packageTicket, /altText=""/);
+});

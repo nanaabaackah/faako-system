@@ -2,7 +2,7 @@
 // links. It reads the same client projection as the page, so it can never show
 // anything the traveller cannot already see. Loaded only when requested.
 import { jsPDF } from "jspdf";
-import { flightDirectionLabels, flightDuration, flightsByDeparture } from "./flights.ts";
+import { flightDirectionLabels, flightDuration, flightSeatFact, flightsByDeparture } from "./flights.ts";
 import { travelDate, travelDestinations, travelLocalDateTime, travelMoney, travelNights, travelPriceLevel, travelUpdatedDate, travelWeekdayDate } from "./format.ts";
 import type { TravelChecklistGroup, TravelDocumentData, TravelDocumentFile, TravelEntry, TravelFlight, TravelPhoto, TravelSection, TravelStay } from "./types";
 
@@ -329,7 +329,7 @@ export async function createTravelPackPdf(input: TravelPackPdfInput): Promise<{ 
     const height = sheet.height(draw) + 32;
     sheet.room(height); sheet.fill(height, sheet.theme === dark ? [22, 32, 68] : navy, 12); sheet.gap(16); draw(); sheet.gap(16);
     sheet.gap(4);
-    facts([["Booking reference", flight.bookingReference], ["Stops", flight.stops], ["Seat", flight.seat], ["Check-in", flight.checkIn], ["Cabin baggage", flight.cabinBaggage], ["Checked baggage", flight.holdBaggage]]);
+    facts([["Booking reference", flight.bookingReference], ["Stops", flight.stops], flightSeatFact(flight), ["Check-in", flight.checkIn], ["Cabin baggage", flight.cabinBaggage], ["Checked baggage", flight.holdBaggage]]);
     if (flight.policies?.length) { sheet.room(40); text("Before you fly", S.h4); bullets(flight.policies); }
     note(flight.clientNotes);
     sheet.gap(14);

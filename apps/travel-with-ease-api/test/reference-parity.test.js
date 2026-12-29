@@ -140,3 +140,38 @@ test("destinations are ordered, validated, shown to clients and kept in the pack
   for (const bad of [[{ countryCode: "ZZ" }], [{ place: "Paris" }], Array(21).fill({ countryCode: "FR" })])
     assert.equal(travelPlanBodySchema.safeParse({ ...base, trip: { ...base.trip, destinations: bad }, sections: sections() }).success, false);
 });
+
+const seatBody = flightExtra => ({ ...base, trip: { ...base.trip, travellerCount: 3 }, sections: sections(flightExtra) });
+const packFlight = body => buildPackProjection(body).pack.sections.find(section => section.type === "flights").content.items[0];
+
+test("group flights take one seat per traveller within the same bounds", () => {
+  assert.equal(travelPlanBodySchema.safeParse(seatBody({ seat: undefined, seats: ["12A", "12B", ""] })).success, true);
+  assert.equal(travelPlanBodySchema.safeParse(seatBody({ seats: ["a".repeat(81)] })).success, false);
+  assert.equal(travelPlanBodySchema.safeParse(seatBody({ seats: Array.from({ length: 101 }, (_, i) => String(i)) })).success, false);
+  assert.equal(travelPlanBodySchema.safeParse(seatBody({ seats: Array.from({ length: 100 }, (_, i) => String(i)) })).success, true);
+  // An older revision with only the single seat still validates unchanged.
+  const legacy = travelPlanBodySchema.parse(seatBody({}));
+  assert.equal(legacy.sections[0].content.items[0].seat, "Window, row 12");
+  assert.equal(legacy.sections[0].content.items[0].seats, undefined);
+});
+
+test("the client pack lists every filled seat and older packs keep their single seat", () => {
+  const group = packFlight(seatBody({ seat: "Old", seats: ["12A", "", " ", "12C"] }));
+  assert.deepEqual(group.seats, ["12A", "12C"]);
+  assert.equal(group.seat, undefined, "seats replace the older single seat");
+  assert.equal(packFlight(seatBody({})).seat, "Window, row 12");
+  assert.equal(packFlight(seatBody({})).seats, undefined);
+  assert.equal(packFlight(seatBody({ seat: undefined, seats: ["", ""] })).seats, undefined, "empty boxes are not shown");
+});
+
+test("seats never reach a proposal and survive a proposal update", () => {
+  const proposal = projectProposal(seatBody({ seats: ["12A", "12B"] }));
+  assert.equal(JSON.stringify(proposal).includes("12A"), false);
+  const pack = seatBody({ seat: undefined, seats: ["12A", "12B", "12C"] });
+  const proposalSections = sections().map(section => section.type === "flights"
+    ? { ...section, content: { items: [{ ...flight(), seat: undefined, flightNumber: "AW 303" }] } } : section);
+  const merged = mergeProposalIntoPack({ ...base, sections: proposalSections }, pack);
+  assert.deepEqual(merged.sections[0].content.items[0].seats, ["12A", "12B", "12C"]);
+  assert.equal(merged.sections[0].content.items[0].flightNumber, "AW 303");
+  assert.equal(travelPlanBodySchema.safeParse(merged).success, true);
+});

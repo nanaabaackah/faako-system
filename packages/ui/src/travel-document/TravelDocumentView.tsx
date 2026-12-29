@@ -5,7 +5,7 @@ import { IconsaxIcon } from "../components/IconsaxIcon";
 import type { IconsaxName } from "../components/IconsaxIcon";
 import { TWETravelDocument, TWETravelDocumentSection } from "../components/TWETravelDocument";
 import { travelAccessUntil, travelDate, travelDestinations, travelLocalDateTime, travelMoney, travelNights, travelPriceLevel, travelPriceSymbol, travelUpdatedDate, travelWeekdayDate } from "./format";
-import { flightsByDeparture } from "./flights";
+import { flightSeatFact, flightsByDeparture } from "./flights";
 import { FlightTicketRow } from "./FlightTickets";
 import type { TravelChecklistGroup, TravelDocumentData, TravelDocumentFile, TravelEntry, TravelFact, TravelFlight, TravelPhoto, TravelSection, TravelSpendingItem, TravelStay } from "./types";
 
@@ -94,7 +94,7 @@ function PackChecklist({ groups }: { groups: TravelChecklistGroup[] }) {
 }
 function FlightDetails({ flight }: { flight: TravelFlight }) {
   return <>
-    <Facts items={[["Booking reference", flight.bookingReference], ["Stops", flight.stops], ["Seat", flight.seat], ["Check-in", flight.checkIn], ["Cabin baggage", flight.cabinBaggage], ["Checked baggage", flight.holdBaggage]]}/>
+    <Facts items={[["Booking reference", flight.bookingReference], ["Stops", flight.stops], flightSeatFact(flight), ["Check-in", flight.checkIn], ["Cabin baggage", flight.cabinBaggage], ["Checked baggage", flight.holdBaggage]]}/>
     {flight.policies?.length ? <div className="private-pack__policies"><h4>Before you fly</h4><Lines items={flight.policies}/></div> : null}
   </>;
 }

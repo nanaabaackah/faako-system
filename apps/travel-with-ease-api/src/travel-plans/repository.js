@@ -5,11 +5,11 @@ import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { enqueueReviewNotification } from "../notifications/review-notifications.js";
 import { hasPermission } from "../auth/permissions.js";
-import { TravelPlanPayments, assertPackDeposit, assertPackDelivery } from "./payments.js";
+import { TravelPlanPayments, assertPackDeposit, assertPackDelivery, ledgerAmountSql } from "./payments.js";
 import { ProposalParticipants, assertGroupAccepted } from "./participants.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
 import { chosenOptionIds, conversionSummary, packBodyFromProposal } from "./conversion.js";
-import { ProposalGroupOnlyError, assertProposalAllowed, enquiryIsGroup, proposalAllowed, proposalAllowedSql } from "./trip-type.js";
+import { ProposalGroupOnlyError, assertProposalAllowed, enquiryIsGroup, proposalAllowed, proposalAllowedSql, groupTripSql, groupTravellersSql } from "./trip-type.js";
 
 const referenceFor = (id) => `TP-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
 
@@ -119,7 +119,7 @@ export class TravelPlanRepository {
         extra: ",t.currency,t.fee_minor::text AS fee_minor,t.deposit_minor::text AS deposit_minor,COALESCE(paid.amount,0)::text AS paid_minor",
         joins: `JOIN LATERAL (SELECT ft.currency,ft.fee_minor,ft.deposit_minor FROM twe.travel_plan_fee_terms ft
             WHERE ft.organisation_id=p.organisation_id AND ft.plan_id=p.id ORDER BY ft.version DESC LIMIT 1) t ON true
-          LEFT JOIN LATERAL (SELECT sum(CASE WHEN pp.kind='payment' THEN pp.amount_minor ELSE -pp.amount_minor END) AS amount
+          LEFT JOIN LATERAL (SELECT sum(${ledgerAmountSql("pp")}) AS amount
             FROM twe.travel_plan_payments pp WHERE pp.organisation_id=p.organisation_id AND pp.plan_id=p.id) paid ON true`,
       }),
       query("p.start_date BETWEEN current_date AND current_date + $3::int AND (p.stage='pack' OR p.status='accepted')", "p.start_date ASC,p.id", { values: [upcomingDays] }),
@@ -151,6 +151,7 @@ export class TravelPlanRepository {
     const result = await this.pool.query(`SELECT p.id,p.reference,p.stage,p.status,p.source_kind,p.source_enquiry_id,p.source_template_id,p.title,p.destination,p.start_date::text AS start_date,p.end_date::text AS end_date,p.currency,p.version,
       p.draft_revision_id,p.approved_revision_id,p.proposal_snapshot_revision_id,p.amendment_status,p.amendment_base_revision_id,p.related_pack_id,p.applied_proposal_id,p.applied_proposal_revision_id,p.client_updated_at,p.created_at,p.updated_at,p.anonymised_at,p.retention_hold_reason,p.retention_hold_at,r.body,${changesRequested} AS changes_requested,
       ${proposalAllowedSql("p")} AS proposal_allowed,
+      ${groupTripSql("p")} AS group_trip, ${groupTravellersSql("p")} AS group_travellers,
       EXISTS (SELECT 1 FROM twe.proposal_shares s WHERE s.organisation_id=p.organisation_id AND s.plan_id=p.id) AS proposal_shared
       FROM twe.travel_plans p JOIN twe.travel_plan_revisions r ON r.organisation_id=p.organisation_id AND r.plan_id=p.id AND r.id=p.draft_revision_id
       WHERE p.organisation_id=$1 AND p.reference=$2 AND p.archived_at IS NULL`, [this.organisationId, reference]);

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { paymentSummary, assertPackDeposit, assertPackDelivery, feeTermsSchema, paymentEntrySchema, paymentReversalSchema, TravelPlanPayments } from "../src/travel-plans/payments.js";
+import { readFileSync } from "node:fs";
+import { paymentSummary, assertPackDeposit, assertPackDelivery, assertFeeTerms, feeTermsSchema, ledgerAmountSql, ledgerChange, paymentEntrySchema, paymentRefundSchema, paymentReversalSchema, TravelPlanPayments } from "../src/travel-plans/payments.js";
 import { isAllowedPortalApiRoute } from "../src/portal/proxy.js";
 
 const id="10000000-0000-4000-8000-000000000001";
@@ -30,11 +31,13 @@ test("payment mutations reject editors and cross-tenant actors",async()=>{
   for(const actor of [{id,role:"editor",organisationId:"tenant"},{id,role:"owner",organisationId:"other"}]){
     await assert.rejects(repository.setTerms("TP-ABCDEF123456",{},actor,"test"),{status:403});
     await assert.rejects(repository.record("TP-ABCDEF123456",{},actor,"test"),{status:403});
+    await assert.rejects(repository.record("TP-ABCDEF123456",{},actor,"test","refund"),{status:403});
   }
 });
 test("portal permits only explicit payment route shapes",()=>{
-  for(const [method,suffix] of [["GET","payments"],["POST","payment-terms"],["POST","payments"],["POST","payment-reversals"]]) assert.equal(isAllowedPortalApiRoute(method,"/api/agent/travel-plans/TP-ABCDEF123456/"+suffix),true);
+  for(const [method,suffix] of [["GET","payments"],["POST","payment-terms"],["POST","payments"],["POST","payment-reversals"],["POST","payment-refunds"]]) assert.equal(isAllowedPortalApiRoute(method,"/api/agent/travel-plans/TP-ABCDEF123456/"+suffix),true);
   assert.equal(isAllowedPortalApiRoute("DELETE","/api/agent/travel-plans/TP-ABCDEF123456/payments"),false);
+  assert.equal(isAllowedPortalApiRoute("GET","/api/agent/travel-plans/TP-ABCDEF123456/payment-refunds"),false);
 });
 
 test("pack planning requires confirmed deposit, not full payment; proposal approval is unaffected",()=>{
@@ -57,4 +60,64 @@ test("payment terms need no reason, but a reversal still does",()=>{
   const id="10000000-0000-4000-8000-000000000001";
   assert.equal(feeTermsSchema.parse({operationId:id,expectedVersion:0,currency:"GHS",feeMinor:200000,depositMinor:100000}).reason,null);
   assert.equal(paymentReversalSchema.safeParse({operationId:id,expectedVersion:1,paymentId:id,receivedDate:"2026-01-01"}).success,false);
+});
+
+test("an overpayment shows as credit; raising the fee uses it up, lowering it below paid creates it",()=>{
+  const over=paymentSummary(terms,230000);
+  assert.deepEqual([over.status,over.balanceMinor,over.overpaidMinor,over.fullyPaid,over.depositConfirmed],["overpaid",0,30000,true,true]);
+  assert.equal(paymentSummary(terms,200000).overpaidMinor,0);
+  assert.equal(paymentSummary(terms,200000).status,"fully_paid");
+  assert.equal(paymentSummary(undefined).overpaidMinor,null);
+  const raised=paymentSummary({...terms,fee_minor:"250000"},230000);
+  assert.deepEqual([raised.status,raised.overpaidMinor,raised.balanceMinor],["deposit_confirmed",0,20000]);
+  assert.deepEqual([paymentSummary({...terms,fee_minor:"220000"},230000).overpaidMinor,paymentSummary({...terms,fee_minor:"220000"},230000).status],[10000,"overpaid"]);
+  // An overpaid pack can still be delivered.
+  assert.doesNotThrow(()=>assertPackDelivery({stage:"pack",status:"approved",approved_revision_id:id},over));
+});
+
+test("a payment above the balance needs a confirmation and a note; refunds never exceed the credit",()=>{
+  const due=paymentSummary(terms,150000), over=paymentSummary(terms,230000);
+  assert.equal(ledgerChange("payment",{amountMinor:50000},due),50000);
+  for(const value of [{amountMinor:60000},{amountMinor:60000,confirmOverpayment:true},{amountMinor:60000,note:"Extra"}])
+    assert.throws(()=>ledgerChange("payment",value,due),{status:409,message:/Confirm the overpayment and add a note/});
+  assert.equal(ledgerChange("payment",{amountMinor:60000,confirmOverpayment:true,note:"Extra"},due),60000,"the full amount is recorded");
+  assert.equal(ledgerChange("refund",{amountMinor:30000},over),-30000);
+  assert.throws(()=>ledgerChange("refund",{amountMinor:30001},over),{status:409,message:/unresolved credit/});
+  assert.throws(()=>ledgerChange("refund",{amountMinor:1},due),{status:409});
+  assert.throws(()=>ledgerChange("reversal",{},due,null),{status:409});
+  assert.equal(ledgerChange("reversal",{},due,{amountMinor:150000}),-150000);
+  assert.throws(()=>ledgerChange("credit",{},due),{status:400});
+});
+
+test("lowering the fee below the amount paid needs a confirmation and a reason",()=>{
+  const paid=paymentSummary(terms,200000);
+  assert.doesNotThrow(()=>assertFeeTerms({feeMinor:200000},paid));
+  for(const value of [{feeMinor:150000},{feeMinor:150000,confirmOverpayment:true},{feeMinor:150000,reason:"Discount"}]) assert.throws(()=>assertFeeTerms(value,paid),{status:409});
+  assert.doesNotThrow(()=>assertFeeTerms({feeMinor:150000,confirmOverpayment:true,reason:"Discount"},paid));
+  assert.equal(feeTermsSchema.parse({operationId:id,expectedVersion:1,currency:"GHS",feeMinor:1,depositMinor:0}).confirmOverpayment,false);
+});
+
+test("refunds require a reference, date and note; old clients' payment bodies still parse",()=>{
+  const refund={operationId:id,expectedVersion:1,amountMinor:100,receivedDate:"2026-01-01",paymentReference:"MOMO-1",note:"Refunded"};
+  assert.equal(paymentRefundSchema.safeParse(refund).success,true);
+  for(const key of ["paymentReference","note","receivedDate"]){const rest={...refund};delete rest[key];assert.equal(paymentRefundSchema.safeParse(rest).success,false,key);}
+  assert.equal(paymentRefundSchema.safeParse({...refund,paymentReference:"  "}).success,false);
+  assert.equal(paymentRefundSchema.safeParse({...refund,receivedDate:"2099-01-01"}).success,false);
+  assert.equal(paymentRefundSchema.safeParse({...refund,amountMinor:0}).success,false);
+  assert.equal(paymentRefundSchema.safeParse({...refund,paymentId:id}).success,false,"strict");
+  assert.equal(paymentEntrySchema.parse({operationId:id,expectedVersion:1,amountMinor:100,receivedDate:"2026-01-01"}).confirmOverpayment,false);
+});
+
+test("net paid names every ledger kind explicitly and nothing logs amounts",()=>{
+  const sql=ledgerAmountSql("pp");
+  for(const kind of ["payment","reversal","refund"]) assert.match(sql,new RegExp("WHEN '"+kind+"' THEN"));
+  assert.doesNotMatch(sql,/ELSE/);
+  for(const file of ["../src/travel-plans/payments.js","../src/travel-plans/payment-rules.js","../src/travel-plans/repository.js"]){
+    const source=readFileSync(new URL(file,import.meta.url),"utf8");
+    assert.doesNotMatch(source,/ELSE -(pp\.)?amount_minor/,file);
+  }
+  for(const file of ["../src/travel-plans/payments.js","../src/travel-plans/payment-rules.js"]) assert.doesNotMatch(readFileSync(new URL(file,import.meta.url),"utf8"),/console\.|logger\./,file);
+  const migration=readFileSync(new URL("../db/migrations/049_payment_refunds_and_reference_guard.sql",import.meta.url),"utf8");
+  assert.doesNotMatch(migration,/\bDROP (TABLE|COLUMN|TRIGGER|FUNCTION|INDEX)\b/i,"additive only");
+  assert.match(migration,/CHECK \(kind IN \('payment','reversal','refund'\)\)/);
 });
