@@ -113,9 +113,14 @@ security boundary.
 ### Primary web login and session
 
 - `POST /api/login` checks same-site browser context, normalizes the identifier,
-  verifies the password, implements five-attempt account lockout, creates a
-  database session, and returns an HttpOnly cookie
-  (`apps/reebs-portal/backend/functions/login.js:46-199`).
+  verifies the password, applies the account lockout, creates a database session,
+  and returns an HttpOnly cookie (`apps/reebs-portal/backend/functions/login.js`).
+- Account lockout: five wrong passwords inside one 15-minute window lock the
+  account for 15 minutes, and a locked account refuses even the right password.
+  Failures are counted per account in the shared rate-limit window table, so old
+  failures stop counting; the `loginAttempts` and `lockedUntil` columns mirror the
+  current state. A successful login and a completed password reset both clear the
+  lock and the count (`apps/reebs-portal/backend/functions/_shared/loginLockout.js`).
 - Session records include the user, organisation, random session-token ID, expiry,
   IP, user agent, last-seen time, and revocation time. Persistent sessions last six
   days; session-only login lasts 12 hours
@@ -186,12 +191,14 @@ security boundary.
 
 ### Rate limiting
 
-- Account lockout exists for named REEBS users, and the primary login handler now
-  applies the shared database-backed IP request limiter before account lookup.
+- Account lockout exists for named REEBS users (windowed, see above), and the
+  primary login handler applies the shared database-backed IP request limiter
+  (20 attempts per 15 minutes) before account lookup.
 - The shared database-backed limiter exists and is used by selected endpoints
   such as manager login, contact, bookings, and water workflows
   (`apps/reebs-portal/backend/functions/_shared/requestRateLimit.js:57-119`).
-- The forgot-password handler does not use it.
+- The forgot-password handler uses it too: five reset requests per IP per
+  15 minutes.
 
 ### Separate manager-mobile login
 

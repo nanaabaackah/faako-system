@@ -18,7 +18,10 @@ code change and the retained enabled-commerce regression tests.
   permission, organization scoping and CSRF controls remain authoritative for
   internal staff requests.
 - Versioned checkout/bookings routes resolve to these same handlers. OPTIONS
-  remains available. Internal `orders`/POS and Water sales are not disabled.
+  remains available. Water sales are not disabled. Internal `orders`/POS are
+  switched off separately by the REEBS v1.0.0 module policy
+  (`v1-module-policy.md`); anonymous checkout and booking requests still
+  receive `PUBLIC_COMMERCE_DISABLED` from these handlers.
 - Checkout and Book render the paused state without mounting transaction forms.
   Add-to-cart controls and context writes are disabled; saved carts are retained
   but cannot submit. Product structured data omits online offers while paused.

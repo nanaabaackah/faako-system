@@ -39,6 +39,7 @@ export const classifyImpact = ({ changedFiles = [], affectedAppNames = [], affec
     ),
     faako_public: has("@faako/faako-website"),
     reebs_public: has("@faako/reebs-website"),
+    reebs_portal: has("@faako/reebs-portal"),
     dev_erp: has("@faako/dev-erp"),
     reebs_water: has("@faako/reebs-water") || has("@faako/reebs-portal"),
     twe: tweWorkflow || ["@faako/travel-with-ease-web", "@faako/travel-with-ease-portal", "@faako/travel-with-ease-api"].some(has),
