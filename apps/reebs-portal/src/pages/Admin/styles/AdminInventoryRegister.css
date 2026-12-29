@@ -175,7 +175,7 @@
 .inventory-register-view-controls {
   display: grid;
   flex: 0 0 auto;
-  gap: 6px;
+  gap: var(--sys-space-2, 8px);
   justify-self: end;
   justify-items: end;
   align-content: end;
@@ -792,7 +792,7 @@ body.admin-theme .admin-table tbody tr.is-out td {
 .source-category-combobox {
   position: relative;
   display: grid;
-  gap: 0.35rem;
+  gap: var(--sys-space-1, 4px);
 }
 
 .source-category-combobox input {
@@ -1464,9 +1464,9 @@ body.admin-theme .admin-table tbody tr.is-out td {
 .inventory-detail-drawer-nav button {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--sys-space-1, 4px);
   min-height: 2rem;
-  padding: 0.25rem 0.65rem;
+  padding: var(--sys-space-1, 4px) var(--sys-space-3, 12px);
   border: 1px solid var(--glass-border);
   border-radius: 999px;
   background: transparent;
@@ -1494,7 +1494,7 @@ body.admin-theme .admin-table tbody tr.is-out td {
   flex-direction: row;
   align-items: flex-start;
   align-self: center;
-  gap: 0.6rem;
+  gap: var(--sys-space-2, 8px);
 }
 
 .admin-detail-form label.inventory-detail-toggle input {

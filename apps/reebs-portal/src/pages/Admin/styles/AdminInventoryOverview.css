@@ -50,7 +50,7 @@ body.admin-theme .inventory-page .admin-shell {
 .inventory-scope-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 14px;
+  gap: var(--sys-space-4, 16px);
 }
 
 .inventory-sync-notice {

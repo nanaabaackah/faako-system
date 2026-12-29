@@ -72,7 +72,7 @@ h1{
      flex shell, so every page has the same pill (UI-09). */
   justify-self: center;
   max-width: 100%;
-  padding: 0.44rem 0.5rem;
+  padding: var(--sys-space-2, 8px);
   border: 1px solid var(--admin-breadcrumb-border);
   border-radius: 999px;
   background: var(--admin-breadcrumb-bg);
@@ -1187,8 +1187,8 @@ body.admin-theme .admin-table:not(.inventory-table-scroll) tbody td.table-row-in
 .admin-approval-item {
   display: flex;
   justify-content: space-between;
-  gap: 14px;
-  padding: 12px 14px;
+  gap: var(--sys-space-4, 16px);
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
   border-radius: 18px;
   /* Theme tokens, so the card is dark in dark mode, not a pale card with
      pale text on it. */
@@ -1680,7 +1680,7 @@ body.admin-theme .admin-table:not(.inventory-table-scroll) tbody td.table-row-in
 .admin-select {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--sys-space-2, 8px);
   font-weight: 700;
   color: var(--text-main);
 }
@@ -3140,7 +3140,7 @@ button.admin-kpi-card {
   display: inline-flex;
   align-items: center;
   min-height: 2rem;
-  padding: 0.35rem 0.65rem;
+  padding: var(--sys-space-1, 4px) var(--sys-space-3, 12px);
   border: 1px solid var(--glass-border);
   border-radius: 8px;
   color: var(--text-main);
@@ -3202,7 +3202,7 @@ button.admin-kpi-card {
 .admin-detail-form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--sys-space-4, 16px);
 }
 
 .admin-detail-grid {
@@ -3255,11 +3255,11 @@ button.admin-kpi-card {
   background: rgba(99, 231, 198, 0.12);
   border: 1px dashed rgba(15, 23, 42, 0.15);
   border-radius: 12px;
-  padding: 10px 14px;
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
   min-width: 180px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--sys-space-1, 4px);
   font-weight: 700;
 }
 
@@ -12676,8 +12676,8 @@ body.admin-theme :is(button, a)[class$="-primary"],
 body.admin-theme .orders-create {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.55rem 1.1rem;
+  gap: var(--sys-space-2, 8px);
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
   border-radius: 999px;
   border: 1px solid transparent;
   background: var(--accent);
@@ -12691,8 +12691,8 @@ body.admin-theme .orders-create {
 body.admin-theme :is(button, a)[class$="-secondary"] {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.55rem 1.1rem;
+  gap: var(--sys-space-2, 8px);
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
   border-radius: 999px;
   border: 1px solid var(--border);
   background: transparent;
