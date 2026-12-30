@@ -211,11 +211,18 @@ export async function handler(event = {}) {
       message: "Your planning brief was sent. We will reply within one business day.",
     });
   } catch (error) {
+    // The brief is already saved in the CRM, so the visitor is told it was received.
+    // Answering with an error made them resend a request staff already have (CS-13).
     console.error("Contact form email failed", {
       message: error?.message || String(error),
+      requestId: crmResult?.request?.id || null,
     });
-    return respond(event, 500, {
-      error: "We could not send your planning brief right now.",
+    return respond(event, 200, {
+      ok: true,
+      requestId: crmResult?.request?.id || null,
+      customerId: crmResult?.customer?.id || null,
+      emailFailed: true,
+      message: "Your planning brief was saved. We will reply within one business day.",
     });
   }
 }
