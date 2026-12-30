@@ -109,7 +109,7 @@ export default function AdminVendors() {
             <>
               <button
                 type="button"
-                className="admin-secondary admin-action--compact"
+                className="admin-secondary supplier-button admin-action--compact"
                 title="Refresh suppliers"
                 onClick={() => loadSuppliers()}
                 disabled={loading}
@@ -117,10 +117,10 @@ export default function AdminVendors() {
                 <AppIcon icon={faRotateRight} />
                 <span className="admin-action-label">Refresh</span>
               </button>
-              <button type="button" className="admin-secondary" onClick={() => setAutoLinkOpen(true)}>
+              <button type="button" className="admin-secondary supplier-button" onClick={() => setAutoLinkOpen(true)}>
                 Auto-link products
               </button>
-              <button type="button" className="admin-primary" onClick={() => setDrawer({ id: null })}>
+              <button type="button" className="admin-primary supplier-button" onClick={() => setDrawer({ id: null })}>
                 <AppIcon icon={faPlus} />
                 Add supplier
               </button>

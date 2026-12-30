@@ -4,6 +4,14 @@
   gap: var(--sys-space-4, 16px);
 }
 
+.supplier-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sys-space-2, 8px);
+  min-height: 42px;
+}
+
 .supplier-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -206,6 +214,8 @@
 
 .supplier-field {
   display: grid;
+  /* A hint under one field must not stretch its neighbour's input. */
+  align-content: start;
   gap: var(--sys-space-1, 4px);
   min-width: 0;
 }
@@ -311,6 +321,31 @@
 @media (max-width: 720px) {
   .supplier-shell {
     gap: var(--sys-space-3, 12px);
+  }
+
+  .supplier-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: var(--sys-space-2, 8px);
+  }
+
+  .supplier-header-actions .admin-action--compact.supplier-button {
+    flex: 0 0 3rem;
+    width: 3rem;
+    min-width: 3rem;
+    padding-inline: 0;
+  }
+
+  .supplier-header-actions .supplier-button:not(.admin-action--compact) {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: var(--sys-space-3, 12px);
+  }
+
+  /* Refresh and Auto-link share a row; the main action gets its own. */
+  .supplier-header-actions .admin-primary.supplier-button {
+    flex-basis: 100%;
   }
 
   .supplier-summary {
