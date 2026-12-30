@@ -1,7 +1,9 @@
 /* eslint-disable no-undef */
-import { Client } from "pg";
-import { resolvePgSslConfig } from "../../runtimeEnv.js";
+import { createDatabaseClient } from "./_shared/databaseClient.js";
 import { requireInternalUser, respond } from "./_shared/internalApi.js";
+import { createLogger } from "./_shared/logger.js";
+
+const logger = createLogger("contact-requests");
 
 const CONTACT_REQUEST_METHODS = "GET,PATCH,OPTIONS";
 const CONTACT_REQUEST_STATUSES = new Set([
@@ -38,6 +40,9 @@ const parseJsonBody = (event) => {
   }
 };
 
+const getRequestIdHeader = (event) =>
+  String(event?.headers?.["x-request-id"] || event?.headers?.["X-Request-Id"] || "").trim();
+
 const toInt = (value) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : 0;
@@ -67,14 +72,11 @@ export async function handler(event = {}) {
     return respond(event, 204, {}, { methods: CONTACT_REQUEST_METHODS });
   }
 
-  const client = new Client({
-    connectionString: process.env.DATABASE_URL,
-    ssl: resolvePgSslConfig(),
-  });
+  // The shared client and structured logger, with the request ID (CS-11).
+  const client = createDatabaseClient({ component: "contact-requests-database" });
+  const requestLogger = logger.child({ requestId: getRequestIdHeader(event) || undefined });
 
   try {
-    await client.connect();
-
     const body = event.httpMethod === "PATCH" ? parseJsonBody(event) : null;
     if (event.httpMethod === "PATCH" && !body) {
       return respond(event, 400, { error: "Invalid JSON body." }, { methods: CONTACT_REQUEST_METHODS });
@@ -243,11 +245,18 @@ export async function handler(event = {}) {
       throw error;
     }
   } catch (error) {
-    console.error("Contact requests error", {
-      message: error?.message || String(error),
-    });
-    return respond(event, Number(error?.statusCode) || 500, {
-      error: error?.message || "Unable to process contact requests.",
+    requestLogger.error({ err: error, eventName: "contact_requests.request.failed", method: event.httpMethod }, "Contact requests error");
+    // Only errors raised on purpose with a status (organisation checks) carry a message
+    // meant for staff. Anything else is answered generically: a database error's text
+    // must not reach the browser (CS-11).
+    const statusCode = Number(error?.statusCode);
+    if (Number.isInteger(statusCode) && statusCode >= 400 && statusCode < 600 && statusCode !== 500) {
+      return respond(event, statusCode, {
+        error: error?.message || "Unable to process contact requests.",
+      }, { methods: CONTACT_REQUEST_METHODS });
+    }
+    return respond(event, 500, {
+      error: "Unable to process contact requests.",
     }, { methods: CONTACT_REQUEST_METHODS });
   } finally {
     await client.end().catch(() => {});

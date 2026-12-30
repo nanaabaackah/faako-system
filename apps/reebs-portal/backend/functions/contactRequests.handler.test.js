@@ -10,6 +10,7 @@ let state;
 globalThis[key] = {
   query: async (sql, values) => {
     state.calls.push({ sql: sql.replace(/\s+/g, " ").trim(), values });
+    if (state.failWith && /^UPDATE "contactRequest"/.test(sql.trim())) throw state.failWith;
     if (/^UPDATE "customerActivity"/.test(sql.trim()) && /WHERE id = \$1/.test(sql)) {
       return state.taskFound === false ? { rowCount: 0, rows: [] } : { rowCount: 1, rows: [{ id: values[0], status: "done" }] };
     }
@@ -19,13 +20,18 @@ globalThis[key] = {
     return { rowCount: 0, rows: [] };
   },
   auth: async () => ({ authUser: { id: 9, role: "staff" }, organizationId: 7 }),
+  log: (level, bindings, obj) => {
+    state.logs = state.logs || [];
+    state.logs.push({ level, bindings, obj });
+  },
 };
 
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     if (context.parentURL === handlerUrl) {
       const source = {
-        pg: `export class Client { async connect() {} async end() {} query(...a) { return globalThis.${key}.query(...a); } }`,
+        "./_shared/databaseClient.js": `export const createDatabaseClient = () => ({ async end() {}, query: (...a) => globalThis.${key}.query(...a) });`,
+        "./_shared/logger.js": `const make = (bindings) => ({ info() {}, debug() {}, warn: (o, m) => globalThis.${key}.log("warn", bindings, o, m), error: (o, m) => globalThis.${key}.log("error", bindings, o, m), child: (b) => make({ ...bindings, ...b }) }); export const createLogger = (name) => make({ name });`,
         "./_shared/internalApi.js": `export const requireInternalUser = globalThis.${key}.auth; export const respond = (_event, statusCode, body) => ({ statusCode, body: JSON.stringify(body) });`,
       }[specifier];
       if (source) return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
@@ -39,7 +45,7 @@ after(() => {
   delete globalThis[key];
 });
 
-const patch = (body) => handler({ httpMethod: "PATCH", body: JSON.stringify(body) });
+const patch = (body, headers = {}) => handler({ httpMethod: "PATCH", headers, body: JSON.stringify(body) });
 const taskUpdates = () => state.calls.filter(({ sql }) => sql.startsWith('UPDATE "customerActivity"'));
 
 for (const status of ["closed", "converted", "spam"]) {
@@ -80,4 +86,22 @@ test("staff can mark one open follow-up task done (CS-08)", async () => {
 test("a task that is already done or belongs elsewhere is not found", async () => {
   state = { calls: [], taskFound: false };
   assert.equal((await patch({ taskId: 31 })).statusCode, 404);
+});
+
+test("a database error's text is not returned to the browser (CS-11)", async () => {
+  state = { calls: [], failWith: Object.assign(new Error('relation "contactRequest" does not exist'), { code: "42P01" }) };
+  const response = await patch({ id: 15, status: "closed" }, { "x-request-id": "req-9" });
+  assert.equal(response.statusCode, 500);
+  assert.deepEqual(JSON.parse(response.body), { error: "Unable to process contact requests." });
+  const [entry] = state.logs.filter((log) => log.level === "error");
+  assert.equal(entry.bindings.requestId, "req-9");
+  assert.equal(entry.obj.eventName, "contact_requests.request.failed");
+  assert.equal(entry.obj.err, state.failWith, "the real error is kept in the log");
+});
+
+test("an organisation check keeps its status and message", async () => {
+  state = { calls: [], failWith: Object.assign(new Error("Organization access required."), { statusCode: 403 }) };
+  const response = await patch({ id: 15, status: "closed" });
+  assert.equal(response.statusCode, 403);
+  assert.equal(JSON.parse(response.body).error, "Organization access required.");
 });

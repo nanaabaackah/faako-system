@@ -18,13 +18,18 @@ globalThis[key] = {
     if (state.emailFails) throw new Error("Email send failed (401).");
     return state.emailSkipped ? { skipped: true, reason: "disabled" } : { ok: true };
   },
+  log: (level, bindings, obj, msg) => {
+    state.logs = state.logs || [];
+    state.logs.push({ level, bindings, obj, msg });
+  },
 };
 
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     if (context.parentURL === handlerUrl) {
       const source = {
-        pg: "export class Client { async connect() {} async end() {} async query() { return { rows: [] }; } }",
+        "./_shared/databaseClient.js": "export const createDatabaseClient = () => ({ async end() {}, async query() { return { rows: [] }; } });",
+        "./_shared/logger.js": `const make = (bindings) => ({ info() {}, debug() {}, warn: (o, m) => globalThis.${key}.log("warn", bindings, o, m), error: (o, m) => globalThis.${key}.log("error", bindings, o, m), child: (b) => make({ ...bindings, ...b }) }); export const createLogger = (name) => make({ name });`,
         "./_shared/crmContact.js": `export const createCrmContactRequest = (...a) => globalThis.${key}.save(...a);`,
         "./_shared/email.js": `export const sendNotificationEmail = (...a) => globalThis.${key}.send(...a); export const getNotificationCatchallEmail = () => "team@example.com";`,
         "./_shared/organization.js": "export const resolveConfiguredPublicOrganizationId = async () => 1;",
@@ -83,4 +88,19 @@ test("a saved and emailed brief returns its request ID, with the audit context (
     requestId: "req-1",
     ipAddress: "203.0.113.9",
   });
+});
+
+test("failures are logged with the request ID and without the visitor's details (CS-11)", async () => {
+  for (const failure of [{ saveFails: true }, { emailFails: true }]) {
+    state = { ...failure };
+    await submit();
+    const [entry] = state.logs.filter((log) => log.level === "error");
+    assert.ok(entry, "the failure is logged");
+    assert.equal(entry.bindings.requestId, "req-1");
+    assert.match(entry.obj.eventName, /^contact\./);
+    const logged = JSON.stringify({ ...entry, obj: { ...entry.obj, err: String(entry.obj.err?.message) } });
+    for (const detail of ["Ama Mensah", "ama@example.com", "0240000000", "castle free"]) {
+      assert.equal(logged.includes(detail), false, `${detail} is not logged`);
+    }
+  }
 });
