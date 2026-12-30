@@ -24,6 +24,7 @@ export default function CustomerActivityList({
                 <div>
                   <strong>{meta.title}</strong>
                   <p>{meta.subtitle}</p>
+                  {meta.note ? <p className="crm-detail-activity-note">{meta.note}</p> : null}
                 </div>
                 <div className="crm-detail-activity-value">{renderValue(item)}</div>
               </article>

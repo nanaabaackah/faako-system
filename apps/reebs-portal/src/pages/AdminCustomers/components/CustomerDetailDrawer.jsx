@@ -16,6 +16,7 @@ import {
   formatMoney,
   getSegmentLabel,
 } from "../crmShared";
+import { getEnquiryDifferences, isWebsiteEnquiry } from "../enquiryIdentity";
 import CustomerActivityList from "./CustomerActivityList";
 import CustomerFormFields from "./CustomerFormFields";
 
@@ -261,10 +262,20 @@ export default function CustomerDetailDrawer({
           emptyText="No enquiries yet."
           items={detail?.contactRequests?.slice(0, 6) || []}
           keyPrefix="request"
-          renderMeta={(request) => ({
-            title: request.topic || `Enquiry #${request.id}`,
-            subtitle: `${formatDate(request.createdAt)}${request.eventDate ? ` · Event ${formatDate(request.eventDate)}` : ""}`,
-          })}
+          renderMeta={(request) => {
+            // The website form is not verified (CS-02): say so, and show what it said
+            // wherever that differs from this customer's record.
+            const differences = getEnquiryDifferences(request, customer);
+            const source = isWebsiteEnquiry(request) ? "From website form (unverified)" : "";
+            const said = differences.length
+              ? `Form said ${differences.map((item) => `${item.label.toLowerCase()} ${item.submitted}`).join(" · ")}`
+              : "";
+            return {
+              title: request.topic || `Enquiry #${request.id}`,
+              subtitle: `${formatDate(request.createdAt)}${request.eventDate ? ` · Event ${formatDate(request.eventDate)}` : ""}`,
+              note: [source, said].filter(Boolean).join(". "),
+            };
+          }}
           renderValue={(request) => canEdit ? (
             <SelectField
               value={request.status || "new"}

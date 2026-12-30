@@ -809,6 +809,11 @@ body.admin-theme .crm-view-tabs .admin-chip:focus-visible {
   font-size: 0.9rem;
 }
 
+.crm-detail-activity-row .crm-detail-activity-note {
+  margin-top: var(--sys-space-1, 4px);
+  font-size: 0.8rem;
+}
+
 .crm-detail-activity-value {
   min-width: 7.75rem;
   text-align: right;
