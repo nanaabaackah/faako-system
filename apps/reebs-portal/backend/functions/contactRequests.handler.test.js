@@ -10,6 +10,9 @@ let state;
 globalThis[key] = {
   query: async (sql, values) => {
     state.calls.push({ sql: sql.replace(/\s+/g, " ").trim(), values });
+    if (/^UPDATE "customerActivity"/.test(sql.trim()) && /WHERE id = \$1/.test(sql)) {
+      return state.taskFound === false ? { rowCount: 0, rows: [] } : { rowCount: 1, rows: [{ id: values[0], status: "done" }] };
+    }
     if (/^UPDATE "contactRequest"/.test(sql.trim())) {
       return { rowCount: 1, rows: [{ id: values[1], customerId: 42, status: values[0] }] };
     }
@@ -61,4 +64,20 @@ test("a request that is still open keeps its follow-up task", async () => {
     assert.equal((await patch({ id: 15, status })).statusCode, 200);
     assert.equal(taskUpdates().length, 0, status);
   }
+});
+
+test("staff can mark one open follow-up task done (CS-08)", async () => {
+  state = { calls: [] };
+  const response = await patch({ taskId: 31 });
+  assert.equal(response.statusCode, 200);
+  assert.equal(JSON.parse(response.body).task.status, "done");
+  const [update] = taskUpdates();
+  assert.match(update.sql, /WHERE id = \$1 AND "organizationId" = \$2 AND type = 'follow_up_task' AND status = 'open'/);
+  assert.deepEqual(update.values, [31, 7]);
+  assert.equal(state.calls.some(({ sql }) => sql.startsWith('UPDATE "contactRequest"')), false);
+});
+
+test("a task that is already done or belongs elsewhere is not found", async () => {
+  state = { calls: [], taskFound: false };
+  assert.equal((await patch({ taskId: 31 })).statusCode, 404);
 });

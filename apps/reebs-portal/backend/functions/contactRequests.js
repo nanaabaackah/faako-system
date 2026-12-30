@@ -148,6 +148,27 @@ export async function handler(event = {}) {
       return respond(event, 405, { error: "Method Not Allowed" }, { methods: CONTACT_REQUEST_METHODS });
     }
 
+    // Mark one open follow-up task done (CS-08). Scoped to the organisation; a task
+    // that is already done, or belongs elsewhere, is "not found".
+    const taskId = toInt(body.taskId);
+    if (taskId) {
+      const taskRes = await client.query(
+        `UPDATE "customerActivity"
+         SET status = 'done', "completedAt" = NOW(), "updatedAt" = NOW()
+         WHERE id = $1
+           AND "organizationId" = $2
+           AND type = 'follow_up_task'
+           AND status = 'open'
+         RETURNING id, "customerId", "contactRequestId", type, title, description, status,
+                   "dueAt", "completedAt", "createdAt", "updatedAt"`,
+        [taskId, organizationId]
+      );
+      if (taskRes.rowCount === 0) {
+        return respond(event, 404, { error: "Open follow-up task not found." }, { methods: CONTACT_REQUEST_METHODS });
+      }
+      return respond(event, 200, { task: taskRes.rows[0] }, { methods: CONTACT_REQUEST_METHODS });
+    }
+
     const id = toInt(body.id);
     const status = normalizeStatus(body.status);
     const note = cleanText(body.note, 500);
