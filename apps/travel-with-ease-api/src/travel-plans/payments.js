@@ -2,7 +2,7 @@ import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { hasPermission } from "../auth/permissions.js";
 import { TravelPlanError } from "./schema.js";
-import { LEDGER_KINDS, REFERENCE_GUARD, assertFeeTerms, auditActions, conflict, duplicateReferenceMessage, feeTermsSchema, isOverpayment, ledgerAmountSql, ledgerChange, ledgerSchemas, paymentSummary } from "./payment-rules.js";
+import { LEDGER_KINDS, REFERENCE_GUARD, REVERSIBLE, STORED_KINDS, assertFeeTerms, auditActions, conflict, duplicateReferenceMessage, feeTermsSchema, isOverpayment, ledgerAmountSql, ledgerChange, ledgerSchemas, paymentSummary } from "./payment-rules.js";
 
 export { LEDGER_KINDS, REFERENCE_GUARD, assertFeeTerms, assertPackDelivery, assertPackDeposit, duplicateReferenceMessage, feeTermsSchema, isOverpayment, ledgerAmountSql, ledgerChange, paymentEntrySchema, paymentRefundSchema, paymentReversalSchema, paymentSummary } from "./payment-rules.js";
 
@@ -16,7 +16,7 @@ export class TravelPlanPayments {
   }
   async state(client,planId) {
     const {rows}=await client.query("SELECT id,version,currency,fee_minor,deposit_minor FROM twe.travel_plan_fee_terms WHERE organisation_id=$1 AND plan_id=$2 ORDER BY version DESC LIMIT 1",[this.organisationId,planId]);
-    const total=await client.query(`SELECT COALESCE(sum(${ledgerAmountSql()}),0)::text AS paid, count(*) FILTER (WHERE kind NOT IN ('payment','reversal','refund'))::int AS unknown FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2`,[this.organisationId,planId]);
+    const total=await client.query(`SELECT COALESCE(sum(${ledgerAmountSql()}),0)::text AS paid, count(*) FILTER (WHERE NOT (kind = ANY($3::text[])))::int AS unknown FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2`,[this.organisationId,planId,STORED_KINDS]);
     if (total.rows[0].unknown) throw new Error("Payment ledger contains an unknown entry kind.");
     return {terms:rows[0],summary:paymentSummary(rows[0],Number(total.rows[0].paid))};
   }
@@ -66,7 +66,8 @@ export class TravelPlanPayments {
       const {terms,summary}=await this.state(client,plan.id);
       const replay=(await client.query("SELECT kind,amount_minor,reverses_id,received_date::text,payment_reference,note FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,value.operationId])).rows[0];
       if (replay) {
-        const same=replay.kind===kind && replay.received_date===value.receivedDate && replay.note===(value.note??null)
+        const sameKind=kind==="reversal"?Object.values(REVERSIBLE).includes(replay.kind):replay.kind===kind;
+        const same=sameKind && replay.received_date===value.receivedDate && replay.note===(value.note??null)
           && (kind==="reversal"?replay.reverses_id===value.paymentId:Number(replay.amount_minor)===value.amountMinor && replay.payment_reference===value.paymentReference);
         if (!same) throw conflict("Payment request has already been used.");
         return summary;
@@ -74,18 +75,21 @@ export class TravelPlanPayments {
       if (!terms || summary.version!==value.expectedVersion) throw conflict("Set or reload payment terms before continuing.");
       let original=null;
       if (kind==="reversal") {
-        const row=(await client.query("SELECT p.amount_minor FROM twe.travel_plan_payments p WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.id=$3 AND p.kind='payment' AND NOT EXISTS (SELECT 1 FROM twe.travel_plan_payments r WHERE r.organisation_id=p.organisation_id AND r.plan_id=p.plan_id AND r.reverses_id=p.id)",[this.organisationId,plan.id,value.paymentId])).rows[0];
-        original=row?{amountMinor:Number(row.amount_minor)}:null;
+        const row=(await client.query("SELECT p.kind,p.amount_minor FROM twe.travel_plan_payments p WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.id=$3 AND p.kind = ANY($4::text[]) AND NOT EXISTS (SELECT 1 FROM twe.travel_plan_payments r WHERE r.organisation_id=p.organisation_id AND r.plan_id=p.plan_id AND r.reverses_id=p.id)",[this.organisationId,plan.id,value.paymentId,Object.keys(REVERSIBLE)])).rows[0];
+        original=row?{kind:row.kind,amountMinor:Number(row.amount_minor)}:null;
+        // Undoing a refund follows the refund approver rule.
+        if (original?.kind==="refund") this.assertRefundApprover(actor);
       }
       const change=ledgerChange(kind,value,summary,original);
       const overpayment=isOverpayment(kind,value,summary);
+      const stored=original?REVERSIBLE[original.kind]:kind;
       try {
-        await client.query("INSERT INTO twe.travel_plan_payments(id,organisation_id,plan_id,terms_id,currency,kind,amount_minor,reverses_id,payment_reference,received_date,note,recorded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",[value.operationId,this.organisationId,plan.id,terms.id,terms.currency,kind,Math.abs(change),value.paymentId??null,value.paymentReference??null,value.receivedDate,value.note,actor.id]);
+        await client.query("INSERT INTO twe.travel_plan_payments(id,organisation_id,plan_id,terms_id,currency,kind,amount_minor,reverses_id,payment_reference,received_date,note,recorded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",[value.operationId,this.organisationId,plan.id,terms.id,terms.currency,stored,Math.abs(change),value.paymentId??null,value.paymentReference??null,value.receivedDate,value.note,actor.id]);
       } catch (error) {
         if (error?.code==="23505" && error.constraint===REFERENCE_GUARD) throw conflict(duplicateReferenceMessage);
         throw error;
       }
-      await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:auditActions[overpayment?"overpayment":kind],recordId:plan.id,requestId});
+      await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:auditActions[overpayment?"overpayment":stored],recordId:plan.id,requestId});
       return paymentSummary(terms,summary.paidMinor+change);
     });
   }

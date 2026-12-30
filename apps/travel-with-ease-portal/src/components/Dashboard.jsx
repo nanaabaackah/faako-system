@@ -48,7 +48,7 @@ function NeedsAttention({ attention, enquiries, newCount, onNavigate }) {
     open: () => onNavigate(item.stage === "pack" ? "packs" : "plans", { planReference: item.reference }) });
   // A missing group reads as empty rather than breaking the whole dashboard.
   const listed = value => ({ total: Number(value?.total) || 0, items: Array.isArray(value?.items) ? value.items : [] });
-  const data = attention.data && Object.fromEntries(["reviews", "responses", "payments", "upcoming"].map(key => [key, listed(attention.data[key])]));
+  const data = attention.data && Object.fromEntries(["reviews", "responses", "payments", "credit", "upcoming"].map(key => [key, listed(attention.data[key])]));
   const groups = [
     { title: "New enquiries", total: newCount, onMore: () => onNavigate("enquiries", { status: "new" }),
       rows: enquiries.filter(item => item.status === "new").slice(0, 5).map(item => ({ key: item.id, label: item.contact?.name || "Traveller",
@@ -59,6 +59,8 @@ function NeedsAttention({ attention, enquiries, newCount, onNavigate }) {
       rows: data.responses.items.map(item => plan(item, item.changes_requested ? "Changes requested" : "Accepted")) },
     data && { title: "Payments due", total: data.payments.total,
       rows: data.payments.items.map(item => ({ ...plan(item, travelMoney(item.balanceMinor, item.currency) + " owed" + (item.awaitingDeposit ? " · deposit not received" : "")), next: "Record a payment" })) },
+    data && { title: "Credit to resolve", total: data.credit.total,
+      rows: data.credit.items.map(item => ({ ...plan(item, travelMoney(item.creditMinor, item.currency) + " paid above the planning fee"), next: "Refund or keep as credit" })) },
     data && { title: "Starting in the next 30 days", total: data.upcoming.total, onMore: () => onNavigate("packs"),
       rows: data.upcoming.items.map(item => plan(item, formatTravelPlanDateRange(item.start_date, item.end_date))) },
   ].filter(Boolean);

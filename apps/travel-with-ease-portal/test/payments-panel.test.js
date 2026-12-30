@@ -78,3 +78,35 @@ test("the credit notice offers the email with a confirmation naming the recipien
   assert.match(email, /recipient \|\| "The enquiry contact"\} gets an email saying \$\{credit\}/);
   assert.doesNotMatch(email, /useEffect\([^)]*api\.post/, "never sent on load");
 });
+
+test("a mistaken refund is reversed: the credit comes back and the refund is marked reversed", async () => {
+  const fixture = createWorkspaceFixture({ role: "owner", interactivePreview: true });
+  await fixture.post(pack + "/payments", { json: { operationId: randomUUID(), expectedVersion: 1, amountMinor: 2500, receivedDate: day, paymentReference: "MOMO 77", note: "Sent twice", confirmOverpayment: true } });
+  const refundId = randomUUID();
+  await fixture.post(pack + "/payment-refunds", { json: { operationId: refundId, expectedVersion: 1, amountMinor: 2500, receivedDate: day, paymentReference: "REFUND-9", note: "Paid back" } });
+  const undo = { operationId: randomUUID(), expectedVersion: 1, paymentId: refundId, receivedDate: day, note: "Transfer bounced" };
+  const undone = await fixture.post(pack + "/payment-reversals", { json: undo });
+  assert.deepEqual([undone.status, undone.overpaidMinor], ["overpaid", 2500]);
+  await assert.rejects(fixture.post(pack + "/payment-reversals", { json: { ...undo, operationId: randomUUID() } }), { status: 409 }, "once only");
+  const history = (await fixture.get(pack + "/payments")).history;
+  assert.equal(history[0].kind, "refund_reversal");
+  assert.equal(history.find(entry => entry.id === refundId).reversed, true);
+  // The panel offers it on refunds and words it as giving the credit back.
+  assert.match(panel, /\(entry\.kind === "payment" \|\| entry\.kind === "refund"\) && !entry\.reversed/);
+  assert.match(panel, /entry\.kind === "refund" \? "Reverse refund" : "Reverse payment"/);
+  assert.match(panel, /The credit comes back and the refund remains in the history, marked reversed\./);
+});
+
+test("scratch and template packs can be marked as a group trip in the demo, like the API", async () => {
+  const fixture = createWorkspaceFixture({ role: "owner", interactivePreview: true });
+  const body = { schemaVersion: 1, trip: { title: "Scratch group", destination: "Accra", startDate: "2028-06-01", endDate: "2028-06-05", currency: "GHS", travellerCount: 3 }, cover: { layout: "editorial", headline: "Scratch group", heroMediaId: null }, sections: [], closing: { visible: false, heading: "Closing", message: "Thanks", action: "none" } };
+  const created = await fixture.post("/api/agent/travel-plans", { json: { sourceKind: "scratch", sourceId: null, stage: "pack", body } });
+  assert.equal(created.group_trip_switchable, true);
+  const marked = await fixture.post(`/api/agent/travel-plans/${created.reference}/group-trip`, { json: { groupTrip: true } });
+  assert.deepEqual([marked.group_trip, marked.group_trip_marked], [true, true]);
+  await assert.rejects(fixture.post(pack + "/group-trip", { json: { groupTrip: true } }), { status: 409 }, "enquiry packs follow their enquiry");
+  await assert.rejects(fixture.post(`/api/agent/travel-plans/${created.reference}/group-trip`, { json: { groupTrip: "yes" } }), { status: 400 });
+  assert.match(panel, /record\.group_trip_switchable && <GroupTripSwitch/);
+  assert.match(panel, /<Switch label="Group trip" hint="Flights get one seat box per traveller\. Uses the number of travellers\."/);
+  assert.match(panel, /const seatGroup=record\.stage==="pack"&&record\.group_trip\?/);
+});

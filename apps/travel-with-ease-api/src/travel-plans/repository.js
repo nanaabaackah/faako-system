@@ -9,7 +9,7 @@ import { TravelPlanPayments, assertPackDeposit, assertPackDelivery, ledgerAmount
 import { ProposalParticipants, assertGroupAccepted } from "./participants.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
 import { chosenOptionIds, conversionSummary, packBodyFromProposal } from "./conversion.js";
-import { ProposalGroupOnlyError, assertProposalAllowed, enquiryIsGroup, proposalAllowed, proposalAllowedSql, groupTripSql, groupTravellersSql } from "./trip-type.js";
+import { ProposalGroupOnlyError, assertProposalAllowed, enquiryIsGroup, proposalAllowed, proposalAllowedSql, groupTripSql, groupTripSwitchableSql, groupTravellersSql } from "./trip-type.js";
 
 const referenceFor = (id) => `TP-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
 
@@ -111,18 +111,25 @@ export class TravelPlanRepository {
         WHERE ${live} AND ${where} ORDER BY ${order} LIMIT $2`, [this.organisationId, limit, ...values]);
       return { total: rows[0]?.total ?? 0, items: rows.map(row => { const item = { ...row }; delete item.total; return item; }) };
     };
-    const [reviews, responses, payments, upcoming] = await Promise.all([
+    const ledgerJoins = `JOIN LATERAL (SELECT ft.currency,ft.fee_minor,ft.deposit_minor FROM twe.travel_plan_fee_terms ft
+            WHERE ft.organisation_id=p.organisation_id AND ft.plan_id=p.id ORDER BY ft.version DESC LIMIT 1) t ON true
+          LEFT JOIN LATERAL (SELECT sum(${ledgerAmountSql("pp")}) AS amount
+            FROM twe.travel_plan_payments pp WHERE pp.organisation_id=p.organisation_id AND pp.plan_id=p.id) paid ON true`;
+    const [reviews, responses, payments, upcoming, credit] = await Promise.all([
       query("(p.status='ready_for_review' OR p.amendment_status='ready_for_review')", "p.updated_at ASC,p.id"),
       query(`(${changesRequested} OR (p.stage='proposal' AND p.status='accepted' AND p.amendment_status IS NULL))`, "p.client_updated_at DESC NULLS LAST,p.updated_at DESC,p.id",
         { extra: `,${changesRequested} AS changes_requested` }),
       query("p.status NOT IN ('declined','expired') AND t.fee_minor > COALESCE(paid.amount,0)", "p.start_date ASC NULLS LAST,p.id", {
         extra: ",t.currency,t.fee_minor::text AS fee_minor,t.deposit_minor::text AS deposit_minor,COALESCE(paid.amount,0)::text AS paid_minor",
-        joins: `JOIN LATERAL (SELECT ft.currency,ft.fee_minor,ft.deposit_minor FROM twe.travel_plan_fee_terms ft
-            WHERE ft.organisation_id=p.organisation_id AND ft.plan_id=p.id ORDER BY ft.version DESC LIMIT 1) t ON true
-          LEFT JOIN LATERAL (SELECT sum(${ledgerAmountSql("pp")}) AS amount
-            FROM twe.travel_plan_payments pp WHERE pp.organisation_id=p.organisation_id AND pp.plan_id=p.id) paid ON true`,
+        joins: ledgerJoins,
       }),
       query("p.start_date BETWEEN current_date AND current_date + $3::int AND (p.stage='pack' OR p.status='accepted')", "p.start_date ASC,p.id", { values: [upcomingDays] }),
+      // Money held above the planning fee is owed back or agreed as credit whatever the
+      // plan's status, so declined and expired plans are listed too.
+      query("COALESCE(paid.amount,0) > t.fee_minor", "p.updated_at ASC,p.id", {
+        extra: ",t.currency,(COALESCE(paid.amount,0) - t.fee_minor)::text AS credit_minor",
+        joins: ledgerJoins,
+      }),
     ]);
     return {
       reviews, responses, upcoming,
@@ -130,6 +137,7 @@ export class TravelPlanRepository {
         const fee = Number(fee_minor), deposit = Number(deposit_minor), paid = Number(paid_minor);
         return { ...row, balanceMinor: Math.max(0, fee - paid), awaitingDeposit: paid < deposit };
       }) },
+      credit: { total: credit.total, items: credit.items.map(({ credit_minor, ...row }) => ({ ...row, creditMinor: Number(credit_minor) })) },
     };
   }
 
@@ -152,6 +160,7 @@ export class TravelPlanRepository {
       p.draft_revision_id,p.approved_revision_id,p.proposal_snapshot_revision_id,p.amendment_status,p.amendment_base_revision_id,p.related_pack_id,p.applied_proposal_id,p.applied_proposal_revision_id,p.client_updated_at,p.created_at,p.updated_at,p.anonymised_at,p.retention_hold_reason,p.retention_hold_at,r.body,${changesRequested} AS changes_requested,
       ${proposalAllowedSql("p")} AS proposal_allowed,
       ${groupTripSql("p")} AS group_trip, ${groupTravellersSql("p")} AS group_travellers,
+      p.group_trip_marked, ${groupTripSwitchableSql("p")} AS group_trip_switchable,
       EXISTS (SELECT 1 FROM twe.proposal_shares s WHERE s.organisation_id=p.organisation_id AND s.plan_id=p.id) AS proposal_shared
       FROM twe.travel_plans p JOIN twe.travel_plan_revisions r ON r.organisation_id=p.organisation_id AND r.plan_id=p.id AND r.id=p.draft_revision_id
       WHERE p.organisation_id=$1 AND p.reference=$2 AND p.archived_at IS NULL`, [this.organisationId, reference]);
@@ -364,6 +373,29 @@ export class TravelPlanRepository {
   // A proposal made from a non-group enquiry, before any client link went
   // out, becomes a draft travel plan (Travel Pack stage) with the same
   // content. It needs its own review and approval before delivery.
+  // Marks a scratch or template pack as a group trip, or clears the mark. An
+  // editing aid only: it changes which seat fields staff see, not the pack
+  // content or its version, so it never conflicts with an open draft.
+  async setGroupTrip(reference, groupTrip, actor, requestId) {
+    this.assertActor(actor);
+    if (!hasPermission(actor, "plans.write", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Editing requires travel plan write access.");
+    return transaction(this.pool, async (client) => {
+      const plan = (await client.query(`SELECT p.id,p.group_trip_marked,${groupTripSwitchableSql("p")} AS switchable,r.body FROM twe.travel_plans p
+        JOIN twe.travel_plan_revisions r ON r.organisation_id=p.organisation_id AND r.plan_id=p.id AND r.id=p.draft_revision_id
+        WHERE p.organisation_id=$1 AND p.reference=$2 AND p.archived_at IS NULL AND p.anonymised_at IS NULL FOR UPDATE OF p`, [this.organisationId, reference])).rows[0];
+      if (!plan) throw new TravelPlanError(404, "not_found", "Travel plan not found.");
+      if (!plan.switchable) throw new TravelPlanError(409, "conflict", "Only a travel pack made from scratch or a template can be marked as a group trip.");
+      if (plan.group_trip_marked === groupTrip) return { reference, group_trip_marked: groupTrip, group_trip: groupTrip };
+      // Turning it off would hide seats already entered, which the client would still see.
+      if (!groupTrip && (plan.body.sections || []).some(section => section.type === "flights" && (section.content?.items || []).some(item => (item.seats || []).filter(seat => seat?.trim()).length > 1))) {
+        throw new TravelPlanError(409, "conflict", "Clear the extra seat boxes on each flight before turning off Group trip.");
+      }
+      await client.query("UPDATE twe.travel_plans SET group_trip_marked=$3,updated_by=$4,updated_at=now() WHERE organisation_id=$1 AND id=$2", [this.organisationId, plan.id, groupTrip, actor.id]);
+      await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: groupTrip ? "travel_plan.group_trip_marked" : "travel_plan.group_trip_cleared", recordId: plan.id, requestId });
+      return { reference, group_trip_marked: groupTrip, group_trip: groupTrip };
+    });
+  }
+
   async turnIntoTravelPlan(reference, expectedVersion, actor, requestId) {
     this.assertActor(actor);
     if (!hasPermission(actor, "plans.write", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Editing requires travel plan write access.");

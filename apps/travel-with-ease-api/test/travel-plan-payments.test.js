@@ -86,6 +86,8 @@ test("a payment above the balance needs a confirmation and a note; refunds never
   assert.throws(()=>ledgerChange("refund",{amountMinor:1},due),{status:409});
   assert.throws(()=>ledgerChange("reversal",{},due,null),{status:409});
   assert.equal(ledgerChange("reversal",{},due,{amountMinor:150000}),-150000);
+  assert.equal(ledgerChange("reversal",{},due,{kind:"payment",amountMinor:150000}),-150000);
+  assert.equal(ledgerChange("reversal",{},due,{kind:"refund",amountMinor:30000}),30000,"reversing a refund gives the credit back");
   assert.throws(()=>ledgerChange("credit",{},due),{status:400});
 });
 
@@ -110,7 +112,8 @@ test("refunds require a reference, date and note; old clients' payment bodies st
 
 test("net paid names every ledger kind explicitly and nothing logs amounts",()=>{
   const sql=ledgerAmountSql("pp");
-  for(const kind of ["payment","reversal","refund"]) assert.match(sql,new RegExp("WHEN '"+kind+"' THEN"));
+  for(const kind of ["payment","reversal","refund","refund_reversal"]) assert.match(sql,new RegExp("WHEN '"+kind+"' THEN"));
+  assert.match(sql,/WHEN 'refund_reversal' THEN pp\.amount_minor END/,"a refund reversal adds back to net paid");
   assert.doesNotMatch(sql,/ELSE/);
   for(const file of ["../src/travel-plans/payments.js","../src/travel-plans/payment-rules.js","../src/travel-plans/repository.js"]){
     const source=readFileSync(new URL(file,import.meta.url),"utf8");
@@ -120,4 +123,16 @@ test("net paid names every ledger kind explicitly and nothing logs amounts",()=>
   const migration=readFileSync(new URL("../db/migrations/049_payment_refunds_and_reference_guard.sql",import.meta.url),"utf8");
   assert.doesNotMatch(migration,/\bDROP (TABLE|COLUMN|TRIGGER|FUNCTION|INDEX)\b/i,"additive only");
   assert.match(migration,/CHECK \(kind IN \('payment','reversal','refund'\)\)/);
+});
+
+test("refund reversals are additive, linked to a refund, audited and use the refund approver",()=>{
+  const migration=readFileSync(new URL("../db/migrations/051_refund_reversals.sql",import.meta.url),"utf8");
+  assert.doesNotMatch(migration,/\bDROP (TABLE|COLUMN|TRIGGER|FUNCTION|INDEX)\b/i,"additive only");
+  assert.match(migration,/CHECK \(kind IN \('payment','reversal','refund','refund_reversal'\)\)/);
+  assert.match(migration,/IF pg_catalog\.cardinality\(found\) IS DISTINCT FROM 1 THEN\s*RAISE EXCEPTION/,"drops only the one unnamed link check");
+  assert.match(migration,/CHECK \(\(kind IN \('reversal','refund_reversal'\)\) = \(reverses_id IS NOT NULL\)\)/);
+  assert.match(migration,/p\.kind = 'refund' AND p\.currency = NEW\.currency\s*AND p\.amount_minor = NEW\.amount_minor/);
+  const service=readFileSync(new URL("../src/travel-plans/payments.js",import.meta.url),"utf8");
+  assert.match(service,/if \(original\?\.kind==="refund"\) this\.assertRefundApprover\(actor\);/);
+  assert.match(service,/action:auditActions\[overpayment\?"overpayment":stored\]/);
 });

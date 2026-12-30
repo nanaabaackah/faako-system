@@ -12,6 +12,15 @@ body:has(.floating-actions) .ui-toast-viewport--twe { bottom: calc(84px + env(sa
 @media (max-width: 900px) {
   body:has(.twe-bottom-nav) .ui-toast-viewport--twe { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
 }
+/* While a dialog is open, toasts sit at the top and the dialog starts below them, so a
+   persistent error never covers the dialog's footer buttons (most visible on phones). */
+body:has(.ui-erp-dialog-backdrop) .ui-toast-viewport--twe { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; max-height: 40dvh; }
+body:has(.ui-erp-dialog-backdrop):has(.ui-toast-viewport--twe .ui-toast) .ui-erp-dialog-backdrop {
+  padding-top: calc(var(--twe-toast-stack, 0px) + 20px + env(safe-area-inset-top, 0px));
+}
+body:has(.ui-erp-dialog-backdrop):has(.ui-toast-viewport--twe .ui-toast) :is(.ui-erp-modal,.ui-erp-drawer) {
+  max-height: calc(100dvh - var(--twe-toast-stack, 0px) - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
 .ui-toast-viewport--twe .ui-toast {
   --twe-toast-surface: #010c33; --twe-toast-ink: #e5e9f2; --twe-toast-tone: #9cbffb;
   display: flex; flex-direction: column; align-items: flex-end; gap: 0; width: 100%; flex: none;

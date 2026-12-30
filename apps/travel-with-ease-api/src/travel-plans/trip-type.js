@@ -16,9 +16,14 @@ export const proposalAllowedSql = (plan = "p") => `(${plan}.source_kind <> 'enqu
   SELECT 1 FROM twe.enquiries trip_enquiry WHERE trip_enquiry.organisation_id=${plan}.organisation_id
     AND trip_enquiry.id=${plan}.source_enquiry_id AND trip_enquiry.details->>'selectedServiceId'='${GROUP_SERVICE_ID}'))`;
 
+// SQL for "staff may mark this pack as a group trip" (migration 052): a pack made
+// from scratch or a template, which has no proposal or enquiry to go by.
+export const groupTripSwitchableSql = (plan = "p") => `(${plan}.stage = 'pack' AND ${plan}.source_kind IN ('scratch','template') AND ${plan}.proposal_snapshot_revision_id IS NULL)`;
+
 // SQL for "this plan is a group trip", for a travel_plans alias: it became a
-// pack from a group proposal, or its enquiry asked for a group trip.
-export const groupTripSql = (plan = "p") => `(${plan}.proposal_snapshot_revision_id IS NOT NULL OR (${plan}.source_kind = 'enquiry' AND EXISTS (
+// pack from a group proposal, its enquiry asked for a group trip, or staff
+// marked a scratch or template pack as one.
+export const groupTripSql = (plan = "p") => `(${plan}.group_trip_marked OR ${plan}.proposal_snapshot_revision_id IS NOT NULL OR (${plan}.source_kind = 'enquiry' AND EXISTS (
   SELECT 1 FROM twe.enquiries group_enquiry WHERE group_enquiry.organisation_id=${plan}.organisation_id
     AND group_enquiry.id=${plan}.source_enquiry_id AND group_enquiry.details->>'selectedServiceId'='${GROUP_SERVICE_ID}')))`;
 

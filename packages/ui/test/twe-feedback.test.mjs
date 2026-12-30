@@ -47,3 +47,12 @@ test("a late timer removes only the toast it was started for, not its replacemen
   assert.match(source, /record \? toast !== record : toast\.id !== id/);
   assert.match(source, /setClosing\(false\);/);
 });
+
+test("an open dialog moves TWE toasts to the top and starts below them, so errors never cover its buttons", () => {
+  const css = readFileSync(new URL("../src/twe-feedback.css", import.meta.url), "utf8");
+  assert.match(css, /body:has\(\.ui-erp-dialog-backdrop\) \.ui-toast-viewport--twe \{ top: calc\(12px \+ env\(safe-area-inset-top, 0px\)\); bottom: auto;/);
+  assert.match(css, /\.ui-erp-dialog-backdrop \{\s*padding-top: calc\(var\(--twe-toast-stack, 0px\) \+ 20px/);
+  assert.match(css, /max-height: calc\(100dvh - var\(--twe-toast-stack, 0px\)/);
+  assert.match(source, /new ResizeObserver\(publish\)/);
+  assert.match(source, /root\.style\.removeProperty\(TWE_TOAST_STACK\)/);
+});

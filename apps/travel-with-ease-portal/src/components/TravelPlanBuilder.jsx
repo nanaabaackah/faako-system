@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { AnimatedLoadingState, Checkbox, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, StatusPill, TextareaField, TextField, useToast } from "@faako/ui";
+import { AnimatedLoadingState, Checkbox, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, StatusPill, Switch, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import DestinationsField from "./DestinationsField.jsx";
 import { destinationsHeadline } from "@faako/validation";
@@ -129,12 +129,14 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
       setData(current => ({ ...current, ...result }));
       onDepositChange(result.depositConfirmed === true);
       setLoading(true); setOffset(0); setRefresh(value => value + 1); setModal(null);
-      pushToast({ tone: "success", title: { terms: "Payment terms saved", payment: "Payment recorded", refund: "Refund recorded" }[modal.kind] || "Payment reversed" });
+      pushToast({ tone: "success", title: { terms: "Payment terms saved", payment: "Payment recorded", refund: "Refund recorded" }[modal.kind] || (modal.entry?.kind === "refund" ? "Refund reversed" : "Payment reversed") });
     } catch (error) {
       pushToast({ tone: "error", title: "Payment update unsuccessful", message: error.issues?.[0]?.message || error.message });
     } finally { lock.current = false; setBusy(false); }
   };
-  const title = { terms: "Payment terms", payment: "Record payment", refund: "Record refund" }[modal?.kind] || "Reverse payment";
+  // Reversing a refund gives the credit back; it uses the same dialog and route.
+  const reverseLabel = modal?.entry?.kind === "refund" ? "Reverse refund" : "Reverse payment";
+  const title = { terms: "Payment terms", payment: "Record payment", refund: "Record refund" }[modal?.kind] || reverseLabel;
   const unavailable = disabled || loading || loadFailed || busy;
   // Live hints while typing; the API enforces the same rules.
   const typed = value => { try { return paymentMinor(value || "", modal.currency); } catch { return null; } };
@@ -158,12 +160,13 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
         {data.history?.length ? <div className="travel-plan-field-list">{data.history.map(entry => <div className="travel-plan-item" key={entry.id}>
           <div className="travel-plan-field-list__heading"><strong>{label(entry.kind)} · {paymentAmount(entry.amount_minor, entry.currency)}</strong><span>{entry.received_date}</span></div>
           {entry.payment_reference && <small>{entry.payment_reference}</small>}{entry.note && <p className="travel-plan-section-note">{entry.note}</p>}
-          {canManage && entry.kind === "payment" && !entry.reversed && !data.history.some(item => item.reverses_id === entry.id) && <Button type="button" variant="secondary" icon={null} disabled={unavailable} onClick={() => open("reversal", entry)}>Reverse payment</Button>}
+          {entry.reversed && <small>Reversed</small>}
+          {canManage && (entry.kind === "payment" || entry.kind === "refund") && !entry.reversed && !data.history.some(item => item.reverses_id === entry.id) && <Button type="button" variant="secondary" icon={null} disabled={unavailable} onClick={() => open("reversal", entry)}>{entry.kind === "refund" ? "Reverse refund" : "Reverse payment"}</Button>}
         </div>)}</div> : <p className="travel-plan-section-note">No payments recorded.</p>}
         {(offset > 0 || data.hasMore) && <div className="travel-plan-builder__actions"><Button type="button" disabled={unavailable || !offset} onClick={() => setOffset(value => Math.max(0, value - paymentPageSize))}>Previous</Button><Button type="button" disabled={unavailable || !data.hasMore || offset + paymentPageSize > 100000} onClick={() => setOffset(value => value + paymentPageSize)}>Next</Button></div>}
       </HistoryDisclosure>
     </>}
-    <ERPModal open={modalOpen} title={title} onClose={() => !lock.current && setModal(null)} closeDisabled={busy} size="md" footer={<><Button type="button" variant="ghost" icon={null} disabled={busy} onClick={() => setModal(null)}>Cancel</Button><Button type="submit" form="travel-plan-payment-form" variant="primary" loading={busy} loadingLabel="Saving…" disabled={disabled}>{{ reversal: "Reverse payment", refund: "Record refund" }[modal?.kind] || "Save"}</Button></>}>
+    <ERPModal open={modalOpen} title={title} onClose={() => !lock.current && setModal(null)} closeDisabled={busy} size="md" footer={<><Button type="button" variant="ghost" icon={null} disabled={busy} onClick={() => setModal(null)}>Cancel</Button><Button type="submit" form="travel-plan-payment-form" variant="primary" loading={busy} loadingLabel="Saving…" disabled={disabled}>{{ reversal: reverseLabel, refund: "Record refund" }[modal?.kind] || "Save"}</Button></>}>
       {modal && <form id="travel-plan-payment-form" className="travel-plan-create" onSubmit={submit}><fieldset className="travel-plan-edit-lock" disabled={busy || disabled}>
         {modal.kind === "terms" ? <>
           <TravelCurrencyField disabled={Boolean(data?.version)} value={modal.currency} onChange={event => change("currency", event.target.value)}/>
@@ -174,7 +177,7 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
           </>}
         </> : <>
           {modal.kind === "refund" && <p>Unresolved credit: {credit}. Record the refund once it has been paid back to the client.</p>}
-          {modal.kind !== "reversal" ? <TextField label={(modal.kind === "refund" ? "Refund amount (" : "Amount (") + modal.currency + ")"} inputMode="decimal" required value={modal.amount} onChange={event => change("amount", event.target.value)}/> : <p>Reverse {paymentAmount(modal.entry.amount_minor, modal.entry.currency)}? The original payment remains in the history.</p>}
+          {modal.kind !== "reversal" ? <TextField label={(modal.kind === "refund" ? "Refund amount (" : "Amount (") + modal.currency + ")"} inputMode="decimal" required value={modal.amount} onChange={event => change("amount", event.target.value)}/> : <p>{modal.entry.kind === "refund" ? `Reverse the ${paymentAmount(modal.entry.amount_minor, modal.entry.currency)} refund? The credit comes back and the refund remains in the history, marked reversed.` : `Reverse ${paymentAmount(modal.entry.amount_minor, modal.entry.currency)}? The original payment remains in the history.`}</p>}
           <DateField label={{ reversal: "Reversal date", refund: "Refund date" }[modal.kind] || "Received date"} required clearable={false} max={paymentToday()} value={modal.receivedDate} onChange={event => change("receivedDate", event.target.value)}/>
           {modal.kind !== "reversal" && <TextField label={modal.kind === "refund" ? "Refund reference" : "Payment reference"} required={modal.kind === "refund"} maxLength={160} value={modal.paymentReference} onChange={event => change("paymentReference", event.target.value)}/>}
           {overBalance && <Checkbox label={"This is more than the outstanding balance of " + paymentAmount(data.balanceMinor, data.currency) + ". Record the full amount received; the extra becomes credit."} checked={modal.confirmOverpayment} onChange={event => change("confirmOverpayment", event.target.checked)}/>}
@@ -185,6 +188,25 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
   </section>;
 }
 
+
+// Scratch and template packs have no proposal or enquiry to show they are a
+// group trip, so staff mark it here; flights then get one seat box per traveller.
+function GroupTripSwitch({ api, session, reference, checked, onChange }) {
+  const { pushToast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const toggle = async event => {
+    const groupTrip = event.target.checked;
+    setBusy(true);
+    try {
+      const result = await api.post(`/api/agent/travel-plans/${reference}/group-trip`, { responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken }, json: { groupTrip } });
+      onChange(result);
+      pushToast({ tone: "success", title: groupTrip ? "Marked as a group trip" : "Group trip turned off" });
+    } catch (error) {
+      pushToast({ tone: "error", title: "Group trip not changed", message: error.message });
+    } finally { setBusy(false); }
+  };
+  return <Switch label="Group trip" hint="Flights get one seat box per traveller. Uses the number of travellers." checked={checked} disabled={busy} onChange={toggle}/>;
+}
 
 // Client words are shown exactly as written, newest first.
 function ClientFeedback({ items }) {
@@ -521,7 +543,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
         <TextField label="Prepared for" maxLength={160} value={body.trip.travellerLabel || ""} onChange={event => editTrip("travellerLabel", event.target.value)}/>
         <TextField label="Number of travellers" type="number" min="1" max="500" value={body.trip.travellerCount ?? ""} onChange={event => editTrip("travellerCount", event.target.value === "" ? undefined : Math.min(500, Math.max(1, Math.round(Number(event.target.value)))))}/>
         <TravelCurrencyField value={body.trip.currency} disabled={body.sections.some(section=>section.type==="budget"&&section.content.options.some(option=>option.lines.some(line=>line.amountMinor>0)))} onChange={event => editTrip("currency", event.target.value)}/>
-      </div><DestinationsField values={body.trip.destinations} onChange={destinations => editTrip("destinations", destinations)}/></fieldset>
+      </div>{record.group_trip_switchable && <GroupTripSwitch api={api} session={session} reference={reference} checked={record.group_trip_marked === true} onChange={result => setRecord(current => ({ ...current, ...result }))}/>}<DestinationsField values={body.trip.destinations} onChange={destinations => editTrip("destinations", destinations)}/></fieldset>
       <fieldset className="travel-plan-editor-panel"><legend>Cover</legend><div className="travel-plan-editor-grid">
         <SelectField label="Cover layout" value={body.cover.layout} onChange={event => editCover("layout", event.target.value)}><option value="editorial">Editorial</option><option value="classic">Classic</option><option value="immersive">Immersive</option></SelectField>
         <TextField label="Headline" required maxLength={160} value={body.cover.headline} onChange={event => editCover("headline", event.target.value)}/>
