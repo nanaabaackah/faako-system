@@ -1,56 +1,10 @@
-import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { hasPermission } from "../auth/permissions.js";
 import { TravelPlanError } from "./schema.js";
+import { LEDGER_KINDS, REFERENCE_GUARD, assertFeeTerms, auditActions, conflict, duplicateReferenceMessage, feeTermsSchema, isOverpayment, ledgerAmountSql, ledgerChange, ledgerSchemas, paymentSummary } from "./payment-rules.js";
 
-const maximum = 1_000_000_000_000;
-const amount = z.number().int().min(0).max(maximum);
-const operationId = z.string().uuid();
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
-  const parsed = new Date(value + "T00:00:00Z");
-  return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0,10) === value && value <= new Date().toISOString().slice(0,10);
-}, "Use a valid payment date, not a future date.");
-export const feeTermsSchema = z.object({
-  operationId, expectedVersion: z.number().int().min(0).max(2147483646),
-  currency: z.string().regex(/^[A-Z]{3}$/), feeMinor: amount, depositMinor: amount,
-  reason: z.string().trim().min(1).max(500).nullable().default(null),
-}).strict().refine(value => value.depositMinor <= value.feeMinor, "Deposit cannot exceed the planning fee.");
-export const paymentEntrySchema = z.object({
-  operationId, expectedVersion: z.number().int().min(1).max(2147483646),
-  amountMinor: amount.refine(value => value > 0), receivedDate: date,
-  paymentReference: z.string().trim().min(1).max(160).nullable().default(null),
-  note: z.string().trim().min(1).max(500).nullable().default(null),
-}).strict();
-export const paymentReversalSchema = z.object({
-  operationId, expectedVersion: z.number().int().min(1).max(2147483646),
-  paymentId: z.string().uuid(), receivedDate: date, note: z.string().trim().min(1).max(500),
-}).strict();
-
-const conflict = message => new TravelPlanError(409,"conflict",message);
-export function paymentSummary(terms, paidMinor = 0) {
-  if (!Number.isSafeInteger(paidMinor) || paidMinor < 0) throw new Error("Invalid payment ledger total.");
-  if (!terms) return { status: "not_configured", version: 0, currency: null, feeMinor: null, depositMinor: null, paidMinor, balanceMinor: null, depositConfirmed: false, fullyPaid: false };
-  const feeMinor=Number(terms.fee_minor), depositMinor=Number(terms.deposit_minor);
-  if (!Number.isSafeInteger(feeMinor) || !Number.isSafeInteger(depositMinor) || feeMinor < 0 || depositMinor < 0 || depositMinor > feeMinor) throw new Error("Invalid planning fee terms.");
-  const balanceMinor=Math.max(0,feeMinor-paidMinor);
-  const depositConfirmed=paidMinor>=depositMinor, fullyPaid=paidMinor>=feeMinor;
-  return { status: fullyPaid?"fully_paid":depositConfirmed?"deposit_confirmed":"awaiting_deposit", version:terms.version,currency:terms.currency,feeMinor,depositMinor,paidMinor,balanceMinor,depositConfirmed,fullyPaid };
-}
-
-// Call while holding the plan row lock; ledger mutations take the same lock.
-export function assertPackDeposit(plan, summary) {
-  if (plan.stage === "pack" && !summary?.depositConfirmed) {
-    throw conflict("Confirm the required planning deposit before continuing.");
-  }
-}
-
-export function assertPackDelivery(plan, summary) {
-  if (plan.stage !== "pack" || plan.status !== "approved" || !plan.approved_revision_id) {
-    throw conflict("Approve the travel pack before delivery.");
-  }
-  if (!summary?.fullyPaid) throw conflict("Confirm the outstanding planning balance before delivery.");
-}
+export { LEDGER_KINDS, REFERENCE_GUARD, assertFeeTerms, assertPackDelivery, assertPackDeposit, duplicateReferenceMessage, feeTermsSchema, isOverpayment, ledgerAmountSql, ledgerChange, paymentEntrySchema, paymentRefundSchema, paymentReversalSchema, paymentSummary } from "./payment-rules.js";
 
 export class TravelPlanPayments {
   constructor(pool,organisationId) { Object.assign(this,{pool,organisationId}); }
@@ -62,7 +16,8 @@ export class TravelPlanPayments {
   }
   async state(client,planId) {
     const {rows}=await client.query("SELECT id,version,currency,fee_minor,deposit_minor FROM twe.travel_plan_fee_terms WHERE organisation_id=$1 AND plan_id=$2 ORDER BY version DESC LIMIT 1",[this.organisationId,planId]);
-    const total=await client.query("SELECT COALESCE(sum(CASE WHEN kind='payment' THEN amount_minor ELSE -amount_minor END),0)::text AS paid FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2",[this.organisationId,planId]);
+    const total=await client.query(`SELECT COALESCE(sum(${ledgerAmountSql()}),0)::text AS paid, count(*) FILTER (WHERE kind NOT IN ('payment','reversal','refund'))::int AS unknown FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2`,[this.organisationId,planId]);
+    if (total.rows[0].unknown) throw new Error("Payment ledger contains an unknown entry kind.");
     return {terms:rows[0],summary:paymentSummary(rows[0],Number(total.rows[0].paid))};
   }
   async get(reference,{limit=50,offset=0}={}) {
@@ -89,36 +44,49 @@ export class TravelPlanPayments {
       }
       if (summary.version!==value.expectedVersion) throw conflict("Payment terms changed. Reload before continuing.");
       if (terms && terms.currency!==value.currency) throw conflict("The planning fee currency cannot be changed after setup.");
-      if (value.feeMinor<summary.paidMinor) throw conflict("Correct existing payments before reducing the fee below the amount paid.");
+      assertFeeTerms(value,summary);
       await client.query("INSERT INTO twe.travel_plan_fee_terms(id,organisation_id,plan_id,version,currency,fee_minor,deposit_minor,reason,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",[value.operationId,this.organisationId,plan.id,summary.version+1,value.currency,value.feeMinor,value.depositMinor,value.reason,actor.id]);
       await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:"travel_plan.fee_terms_saved",recordId:plan.id,requestId});
+      if (value.feeMinor<summary.paidMinor) await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:"travel_plan.fee_reduced_below_paid",recordId:plan.id,requestId});
       return paymentSummary({version:summary.version+1,currency:value.currency,fee_minor:value.feeMinor,deposit_minor:value.depositMinor},summary.paidMinor);
     });
   }
+  // A second approver for refunds would plug in here: record the refund as a
+  // pending request (its own table, keyed by operationId), and insert the
+  // ledger row only when a different Owner or Superadmin approves it. Today a
+  // single Owner or Superadmin (plans.approve) records refunds directly.
+  assertRefundApprover(actor) { this.assertManager(actor); }
   async record(reference,input,actor,requestId,kind="payment") {
     this.assertManager(actor);
-    if (!["payment","reversal"].includes(kind)) throw new TravelPlanError(400,"validation_error","Invalid payment action.");
-    const value=(kind==="payment"?paymentEntrySchema:paymentReversalSchema).parse(input);
+    if (!LEDGER_KINDS.includes(kind)) throw new TravelPlanError(400,"validation_error","Invalid payment action.");
+    if (kind==="refund") this.assertRefundApprover(actor);
+    const value=ledgerSchemas[kind].parse(input);
     return transaction(this.pool,async client=>{
       const plan=await this.lockPlan(client,reference,true);
       const {terms,summary}=await this.state(client,plan.id);
       const replay=(await client.query("SELECT kind,amount_minor,reverses_id,received_date::text,payment_reference,note FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,value.operationId])).rows[0];
       if (replay) {
-        if (replay.kind!==kind || replay.received_date!==value.receivedDate || replay.note!==(value.note??null) || (kind==="payment"?(Number(replay.amount_minor)!==value.amountMinor || replay.payment_reference!==value.paymentReference):replay.reverses_id!==value.paymentId)) throw conflict("Payment request has already been used.");
+        const same=replay.kind===kind && replay.received_date===value.receivedDate && replay.note===(value.note??null)
+          && (kind==="reversal"?replay.reverses_id===value.paymentId:Number(replay.amount_minor)===value.amountMinor && replay.payment_reference===value.paymentReference);
+        if (!same) throw conflict("Payment request has already been used.");
         return summary;
       }
       if (!terms || summary.version!==value.expectedVersion) throw conflict("Set or reload payment terms before continuing.");
-      let amountMinor=value.amountMinor;
-      if (kind==="payment" && amountMinor>summary.balanceMinor) throw conflict("Payment exceeds the outstanding balance.");
+      let original=null;
       if (kind==="reversal") {
-        const original=(await client.query("SELECT p.amount_minor FROM twe.travel_plan_payments p WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.id=$3 AND p.kind='payment' AND NOT EXISTS (SELECT 1 FROM twe.travel_plan_payments r WHERE r.organisation_id=p.organisation_id AND r.plan_id=p.plan_id AND r.reverses_id=p.id)",[this.organisationId,plan.id,value.paymentId])).rows[0];
-        if (!original) throw conflict("Payment is unavailable or has already been reversed.");
-        amountMinor=Number(original.amount_minor);
-        if (amountMinor>summary.paidMinor) throw conflict("Payment history requires reconciliation.");
+        const row=(await client.query("SELECT p.amount_minor FROM twe.travel_plan_payments p WHERE p.organisation_id=$1 AND p.plan_id=$2 AND p.id=$3 AND p.kind='payment' AND NOT EXISTS (SELECT 1 FROM twe.travel_plan_payments r WHERE r.organisation_id=p.organisation_id AND r.plan_id=p.plan_id AND r.reverses_id=p.id)",[this.organisationId,plan.id,value.paymentId])).rows[0];
+        original=row?{amountMinor:Number(row.amount_minor)}:null;
       }
-      await client.query("INSERT INTO twe.travel_plan_payments(id,organisation_id,plan_id,terms_id,currency,kind,amount_minor,reverses_id,payment_reference,received_date,note,recorded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",[value.operationId,this.organisationId,plan.id,terms.id,terms.currency,kind,amountMinor,value.paymentId??null,value.paymentReference??null,value.receivedDate,value.note,actor.id]);
-      await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:kind==="payment"?"travel_plan.payment_recorded":"travel_plan.payment_reversed",recordId:plan.id,requestId});
-      return paymentSummary(terms,summary.paidMinor+(kind==="payment"?amountMinor:-amountMinor));
+      const change=ledgerChange(kind,value,summary,original);
+      const overpayment=isOverpayment(kind,value,summary);
+      try {
+        await client.query("INSERT INTO twe.travel_plan_payments(id,organisation_id,plan_id,terms_id,currency,kind,amount_minor,reverses_id,payment_reference,received_date,note,recorded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",[value.operationId,this.organisationId,plan.id,terms.id,terms.currency,kind,Math.abs(change),value.paymentId??null,value.paymentReference??null,value.receivedDate,value.note,actor.id]);
+      } catch (error) {
+        if (error?.code==="23505" && error.constraint===REFERENCE_GUARD) throw conflict(duplicateReferenceMessage);
+        throw error;
+      }
+      await appendAudit(client,{organisationId:this.organisationId,actorId:actor.id,action:auditActions[overpayment?"overpayment":kind],recordId:plan.id,requestId});
+      return paymentSummary(terms,summary.paidMinor+change);
     });
   }
 }

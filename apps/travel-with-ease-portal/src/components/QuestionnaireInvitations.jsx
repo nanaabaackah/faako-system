@@ -2,9 +2,7 @@ import { useEffect, useState } from "react";
 import { AnimatedLoadingState, ERPConfirmDialog, InlineNotice, StatusPill, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import { staffDate, staffDateTime } from "../lib/staffDates.js";
-
-const emailLabel = { queued: "Queued", sent: "Sent", delivered: "Delivered", delayed: "Delayed", bounced: "Bounced", failed: "Failed", suppressed: "Not sent", complained: "Marked as spam" };
-const emailTone = value => value === "delivered" ? "success" : ["failed", "bounced", "complained", "suppressed"].includes(value) ? "danger" : "neutral";
+import { emailLabel, emailTone } from "../lib/emailStatus.js";
 
 // What happened to each link. Only the newest one opens.
 function linkState(item, completedAt) {

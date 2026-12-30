@@ -5,41 +5,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { motion, useMotionTemplate, useReducedMotion, useSpring } from "motion/react";
+import { buildTicketGeometry } from "./ticket-geometry";
+
+export { buildTicketGeometry };
 
 const spring = { stiffness: 220, damping: 24, mass: .6 };
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const fmt = (n: number) => n.toFixed(2);
-
-export function buildTicketGeometry(W: number, H: number, S: number, R: number, holes: number, hole: number, notch: number, rough: number, vertical: boolean) {
-  const main = vertical ? H : W, cross = vertical ? W : H, x = main - S, hr = hole / 2;
-  const n = Math.max(1, Math.round(holes)), span = cross - 2 * notch;
-  const bridge = Math.max(2, (span - n * hole) / (n + 1));
-  let seed = n * 7919 + Math.round(cross);
-  const random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const pt = (u: number, v: number) => vertical ? fmt(v) + "," + fmt(u) : fmt(u) + "," + fmt(v);
-  const arc = (r: number, sweep: number, u: number, v: number) => "A" + fmt(r) + "," + fmt(r) + " 0 0 " + (vertical ? 1 - sweep : sweep) + " " + pt(u, v);
-  const bridges = Array.from({ length: n + 1 }, (_, i) => {
-    const y0 = notch + i * (bridge + hole), y1 = y0 + bridge, steps = Math.max(2, Math.round(bridge / 2.2));
-    const pts = Array.from({ length: steps - 1 }, (_, k) => [x + (random() - .5) * 2 * rough, y0 + bridge * (k + 1) / steps] as [number, number]);
-    return { y0, y1, pts };
-  });
-  let body = "M" + pt(R, 0) + "L" + pt(x - notch, 0) + arc(notch, 0, x, notch);
-  bridges.forEach((b, i) => {
-    b.pts.forEach(p => { body += "L" + pt(...p); });
-    body += "L" + pt(x, b.y1);
-    if (i < n) body += arc(hr, 0, x, b.y1 + hole);
-  });
-  body += arc(notch, 0, x - notch, cross) + "L" + pt(R, cross) + arc(R, 1, 0, cross - R) + "L" + pt(0, R) + arc(R, 1, R, 0) + "Z";
-  let stub = "M" + pt(x + notch, 0) + "L" + pt(main - R, 0) + arc(R, 1, main, R) + "L" + pt(main, cross - R) + arc(R, 1, main - R, cross) + "L" + pt(x + notch, cross) + arc(notch, 0, x, cross - notch);
-  for (let i = n; i >= 0; i--) {
-    const b = bridges[i];
-    for (let k = b.pts.length - 1; k >= 0; k--) stub += "L" + pt(...b.pts[k]);
-    stub += "L" + pt(x, b.y0);
-    if (i > 0) stub += arc(hr, 0, x, b.y0 - hole);
-  }
-  stub += arc(notch, 0, x + notch, 0) + "Z";
-  return { body, stub };
-}
 
 type TearTicketProps = {
   children?: ReactNode; stub?: ReactNode; orientation?: "horizontal" | "vertical";
@@ -47,6 +18,8 @@ type TearTicketProps = {
   width?: number; height?: number; stubSize?: number; radius?: number; holes?: number; holeSize?: number; notch?: number; roughness?: number;
   tearAngle?: number; stretch?: number; resistance?: number; rotate?: number; tilt?: boolean; tiltMax?: number; tiltReach?: number;
   perspective?: number; background?: string; color?: string; border?: boolean; borderColor?: string; borderWidth?: number;
+  /** When false, the outline skips the perforation so the tear line stays see-through. */
+  strokePerforation?: boolean;
   stubBackground?: string; recenter?: boolean; disabled?: boolean; ariaLabel?: string; className?: string;
 };
 type Drag = { id: number; x: number; y: number };
@@ -55,7 +28,7 @@ export function TearTicket({
   children = null, stub = null, orientation = "horizontal", torn, defaultTorn = false, onTear,
   width = 460, height = 250, stubSize = 150, radius = 16, holes = 12, holeSize = 6, notch = 3, roughness = 0,
   tearAngle = 30, stretch = 30, resistance = .45, rotate = 4, tilt = true, tiltMax = 9, tiltReach = 260,
-  perspective = 1000, background = "#1c1c1e", color = "#f5f5f5", border = true, borderColor = "", borderWidth = 1,
+  perspective = 1000, background = "#1c1c1e", color = "#f5f5f5", border = true, borderColor = "", borderWidth = 1, strokePerforation = true,
   stubBackground = "", recenter = true, disabled = false, ariaLabel = "Tear off the stub", className = "",
 }: TearTicketProps) {
   const reduce = useReducedMotion(), controlled = torn !== undefined;
@@ -148,7 +121,7 @@ export function TearTicket({
           <div className="tear-ticket__paper" style={{ clipPath: "path('" + geo.body + "')" }}>
             <div className="tear-ticket__content">{children}</div>
           </div>
-          {border && <svg className="tear-ticket__edge" viewBox={"0 0 " + width + " " + height} aria-hidden="true"><path d={geo.body}/></svg>}
+          {border && <svg className="tear-ticket__edge" viewBox={"0 0 " + width + " " + height} aria-hidden="true"><path d={strokePerforation ? geo.body : geo.bodyEdge}/></svg>}
         </div>
         {(!used || dropping) && <motion.div className="tear-ticket__piece tear-ticket__piece--stub" role="button" tabIndex={disabled || used ? -1 : 0}
           aria-label={ariaLabel} aria-disabled={disabled || undefined} aria-describedby={id}
@@ -156,7 +129,7 @@ export function TearTicket({
           transition={grabbing || reduce ? { duration: 0 } : { duration: dropping ? .3 : .16 }}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onKeyDown={key} onDragStart={e => e.preventDefault()}>
           <div className="tear-ticket__paper tear-ticket__paper--stub" style={{ clipPath: "path('" + geo.stub + "')" }}><div className="tear-ticket__stub">{stub}</div></div>
-          {border && <svg className="tear-ticket__edge" viewBox={"0 0 " + width + " " + height} aria-hidden="true"><path d={geo.stub}/></svg>}
+          {border && <svg className="tear-ticket__edge" viewBox={"0 0 " + width + " " + height} aria-hidden="true"><path d={strokePerforation ? geo.stub : geo.stubEdge}/></svg>}
         </motion.div>}
       </motion.div>
     </div>

@@ -5,7 +5,7 @@ type Place = { location: string; dateTime: string; code?: string; terminal?: str
 type Shared = { clientNotes?: string; photos?: TravelPhoto[] };
 export type TravelFlight = Shared & {
   carrier: string; carrierCode?: string; flightNumber?: string; departure: Place; arrival: Place; cabin?: string;
-  direction?: "outbound" | "return" | "connection" | "internal"; stops?: string; seat?: string; cabinBaggage?: string; holdBaggage?: string;
+  direction?: "outbound" | "return" | "connection" | "internal"; stops?: string; seat?: string; seats?: string[]; cabinBaggage?: string; holdBaggage?: string;
   checkIn?: string; policies?: string[]; bookingReference?: string;
 };
 export type TravelEntry = Shared & { heading: string; text?: string; time?: string; pickup?: string; estimatedCost?: string; cuisine?: string; priceLevel?: number };

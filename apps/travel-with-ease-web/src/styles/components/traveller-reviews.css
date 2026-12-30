@@ -8,25 +8,49 @@
   padding-block: clamp(56px, 7vw, 100px);
 }
 .traveller-reviews__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: clamp(24px, 3vw, 38px);
 }
 .traveller-reviews__header h2 {
+  min-width: 0;
   margin: 0;
   font-size: clamp(2rem, 3.7vw, 3.6rem);
   line-height: 1.14;
   text-transform: none;
 }
+/* One scroll-snap row at every width. Above 900px about three cards show
+   with a peek of the next; when all cards fit they share the row. */
 .traveller-reviews__track {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
   align-items: stretch;
   gap: clamp(14px, 2vw, 24px);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 0;
+  scrollbar-width: none;
+  /* A scrolling row clips its overflow: leave room for the card shadow and
+     pointer tilt without moving the row or the dots. */
+  padding-block: 8px 40px;
+  margin-block: -8px -40px;
+}
+.traveller-reviews__track::-webkit-scrollbar {
+  display: none;
+}
+.traveller-reviews__track:focus-visible {
+  outline: 3px solid var(--brand-sky);
+  outline-offset: 4px;
 }
 .traveller-reviews__card {
+  flex: 1 0 30%;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  height: 100%;
+  scroll-snap-align: start;
   padding: clamp(22px, 2.5vw, 34px);
   border: 1px solid rgb(1 12 51 / 15%);
   border-radius: var(--twe-radius-card);
@@ -122,54 +146,80 @@
 }
 .traveller-reviews__dialog-copy { font-size: 1rem; line-height: 1.75; }
 .traveller-reviews__dialog-copy p:last-child { margin-bottom: 0; }
-.traveller-reviews__pagination {
-  display: none;
+.traveller-reviews__steps {
+  display: flex;
+  flex: none;
+  gap: 8px;
 }
+.traveller-reviews__step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid rgb(1 12 51 / 30%);
+  border-radius: var(--twe-radius-button);
+  background: transparent;
+  color: var(--brand-navy);
+  cursor: pointer;
+}
+.traveller-reviews__step svg { display: block; flex: none; }
+.traveller-reviews__step:hover:not(:disabled) { background: rgb(1 12 51 / 6%); }
+.traveller-reviews__step:disabled { opacity: .4; cursor: default; }
+.traveller-reviews__step:focus-visible,
+.traveller-reviews__dot:focus-visible {
+  outline: 3px solid var(--brand-sky);
+  outline-offset: 2px;
+}
+.traveller-reviews__pagination {
+  /* Above the track's shadow room, which extends under the dots. */
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+.traveller-reviews__dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.traveller-reviews__dot span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--brand-grey);
+}
+.traveller-reviews__dot[aria-current="true"] span {
+  background: var(--brand-navy);
+}
+/* Buttons and dots only appear when the row scrolls. Before the script
+   measures, the count decides: one review never scrolls, and up to three
+   share the row above 900px. The script's measurement then wins. */
+.traveller-reviews[data-review-count="1"] [data-review-controls] { display: none; }
+@media (min-width: 901px) {
+  .traveller-reviews:is([data-review-count="2"], [data-review-count="3"]) [data-review-controls] { display: none; }
+}
+.traveller-reviews[data-review-overflow="false"] [data-review-controls] { display: none; }
+.traveller-reviews[data-review-overflow="true"] [data-review-controls] { display: flex; }
 @media (max-width: 900px) {
   .traveller-reviews__track {
-    display: flex;
     gap: 14px;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: 0;
-    scrollbar-width: none;
-    align-items: stretch;
-  }
-  .traveller-reviews__track::-webkit-scrollbar {
-    display: none;
   }
   .traveller-reviews__card {
     flex: 0 0 min(76vw, 440px);
     height: 390px;
-    scroll-snap-align: start;
-  }
-  .traveller-reviews__pagination {
-    display: flex;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 18px;
-  }
-  .traveller-reviews__dot {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    min-height: 44px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    cursor: pointer;
-  }
-  .traveller-reviews__dot span {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--brand-grey);
-  }
-  .traveller-reviews__dot[aria-current="true"] span {
-    background: var(--brand-navy);
   }
 }
 @media (max-width: 600px) {

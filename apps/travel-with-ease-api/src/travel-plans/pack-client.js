@@ -64,6 +64,9 @@ export function buildPackProjection(raw) {
         for(const field of packItemFields[section.type]||[])if(original[field]!==undefined&&original[field]!==""&&!(Array.isArray(original[field])&&!original[field].length))item[field]=original[field];
         // A booking reference reaches the traveller only when staff chose to show it.
         if(original.showBookingReference&&original.bookingReference)item.bookingReference=original.bookingReference;
+        // A group flight lists every filled seat; it replaces the older single seat.
+        const seats=section.type==="flights"?(original.seats||[]).filter(Boolean):[];
+        if(seats.length){item.seats=seats;delete item.seat;}
       });
     }
   }

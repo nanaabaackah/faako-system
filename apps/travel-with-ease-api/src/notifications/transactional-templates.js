@@ -37,6 +37,8 @@ export const transactionalTemplateOptions = Object.freeze([
   system("proposal-staff", "Proposal sent (staff alert)", "proposals"),
   client("travel-pack-client", "Travel pack ready", "packs", documentFields, ["firstName", "customer", "travelPack"]),
   system("travel-pack-staff", "Travel pack sent (staff alert)", "packs"),
+  // Sent only when an Owner or Superadmin presses send in the payments panel.
+  client("overpayment-client", "Overpayment received", "packs", ["subject", "heading", "message"], ["firstName", "customer", "trip", "paid", "credit", "fee"], ["credit"]),
   client("proposal-verification", "Proposal code", "verification", ["subject", "heading", "message"], ["firstName", "customer", "proposal", "code"], ["code"]),
   client("travel-pack-verification", "Travel pack code", "verification", ["subject", "heading", "message"], ["firstName", "customer", "travelPack", "code"], ["code"]),
   client("feedback-request", "Feedback request", "feedback", ["subject", "heading", "message", "ctaLabel"], ["firstName", "customer", "trip"]),
@@ -77,6 +79,12 @@ export const transactionalDefaults = Object.freeze({
     message: "Your {{travelPack}} is ready.",
     updatedMessage: "We’ve updated your {{travelPack}}.",
     ctaLabel: "Open your travel pack",
+  }),
+  // Approved by the owner, 29 December 2026. Sent from the CMS, never automatically.
+  "overpayment-client": Object.freeze({
+    subject: "Your planning fee for your {{trip}}",
+    heading: "We received more than your planning fee",
+    message: "Thank you for your payment for your {{trip}}. We received {{paid}}, which is {{credit}} more than your planning fee of {{fee}}. You can choose what happens to the difference: we can refund it to you, or keep it as credit towards your trip planning. Just reply to this email to tell us which you prefer. We won’t use the credit without your agreement.",
   }),
   "feedback-request": Object.freeze({
     subject: "How was your {{trip}}, {{firstName}}?",

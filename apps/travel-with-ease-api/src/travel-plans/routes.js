@@ -22,7 +22,7 @@ const listSchema = z.object({
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 }).strict();
 
-export function travelPlanRoutes({ repository, auth }) {
+export function travelPlanRoutes({ repository, auth, notices = null, limiter = null }) {
   const router = Router();
   const payments = new TravelPlanPayments(repository.pool, repository.organisationId);
   const participants = new ProposalParticipants(repository.pool, repository.organisationId);
@@ -95,6 +95,20 @@ export function travelPlanRoutes({ repository, auth }) {
   router.post("/:reference/payment-reversals",auth.requireMutation,auth.requirePermission("plans.approve"),async (req,res)=>{
     send(req,res,await payments.record(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId,"reversal"));
   });
+  router.post("/:reference/payment-refunds",auth.requireMutation,auth.requirePermission("plans.approve"),async (req,res)=>{
+    send(req,res,await payments.record(travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId,"refund"));
+  });
+  // Staff email the client about unresolved credit. Never automatic.
+  if (notices && limiter) {
+    router.get("/:reference/overpayment-notices", async (req,res) => send(req,res,await notices.list(travelPlanReferenceSchema.parse(req.params.reference),req.staff)));
+    // Emails a client, so it is limited per staff member as well as per pack.
+    router.post("/:reference/overpayment-notices",auth.requireMutation,auth.requirePermission("plans.approve"),
+      limiter({ limit: 20, windowMs: 10 * 60_000, key: req => req.staff?.id || req.ip || "unknown" }),async (req,res)=>{
+        const { idempotencyKey } = z.object({ idempotencyKey: z.string().uuid() }).strict().parse(req.body);
+        const result = await notices.send(travelPlanReferenceSchema.parse(req.params.reference),idempotencyKey,req.staff,req.requestId);
+        send(req,res,result.notice,result.replayed?200:201);
+      });
+  }
   router.post("/:reference/start-update", auth.requireMutation, auth.requirePermission("plans.write"), async (req,res)=>{
     const {expectedVersion}=transitionTravelPlanSchema.parse(req.body);
     send(req,res,await repository.startAmendment(travelPlanReferenceSchema.parse(req.params.reference),expectedVersion,req.staff,req.requestId));
