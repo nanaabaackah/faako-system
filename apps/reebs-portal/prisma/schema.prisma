@@ -566,10 +566,13 @@ model Vendor {
   leadTimeDays Int?
   suppliedItems String[] @default([])
   notes        String?
+  archivedAt       DateTime? @db.Timestamptz
+  archivedByUserId Int?
   products     Product[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  @@index([organizationId, archivedAt])
   @@map("vendor")
 }
 
