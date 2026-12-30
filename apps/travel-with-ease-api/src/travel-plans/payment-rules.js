@@ -39,9 +39,14 @@ export const paymentReversalSchema = z.object({
 }).strict();
 
 export const conflict = message => new TravelPlanError(409,"conflict",message);
+// Kinds staff can request. A reversal of a refund is stored as 'refund_reversal'
+// (migration 051): the reversals route picks the stored kind from what it reverses.
 export const LEDGER_KINDS = Object.freeze(["payment","reversal","refund"]);
+export const STORED_KINDS = Object.freeze([...LEDGER_KINDS,"refund_reversal"]);
+// Rows a reversal may target, and the kind the reversal is stored as.
+export const REVERSIBLE = Object.freeze({ payment: "reversal", refund: "refund_reversal" });
 export const ledgerSchemas = { payment: paymentEntrySchema, reversal: paymentReversalSchema, refund: paymentRefundSchema };
-export const auditActions = { payment: "travel_plan.payment_recorded", overpayment: "travel_plan.overpayment_recorded", reversal: "travel_plan.payment_reversed", refund: "travel_plan.payment_refunded" };
+export const auditActions = { payment: "travel_plan.payment_recorded", overpayment: "travel_plan.overpayment_recorded", reversal: "travel_plan.payment_reversed", refund: "travel_plan.payment_refunded", refund_reversal: "travel_plan.refund_reversed" };
 export const REFERENCE_GUARD = "travel_plan_payments_reference_guard";
 export const duplicateReferenceMessage = "This payment reference is already recorded. Check the statement before recording it again.";
 
@@ -50,7 +55,7 @@ export const duplicateReferenceMessage = "This payment reference is already reco
 // refuses a ledger that contains one.
 export const ledgerAmountSql = (alias = "") => {
   const column = name => (alias ? alias + "." : "") + name;
-  return `CASE ${column("kind")} WHEN 'payment' THEN ${column("amount_minor")} WHEN 'reversal' THEN -${column("amount_minor")} WHEN 'refund' THEN -${column("amount_minor")} END`;
+  return `CASE ${column("kind")} WHEN 'payment' THEN ${column("amount_minor")} WHEN 'reversal' THEN -${column("amount_minor")} WHEN 'refund' THEN -${column("amount_minor")} WHEN 'refund_reversal' THEN ${column("amount_minor")} END`;
 };
 
 export function paymentSummary(terms, paidMinor = 0) {
@@ -78,7 +83,9 @@ export function ledgerChange(kind, value, summary, original = null) {
     return -value.amountMinor;
   }
   if (kind === "reversal") {
-    if (!original) throw conflict("Payment is unavailable or has already been reversed.");
+    if (!original) throw conflict("This entry is unavailable or has already been reversed.");
+    // Reversing a refund gives the credit back; reversing a payment takes it off.
+    if (original.kind === "refund") return original.amountMinor;
     if (original.amountMinor > summary.paidMinor) throw conflict("Payment history requires reconciliation.");
     return -original.amountMinor;
   }

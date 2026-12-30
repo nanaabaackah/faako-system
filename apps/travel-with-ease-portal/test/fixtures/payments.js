@@ -1,4 +1,4 @@
-import { LEDGER_KINDS, assertFeeTerms, feeTermsSchema, ledgerChange, ledgerSchemas, paymentSummary } from "../../../travel-with-ease-api/src/travel-plans/payment-rules.js";
+import { LEDGER_KINDS, REVERSIBLE, assertFeeTerms, feeTermsSchema, ledgerChange, ledgerSchemas, paymentSummary } from "../../../travel-with-ease-api/src/travel-plans/payment-rules.js";
 
 // Planning-fee ledger for the local demo, in memory, using the API's own rules.
 // Travel Packs start with agreed terms and the fee paid, like the earlier
@@ -21,7 +21,7 @@ export function createPaymentsFixture({ session, fail, copy, plans, timestamp })
     });
     return ledgers.get(reference);
   };
-  const net = entries => entries.reduce((total, entry) => total + (entry.kind === "payment" ? entry.amount_minor : -entry.amount_minor), 0);
+  const net = entries => entries.reduce((total, entry) => total + (entry.kind === "payment" || entry.kind === "refund_reversal" ? entry.amount_minor : -entry.amount_minor), 0);
   const summary = state => paymentSummary(state.terms, net(state.entries));
   const reversed = (state, entry) => state.entries.some(item => item.reverses_id === entry.id);
   const noticeBlocker = reference => {
@@ -86,12 +86,12 @@ export function createPaymentsFixture({ session, fail, copy, plans, timestamp })
       const value = ledgerSchemas[kind].parse(json);
       if (state.entries.some(entry => entry.id === value.operationId)) return copy(current);
       if (value.expectedVersion !== current.version) fail(409, "Set or reload payment terms before continuing.");
-      const original = kind === "reversal" ? state.entries.find(entry => entry.id === value.paymentId && entry.kind === "payment" && !reversed(state, entry)) : null;
-      const change = ledgerChange(kind, value, current, original && { amountMinor: original.amount_minor });
+      const original = kind === "reversal" ? state.entries.find(entry => entry.id === value.paymentId && entry.kind in REVERSIBLE && !reversed(state, entry)) : null;
+      const change = ledgerChange(kind, value, current, original && { kind: original.kind, amountMinor: original.amount_minor });
       const key = kind === "payment" && normalised(value.paymentReference);
       const live = [...ledgers.values()].flatMap(other => other.entries.filter(entry => entry.kind === "payment" && !reversed(other, entry)));
       if (key && live.some(entry => normalised(entry.payment_reference) === key)) fail(409, "This payment reference is already recorded. Check the statement before recording it again.");
-      state.entries.push({ id: value.operationId, kind, amount_minor: Math.abs(change), currency: state.terms.currency, reverses_id: value.paymentId ?? null,
+      state.entries.push({ id: value.operationId, kind: original ? REVERSIBLE[original.kind] : kind, amount_minor: Math.abs(change), currency: state.terms.currency, reverses_id: value.paymentId ?? null,
         payment_reference: value.paymentReference ?? null, received_date: value.receivedDate, note: value.note ?? null, created_at: new Date().toISOString() });
       return copy(summary(state));
     },

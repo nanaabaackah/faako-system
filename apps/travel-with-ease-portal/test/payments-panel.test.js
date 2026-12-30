@@ -78,3 +78,21 @@ test("the credit notice offers the email with a confirmation naming the recipien
   assert.match(email, /recipient \|\| "The enquiry contact"\} gets an email saying \$\{credit\}/);
   assert.doesNotMatch(email, /useEffect\([^)]*api\.post/, "never sent on load");
 });
+
+test("a mistaken refund is reversed: the credit comes back and the refund is marked reversed", async () => {
+  const fixture = createWorkspaceFixture({ role: "owner", interactivePreview: true });
+  await fixture.post(pack + "/payments", { json: { operationId: randomUUID(), expectedVersion: 1, amountMinor: 2500, receivedDate: day, paymentReference: "MOMO 77", note: "Sent twice", confirmOverpayment: true } });
+  const refundId = randomUUID();
+  await fixture.post(pack + "/payment-refunds", { json: { operationId: refundId, expectedVersion: 1, amountMinor: 2500, receivedDate: day, paymentReference: "REFUND-9", note: "Paid back" } });
+  const undo = { operationId: randomUUID(), expectedVersion: 1, paymentId: refundId, receivedDate: day, note: "Transfer bounced" };
+  const undone = await fixture.post(pack + "/payment-reversals", { json: undo });
+  assert.deepEqual([undone.status, undone.overpaidMinor], ["overpaid", 2500]);
+  await assert.rejects(fixture.post(pack + "/payment-reversals", { json: { ...undo, operationId: randomUUID() } }), { status: 409 }, "once only");
+  const history = (await fixture.get(pack + "/payments")).history;
+  assert.equal(history[0].kind, "refund_reversal");
+  assert.equal(history.find(entry => entry.id === refundId).reversed, true);
+  // The panel offers it on refunds and words it as giving the credit back.
+  assert.match(panel, /\(entry\.kind === "payment" \|\| entry\.kind === "refund"\) && !entry\.reversed/);
+  assert.match(panel, /entry\.kind === "refund" \? "Reverse refund" : "Reverse payment"/);
+  assert.match(panel, /The credit comes back and the refund remains in the history, marked reversed\./);
+});

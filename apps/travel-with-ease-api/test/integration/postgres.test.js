@@ -930,9 +930,30 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     for(const statement of ["UPDATE twe.travel_plan_payments SET note='changed' WHERE organisation_id=$1 AND plan_id=$2 AND kind='refund'","DELETE FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND kind='refund'"])
       await assert.rejects(pool.query(statement,[organisationId,pack.id]),/append-only/);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND kind='refund'",[organisationId,pack.id])).rows[0].n,2);
-    // Reversals still match one original payment, never a refund.
-    const refundId=(await pool.query("SELECT id FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND kind='refund' LIMIT 1",[organisationId,pack.id])).rows[0].id;
-    await assert.rejects(payments.record(pack.reference,{operationId:randomUUID(),expectedVersion:3,paymentId:refundId,receivedDate:"2026-12-29",note:"Not allowed"},owner,"over-reverse","reversal"),{status:409});
+    // A mistaken refund is reversed (Owner or Superadmin): the credit comes back and the refund stays.
+    const refundId=(await pool.query("SELECT id FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND kind='refund' AND amount_minor=15000",[organisationId,pack.id])).rows[0].id;
+    const undo={operationId:randomUUID(),expectedVersion:3,paymentId:refundId,receivedDate:"2026-12-29",note:"Refund never left the account"};
+    await assert.rejects(payments.record(pack.reference,undo,editor,"over-undo","reversal"),{status:403});
+    await assert.rejects(payments.record(pack.reference,{...undo,note:undefined},owner,"over-undo","reversal"),{name:"ZodError"});
+    const undone=await payments.record(pack.reference,undo,owner,"over-undo","reversal");
+    assert.deepEqual([undone.status,undone.paidMinor,undone.overpaidMinor],["overpaid",115000,15000]);
+    assert.deepEqual(await payments.record(pack.reference,undo,owner,"over-undo","reversal"),undone,"refund reversal replay");
+    assert.equal(await audits(pack,"travel_plan.refund_reversed"),1);
+    const stored=(await pool.query("SELECT kind,amount_minor::int AS amount FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND reverses_id=$3",[organisationId,pack.id,refundId])).rows;
+    assert.deepEqual(stored,[{kind:"refund_reversal",amount:15000}]);
+    const history=(await payments.get(pack.reference)).history;
+    assert.equal(history.find(entry=>entry.id===refundId).reversed,true,"the refund stays in the history, marked reversed");
+    // Once only, and a reversal itself cannot be reversed.
+    await assert.rejects(payments.record(pack.reference,{...undo,operationId:randomUUID()},owner,"over-undo","reversal"),{status:409});
+    await assert.rejects(payments.record(pack.reference,{...undo,operationId:randomUUID(),paymentId:undo.operationId},owner,"over-undo","reversal"),{status:409});
+    // The database keeps each reversal kind linked to the right original.
+    const otherRefund=(await pool.query("SELECT id,amount_minor FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND kind='refund' AND amount_minor=5000",[organisationId,pack.id])).rows[0];
+    const aPayment=(await pool.query("SELECT id,amount_minor FROM twe.travel_plan_payments WHERE organisation_id=$1 AND plan_id=$2 AND kind='payment' LIMIT 1",[organisationId,pack.id])).rows[0];
+    const link=(kind,target)=>pool.query("INSERT INTO twe.travel_plan_payments(id,organisation_id,plan_id,terms_id,currency,kind,amount_minor,reverses_id,received_date,note,recorded_by) VALUES($1,$2,$3,$4,'GHS',$5,$6,$7,'2026-12-29','raw link',$8)",[randomUUID(),organisationId,pack.id,termsId,kind,target.amount_minor,target.id,preservedUser]);
+    await assert.rejects(link("reversal",otherRefund),/must match an original payment/);
+    await assert.rejects(link("refund_reversal",aPayment),/must match an original refund/);
+    await assert.rejects(pool.query("INSERT INTO twe.travel_plan_payments(id,organisation_id,plan_id,terms_id,currency,kind,amount_minor,received_date,note,recorded_by) VALUES($1,$2,$3,$4,'GHS','refund_reversal',1,'2026-12-29','no link',$5)",[randomUUID(),organisationId,pack.id,termsId,preservedUser]),/must match an original refund/);
+    await assert.rejects(link("payment",otherRefund),{code:"23514"},"only reversals carry a link");
     // The dashboard sees the same net total.
     const attention=await repository.attention({limit:50});
     assert.ok(!attention.payments.items.some(item=>item.reference===pack.reference),"a fully paid pack is not listed as owing");
