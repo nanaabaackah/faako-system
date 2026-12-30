@@ -89,6 +89,38 @@ The API's conventional `src/security/securityHeaders.js` adapter delegates to
 `@faako/security`. Its baseline and denied-origin behavior are tested. No header,
 authentication or CORS check is bypassed to satisfy the repository security gate.
 
+## Travel Plans security update — 2026-12-11
+
+The v1.1.0 foundation adds organisation-scoped Travel Plan records, explicit
+`plans.*` staff permissions, append-only revisions/transitions and classified
+private-document metadata. Editors can draft plans but cannot approve, deliver,
+read plan audit history or administer documents. Owner and Superadmin hold those
+authorities within the TWE organisation only.
+
+Document metadata does not make an object downloadable. Upload verification,
+malware scanning, recipient grants and short-lived object access are mandatory
+before a document can be delivered. Client capability links, recipient OTP and
+access activity are later reviewed slices. Until then there is no public Travel
+Plan read route and no offline document cache.
+
+### Revision publication boundary — 2026-12-17
+
+Approved client revisions remain authoritative while staff edit and review a
+new amendment. Publication requires owner-level approval, the unchanged base
+revision and the same tenant-scoped plan lock. Capability links remain bound to
+one revision: old shares are revoked and queued messages suppressed in the same
+transaction that advances the approved revision and queues replacement links.
+Missing delivery configuration rolls the transaction back instead of leaving a
+published revision without client notification.
+
+Material proposal revisions do not copy participant acceptance. Previous
+decisions remain immutable and a new roster awaits acceptance. Non-material
+carry-forward references the exact earlier decision through a tenant- and
+plan-scoped foreign key. Applied post-pack proposals are explicitly associated
+with their pack and the exact accepted proposal revision; later proposal edits
+cannot change the pack roster. Payment records stay on the pack and remain
+append-only.
+
 ## Data classification matrix
 
 | Classification | Examples | Controls |
@@ -139,7 +171,7 @@ Tokens are excluded from portal projections, structured logs and audit events.
 - Structured logs redact credentials, tokens, passport/document keys and request bodies. Audit events are separate, append-oriented and contain references rather than sensitive snapshots.
 - Highly sensitive structured fields use authenticated application encryption with versioned key IDs. Keys live in a secret manager/environment boundary, not PostgreSQL. Rotation decrypts with the old version and rewrites with the active version under audited jobs.
 - Objects use separate public-media and private-document buckets. Private access is authorised per request and returns a short-lived signed URL. Signed URLs are never persisted or logged.
-- Backups are encrypted, access-controlled and restore-tested. Retention jobs cover inquiries, inactive accounts, local/offline data, provider logs and backups. Legal/accounting holds are explicit.
+- Backups are encrypted, access-controlled and restore-tested. Retention jobs anonymise unsuccessful enquiries, completed travel plans and staging test records, delete security audit events and expired sessions, and skip records on hold; payments are never touched ([data-retention.md](data-retention.md)). Provider logs and backups follow the provider settings recorded there.
 - Consent records include purpose, version, source and timestamp. Deletion is a workflow across operational rows, derived analytics, object storage and processors, while preserving narrowly required finance/audit evidence.
 - Processor register and incident runbooks are required before production: hosting/database, object storage, email, WhatsApp/Meta, Paystack, AI, monitoring, calendar and currency provider.
 
@@ -167,3 +199,20 @@ AI receives a purpose-built itinerary DTO containing destination, dates, party c
 ## Offline allowlist
 
 Allowed: approved itinerary projection and timestamp. Conditional: emergency contact after explicit client choice. Denied: passport/visa scans, identity fields, payment data, document URLs, internal notes, audit events, other clients, provider tokens and raw API responses.
+
+## Website content security policy
+
+`apps/travel-with-ease-web/public/_headers` holds the policy. After each build,
+`scripts/security-headers.mjs` adds two things to the built copy:
+
+- a hash for every script written into a page, so any other inline script is
+  blocked; and
+- the exact API origin from `PUBLIC_API_BASE_URL`.
+
+Private proposals and travel packs carry a second, stricter policy that leaves
+out analytics. Browsers apply both. The build stops if a header line passes the
+2,000 characters Cloudflare Pages accepts. A new external script or service must
+be added to `_headers`, or the browser will block it.
+
+Do not edit pages after the build or turn on Cloudflare features that insert
+inline scripts. Their code would not match a hash and would not run.

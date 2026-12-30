@@ -79,10 +79,20 @@ Gold is not body text on cream. The current darker gold `#a27828` reaches only a
 
 ### Spacing and layout
 
-- Base spacing scale: `4, 8, 12, 16, 24, 32, 48, 64, 96, 128px`.
+- Canonical spacing scale: `4, 8, 12, 16, 24, 32, 40, 48, 64, 80 and 96px`,
+  plus zero. Prefer 8-point increments for standard layout and use 4/12px for
+  compact optical adjustment. Consume shared `--sys-space-*` tokens where
+  available; do not create app-local competing scales.
+- Use shared stack/cluster/grid primitives and CSS `gap` for relationships.
+  Apply the same scale to buttons, cards, forms, tables, modals, navigation and
+  page sections. Avoid scattered child margins when the parent owns layout.
+- Existing non-standard values are migrated progressively with responsive and
+  visual evidence. This rule does not authorise a mass rewrite or redesign.
 - Default content width: `min(1200px, calc(100% - 2 * gutter))`.
 - Use a 12-column desktop grid, 6-column tablet grid and 4-column mobile grid. Components may span asymmetrically; equal thirds are not the default.
-- Default section spacing is `64px` on mobile and `96px` on desktop. Use `128px` only for a deliberate major transition.
+- Default section spacing is `64px` on mobile and `96px` on desktop. Existing
+  128px major transitions are legacy exceptions and should move to 96px when
+  the affected composition is next visually verified.
 - Align adjacent headings, body copy and image edges to shared grid lines. Centred text is reserved for short, singular moments such as a final CTA—not entire pages.
 - Prefer borders, background contrast and spacing over shadows. Functional overlays may use one low-elevation shadow.
 - Corners should usually be square or `4–10px`. Pills are reserved for compact status or filter controls, not every button.
@@ -217,6 +227,29 @@ detail layout as the rest of the portal; identity/session capabilities stay
 authoritative on the server and are never simulated by the visual treatment.
 
 Preserve React/Vite and reuse appropriate `@faako/ui`/`@faako/theme` operational primitives. Prioritise readable content/enquiry lists, editing forms, validation, save/publish feedback, loading, empty and failure states. No ornamental dashboards or metrics without an operational requirement. The existing workspace is the staff/admin portal; a customer-facing portal remains deferred. Frontend permission checks provide UX only.
+
+CMS interface rules from the v1.1 pre-production audit (22 Dec 2026). The
+general rules are in [shared UI standards](../../design/shared-ui-standards.md);
+these are the CMS specifics:
+
+- Buttons use `ActionButton`. It picks the icon from the label through
+  `src/lib/actionIcon.js`: actions lead, forward and disclosure trail, back
+  leads, and a label with no matching verb has no icon. Pass `icon` only for a
+  deliberate exception (for example Hide and Show toggles) and never set
+  `iconPosition`.
+- Icons come from one map, `src/lib/navigationIcons.js`. Each sidebar
+  destination and each website page has its own icon. Add new icons there and
+  to the shared Iconsax registry, not inline.
+- Loading uses `AnimatedLoadingState` with a `layout` that matches the screen:
+  `list` for enquiries, plans, activity and staff; `cards` for media; `form`
+  for editors; `document` for previews; `detail` for a single record.
+- The theme (light or dark) belongs to the CMS only. Website brand settings do
+  not restyle the CMS, proposals, travel packs or emails, and the CMS theme does
+  not change any client document.
+- Field labels and values shown to staff are human-readable: dates as
+  `12 Feb 2027`, not ISO strings or internal keys.
+- Saving shows its result in the inline save status. Do not add a success
+  toast for the same save.
 
 ### Backend and security
 

@@ -1,5 +1,122 @@
 # Travel With Ease progress log
 
+## 2026-12-22 — Travel document redesign (phase 7)
+
+- Quick Access cards, a timeline itinerary, image-led stays, card grids and
+  tap-to-call contacts in the shared renderer, so the CMS preview and client link
+  stay identical.
+- Classic, Editorial and Immersive are distinct themes. Layout follows the
+  preview frame through container queries.
+- The PDF has Quick Access tiles, per-theme touches, and a one-page,
+  two-column contents.
+
+## 2026-12-19 — Document layouts, acknowledgements and delivery actions
+
+- Added a shared Faako travel-document layout contract to the CMS working-draft
+  preview and approved client renderer. Classic, Editorial and Immersive now
+  change cover composition, typography hierarchy and section treatment rather
+  than applying minor colour variations.
+- Added desktop/mobile controls to the existing responsive preview modal,
+  page-level private-document loading, reduced-motion-aware entrance/image
+  motion and a durable browser matrix for 320, 375, 390, 430, 768 and 1440px.
+- Corrected Travel Plan list date projection and range formatting. Real dates
+  render once as a concise range; genuinely missing dates use one fallback.
+- Personalised initial-enquiry and completed-questionnaire acknowledgements from
+  allowlisted saved submission data. The two idempotent outbox event types avoid
+  duplicate customer/staff messages. Migration 041 is required before rollout.
+- Moved the eligible initial Send Travel Pack action into the sticky action bar
+  without duplicating the delivery control. Approval, full payment, permissions,
+  recipient readiness and document assignments remain authoritative gates.
+- Clarified proposal acceptance, decline and change-request confirmation/action
+  copy. Reused the existing decision, terms, notification and audit flows.
+- Local checks passed: full API 361/361, portal 91/91, web 128/128, isolated
+  PostgreSQL 25/25 with restart/logical restore, affected lint/typecheck/builds,
+  responsive Chrome matrix, repository security hook and whitespace checks.
+  Staging, provider receipt and production promotion are not claimed. Licensed
+  Pecita WOFF2 remains an owner-supplied asset blocker.
+
+## 2026-12-19 — Amendment publication repair and modal previews
+
+- Diagnosed the staging amendment-publication 500 as a PostgreSQL runtime-role
+  permission failure: immutable revision reads used `FOR SHARE`, which requires
+  an update privilege the restricted role intentionally does not have. Removed
+  the unnecessary row lock while retaining the locked parent plan and atomic
+  publication transaction; the regression now runs explicitly as the runtime
+  role.
+- Moved staff-triggered website, email, questionnaire, media, rich-text,
+  Proposal and Travel Pack previews into one shared responsive Faako dialog.
+  The existing dialog lifecycle provides focus containment and restoration,
+  Escape/backdrop dismissal and background scroll locking. Passive thumbnails
+  and in-editor image placement controls remain inline.
+- Tightened shared dropdown and combobox option shrinking and ellipsis behaviour
+  without altering stored values or applying global horizontal-overflow masks.
+  The isolated fixture now includes unusually long names, email addresses and
+  package labels.
+- Portal lint/typecheck, shared UI lint/typecheck, production build and all
+  90 portal tests passed. Isolated Chrome acceptance passed at 320, 375, 390,
+  430, 768 and 1440px with element-level overflow checks, modal Escape/focus
+  behaviour and a no-JavaScript public-page check. Hosted staging publication
+  remains unverified until the branch is merged and deployed; production was
+  not changed.
+
+## 2026-12-18 — Proposal and Travel Pack amendments
+
+- Added private update drafts for previously approved client records, preserving
+  the live revision until owner publication or explicit discard.
+- Added material proposal change detection and renewed participant acceptance;
+  non-material accepted changes retain attributed carry-forward decisions while
+  prior decisions remain immutable.
+- Added atomic revision-bound link replacement, client update dates and pack
+  expiry recalculation. Publication fails closed if required delivery
+  configuration is unavailable.
+- Added linked proposals after pack generation. Applying an accepted linked
+  proposal creates a pack amendment without moving or rewriting its payment
+  ledger. The pack retains both the proposal and exact accepted revision so a
+  later proposal update cannot silently change its delivery roster.
+- Updated the local demo workspace with the same update lifecycle. Isolated
+  PostgreSQL 17.11 passed 25/25 across 52 tables and 656 synthetic rows. API
+  tests passed 356/356, portal tests 89/89 and web tests 126/127 with one
+  intentional skip; affected lint, typecheck and builds also passed. The local
+  four-width browser flow passed with JavaScript and no-JavaScript coverage.
+- Migration deployment, hosted email/link receipt, remembered verification,
+  hosted mobile acceptance and merge remain open. No production action was
+  performed.
+
+## 2026-12-13 — Resend delivery webhook foundation
+
+- Added the existing TWE API route `/api/webhooks/resend` with exact raw-body
+  Svix signature verification, five-minute freshness enforcement and a strict
+  v1.1.0 delivery-event allowlist. Open/click events remain excluded.
+- Extended the existing enquiry notification worker to retain separate customer
+  and staff Resend IDs as tenant/environment-scoped communication messages in
+  the same transaction that completes the outbox job.
+- Delivery events are append-only and provider-event-idempotent. Current status
+  is reduced from the immutable event timeline, so delivery order cannot rewrite
+  history. A signed event racing message persistence receives a temporary
+  failure for Resend's retry path; no polling or additional service was added.
+- Full API regression passed 290/290; lint, typecheck and production build passed.
+  The isolated PostgreSQL 17.11 suite passed 20/20 with restart and exact logical
+  restore across 40 tables and 497 synthetic rows.
+- Staging webhook receipt/replay acceptance, central email history UI, actionable
+  dashboard failures and the remaining Questionnaire, Travel Plan and Staff
+  Access sender integrations are not yet claimed complete.
+
+## 2026-12-13 — Enquiry workspace lifecycle
+
+- Added tenant-scoped active/archived filtering, optimistic enquiry correction,
+  archive/restore and immutable correction history to the existing Enquiry
+  Details workspace; enquiry, questionnaire and Travel Plan statuses remain
+  independent.
+- Reused the existing permission, CSRF, audit, API client, Faako form/dialog,
+  icon, spacing and toast boundaries. No public deployment, customer message or
+  production database mutation is triggered by these staff operations.
+- Full API regression passed 286/286; portal regression passed 76/76. API and
+  portal lint, typecheck and production builds passed, including the portal
+  performance budget and repository security hook.
+- Questionnaire controls, linked Travel Plan creation, communications/activity
+  panels, Resend webhooks and central email history remain subsequent verified
+  slices rather than claimed completion.
+
 ## 2026-11-08 — Portal structure, isolated workspace and delivery refinements
 
 - Split portal React components, styles and utilities; vertically formatted

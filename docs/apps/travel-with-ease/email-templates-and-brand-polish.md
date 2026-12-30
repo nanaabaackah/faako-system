@@ -89,3 +89,59 @@ local TWE/shared UI source was archived before synchronisation. Private `.env`
 files, unrelated apps, the existing Git branch and unrelated lockfile edits were
 not changed by this transfer. Restart the normal dev command after further
 package/config updates; stale Vite optimiser state can prevent island hydration.
+
+## Personal client emails — 21 December 2026
+
+Owner direction: client emails greet the client by name, mention a few trip
+details and stay short.
+
+- Enquiry, questionnaire, proposal, travel pack and verification emails open
+  with "Hello [first name],", show one trip line (destination, dates and, for
+  enquiries, travellers) and close "Talk soon, Nana".
+  Missing details are left out. The reference and booking disclaimer are small
+  print. Updated proposals and packs say they were updated.
+- Wording helpers are in `src/notifications/trip-details.js`. They drop titles,
+  undecided destinations and link-like text from public form values.
+- Templates accept `{{firstName}}` and `{{trip}}` ("Lisbon trip", "trip to
+  Istanbul, Türkiye", or "trip") as well as `{{customer}}`, `{{service}}` and
+  `{{package}}`.
+- Copy already activated in the CMS keeps its saved subject, heading and
+  message, and gains the greeting, trip line, sign-off and small print. Edit it
+  in Email templates to adopt the new default wording.
+- Staff notices and invitations are unchanged. Staging still sends only to the
+  testing mailbox.
+
+## One catalogue for every email — 21 December 2026
+
+**Email templates** lists every email the system sends, in six groups:
+
+| Group | Emails | Editable |
+|---|---|---|
+| Enquiries | Enquiry acknowledgement, the four services, Package enquiry, Travel gift, Group, Celebration | Yes |
+| Questionnaires | Questionnaire received | Yes |
+| Proposals | Proposal ready; Proposal sent (staff alert) | Client email only |
+| Travel Packs | Travel pack ready; Travel pack sent (staff alert) | Client email only |
+| Verification | Proposal code, Travel pack code | Yes |
+| Administration | Staff invitation; New enquiry and review alerts (staff) | Invitation only |
+
+- **One package template.** Every package uses **Package enquiry**, which names
+  the package with `{{package}}`. Earlier package-specific templates stay in the
+  database with their history but are no longer sent.
+- **Each email shows only its own fields.** Proposal and travel pack emails have
+  a separate subject and message for updates. Fill-ins are listed above the
+  message: `{{firstName}}`, `{{customer}}`, `{{trip}}`, `{{proposal}}`,
+  `{{travelPack}}` and `{{code}}`, as relevant.
+- **Protected parts.** The secure link button, link expiry, travel dates and
+  the small print are added by the system and can't be edited out. A
+  verification template can't be saved without `{{code}}` in its heading or
+  message; if a saved template ever lacks it, the code is still added.
+- **Defaults are today's wording,** so nothing changes until a template is
+  edited and activated. Saving, preview, test sends, activation and version
+  history work as for the enquiry templates.
+- **Staff alerts** can be previewed but not edited.
+- **Environments.** Production promotion copies the enquiry templates only.
+  Questionnaire, proposal, travel pack and code templates are edited and
+  activated in each environment.
+
+Migration `045_transactional_email_templates.sql` only adds the new names to
+the allowed list. Deploy the API (which runs migrations) before the CMS.
