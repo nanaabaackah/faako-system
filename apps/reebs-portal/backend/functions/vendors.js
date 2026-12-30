@@ -1,5 +1,6 @@
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import { createLogger } from "./_shared/logger.js";
+import { validationIssues, vendorFormSchema } from "@faako/validation";
 import {
   getProductVendorIdsMap,
   getVendorProductSummaries,
@@ -79,6 +80,32 @@ const inTransaction = async (client, work) => {
     await client.query("ROLLBACK").catch(() => {});
     throw error;
   }
+};
+
+const hasField = (payload, field) => Object.prototype.hasOwnProperty.call(payload, field);
+
+// The portal's form schema, checked again here at the boundary (SU-06). A create
+// checks the whole form; an edit checks only the fields it sends (SU-03).
+const vendorEditSchema = vendorFormSchema.partial();
+const validateVendorPayload = (payload, { partial }) => {
+  const candidate = Object.fromEntries(
+    VENDOR_FIELDS.filter((field) => hasField(payload, field)).map((field) => [
+      field,
+      field === "suppliedItems" && typeof payload[field] === "string"
+        ? parseSuppliedItems(payload[field])
+        : payload[field],
+    ])
+  );
+  const result = (partial ? vendorEditSchema : vendorFormSchema).safeParse(candidate);
+  if (result.success) return null;
+  const issues = validationIssues(result.error);
+  return {
+    code: "VALIDATION_FAILED",
+    error: issues[0]?.field
+      ? `Check ${issues[0].field}: ${issues[0].message}`
+      : "Check the supplier details and try again.",
+    issues,
+  };
 };
 
 const uniqueTextList = (values = []) => {
@@ -406,6 +433,9 @@ export async function handler(event = {}) {
       }, { methods: VENDOR_METHODS });
     }
 
+    const invalid = validateVendorPayload(payload, { partial: event.httpMethod === "PUT" });
+    if (invalid) return respond(event, 400, invalid, { methods: VENDOR_METHODS });
+
     const name = cleanText(payload.name);
     const contactName = cleanText(payload.contactName) || null;
     const email = cleanText(payload.email) || null;
@@ -414,9 +444,10 @@ export async function handler(event = {}) {
     const address = cleanText(payload.address) || null;
     const bankName = cleanText(payload.bankName) || null;
     const bankAccount = cleanText(payload.bankAccount) || null;
-    const leadTimeDays = Number.isFinite(Number(payload.leadTimeDays))
-      ? Math.max(0, Number(payload.leadTimeDays))
-      : null;
+    // Blank means "not known", not zero days.
+    const leadTimeDays = payload.leadTimeDays === null || String(payload.leadTimeDays ?? "").trim() === ""
+      ? null
+      : Number(payload.leadTimeDays);
     const suppliedItems = parseSuppliedItems(payload.suppliedItems);
     const notes = cleanText(payload.notes) || null;
 

@@ -199,3 +199,36 @@ test("auto-link saves its links and one audit entry together (SU-02)", async () 
   assert.equal((await send("PATCH", { action: "autolink-products" })).statusCode, 500);
   assert.equal(state.calls.at(-1).sql, "ROLLBACK");
 });
+
+test("supplier details are checked on the server with the portal's schema (SU-06)", async () => {
+  reset();
+  const badEmail = await send("POST", { name: "New supplier", email: "not-an-email" });
+  assert.equal(badEmail.statusCode, 400);
+  assert.equal(JSON.parse(badEmail.body).code, "VALIDATION_FAILED");
+  assert.equal(JSON.parse(badEmail.body).issues[0].field, "email");
+
+  for (const leadTimeDays of [400, 2.5, -1, "12 days"]) {
+    reset();
+    const response = await send("PUT", { id: 3, leadTimeDays });
+    assert.equal(response.statusCode, 400, `lead time ${leadTimeDays}`);
+    assert.equal(vendorUpdate(), undefined);
+  }
+
+  reset();
+  assert.equal((await send("POST", { name: "x".repeat(201) })).statusCode, 400);
+  assert.equal(state.calls.some(({ sql }) => sql.startsWith("INSERT")), false);
+});
+
+test("an edit is checked only on the fields it sends, and a blank lead time is cleared, not zero", async () => {
+  reset();
+  assert.equal((await send("PUT", { id: 3, phone: "+233 24 111 1111" })).statusCode, 200);
+
+  reset();
+  assert.equal((await send("PUT", { id: 3, leadTimeDays: "" })).statusCode, 200);
+  assert.deepEqual(vendorUpdate().values, [null, 3, 7]);
+
+  reset();
+  assert.equal((await send("PUT", { id: 3, leadTimeDays: "14" })).statusCode, 200);
+  assert.deepEqual(vendorUpdate().values, [14, 3, 7]);
+});
+
