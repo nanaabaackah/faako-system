@@ -23,6 +23,10 @@ globalThis[key] = {
     async connect() {},
     async end() {},
     async query(sql) {
+      if (/^SELECT "updatedAt" FROM "customer"/.test(sql)) {
+        state.calls.push("LOCK customer");
+        return { rows: [{ updatedAt: state.storedUpdatedAt }] };
+      }
       state.calls.push(sql);
       return { rows: [] };
     },
@@ -205,4 +209,20 @@ test("an archived customer's details open, so it can be reviewed before reactiva
   const body = JSON.parse(response.body);
   assert.ok(body.customer.deletedAt);
   assert.equal(body.permissions.canArchiveCustomer, true);
+});
+
+test("a stale customer edit gets a conflict instead of overwriting (CS-06)", async () => {
+  const loadedAt = "2026-12-30T10:00:00.123Z";
+  reset({ storedUpdatedAt: new Date("2026-12-30T10:05:00.456Z") });
+  const response = await send("PUT", { id: 42, name: "Ama K. Mensah", expectedUpdatedAt: loadedAt });
+  assert.equal(response.statusCode, 409);
+  assert.equal(JSON.parse(response.body).code, "CUSTOMER_CHANGED");
+  assert.deepEqual(state.calls, ["BEGIN", "LOCK customer", "ROLLBACK"]);
+
+  reset({ storedUpdatedAt: new Date(loadedAt) });
+  assert.equal((await send("PUT", { id: 42, name: "Ama K. Mensah", expectedUpdatedAt: loadedAt })).statusCode, 200);
+  assert.deepEqual(state.calls, ["BEGIN", "LOCK customer", "UPDATE customer", "AUDIT CUSTOMER_UPDATED", "COMMIT"]);
+
+  reset();
+  assert.equal((await send("PUT", { id: 42, expectedUpdatedAt: "not a date" })).statusCode, 400);
 });

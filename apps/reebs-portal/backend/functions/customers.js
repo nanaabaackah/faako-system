@@ -114,6 +114,26 @@ const customerPermissions = (authUser) => ({
   canArchiveCustomer: hasPermission(authUser, "customers:archive"),
 });
 
+const staleCustomer = (event) => json(event, 409, {
+  code: "CUSTOMER_CHANGED",
+  error: "This customer was changed by someone else. Reload it and try again.",
+});
+
+// Optional version token (CS-06): the updatedAt the editor loaded. The row is
+// locked and compared in JavaScript, where both values come from the same driver,
+// so the column's lack of a time zone cannot cause a false conflict.
+const assertCustomerUnchanged = async (client, organizationId, customerId, expectedUpdatedAt) => {
+  if (!expectedUpdatedAt) return;
+  const result = await client.query(
+    `SELECT "updatedAt" FROM "customer" WHERE id = $1 AND "organizationId" = $2 FOR UPDATE`,
+    [customerId, organizationId]
+  );
+  const stored = result.rows?.[0]?.updatedAt;
+  if (stored && new Date(stored).getTime() !== expectedUpdatedAt.getTime()) {
+    throw Object.assign(new Error("Customer changed since it was loaded."), { code: "CUSTOMER_CHANGED" });
+  }
+};
+
 const identityConflict = (event) => json(event, 409, {
   code: CUSTOMER_ERROR_CODES.ALREADY_EXISTS,
   error: "That phone number or email already belongs to another customer.",
@@ -416,6 +436,14 @@ export async function handler(event = {}) {
         });
       }
 
+      let expectedUpdatedAt = null;
+      if (body.expectedUpdatedAt) {
+        expectedUpdatedAt = new Date(body.expectedUpdatedAt);
+        if (Number.isNaN(expectedUpdatedAt.getTime())) {
+          return json(event, 400, { error: "expectedUpdatedAt must be a date." });
+        }
+      }
+
       let segmentOverride;
       if (Object.prototype.hasOwnProperty.call(body, "segmentOverride")) {
         segmentOverride = body.segmentOverride ? String(body.segmentOverride).trim().toLowerCase() : null;
@@ -426,6 +454,7 @@ export async function handler(event = {}) {
       let customer;
       try {
         customer = await inTransaction(client, async () => {
+          await assertCustomerUnchanged(client, organizationId, customerId, expectedUpdatedAt);
           const updated = await updateCustomer(client, organizationId, customerId, input.value, { segmentOverride });
           if (!updated) return null;
           await writeCustomerAudit(client, event, {
@@ -433,12 +462,13 @@ export async function handler(event = {}) {
             organizationId,
             action: "CUSTOMER_UPDATED",
             customer: updated,
-            metadata: { fields: Object.keys(body).filter((key) => key !== "id") },
+            metadata: { fields: Object.keys(body).filter((key) => !["id", "expectedUpdatedAt"].includes(key)) },
           });
           return updated;
         });
       } catch (error) {
         if (isCustomerIdentityConflict(error)) return identityConflict(event);
+        if (error?.code === "CUSTOMER_CHANGED") return staleCustomer(event);
         throw error;
       }
       if (!customer) return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });
