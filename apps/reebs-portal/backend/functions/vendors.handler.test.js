@@ -28,10 +28,18 @@ globalThis[key] = {
     state.calls.push({ sql: text, values });
     if (/information_schema\.columns/.test(text)) return { rowCount: 1, rows: [{ "?column?": 1 }] };
     if (/^SELECT v\.id, v\.name, v\."contactName"/.test(text)) return { rowCount: 1, rows: [vendorRow] };
+    if (/^SELECT v\.id, v\.name, COALESCE\(v\."suppliedItems"/.test(text)) {
+      return { rowCount: 1, rows: [{ id: 3, name: vendorRow.name, suppliedItems: ["foil balloon"] }] };
+    }
+    if (/^SELECT id, name, stock FROM "product"/.test(text)) {
+      return { rowCount: 2, rows: [{ id: 11, name: "Gold foil balloon", stock: 4 }, { id: 12, name: "Party hat", stock: 9 }] };
+    }
     if (/^SELECT l\."vendorId"/.test(text)) return { rowCount: 1, rows: [{ vendorId: 3, productCount: 2, productNames: ["Balloon arch", "Foil balloon"] }] };
-    if (/^UPDATE "vendor"/.test(text)) return { rowCount: state.updateRowCount ?? 1, rows: [{ ...vendorRow, id: values.at(-2) }] };
+    if (/^UPDATE "vendor"/.test(text)) return { rowCount: state.updateRowCount ?? 1, rows: [state.updatedRow || vendorRow] };
     if (/^INSERT INTO "vendor"/.test(text)) return { rowCount: 1, rows: [{ ...vendorRow, id: 4 }] };
-    if (/^SELECT 1 FROM "vendor"/.test(text)) return { rowCount: state.exists ? 1 : 0, rows: state.exists ? [{}] : [] };
+    if (/^SELECT \* FROM "vendor" WHERE id = \$1 AND "organizationId" = \$2 FOR UPDATE$/.test(text)) {
+      return { rowCount: state.current ? 1 : 0, rows: state.current ? [state.current] : [] };
+    }
     return { rowCount: 0, rows: [] };
   },
   auth: async () => ({ authUser: { id: 9, role: "admin", fullName: "Test Admin" }, organizationId: 7 }),
@@ -61,7 +69,7 @@ after(() => {
 });
 
 const reset = (extra = {}) => {
-  state = { calls: [], ...extra };
+  state = { calls: [], current: vendorRow, ...extra };
 };
 const send = (httpMethod, body) => handler({ httpMethod, body: body === undefined ? undefined : JSON.stringify(body) });
 
@@ -109,13 +117,81 @@ test("an edit with no vendor fields is refused", async () => {
 
 test("a stale version token gets a conflict instead of overwriting (SU-03)", async () => {
   const expectedUpdatedAt = "2026-12-30T10:00:00.123Z";
-  reset({ updateRowCount: 0, exists: true });
+  reset({ updateRowCount: 0 });
   const response = await send("PUT", { id: 3, phone: "+233 24 111 1111", expectedUpdatedAt });
   assert.equal(response.statusCode, 409);
   assert.equal(JSON.parse(response.body).code, "VENDOR_CHANGED");
   assert.match(vendorUpdate().sql, /date_trunc\('milliseconds', "updatedAt"\) = \$4::timestamptz/);
   assert.equal(vendorUpdate().values.at(-1), expectedUpdatedAt);
 
-  reset({ updateRowCount: 0, exists: false });
+  reset({ updateRowCount: 0, current: null });
   assert.equal((await send("PUT", { id: 3, phone: "+233 24 111 1111", expectedUpdatedAt })).statusCode, 404);
+});
+
+const audits = () => state.calls.filter(({ sql }) => sql.startsWith("AUDIT "));
+// The column checks (information_schema) are left out: they come before any change.
+const sqlTrail = () => state.calls
+  .filter(({ sql }) => !/information_schema/.test(sql))
+  .map(({ sql }) => sql.split(" ").slice(0, 3).join(" "));
+
+test("creating a vendor writes an audit entry in the same transaction (SU-02)", async () => {
+  reset();
+  const response = await send("POST", { ...vendorRow, id: undefined });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(sqlTrail(), [
+    "BEGIN", 'INSERT INTO "vendor"', "AUDIT VENDOR_CREATED", "COMMIT",
+  ]);
+  const [{ values: audit }] = audits();
+  assert.equal(audit.targetType, "vendor");
+  assert.equal(audit.organizationId, 7);
+  assert.equal(audit.userId, 9);
+});
+
+test("an edit audits the changed field names and never bank or Mobile Money values (SU-02)", async () => {
+  reset({ updatedRow: { ...vendorRow, bankAccount: "1111111111", mobileMoneyNumber: "0241111111" } });
+  const response = await send("PUT", {
+    id: 3,
+    bankAccount: "1111111111",
+    mobileMoneyNumber: "0241111111",
+    notes: vendorRow.notes,
+  });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(sqlTrail(), [
+    "BEGIN", 'SELECT * FROM', 'UPDATE "vendor" SET', "AUDIT VENDOR_UPDATED", "COMMIT",
+  ]);
+  const [{ values: audit }] = audits();
+  assert.deepEqual(audit.metadata, { fields: ["mobileMoneyNumber", "bankAccount"] }, "notes did not change");
+  const serialized = JSON.stringify(audit);
+  assert.equal(serialized.includes("1111111111"), false);
+  assert.equal(serialized.includes("0241111111"), false);
+});
+
+test("an edit that changes nothing writes no audit entry", async () => {
+  reset();
+  assert.equal((await send("PUT", { id: 3, notes: vendorRow.notes })).statusCode, 200);
+  assert.equal(audits().length, 0);
+});
+
+test("a failed vendor audit write rolls the edit back (SU-02)", async () => {
+  reset({ auditFails: true });
+  const response = await send("POST", { name: "New supplier" });
+  assert.equal(response.statusCode, 500);
+  assert.equal(state.calls.at(-1).sql, "ROLLBACK");
+});
+
+test("auto-link saves its links and one audit entry together (SU-02)", async () => {
+  reset();
+  const response = await send("PATCH", { action: "autolink-products" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(JSON.parse(response.body).linkedCount, 1);
+
+  const trail = sqlTrail();
+  assert.equal(trail.indexOf("BEGIN") < trail.indexOf("AUDIT VENDOR_PRODUCTS_LINKED"), true);
+  assert.equal(trail.at(-1), "COMMIT");
+  const [{ values: audit }] = audits();
+  assert.deepEqual(audit.metadata.links, [{ productId: 11, vendorIds: [3] }]);
+
+  reset({ auditFails: true });
+  assert.equal((await send("PATCH", { action: "autolink-products" })).statusCode, 500);
+  assert.equal(state.calls.at(-1).sql, "ROLLBACK");
 });

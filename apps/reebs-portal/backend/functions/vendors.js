@@ -11,6 +11,7 @@ import {
   requirePermission,
   respond,
 } from "./_shared/internalApi.js";
+import { getEventHeader, getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
 
 const VENDOR_METHODS = "GET,POST,PUT,PATCH,OPTIONS";
 
@@ -36,6 +37,62 @@ const hasColumn = async (client, tableName, columnName) => {
 };
 
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
+
+export const VENDOR_FIELDS = Object.freeze([
+  "name",
+  "contactName",
+  "email",
+  "phone",
+  "mobileMoneyNumber",
+  "address",
+  "bankName",
+  "bankAccount",
+  "leadTimeDays",
+  "suppliedItems",
+  "notes",
+]);
+
+const sameValue = (left, right) => {
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return JSON.stringify(left || []) === JSON.stringify(right || []);
+  }
+  return (left ?? null) === (right ?? null)
+    || (left != null && right != null && String(left) === String(right));
+};
+
+// One audit entry per vendor change (SU-02). It names the fields that changed and
+// never their values, so bank and Mobile Money details stay out of the audit log.
+const writeVendorAudit = (client, event, { authUser, organizationId, action, vendor, summary, metadata = {} }) =>
+  writeAuditLog(client, {
+    userId: authUser?.id ?? null,
+    organizationId,
+    action,
+    targetType: "vendor",
+    targetId: String(vendor?.id ?? ""),
+    source: "api",
+    category: "vendor",
+    severity: "info",
+    status: "ok",
+    summary,
+    actorLabel: authUser?.fullName || authUser?.email || "User",
+    requestId: getEventHeader(event, "x-request-id"),
+    ipAddress: getEventIpAddress(event),
+    metadata,
+  });
+
+const sentValue = (value) => (Array.isArray(value) ? value.length > 0 : value !== null && value !== undefined && value !== "");
+
+const inTransaction = async (client, work) => {
+  await client.query("BEGIN");
+  try {
+    const result = await work();
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  }
+};
 
 const uniqueTextList = (values = []) => {
   const seen = new Set();
@@ -164,7 +221,7 @@ export async function handler(event = {}) {
     if (authResult.errorResponse) {
       return authResult.errorResponse;
     }
-    const { organizationId } = authResult;
+    const { authUser, organizationId } = authResult;
     // No write here: every path that sets product."vendorId" also writes its
     // productVendorLink row (setProductVendorLinks), so reads stay reads (SU-01).
     const hasVendorOrganizationId = await hasColumn(client, "vendor", "organizationId");
@@ -298,44 +355,68 @@ export async function handler(event = {}) {
       let skippedCount = 0;
       let ambiguousCount = 0;
       const linkedItems = [];
+      // All links and their audit entry are saved together, or none are.
+      await client.query("BEGIN");
+      try {
+        for (const product of productRows) {
+          const currentVendorIds = linkedVendorIdsByProduct.get(Number(product.id)) || [];
+          if (!(Number.isFinite(vendorIdFilter) && vendorIdFilter > 0) && currentVendorIds.length) {
+            skippedCount += 1;
+            continue;
+          }
 
-      for (const product of productRows) {
-        const currentVendorIds = linkedVendorIdsByProduct.get(Number(product.id)) || [];
-        if (!(Number.isFinite(vendorIdFilter) && vendorIdFilter > 0) && currentVendorIds.length) {
-          skippedCount += 1;
-          continue;
+          const matches = collectVendorMatches(product.name, vendors);
+          if (!matches.length) continue;
+
+          const newMatches = matches.filter((match) => !currentVendorIds.includes(match.vendorId));
+          if (!newMatches.length) {
+            skippedCount += 1;
+            continue;
+          }
+
+          const nextVendorIds = currentVendorIds.length
+            ? [...currentVendorIds, ...newMatches.map((match) => match.vendorId)]
+            : newMatches.map((match) => match.vendorId);
+          await setProductVendorLinks(client, {
+            organizationId,
+            productId: product.id,
+            vendorIds: nextVendorIds,
+          });
+          linkedVendorIdsByProduct.set(Number(product.id), nextVendorIds);
+
+          linkedCount += newMatches.length;
+          linkedProductCount += 1;
+          linkedItems.push({
+            productId: Number(product.id),
+            productName: product.name || "Untitled product",
+            linkedVendors: newMatches.map((match) => ({
+              vendorId: match.vendorId,
+              vendorName: match.vendorName,
+              matchedOn: match.suppliedItem,
+            })),
+          });
         }
-
-        const matches = collectVendorMatches(product.name, vendors);
-        if (!matches.length) continue;
-
-        const newMatches = matches.filter((match) => !currentVendorIds.includes(match.vendorId));
-        if (!newMatches.length) {
-          skippedCount += 1;
-          continue;
+        if (linkedCount) {
+          await writeVendorAudit(client, event, {
+            authUser,
+            organizationId,
+            action: "VENDOR_PRODUCTS_LINKED",
+            vendor: { id: Number.isFinite(vendorIdFilter) && vendorIdFilter > 0 ? vendorIdFilter : "all" },
+            summary: `Auto-linked ${linkedCount} vendor link${linkedCount === 1 ? "" : "s"} across ${linkedProductCount} product${linkedProductCount === 1 ? "" : "s"}.`,
+            metadata: {
+              linkedCount,
+              linkedProductCount,
+              links: linkedItems.slice(0, 200).map((item) => ({
+                productId: item.productId,
+                vendorIds: item.linkedVendors.map((vendor) => vendor.vendorId),
+              })),
+            },
+          });
         }
-
-        const nextVendorIds = currentVendorIds.length
-          ? [...currentVendorIds, ...newMatches.map((match) => match.vendorId)]
-          : newMatches.map((match) => match.vendorId);
-        await setProductVendorLinks(client, {
-          organizationId,
-          productId: product.id,
-          vendorIds: nextVendorIds,
-        });
-        linkedVendorIdsByProduct.set(Number(product.id), nextVendorIds);
-
-        linkedCount += newMatches.length;
-        linkedProductCount += 1;
-        linkedItems.push({
-          productId: Number(product.id),
-          productName: product.name || "Untitled product",
-          linkedVendors: newMatches.map((match) => ({
-            vendorId: match.vendorId,
-            vendorName: match.vendorName,
-            matchedOn: match.suppliedItem,
-          })),
-        });
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
       }
 
       return respond(event, 200, {
@@ -367,30 +448,42 @@ export async function handler(event = {}) {
     if (event.httpMethod === "POST") {
       if (!name) return respond(event, 400, { error: "Vendor name is required." }, { methods: VENDOR_METHODS });
 
-      const result = await client.query(
-        `INSERT INTO "vendor"
-          (${hasVendorOrganizationId ? `"organizationId", ` : ""}name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt")
-         VALUES (${hasVendorOrganizationId ? `$1, ` : ""}$${hasVendorOrganizationId ? 2 : 1}, $${hasVendorOrganizationId ? 3 : 2}, $${hasVendorOrganizationId ? 4 : 3}, $${hasVendorOrganizationId ? 5 : 4}, $${hasVendorOrganizationId ? 6 : 5}, $${hasVendorOrganizationId ? 7 : 6}, $${hasVendorOrganizationId ? 8 : 7}, $${hasVendorOrganizationId ? 9 : 8}, $${hasVendorOrganizationId ? 10 : 9}, $${hasVendorOrganizationId ? 11 : 10}, $${hasVendorOrganizationId ? 12 : 11}, NOW(), NOW())
-         RETURNING id, name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt"`,
-        hasVendorOrganizationId
-          ? [
-              organizationId,
-              name,
-              contactName,
-              email,
-              phone,
-              mobileMoneyNumber,
-              address,
-              bankName,
-              bankAccount,
-              leadTimeDays,
-              suppliedItems,
-              notes,
-            ]
-          : [name, contactName, email, phone, mobileMoneyNumber, address, bankName, bankAccount, leadTimeDays, suppliedItems, notes]
-      );
+      const created = await inTransaction(client, async () => {
+        const result = await client.query(
+          `INSERT INTO "vendor"
+            (${hasVendorOrganizationId ? `"organizationId", ` : ""}name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt")
+           VALUES (${hasVendorOrganizationId ? `$1, ` : ""}$${hasVendorOrganizationId ? 2 : 1}, $${hasVendorOrganizationId ? 3 : 2}, $${hasVendorOrganizationId ? 4 : 3}, $${hasVendorOrganizationId ? 5 : 4}, $${hasVendorOrganizationId ? 6 : 5}, $${hasVendorOrganizationId ? 7 : 6}, $${hasVendorOrganizationId ? 8 : 7}, $${hasVendorOrganizationId ? 9 : 8}, $${hasVendorOrganizationId ? 10 : 9}, $${hasVendorOrganizationId ? 11 : 10}, $${hasVendorOrganizationId ? 12 : 11}, NOW(), NOW())
+           RETURNING id, name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt"`,
+          hasVendorOrganizationId
+            ? [
+                organizationId,
+                name,
+                contactName,
+                email,
+                phone,
+                mobileMoneyNumber,
+                address,
+                bankName,
+                bankAccount,
+                leadTimeDays,
+                suppliedItems,
+                notes,
+              ]
+            : [name, contactName, email, phone, mobileMoneyNumber, address, bankName, bankAccount, leadTimeDays, suppliedItems, notes]
+        );
 
-      return respond(event, 200, result.rows[0], { methods: VENDOR_METHODS });
+        const vendor = result.rows[0];
+        await writeVendorAudit(client, event, {
+          authUser,
+          organizationId,
+          action: "VENDOR_CREATED",
+          vendor,
+          summary: `Created vendor ${vendor.name}.`,
+          metadata: { fields: VENDOR_FIELDS.filter((field) => sentValue(vendor[field])) },
+        });
+        return vendor;
+      });
+      return respond(event, 200, created, { methods: VENDOR_METHODS });
     }
 
     const id = Number(payload.id);
@@ -446,29 +539,50 @@ export async function handler(event = {}) {
       where.push(`date_trunc('milliseconds', "updatedAt") = $${values.length}::timestamptz`);
     }
 
-    const result = await client.query(
-      `UPDATE "vendor"
-       SET ${updates.join(", ")}
-       WHERE ${where.join(" AND ")}
-       RETURNING id, name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt"`,
-      values
-    );
-    if (result.rowCount === 0) {
-      if (expectedUpdatedAt) {
-        const exists = await client.query(
-          `SELECT 1 FROM "vendor" WHERE id = $1${hasVendorOrganizationId ? ` AND "organizationId" = $2` : ""}`,
-          hasVendorOrganizationId ? [id, organizationId] : [id]
-        );
-        if (exists.rowCount) {
-          return respond(event, 409, {
-            code: "VENDOR_CHANGED",
-            error: "This vendor was changed by someone else. Reload it and try again.",
-          }, { methods: VENDOR_METHODS });
-        }
+    const outcome = await inTransaction(client, async () => {
+      const currentResult = await client.query(
+        `SELECT * FROM "vendor" WHERE id = $1${hasVendorOrganizationId ? ` AND "organizationId" = $2` : ""} FOR UPDATE`,
+        hasVendorOrganizationId ? [id, organizationId] : [id]
+      );
+      const current = currentResult.rows?.[0];
+      if (!current) return { status: 404 };
+
+      const result = await client.query(
+        `UPDATE "vendor"
+         SET ${updates.join(", ")}
+         WHERE ${where.join(" AND ")}
+         RETURNING id, name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt"`,
+        values
+      );
+      // The row is locked, so no match here means the version token is stale.
+      if (result.rowCount === 0) return { status: 409 };
+
+      const vendor = result.rows[0];
+      const changedFields = VENDOR_FIELDS.filter(
+        (field) => Object.prototype.hasOwnProperty.call(payload, field) && !sameValue(current[field], vendor[field])
+      );
+      if (changedFields.length) {
+        await writeVendorAudit(client, event, {
+          authUser,
+          organizationId,
+          action: "VENDOR_UPDATED",
+          vendor,
+          summary: `Updated vendor ${vendor.name} (${changedFields.join(", ")}).`,
+          metadata: { fields: changedFields },
+        });
       }
+      return { status: 200, vendor };
+    });
+    if (outcome.status === 404) {
       return respond(event, 404, { error: "Vendor not found." }, { methods: VENDOR_METHODS });
     }
-    return respond(event, 200, result.rows[0], { methods: VENDOR_METHODS });
+    if (outcome.status === 409) {
+      return respond(event, 409, {
+        code: "VENDOR_CHANGED",
+        error: "This vendor was changed by someone else. Reload it and try again.",
+      }, { methods: VENDOR_METHODS });
+    }
+    return respond(event, 200, outcome.vendor, { methods: VENDOR_METHODS });
   } catch (err) {
     console.error("❌ Vendors error:", err);
     return respond(event, 500, { error: "Failed to process vendors." }, { methods: VENDOR_METHODS });
