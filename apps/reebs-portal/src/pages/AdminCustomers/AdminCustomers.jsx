@@ -28,6 +28,8 @@ import {
   getLastTouch,
   getQuantile,
   getSegmentLabel,
+  FINISHED_REQUEST_STATUSES,
+  isOpenFollowUpTask,
   readResponseError,
   toCustomerForm,
   toNumber,
@@ -74,6 +76,7 @@ export default function AdminCustomers() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailSaving, setDetailSaving] = useState(false);
   const [requestStatusSavingId, setRequestStatusSavingId] = useState(null);
+  const [taskSavingId, setTaskSavingId] = useState(null);
   const [detailError, setDetailError] = useState("");
   const [detail, setDetail] = useState(null);
   const [detailForm, setDetailForm] = useState(EMPTY_CUSTOMER_FORM);
@@ -743,6 +746,8 @@ export default function AdminCustomers() {
 
       const payload = await response.json();
       const updatedRequest = payload?.request;
+      // Finishing an enquiry closes its open follow-up tasks on the server (CS-08).
+      const isFinished = FINISHED_REQUEST_STATUSES.has(status);
       setDetail((current) =>
         current
           ? {
@@ -750,6 +755,13 @@ export default function AdminCustomers() {
             contactRequests: (current.contactRequests || []).map((item) =>
               item.id === requestId ? { ...item, ...updatedRequest } : item
             ),
+            activities: isFinished
+              ? (current.activities || []).map((activity) =>
+                isOpenFollowUpTask(activity) && Number(activity.contactRequestId) === requestId
+                  ? { ...activity, status: "done" }
+                  : activity
+              )
+              : current.activities,
           }
           : current
       );
@@ -760,6 +772,40 @@ export default function AdminCustomers() {
       pushToast({ tone: "danger", title: "Enquiry not updated", message: err.message || "Failed to update the enquiry." });
     } finally {
       setRequestStatusSavingId(null);
+    }
+  };
+
+  const completeFollowUpTask = async (task) => {
+    const taskId = Number(task?.id);
+    if (!Number.isFinite(taskId) || taskSavingId === taskId) return;
+
+    setTaskSavingId(taskId);
+    try {
+      const response = await reebsApiResponse("/api/contactRequests", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId }),
+      });
+      if (!response.ok) {
+        throw new Error(await readResponseError(response, "Failed to update the follow-up."));
+      }
+      const payload = await response.json();
+      setDetail((current) =>
+        current
+          ? {
+            ...current,
+            activities: (current.activities || []).map((activity) =>
+              activity.id === taskId ? { ...activity, ...(payload?.task || {}), status: "done" } : activity
+            ),
+          }
+          : current
+      );
+      pushToast({ tone: "success", title: "Follow-up done", message: task.title || "The follow-up is marked done." });
+    } catch (err) {
+      console.error("Failed to complete follow-up", err);
+      pushToast({ tone: "danger", title: "Follow-up not updated", message: err.message || "Failed to update the follow-up." });
+    } finally {
+      setTaskSavingId(null);
     }
   };
 
@@ -905,6 +951,8 @@ export default function AdminCustomers() {
         onReactivate={reactivateCustomer}
         removingCustomerId={removingCustomerId}
         requestStatusSavingId={requestStatusSavingId}
+        taskSavingId={taskSavingId}
+        onCompleteTask={completeFollowUpTask}
         onClose={closeDetail}
         onSave={saveCustomer}
         onArchive={archiveCustomer}

@@ -16,6 +16,7 @@ import {
   formatDate,
   formatMoney,
   getSegmentLabel,
+  isOpenFollowUpTask,
 } from "../crmShared";
 import { getEnquiryDifferences, isWebsiteEnquiry } from "../enquiryIdentity";
 import CustomerActivityList from "./CustomerActivityList";
@@ -51,6 +52,8 @@ export default function CustomerDetailDrawer({
   onReactivate,
   removingCustomerId,
   requestStatusSavingId,
+  taskSavingId,
+  onCompleteTask,
   onClose,
   onSave,
   onArchive,
@@ -309,7 +312,17 @@ export default function CustomerDetailDrawer({
             title: activity.title || activity.type || `Activity #${activity.id}`,
             subtitle: activity.dueAt ? `Due ${formatDate(activity.dueAt)}` : formatDate(activity.createdAt),
           })}
-          renderValue={(activity) => activity.status || "-"}
+          renderValue={(activity) => canEdit && isOpenFollowUpTask(activity) ? (
+            <button
+              type="button"
+              className="admin-secondary crm-button"
+              onClick={() => onCompleteTask(activity)}
+              disabled={taskSavingId === activity.id}
+              aria-label={`Mark ${activity.title || "follow-up"} done`}
+            >
+              {taskSavingId === activity.id ? "Saving..." : "Mark done"}
+            </button>
+          ) : activity.status || "-"}
         />
       </div>
     </ERPDrawer>
