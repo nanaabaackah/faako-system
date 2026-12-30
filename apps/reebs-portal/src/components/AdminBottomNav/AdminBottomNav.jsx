@@ -1,4 +1,6 @@
 import React, { useMemo } from "react";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminBottomNav.css";
 import { Link, useLocation } from "react-router-dom";
 import { ErpStatusBadge } from "@faako/ui";
@@ -52,7 +54,7 @@ function AdminBottomNav() {
   const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 
   return (
-    <div className="reebs-quick-access-shell">
+    <header className="reebs-quick-access-shell">
     <nav
       className="reebs-quick-access"
       aria-label="Quick access"
@@ -111,7 +113,7 @@ function AdminBottomNav() {
       <span className="reebs-quick-access-account__avatar">{avatar ? <img src={avatar} alt="" /> : initials}</span>
       <span><strong>{name}</strong><small>Your account</small></span>
     </Link>
-    </div>
+    </header>
   );
 }
 

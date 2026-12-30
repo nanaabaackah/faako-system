@@ -37,22 +37,12 @@ flowchart LR
 ```
 
 ## Route Map
-Public pages:
-- `/` -> Home
-- `/about` -> About
-- `/shop` -> Shop
-- `/rentals` -> Rentals list
-- `/rentals/:slug` -> RentalItem detail
-- `/gallery` -> Gallery
-- `/faq` -> FAQ
-- `/contact` -> Contact
-- `/book` -> Rental booking form
-- `/cart` -> Cart
-- `/checkout` -> Checkout
-- `/privacy-policy`, `/refund-policy`, `/delivery-policy`, `/terms-of-service`
+Public pages live on the REEBS Website (Astro), not in the portal. Any other path
+redirects to sign-in or to the dashboard (`src/app/routeConfig.js` is the source of truth).
 
 Auth and admin pages:
-- `/login` -> Admin login
+- `/login` -> Staff sign-in, and `/reset-password`. Both use a plain portal frame with the
+  REEBS Portal mark and no website header, cart or footer (UI-08, 28 Dec 2026).
 - `/admin` -> Admin dashboard (KPIs)
 - `/admin/inventory` -> Inventory
 - `/admin/orders` -> Orders list
@@ -203,10 +193,11 @@ repeat-customer rate, and predicted inventory cover. The panel identifies whethe
 result came from the isolated Python service or the built-in fallback.
 
 ## UI and Styling
-- Global styles: `src/index.css`, `src/styles/reset.css`.
-- Page styles: `src/pages/master.css` and per-component CSS files.
-- `ClickSpark` adds cursor spark effects site-wide.
-- `BackToTop` provides navigation back to the top of long pages.
+- Global styles: `src/index.css` (which loads `src/styles/global.css`) and `@faako/ui/compat.css`.
+- Shared admin styles: `src/styles/admin.css`. Import it from JavaScript, just before the page's
+  own stylesheet (`import "../../styles/admin.css";`), never with a CSS `@import`: a CSS import
+  copies the whole file into that page's chunk. `src/styles/adminStylesLoadOnce.test.js` checks this.
+- Page styles: per-page and per-component CSS files beside their components.
 
 ## Testing
 - Playwright tests live in `tests/` with config in `playwright.config.ts`.

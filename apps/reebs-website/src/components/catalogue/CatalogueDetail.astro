@@ -1,7 +1,11 @@
 ---
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
+import { buildWhatsAppEnquiryUrl } from "../../config/storefrontCommerce.js";
 const { item } = Astro.props;
 const isRental = item.kind === "rental";
+// While ordering or booking is paused for this kind of item, the enquiry leads (R7).
+const commerceOpen = isRental ? REEBS_PUBLIC_COMMERCE.bookingEnabled : REEBS_PUBLIC_COMMERCE.checkoutEnabled;
+const enquiryUrl = buildWhatsAppEnquiryUrl(item.name);
 const basePath = isRental ? "/rentals" : "/shop";
 const categoryPath = `${basePath}/category/${item.categorySlug}`;
 const formatter = new Intl.NumberFormat("en-GH", {
@@ -53,12 +57,25 @@ const formatter = new Intl.NumberFormat("en-GH", {
             : "Date availability is confirmed after your booking request."}
       </p>
       <div class="catalogue-detail__actions">
-        <a class="btn btn-primary" href={isRental ? `/book?rental=${item.slug}` : `/shop?q=${encodeURIComponent(item.name)}`}>
-          {isRental ? "Request this rental" : "Find in live shop"}
-        </a>
-        <a class="btn btn-secondary" href="https://wa.me/233244238419" target="_blank" rel="noopener noreferrer">
-          Ask on WhatsApp
-        </a>
+        {commerceOpen ? (
+          <>
+            <a class="btn btn-primary" href={isRental ? `/book?rental=${item.slug}` : `/shop?q=${encodeURIComponent(item.name)}`}>
+              {isRental ? "Request this rental" : "Find in live shop"}
+            </a>
+            <a class="btn btn-secondary" href={enquiryUrl} target="_blank" rel="noopener noreferrer">
+              Ask on WhatsApp
+            </a>
+          </>
+        ) : (
+          <>
+            <a class="btn btn-primary" href={enquiryUrl} target="_blank" rel="noopener noreferrer">
+              Ask on WhatsApp
+            </a>
+            <a class="btn btn-secondary" href={categoryPath}>
+              More in {item.category}
+            </a>
+          </>
+        )}
       </div>
     </div>
   </article>

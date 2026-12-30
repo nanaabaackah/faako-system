@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { getPublicStockUnits } from "../../utils/publicStock.js";
 import { REEBS_PUBLIC_COMMERCE } from "@faako/config";
+import "../../styles/public.css";
 import "./RentalItem.css";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { goBack, goToPage } from "../../utils/siteNavigation.js";
 import AddToCartButton from "/src/components/AddToCartButton/AddToCartButton";
 import { AppIcon } from "/src/components/Icon/Icon";
 import {
@@ -33,6 +36,7 @@ import {
   shouldExcludeFrontendRental,
   slugifyRentalValue,
 } from "/src/utils/rentalCatalog";
+import { buildWhatsAppEnquiryUrl } from "../../config/storefrontCommerce.js";
 // Bouncy castle variants are fetched from the database
 
 const rentalPath = (item) => getFrontendRentalDetailPath(item);
@@ -43,9 +47,7 @@ const getRentalIdentity = (item = {}) =>
   String(item.id || item.productId || slugifyRentalValue(item.name || ""));
 
 const sortRecommendationItems = (a, b) => {
-  const aQuantity = Number(a.quantity ?? a.stock ?? 0);
-  const bQuantity = Number(b.quantity ?? b.stock ?? 0);
-  const quantityDiff = (Number.isFinite(bQuantity) ? bQuantity : 0) - (Number.isFinite(aQuantity) ? aQuantity : 0);
+  const quantityDiff = getPublicStockUnits(b) - getPublicStockUnits(a);
   if (quantityDiff !== 0) return quantityDiff;
   return `${a.name || ""}`.localeCompare(`${b.name || ""}`);
 };
@@ -157,7 +159,6 @@ const BouncyVariantCard = ({ type, selected, onSelect }) => {
 
 function RentalItem({ initialRental = null }) {
   const { slug } = useParams();
-  const navigate = useNavigate();
   const { convertPrice, formatCurrency } = useCart();
   const publishedRental = useMemo(() => normalizePublishedRental(initialRental), [initialRental]);
   const [rentals, setRentals] = useState(() => publishedRental ? [publishedRental] : []);
@@ -435,7 +436,7 @@ useEffect(() => {
                 <button
                   type="button"
                   className="hero-btn hero-btn-primary"
-                  onClick={() => navigate("/rentals")}
+                  onClick={() => goToPage("/rentals")}
                 >
                   Back to rentals
                 </button>
@@ -472,7 +473,7 @@ useEffect(() => {
             <button
               type="button"
               className="breadcrumb-back"
-              onClick={() => navigate(-1)}
+              onClick={() => goBack("/rentals")}
             >
               <AppIcon icon={faArrowLeftLong} /> Back
             </button>
@@ -530,8 +531,14 @@ useEffect(() => {
                 >
                   Book this rental
                 </Link> : (
-                  <button type="button" className="hero-btn hero-btn-primary" disabled
-                    title={REEBS_PUBLIC_COMMERCE.disabledMessage}>Online booking unavailable</button>
+                  <a
+                    className="hero-btn hero-btn-primary"
+                    href={buildWhatsAppEnquiryUrl(displayRentalName)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Ask about dates on WhatsApp
+                  </a>
                 )}
                 {cartReadyRental ? (
                   <div className="rental-cart-slot">

@@ -7,12 +7,14 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { finalizePortalRedirects } from "./staticRedirects.mjs";
+import { buildRedirectsFile } from "./catalogueRedirects.mjs";
 
 const appRoot = new URL("..", import.meta.url).pathname;
 const distRoot = join(appRoot, "dist");
 const headersPath = join(distRoot, "_headers");
 const redirectsPath = join(distRoot, "_redirects");
 const cataloguePath = join(appRoot, "src", "content", "public-catalogue.json");
+const retiredPath = join(appRoot, "src", "content", "retired-catalogue-paths.json");
 const hashMarker = "__ASTRO_SCRIPT_HASHES__";
 
 const walk = async (directory) => {
@@ -60,21 +62,14 @@ await writeFile(
 );
 
 const catalogue = JSON.parse(await readFile(cataloguePath, "utf8"));
-const legacyRedirects = (catalogue.rentals || [])
-  .flatMap((item) =>
-    (item.legacyPaths || []).map((legacyPath) => `${legacyPath} ${item.path} 301`),
-  )
-  .sort((left, right) => left.localeCompare(right));
+const retired = JSON.parse(await readFile(retiredPath, "utf8"));
 const baseRedirects = finalizePortalRedirects(
   (await readFile(redirectsPath, "utf8")).trim(),
   process.env.VITE_REEBS_PORTAL_URL,
 );
-await writeFile(
-  redirectsPath,
-  `${baseRedirects}\n${legacyRedirects.join("\n")}\n`,
-  "utf8",
-);
+const redirects = buildRedirectsFile(baseRedirects, catalogue, retired.redirects);
+await writeFile(redirectsPath, redirects.text, "utf8");
 
 console.log(
-  `Finalized ${hashes.size} CSP hashes and ${legacyRedirects.length} catalogue redirects.`,
+  `Finalized ${hashes.size} CSP hashes, ${redirects.legacyCount} legacy and ${redirects.retiredCount} retired catalogue redirects.`,
 );

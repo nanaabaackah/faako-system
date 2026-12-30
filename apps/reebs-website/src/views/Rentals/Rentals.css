@@ -1,4 +1,3 @@
-@import "../../styles/public.css";
 
 .rentals-page {
   position: relative;
@@ -24,7 +23,7 @@
 
 
 .rentals-page .rentals-hero {
-  --page-hero-image: url("/imgs/backgrounds/setup2.png");
+  --page-hero-image: url("/imgs/backgrounds/setup2.webp");
   min-height: var(--app-vh);
   align-content: center;
   justify-items: center;
@@ -312,10 +311,11 @@
 }
 
 .filter-chip {
+  min-height: 44px;
   border-color: rgba(var(--back3-rgb), 0.18);
   background: rgba(var(--white-rgb), 0.9);
   font-size: 0.86rem;
-  padding: 0.45rem 0.78rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
 }
 
 .filter-chip.active {
@@ -383,7 +383,7 @@
 }
 
 .rentals-page .rent-card:hover,
-.rentals-page .rent-card:focus-visible {
+.rentals-page .rent-card:focus-within {
   transform: translateY(-4px);
   box-shadow: 0 20px 34px rgba(var(--ink-rgb), 0.16);
   border-color: rgba(var(--white-rgb), 0.72);
@@ -417,7 +417,7 @@
 }
 
 .rentals-page .rent-card:hover .rent-card-bg::after,
-.rentals-page .rent-card:focus-visible .rent-card-bg::after {
+.rentals-page .rent-card:focus-within .rent-card-bg::after {
   background:
     linear-gradient(
       180deg,
@@ -445,7 +445,7 @@
 }
 
 .rentals-page .rent-card:hover .rent-image img,
-.rentals-page .rent-card:focus-visible .rent-image img {
+.rentals-page .rent-card:focus-within .rent-image img {
   transform: scale(1.06);
   filter: saturate(1.14);
 }
@@ -494,7 +494,7 @@
 }
 
 .rentals-page .rent-card:hover .rent-card-meta,
-.rentals-page .rent-card:focus-visible .rent-card-meta {
+.rentals-page .rent-card:focus-within .rent-card-meta {
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
@@ -568,7 +568,7 @@
 }
 
 .rentals-page .rent-card:hover .rent-card-arrow,
-.rentals-page .rent-card:focus-visible .rent-card-arrow {
+.rentals-page .rent-card:focus-within .rent-card-arrow {
   transform: translate3d(2px, -2px, 0) rotate(-42deg) scale(1.06);
   background: rgba(var(--white-rgb), 0.95);
   color: var(--ink);

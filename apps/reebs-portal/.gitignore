@@ -27,5 +27,8 @@ data/users.secrets.csv
 *.sln
 *.sw?
 
-# Local Netlify folder
+# Old Netlify CLI folder: Netlify is no longer used, kept ignored so a stale local copy is never committed
 .netlify
+
+# Prisma writes its client to node_modules; this old copy was committed by mistake (RB-24).
+prisma/generated/

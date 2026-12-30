@@ -1,7 +1,14 @@
 const LEGACY_ROLE_ALIASES = {
+  // The API already presents a Superuser as an Owner; this covers stored role labels (RB-28).
+  superuser: "owner",
   viewer: "staff",
   custodian: "staff",
   sales: "staff",
+  // v1 has no Manager, Warehouse or Driver role (owner, 25 Dec 2026). UX only: the API
+  // treats any leftover label the same way.
+  manager: "staff",
+  warehouse: "staff",
+  driver: "staff",
 };
 
 const normalizeAdminRole = (role) => {
@@ -9,27 +16,29 @@ const normalizeAdminRole = (role) => {
   return LEGACY_ROLE_ALIASES[normalized] || normalized;
 };
 
-const STANDARD_PORTAL_ROLES = ["owner", "admin", "manager", "staff", "warehouse"];
+const STANDARD_PORTAL_ROLES = ["owner", "admin", "staff"];
 const OWNER_ADMIN_ROLES = ["owner", "admin"];
-const PRIVILEGED_PORTAL_ROLES = ["owner", "admin", "manager"];
-const DRIVER_PORTAL_ROLES = ["driver"];
-const WATER_PORTAL_ROLES = ["owner", "admin", "manager", "water"];
-const PAYMENTS_PORTAL_ROLES = ["owner", "admin", "manager", "staff"];
+const PRIVILEGED_PORTAL_ROLES = ["owner", "admin"];
+// The Driver role was removed in v1; Delivery brings it back when it is switched on.
+const DRIVER_PORTAL_ROLES = [];
+const WATER_PORTAL_ROLES = ["owner", "admin", "water"];
+const PAYMENTS_PORTAL_ROLES = ["owner", "admin", "staff"];
 
 const roleMatchesAllowedRoles = (role, allowedRoles = []) => {
   const normalizedRole = normalizeAdminRole(role);
   const normalizedAllowed = new Set(
-    (Array.isArray(allowedRoles) ? allowedRoles : []).map(normalizeAdminRole).filter(Boolean)
+    // Allowed roles are matched by name, without aliases, so a removed role still named
+    // in a list (mostly in switched-off modules) matches no one rather than Staff.
+    (Array.isArray(allowedRoles) ? allowedRoles : [])
+      .map((value) => String(value || "").trim().toLowerCase())
+      .filter(Boolean)
   );
 
   if (!normalizedRole || normalizedAllowed.size === 0) return false;
   if (normalizedAllowed.has(normalizedRole)) return true;
 
-  // Owners inherit the standard privileged admin/manager areas.
-  if (
-    normalizedRole === "owner"
-    && (normalizedAllowed.has("admin") || normalizedAllowed.has("manager"))
-  ) {
+  // Owners inherit the admin areas.
+  if (normalizedRole === "owner" && normalizedAllowed.has("admin")) {
     return true;
   }
 
@@ -56,7 +65,7 @@ const canAccessPortalPayments = (role) =>
   roleMatchesAllowedRoles(role, PAYMENTS_PORTAL_ROLES);
 
 const canAccessPortalCustomerDirectory = (role) =>
-  roleMatchesAllowedRoles(role, ["owner", "admin", "manager", "staff", "driver"]);
+  roleMatchesAllowedRoles(role, ["owner", "admin", "staff"]);
 const canAccessPortalInventory = (role) => canAccessStandardPortalArea(role);
 const canAccessPortalOrders = (role) => canAccessStandardPortalArea(role);
 const canAccessPortalBookings = (role) =>
@@ -179,11 +188,6 @@ const canAccessPortalNavigationItem = (role, item = {}) => {
 
 const getPortalAccessFallbackPath = (role) => {
   if (isWaterPortalRole(role)) return WATER_APP_URL;
-  // Drivers work from Bookings; while that module is switched off (REEBS v1.0.0)
-  // they land on their profile instead of bouncing between inactive pages.
-  if (isDriverPortalRole(role)) {
-    return isReebsModuleActive(REEBS_MODULE_KEYS.BOOKINGS) ? "/admin/bookings" : "/admin/profile";
-  }
   if (canAccessStandardPortalArea(role)) return "/admin";
   return "/admin/profile";
 };
@@ -216,5 +220,4 @@ export {
   normalizeAdminPath,
   roleMatchesAllowedRoles,
 };
-import { REEBS_MODULE_KEYS, isReebsModuleActive } from "@faako/config";
 import { WATER_APP_URL } from "../config/appUrls.js";

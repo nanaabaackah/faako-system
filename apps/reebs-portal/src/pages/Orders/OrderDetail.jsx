@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo } from "react";
 import { KpiCard } from "@faako/ui";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./OrderDetail.css";
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";

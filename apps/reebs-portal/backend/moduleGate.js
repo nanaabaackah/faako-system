@@ -41,11 +41,13 @@ export const REEBS_HANDLER_MODULES = Object.freeze({
   "paystack-webhook": PLATFORM, // Settles payments already in flight.
   railwayEvents: PLATFORM,
 
-  // Manager mobile app: unchanged until the owner decides whether it is in use.
-  managerBookings: PLATFORM,
-  managerLogin: PLATFORM,
-  managerOrders: PLATFORM,
-  managerTokens: PLATFORM,
+  // Manager mobile app (owner decision #4, 25 Dec 2026: not in use). It only
+  // works with Orders and Bookings, so it is off while they are. Its sign-in and
+  // push tokens follow Orders, the module the app opens on.
+  managerBookings: M.BOOKINGS,
+  managerLogin: M.ORDERS,
+  managerOrders: M.ORDERS,
+  managerTokens: M.ORDERS,
 
   // Owner-only audit log reads and the test email tool stay available.
   auditLogs: PLATFORM,
@@ -65,6 +67,7 @@ export const REEBS_HANDLER_MODULES = Object.freeze({
   websiteContent: M.STOCK, // Inventory templates page.
   maintenance: M.STOCK, // Open maintenance makes an item unavailable (RB-22).
   bookingAvailability: M.STOCK, // Read-only booking commitments (owner decision D3).
+  stockBookings: M.STOCK, // Booking windows per rental item and the D3 housekeeping close.
 
   // Settings, and Users & Permissions.
   "portal-settings": M.SETTINGS,

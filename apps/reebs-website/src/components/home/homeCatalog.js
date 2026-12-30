@@ -1,12 +1,8 @@
+import { getPublicStockUnits } from "../../utils/publicStock.js";
 import {
   getCatalogItemBackground,
   getCatalogItemImage,
 } from "/src/utils/itemMediaBackgrounds";
-
-const asHomeNumber = (value, fallback = 0) => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-};
 
 const toHomeTitleCase = (value = "") =>
   value
@@ -66,7 +62,7 @@ export const getHomeRentalBackground = (rental = {}) =>
 export const getHomeRentalPopularityScore = (rental = {}) => {
   const name = `${rental.name || ""}`.toLowerCase();
   const category = getHomeRentalCategory(rental);
-  const quantity = Math.max(0, asHomeNumber(rental.quantity ?? rental.stock, 0));
+  const quantity = getPublicStockUnits(rental);
   const image = getHomeRentalImage(rental);
   let score = 0;
 
@@ -89,8 +85,8 @@ export const getHomeRentalPopularityScore = (rental = {}) => {
   return score;
 };
 
-export const getHomeShopQuantity = (item = {}) =>
-  Math.max(0, asHomeNumber(item.quantity ?? item.stock, 0));
+// 1 or 0: the public API sends a stock status, not a count (R7).
+export const getHomeShopQuantity = (item = {}) => getPublicStockUnits(item);
 
 export const getHomeShopImage = (item = {}) => getCatalogItemImage(item);
 

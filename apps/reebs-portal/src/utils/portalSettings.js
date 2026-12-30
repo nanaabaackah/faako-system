@@ -1,11 +1,12 @@
 import { REEBS_API_V1_ROUTES } from "@faako/api-contracts";
+import { REEBS_CONTACT } from "@faako/config";
 
 export const PORTAL_SETTINGS_ENDPOINT = REEBS_API_V1_ROUTES.PORTAL_SETTINGS;
 
 export const DEFAULT_DOCUMENT_IDENTITY = Object.freeze({
   storeName: "REEBS Party Themes",
   storeEmail: "info@reebspartythemes.com",
-  storePhone: "+233 24 478 1819",
+  storePhone: REEBS_CONTACT.phoneDisplay,
   storeAddress: "Sakumono Broadway, Tema, Ghana",
 });
 

@@ -37,7 +37,8 @@ These stay reachable while their owning module is off:
 | `maintenance`, `bookingAvailability` | Stock dependencies (open maintenance; booking commitments) | assigned to Stock |
 | `contact` | Website enquiries still reach the CRM records and email | platform |
 | `paystack-webhook`, `water-momo-webhook`, `railwayEvents` | In-flight payments and operations events | platform |
-| `manager*` | Manager app; unchanged until the owner decides whether it is in use | platform |
+| `managerBookings` | Manager app bookings (owner decision #4, 25 Dec 2026: the app is not in use) | bookings |
+| `managerLogin`, `managerOrders`, `managerTokens` | Manager app sign-in, orders and push tokens (decision #4) | orders |
 | `auditLogs`, `testEmail` | Owner tools | platform |
 
 ## Portal (navigation only)
@@ -53,6 +54,50 @@ Business (Water roles only) and Administration (Settings, Users & Permissions).
 On desktop the quick-access tabs are hidden because they duplicated the sidebar.
 Tablet and mobile keep the bar: Dashboard, Stock, Settings, and Water for Water
 roles.
+
+The Dashboard follows the same policy on the server (R5). `dashboardOverview`
+does not read or return figures from a switched-off module: Orders, Bookings,
+Delivery, Payments and Customers send nothing while they are off, whatever the
+user's role allows. See `dashboard-quick-access-revamp.md`, "REEBS v1.0.0 stock
+dashboard".
+
+## Website while public commerce is paused (R7)
+
+Owner decisions, 27 Dec 2026. `REEBS_PUBLIC_COMMERCE` (in `packages/config`) still keeps
+checkout and booking off, and the storefront now matches what that means for visitors.
+`STOREFRONT_CART_ENABLED` in `apps/reebs-website/src/config/storefrontCommerce.js` is
+true only when one of the two is on.
+
+- While it is off there is no cart: no cart button in the header (desktop or mobile), no
+  cart drawer, no View cart buttons, and no Cart or Checkout links in the footer or
+  account navigation. `/cart` shows the same paused page as `/checkout`, and `/book`
+  already did.
+- Products lead with an enquiry. Cards say "Enquire on WhatsApp", and the shop and
+  rentals heroes and both detail pages say "Ask on WhatsApp", with a message that names
+  the item, sent to +233 27 774 1943.
+- The site has one phone and WhatsApp number, +233 27 774 1943 (owner, 27 Dec), held in
+  `REEBS_CONTACT` in `packages/config`. The website and the portal's document fallbacks
+  read it there. A business phone saved in Portal Settings still overrides it on portal
+  documents.
+- The home page "New arrivals" popup is removed.
+- Switching checkout or booking back on restores every cart control. That is still a
+  reviewed code change (see the comment in `reebsPublicCommerce.js`).
+
+### Pages of items that leave the catalogue (RB-46)
+
+Item pages are built from the committed snapshot (`src/content/public-catalogue.json`).
+When `catalogue:refresh` drops an item (hidden in Stock, inactive or archived), its page
+is no longer built. The refresh records its address, and any legacy address, in
+`src/content/retired-catalogue-paths.json`, and the build sends them with a 301 to the
+item's category page, or to `/shop` or `/rentals` when the category has gone too. An
+item that comes back gets its page back and loses its redirect.
+
+The build writes `dist/_redirects` with every static rule, catalogue rules included,
+ahead of the splat rules, because Cloudflare Pages applies the first rule that matches.
+The repo's `/* /404.html 404` fallback (checked by `pnpm hosting:check`) is written
+last, so it can never shadow a real redirect. Cloudflare allows 2,000 static
+rules, and the build fails before that limit; prune the oldest entries in the retired
+list if it is ever reached.
 
 ## Before releasing the policy to an environment
 

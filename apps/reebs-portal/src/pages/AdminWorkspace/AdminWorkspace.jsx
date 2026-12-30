@@ -9,6 +9,8 @@ import {
   useQueuedActionRetry,
   useSyncQueueSummary,
 } from "@faako/offline-sync";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./AdminWorkspace.css";
 import { useNavigate } from "react-router-dom";
 import { AppIcon } from "/src/components/Icon/Icon";

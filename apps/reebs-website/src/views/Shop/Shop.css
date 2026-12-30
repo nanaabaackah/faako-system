@@ -1,4 +1,3 @@
-@import "../../styles/public.css";
 
 .shop-page {
   width: 100%;
@@ -22,7 +21,7 @@
 
 
 .shop-page .shop-hero {
-  --page-hero-image: url("/imgs/backgrounds/29.png");
+  --page-hero-image: url("/imgs/backgrounds/29.webp");
   min-height: min(760px, 82vh);
   align-content: center;
   justify-items: center;
@@ -781,6 +780,11 @@
 
 .shop-category-pagination {
   margin-top: 0.5rem;
+}
+
+.shop-category-pagination .table-pagination-controls button {
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .shop-stock {

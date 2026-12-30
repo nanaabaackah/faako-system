@@ -1,3 +1,5 @@
+import { REEBS_MODULE_KEYS as M } from "@faako/config";
+
 const DASHBOARD_WINDOWS = Object.freeze({
   today: Object.freeze({ key: "today", label: "Today", days: 1 }),
   "7d": Object.freeze({ key: "7d", label: "Last 7 days", days: 7 }),
@@ -67,22 +69,29 @@ const sortAttentionItems = (items = []) => [...items]
     || String(left.label || "").localeCompare(String(right.label || ""))
   ));
 
-const buildDashboardPermissions = (authUser, hasPermission) => ({
-  canReadOrders: hasPermission(authUser, "orders:read"),
-  canWriteOrders: hasPermission(authUser, "orders:write"),
-  canReadBookings: hasPermission(authUser, "bookings:read"),
-  canWriteBookings: hasPermission(authUser, "bookings:write"),
-  canReadInventory: hasPermission(authUser, "inventory:read"),
-  canConfigureInventory: hasPermission(authUser, "inventory:approve"),
-  canReadDelivery: hasPermission(authUser, "deliveries:read"),
-  canReadFinancials: hasPermission(authUser, "financials:read"),
-  canReadCustomers: hasPermission(authUser, "customers:read"),
-  canWriteCustomers: hasPermission(authUser, "customers:write"),
-  canReadWater: hasPermission(authUser, "water:read"),
-  canViewSystemHealthDetail: ["owner", "admin", "manager"].includes(
-    String(authUser?.role || "").trim().toLowerCase()
-  ),
-});
+// Figures from a module that is switched off (REEBS_ACTIVE_MODULES) are not read or
+// sent: the dashboard must not show, or link to, a page the release has hidden.
+// `isModuleActive` defaults to "everything on" so the policy stays pure and testable.
+const buildDashboardPermissions = (authUser, hasPermission, isModuleActive = () => true) => {
+  const can = (permission, module) => hasPermission(authUser, permission) && (!module || isModuleActive(module));
+  return {
+    canReadOrders: can("orders:read", M.ORDERS),
+    canWriteOrders: can("orders:write", M.ORDERS),
+    canReadBookings: can("bookings:read", M.BOOKINGS),
+    canWriteBookings: can("bookings:write", M.BOOKINGS),
+    canReadInventory: can("inventory:read", M.STOCK),
+    canConfigureInventory: can("inventory:approve", M.STOCK),
+    canViewCostPrices: can("inventory:cost_view", M.STOCK),
+    canReadDelivery: can("deliveries:read", M.DELIVERY),
+    canReadFinancials: can("financials:read", M.PAYMENTS),
+    canReadCustomers: can("customers:read", M.CUSTOMERS),
+    canWriteCustomers: can("customers:write", M.CUSTOMERS),
+    canReadWater: hasPermission(authUser, "water:read"),
+    canViewSystemHealthDetail: ["owner", "admin"].includes(
+      String(authUser?.role || "").trim().toLowerCase()
+    ),
+  };
+};
 
 export {
   ATTENTION_PRIORITY,

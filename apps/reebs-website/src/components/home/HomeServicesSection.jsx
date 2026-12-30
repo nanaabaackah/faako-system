@@ -1,3 +1,5 @@
+import { AppIcon } from "/src/components/Icon/Icon";
+import { faArrowRight } from "/src/icons/iconSet";
 import { Link } from "react-router-dom";
 import { HOME_SERVICES } from "/src/components/home/homeContent";
 
@@ -22,7 +24,7 @@ function HomeServicesSection() {
               <div className="service-copy">
                 <h3>{service.title}</h3>
                 <p>{service.copy}</p>
-                <span className="service-inline-link">{service.linkLabel} →</span>
+                <span className="service-inline-link">{service.linkLabel} <AppIcon icon={faArrowRight} size={14} className="cta-arrow-icon" aria-hidden="true" /></span>
               </div>
             </Link>
           ))}

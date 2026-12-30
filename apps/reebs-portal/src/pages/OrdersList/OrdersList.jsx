@@ -11,6 +11,8 @@ import {
   writeLocalDraft,
 } from "@faako/offline-sync";
 import { DateField, FilterBar, SelectField } from "@faako/ui";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./OrdersList.css";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
