@@ -394,57 +394,80 @@ export async function handler(event = {}) {
     }
 
     const id = Number(payload.id);
-    if (!Number.isFinite(id)) {
+    if (!Number.isInteger(id) || id <= 0) {
       return respond(event, 400, { error: "Vendor id is required." }, { methods: VENDOR_METHODS });
     }
 
+    // Only the fields the request sends change (SU-03). A missing field keeps its
+    // value; an empty one clears it, except the name, which is required.
+    const sentFields = {
+      name,
+      contactName,
+      email,
+      phone,
+      mobileMoneyNumber,
+      address,
+      bankName,
+      bankAccount,
+      leadTimeDays,
+      suppliedItems,
+      notes,
+    };
     const updates = [];
     const values = [];
-    let index = 1;
-
-    if (name) {
-      updates.push(`name = $${index++}`);
-      values.push(name);
+    for (const [field, value] of Object.entries(sentFields)) {
+      if (!Object.prototype.hasOwnProperty.call(payload, field)) continue;
+      if (field === "name" && !value) {
+        return respond(event, 400, { error: "Vendor name is required." }, { methods: VENDOR_METHODS });
+      }
+      values.push(value);
+      updates.push(`"${field}" = $${values.length}`);
     }
-    updates.push(`"contactName" = $${index++}`);
-    values.push(contactName);
-    updates.push(`email = $${index++}`);
-    values.push(email);
-    updates.push(`phone = $${index++}`);
-    values.push(phone);
-    updates.push(`"mobileMoneyNumber" = $${index++}`);
-    values.push(mobileMoneyNumber);
-    updates.push(`address = $${index++}`);
-    values.push(address);
-    updates.push(`"bankName" = $${index++}`);
-    values.push(bankName);
-    updates.push(`"bankAccount" = $${index++}`);
-    values.push(bankAccount);
-    updates.push(`"leadTimeDays" = $${index++}`);
-    values.push(leadTimeDays);
-    updates.push(`"suppliedItems" = $${index++}`);
-    values.push(suppliedItems);
-    updates.push(`notes = $${index++}`);
-    values.push(notes);
+    if (!updates.length) {
+      return respond(event, 400, { error: "Send at least one vendor field to change." }, { methods: VENDOR_METHODS });
+    }
     updates.push(`"updatedAt" = NOW()`);
 
     values.push(id);
+    const where = [`id = $${values.length}`];
     if (hasVendorOrganizationId) {
       values.push(organizationId);
+      where.push(`"organizationId" = $${values.length}`);
+    }
+    // Optional version token: a stale editor gets a conflict instead of
+    // overwriting a newer save.
+    const expectedUpdatedAt = cleanText(payload.expectedUpdatedAt);
+    if (expectedUpdatedAt) {
+      const expected = new Date(expectedUpdatedAt);
+      if (Number.isNaN(expected.getTime())) {
+        return respond(event, 400, { error: "expectedUpdatedAt must be a date." }, { methods: VENDOR_METHODS });
+      }
+      values.push(expected.toISOString());
+      where.push(`date_trunc('milliseconds', "updatedAt") = $${values.length}::timestamptz`);
     }
 
     const result = await client.query(
       `UPDATE "vendor"
        SET ${updates.join(", ")}
-       WHERE id = $${index}${hasVendorOrganizationId ? ` AND "organizationId" = $${index + 1}` : ""}
+       WHERE ${where.join(" AND ")}
        RETURNING id, name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt"`,
       values
     );
-
     if (result.rowCount === 0) {
+      if (expectedUpdatedAt) {
+        const exists = await client.query(
+          `SELECT 1 FROM "vendor" WHERE id = $1${hasVendorOrganizationId ? ` AND "organizationId" = $2` : ""}`,
+          hasVendorOrganizationId ? [id, organizationId] : [id]
+        );
+        if (exists.rowCount) {
+          return respond(event, 409, {
+            code: "VENDOR_CHANGED",
+            error: "This vendor was changed by someone else. Reload it and try again.",
+          }, { methods: VENDOR_METHODS });
+        }
+      }
       return respond(event, 404, { error: "Vendor not found." }, { methods: VENDOR_METHODS });
     }
-
     return respond(event, 200, result.rows[0], { methods: VENDOR_METHODS });
   } catch (err) {
     console.error("❌ Vendors error:", err);

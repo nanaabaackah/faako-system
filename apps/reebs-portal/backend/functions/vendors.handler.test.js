@@ -31,7 +31,7 @@ globalThis[key] = {
     if (/^SELECT l\."vendorId"/.test(text)) return { rowCount: 1, rows: [{ vendorId: 3, productCount: 2, productNames: ["Balloon arch", "Foil balloon"] }] };
     if (/^UPDATE "vendor"/.test(text)) return { rowCount: state.updateRowCount ?? 1, rows: [{ ...vendorRow, id: values.at(-2) }] };
     if (/^INSERT INTO "vendor"/.test(text)) return { rowCount: 1, rows: [{ ...vendorRow, id: 4 }] };
-    if (/^SELECT \* FROM "vendor"/.test(text)) return { rowCount: state.current ? 1 : 0, rows: state.current ? [state.current] : [] };
+    if (/^SELECT 1 FROM "vendor"/.test(text)) return { rowCount: state.exists ? 1 : 0, rows: state.exists ? [{}] : [] };
     return { rowCount: 0, rows: [] };
   },
   auth: async () => ({ authUser: { id: 9, role: "admin", fullName: "Test Admin" }, organizationId: 7 }),
@@ -75,4 +75,47 @@ test("reading vendors writes nothing (SU-01)", async () => {
   assert.equal(vendor.products, 2);
   assert.deepEqual(state.calls.filter(({ sql }) => WRITE.test(sql)).map(({ sql }) => sql), []);
   assert.equal(state.calls.some(({ sql }) => /productVendorLink/.test(sql) && WRITE.test(sql)), false);
+});
+
+const vendorUpdate = () => state.calls.find(({ sql }) => sql.startsWith('UPDATE "vendor"'));
+
+test("a partial vendor edit changes only the fields sent (SU-03)", async () => {
+  reset();
+  const response = await send("PUT", { id: 3, phone: "+233 24 111 1111" });
+  assert.equal(response.statusCode, 200);
+
+  const update = vendorUpdate();
+  assert.match(update.sql, /SET "phone" = \$1, "updatedAt" = NOW\(\) WHERE id = \$2 AND "organizationId" = \$3/);
+  const setClause = update.sql.slice(0, update.sql.indexOf(" WHERE "));
+  assert.doesNotMatch(setClause, /bankAccount|mobileMoneyNumber|notes|suppliedItems/);
+  assert.deepEqual(update.values, ["+233 24 111 1111", 3, 7]);
+});
+
+test("an empty field clears it, but an empty name is refused", async () => {
+  reset();
+  assert.equal((await send("PUT", { id: 3, notes: "" })).statusCode, 200);
+  assert.deepEqual(vendorUpdate().values, [null, 3, 7]);
+
+  reset();
+  assert.equal((await send("PUT", { id: 3, name: "  " })).statusCode, 400);
+  assert.equal(vendorUpdate(), undefined);
+});
+
+test("an edit with no vendor fields is refused", async () => {
+  reset();
+  assert.equal((await send("PUT", { id: 3 })).statusCode, 400);
+  assert.equal(vendorUpdate(), undefined);
+});
+
+test("a stale version token gets a conflict instead of overwriting (SU-03)", async () => {
+  const expectedUpdatedAt = "2026-12-30T10:00:00.123Z";
+  reset({ updateRowCount: 0, exists: true });
+  const response = await send("PUT", { id: 3, phone: "+233 24 111 1111", expectedUpdatedAt });
+  assert.equal(response.statusCode, 409);
+  assert.equal(JSON.parse(response.body).code, "VENDOR_CHANGED");
+  assert.match(vendorUpdate().sql, /date_trunc\('milliseconds', "updatedAt"\) = \$4::timestamptz/);
+  assert.equal(vendorUpdate().values.at(-1), expectedUpdatedAt);
+
+  reset({ updateRowCount: 0, exists: false });
+  assert.equal((await send("PUT", { id: 3, phone: "+233 24 111 1111", expectedUpdatedAt })).statusCode, 404);
 });
