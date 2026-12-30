@@ -428,6 +428,20 @@ export class MediaService {
       });
     });
   }
+  // Pack access is verified against the share and revision by TravelPackClient.
+  // Never serve a brand asset, archived photo, raw source or document.
+  async packPhoto(id) {
+    if(!this.store)return null;
+    const {rows}=await this.pool.query(
+      "SELECT derivatives FROM twe.media WHERE organisation_id=$1 AND id=$2 AND asset_kind='photo' AND archived_at IS NULL AND mime_type='image/webp'",
+      [this.organisationId,id],
+    );
+    const variants=rows[0]?.derivatives;
+    if(!Array.isArray(variants)||!variants.length)return null;
+    const variant=variants.find(item=>item.width>=1280)||variants.at(-1);
+    if(typeof variant?.key!=="string"||!variant.key.startsWith(this.organisationId+"/"+id+"/")||!variant.key.endsWith(".webp"))return null;
+    return this.store.get(variant.key);
+  }
   async preview(id) {
     const media = await this.get(id);
     if (!this.store)

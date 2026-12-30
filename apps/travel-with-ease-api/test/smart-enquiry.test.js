@@ -6,8 +6,9 @@ import {
   QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds,
   questions, sourceQuestionnaires,
 } from "../src/enquiries/questionnaires/index.js";
-import { smartEnquirySchema, validatedQuestionnaireSnapshot } from "../src/enquiries/questionnaire-validation.js";
-import { submissionRecord } from "../src/enquiries/submission.js";
+import { defaultDetailedDefinition } from "../src/enquiries/questionnaires/configuration.js";
+import { configuredSmartEnquirySchema, smartEnquirySchema, validatedQuestionnaireSnapshot } from "../src/enquiries/questionnaire-validation.js";
+import { assertContinuationContext, continuationRecord, submissionRecord } from "../src/enquiries/submission.js";
 
 const fullChoice = "I want full trip planning (itinerary, accommodation, activities, bookings)";
 function answerFor(question) {
@@ -191,4 +192,95 @@ test("continuation endpoints require exact origin and a verified one-time link",
   assert.equal(completions[0].id, enquiryId);
   assert.equal("continuationToken" in completions[0].data, false);
   assert.equal((await post("/api/public/enquiries/continuation/context", { continuationToken: token })).status, 410);
+});
+
+const plannedDetails = {
+  source: "website_intake", entryType: "service", sourcePath: "/services",
+  selectedServiceId: "full_planning", selectedServiceTitle: "Full Trip Planning",
+  submissionId: randomUUID(), submissionFingerprint: "synthetic",
+};
+const serviceContext = (serviceId, serviceTitle) => ({ serviceId, serviceTitle });
+
+test("a private form may keep, change, first choose or clear the service, and nothing else", () => {
+  const rejected = { code: "enquiry_continuation_unavailable" };
+  const planned = (data) => () => assertContinuationContext(plannedDetails, data);
+  const full = serviceContext("full_planning", "Full Trip Planning");
+  const group = serviceContext("group", "Group Trip Planning");
+  assert.doesNotThrow(planned({ entryType: "service", context: full }));
+  assert.doesNotThrow(planned({ entryType: "service", context: group }));
+  assert.doesNotThrow(planned({ entryType: "general", context: {} }));
+  assert.throws(planned({ entryType: "general", context: full }), rejected);
+  assert.throws(planned({ entryType: "package", context: { packageId: "a", packageTitle: "A" } }), rejected);
+  assert.throws(planned({ entryType: "service", context: { ...full, packageId: "a", packageTitle: "A" } }), rejected);
+
+  const general = { entryType: "general" };
+  assert.doesNotThrow(() => assertContinuationContext(general, { entryType: "general", context: group }));
+  assert.doesNotThrow(() => assertContinuationContext({}, { entryType: "general", context: {} }));
+  assert.throws(() => assertContinuationContext(general, { entryType: "service", context: group }), rejected);
+
+  const packaged = { entryType: "package", selectedPackageId: "zanzibar-escape", selectedPackageTitle: "Zanzibar Escape" };
+  const context = { packageId: "zanzibar-escape", packageTitle: "Zanzibar Escape" };
+  assert.doesNotThrow(() => assertContinuationContext(packaged, { entryType: "package", context }));
+  for (const change of [
+    { entryType: "package", context: { ...context, packageTitle: "Other" } },
+    { entryType: "package", context: { ...context, ...group } },
+    { entryType: "general", context: {} }, { entryType: "general", context: group },
+  ]) assert.throws(() => assertContinuationContext(packaged, change), rejected);
+});
+
+test("a changed service becomes the enquiry's service and keeps the first one for staff", () => {
+  const changed = continuationRecord(plannedDetails, smartEnquirySchema.parse(groupPayload()));
+  assert.equal(changed.details.selectedServiceId, "group");
+  assert.equal(changed.details.initialServiceId, "full_planning");
+  assert.equal(changed.details.initialServiceTitle, "Full Trip Planning");
+  const same = continuationRecord(plannedDetails, smartEnquirySchema.parse(planningPayload()));
+  assert.equal(same.details.selectedServiceId, "full_planning");
+  assert.equal("initialServiceId" in same.details, false);
+  const first = continuationRecord({ entryType: "general" }, smartEnquirySchema.parse(groupPayload()));
+  assert.equal("initialServiceId" in first.details, false);
+  // The first choice is stored beside the submission, so retries still match.
+  assert.equal(changed.fingerprint, first.fingerprint);
+});
+
+test("both built-in and CMS questionnaires accept a newly chosen service on a general enquiry", () => {
+  const input = { ...groupPayload(), entryType: "general" };
+  assert.equal(smartEnquirySchema.safeParse(input).success, true);
+  const definition = defaultDetailedDefinition();
+  assert.equal(configuredSmartEnquirySchema(definition, 3).safeParse({ ...input, questionnaireVersion: "cms.3" }).success, true);
+});
+
+test("flexible dates keep an optional range and flexibility, and older answers still validate", async () => {
+  const { formatTravelDates, parseTravelDates, FLEXIBLE_TRAVEL_DATES } = await import("../src/enquiries/questionnaires/index.js");
+  const valid = [
+    "2027-06-01 to 2027-06-08", FLEXIBLE_TRAVEL_DATES,
+    "Flexible dates: 2027-06-01 to 2027-06-08, ±3 days", "Flexible dates: from 2027-06-01",
+    "Flexible dates: until 2027-06-08, ±1 week", "Flexible dates: ±2 weeks",
+  ];
+  for (const value of valid) assert.equal(formatTravelDates(parseTravelDates(value)), value, value);
+  assert.deepEqual(parseTravelDates("Flexible dates: 2027-06-01 to 2027-06-08, ±3 days"), { flexible: true, start: "2027-06-01", end: "2027-06-08", flexibilityDays: 3 });
+  const invalid = ["2027-06-08 to 2027-06-01", "Flexible dates: 2027-06-08 to 2027-06-01", "2027-06-01 to ", "Flexible dates: ",
+    "Flexible dates: ±4 days", "Flexible dates: from 2027-02-30", "Flexible dates: soon", "flexible dates"];
+  for (const value of invalid) assert.equal(parseTravelDates(value), null, value);
+  // Both built-in questionnaires and a CMS questionnaire accept the same shapes.
+  const definition = defaultDetailedDefinition();
+  for (const [payload, id] of [[planningPayload(), "2025794352"], [groupPayload(), "300000011"]]) {
+    assert.ok(id in payload.answers, id);
+    for (const value of valid) {
+      const input = { ...payload, answers: { ...payload.answers, [id]: value } };
+      assert.equal(smartEnquirySchema.safeParse(input).success, true, value);
+      assert.equal(configuredSmartEnquirySchema(definition, 3).safeParse({ ...input, questionnaireVersion: "cms.3" }).success, true, value);
+    }
+    for (const value of invalid) assert.equal(smartEnquirySchema.safeParse({ ...payload, answers: { ...payload.answers, [id]: value } }).success, false, value);
+  }
+});
+
+test("client emails show flexible dates and their range, and hide flexible dates without one", async () => {
+  const { tripLine } = await import("../src/notifications/trip-details.js");
+  const line = dates => tripLine({ destination: "Lisbon", dates, travellers: 2 });
+  assert.equal(line("2027-02-12 to 2027-02-19"), "Lisbon · 12–19 Feb 2027 · 2 travellers");
+  assert.equal(line("Flexible dates: 2027-02-12 to 2027-02-19, ±3 days"), "Lisbon · 12–19 Feb 2027 (flexible, ±3 days) · 2 travellers");
+  assert.equal(line("Flexible dates: from 2027-02-12"), "Lisbon · from 12 Feb 2027 (flexible) · 2 travellers");
+  assert.equal(line("Flexible dates"), "Lisbon · 2 travellers");
+  assert.equal(line("Flexible dates: ±1 week"), "Lisbon · 2 travellers");
+  assert.equal(line("Summer 2027"), "Lisbon · Summer 2027 · 2 travellers");
 });

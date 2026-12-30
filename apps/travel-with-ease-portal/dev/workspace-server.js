@@ -40,6 +40,8 @@ function permissionFor(path, method) {
     return method === "GET" ? "media.read" : "media.write";
   if (path.startsWith("/api/agent/inquiries"))
     return method === "GET" ? "enquiries.read" : "enquiries.write";
+  if (path.startsWith("/api/agent/travel-plans"))
+    return method === "GET" ? "plans.read" : /\/(approve|convert)$/.test(path) ? "plans.approve" : "plans.write";
   if (path.startsWith("/api/agent/enquiry-forms/")) return /\/activate$/.test(path) ? "content.publish" : "content.write";
   if (path.startsWith("/api/agent/templates")) return /\/staff-invitation(?:\/|$)|\/activate$/.test(path) ? "templates.manage" : "templates.draft";
   if (path.includes("/security-activity")) return "security.read";
@@ -55,6 +57,7 @@ function permissionFor(path, method) {
 
 export function createWorkspaceServer(env) {
   assertPreviewEnvironment(env);
+  const allowedOriginPorts = new Set([String(env.TWE_PORTAL_PORT || 5188), String(env.TWE_PUBLIC_PORT || 4328)]);
   let role = "owner",
     fixture,
     progress;
@@ -88,18 +91,18 @@ export function createWorkspaceServer(env) {
       )
         fail(403, "Loopback workspace only.");
       const origin = req.headers.origin;
-      if (
-        origin &&
-        !/^http:\/\/(localhost|127\.0\.0\.1):(5188|4328)$/.test(origin)
-      )
-        fail(403, "Foreign origin denied.");
+      if (origin) {
+        let source;
+        try { source = new URL(origin); } catch { fail(403, "Foreign origin denied."); }
+        if (source.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(source.hostname) || !allowedOriginPorts.has(source.port)) fail(403, "Foreign origin denied.");
+      }
       if (req.headers["sec-fetch-site"] === "cross-site")
         fail(403, "Cross-site requests denied.");
       const url = new URL(req.url, "http://" + host);
-      if (!["GET", "POST"].includes(req.method))
+      if (!["GET", "POST", "PATCH"].includes(req.method))
         fail(405, "Unsupported preview method.");
       let json;
-      if (req.method === "POST") {
+      if (req.method === "POST" || req.method === "PATCH") {
         if (!String(req.headers["content-type"]).startsWith("application/json"))
           fail(415, "JSON required.");
         let body = "";
@@ -168,7 +171,9 @@ export function createWorkspaceServer(env) {
         data =
           req.method === "GET"
             ? await fixture.get(url.pathname + url.search)
-            : await fixture.post(url.pathname + url.search, { json });
+            : req.method === "PATCH"
+              ? await fixture.patch(url.pathname + url.search, { json })
+              : await fixture.post(url.pathname + url.search, { json });
       }
       reply(200, {
         ok: true,
@@ -189,6 +194,7 @@ export function createWorkspaceServer(env) {
             status === 500
               ? "Local preview could not complete this operation."
               : error.message,
+          ...(status === 400 && Array.isArray(error.issues) ? { issues: error.issues } : {}),
         },
         meta: { requestId: "isolated-local-workspace" },
       });

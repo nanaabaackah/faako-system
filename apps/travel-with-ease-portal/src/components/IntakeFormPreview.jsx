@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, SelectField, IconsaxIcon } from "@faako/ui";
+import { Button, SelectField, IconsaxIcon, Checkbox } from "@faako/ui";
 import IntakeQuestionFields from "../../../travel-with-ease-web/src/components/IntakeQuestionFields.jsx";
 
 const initial = { enquiryType: "trip", service: "not_sure", destination: "", travelTimeframe: "", travellers: "2", budget: "", name: "", email: "", phone: "", consent: false };
@@ -26,7 +26,7 @@ export default function IntakeFormPreview({ definition }) {
         <legend>{definition.title}</legend>
         <IntakeQuestionFields definition={definition} entryType={entryType} form={form} setForm={setForm} update={update} additionalAnswers={additionalAnswers} setAnswer={(id,value) => setAdditionalAnswers(current => ({ ...current, [id]: value }))} viewport={viewport}/>
         <p className="enquiry-privacy-note">We only use your details to respond. Privacy notice</p>
-        <label className="enquiry-consent"><input name="consent" type="checkbox" checked={form.consent} onChange={update}/><span>I agree that Travel With Ease may use these details to respond to my enquiry.</span></label>
+        <Checkbox className="enquiry-consent" name="consent" checked={form.consent} onChange={update} label="I agree that Travel With Ease may use these details to respond to my enquiry."/>
         <Button type="button" disabled>Send enquiry <IconsaxIcon name="ArrowRight4"/></Button>
       </fieldset>
     </div>

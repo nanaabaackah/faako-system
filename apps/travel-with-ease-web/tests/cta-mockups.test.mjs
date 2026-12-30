@@ -33,7 +33,7 @@ test("closing CTA keeps one CMS-managed action over the lazy Topography treatmen
   assert.match(wrapper, /window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)/);
   assert.match(wrapper, /removeEventListener\("change", update\)/);
   assert.match(wrapper, /data-topography-static/);
-  assert.match(css, /background: #010c33/);
+  assert.match(css, /background: var\(--brand-navy\)/);
   assert.match(css, /closing-topography-fallback/);
   assert.match(css, /:global\(\.closing-cta:has\(\.closing-topography-canvas \.topography-canvas\)\)/);
   assert.match(css, /:global\(astro-island\)/);

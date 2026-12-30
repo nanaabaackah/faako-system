@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { profileDto } from "./profile.js";
@@ -22,6 +23,11 @@ export class PostgresAuthStore {
       const { rows } = await client.query("SELECT id, role FROM twe.staff_users WHERE organisation_id = $1 AND issuer = $2 AND subject = $3 AND active = true AND access_audience IS NOT DISTINCT FROM $4 FOR UPDATE", [this.organisationId, identity.issuer, identity.subject, identity.audience || null]);
       const user = rows[0];
       if (!user) return null;
+      // The Access verifier supplies a signature-checked application identity.
+      // Never accept notification addresses from profile edits or request bodies.
+      if (identity.assertionHash && identity.audience && z.string().email().max(254).safeParse(identity.email).success) {
+        await client.query("UPDATE twe.staff_users SET notification_email=$3 WHERE organisation_id=$1 AND id=$2 AND notification_email IS DISTINCT FROM $3", [this.organisationId,user.id,identity.email]);
+      }
       await client.query("INSERT INTO twe.staff_sessions (token_hash, organisation_id, user_id, csrf_hash, expires_at, access_assertion_hash) VALUES ($1, $2, $3, $4, LEAST(now() + CASE WHEN $6::text IS NOT NULL THEN interval '12 hours' ELSE interval '1 hour' END, COALESCE($5::timestamptz, now() + interval '1 hour')), $6)", [tokenHash, this.organisationId, user.id, csrfHash, identity.expiresAt || null, identity.assertionHash || null]);
       await this.audit(client, user.id, "auth.login", requestId);
       return user;

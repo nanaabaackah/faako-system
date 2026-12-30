@@ -159,7 +159,7 @@ body .journal-reading :is(.collection-detail-heading > p, .breadcrumbs, .collect
 :root {
   --twe-heading-color: var(--brand-navy);
   --twe-copy-color: var(--muted);
-  --twe-label-color: #77551b; /* deep gold: legible on the brand cream */
+  --twe-label-color: var(--brand-gold-deep); /* deep gold: legible on the brand cream */
 }
 body main :is(
   .editorial-wrap, .published-content, .journey-introduction,

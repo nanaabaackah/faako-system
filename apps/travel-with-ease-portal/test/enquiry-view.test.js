@@ -54,10 +54,30 @@ test("group-trip questionnaire answers remain grouped on the original enquiry", 
   assert.equal(sections[1].items[0].value, "GHS 10,000");
 });
 
-test("Traveller inbox provides tenant API filters and no raw JSON presentation", () => {
+test("Traveller inbox provides tenant API filters, lifecycle controls and no raw JSON presentation", () => {
   const source = readFileSync(new URL("../src/components/Enquiries.jsx", import.meta.url), "utf8");
-  for (const filter of ["category", "service", "package", "search", "status"]) assert.ok(source.includes(filter));
+  for (const filter of ["category", "service", "package", "search", "status", "archived"]) assert.ok(source.includes(filter));
   assert.match(source, /enquiryAnswerSections/);
   assert.doesNotMatch(source, /JSON\.stringify\(value/);
   assert.match(source, /enquiries\.write/);
+  // Corrections are saved by the correction form the inbox opens.
+  assert.match(source, /<EnquiryCorrectionForm /);
+  const correction = readFileSync(new URL("../src/components/EnquiryCorrectionForm.jsx", import.meta.url), "utf8");
+  assert.match(correction, /api\.patch\(`\/api\/agent\/inquiries\/\$\{enquiry\.id\}`/);
+  assert.match(correction, /Reason for correction/);
+  assert.match(source, /\/archive`/);
+  assert.match(source, /Correction history/);
+});
+
+test("enquiry details read as staff copy, not stored keys and ISO dates", async () => {
+  const { enquiryFieldLabel, formatEnquiryAnswer, displayValue } = await import("../src/lib/enquiryView.js");
+  assert.equal(enquiryFieldLabel("TravelTimeframe"), "Travel dates");
+  assert.equal(enquiryFieldLabel("travelTimeframe"), "Travel dates");
+  assert.equal(enquiryFieldLabel("Enquiry Category"), "Enquiry category");
+  assert.equal(enquiryFieldLabel("preferred_contact_method"), "Preferred contact method");
+  assert.equal(formatEnquiryAnswer("2027-02-12 to 2027-02-19"), "12 Feb 2027 – 19 Feb 2027");
+  assert.equal(formatEnquiryAnswer("2027-02-12"), "12 Feb 2027");
+  assert.equal(formatEnquiryAnswer(["Istanbul", "Izmir"]), "Istanbul · Izmir");
+  assert.equal(displayValue("general"), "General");
+  assert.equal(displayValue("Full Trip Planning"), "Full Trip Planning");
 });

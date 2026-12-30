@@ -17,6 +17,15 @@ const nativeContextSchema = z.object({
   if (service && value.serviceTitle !== service.title) context.addIssue({ code: z.ZodIssueCode.custom, message: "Service title does not match the approved service." });
 });
 
+// The first enquiry's trip answers; staff corrections reuse the same limits.
+export const intakeTripFields = Object.freeze({
+  enquiryType: z.enum(enquiryTypes.map(item => item.value)),
+  destination: z.string().trim().min(2).max(120),
+  travelTimeframe: z.string().trim().min(2).max(160),
+  travellers: z.number().int().min(1).max(100),
+  budget: z.string().trim().max(160).default(""),
+});
+
 // A short first-contact intake, independent of the deferred price estimator.
 // Empty notes remain accepted only for cached-client compatibility; parsed data
 // omits the field so new enquiries cannot persist unstructured sensitive data.
@@ -25,12 +34,13 @@ export const legacyNativeInquirySchema = z.object({
   intakeVersion: z.number().int().min(1).max(2147483646).optional(),
   additionalAnswers: intakeAdditionalAnswersSchema.optional(),
   turnstileToken: z.string().max(2048).default(""),
-  enquiryType: z.enum(enquiryTypes.map(item => item.value)),
+  // Key order is kept: it shapes the stored details and replay fingerprint.
+  enquiryType: intakeTripFields.enquiryType,
   service: z.enum(["not_sure", "readiness", "full_planning", "premium", "group"]),
-  destination: z.string().trim().min(2).max(120),
-  travelTimeframe: z.string().trim().min(2).max(160),
-  travellers: z.number().int().min(1).max(100),
-  budget: z.string().trim().max(160).default(""),
+  destination: intakeTripFields.destination,
+  travelTimeframe: intakeTripFields.travelTimeframe,
+  travellers: intakeTripFields.travellers,
+  budget: intakeTripFields.budget,
   name: z.string().trim().min(2).max(160),
   email: emailSchema,
   phone: phoneSchema,

@@ -27,14 +27,14 @@
 .tutorial-menu > summary small { color: var(--sys-muted); font-size: .78rem; }
 .tutorial-menu__icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; background: var(--sys-accent-soft); color: var(--sys-accent); }
 .tutorial-menu__icon svg, .tutorial-menu__chevron svg { width: 20px; height: 20px; }
-.tutorial-menu__chevron { display: inline-flex; justify-content: center; transition: transform 180ms ease; }
+.tutorial-menu__chevron { display: inline-flex; justify-content: center; transition: transform var(--sys-motion-base) var(--sys-ease-standard); }
 .tutorial-menu[open] .tutorial-menu__chevron { transform: rotate(180deg); }
 .tutorial-hub { display: grid; gap: 20px; padding: 22px; border-top: 1px solid var(--sys-border); }
 .tutorial-hub__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .tutorial-hub__header h2, .tutorial-catalogue h3 { margin: 0; }
 .tutorial-hub__header p { margin: 5px 0 0; color: var(--sys-muted); }
 .tutorial-progress { height: 6px; overflow: hidden; border-radius: 999px; background: var(--sys-bg-elevated); }
-.tutorial-progress span { display: block; height: 100%; border-radius: inherit; background: var(--sys-success); transition: width 220ms ease; }
+.tutorial-progress span { display: block; height: 100%; border-radius: inherit; background: var(--sys-success); transition: width var(--sys-motion-slow) var(--sys-ease-standard); }
 .tutorial-footer-controls {
   display: flex;
   flex-wrap: wrap;

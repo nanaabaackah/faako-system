@@ -142,7 +142,7 @@ test("new CMS editors retain Faako controls, concise labels and approved iconogr
   assert.doesNotMatch(email, /\{definition\.description\}/);
   assert.doesNotMatch(email, /Browse templates|twe-template-catalogue/);
   assert.match(email, /TextField,/);
-  assert.match(email, /import NavigationIcon/);
+  assert.match(email, /import BuilderDisclosure/);
   assert.match(nav, /name="ArrowRight4"/);
   assert.match(fields, /ui-dropdown-field__caret" aria-hidden="true"><IconsaxIcon/);
   assert.match(fields, /ui-dropdown-field__option-mark" aria-hidden="true"><IconsaxIcon/);

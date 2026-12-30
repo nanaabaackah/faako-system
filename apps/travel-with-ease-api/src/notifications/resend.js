@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { validateEnvironment } from "../config.js";
 import { enquiryTemplate } from "./enquiry-template.js";
+import { transactionalDefaults } from "./transactional-templates.js";
 import { renderEmailTemplate } from "./template-catalogue.js";
 
 const email = z.string().trim().email().max(254);
@@ -37,7 +38,7 @@ export function readNotificationConfig(env = process.env) {
 
 // Internal notice contains only an enquiry reference, not contact details,
 // itinerary answers, or the customer's private questionnaire capability.
-function staffNotification(config, enquiryId, { legacy = false } = {}) {
+export function staffNotification(config, enquiryId, { legacy = false } = {}) {
   const reference = uuid.parse(enquiryId).slice(0, 8).toUpperCase();
   const subject = "Travel With Ease — new enquiry " + reference;
   const enquiryUrl = new URL(`/?section=enquiries&enquiryId=${encodeURIComponent(enquiryId)}`, config.portalOrigin).href;
@@ -83,7 +84,10 @@ export class ResendSender {
   payload(enquiry = {}, { test = false, copy = this.templateCopy, context = {} } = {}) {
     const production = this.config.environment === "production";
     const contact = enquiry.contact || enquiry;
-    const continuation = !test && enquiry.id && enquiry.kind !== "legacy_estimator" && this.continuationLinks
+    const questionnaireSubmitted = enquiry.notificationEvent === "questionnaire_submitted";
+    // Without the template service, the questionnaire email keeps its default wording.
+    if (questionnaireSubmitted && (!copy || copy === this.templateCopy)) copy = transactionalDefaults["questionnaire-acknowledgement"];
+    const continuation = !test && !questionnaireSubmitted && enquiry.id && enquiry.kind !== "legacy_estimator" && this.continuationLinks
       ? this.continuationLinks.issue(enquiry.id, enquiry.createdAt)
       : null;
     return {
@@ -93,11 +97,12 @@ export class ResendSender {
         name: typeof contact.name === "string" ? contact.name : "",
         test,
         copy,
-        context,
+        context: { ...context, details: enquiry.details, reference: enquiry.id },
         continuation: Boolean(continuation),
+        questionnaireSubmitted,
         ...(continuation ? { ctaUrl: continuation.url } : {}),
       }),
-      ...(!test && enquiry.id ? { staff: staffNotification(this.config, enquiry.id) } : {}),
+      ...(!test && enquiry.id && !questionnaireSubmitted ? { staff: staffNotification(this.config, enquiry.id) } : {}),
     };
   }
   async sendTemplateTest(slug, copy, attemptId, packageLabel) {
@@ -113,6 +118,12 @@ export class ResendSender {
     return this.sendMessage(payload, `twe-template-test-${this.config.environment}-${uuid.parse(attemptId)}`);
   }
   async sendMessage(payload, key) {
+    // Enforce the environment boundary at the final transport, including new
+    // callers that do not use the enquiry-specific payload builder.
+    if (!["development", "test", "staging", "production"].includes(this.config.environment) ||
+      !validMessage(payload, this.config.from) ||
+      (this.config.environment !== "production" && payload.to[0] !== testMailbox))
+      throw new Error("delivery_configuration_changed");
     const response = await this.fetcher("https://api.resend.com/emails", {
       method: "POST",
       redirect: "error",
@@ -142,7 +153,7 @@ export class ResendSender {
     const { staff, ...customer } = payload || {};
     if (!validMessage(customer, this.config.from) ||
       (!production && customer.to[0] !== testMailbox) ||
-      (production && job.enquiry_id && !staff))
+      (production && job.enquiry_id && !staff && job.event_type !== "questionnaire_submitted"))
       throw new Error("delivery_configuration_changed");
     if (staff) {
       if (!uuid.safeParse(job.enquiry_id).success || !validMessage(staff, this.config.from))
@@ -160,7 +171,7 @@ export class ResendSender {
     // Explicit field order is stable even after a jsonb round trip.
     const message = ({ from, to, subject, text, html }) => ({ from, to, subject, text, html });
     const providerId = await this.sendMessage(message(customer), key);
-    if (staff) await this.sendMessage(message(staff), key + "-staff");
-    return providerId;
+    const staffProviderId = staff ? await this.sendMessage(message(staff), key + "-staff") : null;
+    return { customer: providerId, staff: staffProviderId };
   }
 }

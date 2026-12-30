@@ -1,6 +1,6 @@
 .twe-accordion {
   border-bottom: 1px solid #d7cdbd;
-  color: #010c33;
+  color: var(--brand-navy);
 }
 summary {
   list-style: none;
@@ -22,7 +22,7 @@ summary:hover {
   background: rgb(1 12 51 / 5%);
 }
 summary:focus-visible {
-  outline: 3px solid #010c33;
+  outline: 3px solid var(--brand-navy);
   outline-offset: -3px;
 }
 .accordion-question {
@@ -36,7 +36,7 @@ summary:focus-visible {
   flex: 0 0 36px;
   width: 36px;
   height: 36px;
-  border: 1px solid #d8b56a;
+  border: 1px solid var(--brand-gold);
   border-radius: 50%;
   background: transparent;
 }
@@ -49,7 +49,7 @@ details[open] {
   background: transparent;
 }
 details[open] .accordion-toggle {
-  background: #d8b56a;
+  background: var(--brand-gold);
 }
 details[open] summary :global(.accordion-indicator) {
   transform: rotate(45deg);

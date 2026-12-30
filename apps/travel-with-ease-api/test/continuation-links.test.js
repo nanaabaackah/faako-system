@@ -25,6 +25,21 @@ test("continuation configuration is server-only, complete and environment scoped
   }), /HTTPS origin/);
 });
 
+test("a resent questionnaire link runs 14 days from the send, not from the enquiry, and its expiry cannot be extended", () => {
+  const sentAt = now + 20 * 24 * 60 * 60 * 1000;
+  let clock = sentAt;
+  const links = createContinuationLinks({ secret, origin: "https://travelwitheasegh.com", clock: () => clock });
+  const id = randomUUID();
+  assert.equal(links.verify(links.issue(id, now).token), null, "The original 14-day link has expired");
+  const resent = links.issue(id);
+  assert.equal(Date.parse(resent.expiresAt) - sentAt, CONTINUATION_TTL_MS);
+  assert.equal(links.verify(resent.token).enquiryId, id);
+  const [version, enquiryId, expires, signature] = resent.token.split(".");
+  assert.equal(links.verify([version, enquiryId, String(Number(expires) + 86_400), signature].join(".")), null);
+  clock = Date.parse(resent.expiresAt);
+  assert.equal(links.verify(resent.token), null);
+});
+
 test("signed continuation links use a fragment, fixed lifetime and reject tampering or expiry", () => {
   let clock = now;
   const links = createContinuationLinks({

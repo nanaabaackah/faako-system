@@ -1,4 +1,5 @@
 ---
+import "@faako/ui/form-controls.css";
 import { publishedPage } from "../lib/published.js";
 const privacyAvailable =
   Boolean(publishedPage("privacy"));
@@ -51,14 +52,16 @@ const privacyAvailable =
     <p>
       Essential storage is always enabled.
     </p>
-    <label><input type="checkbox" checked disabled /> Essential</label>
-    <label
-      ><input
-        type="checkbox"
-        data-cookie-analytics-choice
-        disabled={!privacyAvailable}
-      /> Optional analytics</label
-    >
+    <span class="ui-choice ui-choice--checkbox"><label class="ui-choice__label">
+      <input class="ui-choice__input" type="checkbox" checked disabled />
+      <span class="ui-choice__indicator" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" focusable="false"><path class="ui-choice__check" d="m5 10 3 3 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="ui-choice__text">Essential</span>
+    </label></span>
+    <span class="ui-choice ui-choice--checkbox"><label class="ui-choice__label">
+      <input class="ui-choice__input" type="checkbox" data-cookie-analytics-choice disabled={!privacyAvailable}/>
+      <span class="ui-choice__indicator" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" focusable="false"><path class="ui-choice__check" d="m5 10 3 3 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="ui-choice__text">Optional analytics</span>
+    </label></span>
     <p>
       Change your choice any time from Cookie settings in the footer.
     </p>

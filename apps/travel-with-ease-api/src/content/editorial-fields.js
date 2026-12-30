@@ -219,6 +219,9 @@ export const editorialFields = {
       "Explore this service"
     ]
   ],
+  "about": [
+    ["accreditationsHeading", "Accreditations · heading", "Accreditations"],
+  ],
   "journal": [
     ["featuredHeading","Journal listing · featured section","Featured stories"],
     ["browseCta","Journal listing · browse link","Browse all stories"],

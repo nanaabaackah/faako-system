@@ -1,6 +1,6 @@
 .twe-breadcrumbs {
   margin-block: 0 24px;
-  color: var(--brand-navy, #010c33);
+  color: var(--brand-navy, var(--brand-navy));
   font-size: 0.875rem;
 }
 .twe-breadcrumbs ol {
@@ -34,7 +34,7 @@
   text-underline-offset: 4px;
 }
 .twe-breadcrumbs a:focus-visible {
-  outline: 3px solid #010c33;
+  outline: 3px solid var(--brand-navy);
   outline-offset: 4px;
   border-radius: 4px;
 }

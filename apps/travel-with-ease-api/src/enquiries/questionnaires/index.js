@@ -176,16 +176,79 @@ export const FLEXIBLE_TRAVEL_DATES = "Flexible dates";
 export function isTravelDateRangeQuestion(question) {
   return question.type === "DATE_RANGE" || (question.type === "TEXT" && ["2025794352", "300000011"].includes(question.id));
 }
+
+// How far either way flexible dates may move. Labels are part of the stored
+// answer, so they must never be reworded; add new options instead.
+export const TRAVEL_DATE_FLEXIBILITY = Object.freeze([
+  Object.freeze({ days: 1, label: "±1 day" }),
+  Object.freeze({ days: 2, label: "±2 days" }),
+  Object.freeze({ days: 3, label: "±3 days" }),
+  Object.freeze({ days: 5, label: "±5 days" }),
+  Object.freeze({ days: 7, label: "±1 week" }),
+  Object.freeze({ days: 14, label: "±2 weeks" }),
+]);
+
+const isoDate = text => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const date = new Date(text + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === text;
+};
+
+/**
+ * Travel dates stay a plain string answer, so every older reader still shows
+ * something sensible. Accepted shapes:
+ *   "2027-02-12 to 2027-02-19"                          fixed dates
+ *   "Flexible dates"                                    flexible, nothing more
+ *   "Flexible dates: 2027-02-12 to 2027-02-19, ±3 days" flexible with dates
+ *   "Flexible dates: from 2027-02-12" / "until 2027-02-19" / "±1 week"
+ * Returns { flexible, start, end, flexibilityDays } or null when invalid.
+ */
+export function parseTravelDates(value) {
+  if (typeof value !== "string") return null;
+  if (value === FLEXIBLE_TRAVEL_DATES) return { flexible: true, start: null, end: null, flexibilityDays: null };
+  const fixed = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/.exec(value);
+  if (fixed) return isoDate(fixed[1]) && isoDate(fixed[2]) && fixed[1] <= fixed[2] ? { flexible: false, start: fixed[1], end: fixed[2], flexibilityDays: null } : null;
+  const prefix = `${FLEXIBLE_TRAVEL_DATES}: `;
+  if (!value.startsWith(prefix)) return null;
+  const parts = value.slice(prefix.length).split(", ");
+  if (!parts.length || parts.length > 2) return null;
+  const option = TRAVEL_DATE_FLEXIBILITY.find(item => item.label === parts.at(-1));
+  if (option) parts.pop();
+  if (parts.length > 1) return null;
+  let start = null, end = null;
+  if (parts.length) {
+    const dates = /^(?:(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})|from (\d{4}-\d{2}-\d{2})|until (\d{4}-\d{2}-\d{2}))$/.exec(parts[0]);
+    if (!dates) return null;
+    start = dates[1] || dates[3] || null;
+    end = dates[2] || dates[4] || null;
+    if ((start && !isoDate(start)) || (end && !isoDate(end)) || (start && end && end < start)) return null;
+  }
+  return { flexible: true, start, end, flexibilityDays: option?.days ?? null };
+}
+
+// The canonical stored answer for a date choice; "" means nothing chosen.
+export function formatTravelDates({ flexible = false, start = null, end = null, flexibilityDays = null } = {}) {
+  if (!flexible) return start || end ? `${start || ""} to ${end || ""}` : "";
+  const dates = start && end ? `${start} to ${end}` : start ? `from ${start}` : end ? `until ${end}` : "";
+  const label = TRAVEL_DATE_FLEXIBILITY.find(item => item.days === flexibilityDays)?.label || "";
+  const parts = [dates, label].filter(Boolean);
+  return parts.length ? `${FLEXIBLE_TRAVEL_DATES}: ${parts.join(", ")}` : FLEXIBLE_TRAVEL_DATES;
+}
+
 export function isValidTravelDateRange(value) {
-  if (value === FLEXIBLE_TRAVEL_DATES) return true;
-  if (typeof value !== "string") return false;
-  const match = /^(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/.exec(value);
-  if (!match) return false;
-  const validDate = text => {
-    const date = new Date(text + "T00:00:00Z");
-    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === text;
-  };
-  return validDate(match[1]) && validDate(match[2]) && match[1] <= match[2];
+  return parseTravelDates(value) !== null;
+}
+
+// Readable wording for staff and clients, with the caller's date formatter.
+export function describeTravelDates(value, formatRange, formatDate = formatRange) {
+  const parsed = parseTravelDates(value);
+  if (!parsed) return null;
+  const dates = parsed.start && parsed.end ? formatRange(parsed.start, parsed.end)
+    : parsed.start ? `from ${formatDate(parsed.start)}` : parsed.end ? `until ${formatDate(parsed.end)}` : "";
+  if (!parsed.flexible) return dates;
+  const label = TRAVEL_DATE_FLEXIBILITY.find(item => item.days === parsed.flexibilityDays)?.label;
+  const note = label ? `flexible, ${label}` : "flexible";
+  return dates ? `${dates} (${note})` : `Flexible dates${label ? ` (${label})` : ""}`;
 }
 
 export function publicQuestionnaireDefinition() {

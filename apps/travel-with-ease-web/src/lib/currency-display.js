@@ -65,7 +65,15 @@ export function convertedDisplay(minor, currency, rate) {
   return `≈ ${currency} ${new Intl.NumberFormat("en-GH").format(amount / 100n)}.${String(amount % 100n).padStart(2, "0")}`;
 }
 
+let applied = ["GHS", "1"];
+
+/** Prices added after the page loads take the currency already on display. */
+export function refreshDisplayCurrency(document) {
+  applyDisplayCurrency(document, ...applied);
+}
+
 export function applyDisplayCurrency(document, currency = "GHS", rate = "1") {
+  applied = [currency, rate];
   for (const element of document.querySelectorAll("[data-twe-money]")) {
     const price = element.querySelector("[data-money-value]");
     const original = element.querySelector("[data-money-original]");

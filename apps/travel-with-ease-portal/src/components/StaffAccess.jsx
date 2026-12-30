@@ -93,8 +93,7 @@ export default function StaffAccess({ api, session }) {
         <h2 id="staff-access-heading">Staff accounts</h2>
       </div>
       {loading ? (
-        <AnimatedLoadingState
-          compact
+        <AnimatedLoadingState layout="list" count={4}
           title="Loading staff access"
           message="Retrieving this workspace’s authorised team."
         />
@@ -120,7 +119,7 @@ export default function StaffAccess({ api, session }) {
       <div className="twe-admin-toolbar">
         <TextField label="Search staff" value={search} onChange={event => setSearch(event.target.value)}/>
         <SelectField label="Account status" value={staffStatus} onChangeValue={setStaffStatus} options={[{value:"all",label:"All accounts"},{value:"active",label:"Active"},{value:"inactive",label:"Inactive"}]}/>
-        <Button type="button" icon="refresh" disabled={busy || loading} onClick={async () => { setLoading(true); setMessage(""); try { await load(); } catch { setMessage("Staff information is unavailable. Check your session."); } finally { setLoading(false); } }}>Refresh staff</Button>
+        <Button type="button" disabled={busy || loading} onClick={async () => { setLoading(true); setMessage(""); try { await load(); } catch { setMessage("Staff information is unavailable. Check your session."); } finally { setLoading(false); } }}>Refresh staff</Button>
       </div>
       {!loading && <ul className="staff-list twe-admin-staff-list">
         {staff.filter(user => (staffStatus === "all" || (staffStatus === "active") === user.active) &&
@@ -155,7 +154,7 @@ export default function StaffAccess({ api, session }) {
               </Button>
             )}
             {canAssign && ['owner','editor'].includes(user.role) && (
-              <Button icon="staff" type="button" disabled={busy} onClick={()=>{setRoleTarget(user);setNextRole(user.role==='owner'?'editor':'owner');setApproval('');}}>Change role</Button>
+              <Button type="button" disabled={busy} onClick={()=>{setRoleTarget(user);setNextRole(user.role==='owner'?'editor':'owner');setApproval('');}}>Change role</Button>
             )}
             {(!owner || user.role === "editor") && (
               <Button
@@ -244,7 +243,7 @@ export default function StaffAccess({ api, session }) {
             value={subject}
             onChange={(event) => setSubject(event.target.value)}
           />
-          <Button icon="plus" variant="primary" type="submit" disabled={busy}>
+          <Button variant="primary" type="submit" disabled={busy}>
             Provision Editor
           </Button>
         </form>

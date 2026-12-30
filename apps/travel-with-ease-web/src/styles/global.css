@@ -5,6 +5,7 @@
   --brand-surface: #ffffff;
   --brand-surface-soft: #f8f6f2;
   --brand-gold: #d8b56a;
+  --brand-gold-deep: #77551b;
   --brand-grey: #b6b1a9;
   --brand-sky: #7ab8ff;
   --brand-ink: #000a1f;
@@ -324,7 +325,7 @@ body .ui-combobox-field__input {
   border: 1px solid #687386;
   min-height: 48px;
   background: var(--brand-surface);
-  color: #010c33;
+  color: var(--brand-navy);
 }
 body .ui-dropdown-field__popover,
 body .ui-combobox-field__popover {

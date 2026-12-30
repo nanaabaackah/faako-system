@@ -7,6 +7,7 @@ import { createInlinePortal } from "./portal/inline.js";
 import { portalSearchRoutes } from "./portal/search.js";
 import { contentRoutes } from "./content/routes.js";
 import { enquiriesRoutes } from "./enquiries/routes.js";
+import { QuestionnaireInvitations, questionnaireInvitationRoutes } from "./enquiries/questionnaire-invitations.js";
 import { configuredSmartEnquirySchema, configuredQuestionnaireSnapshot } from "./enquiries/questionnaire-validation.js";
 import { DETAILED_FORM_ID } from "./enquiries/questionnaires/configuration.js";
 import { IntakeConfiguration, intakeConfigurationRoutes } from "./enquiries/intake-configuration.js";
@@ -18,6 +19,15 @@ import { estimateSchema, inquirySchema, nativeInquirySchema, smartEnquirySchema 
 import { TurnstileError } from "./enquiries/turnstile.js";
 import { currencyDisplayRoutes } from "./currency/display-routes.js";
 import { z } from "zod";
+import { travelPlanRoutes } from "./travel-plans/routes.js";
+import { OverpaymentNotices } from "./travel-plans/overpayment-notices.js";
+import { isTravelPlanWrite, TRAVEL_PLAN_JSON_LIMIT } from "./travel-plans/request-limits.js";
+import { resendWebhookRoutes } from "./notifications/resend-webhook.js";
+import { proposalPublicRoutes } from "./travel-plans/proposal-public-routes.js";
+import { packPublicRoutes } from "./travel-plans/pack-public-routes.js";
+import { feedbackPublicRoutes, feedbackStaffRoutes } from "./feedback/routes.js";
+import { retentionRoutes } from "./retention/routes.js";
+import { communicationRoutes } from "./notifications/communication-routes.js";
 import packageManifest from "../package.json" with { type: "json" };
 
 const safeEqual = (left, right) => {
@@ -26,16 +36,20 @@ const safeEqual = (left, right) => {
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
-export const createLimiter = ({ limit, windowMs, maxClients = 10_000, clock = Date.now }) => {
+// `key` selects the quota bucket (client address by default). `evictWhenFull`
+// drops the oldest bucket instead of rejecting new keys, so keys that callers
+// can mint (such as share identifiers) cannot exhaust the table for everyone.
+export const createLimiter = ({ limit, windowMs, maxClients = 10_000, clock = Date.now, key: keyFor = (req) => req.ip || "unknown", evictWhenFull = false }) => {
   const clients = new Map();
   let nextSweep = 0;
   return (req, res, next) => {
-    const key = req.ip || "unknown";
+    const key = keyFor(req);
     const now = clock();
     if (now >= nextSweep) {
       for (const [client, state] of clients) if (state.resetAt <= now) clients.delete(client);
       nextSweep = now + Math.min(windowMs, 60_000);
     }
+    if (!clients.has(key) && clients.size >= maxClients && evictWhenFull) clients.delete(clients.keys().next().value);
     if (!clients.has(key) && clients.size >= maxClients) {
       res.setHeader("Retry-After", "60");
       return res.status(429).json(createErrorResponse({ code: "rate_limited", message: "Too many requests. Please try again shortly." }, { requestId: req.requestId, retryAfterSeconds: 60 }));
@@ -53,10 +67,11 @@ export const createLimiter = ({ limit, windowMs, maxClients = 10_000, clock = Da
 
 const issuesFor = (error) => error.issues.map((issue) => ({ field: issue.path.join("."), code: issue.code, message: issue.message }));
 
-export const createApp = ({ repository, estimatorService, currencyService, contentRepository, publicationRepository, previewService, mediaService, allowedOrigins = [], agentToken = "", staffAuth, startupReceipt, portal = null, environment = "test", trustedProxyHops = 0, turnstileVerifier = null, continuationLinks = null, templateTestSenderFactory = null, logger = createLogger("travel-with-ease-api") }) => {
+export const createApp = ({ repository, estimatorService, currencyService, contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, resendWebhook = null, proposalClient = null, packClient = null, feedbackRepository = null, feedbackReviews = null, retentionService = null, allowedOrigins = [], agentToken = "", staffAuth, startupReceipt, portal = null, environment = "test", trustedProxyHops = 0, turnstileVerifier = null, continuationLinks = null, templateTestSenderFactory = null, logger = createLogger("travel-with-ease-api") }) => {
   assertApiStartup({ environment, repository, staffAuth, allowedOrigins, agentToken, startupReceipt });
   if (contentRepository && !staffAuth) throw new Error("CMS requires staff sessions.");
   if (mediaService && !staffAuth) throw new Error("Media requires staff sessions.");
+  if (travelPlanRepository && !staffAuth) throw new Error("Travel Plans require staff sessions.");
   // This route must never be enabled on production, even if copied env vars exist.
 
   const app = express();
@@ -74,20 +89,34 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
   const inlinePortal = portal ? createInlinePortal({ ...portal, logger }) : null;
   if (inlinePortal) app.use(inlinePortal.guard);
   app.options(/^\/.*$/, (_req, res) => res.sendStatus(204));
+  if (resendWebhook) app.use("/api/webhooks/resend", resendWebhookRoutes({ ...resendWebhook, logger }));
   const standardJson = express.json({ limit: "32kb" });
   const accountImportJson = express.json({ limit: "1mb", inflate: false });
-  app.use((req, res, next) => (req.method === "POST" && req.path === "/api/auth/activation/import-account" ? accountImportJson : standardJson)(req, res, next));
+  const travelPlanJson = express.json({ limit: TRAVEL_PLAN_JSON_LIMIT, inflate: false });
+  app.use((req, res, next) => (req.method === "POST" && req.path === "/api/auth/activation/import-account" ? accountImportJson : isTravelPlanWrite(req.method, req.path) ? travelPlanJson : standardJson)(req, res, next));
+  if (proposalClient) app.use("/api/public/proposals",proposalPublicRoutes({service:proposalClient,allowedOrigins,limiter:createLimiter,logger}));
+  if (packClient) app.use("/api/public/travel-packs",packPublicRoutes({service:packClient,allowedOrigins,limiter:createLimiter,logger}));
+  if (feedbackRepository?.capabilities) app.use("/api/public/feedback",feedbackPublicRoutes({repository:feedbackRepository,allowedOrigins,limiter:createLimiter,logger}));
   if (staffAuth) {
     app.use("/api/auth", staffAuth.router);
     app.use("/api/agent", staffAuth.requireStaff);
     app.use("/api/agent/leads", staffAuth.requirePermission("enquiries.read"));
     if (staffAuth.administrationRouter) app.use("/api/agent/administration", staffAuth.administrationRouter);
   }
-  if (contentRepository && repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/inquiries", enquiriesRoutes({ pool: repository.pool, organisationId: repository.organisationId, auth: staffAuth }));
+  if (contentRepository && repository?.pool && repository?.organisationId && staffAuth) {
+    app.use("/api/agent/inquiries", enquiriesRoutes({ pool: repository.pool, organisationId: repository.organisationId, auth: staffAuth }));
+    app.use("/api/agent/inquiries", questionnaireInvitationRoutes({ auth: staffAuth, limiter: createLimiter,
+      service: new QuestionnaireInvitations(repository.pool, repository.organisationId, environment, continuationLinks) }));
+  }
   if (contentRepository) app.use("/api/agent/content", contentRoutes({ repository: contentRepository, publication: publicationRepository, preview: previewService, auth: staffAuth }));
   if (mediaService) app.use("/api/agent/media", mediaRoutes({ service: mediaService, auth: staffAuth }));
   if (repository?.pool && staffAuth) app.use("/api/agent/templates", emailTemplateRoutes(new EmailTemplates(repository.pool, repository.organisationId, templateTestSenderFactory), staffAuth));
   if (repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/search", portalSearchRoutes({ pool: repository.pool, organisationId: repository.organisationId }));
+  if(repository?.pool && repository?.organisationId && staffAuth) app.use("/api/agent/communications",communicationRoutes({pool:repository.pool,organisationId:repository.organisationId,environment}));
+  if (travelPlanRepository) app.use("/api/agent/travel-plans", travelPlanRoutes({ repository: travelPlanRepository, auth: staffAuth, limiter: createLimiter,
+    notices: travelPlanRepository.pool ? new OverpaymentNotices(travelPlanRepository.pool, travelPlanRepository.organisationId, environment) : null }));
+  if (retentionService && staffAuth) app.use("/api/agent/retention", retentionRoutes({ service: retentionService, auth: staffAuth }));
+  if (feedbackRepository && staffAuth) app.use("/api/agent/feedback", feedbackStaffRoutes({ repository: feedbackRepository, reviews: feedbackReviews, auth: staffAuth }));
 
   const intakeConfiguration = repository?.pool && repository?.organisationId
     ? new IntakeConfiguration(repository.pool, repository.organisationId) : null;
@@ -146,7 +175,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
     const verified = parsed.success && continuationLinks?.verify(parsed.data.continuationToken);
     if (!verified || typeof repository?.continuationContext !== "function") return continuationUnavailable(req, res);
     try {
-      const context = await repository.continuationContext(verified.enquiryId);
+      const context = await repository.continuationContext(verified.enquiryId, verified.expiresAt);
       if (!context) return continuationUnavailable(req, res);
       return res.json(createSuccessResponse({
         contact: context.contact,
@@ -194,7 +223,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
     try {
       await verifyEnquiryChallenge(req, parsed.data.turnstileToken);
       const data = definition ? { ...parsed.data, configuredSnapshot: configuredQuestionnaireSnapshot(parsed.data, definition) } : parsed.data;
-      const result = await repository.completeEnquiryContinuation(verified.enquiryId, data);
+      const result = await repository.completeEnquiryContinuation(verified.enquiryId, data, verified.expiresAt);
       return res.status(result.replayed ? 200 : 201).json(createSuccessResponse(result, { requestId: req.requestId }));
     } catch (error) {
       if (error instanceof TurnstileError) return res.status(error.status).json(createErrorResponse({ code: error.code, message: error.message }, { requestId: req.requestId }));

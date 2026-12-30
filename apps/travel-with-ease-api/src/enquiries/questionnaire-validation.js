@@ -2,12 +2,12 @@ import { z } from "zod";
 import { emailSchema, phoneSchema } from "@faako/validation";
 import {
   QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, SERVICE_OPTIONS,
-  applicableQuestionIds, branching, questions, selectedServiceFromAnswers, questionnaireRoute, isValidTravelDateRange,
+  applicableQuestionIds, branching, questions, selectedServiceFromAnswers, isValidTravelDateRange,
 } from "./questionnaires/index.js";
 
-import { detailedApplicableIds, detailedDefinitionSchema } from "./questionnaires/configuration.js";
+import { detailedApplicableIds, detailedDefinitionSchema, detailedRoute } from "./questionnaires/configuration.js";
 
-const answerValue = z.union([
+export const answerValue = z.union([
   z.string().trim().max(2000),
   z.array(z.string().trim().min(1).max(500)).max(20),
 ]);
@@ -40,7 +40,8 @@ const smartEnquiryBase = z.object({
   website: z.string().max(200).default(""),
 }).strict();
 
-function validateAnswers(data, validation, applicableIds, questionMap) {
+// Also used for staff answer corrections, so edits follow the submission rules.
+export function validateAnswers(data, validation, applicableIds, questionMap) {
   if (data.entryType === "service" && !data.context.serviceId) validation.addIssue({ code: z.ZodIssueCode.custom, path: ["context", "serviceId"], message: "Choose a valid service." });
   if (data.entryType === "package" && !data.context.packageId) validation.addIssue({ code: z.ZodIssueCode.custom, path: ["context", "packageId"], message: "Choose a valid package." });
   const applicable = new Set(applicableIds);
@@ -72,7 +73,7 @@ function validateAnswers(data, validation, applicableIds, questionMap) {
     } else if (["MULTIPLE_CHOICE", "DROPDOWN"].includes(question.type) && !question.options.includes(value) && !question.allowOther) {
       validation.addIssue({ code: z.ZodIssueCode.custom, path: ["answers", id], message: "Choose a listed option." });
     }
-    if (question.type === "DATE_RANGE" && !isValidTravelDateRange(value)) validation.addIssue({ code: z.ZodIssueCode.custom, path: ["answers", id], message: "Choose a valid departure and return date, or indicate flexible dates." });
+    if (question.type === "DATE_RANGE" && !isValidTravelDateRange(value)) validation.addIssue({ code: z.ZodIssueCode.custom, path: ["answers", id], message: "Choose a departure and return date, with return on or after departure. If your dates are flexible, tick the box and add either date." });
     if (question.type === "DATE" && typeof value === "string") {
       const date = new Date(value + "T00:00:00Z");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== value) validation.addIssue({ code: z.ZodIssueCode.custom, path: ["answers", id], message: "Choose a valid date." });
@@ -120,7 +121,7 @@ export function configuredQuestionnaireSnapshot(data, definition) {
     applicableQuestionIds: applicableIds,
     questionSnapshots: Object.fromEntries(applicableIds.map(id => {
       const item = byId[id];
-      const step = definition.steps.find(step => step.routes.includes(questionnaireRoute(data.context, data.answers)) && step.questionIds.includes(id));
+      const step = definition.steps.find(step => step.routes.includes(detailedRoute(data.context, data.answers)) && step.questionIds.includes(id));
       return [id, { id, label: item.label, sectionId: step.id, sectionTitle: step.title, source: item.source || "cms", options: item.options }];
     })),
     answers: Object.fromEntries(applicableIds.filter(id => data.answers[id] !== undefined && data.answers[id] !== "" && data.answers[id]?.length !== 0).map(id => [id, data.answers[id]])),

@@ -1,6 +1,7 @@
 import { InlineNotice, SelectField, TextareaField, TextField } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import BuilderDisclosure from "./BuilderDisclosure.jsx";
+import AccreditationsEditor from "./AccreditationsEditor.jsx";
 import EditorialFields from "./EditorialFields.jsx";
 import ImagePlacements from "./ImagePlacements.jsx";
 import RichTextField from "./RichTextField.jsx";
@@ -96,6 +97,7 @@ export default function PageSectionEditors({ page, body, change, api, session, o
             slotIds={section.imageSlots} includeCollections={false} title={`${section.label} image`}
           />}
           {hasEntryCollection && <EntriesEditor body={body} change={change} />}
+          {page === "about" && section.collection === "accreditations" && <AccreditationsEditor api={api} session={session} body={body} change={change} />}
         </BuilderDisclosure>
       </div>;
     })}

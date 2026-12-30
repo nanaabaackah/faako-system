@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { readConfig } from "../config.js";
 import { readAccessConfig } from "../auth/access-config.js";
 import { verifyDatabaseIdentity } from "../db/database.js";
@@ -20,6 +21,23 @@ export function readHostedPrerequisites(env) {
   // not by unrelated health, enquiry or staff-session startup.
   if (env.TWE_AGENT_API_TOKEN || env.TWE_LOCAL_DATA_FILE) throw new ReadinessError("local_adapter_forbidden", "Hosted preflight forbids local authentication/storage settings.");
   return { environment: config.environment, organisationId: env.TWE_ORGANISATION_ID };
+}
+
+/**
+ * Workers start alongside the API, which applies migrations as it deploys. Wait
+ * for that to finish; every other failed check still stops the worker at once.
+ */
+export async function waitForHostedDatabase(verify, { signal, onWait = () => {}, timeoutMs = 10 * 60_000, intervalMs = 5000,
+  wait = (ms, abortSignal) => delay(ms, undefined, { signal: abortSignal }) } = {}) {
+  for (let waited = 0; ; waited += intervalMs) {
+    try { return await verify(); }
+    catch (error) {
+      if (readinessFailureCode(error) !== "migration_inventory_mismatch" || waited >= timeoutMs) throw error;
+      if (!waited) onWait();
+      if (signal?.aborted) throw error;
+      await wait(intervalMs, signal);
+    }
+  }
 }
 
 export async function verifyHostedDatabase(pool, identity, migrations) {

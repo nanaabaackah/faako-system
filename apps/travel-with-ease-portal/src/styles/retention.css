@@ -1,0 +1,25 @@
+/* Data retention. Neutral 1px borders, 4/8 spacing, no coloured edges. */
+.retention-workspace { display: grid; gap: var(--twe-space-grid); min-width: 0; }
+.retention-workspace__heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2); }
+.retention-workspace__heading h2, .retention-holds h3 { margin: 0; }
+.retention-muted { margin: 0; color: var(--sys-text-muted, #586172); }
+.retention-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--sys-space-3); }
+.retention-periods { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sys-space-3); margin: 0; }
+.retention-periods div { display: grid; gap: var(--sys-space-1); padding: var(--sys-space-3); border: 1px solid var(--sys-border, #dde1e8); border-radius: 12px; }
+.retention-periods dt { color: var(--sys-text-muted, #586172); font-size: .875rem; }
+.retention-periods dd { margin: 0; font-weight: 600; }
+.retention-holds { display: grid; gap: var(--sys-space-3); }
+.retention-holds ul { display: grid; gap: var(--sys-space-2); margin: 0; padding: 0; list-style: none; }
+.retention-holds li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sys-space-3); padding: var(--sys-space-3); border: 1px solid var(--sys-border, #dde1e8); border-radius: 12px; }
+.retention-holds li > div:first-child { display: grid; gap: var(--sys-space-1); min-width: 0; flex: 1 1 240px; }
+.retention-holds li span { color: var(--sys-text-muted, #586172); font-size: .875rem; }
+.retention-holds li p { margin: 0; overflow-wrap: anywhere; }
+.retention-hold { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sys-space-2); min-width: 0; }
+.retention-hold__reason { color: var(--sys-text-muted, #586172); overflow-wrap: anywhere; }
+.retention-form { display: grid; gap: var(--sys-space-3); }
+.retention-form p { margin: 0; }
+.travel-plan-anonymised { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sys-space-3); margin: 0; }
+.travel-plan-anonymised div { display: grid; gap: var(--sys-space-1); padding: var(--sys-space-3); border: 1px solid var(--sys-border, #dde1e8); border-radius: 12px; }
+.travel-plan-anonymised dt { color: var(--sys-text-muted, #586172); font-size: .875rem; }
+.travel-plan-anonymised dd { margin: 0; font-weight: 600; text-transform: capitalize; }
+.retention-workspace + .activity-workspace { margin-top: var(--twe-space-grid); }

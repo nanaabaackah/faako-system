@@ -4,7 +4,7 @@
   "version": "1.0.1",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 5188",
+    "dev": "vite",
     "build": "vite build",
     "railway:build": "vite build",
     "railway:start": "pnpm --filter @faako/travel-with-ease-api run start:portal",
@@ -19,6 +19,7 @@
     "@faako/theme": "workspace:*",
     "@faako/ui": "workspace:*",
     "@faako/validation": "workspace:*",
+    "heic-to": "1.6.7",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },
@@ -32,6 +33,6 @@
     "eslint-plugin-react-refresh": "^0.4.19",
     "globals": "^16.0.0",
     "typescript": "^5.9.2",
-    "vite": "^6.3.6"
+    "vite": "^6.4.6"
   }
 }

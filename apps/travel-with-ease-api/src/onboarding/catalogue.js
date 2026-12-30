@@ -16,7 +16,7 @@ export const tutorials = [
         "dashboard",
         "overview",
         "Your dashboard",
-        "Review recent activity or open a workspace module.",
+        "Use the dashboard indicators to open filtered records, review failed email deliveries if available, and use Quick actions to open proposals, travel packs or website content.",
       ],
     ],
   },
@@ -118,6 +118,26 @@ export const tutorials = [
         "Review access regularly",
         "Review accounts and revoke access when needed.",
       ],
+    ],
+  },
+  {
+    id: "proposals",
+    module: "plans",
+    permission: "plans.read",
+    title: "Proposals",
+    steps: [
+      ["list", "plans", "Manage proposals", "Open a proposal to edit or preview it. Editors submit for review; approvers can approve when ready."],
+      ["response", "plans", "Client response", "Review the client response and convert an accepted proposal to a travel pack when the workflow allows."],
+    ],
+  },
+  {
+    id: "packs",
+    module: "packs",
+    permission: "plans.read",
+    title: "Travel Packs",
+    steps: [
+      ["payments", "packs", "Prepare a travel pack", "Open a pack to review payment terms, confirmed payments and the itinerary."],
+      ["delivery", "packs", "Deliver the travel pack", "Once approved and fully paid, authorised staff can send the private travel pack link and manage delivery."],
     ],
   },
   {

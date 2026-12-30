@@ -13,14 +13,28 @@ try {
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
     const page = await context.newPage();
     let version = 0, navigations = 0;
-    page.on("framenavigated", frame => { if (frame === page.mainFrame()) navigations++; });
+    // Count document requests, not history.replaceState URL cleanup events.
+    page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations++; });
     await mockWorkspaceApi(page, { role: "owner" });
     await page.route("**/?__faako_update_check=*", async route => {
+      if (version === -1) {
+        const shell = await route.fetch();
+        const html = (await shell.text()).replace("</head>", '<link rel="stylesheet" href="/runtime-only.css"><link rel="modulepreload" href="/runtime-only.js"></head>');
+        return route.fulfill({ response: shell, body: html });
+      }
       if (!version) return route.continue();
       return route.fulfill({ contentType: "text/html", body: '<!doctype html><html><head><meta name="faako-app" content="travel-with-ease-cms"><script type="module" src="/assets/update-fixture-' + version + '.js"></script></head><body></body></html>' });
     });
     await page.goto(origin, { waitUntil: "domcontentloaded" });
     await page.locator(".session-toolbar").waitFor();
+    // Stylesheet and preload differences alone must not signal a new build.
+    version = -1;
+    const assetCheck = page.waitForResponse(r => new URL(r.url()).searchParams.has("__faako_update_check"));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await assetCheck;
+    await page.waitForTimeout(200);
+    await expect(page.getByRole("complementary", { name: "App update available" })).toHaveCount(0);
+    version = 0;
     const navigate = name => navigateWorkspace(page, name);
     // Hold the first CMS save until the update notice is visible. A failed
     // acknowledgement must also keep the current draft protected.
@@ -77,7 +91,13 @@ try {
       const nav = await page.locator(".twe-bottom-nav").boundingBox();
       assert.ok(banner && nav && banner.y + banner.height <= nav.y, "Update prompt must not cover mobile navigation");
     }
+    const freshRequest = page.waitForRequest(request => request.isNavigationRequest() && new URL(request.url()).searchParams.has("__faako_refresh"));
     await Promise.all([page.waitForEvent("framenavigated", { predicate: frame => frame === page.mainFrame() }), refresh.click()]);
+    await freshRequest;
+    version = 0;
+    await page.locator(".session-toolbar").waitFor();
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(notice).toHaveCount(0);
     assert.equal(navigations, 2, "Only explicit refresh navigates");
     await context.close();
   }
@@ -91,7 +111,8 @@ try {
     let firstCheck = true, startInitialCheck, releaseInitialCheck;
     const initialCheckStarted = new Promise(resolve => { startInitialCheck = resolve; });
     const initialCheckReleased = new Promise(resolve => { releaseInitialCheck = resolve; });
-    page.on("framenavigated", frame => { if (frame === page.mainFrame()) navigations++; });
+    // Count document requests, not history.replaceState URL cleanup events.
+    page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations++; });
     await mockWorkspaceApi(page, { role: "owner" });
     await page.route("**/?__faako_update_check=*", async route => {
       if (firstCheck) {

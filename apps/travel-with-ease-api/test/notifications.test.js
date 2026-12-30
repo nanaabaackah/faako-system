@@ -5,7 +5,7 @@ import {
   ResendSender,
 } from "../src/notifications/resend.js";
 import { defaultEnquiryCopy, enquiryTemplate } from "../src/notifications/enquiry-template.js";
-import { deliverOne } from "../src/notifications/outbox.js";
+import { NotificationOutbox, deliverOne } from "../src/notifications/outbox.js";
 import { createContinuationLinks } from "../src/enquiries/continuation-links.js";
 
 const env = {
@@ -144,7 +144,7 @@ test("partial provider failure retries the same two requests without changing th
   const enquiryId = "57f9be65-c7aa-4bf8-97ce-e60fdb8e3c33";
   const job = { id: "retry-job", enquiry_id: enquiryId, delivery_payload: sender.payload({ id: enquiryId, contact: { email: "customer@example.invalid" } }) };
   await assert.rejects(sender.send(job), /provider_rejected/);
-  assert.equal(await sender.send(job), "provider-0");
+  assert.deepEqual(await sender.send(job), { customer: "provider-0", staff: "provider-1" });
   assert.equal(accepted.size, 2);
   assert.deepEqual(calls.slice(0, 2), calls.slice(2));
 });
@@ -182,7 +182,7 @@ test("acknowledgement creates a private expiring questionnaire fragment without 
   for (const output of [payload.html, payload.text]) {
     assert.match(output, /Complete your trip details/);
     assert.match(output, /plan-your-trip#continue=v1\./);
-    assert.match(output, /Valid for 14 days/);
+    assert.match(output, /This link is open for 14 days/);
     assert.doesNotMatch(output, /must-not-appear|passport/);
   }
 });
@@ -196,7 +196,6 @@ test("template includes public company identity, escaped greeting and plaintext"
       "info@travelwitheasegh.com",
       "233208387020",
       "travelwitheaseghana",
-      "sent automatically",
     ])
       assert.ok(output.includes(value));
     assert.doesNotMatch(output, /nana.oseiwusu@gmail.com|IATA|tracking.pixel/);
@@ -207,6 +206,46 @@ test("template includes public company identity, escaped greeting and plaintext"
     enquiryTemplate({ test: true }).html,
     /No enquiry, booking or payment was created/,
   );
+});
+
+test("acknowledgements include only available submitted trip details and a short reference", () => {
+  const template = enquiryTemplate({
+    name: "Ama Mensah",
+    context: {
+      reference: "57f9be65-c7aa-4bf8-97ce-e60fdb8e3c33",
+      serviceTitle: "Full Trip Planning",
+      details: {
+        destination: "Lisbon",
+        enquiryType: "celebration",
+        travelTimeframe: "2027-02-12 to 2027-02-19",
+        travellers: 4,
+      },
+    },
+  });
+  for (const output of [template.html, template.text]) {
+    for (const value of ["Hello Ama,", "about your Lisbon trip", "Lisbon · 12–19 Feb 2027 · 4 travellers", "Talk soon,", "Ref 57F9BE65"]) assert.ok(output.replaceAll("&nbsp;", " ").includes(value), value);
+    assert.doesNotMatch(output, /Mensah|sent automatically|undefined|\{\{/);
+    assert.match(output, /isn’t a booking or payment confirmation/i);
+  }
+});
+
+test("questionnaire acknowledgement omits missing fields and does not issue another continuation or staff email", () => {
+  const sender = new ResendSender(
+    readNotificationConfig({ ...env, APP_ENV: "production" }),
+    null,
+    defaultEnquiryCopy,
+    { issue: () => { throw new Error("completion must not issue a continuation"); } },
+  );
+  const payload = sender.payload({
+    id: "57f9be65-c7aa-4bf8-97ce-e60fdb8e3c33",
+    notificationEvent: "questionnaire_submitted",
+    contact: { name: "Ama Mensah", email: "customer@example.invalid" },
+    details: { answers: { "541981576": "Lisbon", "836507955": "2" } },
+  }, { context: {} });
+  assert.match(payload.html, /Thank you, we have your trip details/);
+  assert.match(payload.text, /^Lisbon · 2 travellers$/m);
+  assert.doesNotMatch(payload.text, /Complete your trip details|open for 14 days/);
+  assert.equal(payload.staff, undefined);
 });
 test("failure preserves durable retry policy without logging provider details", async () => {
   const job = { id: "synthetic" };
@@ -238,4 +277,57 @@ test("failure preserves durable retry policy without logging provider details", 
   sender.send = async () => "synthetic-provider-id";
   await deliverOne(outbox, sender);
   assert.deepEqual(actions, ["fail", "finish"]);
+});
+
+test("finishing an enquiry delivery records both provider messages atomically", async () => {
+  const queries = [];
+  const client = {
+    async query(sql, values) {
+      queries.push({ sql, values });
+      if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql)) return { rows: [] };
+      if (sql.includes("UPDATE twe.notification_outbox")) return { rowCount: 1, rows: [] };
+      if (sql.includes("INSERT INTO twe.communication_messages")) return { rowCount: 1, rows: [] };
+      throw new Error("Unexpected query");
+    },
+    release() {},
+  };
+  const outbox = new NotificationOutbox(
+    { async connect() { return client; } },
+    "10000000-0000-4000-8000-000000000001",
+    "staging",
+  );
+  const job = {
+    id: "10000000-0000-4000-8000-000000000002",
+    enquiry_id: "10000000-0000-4000-8000-000000000003",
+    lease_token: "10000000-0000-4000-8000-000000000004",
+    delivery_payload: {
+      to: ["testing@travelwitheasegh.com"], subject: "Your enquiry",
+      staff: { to: ["testing@travelwitheasegh.com"], subject: "New enquiry" },
+    },
+  };
+  assert.equal(await outbox.finish(job, { customer: "resend-customer", staff: "resend-staff" }), true);
+  const inserts = queries.filter(({ sql }) => sql.includes("INSERT INTO twe.communication_messages"));
+  assert.equal(inserts.length, 2);
+  assert.deepEqual(inserts.map(({ values }) => values.slice(2)), [
+    ["staging", job.enquiry_id, "testing@travelwitheasegh.com", "enquiry-acknowledgement", "Your enquiry", "resend-customer"],
+    ["staging", job.enquiry_id, "testing@travelwitheasegh.com", "enquiry-staff-notification", "New enquiry", "resend-staff"],
+  ]);
+  assert.equal(queries.at(-1).sql, "COMMIT");
+});
+
+test("final Resend transport fails closed on unsafe recipients and extra recipient fields", async () => {
+  const sent = [];
+  const config = readNotificationConfig(env);
+  const sender = new ResendSender(config, async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    return { ok: true, json: async () => ({ id: "synthetic-message" }) };
+  });
+  const payload = { from: config.from, to: ["testing@travelwitheasegh.com"], subject: "[STAGING] Review", text: "Review requested", html: "<p>Review requested</p>" };
+  for (const changed of [{ ...payload, to: ["staff@example.invalid"] }, { ...payload, to: [...payload.to, "staff@example.invalid"] }, { ...payload, cc: ["staff@example.invalid"] }, { ...payload, bcc: ["staff@example.invalid"] }, { ...payload, from: "other@example.invalid" }])
+    await assert.rejects(sender.sendMessage(changed, "review-test"), /delivery_configuration_changed/);
+  const invalid = new ResendSender({ ...config, environment: "unknown" }, () => { throw new Error("Transport must not run"); });
+  await assert.rejects(invalid.sendMessage(payload, "review-test"), /delivery_configuration_changed/);
+  assert.equal(sent.length, 0);
+  await sender.sendMessage(payload, "review-test");
+  assert.deepEqual(sent, [payload]);
 });

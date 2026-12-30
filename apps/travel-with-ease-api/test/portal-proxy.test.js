@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { travelPlanRoutes } from "../src/travel-plans/routes.js";
+import { enquiriesRoutes } from "../src/enquiries/routes.js";
+import { questionnaireInvitationRoutes } from "../src/enquiries/questionnaire-invitations.js";
 import http from "node:http";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
@@ -13,6 +16,9 @@ test("portal upstream allows only fixed HTTPS origins outside local tests", () =
   assert.equal(readPortalUpstream("http://127.0.0.1:3090", "test"), "http://127.0.0.1:3090");
   const handoverId = "HND-100000000000";
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/administration/handover"), true);
+  assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/retention"), true);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/retention/holds"), true);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/retention/run"), false, "Only the worker runs retention");
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/administration/handover"), true);
   assert.equal(isAllowedPortalApiRoute("POST", `/api/agent/administration/handover/${handoverId}/approve`), true);
   assert.equal(isAllowedPortalApiRoute("GET", `/api/agent/administration/handover/${handoverId}/approve`), false);
@@ -38,6 +44,49 @@ test("portal upstream allows only fixed HTTPS origins outside local tests", () =
   assert.equal(isAllowedPortalApiRoute("POST", `/api/agent/media/${mediaId}/replace`), true);
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/media/drive/import"), false);
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/media/drive/delete"), false);
+  const travelPlan="/api/agent/travel-plans/TP-ABCDEF123456";
+  for(const path of [travelPlan+"/client-preview",travelPlan+"/start-update",travelPlan+"/start-proposal-update",travelPlan+"/update/review",travelPlan+"/update/approve",travelPlan+"/update/return",travelPlan+"/update/publish",travelPlan+"/update/discard",travelPlan+"/turn-into-travel-plan"]){
+    assert.equal(isAllowedPortalApiRoute("POST",path),true);
+    assert.equal(isAllowedPortalApiRoute("GET",path),false);
+  }
+  assert.equal(isAllowedPortalApiRoute("POST",travelPlan+"/update/delete"),false);
+});
+
+test("every travel plan API route is reachable through the hosted portal", () => {
+  const pass = (_req, _res, next) => next();
+  const router = travelPlanRoutes({ repository: { pool: {}, organisationId: "tenant-a" }, auth: { requireMutation: pass, requirePermission: () => pass } });
+  // Uploads stay closed at the portal until secure booking storage is accepted.
+  const closed = new Set(["POST /:reference/booking-attachments"]);
+  const routes = router.stack.filter(layer => layer.route).flatMap(layer => Object.keys(layer.route.methods).map(method => [method.toUpperCase(), layer.route.path]));
+  assert.ok(routes.length > 20);
+  for (const [method, path] of routes) {
+    const url = "/api/agent/travel-plans" + path.replace(":reference", "TP-ABCDEF123456").replace(":action", "publish");
+    assert.equal(isAllowedPortalApiRoute(method, url), !closed.has(method + " " + path), method + " " + path);
+  }
+});
+
+test("every enquiry API route, including answer corrections, is reachable through the hosted portal", () => {
+  const pass = (_req, _res, next) => next();
+  const router = enquiriesRoutes({ pool: {}, organisationId: "tenant-a", auth: { requireMutation: pass, requirePermission: () => pass } });
+  const routes = router.stack.filter(layer => layer.route).flatMap(layer => Object.keys(layer.route.methods).map(method => [method.toUpperCase(), layer.route.path]));
+  assert.ok(routes.some(([method, path]) => method === "GET" && path === "/:id/edit-form"));
+  for (const [method, path] of routes) {
+    const url = "/api/agent/inquiries" + path.replace(/\/$/, "").replace(":id", "234c845f-49e7-4566-8752-a23a3ad0185c");
+    assert.equal(isAllowedPortalApiRoute(method, url), true, method + " " + path);
+  }
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/inquiries/234c845f-49e7-4566-8752-a23a3ad0185c/edit-form"), false);
+});
+
+test("questionnaire send and history routes are reachable through the hosted portal", () => {
+  const pass = (_req, _res, next) => next();
+  const router = questionnaireInvitationRoutes({ service: {}, auth: { requireMutation: pass, requirePermission: () => pass }, limiter: () => pass });
+  const routes = router.stack.filter(layer => layer.route).flatMap(layer => Object.keys(layer.route.methods).map(method => [method.toUpperCase(), layer.route.path]));
+  assert.deepEqual(routes.sort(), [["GET", "/:id/questionnaire-invitations"], ["POST", "/:id/questionnaire-invitations"]]);
+  for (const [method, path] of routes) {
+    assert.equal(isAllowedPortalApiRoute(method, "/api/agent/inquiries" + path.replace(":id", "234c845f-49e7-4566-8752-a23a3ad0185c")), true, method + " " + path);
+  }
+  assert.equal(isAllowedPortalApiRoute("DELETE", "/api/agent/inquiries/234c845f-49e7-4566-8752-a23a3ad0185c/questionnaire-invitations"), false);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/inquiries/not-an-id/questionnaire-invitations"), false);
 });
 
 test("portal verifies Access, restricts proxy routes and preserves only scoped credentials", async () => {
@@ -130,11 +179,31 @@ test("portal verifies Access, restricts proxy routes and preserves only scoped c
     assert.equal(unavailable.status, 502);
     assert.doesNotMatch(unavailable.body, /upstream detail/);
     assert.equal(unavailable.headers["cache-control"], "private, no-store");
+    upstreamFailure = false;
+    upstreamStatus = 200;
+    const correctionPath = "/api/agent/inquiries/234c845f-49e7-4566-8752-a23a3ad0185c";
+    const correction = JSON.stringify({ expectedVersion: 1, reason: "Correct name" });
+    const mutationHeaders = { origin: settings.portalOrigin, "content-type": "application/json", "x-csrf-token": "fixture-csrf" };
+    assert.equal((await request(correctionPath, { method: "PATCH", body: correction, headers: mutationHeaders })).status, 200);
+    assert.equal(calls.at(-1).options.method, "PATCH");
+    assert.equal(calls.at(-1).options.body.toString(), correction);
+    assert.equal(calls.at(-1).options.headers["x-csrf-token"], "fixture-csrf");
+    const beforeRejected = calls.length;
+    assert.equal((await request(correctionPath, { method: "PATCH", body: correction, headers: { ...mutationHeaders, origin: "https://other.example.test" } })).status, 403);
+    assert.equal(calls.length, beforeRejected);
+    const planPath = "/api/agent/travel-plans/TP-ABCDEF123456/draft";
+    const largeBody = JSON.stringify({ body: { notes: "x".repeat(40_000) }, expectedVersion: 1 });
+    assert.equal((await request(planPath, { method: "POST", body: largeBody, headers: mutationHeaders })).status, 200);
+    assert.equal(calls.at(-1).options.body.toString(), largeBody);
+    const beforeOversized = calls.length;
+    assert.equal((await request(planPath, { method: "POST", body: "x".repeat(1_048_577), headers: mutationHeaders })).status, 413);
+    assert.equal(calls.length, beforeOversized);
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
 
 test("hosted CMS guard permits exact template and form operations without widening API access", () => {
-  for (const slug of ["enquiry-acknowledgement", "staff-invitation"]) {
+  // Proposal, pack, questionnaire and verification emails use the same routes.
+  for (const slug of ["enquiry-acknowledgement", "staff-invitation", "proposal-client", "travel-pack-client", "questionnaire-acknowledgement", "proposal-verification", "travel-pack-verification", "proposal-staff"]) {
     const base = "/api/agent/templates/" + slug;
     for (const path of [base, base + "/history"]) assert.equal(isAllowedPortalApiRoute("GET", path), true);
     for (const action of ["draft", "preview", "activate", "test", "restore"]) {

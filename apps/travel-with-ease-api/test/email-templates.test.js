@@ -88,7 +88,7 @@ test("template copy is bounded and escaped; delivery and mandatory footer are co
   const rendered = enquiryTemplate({ copy });
   assert.match(rendered.html, /&lt;script&gt;/);
   assert.doesNotMatch(rendered.html, /<script>|<img src=x/);
-  assert.match(rendered.html, /not a booking or payment confirmation/);
+  assert.match(rendered.html, /isn’t a booking or payment confirmation/);
   const staging = new ResendSender(
     { environment: "staging", from: "test@example.invalid" },
     null,
@@ -221,8 +221,8 @@ test("email formatting is semantic, safe and equivalent in the plain-text altern
   assert.match(rendered.text, /Thank you for choosing us\./);
   assert.match(rendered.text, /1\. First\n2\. Second/);
   assert.doesNotMatch(rendered.text, /\*\*Thank you\*\*/);
-  assert.match(rendered.text, /Valid for 14 days/);
-  assert.match(rendered.text, /not a booking or payment confirmation/);
+  assert.match(rendered.text, /This link is open for 14 days/);
+  assert.match(rendered.text, /isn’t a booking or payment confirmation/);
   assert.match(rendered.html, /Complete your trip details/);
 });
 

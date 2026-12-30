@@ -26,7 +26,7 @@ export function createInlinePortal({ settings, verifier, distDirectory, logger }
     if (req.headers.host !== portalHost) return next();
 
     res.set(buildSecurityHeaders({ profileId: "authenticated-workspace", extraHeaders: {
-      "Content-Security-Policy": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'",
+      "Content-Security-Policy": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'",
       "Cache-Control": "private, no-store",
       "X-Robots-Tag": "noindex, nofollow",
     } }));
