@@ -10,6 +10,7 @@ import {
   SelectField,
 } from "@faako/ui";
 import { Link } from "react-router-dom";
+import { REEBS_MODULE_KEYS, isReebsModuleActive } from "@faako/config";
 import {
   centsToMoneyAmount,
   formatDate,
@@ -71,6 +72,11 @@ export default function CustomerDetailDrawer({
     customer.createdAt ? `Added ${formatDate(customer.createdAt)}` : "",
   ].filter(Boolean).join(" · ");
   const hasFooter = canEdit || canArchive || canReactivate;
+  // Bookings and Orders are switched off in v1 (CS-10): their history shows here
+  // read-only, and there is no link into a module that would only redirect.
+  const canStartBooking = canEdit && isReebsModuleActive(REEBS_MODULE_KEYS.BOOKINGS);
+  const canStartOrder = canEdit && isReebsModuleActive(REEBS_MODULE_KEYS.ORDERS);
+  const hasQuickActions = canStartBooking || canStartOrder || Boolean(customer.phone || customer.email);
 
   return (
     <ERPDrawer
@@ -166,20 +172,22 @@ export default function CustomerDetailDrawer({
         ) : null}
       </dl>
 
-      <nav className="crm-detail-actions" aria-label="Customer actions">
-        {canEdit ? (
-          <>
+      {hasQuickActions ? (
+        <nav className="crm-detail-actions" aria-label="Customer actions">
+          {canStartBooking ? (
             <Link className="admin-secondary crm-button" to={`/admin/bookings?action=create&customerId=${customer.id}`}>
               Start booking
             </Link>
+          ) : null}
+          {canStartOrder ? (
             <Link className="admin-secondary crm-button" to={`/admin/orders/new?customerId=${customer.id}`}>
               Start order
             </Link>
-          </>
-        ) : null}
-        {customer.phone ? <a className="admin-secondary crm-button" href={`tel:${customer.phone}`}>Call</a> : null}
-        {customer.email ? <a className="admin-secondary crm-button" href={`mailto:${customer.email}`}>Email</a> : null}
-      </nav>
+          ) : null}
+          {customer.phone ? <a className="admin-secondary crm-button" href={`tel:${customer.phone}`}>Call</a> : null}
+          {customer.email ? <a className="admin-secondary crm-button" href={`mailto:${customer.email}`}>Email</a> : null}
+        </nav>
+      ) : null}
 
       {canEdit ? (
         <form id={formId} className="crm-form" onSubmit={onSave}>
