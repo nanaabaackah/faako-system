@@ -1,3 +1,5 @@
+import { AppIcon } from "/src/components/Icon/Icon";
+import { faArrowRight } from "/src/icons/iconSet";
 import { Link } from "react-router-dom";
 import {
   getHomeRentalBackground,
@@ -65,7 +67,7 @@ function HomeFeaturedRentalsSection({
                 <div className="featured-rental-copy">
                   <p>{rentalCategory}</p>
                   <h3>{rentalDisplayName}</h3>
-                  <span className="featured-rental-cta">View rental →</span>
+                  <span className="featured-rental-cta">View rental <AppIcon icon={faArrowRight} size={14} className="cta-arrow-icon" aria-hidden="true" /></span>
                 </div>
               </Link>
             );

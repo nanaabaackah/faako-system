@@ -1,5 +1,6 @@
 /* eslint-disable no-undef */
 import { isOrganisationAssignmentAllowed } from "@faako/security";
+import { isSuperuser } from "./superuser.js";
 const parseOrganizationId = (value) => {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed <= 0) return null;
@@ -112,9 +113,6 @@ export const resolveAuthorizedOrganizationId = async (
     event,
     body = null,
     allowCrossOrgForRoles = [],
-    systemAdminEmail = String(process.env.SYSTEM_ADMIN_EMAIL || "system_admin@reebs.com")
-      .trim()
-      .toLowerCase(),
   } = {}
 ) => {
   const authenticatedOrganizationId = parseOrganizationId(authUser?.organizationId);
@@ -130,8 +128,9 @@ export const resolveAuthorizedOrganizationId = async (
   }
 
   const normalizedRole = String(authUser?.role || "").trim().toLowerCase();
-  const isSystemAdmin =
-    String(authUser?.email || "").trim().toLowerCase() === systemAdminEmail;
+  // Only the Superuser role may act across organisations (RB-28); an email address
+  // no longer does.
+  const isSystemAdmin = isSuperuser(authUser);
   const roleCanUseAssignments = allowCrossOrgForRoles.some(
     (role) => normalizedRole === String(role || "").trim().toLowerCase()
   );

@@ -14,6 +14,8 @@ import {
 } from "./_shared/organization.js";
 import { requireInternalUser } from "./_shared/internalApi.js";
 import { canViewCostPrices, redactCostFields } from "./_shared/accessControl.js";
+import { isSuperuserRole } from "./_shared/superuser.js";
+import { STOCK_UNIT_PATTERN, readStockDefaults } from "./_shared/stockUnits.js";
 import {
   describeProductChanges,
   findStaleFields,
@@ -150,10 +152,28 @@ export const parseReorderInput = (value) => {
 };
 
 export const DEFAULT_STOCK_UNIT = "each";
-const STOCK_UNIT_PATTERN = /^[a-z][a-z0-9 -]{0,23}$/;
 const OWNERSHIP_VALUES = new Set(["owned", "outsourced"]);
 
 // Each field is undefined when not sent, so an update keeps the stored value.
+// Bulk "Show on website" (R4.3c). One request changes up to this many items.
+export const BULK_VISIBILITY_MAX_ITEMS = 200;
+
+export const parseBulkVisibilityInput = (payload = {}) => {
+  if (typeof payload.showOnWebsite !== "boolean") {
+    return { error: "showOnWebsite must be true or false." };
+  }
+  const rawIds = Array.isArray(payload.ids) ? payload.ids : [];
+  if (rawIds.length === 0) return { error: "Choose at least one item." };
+  if (rawIds.length > BULK_VISIBILITY_MAX_ITEMS) {
+    return { error: `Change at most ${BULK_VISIBILITY_MAX_ITEMS} items at a time.` };
+  }
+  const ids = [...new Set(rawIds.map((id) => (typeof id === "number" || typeof id === "string" ? Number(id) : NaN)))];
+  if (ids.some((id) => !Number.isInteger(id) || id <= 0)) {
+    return { error: "Item ids must be positive whole numbers." };
+  }
+  return { ids, showOnWebsite: payload.showOnWebsite, error: "" };
+};
+
 export const parseCatalogueFieldsInput = (payload = {}) => {
   const result = { showOnWebsite: undefined, unit: undefined, ownership: undefined, error: "" };
   if (hasOwn(payload, "showOnWebsite")) {
@@ -179,10 +199,19 @@ export const parseCatalogueFieldsInput = (payload = {}) => {
   return result;
 };
 
-const toCents = (value) => {
+// Money fields are whole minor units (pesewas or pence): every portal caller sends
+// Math.round(amount * 100), under both the plain and the ...Cents keys. A decimal used to
+// be read as a major amount and multiplied by 100, so 12 meant 0.12 while 12.5 meant
+// 12.50 (RB-37). A decimal is now refused instead of guessed.
+export const MONEY_FORMAT_ERROR =
+  "Prices must be whole amounts in pesewas or pence, for example 1250 for 12.50.";
+
+// Returns whole minor units, null when the field is absent, or NaN when it is a decimal.
+export const toCents = (value) => {
   const num = parseNumber(value, Number.NaN);
   if (!Number.isFinite(num)) return null;
-  return Math.max(0, Math.round(Number.isInteger(num) ? num : num * 100));
+  if (!Number.isInteger(num)) return Number.NaN;
+  return Math.max(0, num);
 };
 
 const sanitizeString = (value, max = 120) => {
@@ -278,6 +307,62 @@ const withInventoryAliases = (item = {}) => {
   };
 };
 
+// The public catalogue's allow-list (owner decision, 27 Dec 2026). Anything not named here
+// never leaves the API for an anonymous request, even if the query above gains a column.
+export const PUBLIC_CATALOGUE_FIELDS = Object.freeze([
+  "id",
+  "name",
+  "description",
+  "itemType",
+  "sourceCategoryId",
+  "sourceCategoryName",
+  "sourceCategorySlug",
+  "sourceCategoryCode",
+  "specificCategory",
+  "rate",
+  "page",
+  "age",
+  "price",
+  "image",
+  "imageUrl",
+  "stockStatus",
+  "availability",
+  "attendantsNeeded",
+  "currency",
+  "variants",
+  // Category aliases the website already reads (withInventoryAliases).
+  "inventoryProductId",
+  "inventoryProductName",
+  "inventoryProductCode",
+  "productGroupId",
+  "productGroupName",
+  "productGroupCode",
+  "sourceCategory",
+  "sourcecategory",
+  "source_category",
+  "category",
+  "inventoryCategory",
+]);
+const PUBLIC_VARIANT_FIELDS = Object.freeze([
+  "id",
+  "variantName",
+  "variantNumber",
+  "color",
+  "size",
+  "inStock",
+  "priceOverride",
+]);
+const pickFields = (source, fields) =>
+  Object.fromEntries(fields.filter((field) => Object.hasOwn(source, field)).map((field) => [field, source[field]]));
+
+export const toPublicCatalogueItem = (row = {}) => {
+  const item = pickFields(withInventoryAliases(row), PUBLIC_CATALOGUE_FIELDS);
+  item.variants = (Array.isArray(row.variants) ? row.variants : []).map((variant) =>
+    pickFields(variant || {}, PUBLIC_VARIANT_FIELDS)
+  );
+  return item;
+};
+
 const INVENTORY_IMAGE_FALLBACK_SQL = `COALESCE(
   NULLIF(p."imageUrl", ''),
   NULLIF(si.image, ''),
@@ -323,7 +408,8 @@ const isSystemAdmin = async (client, userId, organizationId = null) => {
     hasOrg ? [parsedId, organizationId] : [parsedId]
   );
   const role = result.rows[0]?.role || "";
-  return ["owner", "admin"].includes(role.toLowerCase());
+  // This reads the stored role, so a Superuser (RB-28) must be named here too.
+  return isSuperuserRole(role) || ["owner", "admin"].includes(role.toLowerCase());
 };
 
 const normalizeRole = (value) => String(value || "").trim().toLowerCase();
@@ -349,12 +435,12 @@ const runProductLifecycleChange = async (client, { event, user, organizationId, 
 
 const canApproveInventoryEditRequests = (role) => {
   const normalized = normalizeRole(role);
-  return normalized === "owner" || normalized === "admin" || normalized === "manager";
+  return normalized === "owner" || normalized === "admin";
 };
 
 const canEditInventoryDirectly = (role) => {
   const normalized = normalizeRole(role);
-  return normalized === "owner" || normalized === "admin" || normalized === "manager";
+  return normalized === "owner" || normalized === "admin";
 };
 
 const canRequestInventoryEdit = (role) => normalizeRole(role) === "staff";
@@ -520,15 +606,16 @@ export async function handler(event = {}) {
       }
 
       // Intentionally public: storefront inventory reads for the configured public organization only.
-      // Only items staff marked "Show on website" (owner decision D1, RB-09). Variants give the
-      // available quantity, not exact stock, reservations or reorder settings.
+      // Only active items staff marked "Show on website" (owner decisions D1 and R7, 27 Dec 2026).
+      // The response is an allow-list (PUBLIC_CATALOGUE_FIELDS): no SKU, no stock or variant
+      // quantities, no reservations, cost or internal settings. Stock is a status only:
+      // "in-stock" or "out-of-stock" for shop items, "check-date" for rentals.
       const organizationId = await resolveConfiguredPublicOrganizationId(client);
       await applyRequestOrganizationContext(client, organizationId);
       await seedDefaultSourceCategories(client, organizationId);
       const result = await client.query(
         `SELECT
            p.id,
-           p.sku,
            p.name,
            p.description,
            p."itemType" AS "itemType",
@@ -541,12 +628,14 @@ export async function handler(event = {}) {
            p.page,
            p.age,
            (p."price"::numeric / 100) AS price,
-           p.stock AS quantity,
            ${INVENTORY_IMAGE_FALLBACK_SQL} AS image,
            ${INVENTORY_IMAGE_FALLBACK_SQL} AS "imageUrl",
-           p."isActive" AS status,
            CASE
-             WHEN COALESCE(p."isActive", true) = false THEN 'Unavailable'
+             WHEN UPPER(COALESCE(p."sourceCategoryCode", '')) = 'RENTAL' THEN 'check-date'
+             WHEN p.stock IS NOT NULL AND p.stock <= 0 THEN 'out-of-stock'
+             ELSE 'in-stock'
+           END AS "stockStatus",
+           CASE
              WHEN UPPER(COALESCE(p."sourceCategoryCode", '')) = 'RENTAL' THEN 'Available'
              WHEN p.stock IS NOT NULL AND p.stock <= 0 THEN 'Unavailable'
              ELSE 'Available'
@@ -557,21 +646,19 @@ export async function handler(event = {}) {
              SELECT json_agg(
                json_build_object(
                  'id', v.id,
-                 'inventoryItemId', v."inventoryItemId",
-                 'sku', v.sku,
                  'variantName', v."variantName",
                  'variantNumber', v."variantNumber",
                  'color', v.color,
                  'size', v.size,
-                 'availableQty', GREATEST(v."stockQty" - v."reservedQty", 0),
-                 'priceOverride', CASE WHEN v."priceOverride" IS NULL THEN NULL ELSE (v."priceOverride"::numeric / 100) END,
-                 'status', v.status
+                 'inStock', (v."stockQty" - v."reservedQty") > 0,
+                 'priceOverride', CASE WHEN v."priceOverride" IS NULL THEN NULL ELSE (v."priceOverride"::numeric / 100) END
                )
                ORDER BY v.id
              )
              FROM "inventoryVariant" v
              WHERE v."organizationId" = p."organizationId"
                AND v."inventoryItemId" = p.id
+               AND LOWER(COALESCE(v.status, 'active')) = 'active'
            ), '[]'::json) AS variants
          FROM "product" p
          ${INVENTORY_IMAGE_FALLBACK_JOINS}
@@ -582,6 +669,7 @@ export async function handler(event = {}) {
            AND ${CORE_INVENTORY_SCOPE_SQL}
            AND COALESCE(p."isDeleted", false) = false
            AND COALESCE(p."isArchived", false) = false
+           AND COALESCE(p."isActive", true) = true
            AND p."showOnWebsite" = true
          ORDER BY p.id ASC`,
         [organizationId]
@@ -590,7 +678,9 @@ export async function handler(event = {}) {
       return {
         statusCode: 200,
         headers: getCorsHeaders(event),
-        body: JSON.stringify((Array.isArray(result.rows) ? result.rows : []).map(withInventoryAliases)),
+        body: JSON.stringify(
+          (Array.isArray(result.rows) ? result.rows : []).map(toPublicCatalogueItem)
+        ),
       };
     }
 
@@ -754,7 +844,7 @@ export async function handler(event = {}) {
           return {
             statusCode: 403,
             headers: getCorsHeaders(event),
-            body: JSON.stringify({ error: "Only owners, admins, and managers can view edit approvals." }),
+            body: JSON.stringify({ error: "Only owners and admins can view edit approvals." }),
           };
         }
 
@@ -915,7 +1005,7 @@ export async function handler(event = {}) {
           return {
             statusCode: 403,
             headers: getCorsHeaders(event),
-            body: JSON.stringify({ error: "Only owners, admins, and managers can review edit requests." }),
+            body: JSON.stringify({ error: "Only owners and admins can review edit requests." }),
           };
         }
 
@@ -1125,6 +1215,64 @@ export async function handler(event = {}) {
         } catch (approvalError) {
           await client.query("ROLLBACK").catch(() => {});
           throw approvalError;
+        }
+      }
+
+      if (action === "set-website-visibility") {
+        // Same roles that may tick Show on website in the editor (decision #3: not staff).
+        if (!canEditInventoryDirectly(authenticatedUser.role)) {
+          return errorResponse(event, 403, {
+            error: "Only owners and admins can change what the website shows.",
+          });
+        }
+        const visibilityInput = parseBulkVisibilityInput(payload);
+        if (visibilityInput.error) {
+          return errorResponse(event, 400, { error: visibilityInput.error, code: "VALIDATION_ERROR" });
+        }
+        const visibilityActor = buildActorFromUser(authenticatedUser);
+        await client.query("BEGIN");
+        try {
+          // Only live, non-Water items in this organisation that actually change are
+          // updated, and each one gets its own audit entry in the same transaction.
+          const visibilityRes = await client.query(
+            `UPDATE "product" p
+             SET "showOnWebsite" = $2,
+                 "lastUpdatedByUserId" = $3,
+                 "lastUpdatedAt" = NOW(),
+                 "updatedAt" = NOW()
+             WHERE p."organizationId" = $1
+               AND p.id = ANY($4::int[])
+               AND COALESCE(p."isArchived", false) = false
+               AND COALESCE(p."isDeleted", false) = false
+               AND p."showOnWebsite" IS DISTINCT FROM $2
+               AND ${CORE_INVENTORY_SCOPE_SQL}
+             RETURNING p.id, p.sku, p.name`,
+            [organizationId, visibilityInput.showOnWebsite, visibilityActor.userId, visibilityInput.ids]
+          );
+          for (const row of visibilityRes.rows) {
+            await writeProductAudit(client, {
+              event,
+              user: authenticatedUser,
+              organizationId,
+              action: "PRODUCT_UPDATED",
+              product: row,
+              diff: {
+                changes: { showOnWebsite: { from: !visibilityInput.showOnWebsite, to: visibilityInput.showOnWebsite } },
+                costFieldsChanged: [],
+              },
+              metadata: { bulk: true, requestedCount: visibilityInput.ids.length },
+            });
+          }
+          await client.query("COMMIT");
+          const updatedIds = visibilityRes.rows.map((row) => Number(row.id));
+          return json(event, 200, {
+            showOnWebsite: visibilityInput.showOnWebsite,
+            updatedIds,
+            unchangedCount: visibilityInput.ids.length - updatedIds.length,
+          }, { methods: INVENTORY_METHODS });
+        } catch (visibilityError) {
+          await client.query("ROLLBACK").catch(() => {});
+          throw visibilityError;
         }
       }
 
@@ -1818,11 +1966,8 @@ export async function handler(event = {}) {
     }
 
     const priceInput = payload.price ?? payload.priceCents ?? payload.price_cents;
-    const priceValue = parseNumber(priceInput);
-    const priceCents = Math.max(
-      0,
-      Math.round(Number.isInteger(priceValue) ? priceValue : priceValue * 100)
-    );
+    const priceCentsInput = toCents(priceInput);
+    const priceCents = priceCentsInput ?? 0;
 
     const hasStockInput = Object.prototype.hasOwnProperty.call(payload, "stock")
       || Object.prototype.hasOwnProperty.call(payload, "quantity");
@@ -1842,6 +1987,11 @@ export async function handler(event = {}) {
     const purchasePriceCad = toCents(purchasePriceCadInput);
     const saleValueInput = payload.saleValue ?? payload.saleValueCents ?? payload.sale_value;
     const saleValue = toCents(saleValueInput);
+    if (
+      [priceCentsInput, purchasePriceGbp, purchasePriceGhs, purchasePriceCad, saleValue].some(Number.isNaN)
+    ) {
+      return errorResponse(event, 400, { error: MONEY_FORMAT_ERROR, code: "VALIDATION_ERROR" });
+    }
     const parsedId = Number(payload.id);
     const reorderLevelInput = parseReorderInput(payload.reorderLevel ?? payload.reorder_level);
     const reorderQuantityInput = parseReorderInput(payload.reorderQuantity ?? payload.reorder_quantity);
@@ -1858,11 +2008,12 @@ export async function handler(event = {}) {
     const isUpdate = Number.isFinite(parsedId) && parsedId > 0;
     // A missing reorder value keeps the stored one on update (RB-40); NULL would
     // violate the NOT NULL columns before the upsert's COALESCE could apply.
+    // A new item without a level takes the default from Settings (RB-17).
     const reorderLevel = reorderLevelInput.provided
       ? reorderLevelInput.value
       : isUpdate
         ? null
-        : DEFAULT_REORDER_LEVEL;
+        : (await readStockDefaults(client, organizationId)).lowStockLevel;
     const reorderQuantity = reorderQuantityInput.provided
       ? reorderQuantityInput.value
       : isUpdate
@@ -1877,7 +2028,7 @@ export async function handler(event = {}) {
       return {
         statusCode: 403,
         headers: getCorsHeaders(event),
-        body: JSON.stringify({ error: "Only owners, admins, and managers can create inventory items." }),
+        body: JSON.stringify({ error: "Only owners and admins can create inventory items." }),
       };
     }
 
@@ -2157,7 +2308,7 @@ export async function handler(event = {}) {
           headers: getCorsHeaders(event),
           body: JSON.stringify({
             status: "pending_approval",
-            message: "Changes sent for manager approval.",
+            message: "Changes sent for owner or admin approval.",
             request: requestResult.rows[0],
           }),
         };

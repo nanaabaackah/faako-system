@@ -6,25 +6,25 @@ body.admin-theme .inventory-page .admin-shell {
 
 .inventory-hub-copy {
   display: grid;
-  gap: 0.85rem;
+  gap: var(--sys-space-3, 12px);
   max-width: 100%;
 }
 
 .inventory-hub-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: var(--sys-space-3, 12px);
 }
 
 .inventory-header-actions .inventory-header-action {
   width: auto;
   min-width: 0;
   min-height: 2.75rem;
-  padding: 0 0.95rem;
+  padding: 0 var(--sys-space-4, 16px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
+  gap: var(--sys-space-2, 8px);
   flex: 0 0 auto;
   border-radius: 999px;
   white-space: nowrap;
@@ -50,7 +50,7 @@ body.admin-theme .inventory-page .admin-shell {
 .inventory-scope-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 14px;
+  gap: var(--sys-space-4, 16px);
 }
 
 .inventory-sync-notice {
@@ -59,10 +59,10 @@ body.admin-theme .inventory-page .admin-shell {
 
 .inventory-scope-card {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--sys-space-1, 4px);
   text-align: left;
   border: 1px solid var(--glass-border);
-  padding: 1rem 1.05rem;
+  padding: var(--sys-space-4, 16px);
   background: rgba(255, 255, 255, 0.38);
   color: inherit;
   cursor: pointer;
@@ -324,4 +324,53 @@ body.admin-theme .inventory-page .admin-shell {
 [data-admin-theme="dark"] body.admin-theme .inventory-scope-card.is-active {
   background: rgba(45, 212, 191, 0.12);
   border-color: rgba(45, 212, 191, 0.28);
+}
+
+/* Phones: the KPI panel folds into one summary line (UI-06). */
+.inventory-kpi-disclosure {
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background: var(--admin-surface, rgba(255, 255, 255, 0.6));
+}
+
+.inventory-kpi-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.inventory-kpi-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.inventory-kpi-disclosure-icon {
+  flex: 0 0 auto;
+  transition: transform 0.15s ease;
+}
+
+.inventory-kpi-disclosure[open] .inventory-kpi-disclosure-icon {
+  transform: rotate(180deg);
+}
+
+.inventory-kpi-disclosure-title {
+  flex: 0 0 auto;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.inventory-kpi-disclosure-line {
+  min-width: 0;
+  margin-left: auto;
+  text-align: right;
+  color: var(--admin-muted, var(--muted));
+  font-size: 0.85rem;
+}
+
+.inventory-kpi-disclosure > .inventory-kpi-panel {
+  padding: 0 8px 8px;
 }

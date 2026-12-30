@@ -1,4 +1,5 @@
 import React from "react";
+import "../../styles/public.css";
 import "./TermsOfService.css";
 import LegalDocumentPage from "../../components/LegalDocumentPage/LegalDocumentPage";
 

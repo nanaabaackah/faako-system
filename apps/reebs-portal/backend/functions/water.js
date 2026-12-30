@@ -51,7 +51,7 @@ import {
 
 const WATER_METHODS = "GET,POST,OPTIONS";
 const logger = createLogger("water");
-const WATER_ALLOWED_ROLES = ["owner", "admin", "manager", "water"];
+const WATER_ALLOWED_ROLES = ["owner", "admin", "water"];
 const PRODUCT_NAME = "15pk Gwater";
 const PRODUCT_KEY = DEFAULT_WATER_PRODUCT_KEY;
 const PRODUCT_NAME_ALIASES = [PRODUCT_NAME, PRODUCT_KEY.replace(/-/g, " "), "15 pk Gwater"];

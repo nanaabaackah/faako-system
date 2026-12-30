@@ -61,7 +61,7 @@
 
 .module-topbar-menu__title {
   margin: 0;
-  padding: 0.55rem 0.65rem 0.45rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
   color: var(--muted);
   font-size: 0.76rem;
   font-weight: 800;
@@ -78,9 +78,9 @@
   width: 100%;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.7rem;
+  gap: var(--sys-space-3, 12px);
   align-items: center;
-  padding: 0.72rem;
+  padding: var(--sys-space-3, 12px);
   border: 0;
   border-radius: 8px;
   background: transparent;

@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getPublicStockUnits, getPublicVariantUnits } from "../../utils/publicStock.js";
+import "../../styles/public.css";
 import "./Shop.css";
 import { Link, useSearchParams } from "react-router-dom";
 import { SelectField } from "@faako/ui";
 import { AppIcon } from "/src/components/Icon/Icon";
 import {
+  faArrowRight,
   faMagnifyingGlass,
   faShoppingCart,
   faTimes,
@@ -26,6 +29,7 @@ import {
   getCatalogItemDisplayName,
   getCatalogItemImage,
 } from "/src/utils/itemMediaBackgrounds";
+import { STOREFRONT_CART_ENABLED, buildWhatsAppEnquiryUrl } from "../../config/storefrontCommerce.js";
 
 const SHOP_CATEGORY_PAGE_SIZE = 15;
 const MAX_SHOP_QUERY_LENGTH = 80;
@@ -122,14 +126,10 @@ const getActiveVariants = (item = {}) =>
     (variant) => String(variant?.status || "active").toLowerCase() === "active"
   );
 
-const getVariantAvailableQty = (variant = {}) => {
-  const explicit = Number(variant?.availableQty);
-  if (Number.isFinite(explicit)) return Math.max(0, explicit);
-  return Math.max(0, Number(variant?.stockQty ?? 0) - Number(variant?.reservedQty ?? 0));
-};
+// 1 or 0, never a count: the public API sends a stock status only (R7).
+const getVariantAvailableQty = (variant = {}) => getPublicVariantUnits(variant);
 
-const getInventoryQuantityValue = (item = {}) =>
-  Math.max(0, Number(item?.quantity ?? item?.stock ?? 0) || 0);
+const getInventoryQuantityValue = (item = {}) => getPublicStockUnits(item);
 
 const getCatalogItemAvailableQty = (item = {}) =>
   isVariantParentItem(item)
@@ -729,7 +729,13 @@ function Shop({ initialInventory = [] }) {
     return () => scrollTarget.removeEventListener("scroll", handleScroll);
   }, [groupedProducts]);
 
+  // Scroll to the grid only when the category filter changes. The effect also
+  // runs when the island mounts and when a hero-panel scroll finishes, and
+  // neither should move the page.
+  const scrolledFilterRef = useRef(categoryFilter);
   useEffect(() => {
+    if (scrolledFilterRef.current === categoryFilter) return;
+    scrolledFilterRef.current = categoryFilter;
     const gridEl = gridRef.current;
     if (pendingScrollTarget) return;
     if (!gridEl || typeof gridEl.scrollIntoView !== "function") return;
@@ -766,12 +772,23 @@ function Shop({ initialInventory = [] }) {
             </p>
 
             <div className="shop-hero-actions">
-              <button
-                className="shop-cart-btn hero-btn hero-btn-primary"
-                onClick={() => openCart()}
-              >
-                View cart
-              </button>
+              {STOREFRONT_CART_ENABLED ? (
+                <button
+                  className="shop-cart-btn hero-btn hero-btn-primary"
+                  onClick={() => openCart()}
+                >
+                  View cart
+                </button>
+              ) : (
+                <a
+                  className="hero-btn hero-btn-primary"
+                  href={buildWhatsAppEnquiryUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Ask on WhatsApp
+                </a>
+              )}
               <Link className="hero-btn hero-btn-ghost" to="/rentals">
                 Browse rentals
               </Link>
@@ -807,7 +824,7 @@ function Shop({ initialInventory = [] }) {
                     <div className="shop-hero-panel-copy">
                       <p>{getCategoryLabel(item)}</p>
                       <h3>{itemDisplayName}</h3>
-                      <span className="shop-hero-panel-cta">Browse this category →</span>
+                      <span className="shop-hero-panel-cta">Browse this category <AppIcon icon={faArrowRight} size={14} className="cta-arrow-icon" aria-hidden="true" /></span>
                     </div>
                   </button>
                 );
@@ -1067,14 +1084,14 @@ function Shop({ initialInventory = [] }) {
                         const stockLabel = hasVariants
                           ? effectiveSelectedVariant
                             ? selectedVariantQty > 0
-                              ? `${selectedVariantQty} left in stock`
+                              ? "In stock"
                               : "This option is out of stock"
                             : availableVariants.length > 0
                               ? `${availableVariants.length} option${availableVariants.length === 1 ? "" : "s"} available`
                               : "Unavailable"
                           : isSoldOut
-                            ? "Unavailable"
-                            : `${getQuantity(item)} left in stock`;
+                            ? "Out of stock"
+                            : "In stock";
                         return (
                           <article
                             key={item.id || item.productId || `${item.name}-${category}`}
@@ -1166,7 +1183,7 @@ function Shop({ initialInventory = [] }) {
                                               value={variant.id}
                                               disabled={optionQty <= 0}
                                             >
-                                              {`${getVariantOptionLabel(variant, variantDimensions, index)}${optionQty > 0 ? ` · ${optionQty} left` : " · Out of stock"}`}
+                                              {`${getVariantOptionLabel(variant, variantDimensions, index)}${optionQty > 0 ? "" : " · Out of stock"}`}
                                             </option>
                                           );
                                         })}
@@ -1177,9 +1194,9 @@ function Shop({ initialInventory = [] }) {
                                     </div>
                                   ) : null}
 
-                                  {selectedCartItem ? (
+                                  {selectedCartItem || !STOREFRONT_CART_ENABLED ? (
                                     <AddToCartButton
-                                      item={selectedCartItem}
+                                      item={selectedCartItem || addTargetItem}
                                       onCartChange={(action) => {
                                         if (action === "removed") {
                                           setAnnounce(`${addTargetName} removed from cart`);

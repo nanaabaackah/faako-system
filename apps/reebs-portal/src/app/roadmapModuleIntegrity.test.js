@@ -92,7 +92,11 @@ test("dashboard and Water retain the standalone business boundary", () => {
     modules.dashboard.page,
     /No Water sales, revenue, costs, customers or profit are included above\./
   );
-  assert.match(modules.dashboard.page, /bubble-card reebs-dashboard-summary-card/);
+  assert.match(modules.dashboard.page, /import SummaryCard from "\.\/DashboardSummaryCard"/);
+  assert.match(
+    readPortalSource("../pages/AdminDashboard/DashboardSummaryCard.jsx"),
+    /bubble-card reebs-dashboard-summary-card/
+  );
   assert.match(modules.dashboard.page, /className="glass-card/);
 
   assert.doesNotMatch(readPortalSource("./routeConfig.js"), /loadWaterPage|pages\/AdminWater/);

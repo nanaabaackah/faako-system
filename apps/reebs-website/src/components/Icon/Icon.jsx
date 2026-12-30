@@ -1,55 +1,17 @@
 import React from "react";
-import * as iconRegistry from "/src/icons/iconSet";
 
 const warnedMissingIcons = new Set();
 
+// Icons are passed as components from /src/icons/iconSet. There is no lookup
+// by name: a namespace import of the icon set kept every icon (each with six
+// drawing styles) in the header bundle.
 const isRenderableIconComponent = (value) => {
   if (!value) return false;
   if (typeof value === "function") return true;
   return typeof value === "object" && typeof value.render === "function";
 };
 
-const toExportName = (value = "") => {
-  const normalized = String(value).trim();
-  if (!normalized) return "";
-  if (normalized.startsWith("fa") && /[A-Z]/.test(normalized[2] || "")) {
-    return normalized;
-  }
-  const pascal = normalized
-    .split(/[-_\s]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join("");
-  return pascal ? `fa${pascal}` : "";
-};
-
-const resolveIcon = (iconValue) => {
-  if (!iconValue) return null;
-  if (isRenderableIconComponent(iconValue)) return iconValue;
-
-  if (typeof iconValue === "string") {
-    const resolved = iconRegistry[toExportName(iconValue)];
-    return isRenderableIconComponent(resolved) ? resolved : null;
-  }
-
-  if (Array.isArray(iconValue) && typeof iconValue[1] === "string") {
-    const resolved = iconRegistry[toExportName(iconValue[1])];
-    return isRenderableIconComponent(resolved) ? resolved : null;
-  }
-
-  if (typeof iconValue === "object") {
-    if (typeof iconValue.iconName === "string") {
-      const resolved = iconRegistry[toExportName(iconValue.iconName)];
-      return isRenderableIconComponent(resolved) ? resolved : null;
-    }
-    if (typeof iconValue.name === "string") {
-      const resolved = iconRegistry[toExportName(iconValue.name)];
-      return isRenderableIconComponent(resolved) ? resolved : null;
-    }
-  }
-
-  return null;
-};
+const resolveIcon = (iconValue) => (isRenderableIconComponent(iconValue) ? iconValue : null);
 
 export function AppIcon({ icon, className, spin, pulse, ...props }) {
   const IconComponent = resolveIcon(icon);

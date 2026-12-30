@@ -1,7 +1,4 @@
-@import url("https://fonts.cdnfonts.com/css/holiday-mango");
-@import url("https://fonts.googleapis.com/css2?family=Modak&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;500;600;700;800&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+@import "./fonts.css";
 
 :root {
   color-scheme: light;
@@ -236,6 +233,10 @@ body.admin-readonly::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  /* The page scrolls inside the frame (owner, 29 Dec), only vertically.
+     Without overflow-x the browser computes auto, so anything wider than
+     the frame would let the whole page slide sideways. */
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
@@ -626,7 +627,7 @@ hr {
   position: fixed;
   left: 0.9rem;
   top: 0.85rem;
-  padding: 0.6rem 0.9rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
   border-radius: 10px;
   background: #ffffff;
   color: #23262c;
@@ -903,5 +904,46 @@ hr {
   body::after {
     opacity: 0.22;
     width: min(42vw, 240px);
+  }
+}
+
+/* Arrow icon after link text in cards (UI-15: an icon, not a "→" glyph). */
+.cta-arrow-icon {
+  display: inline-block;
+  vertical-align: -0.15em;
+  margin-left: 0.15em;
+}
+
+/* Dropdown caret (UI-12). The shared field draws Iconsax ArrowRight4 turned
+   90 degrees, which TWE uses on purpose but reads as a shield at 16px here.
+   REEBS draws a plain chevron in the same 16px box, like the Stock filter
+   cards, and turns it when the list is open. The shared package is unchanged.
+   The field prefix outranks ui.css, which loads after this file. */
+.ui-dropdown-field .ui-dropdown-field__caret {
+  width: 16px;
+  height: 16px;
+}
+
+.ui-dropdown-field .ui-dropdown-field__caret svg {
+  display: none;
+}
+
+.ui-dropdown-field .ui-dropdown-field__caret::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.18s ease;
+}
+
+.ui-dropdown-field.is-open .ui-dropdown-field__caret::before {
+  transform: translateY(2px) rotate(225deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dropdown-field .ui-dropdown-field__caret::before {
+    transition: none;
   }
 }

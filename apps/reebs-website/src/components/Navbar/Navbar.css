@@ -109,7 +109,7 @@
   color: var(--ink);
   border-radius: 999px;
   border: 1px solid transparent;
-  padding: 0.48rem clamp(0.58rem, 0.8vw, 0.8rem);
+  padding: var(--sys-space-2, 8px) clamp(var(--sys-space-2, 8px), 0.8vw, var(--sys-space-3, 12px));
   font-size: 0.88rem;
   font-weight: 700;
   white-space: nowrap;
@@ -138,7 +138,7 @@
   justify-content: center;
   text-decoration: none;
   border-radius: 14px;
-  padding: 0.16rem 0.3rem;
+  padding: 0.16rem var(--sys-space-1, 4px);
 }
 
 .navbar-logo-link img {
@@ -204,8 +204,8 @@
 
 .navbar-icon-btn {
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border-radius: 12px;
   flex-shrink: 0;
@@ -328,8 +328,8 @@
 }
 
 .navbar-mobile-toggle {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
   border: 1px solid rgba(var(--back3-rgb), 0.22);
   background: rgba(var(--white-rgb), 0.96);
@@ -379,7 +379,7 @@
 .navbar-currency-select-mobile {
   grid-column: 1 / -1;
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
 }
 
 .navbar-mobile-actions .navbar-signout,
@@ -423,8 +423,8 @@
 }
 
 .navbar-search-btn-mobile {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
 }
 
@@ -490,8 +490,8 @@
 }
 
 .navbar-search-close {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 14px;
   border: 1px solid rgba(var(--back3-rgb), 0.18);
   background: rgba(var(--white-rgb), 0.84);
@@ -578,6 +578,13 @@
     transform var(--transition-fast);
 }
 
+/* The clear button sits inside the field at 38px; its layer reaches 44px. */
+.navbar-search-clear::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+
 .navbar-search-clear:hover,
 .navbar-search-clear:focus-visible {
   background: rgba(var(--other-rgb), 0.16);
@@ -657,7 +664,7 @@
   transform: translateY(-1px);
 }
 
-.navbar-search-result.is-ai-guide {
+.navbar-search-result.is-guide {
   border-color: rgba(var(--back-rgb), 0.24);
   background:
     linear-gradient(135deg, rgba(var(--other-rgb), 0.16), rgba(var(--white-rgb), 0.98));
@@ -743,9 +750,9 @@
     box-sizing: border-box;
     top: 0;
     padding:
-      max(0.6rem, env(safe-area-inset-top, 0px))
-      0.74rem
-      max(0.8rem, env(safe-area-inset-bottom, 0px));
+      max(var(--sys-space-2, 8px), env(safe-area-inset-top, 0px))
+      var(--sys-space-3, 12px)
+      max(var(--sys-space-3, 12px), env(safe-area-inset-bottom, 0px));
     max-height: calc(100dvh - 0.5rem);
     overflow-y: auto;
     overscroll-behavior: contain;

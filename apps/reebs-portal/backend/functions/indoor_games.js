@@ -1,8 +1,14 @@
 // Intentionally public: storefront catalog for the configured public organization only.
+// Anonymous requests get the website rules in _shared/publicRentalCatalogue.js.
 import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
 import { buildResponseHeaders, json } from "./_shared/http.js";
 import { resolveConfiguredPublicOrganizationId } from "./_shared/organization.js";
+import {
+  publicRentalProductFilter,
+  toPublicRentalRows,
+} from "./_shared/publicRentalCatalogue.js";
+import { requireUser } from "./_shared/userAuth.js";
 
 const responseHeaders = (event) => ({
   "Content-Type": "application/json",
@@ -10,6 +16,10 @@ const responseHeaders = (event) => ({
     methods: "GET,OPTIONS",
   }),
 });
+
+export const PUBLIC_INDOOR_GAME_FIELDS = Object.freeze([
+  "id", "name", "productId", "price", "rate", "availability", "category", "image", "page",
+]);
 
 export async function handler(event) {
   if (event?.httpMethod === "OPTIONS") {
@@ -32,6 +42,7 @@ export async function handler(event) {
   try {
     await client.connect();
     const organizationId = await resolveConfiguredPublicOrganizationId(client);
+    const isPublic = !(await requireUser(client, event));
 
     const result = await client.query(`
       SELECT
@@ -52,13 +63,16 @@ export async function handler(event) {
         ON p.id = ig."productId"
        AND p."organizationId" = ig."organizationId"
       WHERE ig."organizationId" = $1
+        ${isPublic ? `AND ${publicRentalProductFilter("p")}` : ""}
       ORDER BY ig.id ASC
     `, [organizationId]);
 
     return {
       statusCode: 200,
       headers: responseHeaders(event),
-      body: JSON.stringify(result.rows),
+      body: JSON.stringify(
+        isPublic ? toPublicRentalRows(result.rows, PUBLIC_INDOOR_GAME_FIELDS) : result.rows
+      ),
     };
   } catch (err) {
     console.error("❌ Database error:", err);

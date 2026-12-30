@@ -1,3 +1,4 @@
+import { isReebsModuleActive } from "@faako/config";
 import { createDatabaseClient } from "./_shared/databaseClient.js";
 import { createLogger } from "./_shared/logger.js";
 import { getEventHeader } from "./_shared/auditLog.js";
@@ -43,7 +44,7 @@ export async function handler(event = {}) {
     const authResult = await requireInternalUser(client, event, { methods: METHODS });
     if (authResult.errorResponse) return authResult.errorResponse;
 
-    const permissions = buildDashboardPermissions(authResult.authUser, hasPermission);
+    const permissions = buildDashboardPermissions(authResult.authUser, hasPermission, isReebsModuleActive);
     const hasDashboardData = [
       permissions.canReadOrders,
       permissions.canReadBookings,

@@ -46,6 +46,7 @@ jobs:
       python: ${{ steps.impact.outputs.python }}
       faako_public: ${{ steps.impact.outputs.faako_public }}
       reebs_public: ${{ steps.impact.outputs.reebs_public }}
+      reebs_portal: ${{ steps.impact.outputs.reebs_portal }}
       dev_erp: ${{ steps.impact.outputs.dev_erp }}
       reebs_water: ${{ steps.impact.outputs.reebs_water }}
       twe: ${{ steps.impact.outputs.twe }}
@@ -188,6 +189,43 @@ jobs:
           for attempt in {1..30}; do curl --fail --silent http://127.0.0.1:4177/ >/dev/null && break; sleep 1; done
           REEBS_PREVIEW_URL=http://127.0.0.1:4177 pnpm --filter @faako/reebs-website run test:e2e
 
+  reebs-portal-browser:
+    name: REEBS Portal browser smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: detect-changes
+    if: needs.detect-changes.outputs.reebs_portal == 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies and Chromium
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @faako/reebs-portal exec playwright install --with-deps chromium
+      # The build points at a closed local port and the test answers every /api
+      # call from synthetic fixtures and aborts any other off-machine request,
+      # so nothing reaches a real API, font host or analytics service.
+      - name: Build and smoke-test the built portal
+        env:
+          VITE_API_BASE_URL: http://127.0.0.1:9
+        run: |
+          pnpm --filter @faako/reebs-portal run build
+          pnpm --filter @faako/reebs-portal exec vite preview --host 127.0.0.1 --port 4178 --strictPort &
+          preview_pid=$!
+          trap 'kill "$preview_pid"' EXIT
+          for attempt in {1..30}; do curl --fail --silent http://127.0.0.1:4178/ >/dev/null && break; sleep 1; done
+          PORTAL_PREVIEW_URL=http://127.0.0.1:4178 pnpm --filter @faako/reebs-portal run test:e2e:smoke
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: reebs-portal-browser-results
+          path: apps/reebs-portal/test-results/
+          retention-days: 7
+
   reebs-water-browser:
     name: REEBS Water isolated browser regressions
     runs-on: ubuntu-24.04
@@ -319,6 +357,7 @@ jobs:
       - javascript-quality
       - python-tests
       - public-browser-smoke
+      - reebs-portal-browser
       - reebs-water-browser
       - dev-erp-browser
       - ttngh-site
@@ -331,6 +370,7 @@ jobs:
           JAVASCRIPT_QUALITY: ${{ needs.javascript-quality.result }}
           PYTHON_TESTS: ${{ needs.python-tests.result }}
           PUBLIC_BROWSER_SMOKE: ${{ needs.public-browser-smoke.result }}
+          REEBS_PORTAL_BROWSER: ${{ needs.reebs-portal-browser.result }}
           REEBS_WATER_BROWSER: ${{ needs.reebs-water-browser.result }}
           DEV_ERP_BROWSER: ${{ needs.dev-erp-browser.result }}
           TTNGH_SITE: ${{ needs.ttngh-site.result }}
@@ -342,6 +382,7 @@ jobs:
             "$JAVASCRIPT_QUALITY" \
             "$PYTHON_TESTS" \
             "$PUBLIC_BROWSER_SMOKE" \
+            "$REEBS_PORTAL_BROWSER" \
             "$REEBS_WATER_BROWSER" \
             "$DEV_ERP_BROWSER" \
             "$TTNGH_SITE" \

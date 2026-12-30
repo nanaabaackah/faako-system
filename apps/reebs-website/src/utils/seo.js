@@ -1,5 +1,6 @@
 import { readMobileBrowserChromeColor } from "../../../../packages/utils/src/mobileBrowserChrome";
 import { flattenFaqItems } from "/src/content/faqContent";
+import { REEBS_PHONE_E164 } from "../config/contact.js";
 
 export const SITE_NAME = "REEBS Party Themes";
 export const SITE_URL = "https://www.reebspartythemes.com";
@@ -38,7 +39,7 @@ const ORGANIZATION_SCHEMA = {
   contactPoint: [
     {
       "@type": "ContactPoint",
-      telephone: "+233244238419",
+      telephone: REEBS_PHONE_E164,
       contactType: "customer support",
       availableLanguage: ["English"],
     },
@@ -53,7 +54,7 @@ const LOCAL_BUSINESS_SCHEMA = {
   image: DEFAULT_IMAGE,
   logo: `${SITE_URL}/imgs/brand/reebs_logo2.svg`,
   url: SITE_URL,
-  telephone: "+233244238419",
+  telephone: REEBS_PHONE_E164,
   email: "info@reebspartythemes.com",
   sameAs: SAME_AS_LINKS,
   address: {

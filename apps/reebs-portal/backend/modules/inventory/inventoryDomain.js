@@ -23,6 +23,32 @@ export const INVENTORY_ADJUSTMENT_REASONS = new Set([
   "DISPOSAL",
 ]);
 
+// Words for a movement's reason, shown after "added"/"removed". The everyday
+// reasons (RECEIVE, REMOVE, a plain manual adjustment) add nothing, so they
+// are left out (UI-05).
+const STOCK_MOVEMENT_REASON_LABELS = Object.freeze({
+  RETURN: "Returned",
+  CORRECTION: "Correction",
+  CAPACITY_CORRECTION: "Capacity change",
+  DAMAGE: "Damaged",
+  LOSS: "Lost",
+  DISPOSAL: "Disposed of",
+});
+
+// A stock movement in plain words for lists such as the Dashboard: "added" or
+// "removed", the quantity, and the reason when it says something.
+export const describeStockMovement = ({ productName, type, quantity, reasonCode } = {}) => {
+  const normalizedType = normalizeStockMovementType(type);
+  const status = normalizedType === STOCK_MOVEMENT_TYPES.IN
+    ? "added"
+    : normalizedType === STOCK_MOVEMENT_TYPES.OUT ? "removed" : "updated";
+  const name = typeof productName === "string" && productName.trim() ? productName.trim() : "Inventory item";
+  const amount = Number.isSafeInteger(Number(quantity)) && Number(quantity) !== 0 ? Math.abs(Number(quantity)) : null;
+  const reason = STOCK_MOVEMENT_REASON_LABELS[String(reasonCode || "").trim().toUpperCase()] || "";
+  const change = status === "updated" ? "stock updated" : `${amount ?? ""} ${status}`.trim();
+  return { status, summary: `${name}: ${change}${reason ? ` · ${reason}` : ""}` };
+};
+
 const cleanText = (value, maxLength) =>
   typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, maxLength) : "";
 

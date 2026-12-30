@@ -30,12 +30,30 @@
     align-items: center;
     justify-content: center;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: var(--sys-space-2, 8px);
   }
 
-  .inventory-scope-grid,
   .inventory-kpi-grid.inventory-kpi-grid--primary  {
     grid-template-columns: 1fr;
+  }
+
+  /* Phones: the four scope cards fit in two compact rows (UI-06). */
+  .inventory-scope-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .inventory-scope-card {
+    gap: 4px;
+    padding: 12px;
+  }
+
+  .inventory-scope-value {
+    font-size: 1.15rem;
+  }
+
+  .inventory-scope-meta {
+    font-size: 0.75rem;
   }
 
   .inventory-water-strip {
@@ -82,7 +100,7 @@
     width: auto;
     min-width: 0;
     min-height: 2.3rem;
-    padding: 0 0.75rem;
+    padding: 0 var(--sys-space-3, 12px);
     border-radius: 999px;
   }
 
@@ -160,7 +178,7 @@
     justify-content: center;
     flex: 0 1 auto;
     min-width: 5.3rem;
-    padding: 0.4rem 0.75rem;
+    padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
     text-align: center;
   }
 
@@ -277,4 +295,23 @@
 
 [data-admin-theme="dark"] .inventory-mobile-row.is-out .inventory-mobile-row-side span {
   color: #f87171;
+}
+
+@media (max-width: 720px) {
+  /* Phones: Stock and Website side by side, Category full width, so the list
+     starts higher (UI-06). */
+  .inventory-register-stock-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .inventory-register-stock-controls > .inventory-register-filter-select:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .inventory-register-stock-controls > .inventory-register-filter-select {
+    min-width: 0;
+  }
 }

@@ -53,7 +53,7 @@ for (const width of [320, 390, 768, 1280]) {
           });
           expect(overlaps).toEqual([]);
         }
-        if (path.startsWith("/rentals/")) await expect(page.getByRole("button", { name: "Online booking unavailable" }).first()).toBeDisabled();
+        if (path.startsWith("/rentals/")) await expect(page.getByRole("link", { name: "Ask about dates on WhatsApp" }).first()).toBeVisible();
         await target.screenshot({ path: testInfo.outputPath(`${path === "/shop" ? "shop-empty" : path === "/contact" ? "contact-links" : "rental-actions"}-${width}.png`) });
       });
     }

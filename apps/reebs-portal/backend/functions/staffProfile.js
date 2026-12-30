@@ -3,6 +3,7 @@ import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
 import { hashPassword } from "../../utils/passwords.js";
 import { isCrossSiteBrowserRequest, json } from "./_shared/http.js";
+import { isSuperuserRole } from "./_shared/superuser.js";
 import { requireUser } from "./_shared/userAuth.js";
 import { revokeUserSessionsForUser } from "./_shared/userSessions.js";
 import { normalizeProfileImageUrl } from "./_shared/userProfileImage.js";
@@ -29,7 +30,7 @@ const buildEmailFromNames = (firstName, lastName) => {
 const buildFullName = (firstName, lastName) =>
   [cleanString(firstName), cleanString(lastName)].filter(Boolean).join(" ").trim();
 
-const selectCurrentProfile = async (client, userId, organizationId) => {
+export const selectCurrentProfile = async (client, userId, organizationId) => {
   const result = await client.query(
     `SELECT
       u.id,
@@ -52,7 +53,11 @@ const selectCurrentProfile = async (client, userId, organizationId) => {
     [userId, organizationId],
   );
 
-  return result.rows[0] || null;
+  const row = result.rows[0] || null;
+  // The portal copies this role into the signed-in session, so present it as sign-in
+  // does: a Superuser is an Owner there (RB-28). The flag comes from authSession.
+  if (row && isSuperuserRole(row.role)) return { ...row, role: "Owner" };
+  return row;
 };
 
 export async function handler(event = {}) {

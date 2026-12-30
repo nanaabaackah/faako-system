@@ -3,6 +3,12 @@ import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
 import { isCrossSiteBrowserRequest, json } from "./_shared/http.js";
 import { canViewCostPrices } from "./_shared/accessControl.js";
+import { isSuperuser, presentSessionUser } from "./_shared/superuser.js";
+
+const toSessionUserFields = (row) => {
+  const { isSuperuser: _flag, storedRole: _stored, ...fields } = presentSessionUser(row);
+  return fields;
+};
 import {
   buildUserSessionCookie,
   getBearerUserTokenFromEvent,
@@ -73,12 +79,16 @@ export async function handler(event = {}) {
         : {};
 
     return respond(event, 200, {
-      ...result.rows[0],
+      // A Superuser is shown to the portal as an Owner plus capabilities.isSuperuser (RB-28).
+      ...toSessionUserFields(result.rows[0]),
       authenticatedAt: authUser.sessionCreatedAt || null,
       sessionCreatedAt: authUser.sessionCreatedAt || null,
       sessionLastSeenAt: authUser.sessionLastSeenAt || null,
       // UX only: the API strips cost fields itself (RB-08).
-      capabilities: { canViewCostPrices: canViewCostPrices(authUser) },
+      capabilities: {
+        canViewCostPrices: canViewCostPrices(authUser),
+        isSuperuser: isSuperuser(authUser),
+      },
     }, extraHeaders);
   } catch (error) {
     console.error("Auth session check failed:", error);

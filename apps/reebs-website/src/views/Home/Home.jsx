@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import "./Home.css";
-import PopupModal from "../../components/PopupModal/PopupModal";
 import { useCart } from "../../components/CartContext/CartContext";
 import {
   fetchInventoryWithCache,
@@ -32,11 +31,15 @@ import {
   hasHomeShopImage,
   isHomeShopSoldOut,
 } from "../../components/home/homeCatalog";
+import { goToPage, rememberContactLeadEmail } from "../../utils/siteNavigation.js";
 
 const HOME_HERO_DRAFT_KEY = "homeHeroLeadDraft";
 
 function Home() {
   const heroVideoRef = useRef(null);
+  // The hero video (2.3 MB) loads only on wider screens, without Save-Data and
+  // when motion is welcome; phones and everyone else see the poster (WEB-01).
+  const [heroVideoEnabled, setHeroVideoEnabled] = useState(false);
   const [suggestedRentals, setSuggestedRentals] = useState([]);
   const [popularShopItems, setPopularShopItems] = useState([]);
   const [activeFeaturedRentalIndex, setActiveFeaturedRentalIndex] = useState(0);
@@ -137,8 +140,29 @@ function Home() {
   }, [popularShopItems.length]);
 
   useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+    const wide = window.matchMedia("(min-width: 721px)");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const saveData = Boolean(window.navigator?.connection?.saveData);
+    const update = () => setHeroVideoEnabled(wide.matches && !still.matches && !saveData);
+    update();
+    wide.addEventListener?.("change", update);
+    still.addEventListener?.("change", update);
+    return () => {
+      wide.removeEventListener?.("change", update);
+      still.removeEventListener?.("change", update);
+    };
+  }, []);
+
+  useEffect(() => {
     const video = heroVideoRef.current;
     if (!video) return undefined;
+    if (!heroVideoEnabled) {
+      video.pause?.();
+      return undefined;
+    }
+    // The <source> was just added; load it before playing.
+    video.load?.();
 
     const safePlay = () => {
       video.muted = true;
@@ -174,7 +198,7 @@ function Home() {
       video.removeEventListener("ended", restartLoop);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, []);
+  }, [heroVideoEnabled]);
 
   useEffect(() => {
     const normalizedEmail = heroEmail.trim();
@@ -189,20 +213,18 @@ function Home() {
     event.preventDefault();
     const leadEmail = heroEmail.trim();
     clearExpiringDraft(HOME_HERO_DRAFT_KEY);
-    if (leadEmail) {
-      sessionStorage.setItem("reebs_contact_lead_email", leadEmail);
-    }
-    window.location.assign("/contact");
+    rememberContactLeadEmail(leadEmail);
+    goToPage("/contact");
   };
 
   return (
     <>
       <a href="#main" className="skip-link">Skip to main content</a>
-      <PopupModal />
 
       <main className="home" id="main" role="main">
         <HomeHeroSection
           heroVideoRef={heroVideoRef}
+          heroVideoEnabled={heroVideoEnabled}
           templateSettings={templateSettings}
           heroEmail={heroEmail}
           onHeroEmailChange={setHeroEmail}

@@ -46,3 +46,18 @@ test("Water-only capability does not become Core dashboard access", () => {
   assert.equal(result.canReadInventory, false);
   assert.equal(result.canReadFinancials, false);
 });
+
+test("R5: figures from switched-off modules are not read, whatever the role allows", async () => {
+  const { isReebsModuleActive } = await import("@faako/config");
+  const everything = () => true;
+  const result = buildDashboardPermissions({ role: "owner" }, everything, isReebsModuleActive);
+  assert.equal(result.canReadInventory, true);
+  assert.equal(result.canViewCostPrices, true);
+  for (const key of ["canReadOrders", "canWriteOrders", "canReadBookings", "canWriteBookings",
+    "canReadDelivery", "canReadFinancials", "canReadCustomers", "canWriteCustomers"]) {
+    assert.equal(result[key], false, key);
+  }
+  const staff = buildDashboardPermissions({ role: "staff" }, (_u, p) => p === "inventory:read", isReebsModuleActive);
+  assert.equal(staff.canReadInventory, true);
+  assert.equal(staff.canViewCostPrices, false);
+});

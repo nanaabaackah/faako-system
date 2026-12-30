@@ -14,8 +14,8 @@ const listSourceFiles = (directory) => readdirSync(directory).flatMap((name) => 
 });
 
 // Browser dialogs remain only in pages switched off for v1.0.0 (see
-// docs/apps/reebs/v1-module-policy.md) and in an editor no route reaches. They move
-// to the shared confirm dialog when their module is rebuilt. Nothing may be added.
+// docs/apps/reebs/v1-module-policy.md). They move to the shared confirm dialog
+// when their module is rebuilt. Nothing may be added.
 const NATIVE_DIALOG_ALLOWLIST = new Set([
   "pages/AdminAccounting/AdminAccounting.jsx",
   "pages/AdminBookings/AdminBookings.jsx",
@@ -23,7 +23,6 @@ const NATIVE_DIALOG_ALLOWLIST = new Set([
   "pages/AdminInvoicing/AdminInvoicing.jsx",
   "pages/AdminMarketing/AdminMarketing.jsx",
   "pages/AdminRentals/AdminRentals.jsx",
-  "pages/WebsiteTemplateEditor/WebsiteTemplateEditor.jsx",
 ]);
 const NATIVE_DIALOG_PATTERN = /window\.(confirm|alert|prompt)\(|(?<![.\w])(confirm|alert|prompt)\(\s*[`"']/;
 

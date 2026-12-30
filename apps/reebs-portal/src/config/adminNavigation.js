@@ -24,6 +24,7 @@ import {
   faShieldAlt,
   faSliders,
   faStore,
+  faDroplet,
   faTools,
   faTruck,
   faUserGroup,
@@ -37,11 +38,12 @@ import {
   getReebsNavigationOrder,
 } from "./adminNavigationHierarchy.js";
 
-const STANDARD_NAV_ROLES = ["owner", "admin", "manager", "staff", "warehouse"];
-const PRIVILEGED_NAV_ROLES = ["owner", "admin", "manager"];
+// v1 roles: Owner, Admin, Staff and Water (Manager, Warehouse and Driver removed 25 Dec 2026).
+const STANDARD_NAV_ROLES = ["owner", "admin", "staff"];
+const PRIVILEGED_NAV_ROLES = ["owner", "admin"];
 const OWNER_ADMIN_NAV_ROLES = ["owner", "admin"];
-const WATER_NAV_ROLES = ["owner", "admin", "manager", "water"];
-const PAYMENTS_NAV_ROLES = ["owner", "admin", "manager", "staff"];
+const WATER_NAV_ROLES = ["owner", "admin", "water"];
+const PAYMENTS_NAV_ROLES = ["owner", "admin", "staff"];
 
 export { REEBS_NAVIGATION_GROUPS } from "./adminNavigationHierarchy.js";
 
@@ -71,7 +73,7 @@ const SIDEBAR_ICONS_BY_KEY = {
   team: faUserGroup,
   timesheets: faClock,
   vendors: faStore,
-  water: faStore,
+  water: faDroplet,
   website: faGlobe,
 };
 
@@ -85,7 +87,7 @@ const BOTTOM_ICONS_BY_KEY = {
   payments: faMoneyCheckDollar,
   purchases: faReceipt,
   settings: faSliders,
-  water: faBoxesStacked,
+  water: faDroplet,
 };
 
 const getRolesForPermission = (requiredPermission) => {

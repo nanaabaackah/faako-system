@@ -10,6 +10,7 @@ import { buildUserSessionCookie, signUserToken } from "./_shared/userAuth.js";
 import { getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
 import { toReebsSessionUserDto } from "@faako/api-contracts/reebs";
 import { canViewCostPrices } from "./_shared/accessControl.js";
+import { isSuperuser, presentSessionUser } from "./_shared/superuser.js";
 import { reebsLoginInputSchema, validationIssues } from "@faako/validation";
 import {
   createUserSession,
@@ -22,7 +23,8 @@ const SESSION_ONLY_TTL_MS = 1000 * 60 * 60 * 12;
 const respond = (event, statusCode, payload = {}, extraHeaders = {}) =>
   json(event, statusCode, payload, { methods: "POST, OPTIONS", extraHeaders });
 
-export const toSafeLoginUser = (user = {}) => toReebsSessionUserDto(user);
+// A Superuser signs in as an Owner plus capabilities.isSuperuser (RB-28).
+export const toSafeLoginUser = (user = {}) => toReebsSessionUserDto(presentSessionUser(user));
 
 export const buildSuccessfulLoginResponse = (
   event,
@@ -34,7 +36,10 @@ export const buildSuccessfulLoginResponse = (
   sessionLastSeenAt: session.lastSeenAt,
   expiresInHours: Math.round(sessionTtlMs / (1000 * 60 * 60)),
   // UX only, as in authSession: the API strips cost fields itself (RB-08).
-  capabilities: { canViewCostPrices: canViewCostPrices(user) },
+  capabilities: {
+    canViewCostPrices: canViewCostPrices(presentSessionUser(user)),
+    isSuperuser: isSuperuser(user),
+  },
 }, {
   "Set-Cookie": buildUserSessionCookie(event, token, { ttlMs: sessionTtlMs }),
 });

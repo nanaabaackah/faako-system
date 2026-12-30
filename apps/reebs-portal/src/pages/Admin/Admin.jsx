@@ -12,9 +12,12 @@ import {
   SelectField,
   useToast,
 } from "@faako/ui";
+// Shared admin styles load once from their own chunk (PERF-01), before page rules.
+import "../../styles/admin.css";
 import "./Admin.css";
 import { Link, useLocation } from "react-router-dom";
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
+import TableSelectionCheckbox from "../../components/TableControls/TableSelectionCheckbox";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import ModuleTopbarMenu from "../../components/ModuleTopbarMenu/ModuleTopbarMenu";
 import { useAuth } from "../../components/AuthContext/AuthContext";
@@ -45,6 +48,14 @@ import {
   isQueuedInventoryAdjustmentForScope,
 } from "./offlineInventoryAdjustmentQueue";
 import {
+  capitalizeWords,
+  formatDate,
+  formatDateTime,
+  formatDetailAutosaveStatus,
+  formatInventoryItemName,
+  formatMoney,
+  formatStockActivityMonth,
+  formatStockMovementReason,
   formatStockStatus,
   getAvailableQuantity,
   getInUseQuantity,
@@ -76,9 +87,14 @@ import {
   faTags,
   faTrash,
   faXmark,
+  faChevronDown,
   faChevronLeft,
   faChevronRight,
+  faSort,
+  faSortDown,
+  faSortUp,
 } from "../../icons/iconSet";
+import { loadPortalSettings } from "../../utils/portalSettings";
 
 const getCategory = (item) =>
   item?.specificCategory ||
@@ -188,63 +204,14 @@ const formatItemVendorLabel = (item, vendorNameById) => {
 
 const isVendorLinkedInventoryItem = (item) => getItemVendorIds(item).length > 0;
 
-const formatDateTime = (value) => {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
+const BOOKING_STATUS_LABELS = { pending: "Pending", confirmed: "Confirmed" };
 
-const formatDate = (value) => {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+const formatBookingWindowDates = (window) => {
+  const start = formatDate(window.eventDate);
+  return window.eventEndDate && window.eventEndDate !== window.eventDate
+    ? `${start} – ${formatDate(window.eventEndDate)}`
+    : start;
 };
-
-const formatStockActivityMonth = (value) => {
-  const [year, month] = String(value || "").split("-");
-  const parsedYear = Number(year);
-  const parsedMonth = Number(month);
-  if (!Number.isFinite(parsedYear) || !Number.isFinite(parsedMonth) || parsedMonth < 1 || parsedMonth > 12) {
-    return value || "-";
-  }
-  const date = new Date(Date.UTC(parsedYear, parsedMonth - 1, 1));
-  return date.toLocaleDateString("en-GB", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-};
-
-const formatMoney = (value, currency = "GHS") => {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return "-";
-  try {
-    return new Intl.NumberFormat("en-GH", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(numeric);
-  } catch {
-    return `${currency} ${numeric.toFixed(2)}`;
-  }
-};
-
-const capitalizeWords = (value) =>
-  String(value || "")
-    .replace(/\b([a-z])/gi, (match) => match.toUpperCase())
-    .trim();
 
 const normalizeInventoryCategoryName = (value) =>
   capitalizeWords(
@@ -252,11 +219,6 @@ const normalizeInventoryCategoryName = (value) =>
       .replace(/\s+/g, " ")
       .trim()
   );
-
-const formatInventoryItemName = (name, fallback = "Untitled") => {
-  const formatted = capitalizeWords(name || "");
-  return formatted || fallback;
-};
 
 const formatUser = (name) => capitalizeWords(name || "Admin");
 const formatUpdatedDetails = (value, name) => {
@@ -268,24 +230,6 @@ const formatUpdatedDetails = (value, name) => {
 const toNumber = (value, fallback = 0) => {
   const num = Number(value);
   return Number.isFinite(num) ? num : fallback;
-};
-
-const formatDetailAutosaveStatus = (status, savedAt) => {
-  switch (status) {
-    case "saving":
-    case "manual-saving":
-      return "Saving...";
-    case "pending":
-      return "Autosave pending";
-    case "saved":
-      return `Saved${savedAt ? ` ${formatDateTime(savedAt)}` : ""}`;
-    case "error":
-      return "Not saved";
-    case "conflict":
-      return "Changed by someone else";
-    default:
-      return "Autosave on";
-  }
 };
 
 const getInventorySegment = (item) => {
@@ -362,8 +306,8 @@ const buildInventoryStats = (list = []) => {
 
 const MOBILE_VIEW_QUERY = "(max-width: 720px)";
 const LIMITED_INVENTORY_EDIT_FIELDS = new Set(["name", "price", "stock", "description"]);
-// Website visibility (D1), unit (RB-12) and ownership (decision #5): owners, admins and
-// managers, as the API allows. Staff edit requests do not carry them.
+// Website visibility (D1), unit (RB-12) and ownership (decision #5): owners and admins,
+// as the API allows. Staff edit requests do not carry them.
 const CATALOGUE_EDIT_FIELDS = new Set(["showOnWebsite", "unit", "ownership"]);
 const STOCK_UNIT_SUGGESTIONS = ["each", "pack", "set", "pair", "box", "roll", "bag", "metre"];
 const STOCK_UNIT_PATTERN = /^[a-z][a-z0-9 -]{0,23}$/;
@@ -565,6 +509,12 @@ const normalizeInventoryScopeParam = (value) => {
   return INVENTORY_SCOPE_FILTERS.has(normalized) ? normalized : "all";
 };
 
+const INVENTORY_WEBSITE_FILTERS = new Set(["all", "shown", "hidden"]);
+const normalizeInventoryWebsiteParam = (value) => {
+  const normalized = String(value || "").trim().toLowerCase();
+  return INVENTORY_WEBSITE_FILTERS.has(normalized) ? normalized : "all";
+};
+
 const readBooleanParam = (value) => {
   const normalized = String(value || "").trim().toLowerCase();
   return normalized === "1" || normalized === "true" || normalized === "yes";
@@ -624,6 +574,8 @@ function Admin() {
   const [detailError, setDetailError] = useState("");
   const [detailAutosaveStatus, setDetailAutosaveStatus] = useState("idle");
   const [detailAutosaveAt, setDetailAutosaveAt] = useState("");
+  const [bookingWindows, setBookingWindows] = useState({ data: null, loading: false, error: "" });
+  const [closingBookingId, setClosingBookingId] = useState(null);
   const [movementHistory, setMovementHistory] = useState({
     items: [],
     pagination: null,
@@ -666,6 +618,10 @@ function Admin() {
   const [bulkMoveSpecificCategoryDraft, setBulkMoveSpecificCategoryDraft] = useState("");
   const [bulkMoveSaving, setBulkMoveSaving] = useState(false);
   const [bulkArchiveSaving, setBulkArchiveSaving] = useState(false);
+  const [bulkVisibilitySaving, setBulkVisibilitySaving] = useState(false);
+  const [websiteFilter, setWebsiteFilter] = useState("all");
+  // Units come from Settings → Stock defaults (RB-17); the built-in list covers a failed load.
+  const [stockUnitOptions, setStockUnitOptions] = useState(STOCK_UNIT_SUGGESTIONS);
   const [variantActionId, setVariantActionId] = useState(null);
   const [variantGenerateSaving, setVariantGenerateSaving] = useState(false);
   const newItemTemplate = {
@@ -706,29 +662,29 @@ function Admin() {
   const userRole = (user?.role || "").toLowerCase();
   const isOwnerOrAdmin = userRole === "owner" || userRole === "admin";
   const isSystemAdmin = isOwnerOrAdmin;
-  const canApproveInventoryEdits = isOwnerOrAdmin || userRole === "manager";
-  const canSubmitInventoryEdits = isOwnerOrAdmin || userRole === "manager" || userRole === "staff";
+  const canApproveInventoryEdits = isOwnerOrAdmin;
+  const canSubmitInventoryEdits = isOwnerOrAdmin || userRole === "staff";
   const canEditAllInventoryFields = isOwnerOrAdmin;
   // UX only (RB-08): the API removes cost fields itself. Older stored sessions have no
   // capabilities until the session check refreshes them, so fall back to the role.
   const canViewCostPrices = user?.capabilities
     ? user.capabilities.canViewCostPrices === true
-    : isOwnerOrAdmin || userRole === "manager";
-  const canAdjustInventoryStockDirectly = isOwnerOrAdmin || userRole === "manager";
+    : isOwnerOrAdmin;
+  const canAdjustInventoryStockDirectly = isOwnerOrAdmin;
+  // Recording a stock adjustment through the audited ledger. UX only: stock.js decides.
+  const canRecordStockAdjustments = canAdjustInventoryStockDirectly;
   const canCreateInventoryItems = canAdjustInventoryStockDirectly;
   const canCreateInventoryCategories = isOwnerOrAdmin;
   const canManageInventoryLifecycle = isOwnerOrAdmin;
-  const canViewUpdatedColumn = isSystemAdmin || userRole === "manager";
-  const canAccessWaterBusiness = isOwnerOrAdmin || userRole === "manager";
+  const canBulkSelectInventory = canCreateInventoryCategories || canAdjustInventoryStockDirectly;
+  const canViewUpdatedColumn = isSystemAdmin;
+  const canAccessWaterBusiness = isOwnerOrAdmin;
   const shouldShowUpdatedColumn = canViewUpdatedColumn;
-  const detailAccessMessage = canEditAllInventoryFields
-    ? "Admins can update every editable field on this item."
-    : userRole === "manager"
-      ? "Managers can update the name, price, description, ownership, unit and website visibility. Stock changes use Adjust stock."
-      : userRole === "staff"
-        ? "Staff can edit the name, stock, price, and description. A manager must approve the changes before they apply."
-        : "This item is read only for your role.";
-  const detailSubmitLabel = userRole === "staff" ? "Send for approval" : "Save changes";
+  const inventoryEditsNeedApproval = userRole === "staff";
+  const canAutosaveInventoryEdits = canSubmitInventoryEdits && !inventoryEditsNeedApproval;
+  // Only a read-only role needs telling; the footer button says what a save does (UI-13, UI-19).
+  const detailAccessMessage = canSubmitInventoryEdits ? "" : "This item is read only for your role.";
+  const detailSubmitLabel = inventoryEditsNeedApproval ? "Send for approval" : "Save changes";
   const inventoryModuleMenuItems = useMemo(
     () => [
       {
@@ -806,6 +762,7 @@ function Admin() {
     const nextView = normalizeInventoryViewParam(params.get("view"));
     const nextStockFilter = normalizeInventoryStockParam(params.get("stock"));
     const nextScopeFilter = normalizeInventoryScopeParam(params.get("scope"));
+    const nextWebsiteFilter = normalizeInventoryWebsiteParam(params.get("website"));
     const nextInStockOnly = nextStockFilter === "in";
     const nextOutOfStockOnly = nextStockFilter === "out";
     const nextReorderOnly = readBooleanParam(params.get("reorder")) || nextStockFilter === "low";
@@ -813,6 +770,7 @@ function Admin() {
 
     setSearch((current) => (current === nextSearch ? current : nextSearch));
     setScopeFilter((current) => (current === nextScopeFilter ? current : nextScopeFilter));
+    setWebsiteFilter((current) => (current === nextWebsiteFilter ? current : nextWebsiteFilter));
     setCategoryFilter((current) => (current === "all" ? current : "all"));
     setInStockOnly((current) => (current === nextInStockOnly ? current : nextInStockOnly));
     setOutOfStockOnly((current) => (current === nextOutOfStockOnly ? current : nextOutOfStockOnly));
@@ -874,6 +832,17 @@ function Admin() {
     refreshInventory();
   }, [refreshInventory]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    loadPortalSettings({ signal: controller.signal })
+      .then((data) => {
+        const units = data?.stockDefaults?.units;
+        if (Array.isArray(units) && units.length) setStockUnitOptions(units);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
   const loadVendors = useCallback(async () => {
     try {
       const response = await fetch("/api/vendors");
@@ -888,9 +857,12 @@ function Admin() {
     }
   }, []);
 
+  // Only owners and admins hold vendors:read; asking as Staff got a 403 on every
+  // visit (UI-19). Staff already saw an empty list, so nothing on screen changes.
+  const canReadSuppliers = isOwnerOrAdmin;
   useEffect(() => {
-    loadVendors();
-  }, [loadVendors]);
+    if (canReadSuppliers) loadVendors();
+  }, [canReadSuppliers, loadVendors]);
 
   const loadSourceCategories = useCallback(async () => {
     setSourceCategoryError("");
@@ -1541,7 +1513,7 @@ function Admin() {
 
   useEffect(() => {
     setPage(0);
-  }, [search, scopeFilter, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly, viewMode, items.length]);
+  }, [search, scopeFilter, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly, websiteFilter, viewMode, items.length]);
 
   const sortValue = (item, key) => {
     switch (key) {
@@ -1605,9 +1577,11 @@ function Admin() {
       if (inStockOnly && quantity <= 0) return false;
       if (outOfStockOnly && quantity > 0) return false;
       if (reorderOnly && !isLowStockItem(item)) return false;
+      if (websiteFilter === "shown" && item.showOnWebsite !== true) return false;
+      if (websiteFilter === "hidden" && item.showOnWebsite === true) return false;
       return true;
     });
-  }, [items, search, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly]);
+  }, [items, search, categoryFilter, inStockOnly, outOfStockOnly, reorderOnly, websiteFilter]);
 
   const inventory = useMemo(() => {
     const filtered = baseFilteredInventory.filter((item) => {
@@ -1839,7 +1813,7 @@ function Admin() {
   };
 
   const openAdjustForm = (item) => {
-    if (!canAdjustInventoryStockDirectly) return;
+    if (!canRecordStockAdjustments) return;
     closeMenu();
     setDetailItem(null);
     setDetailForm(null);
@@ -1921,10 +1895,13 @@ function Admin() {
     });
   };
 
+  // Icons, not ↕ ↑ ↓ glyphs (UI-15). The state is announced through aria-sort.
   const sortIndicator = (key) => {
-    if (sortConfig.key !== key) return "↕";
-    return sortConfig.direction === "asc" ? "↑" : "↓";
+    if (sortConfig.key !== key) return <AppIcon icon={faSort} size={14} />;
+    return <AppIcon icon={sortConfig.direction === "asc" ? faSortUp : faSortDown} size={14} />;
   };
+  const ariaSortFor = (key) =>
+    sortConfig.key === key ? (sortConfig.direction === "asc" ? "ascending" : "descending") : undefined;
 
   const updateNewItemRow = (index, field, value) => {
     setNewItemRows((prev) =>
@@ -2313,6 +2290,61 @@ function Admin() {
     } finally {
       setBulkMoveSaving(false);
     }
+  };
+
+  // Bulk Show on website / Hide from website (R4.3c). The API changes up to 200 items
+  // per request and audits each one, so larger selections go in batches.
+  const setSelectedWebsiteVisibility = async (showOnWebsite) => {
+    if (!canAdjustInventoryStockDirectly) return;
+    const ids = [...selectedItemIds];
+    if (!ids.length) return;
+    const count = `${ids.length} item${ids.length === 1 ? "" : "s"}`;
+    if (!(await confirm({
+      title: showOnWebsite ? `Show ${count} on the website?` : `Hide ${count} from the website?`,
+      message: showOnWebsite
+        ? "They appear in the website catalogue the next time it loads. Archived items are skipped."
+        : "They leave the website catalogue. Staff can still see and use them here.",
+      confirmLabel: showOnWebsite ? "Show on website" : "Hide from website",
+      tone: showOnWebsite ? "primary" : "danger",
+    }))) return;
+
+    setBulkVisibilitySaving(true);
+    setSubmitError("");
+    setSuccess("");
+    const updatedIds = [];
+    let failed = false;
+    try {
+      for (let start = 0; start < ids.length; start += 200) {
+        const response = await fetch("/api/inventory", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "set-website-visibility", ids: ids.slice(start, start + 200), showOnWebsite }),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.error || "Website visibility was not changed.");
+        updatedIds.push(...(Array.isArray(data?.updatedIds) ? data.updatedIds : []));
+      }
+    } catch (err) {
+      failed = true;
+      setSubmitError(
+        updatedIds.length
+          ? `${err.message} ${updatedIds.length} item${updatedIds.length === 1 ? " was" : "s were"} changed before it stopped.`
+          : err.message
+      );
+    } finally {
+      if (updatedIds.length) {
+        const changed = new Set(updatedIds.map(Number));
+        setItems((prev) => prev.map((item) => (changed.has(Number(item.id)) ? { ...item, showOnWebsite } : item)));
+      }
+      setBulkVisibilitySaving(false);
+    }
+    if (failed) return;
+    clearSelectedItems();
+    const unchanged = ids.length - updatedIds.length;
+    setSuccess(
+      `${updatedIds.length} item${updatedIds.length === 1 ? "" : "s"} ${showOnWebsite ? "shown on" : "hidden from"} the website.`
+        + (unchanged > 0 ? ` ${unchanged} skipped: already ${showOnWebsite ? "shown" : "hidden"}, archived or not stock.` : "")
+    );
   };
 
   const archiveSelectedItems = async () => {
@@ -2748,7 +2780,7 @@ function Admin() {
     setSuccess("");
 
     if (!canCreateInventoryItems) {
-      setNewItemError("Only owners, admins, and managers can create inventory items.");
+      setNewItemError("Only owners and admins can create inventory items.");
       return;
     }
 
@@ -3193,6 +3225,68 @@ function Admin() {
     if (!item || !(await confirmLeaveItemDetails())) return;
     closeItemDetails();
     openAdjustForm(item);
+  };
+
+  // Booking windows for rental items (D3): open bookings that hold the item.
+  const detailIsRental = detailItem ? getInventorySegment(detailItem) === "rental" : false;
+  const loadBookingWindows = useCallback(async (productId) => {
+    setBookingWindows((prev) => ({ ...prev, loading: true, error: "" }));
+    try {
+      const response = await fetch(`/api/stockBookings?productId=${encodeURIComponent(productId)}`);
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error || "Booking windows could not be loaded.");
+      setBookingWindows({ data: payload, loading: false, error: "" });
+    } catch (err) {
+      setBookingWindows({ data: null, loading: false, error: err.message || "Booking windows could not be loaded." });
+    }
+  }, []);
+
+  useEffect(() => {
+    setBookingWindows({ data: null, loading: false, error: "" });
+    if (detailItem?.id && detailIsRental) void loadBookingWindows(detailItem.id);
+  }, [detailItem?.id, detailIsRental, loadBookingWindows]);
+
+  const closeBookingFromStock = async (bookingWindow) => {
+    const productId = detailItem?.id;
+    if (!productId || !bookingWindows.data?.canClose) return;
+    const action = bookingWindow.status === "confirmed" ? "complete" : "cancel";
+    if (!(await confirm({
+      title: action === "complete"
+        ? `Mark ${bookingWindow.reference} completed?`
+        : `Cancel ${bookingWindow.reference}?`,
+      message: `It ended on ${formatDate(bookingWindow.eventEndDate)} but is still ${bookingWindow.status}, so it holds ${bookingWindow.quantity} of this item. `
+        + (action === "complete"
+          ? "Marking it completed releases them. Payments and the booking record are not changed."
+          : "Cancelling it releases them. Payments and the booking record are not changed.")
+        + " This is recorded in the audit log.",
+      confirmLabel: action === "complete" ? "Mark completed" : "Cancel booking",
+      cancelLabel: "Keep it open",
+      tone: action === "complete" ? "primary" : "danger",
+    }))) return;
+
+    setClosingBookingId(bookingWindow.bookingId);
+    try {
+      const response = await fetch("/api/stockBookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId, bookingId: bookingWindow.bookingId, action }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error || "The booking was not changed.");
+      setSuccess(`${bookingWindow.reference} ${action === "complete" ? "marked completed" : "cancelled"}. It no longer holds this item.`);
+      await loadBookingWindows(productId);
+      const refreshed = await fetch(`/api/inventory?id=${encodeURIComponent(productId)}`);
+      if (refreshed.ok) {
+        const updatedItem = await refreshed.json();
+        if (updatedItem && Number(updatedItem.id) === Number(productId)) {
+          setItems((prev) => prev.map((item) => (Number(item.id) === Number(productId) ? { ...item, ...updatedItem } : item)));
+        }
+      }
+    } catch (err) {
+      setDetailError(err.message || "The booking was not changed.");
+    } finally {
+      setClosingBookingId(null);
+    }
   };
 
   const archiveFromItemDetails = async () => {
@@ -3665,9 +3759,9 @@ function Admin() {
       if (response && (response.status === 202 || payload?.status === "pending_approval")) {
         setDetailAutosaveStatus("saved");
         setDetailAutosaveAt(new Date().toISOString());
-        setSuccess(payload?.message || "Changes sent for manager approval.");
+        setSuccess(payload?.message || "Changes sent for owner or admin approval.");
 
-        // Reload this item, which a staff request leaves unchanged until a manager approves.
+        // Reload this item, which a staff request leaves unchanged until an owner or admin approves.
         try {
           const refreshed = await fetch(`/api/inventory?id=${encodeURIComponent(formSnapshot.id)}`);
           if (refreshed.ok) {
@@ -3757,7 +3851,7 @@ function Admin() {
       detailAutosaveTimerRef.current = null;
     }
 
-    if (!detailForm || !canSubmitInventoryEdits || detailSaving) return undefined;
+    if (!detailForm || !canAutosaveInventoryEdits || detailSaving) return undefined;
 
     const currentSignature = getDetailAutosaveSignature(detailForm);
     if (!detailAutosaveBaselineRef.current) {
@@ -3791,7 +3885,7 @@ function Admin() {
       }
     };
   }, [
-    canSubmitInventoryEdits,
+    canAutosaveInventoryEdits,
     detailAutosaveStatus,
     detailForm,
     detailSaving,
@@ -3861,8 +3955,8 @@ function Admin() {
   const onSubmit = async (event) => {
     event.preventDefault();
     if (!activeItem) return;
-    if (!canAdjustInventoryStockDirectly) {
-      setSubmitError("Only owners, admins, and managers can adjust stock directly.");
+    if (!canRecordStockAdjustments) {
+      setSubmitError("Your role cannot adjust stock.");
       return;
     }
     setSubmitError("");
@@ -3933,6 +4027,148 @@ function Admin() {
       setSubmitting(false);
     }
   };
+
+  const inventoryKpiPanel = (
+    <section className="inventory-kpi-panel" aria-label="Inventory hub KPIs">
+      <div className="inventory-kpi-panel-head">
+        <div className="inventory-kpi-panel-aside">
+        </div>
+      </div>
+
+      <div className="inventory-kpi-grid inventory-kpi-grid--primary">
+        <article className="inventory-kpi-card bubble-card">
+          <p className="inventory-kpi-label">Units on hand</p>
+          <p className="admin-figure inventory-kpi-value">{primaryInventoryStats.totalUnits}</p>
+          <p className="inventory-kpi-meta">
+            Average {primaryInventoryStats.avgUnitsPerSku} units per SKU
+          </p>
+          <div className="inventory-kpi-meter inventory-kpi-meter--accent" aria-hidden="true">
+            <span
+              style={{
+                width: `${Math.min(
+                  100,
+                  Math.round(Number(primaryInventoryStats.avgUnitsPerSku) * 10)
+                )}%`,
+              }}
+            />
+          </div>
+        </article>
+        <article className="inventory-kpi-card bubble-card">
+          <p className="inventory-kpi-label">{showCostValuation ? "Stock value at cost" : "Stock value"}</p>
+          <p className="admin-figure inventory-kpi-value inventory-kpi-value--money">
+            {formatMoney(showCostValuation ? primaryValuation.costValue : primaryValuation.sellingValue)}
+          </p>
+          <p className="inventory-kpi-meta">
+            {showCostValuation
+              ? `${formatMoney(primaryValuation.sellingValue)} at selling price`
+              : "At selling price"}
+          </p>
+          {canViewCostPrices && (
+            <p className="inventory-kpi-meta">{describeCostCoverage(primaryValuation)}</p>
+          )}
+        </article>
+        <article className="inventory-kpi-card bubble-card">
+          <p className="inventory-kpi-label">Needs attention</p>
+          <p className="admin-figure inventory-kpi-value">{primaryAttentionCount}</p>
+          <p className="inventory-kpi-meta">
+            {primaryInventoryStats.outOfStock} out of stock · {primaryInventoryStats.lowStock} low stock
+          </p>
+          <div className="inventory-kpi-meter inventory-kpi-meter--danger" aria-hidden="true">
+            <span style={{ width: `${primaryAttentionRate}%` }} />
+          </div>
+        </article>
+      </div>
+
+      <div className="inventory-kpi-visuals">
+        <article className="inventory-kpi-chart-card bubble-card">
+          <div className="inventory-kpi-chart-head">
+            <h2>{stockHealthTitle}</h2>
+          </div>
+          <div className="inventory-kpi-donut-wrap">
+            <div className="inventory-kpi-donut-shell" role="img" aria-label="Stock health breakdown chart">
+              <svg viewBox="0 0 112 112" aria-hidden="true">
+                <circle
+                  className="inventory-kpi-donut-track"
+                  cx="56"
+                  cy="56"
+                  r={donutRadius}
+                  fill="none"
+                  strokeWidth="10"
+                />
+                {stockHealthDonut
+                  .filter((segment) => segment.value > 0)
+                  .map((segment) => (
+                    <circle
+                      key={segment.key}
+                      cx="56"
+                      cy="56"
+                      r={donutRadius}
+                      fill="none"
+                      stroke={segment.color}
+                      strokeWidth="10"
+                      strokeLinecap="round"
+                      strokeDasharray={`${segment.dash} ${Math.max(
+                        0,
+                        donutCircumference - segment.dash
+                      )}`}
+                      strokeDashoffset={segment.offset}
+                      transform="rotate(-90 56 56)"
+                    />
+                  ))}
+              </svg>
+              <div className="inventory-kpi-donut-center">
+                <strong>{stockHealthTotal}</strong>
+                <span>SKUs</span>
+              </div>
+            </div>
+            <ul className="inventory-kpi-legend">
+              {stockHealthSegments.map((segment) => (
+                <li key={segment.key}>
+                  <span
+                    className="inventory-kpi-dot"
+                    style={{ "--dot-color": segment.color }}
+                    aria-hidden="true"
+                  />
+                  <span>{segment.label}</span>
+                  <strong>{segment.value}</strong>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </article>
+
+        <article className="inventory-kpi-chart-card bubble-card">
+          <div className="inventory-kpi-chart-head">
+            <h2>{categoryUnitsTitle}</h2>
+            <span>Top 5</span>
+          </div>
+          {categoryUnits.length === 0 ? (
+            <p className="inventory-kpi-empty">No category data available.</p>
+          ) : (
+            <div className="inventory-kpi-bars">
+              {categoryUnits.map((entry) => {
+                const width =
+                  entry.value > 0
+                    ? Math.max(8, Math.round((entry.value / categoryUnitsMax) * 100))
+                    : 0;
+                return (
+                  <div key={entry.label} className="inventory-kpi-bar-row">
+                    <span className="inventory-kpi-bar-label" title={entry.label}>
+                      {entry.label}
+                    </span>
+                    <div className="inventory-kpi-bar-track" aria-hidden="true">
+                      <span style={{ width: `${width}%` }} />
+                    </div>
+                    <span className="inventory-kpi-bar-value">{entry.value}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </article>
+      </div>
+    </section>
+  );
 
   return (
     <div className="admin-page inventory-page">
@@ -4039,151 +4275,26 @@ function Admin() {
           })}
         </section>
 
-        <section className="inventory-kpi-panel" aria-label="Inventory hub KPIs">
-          <div className="inventory-kpi-panel-head">
-            <div className="inventory-kpi-panel-aside">
-            </div>
-          </div>
+        {/* Phones fold the KPIs into one line so the stock list starts near the top (UI-06). */}
+        {isMobileView ? (
+          <details className="inventory-kpi-disclosure">
+            <summary>
+              <span className="inventory-kpi-disclosure-title">Stock summary</span>
+              <span className="inventory-kpi-disclosure-line">
+                {primaryInventoryStats.totalUnits} units · {primaryAttentionCount} need attention
+              </span>
+              <AppIcon icon={faChevronDown} size={14} className="inventory-kpi-disclosure-icon" aria-hidden="true" />
+            </summary>
+            {inventoryKpiPanel}
+          </details>
+        ) : inventoryKpiPanel}
 
-          <div className="inventory-kpi-grid inventory-kpi-grid--primary">
-            <article className="inventory-kpi-card bubble-card">
-              <p className="inventory-kpi-label">Units on hand</p>
-              <h2 className="inventory-kpi-value">{primaryInventoryStats.totalUnits}</h2>
-              <p className="inventory-kpi-meta">
-                Average {primaryInventoryStats.avgUnitsPerSku} units per SKU
-              </p>
-              <div className="inventory-kpi-meter inventory-kpi-meter--accent" aria-hidden="true">
-                <span
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      Math.round(Number(primaryInventoryStats.avgUnitsPerSku) * 10)
-                    )}%`,
-                  }}
-                />
-              </div>
-            </article>
-            <article className="inventory-kpi-card bubble-card">
-              <p className="inventory-kpi-label">{showCostValuation ? "Stock value at cost" : "Stock value"}</p>
-              <h2 className="inventory-kpi-value inventory-kpi-value--money">
-                {formatMoney(showCostValuation ? primaryValuation.costValue : primaryValuation.sellingValue)}
-              </h2>
-              <p className="inventory-kpi-meta">
-                {showCostValuation
-                  ? `${formatMoney(primaryValuation.sellingValue)} at selling price`
-                  : "At selling price"}
-              </p>
-              {canViewCostPrices && (
-                <p className="inventory-kpi-meta">{describeCostCoverage(primaryValuation)}</p>
-              )}
-            </article>
-            <article className="inventory-kpi-card bubble-card">
-              <p className="inventory-kpi-label">Needs attention</p>
-              <h2 className="inventory-kpi-value">{primaryAttentionCount}</h2>
-              <p className="inventory-kpi-meta">
-                {primaryInventoryStats.outOfStock} out of stock · {primaryInventoryStats.lowStock} low stock
-              </p>
-              <div className="inventory-kpi-meter inventory-kpi-meter--danger" aria-hidden="true">
-                <span style={{ width: `${primaryAttentionRate}%` }} />
-              </div>
-            </article>
-          </div>
-
-          <div className="inventory-kpi-visuals">
-            <article className="inventory-kpi-chart-card bubble-card">
-              <div className="inventory-kpi-chart-head">
-                <h3>{stockHealthTitle}</h3>
-              </div>
-              <div className="inventory-kpi-donut-wrap">
-                <div className="inventory-kpi-donut-shell" role="img" aria-label="Stock health breakdown chart">
-                  <svg viewBox="0 0 112 112" aria-hidden="true">
-                    <circle
-                      className="inventory-kpi-donut-track"
-                      cx="56"
-                      cy="56"
-                      r={donutRadius}
-                      fill="none"
-                      strokeWidth="10"
-                    />
-                    {stockHealthDonut
-                      .filter((segment) => segment.value > 0)
-                      .map((segment) => (
-                        <circle
-                          key={segment.key}
-                          cx="56"
-                          cy="56"
-                          r={donutRadius}
-                          fill="none"
-                          stroke={segment.color}
-                          strokeWidth="10"
-                          strokeLinecap="round"
-                          strokeDasharray={`${segment.dash} ${Math.max(
-                            0,
-                            donutCircumference - segment.dash
-                          )}`}
-                          strokeDashoffset={segment.offset}
-                          transform="rotate(-90 56 56)"
-                        />
-                      ))}
-                  </svg>
-                  <div className="inventory-kpi-donut-center">
-                    <strong>{stockHealthTotal}</strong>
-                    <span>SKUs</span>
-                  </div>
-                </div>
-                <ul className="inventory-kpi-legend">
-                  {stockHealthSegments.map((segment) => (
-                    <li key={segment.key}>
-                      <span
-                        className="inventory-kpi-dot"
-                        style={{ "--dot-color": segment.color }}
-                        aria-hidden="true"
-                      />
-                      <span>{segment.label}</span>
-                      <strong>{segment.value}</strong>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </article>
-
-            <article className="inventory-kpi-chart-card bubble-card">
-              <div className="inventory-kpi-chart-head">
-                <h3>{categoryUnitsTitle}</h3>
-                <span>Top 5</span>
-              </div>
-              {categoryUnits.length === 0 ? (
-                <p className="inventory-kpi-empty">No category data available.</p>
-              ) : (
-                <div className="inventory-kpi-bars">
-                  {categoryUnits.map((entry) => {
-                    const width =
-                      entry.value > 0
-                        ? Math.max(8, Math.round((entry.value / categoryUnitsMax) * 100))
-                        : 0;
-                    return (
-                      <div key={entry.label} className="inventory-kpi-bar-row">
-                        <span className="inventory-kpi-bar-label" title={entry.label}>
-                          {entry.label}
-                        </span>
-                        <div className="inventory-kpi-bar-track" aria-hidden="true">
-                          <span style={{ width: `${width}%` }} />
-                        </div>
-                        <span className="inventory-kpi-bar-value">{entry.value}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </article>
-          </div>
-        </section>
-
-        {canApproveInventoryEdits && (
+        {/* On phones the approvals panel shows only when an edit is waiting (UI-06). */}
+        {canApproveInventoryEdits && (!isMobileView || editRequests.length > 0) && (
           <section className="admin-card inventory-edit-approvals" aria-label="Inventory edit approvals">
             <div className="admin-focus-header">
               <div >
-                <h3>Pending stock item edits</h3>
+                <h2>Pending stock item edits</h2>
               </div>
               <span className="admin-focus-count">{editRequests.length} waiting</span>
             </div>
@@ -4219,22 +4330,19 @@ function Admin() {
                       <p className="admin-approval-meta">{formatEditRequestSummary(request)}</p>
                     </div>
                     <div className="admin-approval-actions">
-                      <button
-                        type="button"
-                        className="admin-approval-btn"
+                      <ERPPrimaryAction
                         onClick={() => reviewEditRequest(request, "approve-edit-request")}
-                        disabled={activeEditRequestId === request.id}
+                        loading={activeEditRequestId === request.id}
+                        loadingLabel="Working..."
                       >
-                        {activeEditRequestId === request.id ? "Working..." : "Approve"}
-                      </button>
-                      <button
-                        type="button"
-                        className="admin-chip"
+                        Approve
+                      </ERPPrimaryAction>
+                      <ERPSecondaryAction
                         onClick={() => reviewEditRequest(request, "reject-edit-request")}
                         disabled={activeEditRequestId === request.id}
                       >
                         Reject
-                      </button>
+                      </ERPSecondaryAction>
                     </div>
                   </li>
                 ))}
@@ -4338,16 +4446,33 @@ function Admin() {
                   ))}
                 </SelectField>
               </label>
+              <label className="inventory-register-filter-select">
+                <span className="inventory-register-filter-kicker">Website</span>
+                <SelectField
+                  value={websiteFilter}
+                  onChangeValue={(nextValue) => setWebsiteFilter(String(nextValue))}
+                  ariaLabel="Filter by website visibility"
+                  fieldClassName="inventory-register-filter-control"
+                  inputClassName="inventory-register-filter-trigger"
+                >
+                  <option value="all">Shown and hidden</option>
+                  <option value="shown">On website</option>
+                  <option value="hidden">Hidden from website</option>
+                </SelectField>
+              </label>
             </div>
           </div>
-          {canCreateInventoryCategories && viewMode !== "activity" && selectedItemIds.size > 0 && (
+          {canBulkSelectInventory && viewMode !== "activity" && selectedItemIds.size > 0 && (
             <div className="inventory-bulk-move">
               <div>
                 <strong>{selectedItemIds.size} selected</strong>
                 <span>
-                  Set the product, category, or both.
+                  {canCreateInventoryCategories
+                    ? "Set the product, category, or both, or change what the website shows."
+                    : "Change what the website shows."}
                 </span>
               </div>
+              {canCreateInventoryCategories && (<>
               <SourceCategoryCombobox
                 categories={canonicalSourceCategories}
                 valueId={bulkMoveSourceCategory?.id || ""}
@@ -4420,14 +4545,37 @@ function Admin() {
               >
                 {bulkMoveSaving ? "Moving..." : "Move"}
               </button>
-              <button
-                type="button"
-                className="admin-secondary inventory-bulk-archive"
-                onClick={archiveSelectedItems}
-                disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving}
-              >
-                {bulkArchiveSaving ? "Archiving..." : "Archive"}
-              </button>
+              </>)}
+              {canAdjustInventoryStockDirectly && (
+                <>
+                  <button
+                    type="button"
+                    className="admin-secondary"
+                    onClick={() => setSelectedWebsiteVisibility(true)}
+                    disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving || bulkVisibilitySaving}
+                  >
+                    Show on website
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-secondary"
+                    onClick={() => setSelectedWebsiteVisibility(false)}
+                    disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving || bulkVisibilitySaving}
+                  >
+                    Hide from website
+                  </button>
+                </>
+              )}
+              {canManageInventoryLifecycle && (
+                <button
+                  type="button"
+                  className="admin-secondary inventory-bulk-archive"
+                  onClick={archiveSelectedItems}
+                  disabled={!selectedItemIds.size || bulkMoveSaving || bulkArchiveSaving || bulkVisibilitySaving}
+                >
+                  {bulkArchiveSaving ? "Archiving..." : "Archive"}
+                </button>
+              )}
               <button
                 type="button"
                 className="admin-secondary"
@@ -4541,52 +4689,51 @@ function Admin() {
                 <thead>
                   <tr>
                     <th className="inventory-select-cell">
-                      <input
-                        type="checkbox"
+                      <TableSelectionCheckbox
+                        label="Select visible inventory items"
                         checked={allVisibleSelected}
                         onChange={toggleVisibleSelection}
-                        disabled={!canCreateInventoryCategories}
-                        aria-label="Select visible inventory items"
+                        disabled={!canBulkSelectInventory}
                       />
                     </th>
-                    <th className="inventory-cell-id">
+                    <th className="inventory-cell-id" aria-sort={ariaSortFor("id")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("id")}>
-                        ID <span className="sort-indicator">{sortIndicator("id")}</span>
+                        ID <span className="sort-indicator" aria-hidden="true">{sortIndicator("id")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-product">
+                    <th className="inventory-cell-product" aria-sort={ariaSortFor("name")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("name")}>
-                        Product <span className="sort-indicator">{sortIndicator("name")}</span>
+                        Product <span className="sort-indicator" aria-hidden="true">{sortIndicator("name")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-category">
+                    <th className="inventory-cell-category" aria-sort={ariaSortFor("category")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("category")}>
-                        Category <span className="sort-indicator">{sortIndicator("category")}</span>
+                        Category <span className="sort-indicator" aria-hidden="true">{sortIndicator("category")}</span>
                       </button>
                     </th>
                     {shouldShowUpdatedColumn && (
-                      <th className="inventory-cell-updated">
+                      <th className="inventory-cell-updated" aria-sort={ariaSortFor("lastUpdatedAt")}>
                         <button type="button" className="sort-header" onClick={() => requestSort("lastUpdatedAt")}>
-                          Last Updated <span className="sort-indicator">{sortIndicator("lastUpdatedAt")}</span>
+                          Last Updated <span className="sort-indicator" aria-hidden="true">{sortIndicator("lastUpdatedAt")}</span>
                         </button>
                       </th>
                     )}
-                    <th className="inventory-cell-stock">
+                    <th className="inventory-cell-stock" aria-sort={ariaSortFor("quantity")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("quantity")}>
-                        Stock <span className="sort-indicator">{sortIndicator("quantity")}</span>
+                        Stock <span className="sort-indicator" aria-hidden="true">{sortIndicator("quantity")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-price">
+                    <th className="inventory-cell-price" aria-sort={ariaSortFor("price")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("price")}>
-                        Price <span className="sort-indicator">{sortIndicator("price")}</span>
+                        Price <span className="sort-indicator" aria-hidden="true">{sortIndicator("price")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-value">
+                    <th className="inventory-cell-value" aria-sort={ariaSortFor("inventoryValue")}>
                       <button type="button" className="sort-header" onClick={() => requestSort("inventoryValue")}>
-                        Stock value <span className="sort-indicator">{sortIndicator("inventoryValue")}</span>
+                        Stock value <span className="sort-indicator" aria-hidden="true">{sortIndicator("inventoryValue")}</span>
                       </button>
                     </th>
-                    <th className="inventory-cell-actions" aria-label="Actions" />
+                    <th className="inventory-cell-actions"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4608,27 +4755,25 @@ function Admin() {
                     const isMenuOpen = openMenuId === item.id;
                     const vendorLabel = formatItemVendorLabel(item, vendorNameById);
                     const stockStateClass = isOut ? "is-out" : isLow ? "is-low" : "is-healthy";
+                    const stockNote = isOut
+                      ? { status: "out_of_stock", word: "Out", rest: " of stock" }
+                      : isLow
+                        ? { status: "low_stock", word: "Low", rest: " stock" }
+                        : null;
+                    // The product name is the row's button; the row click is only a
+                    // pointer shortcut, so the checkbox and menu are not nested in a button (UI-07).
                     return (
                       <tr
                         key={item.id}
                         className={[stockStateClass, isMenuOpen ? "menu-open" : ""].filter(Boolean).join(" ")}
                         onClick={() => openItemEditor(item)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            openItemEditor(item);
-                          }
-                        }}
                       >
                         <td className="inventory-select-cell" onClick={(event) => event.stopPropagation()}>
-                          <input
-                            type="checkbox"
+                          <TableSelectionCheckbox
+                            label={`Select ${formatInventoryItemName(item.name, "item")}`}
                             checked={selectedItemIds.has(item.id)}
                             onChange={() => toggleItemSelection(item.id)}
-                            disabled={!canCreateInventoryCategories}
-                            aria-label={`Select ${formatInventoryItemName(item.name, "item")}`}
+                            disabled={!canBulkSelectInventory}
                           />
                         </td>
                         <td className="inventory-cell-id">
@@ -4636,11 +4781,23 @@ function Admin() {
                         </td>
                         <td className="inventory-cell-product">
                           <div className="admin-product inventory-table-product">
-                            <span className="admin-product-name" title={formatInventoryItemName(item.name)}>
+                            <button
+                              type="button"
+                              className="admin-product-name inventory-row-open"
+                              title={formatInventoryItemName(item.name)}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openItemEditor(item);
+                              }}
+                            >
                               {formatInventoryItemName(item.name)}
-                            </span>
+                            </button>
                             <span className="inventory-table-product-meta">
-                              {[item.sku ? `SKU ${item.sku}` : "No SKU", vendorLabel !== "-" && vendorLabel].filter(Boolean).join(" · ")}
+                              {[
+                                item.sku ? `SKU ${item.sku}` : "No SKU",
+                                vendorLabel !== "-" && vendorLabel,
+                                item.showOnWebsite === true && "On website",
+                              ].filter(Boolean).join(" · ")}
                             </span>
                             {isVariantParentItem(item) && (
                               <span className="inventory-variant-pill">{getItemVariants(item).length} variants</span>
@@ -4664,6 +4821,12 @@ function Admin() {
                         <td className="inventory-cell-stock">
                           <div className="inventory-table-stock">
                             <strong className="admin-stock">{quantity}</strong>
+                            {/* Words as well as the row tint, so status is not colour only (UI-02). */}
+                            {stockNote && (
+                              <span className={`inventory-stock-status is-${stockNote.status}`}>
+                                {stockNote.word}<span className="sr-only">{stockNote.rest}</span>
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="inventory-cell-price">
@@ -4709,7 +4872,7 @@ function Admin() {
                                 >
                                   Edit item
                                 </button>
-                                  {canAdjustInventoryStockDirectly && (
+                                  {canRecordStockAdjustments && (
                                     <button
                                       type="button"
                                       className="inventory-menu-adjust"
@@ -4796,7 +4959,8 @@ function Admin() {
                   </tfoot>
                 )}
               </table>
-              {inventoryPagination}
+              {/* The table has a pager above it; repeat it below only when there are more pages (UI-16). */}
+              {pageCount > 1 && inventoryPagination}
             </div>
           )}
 
@@ -4886,7 +5050,7 @@ function Admin() {
                           </div>
 	                      </div>
 	                      <div className="inventory-card-head-actions">
-                          {canCreateInventoryCategories && (
+                          {canBulkSelectInventory && (
                             <label
                               className="inventory-card-select"
                               onClick={(event) => event.stopPropagation()}
@@ -4934,7 +5098,7 @@ function Admin() {
 	                              >
 	                                Edit item
 	                              </button>
-	                              {canAdjustInventoryStockDirectly && (
+	                              {canRecordStockAdjustments && (
 	                                <button
 	                                  type="button"
 	                                  className="inventory-menu-adjust"
@@ -5035,7 +5199,7 @@ function Admin() {
 	                        >
 	                          Edit
 	                        </button>
-	                        {canAdjustInventoryStockDirectly && (
+	                        {canRecordStockAdjustments && (
 	                          <button
 	                            type="button"
 	                            className="inventory-card-quick inventory-card-quick-primary"
@@ -5106,7 +5270,7 @@ function Admin() {
                 onClick={() => setArchivedOpen(false)}
                 aria-label="Close"
               >
-                ✕
+                <AppIcon icon={faXmark} size={18} aria-hidden="true" />
               </button>
             </header>
             <div className="admin-kpi-detail-body">
@@ -5166,7 +5330,7 @@ function Admin() {
                 onClick={() => setDeletedOpen(false)}
                 aria-label="Close"
               >
-                ✕
+                <AppIcon icon={faXmark} size={18} aria-hidden="true" />
               </button>
             </header>
             <div className="admin-kpi-detail-body">
@@ -5665,7 +5829,7 @@ function Admin() {
           open
           side="right"
           className="inventory-detail-drawer"
-          title={detailForm.name || "Edit item"}
+          title={formatInventoryItemName(detailForm.name, "Edit item")}
           description={`ID ${detailForm.id} · SKU ${detailForm.sku || "-"}${detailForm.barcode ? ` · Barcode ${detailForm.barcode}` : ""}`}
           closeLabel="Close item"
           onClose={requestCloseItemDetails}
@@ -5676,23 +5840,27 @@ function Admin() {
                 role="status"
                 aria-live="polite"
               >
-                {formatDetailAutosaveStatus(detailAutosaveStatus, detailAutosaveAt)}
+                {formatDetailAutosaveStatus(detailAutosaveStatus, detailAutosaveAt, {
+                  needsApproval: inventoryEditsNeedApproval,
+                })}
               </span>
               <ERPActionBar align="end">
-                {canAdjustInventoryStockDirectly && (
+                {canRecordStockAdjustments && (
                   <ERPSecondaryAction onClick={adjustStockFromItemDetails} disabled={detailSaving}>
                     Adjust stock
                   </ERPSecondaryAction>
                 )}
-                <ERPPrimaryAction
-                  type="submit"
-                  form="inventory-detail-form"
-                  loading={detailSaving}
-                  loadingLabel={userRole === "staff" ? "Sending..." : "Saving..."}
-                  disabled={!canSubmitInventoryEdits}
-                >
-                  {detailSubmitLabel}
-                </ERPPrimaryAction>
+                {/* Read-only roles (Warehouse, Driver) get no save button rather than a dead one. */}
+                {canSubmitInventoryEdits && (
+                  <ERPPrimaryAction
+                    type="submit"
+                    form="inventory-detail-form"
+                    loading={detailSaving}
+                    loadingLabel={inventoryEditsNeedApproval ? "Sending..." : "Saving..."}
+                  >
+                    {detailSubmitLabel}
+                  </ERPPrimaryAction>
+                )}
               </ERPActionBar>
             </div>
           )}
@@ -5731,7 +5899,7 @@ function Admin() {
                 saveItemDetails();
               }}
             >
-              <p className="admin-form-tip">{detailAccessMessage}</p>
+              {detailAccessMessage && <p className="admin-form-tip">{detailAccessMessage}</p>}
               {detailConflict && (
                 <ERPFormNotice tone="warning" title="Someone else changed this item">
                   {detailConflict.fields.length
@@ -5866,7 +6034,7 @@ function Admin() {
                     maxLength={24}
                   />
                   <datalist id="stock-unit-suggestions">
-                    {STOCK_UNIT_SUGGESTIONS.map((unit) => (
+                    {stockUnitOptions.map((unit) => (
                       <option key={unit} value={unit} />
                     ))}
                   </datalist>
@@ -6331,6 +6499,71 @@ function Admin() {
                 />
               </label>
 
+              {detailIsRental && (
+                <section className="inventory-detail-history bubble-card" aria-labelledby="inventory-bookings-title">
+                  <div className="inventory-detail-history-head">
+                    <div>
+                      <h3 id="inventory-bookings-title">Booking windows</h3>
+                      <p>
+                        Open bookings that hold this item. Availability is worked out per booking date.
+                        {bookingWindows.data?.summary
+                          ? ` ${bookingWindows.data.summary.committedToday} held today · ${bookingWindows.data.summary.upcoming} running or upcoming · ${bookingWindows.data.summary.past} past their end date.`
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+                  {bookingWindows.loading && !bookingWindows.data && <p className="admin-empty">Loading booking windows...</p>}
+                  {bookingWindows.error && (
+                    <ERPFormNotice tone="danger" title="Booking windows unavailable">
+                      {bookingWindows.error}
+                    </ERPFormNotice>
+                  )}
+                  {bookingWindows.data && bookingWindows.data.windows.length === 0 && (
+                    <p className="admin-empty">No open bookings hold this item.</p>
+                  )}
+                  {bookingWindows.data?.windows?.length > 0 && (
+                    <div className="inventory-detail-history-list">
+                      {bookingWindows.data.windows.map((bookingWindow) => {
+                        const isPast = bookingWindow.eventEndDate < bookingWindows.data.today;
+                        return (
+                          <article
+                            key={bookingWindow.bookingId}
+                            className={`inventory-detail-history-row inventory-booking-window${isPast ? " is-past" : ""}`}
+                          >
+                            <div>
+                              <strong>{formatBookingWindowDates(bookingWindow)}</strong>
+                              <span>
+                                {bookingWindow.reference} · {BOOKING_STATUS_LABELS[bookingWindow.status] || bookingWindow.status}
+                                {isPast ? " · Past its end date" : ""}
+                              </span>
+                              {bookingWindow.variantSkus && <small>{bookingWindow.variantSkus}</small>}
+                            </div>
+                            <div className="inventory-detail-history-quantity">
+                              <strong>{bookingWindow.quantity}</strong>
+                              {isPast && bookingWindows.data.canClose && (
+                                <button
+                                  type="button"
+                                  className="admin-secondary"
+                                  onClick={() => closeBookingFromStock(bookingWindow)}
+                                  disabled={closingBookingId !== null}
+                                >
+                                  {closingBookingId === bookingWindow.bookingId
+                                    ? "Saving..."
+                                    : bookingWindow.status === "confirmed" ? "Mark completed" : "Mark cancelled"}
+                                </button>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {bookingWindows.data?.truncated && (
+                    <p className="admin-field-hint">Showing the first 100 open bookings.</p>
+                  )}
+                </section>
+              )}
+
               <section className="inventory-detail-history bubble-card" aria-labelledby="inventory-history-title">
                 <div className="inventory-detail-history-head">
                   <div>
@@ -6364,7 +6597,7 @@ function Admin() {
                         <article key={movement.id} className="inventory-detail-history-row">
                           <div>
                             <strong>{isIncoming ? "Stock added" : "Stock removed"}</strong>
-                            <span>{movement.reference || movement.sourceType || "Inventory adjustment"}</span>
+                            <span>{movement.reference || formatStockMovementReason(movement.sourceType)}</span>
                             <small>{movement.performedByName || "System"} · {formatDateTime(movement.date)}</small>
                           </div>
                           <div className="inventory-detail-history-quantity">
@@ -6419,64 +6652,65 @@ function Admin() {
       )}
 
       {activeItem && (
-        <div className="admin-modal" role="dialog" aria-modal="true">
-          <div className="admin-modal-panel">
-            <header>
-              <div>
-                <p className="admin-eyebrow">Adjust stock</p>
-                <h2>{formatInventoryItemName(activeItem.name)}</h2>
-                <span className="admin-modal-meta">ID {activeItem.id}</span>
-              </div>
-              {activeItem.image && (
-                <div className="admin-modal-thumb">
-                  <img src={activeItem.image} alt={formatInventoryItemName(activeItem.name, "Product Image")} />
-                </div>
-              )}
-              <button className="admin-close" onClick={closeAdjustForm} aria-label="Close">
-                Close
-              </button>
-            </header>
-
+        // Same drawer as the item editor: a full-height sheet on phones with the
+        // actions pinned at the bottom (UI-01).
+        <ERPDrawer
+          open
+          side="right"
+          className="inventory-adjust-drawer"
+          title={formatInventoryItemName(activeItem.name)}
+          description={`Adjust stock · ID ${activeItem.id}`}
+          closeLabel="Close stock adjustment"
+          closeDisabled={submitting}
+          onClose={closeAdjustForm}
+          footer={(
+            <ERPActionBar align="end">
+              <ERPSecondaryAction onClick={closeAdjustForm} disabled={submitting}>
+                Cancel
+              </ERPSecondaryAction>
+              <ERPPrimaryAction
+                type="submit"
+                form="inventory-adjust-form"
+                loading={submitting}
+                loadingLabel="Saving..."
+              >
+                {isOnline ? "Confirm update" : "Save offline adjustment"}
+              </ERPPrimaryAction>
+            </ERPActionBar>
+          )}
+        >
             {activeIndex !== -1 && inventory.length > 1 && (
-              <div className="admin-modal-nav-row" aria-label="Inventory item navigation">
-                <div className="admin-detail-nav">
-                  <button
-                    type="button"
-                    onClick={() => navigateActiveItem(-1)}
-                    disabled={!activeHasPrev}
-                    aria-label="Previous item"
-                  >
-                    ‹
-                  </button>
-                  <span className="admin-detail-nav-count">
-                    {activeIndex + 1} / {inventory.length}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => navigateActiveItem(1)}
-                    disabled={!activeHasNext}
-                    aria-label="Next item"
-                  >
-                    ›
-                  </button>
-                </div>
+              <div className="inventory-detail-drawer-nav" aria-label="Inventory item navigation">
+                <button
+                  type="button"
+                  onClick={() => navigateActiveItem(-1)}
+                  disabled={!activeHasPrev || submitting}
+                  aria-label="Previous item"
+                >
+                  <AppIcon icon={faChevronLeft} size={12} />
+                  <span>Previous</span>
+                </button>
+                <span className="admin-detail-nav-count">
+                  {activeIndex + 1} of {inventory.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigateActiveItem(1)}
+                  disabled={!activeHasNext || submitting}
+                  aria-label="Next item"
+                >
+                  <span>Next</span>
+                  <AppIcon icon={faChevronRight} size={12} />
+                </button>
               </div>
             )}
 
-            <form onSubmit={onSubmit} className="admin-form">
-              <p className="admin-form-tip">
-                Choose Add or Remove, enter the number of items, then confirm.
-              </p>
-              <InlineNotice
-                tone="info"
-                title={isOnline ? "Online - ready to submit" : "Offline"}
-                message={
-                  isOnline
-                    ? "Inventory changes will be sent to the server for validation."
-                    : "Inventory adjustments save locally first and sync only after the server validates them."
-                }
-                compact
-              />
+            <form id="inventory-adjust-form" onSubmit={onSubmit} className="admin-form inventory-adjust-form">
+              {!isOnline && (
+                <ERPFormNotice tone="warning" title="Offline">
+                  This adjustment saves on this device and syncs after the server validates it.
+                </ERPFormNotice>
+              )}
               <label>
                 Stock change
                 <SelectField
@@ -6489,11 +6723,11 @@ function Admin() {
                   <option value="StockIn">Add stock</option>
                   <option value="StockOut">Remove stock</option>
                 </SelectField>
-                <small className="admin-form-hint">
-                  {getInventorySegment(activeItem) === "rental"
-                    ? "Add or remove physical rental capacity. Existing bookings protect the minimum capacity."
-                    : "Add for new deliveries, remove for sales or damage."}
-                </small>
+                {getInventorySegment(activeItem) === "rental" && (
+                  <small className="admin-form-hint">
+                    Changes physical rental capacity. Existing bookings protect the minimum capacity.
+                  </small>
+                )}
               </label>
 
               {isVariantParentItem(activeItem) && (
@@ -6533,7 +6767,6 @@ function Admin() {
                   placeholder="e.g., 5"
                   required
                 />
-                <small className="admin-form-hint">Enter the number of items added or removed.</small>
               </label>
 
               {formState.type === "StockOut" && getInventorySegment(activeItem) !== "rental" && (
@@ -6546,7 +6779,6 @@ function Admin() {
                     }
                     required
                   />
-                  <small className="admin-form-hint">Choose the month the item was sold.</small>
                 </div>
               )}
 
@@ -6582,23 +6814,8 @@ function Admin() {
                   {submitError}
                 </ERPFormNotice>
               )}
-
-              <div className="admin-form-actions">
-                <button
-                  type="button"
-                  className="admin-secondary"
-                  onClick={closeAdjustForm}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="admin-primary" disabled={submitting}>
-                  {submitting ? "Saving..." : isOnline ? "Confirm update" : "Save offline adjustment"}
-                </button>
-              </div>
             </form>
-          </div>
-        </div>
+        </ERPDrawer>
       )}
     </div>
   );

@@ -234,3 +234,13 @@
     font-size: 0.78rem;
   }
 }
+
+/* Enquiry link shown while online ordering is paused (R7). */
+.shop-add-to-cart.shop-enquire {
+  text-decoration: none;
+}
+
+.shop-add-to-cart.shop-enquire:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}

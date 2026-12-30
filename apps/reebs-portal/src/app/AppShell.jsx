@@ -9,10 +9,6 @@ import {
 } from "@faako/ui";
 import { getErpPageTitle } from "@faako/utils";
 import { useAuth } from "../components/AuthContext/AuthContext";
-import BackToTop from "../components/BackToTop/BackToTop";
-import Navbar from "../components/Navbar/Navbar";
-import CartOverlay from "../components/CartOverlay/CartOverlay";
-import PartyConfetti from "../components/PartyConfetti/PartyConfetti";
 import DocumentHead from "../components/DocumentHead/DocumentHead";
 import useScrollReveal from "../hooks/useScrollReveal";
 import shellConfig from "../config/erpShell.js";
@@ -33,7 +29,8 @@ import AppRouter, { RouteFallback } from "./AppRouter";
 
 const PortalSidebar = lazy(() => import("../components/PortalSidebar/PortalSidebar"));
 const AdminBottomNav = lazy(() => import("../components/AdminBottomNav/AdminBottomNav"));
-const Footer = lazy(() => import("../components/Footer/Footer"));
+// The portal logo, as in the sidebar; sign-in always uses the light theme.
+const PORTAL_AUTH_LOGO = "/imgs/brand/reebs_logo2.webp";
 
 export default function AppShell() {
   const { user, authReady } = useAuth();
@@ -152,8 +149,8 @@ export default function AppShell() {
           {commonChrome}
           <div className="portal-app-shell portal-app-shell--store-mode">
             <div className="portal-app-content portal-app-content--store-mode portal-app-content--with-bottom-bar">
-              <ErpPageContent as="div" className="portal-app-content__body">{routes}</ErpPageContent>
-              <div className="ui-bottom-bar-shell portal-app-bottom-bar-shell"><AppBottomBar /></div>
+              <ErpPageContent id="main" className="portal-app-content__body">{routes}</ErpPageContent>
+              <footer className="ui-bottom-bar-shell portal-app-bottom-bar-shell"><AppBottomBar /></footer>
             </div>
           </div>
         </>
@@ -171,8 +168,8 @@ export default function AppShell() {
           sidebar={<Suspense fallback={null}><PortalSidebar /></Suspense>}
           topbar={<Suspense fallback={null}><AdminBottomNav /></Suspense>}
         >
-          <ErpPageContent as="div" className="portal-app-content__body">{routes}</ErpPageContent>
-          <div className="ui-bottom-bar-shell portal-app-bottom-bar-shell"><AppBottomBar /></div>
+          <ErpPageContent id="main" className="portal-app-content__body">{routes}</ErpPageContent>
+          <footer className="ui-bottom-bar-shell portal-app-bottom-bar-shell"><AppBottomBar /></footer>
         </ErpShellFrame>
       </>
     );
@@ -181,14 +178,15 @@ export default function AppShell() {
   return (
     <>
       {commonChrome}
-      <div className="site-shell">
+      {/* Sign-in and password reset use a plain portal frame: no website header,
+          search, cart, currency or website footer (UI-08). */}
+      <div className="site-shell portal-auth-shell">
         <div className="main portal-site-main" ref={shellScrollRef}>
-          <PartyConfetti className="site-shell-confetti party-confetti-rentals" />
-          <Navbar scrollContainerRef={shellScrollRef} />
+          <header className="portal-auth-header">
+            <img src={PORTAL_AUTH_LOGO} alt="" width="40" height="40" />
+            <span>{shellConfig.brand.name}</span>
+          </header>
           <div className="portal-route-shell portal-route-shell--public">{routes}</div>
-          <Suspense fallback={null}><Footer /></Suspense>
-          <BackToTop scrollContainerRef={shellScrollRef} />
-          <CartOverlay />
         </div>
       </div>
     </>
