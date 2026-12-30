@@ -282,6 +282,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
           reviews: list(live.filter(plan => plan.status === "ready_for_review" || plan.amendment_status === "ready_for_review")),
           responses: list(live.filter(plan => plan.stage === "proposal" && (plan.changes_requested || plan.status === "accepted"))),
           payments: list([]),
+          credit: list(payments.credit()),
           upcoming: list(live.filter(plan => plan.start_date >= today && plan.start_date <= soon && (plan.stage === "pack" || plan.status === "accepted"))),
         });
       }

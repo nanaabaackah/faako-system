@@ -32,6 +32,17 @@ export function createPaymentsFixture({ session, fail, copy, plans, timestamp })
     return null;
   };
   return {
+    // Dashboard "Credit to resolve": only ledgers staff have overpaid in this demo session.
+    credit() {
+      return [...ledgers].filter(([reference]) => plans.has(reference) && plans.get(reference).status !== "archived")
+        .map(([reference, state]) => ({ reference, state, overpaid: summary(state).overpaidMinor }))
+        .filter(item => item.overpaid > 0)
+        .map(({ reference, state, overpaid }) => {
+          const plan = { ...plans.get(reference) };
+          delete plan.body; delete plan.revisions;
+          return { ...plan, currency: state.terms.currency, creditMinor: overpaid };
+        });
+    },
     get(url) {
       const noticeMatch = url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/overpayment-notices$/);
       if (noticeMatch) {

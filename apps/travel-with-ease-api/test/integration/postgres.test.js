@@ -812,8 +812,15 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     await payments.record(soon.reference,{operationId:randomUUID(),expectedVersion:1,amountMinor:50000,receivedDate:day(0),paymentReference:"SYNTHETIC-ATTENTION",note:null},owner,"attention-payment");
     await payments.setTerms(later.reference,{operationId:randomUUID(),expectedVersion:0,currency:"GHS",feeMinor:100000,depositMinor:50000},owner,"attention-paid-terms");
     await payments.record(later.reference,{operationId:randomUUID(),expectedVersion:1,amountMinor:100000,receivedDate:day(0),paymentReference:"SYNTHETIC-PAID",note:null},owner,"attention-paid");
+    const overpaid=await repository.create({sourceKind:"scratch",sourceId:null,stage:"pack",body:body("Attention credit",day(70),day(74))},editor,"attention-credit");
+    await payments.setTerms(overpaid.reference,{operationId:randomUUID(),expectedVersion:0,currency:"GHS",feeMinor:100000,depositMinor:50000},owner,"attention-credit-terms");
+    await payments.record(overpaid.reference,{operationId:randomUUID(),expectedVersion:1,amountMinor:130000,receivedDate:day(0),paymentReference:"SYNTHETIC-CREDIT",note:"Synthetic overpayment",confirmOverpayment:true},owner,"attention-credit-payment");
     const attention=await repository.attention({limit:50});
     const refs=list=>list.items.map(item=>item.reference);
+    const held=attention.credit.items.find(item=>item.reference===overpaid.reference);
+    assert.deepEqual([held.creditMinor,held.currency],[30000,"GHS"],"credit above the fee is listed with its amount");
+    assert.ok(!refs(attention.credit).includes(later.reference)&&!refs(attention.credit).includes(soon.reference),"exactly paid and part-paid plans hold no credit");
+    assert.ok(!refs(attention.payments).includes(overpaid.reference),"an overpaid plan owes nothing");
     assert.ok(refs(attention.reviews).includes(review.reference));
     assert.ok(refs(attention.upcoming).includes(soon.reference));
     assert.ok(!refs(attention.upcoming).includes(later.reference),"trips more than 30 days away wait");
@@ -823,7 +830,7 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.ok(attention.reviews.total>=attention.reviews.items.length);
     // Nothing from this organisation is visible to another one.
     const other=await new TravelPlanRepository(pool,otherOrg).attention({limit:50});
-    for(const list of [other.reviews,other.responses,other.payments,other.upcoming])for(const reference of [review.reference,soon.reference,later.reference])assert.ok(!refs(list).includes(reference));
+    for(const list of [other.reviews,other.responses,other.payments,other.credit,other.upcoming])for(const reference of [review.reference,soon.reference,later.reference,overpaid.reference])assert.ok(!refs(list).includes(reference));
   });
 
   await context.test("overpayments are recorded in full, credit is refunded or used up, and payment references stay unique",async()=>{

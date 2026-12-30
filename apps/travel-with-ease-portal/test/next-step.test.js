@@ -28,7 +28,16 @@ test("the dashboard leads with what needs attention and every row opens its reco
   const dashboard = readFileSync(new URL("../src/components/Dashboard.jsx", import.meta.url), "utf8");
   assert.match(dashboard, /"\/api\/agent\/travel-plans\/attention", canPlans/);
   assert.ok(dashboard.indexOf("<NeedsAttention") < dashboard.indexOf('aria-label="Workspace indicators"'));
-  for (const title of ["New enquiries", "Waiting for approval", "Client responses", "Payments due", "Starting in the next 30 days"]) assert.match(dashboard, new RegExp(title));
+  for (const title of ["New enquiries", "Waiting for approval", "Client responses", "Payments due", "Credit to resolve", "Starting in the next 30 days"]) assert.match(dashboard, new RegExp(title));
   assert.match(dashboard, /className="dashboard-enquiry-link" type="button" onClick=\{row\.open\}/);
   assert.match(dashboard, /planReference: item\.reference/);
+});
+
+test("the dashboard lists packs holding credit above the planning fee, with the amount and next step", async () => {
+  const dashboard = readFileSync(new URL("../src/components/Dashboard.jsx", import.meta.url), "utf8");
+  assert.match(dashboard, /\["reviews", "responses", "payments", "credit", "upcoming"\]/);
+  assert.match(dashboard, /travelMoney\(item\.creditMinor, item\.currency\) \+ " paid above the planning fee"/);
+  assert.match(dashboard, /next: "Refund or keep as credit"/);
+  const repository = readFileSync(new URL("../../travel-with-ease-api/src/travel-plans/repository.js", import.meta.url), "utf8");
+  assert.match(repository, /query\("COALESCE\(paid\.amount,0\) > t\.fee_minor"/);
 });

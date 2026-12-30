@@ -111,18 +111,25 @@ export class TravelPlanRepository {
         WHERE ${live} AND ${where} ORDER BY ${order} LIMIT $2`, [this.organisationId, limit, ...values]);
       return { total: rows[0]?.total ?? 0, items: rows.map(row => { const item = { ...row }; delete item.total; return item; }) };
     };
-    const [reviews, responses, payments, upcoming] = await Promise.all([
+    const ledgerJoins = `JOIN LATERAL (SELECT ft.currency,ft.fee_minor,ft.deposit_minor FROM twe.travel_plan_fee_terms ft
+            WHERE ft.organisation_id=p.organisation_id AND ft.plan_id=p.id ORDER BY ft.version DESC LIMIT 1) t ON true
+          LEFT JOIN LATERAL (SELECT sum(${ledgerAmountSql("pp")}) AS amount
+            FROM twe.travel_plan_payments pp WHERE pp.organisation_id=p.organisation_id AND pp.plan_id=p.id) paid ON true`;
+    const [reviews, responses, payments, upcoming, credit] = await Promise.all([
       query("(p.status='ready_for_review' OR p.amendment_status='ready_for_review')", "p.updated_at ASC,p.id"),
       query(`(${changesRequested} OR (p.stage='proposal' AND p.status='accepted' AND p.amendment_status IS NULL))`, "p.client_updated_at DESC NULLS LAST,p.updated_at DESC,p.id",
         { extra: `,${changesRequested} AS changes_requested` }),
       query("p.status NOT IN ('declined','expired') AND t.fee_minor > COALESCE(paid.amount,0)", "p.start_date ASC NULLS LAST,p.id", {
         extra: ",t.currency,t.fee_minor::text AS fee_minor,t.deposit_minor::text AS deposit_minor,COALESCE(paid.amount,0)::text AS paid_minor",
-        joins: `JOIN LATERAL (SELECT ft.currency,ft.fee_minor,ft.deposit_minor FROM twe.travel_plan_fee_terms ft
-            WHERE ft.organisation_id=p.organisation_id AND ft.plan_id=p.id ORDER BY ft.version DESC LIMIT 1) t ON true
-          LEFT JOIN LATERAL (SELECT sum(${ledgerAmountSql("pp")}) AS amount
-            FROM twe.travel_plan_payments pp WHERE pp.organisation_id=p.organisation_id AND pp.plan_id=p.id) paid ON true`,
+        joins: ledgerJoins,
       }),
       query("p.start_date BETWEEN current_date AND current_date + $3::int AND (p.stage='pack' OR p.status='accepted')", "p.start_date ASC,p.id", { values: [upcomingDays] }),
+      // Money held above the planning fee is owed back or agreed as credit whatever the
+      // plan's status, so declined and expired plans are listed too.
+      query("COALESCE(paid.amount,0) > t.fee_minor", "p.updated_at ASC,p.id", {
+        extra: ",t.currency,(COALESCE(paid.amount,0) - t.fee_minor)::text AS credit_minor",
+        joins: ledgerJoins,
+      }),
     ]);
     return {
       reviews, responses, upcoming,
@@ -130,6 +137,7 @@ export class TravelPlanRepository {
         const fee = Number(fee_minor), deposit = Number(deposit_minor), paid = Number(paid_minor);
         return { ...row, balanceMinor: Math.max(0, fee - paid), awaitingDeposit: paid < deposit };
       }) },
+      credit: { total: credit.total, items: credit.items.map(({ credit_minor, ...row }) => ({ ...row, creditMinor: Number(credit_minor) })) },
     };
   }
 
