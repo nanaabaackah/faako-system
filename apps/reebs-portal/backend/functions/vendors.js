@@ -2,7 +2,6 @@
 import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import { Client } from "pg";
 import {
-  backfillProductVendorLinksFromProducts,
   getProductVendorIdsMap,
   getVendorProductSummaries,
   setProductVendorLinks,
@@ -166,7 +165,8 @@ export async function handler(event = {}) {
       return authResult.errorResponse;
     }
     const { organizationId } = authResult;
-    await backfillProductVendorLinksFromProducts(client, organizationId);
+    // No write here: every path that sets product."vendorId" also writes its
+    // productVendorLink row (setProductVendorLinks), so reads stay reads (SU-01).
     const hasVendorOrganizationId = await hasColumn(client, "vendor", "organizationId");
     const hasProductOrganizationId = await hasColumn(client, "product", "organizationId");
     const hasProductIsDeleted = await hasColumn(client, "product", "isDeleted");
