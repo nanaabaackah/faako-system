@@ -88,6 +88,20 @@ const writeCustomerAudit = async (client, event, {
   });
 };
 
+// Saves a change and its audit entry together, so a failed audit write leaves no
+// unrecorded change (CS-04). `work` returns null when nothing changed, which rolls back.
+const inTransaction = async (client, work) => {
+  await client.query("BEGIN");
+  try {
+    const result = await work();
+    await client.query(result ? "COMMIT" : "ROLLBACK");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  }
+};
+
 const loadCoreCustomerDetail = async (client, organizationId, customerId, {
   canReadFinancials,
   canReadInvoices,
@@ -345,14 +359,18 @@ export async function handler(event = {}) {
       });
       if (!current) return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });
       if (body.reactivate) {
-        const customer = await reactivateCustomer(client, organizationId, customerId);
-        if (!customer) return json(event, 409, { error: "Customer is already active." });
-        await writeCustomerAudit(client, event, {
-          authUser,
-          organizationId,
-          action: "CUSTOMER_REACTIVATED",
-          customer,
+        const customer = await inTransaction(client, async () => {
+          const reactivated = await reactivateCustomer(client, organizationId, customerId);
+          if (!reactivated) return null;
+          await writeCustomerAudit(client, event, {
+            authUser,
+            organizationId,
+            action: "CUSTOMER_REACTIVATED",
+            customer: reactivated,
+          });
+          return reactivated;
         });
+        if (!customer) return json(event, 409, { error: "Customer is already active." });
         return json(event, 200, customer);
       }
       const input = buildCustomerInput({ ...current, ...body });
@@ -374,24 +392,32 @@ export async function handler(event = {}) {
           return json(event, 400, { error: "Invalid customer segment." });
         }
       }
-      const customer = await updateCustomer(client, organizationId, customerId, input.value, { segmentOverride });
-      if (!customer) return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });
-      await writeCustomerAudit(client, event, {
-        authUser,
-        organizationId,
-        action: "CUSTOMER_UPDATED",
-        customer,
-        metadata: { fields: Object.keys(body).filter((key) => key !== "id") },
+      const customer = await inTransaction(client, async () => {
+        const updated = await updateCustomer(client, organizationId, customerId, input.value, { segmentOverride });
+        if (!updated) return null;
+        await writeCustomerAudit(client, event, {
+          authUser,
+          organizationId,
+          action: "CUSTOMER_UPDATED",
+          customer: updated,
+          metadata: { fields: Object.keys(body).filter((key) => key !== "id") },
+        });
+        return updated;
       });
+      if (!customer) return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });
       return json(event, 200, customer);
     }
 
     if (method === "DELETE") {
       const customerId = parseId(body.id);
       if (!customerId) return json(event, 400, { error: "Customer id is required." });
-      const customer = await archiveCustomer(client, organizationId, customerId, authUser.id);
+      const customer = await inTransaction(client, async () => {
+        const archived = await archiveCustomer(client, organizationId, customerId, authUser.id);
+        if (!archived) return null;
+        await writeCustomerAudit(client, event, { authUser, organizationId, action: "CUSTOMER_ARCHIVED", customer: archived });
+        return archived;
+      });
       if (!customer) return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });
-      await writeCustomerAudit(client, event, { authUser, organizationId, action: "CUSTOMER_ARCHIVED", customer });
       return json(event, 200, customer);
     }
 

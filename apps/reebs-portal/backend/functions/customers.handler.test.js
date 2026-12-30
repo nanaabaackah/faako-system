@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import test, { after } from "node:test";
+
+process.env.REEBS_SKIP_ENV_FILES = "true";
+const handlerUrl = new URL("./customers.js", import.meta.url).href;
+const key = "__coreCustomerHandlerFixture";
+let state;
+
+const customerRow = (overrides = {}) => ({
+  id: 42,
+  reference: "CUS-000042",
+  customerType: "individual",
+  name: "Ama Mensah",
+  email: "ama@example.com",
+  phone: "+233 24 000 0000",
+  deletedAt: null,
+  ...overrides,
+});
+
+globalThis[key] = {
+  client: () => ({
+    async connect() {},
+    async end() {},
+    async query(sql) {
+      state.calls.push(sql);
+      return { rows: [] };
+    },
+  }),
+  auth: async (_client, _event, permission) => {
+    state.permission = permission;
+    return { authUser: { id: 9, role: state.role, fullName: "Test User" }, organizationId: 7 };
+  },
+  hasPermission: (user, permission) => {
+    if (user.role === "owner" || user.role === "admin") return true;
+    return ["customers:read", "customers:write"].includes(permission);
+  },
+  audit: async (_client, data) => {
+    state.calls.push(`AUDIT ${data.action}`);
+    if (state.auditFails) throw new Error("audit insert failed");
+  },
+  repository: {
+    findCustomerById: async () => state.current,
+    findCustomerDuplicates: async () => [],
+    updateCustomer: async () => {
+      state.calls.push("UPDATE customer");
+      return state.updated;
+    },
+    archiveCustomer: async () => {
+      state.calls.push("ARCHIVE customer");
+      return state.archived;
+    },
+    reactivateCustomer: async () => {
+      state.calls.push("REACTIVATE customer");
+      return state.reactivated;
+    },
+  },
+};
+
+const repositoryStub = `
+const f = globalThis.${key}.repository;
+export const findCustomerById = (...a) => f.findCustomerById(...a);
+export const findCustomerDuplicates = (...a) => f.findCustomerDuplicates(...a);
+export const updateCustomer = (...a) => f.updateCustomer(...a);
+export const archiveCustomer = (...a) => f.archiveCustomer(...a);
+export const reactivateCustomer = (...a) => f.reactivateCustomer(...a);
+export const createCustomer = async () => { throw new Error("not used"); };
+export const listCustomers = async () => ({ rows: [], total: 0 });
+export const listCompactCustomers = async () => [];
+`;
+
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (context.parentURL === handlerUrl) {
+      const source = {
+        "./_shared/databaseClient.js": `export const createDatabaseClient = globalThis.${key}.client;`,
+        "./_shared/internalApi.js": `export const requirePermission = globalThis.${key}.auth; export const hasPermission = globalThis.${key}.hasPermission; export const respond = (_event, statusCode, body) => ({ statusCode, body: JSON.stringify(body) });`,
+        "./_shared/auditLog.js": `export const writeAuditLog = globalThis.${key}.audit; export const getEventHeader = () => 'test-request'; export const getEventIpAddress = () => '127.0.0.1';`,
+        "../modules/customers/customerRepository.js": repositoryStub,
+      }[specifier];
+      if (source) return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+const { handler } = await import(handlerUrl);
+after(() => {
+  hooks.deregister();
+  delete globalThis[key];
+});
+
+const reset = (extra = {}) => {
+  state = {
+    role: "admin",
+    calls: [],
+    current: customerRow(),
+    updated: customerRow({ name: "Ama K. Mensah" }),
+    archived: customerRow({ deletedAt: new Date() }),
+    reactivated: customerRow(),
+    ...extra,
+  };
+};
+
+const send = (httpMethod, body) => handler({ httpMethod, body: JSON.stringify(body), queryStringParameters: {} });
+
+test("an edit and its audit entry commit together (CS-04)", async () => {
+  reset();
+  const response = await send("PUT", { id: 42, name: "Ama K. Mensah" });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(state.calls, ["BEGIN", "UPDATE customer", "AUDIT CUSTOMER_UPDATED", "COMMIT"]);
+});
+
+test("a failed audit write rolls the edit back (CS-04)", async () => {
+  reset({ auditFails: true });
+  const response = await send("PUT", { id: 42, name: "Ama K. Mensah" });
+  assert.equal(response.statusCode, 500);
+  assert.deepEqual(state.calls, ["BEGIN", "UPDATE customer", "AUDIT CUSTOMER_UPDATED", "ROLLBACK"]);
+});
+
+test("an archive and its audit entry commit together; a failed audit rolls it back", async () => {
+  reset();
+  assert.equal((await send("DELETE", { id: 42 })).statusCode, 200);
+  assert.deepEqual(state.calls, ["BEGIN", "ARCHIVE customer", "AUDIT CUSTOMER_ARCHIVED", "COMMIT"]);
+
+  reset({ auditFails: true });
+  assert.equal((await send("DELETE", { id: 42 })).statusCode, 500);
+  assert.equal(state.calls.at(-1), "ROLLBACK");
+});
+
+test("archiving a missing customer rolls back and writes no audit entry", async () => {
+  reset({ archived: null });
+  assert.equal((await send("DELETE", { id: 42 })).statusCode, 404);
+  assert.deepEqual(state.calls, ["BEGIN", "ARCHIVE customer", "ROLLBACK"]);
+});
+
+test("a reactivation and its audit entry commit together; an active customer returns 409", async () => {
+  reset({ current: customerRow({ deletedAt: new Date() }) });
+  assert.equal((await send("PUT", { id: 42, reactivate: true })).statusCode, 200);
+  assert.deepEqual(state.calls, ["BEGIN", "REACTIVATE customer", "AUDIT CUSTOMER_REACTIVATED", "COMMIT"]);
+
+  reset({ reactivated: null });
+  assert.equal((await send("PUT", { id: 42, reactivate: true })).statusCode, 409);
+  assert.deepEqual(state.calls, ["BEGIN", "REACTIVATE customer", "ROLLBACK"]);
+});
