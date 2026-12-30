@@ -57,7 +57,7 @@ Current admin routes and finance-adjacent surfaces:
 - Receipts and invoices: `/admin/invoicing`
 - Accounting: `/admin/accounting`
 - Expenses: `/admin/expenses`
-- Vendors: `/admin/vendors`
+- Vendors: `/admin/vendors` (since v1.1 this redirects to Suppliers, `/admin/suppliers`, under Stock)
 - Documents: `/admin/documents`
 - Reports: `/admin/reports`, `/admin/audit-logs`
 - Booking-related invoice/expense context: `/admin/bookings`, `/admin/rentals`, `/admin/schedule`
