@@ -3,6 +3,7 @@ import { formatMoney } from "../crmShared";
 import {
   CustomerKanbanCard,
   CustomerListTable,
+  CustomerMobileList,
   CustomerResultCard,
 } from "./CustomerResultViews";
 
@@ -39,6 +40,10 @@ export default function CustomerResultsSection({
         </p>
       </div>
     );
+  }
+
+  if (activeViewMode === "mobile") {
+    return <CustomerMobileList customers={visibleCustomers} onOpen={onOpenDetail} />;
   }
 
   if (activeViewMode === "kanban") {

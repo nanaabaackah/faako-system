@@ -203,7 +203,7 @@ export function CustomerListTable({ customers, onOpen, onArchive, removingCustom
             <tfoot className="admin-table-footer">
               <tr>
                 <td className="admin-table-summary-cell is-count" colSpan={4}>
-                  <span className="admin-table-summary-value">{customers.length} customers</span>
+                  <span className="admin-table-summary-value">{customers.length} {customers.length === 1 ? "customer" : "customers"}</span>
                 </td>
                 <td className="admin-table-summary-cell">
                   <span className="admin-table-summary-value">{ordersTotal}</span>
@@ -218,5 +218,33 @@ export function CustomerListTable({ customers, onOpen, onArchive, removingCustom
         </table>
       </div>
     </section>
+  );
+}
+
+// Phones get one compact row per customer, as Stock does (CS-09). Details, edits and
+// archive are in the side panel.
+export function CustomerMobileList({ customers, onOpen }) {
+  return (
+    <ul className="crm-mobile-list" aria-label="Customers">
+      {customers.map((customer) => (
+        <li key={customer.id}>
+          <button
+            type="button"
+            className="crm-mobile-row"
+            onClick={() => onOpen(customer)}
+            aria-label={`Open ${customer.name || "customer"}`}
+          >
+            <span className="crm-mobile-row-main">
+              <strong>{customer.name || "Unnamed customer"}</strong>
+              <span>{customer.phone || customer.email || customer.reference || "No contact details"}</span>
+            </span>
+            <span className="crm-mobile-row-side">
+              <span className={`crm-pill is-${customer.segment}`}>{getSegmentLabel(customer.segment)}</span>
+              <span>{getTouchLabel(customer.daysSince)}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -126,8 +126,11 @@ export default function CustomerDetailDrawer({
       ) : null}
     >
       <div className="crm-detail-meta">
-        {isArchived ? <span className="crm-pill is-archived">Archived</span> : null}
-        <span className={`crm-pill is-${selectedSegment}`}>{getSegmentLabel(selectedSegment)}</span>
+        {isArchived ? (
+          <span className="crm-pill is-archived">Archived</span>
+        ) : (
+          <span className={`crm-pill is-${selectedSegment}`}>{getSegmentLabel(selectedSegment)}</span>
+        )}
       </div>
 
       {isArchived ? (

@@ -250,7 +250,7 @@ export default function AdminCustomers() {
 
   const selectedCustomer =
     enrichedCustomers.find((customer) => customer.id === activeCustomer?.id) || activeCustomer;
-  const activeViewMode = isMobileCardView ? "card" : viewMode;
+  const activeViewMode = isMobileCardView ? "mobile" : viewMode;
   const isCreateDirty = useMemo(
     () => JSON.stringify(createForm) !== JSON.stringify(EMPTY_CUSTOMER_FORM),
     [createForm]
