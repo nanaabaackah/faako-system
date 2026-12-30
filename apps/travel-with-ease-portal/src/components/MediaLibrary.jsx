@@ -1,4 +1,4 @@
-import { imageAccept, imageProblem, isImageFile, isPhonePhoto, needsPreparation, prepareImage } from "../lib/phonePhoto.js";
+import { imageAccept, imageProblem, isImageFile, isPhonePhoto, MAX_UPLOAD_BYTES, needsPreparation, prepareImage } from "../lib/phonePhoto.js";
 import Button from "./ActionButton.jsx";
 import NavigationIcon from "./NavigationIcon.jsx";
 import "../styles/media-library.css";
@@ -299,6 +299,28 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
       setDriveStage("");
     }
   }
+  // The server can't decode HEIC/HEIF, so this browser converts the Drive
+  // original to JPEG and the API checks it against the original before saving.
+  async function importConvertedDrive(item, alt, onConverted) {
+    const unreadable = "This Drive photo couldn't be read. Refresh the folder and retry.";
+    const source = await api.get(`/api/agent/media/drive/${encodeURIComponent(item.id)}/source`, { responseMode: "blob" });
+    if (!(source instanceof Blob) || !source.size || source.size > MAX_UPLOAD_BYTES) throw new Error(unreadable);
+    let file;
+    try {
+      file = await prepareImage(new File([source], item.name, { type: item.mimeType }));
+    } catch (error) {
+      throw new Error(error?.message === "unreadable" ? unreadable : imageProblem(error));
+    }
+    onConverted();
+    return api.upload(`/api/agent/media/drive/${encodeURIComponent(item.id)}/import-converted?version=${encodeURIComponent(item.version)}`, {
+      body: file,
+      headers: {
+        "Content-Type": file.type,
+        "X-CSRF-Token": session.csrfToken,
+        "X-Media-Alt": encodeURIComponent(alt),
+      },
+    });
+  }
   async function importDrive(event) {
     event.preventDefault();
     const selected = driveItems.filter(item => driveSelection.includes(item.id) && !item.archived);
@@ -309,13 +331,19 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
     try {
       const results = [];
       for (const item of selected) {
-        setDriveProgress(current => ({ ...current, current: item.id, statuses: { ...current.statuses, [item.id]: "importing" } }));
+        const converting = item.conversion === "browser";
+        const setStatus = status => setDriveProgress(current => ({ ...current, current: item.id, statuses: { ...current.statuses, [item.id]: status } }));
+        setStatus(converting ? "converting" : "importing");
         try {
-          const imported = await api.post("/api/agent/media/drive/import", {
-            responseMode: "data",
-            headers: { "X-CSRF-Token": session.csrfToken },
-            json: { fileId: item.id, version: item.version, alt: String(driveAlt[item.id]).trim() },
-          });
+          const alt = String(driveAlt[item.id]).trim();
+          // An imported HEIC revision is not downloaded and converted again.
+          const imported = converting
+            ? item.importedId ? { id: item.importedId, unchanged: true } : await importConvertedDrive(item, alt, () => setStatus("importing"))
+            : await api.post("/api/agent/media/drive/import", {
+              responseMode: "data",
+              headers: { "X-CSRF-Token": session.csrfToken },
+              json: { fileId: item.id, version: item.version, alt },
+            });
           results.push({ fileId: item.id, status: imported.unchanged ? "unchanged" : "imported", ...imported });
           setDriveProgress(current => ({ ...current, completed: current.completed + 1, statuses: { ...current.statuses, [item.id]: imported.unchanged ? "already available" : "imported" } }));
         } catch (error) {
@@ -483,7 +511,7 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
         </div>
         {driveStage && <div className="twe-drive-operation" role="status">
           {driveStage === "browsing" && <span className="twe-action-spinner" aria-hidden="true"/>}
-          {driveStage === "importing" ? "Importing selected images. The library remains available." : "Reading the selected Drive folder…"}
+          {driveStage === "importing" ? "Importing selected images. HEIC photos are converted to JPEG first. The library remains available." : "Reading the selected Drive folder…"}
           {driveStage === "importing" && driveProgress && <>
             <progress aria-label="Drive import progress" max={driveProgress.total} value={driveProgress.completed}>{driveProgress.completed} of {driveProgress.total}</progress>
             <strong>{driveProgress.completed} of {driveProgress.total}</strong>
@@ -527,8 +555,9 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
                         return next;
                       });
                     }}>
-                    <AssetThumbnail api={api} id={item.id} configured={driveConfigured} drive/>
-                    <span className="twe-drive-file-copy"><strong title={item.name}>{item.name}</strong><small>{item.eligible === false ? item.reason : item.archived ? "Archived revision" : item.importedId ? "Imported" : item.syncEligible === false ? "Needs alternative text" : "Not imported"}</small></span>
+                    {/* The server can't draw a HEIC preview; the photo icon stands in. */}
+                    <AssetThumbnail api={api} id={item.id} configured={driveConfigured && item.conversion !== "browser"} drive/>
+                    <span className="twe-drive-file-copy"><strong title={item.name}>{item.name}</strong><small>{item.eligible === false ? item.reason : item.archived ? "Archived revision" : item.importedId ? "Imported" : item.conversion === "browser" ? "HEIC photo · converted to JPEG on import" : item.syncEligible === false ? "Needs alternative text" : "Not imported"}</small></span>
                     <NavigationIcon name={driveSelection.includes(item.id) ? "check" : "arrow"}/>
                   </button>
                 ))}
@@ -552,13 +581,13 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
                       }}/>
                     {driveFailures[id] && <small className="twe-drive-import-error" role="alert">{driveFailures[id]}</small>}
                     {driveStage === "importing" && driveProgress?.statuses[id] && <small className={`twe-drive-item-progress is-${driveProgress.statuses[id].replaceAll(" ", "-")}`} role="status">
-                      {driveProgress.statuses[id] === "importing" ? "Importing…" : driveProgress.statuses[id] === "failed" ? "Import failed" : driveProgress.statuses[id] === "already available" ? "Already available" : "Imported"}
+                      {driveProgress.statuses[id] === "converting" ? "Converting to JPEG…" : driveProgress.statuses[id] === "importing" ? "Importing…" : driveProgress.statuses[id] === "failed" ? "Import failed" : driveProgress.statuses[id] === "already available" ? "Already available" : "Imported"}
                     </small>}
                   </div>;
                 })}
               </div>
               <p>
-                JPG, PNG or WebP · Maximum 8 MiB. HEIC/HEIF must be exported as JPEG first. Use only photos you have permission to publish.
+                JPG, PNG, WebP or HEIC · Maximum 8 MiB. HEIC photos are converted to JPEG in this browser before import. Use only photos you have permission to publish.
               </p>
               <Button
                 type="submit"

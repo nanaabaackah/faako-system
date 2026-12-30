@@ -51,6 +51,39 @@ export async function prepareImage(bytes, contentType) {
   }
 }
 
+// A Drive HEIC/HEIF photo is converted to JPEG in the CMS. The server cannot
+// decode HEVC, but it can read the container, so it checks that the bytes are a
+// still HEIF photo and returns its size for comparison with the converted copy.
+export async function inspectHeifSource(bytes) {
+  let metadata;
+  try {
+    metadata = await sharp(bytes, { failOn: "error" }).metadata();
+  } catch {
+    metadata = null;
+  }
+  if (metadata?.format !== "heif" || !(metadata.width > 0) || !(metadata.height > 0))
+    throw new ContentError(400, "validation_error", "This Drive file is not a readable HEIC or HEIF photo.");
+  return { width: metadata.width, height: metadata.height };
+}
+
+// The converted copy may be scaled down and may have its rotation applied,
+// so only the shape is compared: within 2 px of the source proportions, in
+// either orientation.
+export function matchesSourceShape(source, converted) {
+  const close = (width, height) =>
+    Math.abs(Math.round((height * converted.width) / width) - converted.height) <= 2;
+  return close(source.width, source.height) || close(source.height, source.width);
+}
+
+export async function imageSize(bytes) {
+  try {
+    const { width, height } = await sharp(bytes, imageOptions).metadata();
+    return { width, height };
+  } catch {
+    throw new ContentError(400, "validation_error", "This image could not be decoded. Check that the file is a complete JPEG, PNG or WebP image.");
+  }
+}
+
 export async function prepareImagePreview(bytes, contentType) {
   try {
     await validatedImage(bytes, contentType);

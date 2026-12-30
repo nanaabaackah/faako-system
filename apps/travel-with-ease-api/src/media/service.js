@@ -3,7 +3,7 @@ import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { ContentError } from "../content/schema.js";
-import { prepareImage, prepareImagePreview, prepareLogoBackground, editBrandImage } from "./images.js";
+import { prepareImage, prepareImagePreview, prepareLogoBackground, editBrandImage, imageSize, inspectHeifSource, matchesSourceShape, MAX_UPLOAD_BYTES } from "./images.js";
 
 export const mediaMetadataSchema = z
   .object({
@@ -21,6 +21,7 @@ export class MediaService {
     this.drive = drive;
     this.processing = 0;
     this.driveImporting = false;
+    this.driveSourceReads = 0;
     this.syncStatus = null;
   }
   async list(kind = null) {
@@ -260,14 +261,49 @@ export class MediaService {
     const bytes = await this.drive.download(file);
     return prepareImagePreview(bytes, file.mimeType);
   }
+  // The original HEIC/HEIF bytes, for the CMS to convert. Same folder,
+  // revision and checksum checks as an import; two reads at a time at most.
+  async driveSource(id) {
+    if (!this.drive || !this.store)
+      throw new ContentError(
+        503,
+        "service_unavailable",
+        "Google Drive image import is not configured.",
+      );
+    if (this.driveSourceReads >= 2)
+      throw new ContentError(
+        429,
+        "rate_limited",
+        "Drive photos are already being read. Try again shortly.",
+      );
+    this.driveSourceReads += 1;
+    try {
+      const file = await this.drive.metadata(id, { convertible: true });
+      const bytes = await this.drive.download(file);
+      await inspectHeifSource(bytes);
+      return { bytes, mimeType: file.mimeType };
+    } finally {
+      this.driveSourceReads -= 1;
+    }
+  }
   async importDrive(input, actor, requestId) {
     return this.#importDrive(input, actor, requestId, false);
+  }
+  // A Drive HEIC/HEIF photo the CMS converted to JPEG. The server reads the
+  // Drive original again, so the stored source revision and checksum are its
+  // own, and keeps the copy only if it has the original's shape.
+  async importConvertedDrive(input, bytes, type, actor, requestId) {
+    if (String(type || "").split(";", 1)[0].trim().toLowerCase() !== "image/jpeg")
+      throw new ContentError(400, "validation_error", "Send the converted photo as a JPEG.");
+    if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > MAX_UPLOAD_BYTES)
+      throw new ContentError(413, "validation_error", "Choose an image up to 8 MiB.");
+    return this.#importDrive(input, actor, requestId, false, bytes);
   }
   // Server scheduler only. No HTTP route accepts a system identity or this flag.
   async syncDrive(input, requestId) {
     return this.#importDrive(input, { id: null, organisationId: this.organisationId }, requestId, true);
   }
-  async #importDrive(input, actor, requestId, automatic) {
+  async #importDrive(input, actor, requestId, automatic, converted = null) {
     if (actor.organisationId !== this.organisationId)
       throw new ContentError(
         403,
@@ -288,7 +324,7 @@ export class MediaService {
       );
     this.driveImporting = true;
     try {
-      const file = await this.drive.metadata(input.fileId);
+      const file = await this.drive.metadata(input.fileId, { convertible: Boolean(converted) });
       if (file.version !== input.version)
         throw new ContentError(
           409,
@@ -310,10 +346,19 @@ export class MediaService {
         rights: 'TWE-owned photography; approved TWE Drive folder.',
       });
       const bytes = await this.drive.download(file);
+      if (converted) {
+        const original = await inspectHeifSource(bytes);
+        if (!matchesSourceShape(original, await imageSize(converted)))
+          throw new ContentError(
+            400,
+            "validation_error",
+            "The converted photo does not match the Drive original. Refresh the folder and import it again.",
+          );
+      }
       try {
         const asset = await this.upload(
-          bytes,
-          file.mimeType,
+          converted || bytes,
+          converted ? "image/jpeg" : file.mimeType,
           fields,
           actor,
           requestId,

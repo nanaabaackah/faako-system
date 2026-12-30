@@ -85,7 +85,12 @@ JPEG before upload, keeping it within 4096 px and 20 million pixels. The decoder
 (`heic-to`, LGPL-3.0) loads only when such a file is chosen (about 790 KB
 gzipped, with its own build budget). It decodes in a blob worker, so the CMS
 policy adds `worker-src 'self' blob:`; scripts still never use `eval`. Google
-Drive imports are decoded on the server and still accept JPG, PNG and WebP only.
+Drive JPG, PNG and WebP images are decoded on the server. Drive HEIC/HEIF photos
+show a photo icon instead of a preview and are converted the same way when
+imported: the CMS reads the original through a staff-only route, converts it to
+JPEG in the browser, and the API checks the copy against the Drive original
+(same revision and checksum, same shape) before saving it with the Drive source.
+Automatic Drive sync leaves HEIC photos for staff to import.
 
 Open the standalone **Brand & Assets** workspace from Website Management
 or the mobile Content tabs. Select from the curated heading and body fonts or
