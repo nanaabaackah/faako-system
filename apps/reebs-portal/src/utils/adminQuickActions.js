@@ -11,7 +11,7 @@ export const ADMIN_QUICK_ACTIONS = [
   { label: "Directory", path: "/admin/directory", module: REEBS_MODULE_KEYS.PEOPLE },
   { label: "Accounting", path: "/admin/accounting", module: REEBS_MODULE_KEYS.ACCOUNTING },
   { label: "Expenses", path: "/admin/expenses", module: REEBS_MODULE_KEYS.EXPENSES },
-  { label: "Vendors", path: "/admin/vendors", module: REEBS_MODULE_KEYS.SUPPLIERS },
+  { label: "Suppliers", path: "/admin/suppliers", module: REEBS_MODULE_KEYS.SUPPLIERS },
   { label: "Delivery", path: "/admin/delivery", module: REEBS_MODULE_KEYS.DELIVERY },
   { label: "Documents", path: "/admin/documents", module: REEBS_MODULE_KEYS.DOCUMENTS },
   { label: "Timesheets", path: "/admin/timesheets", module: REEBS_MODULE_KEYS.PEOPLE },

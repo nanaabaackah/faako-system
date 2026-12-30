@@ -39,3 +39,17 @@ test("navigation uses the v1.0.0 labels", () => {
   assert.equal(getModuleByKey(REEBS_ADMIN_MODULES, "inventory").label, "Stock");
   assert.equal(getModuleByKey(REEBS_ADMIN_MODULES, "roles").label, "Users & Permissions");
 });
+
+test("D5: Suppliers sits under Stock, for Owner and Admin, at /admin/suppliers", async () => {
+  const { REEBS_NAVIGATION_GROUP_BY_KEY, getReebsNavigationOrder } = await import("./adminNavigationHierarchy.js");
+  const suppliers = getModuleByKey(REEBS_ADMIN_MODULES, "vendors");
+  assert.equal(suppliers.label, "Suppliers");
+  assert.equal(suppliers.path, "/admin/suppliers");
+  assert.equal(suppliers.requiredPermission, "privileged");
+  assert.deepEqual(suppliers.legacyRoutes, [{ from: "/admin/vendors", to: "/admin/suppliers" }]);
+  assert.equal(REEBS_NAVIGATION_GROUP_BY_KEY.vendors, "Stock");
+  assert.ok(getReebsNavigationOrder("inventory") < getReebsNavigationOrder("vendors"));
+  const stock = getModuleByKey(REEBS_ADMIN_MODULES, "inventory");
+  assert.deepEqual(stock.children.map((child) => child.key), ["maintenance", "vendors"]);
+  assert.equal(getModuleByKey(REEBS_ADMIN_MODULES, "finance").children.some((child) => child.key === "vendors"), false);
+});
