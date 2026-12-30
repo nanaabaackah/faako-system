@@ -6,6 +6,7 @@ import {
   ERPDrawer,
   ERPFormNotice,
   ERPPrimaryAction,
+  ERPSecondaryAction,
   SelectField,
 } from "@faako/ui";
 import { Link } from "react-router-dom";
@@ -43,6 +44,9 @@ export default function CustomerDetailDrawer({
   canViewFinancials,
   canEditCustomer,
   canArchiveCustomer,
+  canReactivateCustomer,
+  reactivatingCustomerId,
+  onReactivate,
   removingCustomerId,
   requestStatusSavingId,
   onClose,
@@ -55,12 +59,17 @@ export default function CustomerDetailDrawer({
 
   const formId = `crm-customer-form-${customer.id}`;
   const isArchiving = removingCustomerId === customer.id;
+  // An archived customer opens read-only (D1): reactivate first to edit.
+  const isArchived = Boolean(customer.deletedAt);
+  const canEdit = canEditCustomer && !isArchived;
+  const canArchive = canArchiveCustomer && !isArchived;
+  const canReactivate = canReactivateCustomer && isArchived;
   const description = [
     customer.reference,
     customer.customerType === "organization" ? "Organization" : "Individual",
     customer.createdAt ? `Added ${formatDate(customer.createdAt)}` : "",
   ].filter(Boolean).join(" · ");
-  const hasFooter = canEditCustomer || canArchiveCustomer;
+  const hasFooter = canEdit || canArchive || canReactivate;
 
   return (
     <ERPDrawer
@@ -73,7 +82,16 @@ export default function CustomerDetailDrawer({
       onClose={onClose}
       footer={hasFooter ? (
         <ERPActionBar align="end">
-          {canArchiveCustomer ? (
+          {canReactivate ? (
+            <ERPSecondaryAction
+              onClick={() => onReactivate(customer)}
+              loading={reactivatingCustomerId === customer.id}
+              loadingLabel="Reactivating..."
+            >
+              Reactivate
+            </ERPSecondaryAction>
+          ) : null}
+          {canArchive ? (
             <ERPDangerAction
               onClick={() => onArchive(customer)}
               loading={isArchiving}
@@ -83,7 +101,7 @@ export default function CustomerDetailDrawer({
               Archive
             </ERPDangerAction>
           ) : null}
-          {canEditCustomer ? (
+          {canEdit ? (
             <ERPPrimaryAction
               type="submit"
               form={formId}
@@ -98,8 +116,16 @@ export default function CustomerDetailDrawer({
       ) : null}
     >
       <div className="crm-detail-meta">
+        {isArchived ? <span className="crm-pill is-archived">Archived</span> : null}
         <span className={`crm-pill is-${selectedSegment}`}>{getSegmentLabel(selectedSegment)}</span>
       </div>
+
+      {isArchived ? (
+        <ERPFormNotice tone="warning" title="Archived customer">
+          Archived on {formatDate(customer.deletedAt)}. This record is read-only.
+          {canReactivateCustomer ? " Reactivate it to make changes." : " An Owner or Admin can reactivate it."}
+        </ERPFormNotice>
+      ) : null}
 
       {detailLoading ? (
         <AnimatedLoadingState
@@ -140,7 +166,7 @@ export default function CustomerDetailDrawer({
       </dl>
 
       <nav className="crm-detail-actions" aria-label="Customer actions">
-        {canEditCustomer ? (
+        {canEdit ? (
           <>
             <Link className="admin-secondary crm-button" to={`/admin/bookings?action=create&customerId=${customer.id}`}>
               Start booking
@@ -154,7 +180,7 @@ export default function CustomerDetailDrawer({
         {customer.email ? <a className="admin-secondary crm-button" href={`mailto:${customer.email}`}>Email</a> : null}
       </nav>
 
-      {canEditCustomer ? (
+      {canEdit ? (
         <form id={formId} className="crm-form" onSubmit={onSave}>
           <CustomerFormFields
             form={detailForm}
@@ -239,7 +265,7 @@ export default function CustomerDetailDrawer({
             title: request.topic || `Enquiry #${request.id}`,
             subtitle: `${formatDate(request.createdAt)}${request.eventDate ? ` · Event ${formatDate(request.eventDate)}` : ""}`,
           })}
-          renderValue={(request) => canEditCustomer ? (
+          renderValue={(request) => canEdit ? (
             <SelectField
               value={request.status || "new"}
               onChange={(event) => onRequestStatusChange(request, event.target.value)}

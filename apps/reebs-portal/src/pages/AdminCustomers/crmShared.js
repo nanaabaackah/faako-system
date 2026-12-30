@@ -49,6 +49,11 @@ export const SEGMENT_OPTIONS = [
   { key: "prospect", label: "New" },
 ];
 
+export const STATUS_OPTIONS = [
+  { key: "active", label: "Active customers" },
+  { key: "archived", label: "Archived" },
+];
+
 export const SORT_OPTIONS = [
   { key: "recent", label: "Recent" },
   { key: "value", label: "Value" },

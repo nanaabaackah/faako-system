@@ -1,10 +1,12 @@
 import React from "react";
 import { AppIcon } from "/src/components/Icon/Icon";
 import SearchField from "../../../components/SearchField/SearchField";
-import { SEGMENT_OPTIONS, SORT_OPTIONS, VIEW_OPTIONS } from "../crmShared";
+import { SEGMENT_OPTIONS, SORT_OPTIONS, STATUS_OPTIONS, VIEW_OPTIONS } from "../crmShared";
 import CrmSelectField from "./CrmSelectField";
 
 export default function CustomerToolbar({
+  statusFilter,
+  onStatusFilterChange,
   searchTerm,
   onSearchChange,
   onSearchClear,
@@ -48,6 +50,14 @@ export default function CustomerToolbar({
       ) : null}
 
       <div className="crm-toolbar-selects">
+        <CrmSelectField value={statusFilter} onChange={onStatusFilterChange} ariaLabel="Show active or archived customers">
+          {STATUS_OPTIONS.map((option) => (
+            <option key={option.key} value={option.key}>
+              {option.label}
+            </option>
+          ))}
+        </CrmSelectField>
+
         <CrmSelectField
           value={segmentFilter}
           onChange={onSegmentFilterChange}

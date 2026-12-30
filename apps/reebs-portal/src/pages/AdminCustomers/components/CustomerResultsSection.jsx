@@ -22,14 +22,21 @@ export default function CustomerResultsSection({
   onKanbanDragStart,
   onKanbanDragEnd,
   searchTerm,
+  isArchivedView,
   canEditCustomer,
   canArchiveCustomer,
 }) {
   if (!visibleCustomers.length) {
     return (
       <div className="glass-card crm-empty-state">
-        <h3>No customers</h3>
-        <p>{searchTerm ? "Try a different search." : "Create the first customer record."}</p>
+        <h3>{isArchivedView ? "No archived customers" : "No customers"}</h3>
+        <p>
+          {searchTerm
+            ? "Try a different search."
+            : isArchivedView
+              ? "Customers you archive appear here and can be reactivated."
+              : "Add the first customer record."}
+        </p>
       </div>
     );
   }

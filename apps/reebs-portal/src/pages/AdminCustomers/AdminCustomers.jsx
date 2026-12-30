@@ -57,6 +57,8 @@ export default function AdminCustomers() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  // Archived customers are listed separately; an Owner or Admin can reactivate them.
+  const [statusFilter, setStatusFilter] = useState("active");
   const [segmentFilter, setSegmentFilter] = useState("all");
   const [sortKey, setSortKey] = useState("recent");
   const [viewMode, setViewMode] = useState("list");
@@ -76,6 +78,7 @@ export default function AdminCustomers() {
   const [detail, setDetail] = useState(null);
   const [detailForm, setDetailForm] = useState(EMPTY_CUSTOMER_FORM);
   const [removingCustomerId, setRemovingCustomerId] = useState(null);
+  const [reactivatingCustomerId, setReactivatingCustomerId] = useState(null);
   const [draggedCustomerId, setDraggedCustomerId] = useState(null);
   const [dragOverSegment, setDragOverSegment] = useState("");
   const [movingCustomerId, setMovingCustomerId] = useState(null);
@@ -110,6 +113,7 @@ export default function AdminCustomers() {
         pageSize: "25",
       });
       if (query.trim()) params.set("q", query.trim());
+      if (statusFilter === "archived") params.set("status", "archived");
       const response = await reebsApiResponse(`/api/customers?${params.toString()}`);
       if (!response.ok) {
         throw new Error(await readResponseError(response, "Failed to load customers."));
@@ -125,7 +129,7 @@ export default function AdminCustomers() {
     } finally {
       setLoading(false);
     }
-  }, [customerPage, searchTerm]);
+  }, [customerPage, searchTerm, statusFilter]);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -299,8 +303,11 @@ export default function AdminCustomers() {
     );
   };
 
-  const canEditCustomer = customerPermissions.canEditCustomer;
-  const canArchiveCustomer = customerPermissions.canArchiveCustomer;
+  // Archived records are read-only until reactivated; the API refuses edits to them.
+  const isArchivedView = statusFilter === "archived";
+  const canEditCustomer = customerPermissions.canEditCustomer && !isArchivedView;
+  const canArchiveCustomer = customerPermissions.canArchiveCustomer && !isArchivedView;
+  const canReactivateCustomer = customerPermissions.canArchiveCustomer;
 
   const moveCustomerToSegment = async (customer, nextSegment) => {
     if (!canEditCustomer) return;
@@ -485,6 +492,55 @@ export default function AdminCustomers() {
       pushToast({ tone: "danger", title: "Customer not archived", message: err.message || "Failed to archive customer." });
     } finally {
       setRemovingCustomerId(null);
+    }
+  };
+
+  const reactivateCustomer = async (customer) => {
+    if (!canReactivateCustomer) return;
+    const customerId = Number(customer?.id);
+    if (!Number.isFinite(customerId) || reactivatingCustomerId === customerId) return;
+
+    const confirmed = await confirm({
+      title: "Reactivate this customer?",
+      message: `${customer?.name || "This customer"} returns to the active list and can be edited again.`,
+      confirmLabel: "Reactivate",
+      tone: "primary",
+    });
+    if (!confirmed) return;
+
+    setReactivatingCustomerId(customerId);
+    try {
+      const response = await reebsApiResponse("/api/customers", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: customerId, reactivate: true }),
+      });
+      if (!response.ok) {
+        throw new Error(await readResponseError(response, "Failed to reactivate customer."));
+      }
+      const reactivated = await response.json();
+      if (isArchivedView) {
+        setCustomers((current) => current.filter((item) => item.id !== customerId));
+      }
+      if (activeCustomer?.id === customerId) {
+        setActiveCustomer((current) => ({ ...current, ...reactivated }));
+        setDetailForm(toCustomerForm(reactivated));
+      }
+      setDetail((current) =>
+        current?.customer?.id === customerId
+          ? { ...current, customer: { ...current.customer, ...reactivated } }
+          : current
+      );
+      pushToast({
+        tone: "success",
+        title: "Customer reactivated",
+        message: `${reactivated?.name || customer?.name || "Customer"} is back in the active list.`,
+      });
+    } catch (err) {
+      console.error("Failed to reactivate customer", err);
+      pushToast({ tone: "danger", title: "Customer not reactivated", message: err.message || "Failed to reactivate customer." });
+    } finally {
+      setReactivatingCustomerId(null);
     }
   };
 
@@ -725,6 +781,11 @@ export default function AdminCustomers() {
         />
 
         <CustomerToolbar
+          statusFilter={statusFilter}
+          onStatusFilterChange={(event) => {
+            setStatusFilter(event.target.value);
+            setCustomerPage(1);
+          }}
           searchTerm={searchTerm}
           onSearchChange={(event) => {
             setSearchTerm(event.target.value);
@@ -776,6 +837,7 @@ export default function AdminCustomers() {
             onKanbanDragStart={handleKanbanDragStart}
             onKanbanDragEnd={handleKanbanDragEnd}
             searchTerm={searchTerm}
+            isArchivedView={isArchivedView}
             canEditCustomer={canEditCustomer}
           />
         ) : null}
@@ -815,8 +877,11 @@ export default function AdminCustomers() {
         selectedSegment={selectedSegment}
         selectedTotals={selectedTotals}
         canViewFinancials={Boolean(detail?.permissions?.canViewFinancials)}
-        canEditCustomer={canEditCustomer}
-        canArchiveCustomer={canArchiveCustomer}
+        canEditCustomer={customerPermissions.canEditCustomer}
+        canArchiveCustomer={customerPermissions.canArchiveCustomer}
+        canReactivateCustomer={canReactivateCustomer}
+        reactivatingCustomerId={reactivatingCustomerId}
+        onReactivate={reactivateCustomer}
         removingCustomerId={removingCustomerId}
         requestStatusSavingId={requestStatusSavingId}
         onClose={closeDetail}

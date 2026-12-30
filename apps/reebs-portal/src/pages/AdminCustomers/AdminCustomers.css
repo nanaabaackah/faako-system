@@ -506,6 +506,12 @@ body.admin-theme .crm-view-tabs .admin-chip:focus-visible {
   border-color: rgba(99, 102, 241, 0.24);
 }
 
+.crm-pill.is-archived {
+  color: var(--admin-muted);
+  background: transparent;
+  border-color: var(--admin-border);
+}
+
 .crm-contact-row {
   display: grid;
   grid-template-columns: 1fr;
