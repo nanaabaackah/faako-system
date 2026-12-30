@@ -600,32 +600,32 @@ body.admin-theme .crm-view-tabs .admin-chip:focus-visible {
   border: 1px solid rgba(248, 113, 113, 0.18);
 }
 
-.crm-modal-panel {
-  max-width: 760px;
-  max-height: min(90vh, 920px);
-  overflow-y: auto;
+/* Customer side panel (CS-09): the shared ERPDrawer, as Stock uses for items. */
+.ui-erp-drawer.crm-drawer {
+  width: min(100%, 52rem);
+  /* A long form needs a solid panel rather than the portal's glass. */
+  background: #ffffff;
 }
 
-.crm-detail-panel {
-  max-width: 980px;
+[data-admin-theme="dark"] .ui-erp-drawer.crm-drawer {
+  background: #0f172a;
 }
 
-.crm-modal-header,
-.crm-detail-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
+.crm-drawer .ui-erp-dialog__header h2 {
+  font-size: 1.25rem;
 }
 
-.crm-detail-header-meta {
+.crm-drawer .ui-erp-dialog__body {
+  display: grid;
+  gap: var(--sys-space-4, 16px);
+  align-content: start;
+}
+
+.crm-detail-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-  color: var(--admin-muted);
-  font-size: 0.88rem;
+  gap: var(--sys-space-2, 8px);
 }
 
 .crm-form {
@@ -710,13 +710,6 @@ body.admin-theme .crm-view-tabs .admin-chip:focus-visible {
   grid-column: 1 / -1;
 }
 
-.crm-modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
 .crm-detail-stat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -731,11 +724,27 @@ body.admin-theme .crm-view-tabs .admin-chip:focus-visible {
   text-decoration: none;
 }
 
+.crm-detail-stat-grid {
+  margin: 0;
+}
+
 .crm-detail-stat {
-  border-radius: 18px;
-  padding: 14px 16px;
   display: grid;
-  gap: 6px;
+  gap: var(--sys-space-1, 4px);
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+}
+
+.crm-detail-stat dt {
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+}
+
+.crm-detail-stat dd {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
 }
 
 .crm-detail-editor,

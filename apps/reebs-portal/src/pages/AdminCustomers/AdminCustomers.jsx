@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatedLoadingState, ERPFormNotice } from "@faako/ui";
+import { AnimatedLoadingState, ERPFormNotice, useToast } from "@faako/ui";
 // Shared admin styles load once from their own chunk (PERF-01), before page rules.
 import "../../styles/admin.css";
 import "./AdminCustomers.css";
@@ -7,14 +7,14 @@ import { AppIcon } from "/src/components/Icon/Icon";
 import { faRotateRight, faUserPlus } from "/src/icons/iconSet";
 import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
-import CustomerCreateModal from "./components/CustomerCreateModal";
-import CustomerDetailModal from "./components/CustomerDetailModal";
+import CustomerCreateDrawer from "./components/CustomerCreateDrawer";
+import CustomerDetailDrawer from "./components/CustomerDetailDrawer";
 import CustomerResultsSection from "./components/CustomerResultsSection";
 import CustomerSummaryPanel from "./components/CustomerSummaryPanel";
 import CustomerToolbar from "./components/CustomerToolbar";
 import TablePagination from "../../components/TablePagination/TablePagination";
-import { useAuth } from "../../components/AuthContext/AuthContext";
-import { normalizeAdminRole } from "../../utils/adminAccess";
+import { useConfirm } from "../../hooks/useConfirm";
+import { reebsApiResponse } from "../../api/client";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   EMPTY_CUSTOMER_FORM,
@@ -33,11 +33,17 @@ import {
   toNumber,
 } from "./crmShared";
 
+const NO_CUSTOMER_PERMISSIONS = {
+  canViewFinancials: false,
+  canEditCustomer: false,
+  canArchiveCustomer: false,
+};
+
 export default function AdminCustomers() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const canMutateCustomers = normalizeAdminRole(user?.role) !== "driver";
+  const confirm = useConfirm();
+  const { pushToast } = useToast();
   const [customers, setCustomers] = useState([]);
   const [customerPage, setCustomerPage] = useState(1);
   const [customerPagination, setCustomerPagination] = useState({
@@ -46,7 +52,8 @@ export default function AdminCustomers() {
     total: 0,
     pageCount: 1,
   });
-  const [customerPermissions, setCustomerPermissions] = useState({ canViewFinancials: false });
+  // The API says what this person may do (CS-07); the page only hides what it would refuse.
+  const [customerPermissions, setCustomerPermissions] = useState(NO_CUSTOMER_PERMISSIONS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
@@ -66,7 +73,6 @@ export default function AdminCustomers() {
   const [detailSaving, setDetailSaving] = useState(false);
   const [requestStatusSavingId, setRequestStatusSavingId] = useState(null);
   const [detailError, setDetailError] = useState("");
-  const [detailStatus, setDetailStatus] = useState("");
   const [detail, setDetail] = useState(null);
   const [detailForm, setDetailForm] = useState(EMPTY_CUSTOMER_FORM);
   const [removingCustomerId, setRemovingCustomerId] = useState(null);
@@ -104,14 +110,14 @@ export default function AdminCustomers() {
         pageSize: "25",
       });
       if (query.trim()) params.set("q", query.trim());
-      const response = await fetch(`/api/customers?${params.toString()}`);
+      const response = await reebsApiResponse(`/api/customers?${params.toString()}`);
       if (!response.ok) {
         throw new Error(await readResponseError(response, "Failed to load customers."));
       }
       const payload = await response.json();
       setCustomers(Array.isArray(payload?.items) ? payload.items : []);
       setCustomerPagination(payload?.pagination || { page, pageSize: 25, total: 0, pageCount: 1 });
-      setCustomerPermissions(payload?.permissions || { canViewFinancials: false });
+      setCustomerPermissions({ ...NO_CUSTOMER_PERMISSIONS, ...(payload?.permissions || {}) });
       setCustomerPage(Number(payload?.pagination?.page || page));
     } catch (err) {
       console.error("Failed to load customers", err);
@@ -293,8 +299,11 @@ export default function AdminCustomers() {
     );
   };
 
+  const canEditCustomer = customerPermissions.canEditCustomer;
+  const canArchiveCustomer = customerPermissions.canArchiveCustomer;
+
   const moveCustomerToSegment = async (customer, nextSegment) => {
-    if (!canMutateCustomers) return;
+    if (!canEditCustomer) return;
     const customerId = Number(customer?.id);
     if (!Number.isFinite(customerId) || !CUSTOMER_SEGMENTS.has(nextSegment)) return;
     if (movingCustomerId === customerId || customer.segment === nextSegment) {
@@ -306,9 +315,6 @@ export default function AdminCustomers() {
     const previousOverride = customer.segmentOverride ?? null;
 
     setMovingCustomerId(customerId);
-    setError("");
-    setDetailError("");
-    setDetailStatus("");
     setCustomers((current) =>
       current.map((item) =>
         item.id === customerId
@@ -321,7 +327,7 @@ export default function AdminCustomers() {
     );
 
     try {
-      const response = await fetch("/api/customers", {
+      const response = await reebsApiResponse("/api/customers", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -349,9 +355,11 @@ export default function AdminCustomers() {
           : current
       );
 
-      if (activeCustomer?.id === customerId) {
-        setDetailStatus(`Moved to ${getSegmentLabel(nextSegment)}.`);
-      }
+      pushToast({
+        tone: "success",
+        title: "Customer moved",
+        message: `${customer.name || "Customer"} is now ${getSegmentLabel(nextSegment)}.`,
+      });
     } catch (err) {
       console.error("Failed to move customer", err);
       setCustomers((current) =>
@@ -364,12 +372,7 @@ export default function AdminCustomers() {
             : item
         )
       );
-
-      if (activeCustomer?.id === customerId) {
-        setDetailError(err.message || "Failed to move customer.");
-      } else {
-        setError(err.message || "Failed to move customer.");
-      }
+      pushToast({ tone: "danger", title: "Customer not moved", message: err.message || "Failed to move customer." });
     } finally {
       setMovingCustomerId(null);
       setDraggedCustomerId(null);
@@ -423,14 +426,19 @@ export default function AdminCustomers() {
     await moveCustomerToSegment(customer, segment);
   };
 
-  const closeCreate = () => {
-    if (isCreateDirty && !window.confirm("Discard the unsaved customer details?")) return;
+  const closeCreate = async () => {
+    if (isCreateDirty && !(await confirm({
+      title: "Discard this customer?",
+      message: "The details you entered have not been saved.",
+      confirmLabel: "Discard",
+      cancelLabel: "Keep editing",
+    }))) return;
     setCreateOpen(false);
     setCreateError("");
   };
 
   const openCreate = () => {
-    if (!canMutateCustomers) return;
+    if (!canEditCustomer) return;
     setCreateError("");
     setCreateForm(EMPTY_CUSTOMER_FORM);
     setCreateOpen(true);
@@ -442,20 +450,21 @@ export default function AdminCustomers() {
   };
 
   const archiveCustomer = async (customer) => {
-    if (!canMutateCustomers) return;
+    if (!canArchiveCustomer) return;
     const customerId = Number(customer?.id);
     if (!Number.isFinite(customerId) || removingCustomerId === customerId) return;
 
-    const confirmed = window.confirm(`Archive ${customer?.name || "this customer"}?`);
+    const confirmed = await confirm({
+      title: "Archive this customer?",
+      message: `${customer?.name || "This customer"} moves to Archived. Their orders, bookings and enquiries are kept, and an Owner or Admin can reactivate them.`,
+      confirmLabel: "Archive",
+    });
     if (!confirmed) return;
 
     setRemovingCustomerId(customerId);
-    setError("");
-    setDetailError("");
-    setDetailStatus("");
 
     try {
-      const response = await fetch("/api/customers", {
+      const response = await reebsApiResponse("/api/customers", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: customerId }),
@@ -466,17 +475,14 @@ export default function AdminCustomers() {
       }
 
       setCustomers((current) => current.filter((item) => item.id !== customerId));
+      pushToast({ tone: "success", title: "Customer archived", message: `${customer?.name || "Customer"} moved to Archived.` });
 
       if (activeCustomer?.id === customerId) {
-        closeDetail({ force: true });
+        await closeDetail({ force: true });
       }
     } catch (err) {
       console.error("Failed to archive customer", err);
-      if (activeCustomer?.id === customerId) {
-        setDetailError(err.message || "Failed to archive customer.");
-      } else {
-        setError(err.message || "Failed to archive customer.");
-      }
+      pushToast({ tone: "danger", title: "Customer not archived", message: err.message || "Failed to archive customer." });
     } finally {
       setRemovingCustomerId(null);
     }
@@ -490,7 +496,6 @@ export default function AdminCustomers() {
     setDetailOpen(true);
     setDetailLoading(true);
     setDetailError("");
-    setDetailStatus("");
     setDetail({
       customer,
       orders: [],
@@ -505,7 +510,7 @@ export default function AdminCustomers() {
     setDetailForm(toCustomerForm(customer));
 
     try {
-      const response = await fetch(`/api/customers?id=${customer.id}`);
+      const response = await reebsApiResponse(`/api/customers?id=${customer.id}`);
       if (detailRequestRef.current !== requestId) return;
       if (!response.ok) {
         throw new Error(await readResponseError(response, "Failed to load customer."));
@@ -525,21 +530,25 @@ export default function AdminCustomers() {
     }
   };
 
-  const closeDetail = (options = {}) => {
-    if (options?.force !== true && isDetailDirty && !window.confirm("Discard the unsaved customer changes?")) return;
+  const closeDetail = async (options = {}) => {
+    if (options?.force !== true && isDetailDirty && !(await confirm({
+      title: "Leave without saving?",
+      message: `Your changes to ${detailForm.name || "this customer"} have not been saved.`,
+      confirmLabel: "Discard changes",
+      cancelLabel: "Keep editing",
+    }))) return;
     detailRequestRef.current += 1;
     setDetailOpen(false);
     setActiveCustomer(null);
     setDetail(null);
     setDetailError("");
-    setDetailStatus("");
     setDetailLoading(false);
     setDetailSaving(false);
     setRequestStatusSavingId(null);
     setDetailForm(EMPTY_CUSTOMER_FORM);
     const params = new URLSearchParams(location.search);
     if (params.has("id")) {
-      navigate("/admin/customers", { replace: true });
+      navigate(location.pathname, { replace: true });
     }
   };
 
@@ -555,7 +564,6 @@ export default function AdminCustomers() {
 
   const handleDetailFormChange = (field, value) => {
     setDetailError("");
-    setDetailStatus("");
     setDetailForm((current) => ({ ...current, [field]: value }));
   };
 
@@ -565,10 +573,9 @@ export default function AdminCustomers() {
 
     setDetailSaving(true);
     setDetailError("");
-    setDetailStatus("");
 
     try {
-      const response = await fetch("/api/customers", {
+      const response = await reebsApiResponse("/api/customers", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -595,10 +602,10 @@ export default function AdminCustomers() {
           }
           : current
       );
-      setDetailStatus("Saved.");
+      pushToast({ tone: "success", title: "Customer saved", message: `${updated?.name || "Customer"} is up to date.` });
     } catch (err) {
       console.error("Failed to save customer", err);
-      setDetailError(err.message || "Failed to save customer.");
+      pushToast({ tone: "danger", title: "Customer not saved", message: err.message || "Failed to save customer." });
     } finally {
       setDetailSaving(false);
     }
@@ -610,7 +617,7 @@ export default function AdminCustomers() {
     setCreateError("");
 
     try {
-      const response = await fetch("/api/customers", {
+      const response = await reebsApiResponse("/api/customers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -629,6 +636,7 @@ export default function AdminCustomers() {
       }
       setCreateForm(EMPTY_CUSTOMER_FORM);
       setCreateOpen(false);
+      pushToast({ tone: "success", title: "Customer added", message: `${created?.name || "Customer"} was added.` });
       setCustomerPage(1);
       await loadCustomers({ page: 1, query: searchTerm });
     } catch (err) {
@@ -644,11 +652,9 @@ export default function AdminCustomers() {
     if (!Number.isFinite(requestId) || !status || requestStatusSavingId === requestId) return;
 
     setRequestStatusSavingId(requestId);
-    setDetailError("");
-    setDetailStatus("");
 
     try {
-      const response = await fetch("/api/contactRequests", {
+      const response = await reebsApiResponse("/api/contactRequests", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: requestId, status }),
@@ -670,11 +676,11 @@ export default function AdminCustomers() {
           }
           : current
       );
-      setDetailStatus("Contact request updated.");
+      pushToast({ tone: "success", title: "Enquiry updated", message: `Status set to ${String(status).replaceAll("_", " ")}.` });
       await loadCustomers({ page: customerPage, query: searchTerm });
     } catch (err) {
       console.error("Failed to update contact request", err);
-      setDetailError(err.message || "Failed to update contact request.");
+      pushToast({ tone: "danger", title: "Enquiry not updated", message: err.message || "Failed to update the enquiry." });
     } finally {
       setRequestStatusSavingId(null);
     }
@@ -683,12 +689,12 @@ export default function AdminCustomers() {
   return (
     <div className="admin-page crm-page">
       <div className="admin-shell crm-shell">
-        <AdminBreadcrumb items={[{ label: "CRM" }]} />
+        <AdminBreadcrumb items={[{ label: "Customers" }]} />
 
         <AdminPageHeader
           copyClassName="crm-header-copy"
           actionsClassName="admin-header-actions crm-header-actions"
-          title="CRM"
+          title="Customers"
           actions={(
             <>
               <button
@@ -701,7 +707,7 @@ export default function AdminCustomers() {
                 <AppIcon icon={faRotateRight} />
                 <span className="admin-action-label">Refresh</span>
               </button>
-              {canMutateCustomers ? (
+              {canEditCustomer ? (
                 <button type="button" className="admin-primary crm-button" onClick={openCreate}>
                   <AppIcon icon={faUserPlus} />
                   Add customer
@@ -742,7 +748,7 @@ export default function AdminCustomers() {
             compact
             className="glass-card crm-loading-state admin-module-loading"
             title="Loading customers"
-            message="Preparing CRM history and segments."
+            message="Preparing customer history and segments."
             variant="dashboard"
           />
         ) : null}
@@ -763,13 +769,14 @@ export default function AdminCustomers() {
             onKanbanDrop={handleKanbanDrop}
             onOpenDetail={openDetail}
             onArchiveCustomer={archiveCustomer}
+            canArchiveCustomer={canArchiveCustomer}
             removingCustomerId={removingCustomerId}
             draggedCustomerId={draggedCustomerId}
             movingCustomerId={movingCustomerId}
             onKanbanDragStart={handleKanbanDragStart}
             onKanbanDragEnd={handleKanbanDragEnd}
             searchTerm={searchTerm}
-            canMutateCustomers={canMutateCustomers}
+            canEditCustomer={canEditCustomer}
           />
         ) : null}
 
@@ -785,7 +792,7 @@ export default function AdminCustomers() {
         ) : null}
       </div>
 
-      <CustomerCreateModal
+      <CustomerCreateDrawer
         isOpen={createOpen}
         createForm={createForm}
         createError={createError}
@@ -796,7 +803,7 @@ export default function AdminCustomers() {
         onFormChange={handleCreateFormChange}
       />
 
-      <CustomerDetailModal
+      <CustomerDetailDrawer
         isOpen={detailOpen}
         customer={selectedCustomer}
         detailForm={detailForm}
@@ -804,13 +811,12 @@ export default function AdminCustomers() {
         detailLoading={detailLoading}
         detailSaving={detailSaving}
         detailError={detailError}
-        detailStatus={detailStatus}
         onDetailErrorClear={() => setDetailError("")}
-        onDetailStatusClear={() => setDetailStatus("")}
         selectedSegment={selectedSegment}
         selectedTotals={selectedTotals}
         canViewFinancials={Boolean(detail?.permissions?.canViewFinancials)}
-        canMutateCustomers={canMutateCustomers}
+        canEditCustomer={canEditCustomer}
+        canArchiveCustomer={canArchiveCustomer}
         removingCustomerId={removingCustomerId}
         requestStatusSavingId={requestStatusSavingId}
         onClose={closeDetail}

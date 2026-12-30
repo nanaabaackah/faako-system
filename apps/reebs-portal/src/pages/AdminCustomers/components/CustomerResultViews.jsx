@@ -2,7 +2,7 @@ import React from "react";
 import CustomerArchiveButton from "./CustomerArchiveButton";
 import { getSegmentLabel, getTouchLabel } from "../crmShared";
 
-export function CustomerResultCard({ customer, onOpen, onArchive, isRemoving, canMutateCustomers }) {
+export function CustomerResultCard({ customer, onOpen, onArchive, isRemoving, canArchiveCustomer }) {
   return (
     <article className="bubble-card crm-customer-card">
       <button
@@ -42,7 +42,7 @@ export function CustomerResultCard({ customer, onOpen, onArchive, isRemoving, ca
         </div>
       </button>
 
-      {canMutateCustomers ? (
+      {canArchiveCustomer ? (
         <CustomerArchiveButton
           customer={customer}
           onArchive={onArchive}
@@ -63,14 +63,15 @@ export function CustomerKanbanCard({
   isMoving,
   onDragStart,
   onDragEnd,
-  canMutateCustomers,
+  canEditCustomer,
+  canArchiveCustomer,
 }) {
   return (
     <article
       className={`bubble-card crm-card crm-card--compact crm-kanban-card ${
         isDragging ? "is-dragging" : ""
       } ${isMoving ? "is-moving" : ""}`}
-      draggable={canMutateCustomers && !isRemoving && !isMoving}
+      draggable={canEditCustomer && !isRemoving && !isMoving}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
     >
@@ -105,7 +106,7 @@ export function CustomerKanbanCard({
         </div>
       </button>
 
-      {canMutateCustomers ? (
+      {canArchiveCustomer ? (
         <CustomerArchiveButton
           customer={customer}
           onArchive={onArchive}
@@ -117,7 +118,7 @@ export function CustomerKanbanCard({
   );
 }
 
-export function CustomerListTable({ customers, onOpen, onArchive, removingCustomerId, canMutateCustomers }) {
+export function CustomerListTable({ customers, onOpen, onArchive, removingCustomerId, canArchiveCustomer }) {
   const ordersTotal = customers.reduce((sum, customer) => sum + Number(customer.orders || 0), 0);
   const bookingsTotal = customers.reduce((sum, customer) => sum + Number(customer.bookings || 0), 0);
 
@@ -186,7 +187,7 @@ export function CustomerListTable({ customers, onOpen, onArchive, removingCustom
                   </div>
                 </td>
                 <td className="crm-table-action">
-                  {canMutateCustomers ? (
+                  {canArchiveCustomer ? (
                     <CustomerArchiveButton
                       customer={customer}
                       onArchive={onArchive}

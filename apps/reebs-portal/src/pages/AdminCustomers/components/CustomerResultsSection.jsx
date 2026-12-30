@@ -22,7 +22,8 @@ export default function CustomerResultsSection({
   onKanbanDragStart,
   onKanbanDragEnd,
   searchTerm,
-  canMutateCustomers,
+  canEditCustomer,
+  canArchiveCustomer,
 }) {
   if (!visibleCustomers.length) {
     return (
@@ -59,7 +60,8 @@ export default function CustomerResultsSection({
                     customer={customer}
                     onOpen={onOpenDetail}
                     onArchive={onArchiveCustomer}
-                    canMutateCustomers={canMutateCustomers}
+                    canEditCustomer={canEditCustomer}
+                    canArchiveCustomer={canArchiveCustomer}
                     isRemoving={removingCustomerId === customer.id}
                     isDragging={draggedCustomerId === customer.id}
                     isMoving={movingCustomerId === customer.id}
@@ -83,7 +85,8 @@ export default function CustomerResultsSection({
         customers={visibleCustomers}
         onOpen={onOpenDetail}
         onArchive={onArchiveCustomer}
-        canMutateCustomers={canMutateCustomers}
+        canEditCustomer={canEditCustomer}
+        canArchiveCustomer={canArchiveCustomer}
         removingCustomerId={removingCustomerId}
       />
     );
@@ -97,7 +100,8 @@ export default function CustomerResultsSection({
           customer={customer}
           onOpen={onOpenDetail}
           onArchive={onArchiveCustomer}
-          canMutateCustomers={canMutateCustomers}
+          canEditCustomer={canEditCustomer}
+          canArchiveCustomer={canArchiveCustomer}
           isRemoving={removingCustomerId === customer.id}
         />
       ))}

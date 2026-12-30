@@ -9,7 +9,7 @@ export default function CustomerActivityList({
   keyPrefix,
 }) {
   return (
-    <section className="glass-card crm-detail-block">
+    <section className="crm-detail-block">
       <div className="crm-detail-block-header">
         <h3>{title}</h3>
         <span>{items.length}</span>
