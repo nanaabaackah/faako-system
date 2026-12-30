@@ -153,6 +153,24 @@ const duplicateWarning = (event, candidates) => respond(event, 409, {
   candidates,
 }, { methods: VENDOR_METHODS });
 
+// Bank and Mobile Money details (D3, SU-09): never in the list, masked in a
+// supplier's detail, and shown in full only through an audited reveal.
+const MASK = "\u2022\u2022\u2022\u2022";
+const PAYMENT_FIELDS = ["bankAccount", "mobileMoneyNumber"];
+const maskPaymentValue = (value) => {
+  const compact = cleanText(value).replace(/\s+/g, "");
+  if (!compact) return null;
+  return compact.length > 4 ? `${MASK} ${compact.slice(-4)}` : MASK;
+};
+const hasPaymentDetails = (vendor) => PAYMENT_FIELDS.some((field) => Boolean(cleanText(vendor?.[field])));
+const toMaskedVendor = (vendor) => vendor && {
+  ...vendor,
+  bankAccount: maskPaymentValue(vendor.bankAccount),
+  mobileMoneyNumber: maskPaymentValue(vendor.mobileMoneyNumber),
+  hasPaymentDetails: hasPaymentDetails(vendor),
+  paymentDetailsMasked: true,
+};
+
 const uniqueTextList = (values = []) => {
   const seen = new Set();
   const list = [];
@@ -286,6 +304,35 @@ export async function handler(event = {}) {
     // per-request information_schema checks are gone (SU-07).
 
     if (event.httpMethod === "GET") {
+      const detailId = Number(event.queryStringParameters?.id);
+      if (event.queryStringParameters?.id !== undefined) {
+        if (!Number.isInteger(detailId) || detailId <= 0) {
+          return respond(event, 400, { error: "Enter a valid supplier id." }, { methods: VENDOR_METHODS });
+        }
+        const vendorResult = await client.query(
+          `SELECT ${VENDOR_RETURNING} FROM "vendor" WHERE id = $1 AND "organizationId" = $2`,
+          [detailId, organizationId]
+        );
+        const vendor = vendorResult.rows?.[0];
+        if (!vendor) return respond(event, 404, { error: "Vendor not found." }, { methods: VENDOR_METHODS });
+        // The supplier's linked products, for its detail (SU-08). Deleted products are left out.
+        const productsResult = await client.query(
+          `SELECT p.id, p.name, p.sku, p.stock, COALESCE(p."isArchived", false) AS "isArchived"
+           FROM "productVendorLink" l
+           JOIN "product" p ON p.id = l."productId" AND p."organizationId" = l."organizationId"
+           WHERE l."organizationId" = $1
+             AND l."vendorId" = $2
+             AND COALESCE(p."isDeleted", false) = false
+           ORDER BY p.name ASC
+           LIMIT 200`,
+          [organizationId, detailId]
+        );
+        return respond(event, 200, {
+          ...toMaskedVendor(vendor),
+          linkedProducts: productsResult.rows || [],
+        }, { methods: VENDOR_METHODS });
+      }
+
       const params = [organizationId];
       const status = cleanText(event.queryStringParameters?.status).toLowerCase() || "active";
       if (!Object.prototype.hasOwnProperty.call(VENDOR_STATUS_FILTERS, status)) {
@@ -299,11 +346,10 @@ export async function handler(event = {}) {
           v."contactName",
           v.email,
           v.phone,
-          v."mobileMoneyNumber",
           v.address,
-          v."bankName",
-          v."bankAccount",
           v."leadTimeDays",
+          (NULLIF(BTRIM(COALESCE(v."bankAccount", '')), '') IS NOT NULL
+            OR NULLIF(BTRIM(COALESCE(v."mobileMoneyNumber", '')), '') IS NOT NULL) AS "hasPaymentDetails",
           COALESCE(v."suppliedItems", '{}'::text[]) AS "suppliedItems",
           v.notes,
           v."archivedAt",
@@ -320,8 +366,10 @@ export async function handler(event = {}) {
         vendorIds: vendorRows.map((vendor) => vendor.id),
       });
 
-      return respond(event, 200, vendorRows.map((vendor) => {
-        const summary = vendorSummaries.get(Number(vendor.id)) || {};
+      return respond(event, 200, vendorRows.map((row) => {
+        const summary = vendorSummaries.get(Number(row.id)) || {};
+        // Belt and braces: payment fields never leave in a list row.
+        const { bankName: _bankName, bankAccount: _bankAccount, mobileMoneyNumber: _mobileMoney, ...vendor } = row;
         return {
           ...vendor,
           products: Number(summary.products || 0),
@@ -343,6 +391,37 @@ export async function handler(event = {}) {
 
     if (event.httpMethod === "PATCH") {
       const action = cleanText(payload.action).toLowerCase();
+      if (action === "reveal-payment") {
+        const id = Number(payload.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          return respond(event, 400, { error: "Vendor id is required." }, { methods: VENDOR_METHODS });
+        }
+        // The audit entry is written first; if it fails, nothing is revealed.
+        const revealed = await inTransaction(client, async () => {
+          const result = await client.query(
+            `SELECT id, name, "bankName", "bankAccount", "mobileMoneyNumber"
+             FROM "vendor" WHERE id = $1 AND "organizationId" = $2`,
+            [id, organizationId]
+          );
+          const vendor = result.rows?.[0];
+          if (!vendor) return null;
+          await writeVendorAudit(client, event, {
+            authUser,
+            organizationId,
+            action: "VENDOR_PAYMENT_VIEWED",
+            vendor,
+            summary: `Viewed payment details for vendor ${vendor.name}.`,
+          });
+          return vendor;
+        });
+        if (!revealed) return respond(event, 404, { error: "Vendor not found." }, { methods: VENDOR_METHODS });
+        return respond(event, 200, {
+          id: revealed.id,
+          bankName: revealed.bankName,
+          bankAccount: revealed.bankAccount,
+          mobileMoneyNumber: revealed.mobileMoneyNumber,
+        }, { methods: VENDOR_METHODS });
+      }
       if (action === "archive" || action === "reactivate") {
         const id = Number(payload.id);
         if (!Number.isInteger(id) || id <= 0) {
@@ -387,7 +466,7 @@ export async function handler(event = {}) {
             error: archiving ? "This supplier is already archived." : "This supplier is already active.",
           }, { methods: VENDOR_METHODS });
         }
-        return respond(event, 200, outcome.vendor, { methods: VENDOR_METHODS });
+        return respond(event, 200, toMaskedVendor(outcome.vendor), { methods: VENDOR_METHODS });
       }
       if (action !== "autolink-products") {
         return respond(event, 400, { error: "Unsupported vendor action." }, { methods: VENDOR_METHODS });
@@ -529,6 +608,13 @@ export async function handler(event = {}) {
       }, { methods: VENDOR_METHODS });
     }
 
+    // A masked value sent back would overwrite the real one.
+    if (PAYMENT_FIELDS.some((field) => typeof payload[field] === "string" && payload[field].includes("\u2022"))) {
+      return respond(event, 400, {
+        code: "VALIDATION_FAILED",
+        error: "Reveal the payment details before changing them.",
+      }, { methods: VENDOR_METHODS });
+    }
     const invalid = validateVendorPayload(payload, { partial: event.httpMethod === "PUT" });
     if (invalid) return respond(event, 400, invalid, { methods: VENDOR_METHODS });
 
@@ -587,7 +673,7 @@ export async function handler(event = {}) {
         });
         return vendor;
       });
-      return respond(event, 200, created, { methods: VENDOR_METHODS });
+      return respond(event, 200, toMaskedVendor(created), { methods: VENDOR_METHODS });
     }
 
     const id = Number(payload.id);
@@ -705,7 +791,7 @@ export async function handler(event = {}) {
         error: "This vendor was changed by someone else. Reload it and try again.",
       }, { methods: VENDOR_METHODS });
     }
-    return respond(event, 200, outcome.vendor, { methods: VENDOR_METHODS });
+    return respond(event, 200, toMaskedVendor(outcome.vendor), { methods: VENDOR_METHODS });
   } catch (error) {
     requestLogger.error({ err: error, eventName: "vendors.request.failed", method: event.httpMethod }, "Vendor request failed");
     return respond(event, 500, { error: "Failed to process vendors." }, { methods: VENDOR_METHODS });

@@ -37,6 +37,13 @@ globalThis[key] = {
     if (/^SELECT id, name, "archivedAt" FROM "vendor"/.test(text)) {
       return { rowCount: (state.duplicates || []).length, rows: state.duplicates || [] };
     }
+    if (/^SELECT id, name, "contactName", email, phone, "mobileMoneyNumber"/.test(text)) return { rowCount: 1, rows: [vendorRow] };
+    if (/^SELECT id, name, "bankName", "bankAccount", "mobileMoneyNumber" FROM "vendor"/.test(text)) {
+      return { rowCount: 1, rows: [{ id: 3, name: vendorRow.name, bankName: "Bank", bankAccount: "0012345678", mobileMoneyNumber: "0241234567" }] };
+    }
+    if (/FROM "productVendorLink" l JOIN "product" p/.test(text)) {
+      return { rowCount: 1, rows: [{ id: 11, name: "Gold foil balloon", sku: "BAL-11", stock: 4, isArchived: false }] };
+    }
     if (/^SELECT id FROM "vendor" WHERE id = \$1/.test(text)) return { rowCount: state.exists === false ? 0 : 1, rows: [{ id: 3 }] };
     if (/^UPDATE "vendor"/.test(text)) {
       const rowCount = state.updateRowCount ?? 1;
@@ -317,5 +324,61 @@ test("auto-link only uses active suppliers (SU-04)", async () => {
   await send("PATCH", { action: "autolink-products" });
   const vendorQuery = state.calls.find(({ sql }) => sql.startsWith("SELECT v.id, v.name, COALESCE"));
   assert.match(vendorQuery.sql, /v\."archivedAt" IS NULL/);
+});
+
+test("the supplier list never carries bank or Mobile Money details (SU-09)", async () => {
+  reset();
+  const response = await send("GET");
+  const sql = listSql();
+  // Only the yes/no check reads them; no payment column is selected.
+  assert.doesNotMatch(sql, /, v\."(bankAccount|mobileMoneyNumber|bankName)"/);
+  assert.match(sql, /AS "hasPaymentDetails"/);
+  const body = response.body;
+  for (const value of ["0000000000", "0200000000"]) assert.equal(body.includes(value), false);
+});
+
+test("a supplier's detail masks payment details and lists its products (SU-09, SU-08)", async () => {
+  reset();
+  const response = await handler({ httpMethod: "GET", queryStringParameters: { id: "3" } });
+  assert.equal(response.statusCode, 200);
+  const vendor = JSON.parse(response.body);
+  assert.equal(vendor.bankAccount, "\u2022\u2022\u2022\u2022 0000");
+  assert.equal(vendor.mobileMoneyNumber, "\u2022\u2022\u2022\u2022 0000");
+  assert.equal(vendor.hasPaymentDetails, true);
+  assert.deepEqual(vendor.linkedProducts.map((product) => product.name), ["Gold foil balloon"]);
+  const productQuery = state.calls.find(({ sql }) => /FROM "productVendorLink" l JOIN/.test(sql));
+  assert.deepEqual(productQuery.values, [7, 3]);
+  assert.match(productQuery.sql, /"isDeleted", false\) = false/);
+
+  reset();
+  assert.equal((await handler({ httpMethod: "GET", queryStringParameters: { id: "abc" } })).statusCode, 400);
+});
+
+test("revealing payment details is audited first, without the values (SU-09)", async () => {
+  reset();
+  const response = await send("PATCH", { action: "reveal-payment", id: 3 });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(JSON.parse(response.body), {
+    id: 3, bankName: "Bank", bankAccount: "0012345678", mobileMoneyNumber: "0241234567",
+  });
+  assert.deepEqual(sqlTrail(), ["BEGIN", "SELECT id, name,", "AUDIT VENDOR_PAYMENT_VIEWED", "COMMIT"]);
+  const audit = JSON.stringify(audits()[0].values);
+  assert.equal(audit.includes("0012345678") || audit.includes("0241234567"), false);
+
+  reset({ auditFails: true });
+  const failed = await send("PATCH", { action: "reveal-payment", id: 3 });
+  assert.equal(failed.statusCode, 500);
+  assert.equal(failed.body.includes("0012345678"), false);
+});
+
+test("edits answer with masked payment details and refuse a masked value (SU-09)", async () => {
+  reset({ updatedRow: { ...vendorRow, phone: "+233 24 111 1111" } });
+  const saved = JSON.parse((await send("PUT", { id: 3, phone: "+233 24 111 1111" })).body);
+  assert.equal(saved.bankAccount, "\u2022\u2022\u2022\u2022 0000");
+
+  reset();
+  const masked = await send("PUT", { id: 3, bankAccount: "\u2022\u2022\u2022\u2022 0000" });
+  assert.equal(masked.statusCode, 400);
+  assert.equal(vendorUpdate(), undefined);
 });
 
