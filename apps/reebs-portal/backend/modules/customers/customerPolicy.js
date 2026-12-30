@@ -26,6 +26,17 @@ export const CUSTOMER_ERROR_CODES = Object.freeze({
   PERMISSION_DENIED: "PERMISSION_DENIED",
 });
 
+// Unique keys on customer identity. The partial ones come from migration
+// 20261230120000_customer_identity_unique (CS-05).
+const CUSTOMER_IDENTITY_CONSTRAINTS = new Set([
+  "customer_org_normalizedEmail_active_key",
+  "customer_org_normalizedPhone_active_key",
+  "customer_organizationId_email_key",
+]);
+
+export const isCustomerIdentityConflict = (error) =>
+  error?.code === "23505" && CUSTOMER_IDENTITY_CONSTRAINTS.has(error?.constraint);
+
 export const toCustomerValidationError = (errors = []) => {
   const first = errors[0] || {};
   const messages = {

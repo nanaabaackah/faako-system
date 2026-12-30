@@ -11,15 +11,23 @@ const enquiry = {
 };
 
 // A fake client that answers the duplicate lookup with `existing` and records every query.
-const createClient = ({ existing = null } = {}) => {
+const createClient = ({ existing = null, insertConflict = null, winner = null } = {}) => {
   const calls = [];
   let nextId = 900;
+  let lookups = 0;
   return {
     calls,
     query: async (sql, values = []) => {
       calls.push({ sql, values });
-      if (/"matchReason"/.test(sql)) return { rows: existing ? [existing] : [] };
-      if (/INSERT INTO "customer"/.test(sql)) return { rows: [{ id: 501 }] };
+      if (/"matchReason"/.test(sql)) {
+        lookups += 1;
+        if (winner && lookups > 1) return { rows: [winner] };
+        return { rows: existing ? [existing] : [] };
+      }
+      if (/INSERT INTO "customer"/.test(sql)) {
+        if (insertConflict) throw insertConflict;
+        return { rows: [{ id: 501 }] };
+      }
       if (/FROM "customer" c\s+WHERE c\.id = \$1/.test(sql)) {
         return { rows: [{ id: values[0], reference: "CUS-000501", customerType: "individual", name: enquiry.name }] };
       }
@@ -109,4 +117,28 @@ test("linking an existing customer writes no creation audit entry", async () => 
   const client = createClient({ existing: { ...archivedCustomer, deletedAt: null } });
   await createCrmContactRequest(client, 1, enquiry);
   assert.equal(client.calls.some(({ sql }) => /INSERT INTO "auditLog"/.test(sql)), false);
+});
+
+test("a simultaneous enquiry with the same phone falls back to the record created first (CS-05)", async () => {
+  const client = createClient({
+    insertConflict: Object.assign(new Error("duplicate key value violates unique constraint"), {
+  code: "23505",
+  constraint: "customer_org_normalizedPhone_active_key",
+}),
+    winner: { ...archivedCustomer, id: 77, deletedAt: null, matchReason: "exact_phone" },
+  });
+  const result = await createCrmContactRequest(client, 1, enquiry);
+
+  assert.equal(result.customer.id, 77);
+  const sqls = client.calls.map(({ sql }) => sql);
+  assert.ok(sqls.includes("SAVEPOINT crm_customer_create"));
+  assert.ok(sqls.includes("ROLLBACK TO SAVEPOINT crm_customer_create"));
+  assert.equal(sqls.some((sql) => /INSERT INTO "auditLog"/.test(sql)), false, "nothing was created, so nothing is audited");
+  assert.equal(sqls.at(-1), "COMMIT");
+});
+
+test("any other insert error still fails the enquiry", async () => {
+  const client = createClient({ insertConflict: new Error("connection lost") });
+  await assert.rejects(createCrmContactRequest(client, 1, enquiry), /connection lost/);
+  assert.equal(client.calls.at(-1).sql, "ROLLBACK");
 });

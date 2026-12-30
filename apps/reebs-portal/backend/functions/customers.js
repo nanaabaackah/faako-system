@@ -7,6 +7,7 @@ import { loadWaterCustomerDetail } from "../modules/water/customerDetail.js";
 import { buildCustomerInput, getCustomerIdentitySearchTerms } from "../modules/customers/customerIdentity.js";
 import {
   CUSTOMER_ERROR_CODES,
+  isCustomerIdentityConflict,
   parseCustomerPage,
   parseCustomerScope,
   toCustomerValidationError,
@@ -101,6 +102,11 @@ const inTransaction = async (client, work) => {
     throw error;
   }
 };
+
+const identityConflict = (event) => json(event, 409, {
+  code: CUSTOMER_ERROR_CODES.ALREADY_EXISTS,
+  error: "That phone number or email already belongs to another customer.",
+});
 
 const loadCoreCustomerDetail = async (client, organizationId, customerId, {
   canReadFinancials,
@@ -346,6 +352,8 @@ export async function handler(event = {}) {
         return json(event, 201, customer);
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
+        // Another request created the same identity first (CS-05).
+        if (isCustomerIdentityConflict(error)) return identityConflict(event);
         throw error;
       }
     }
@@ -375,12 +383,19 @@ export async function handler(event = {}) {
       }
       const input = buildCustomerInput({ ...current, ...body });
       if (input.errors.length) return json(event, 400, toCustomerValidationError(input.errors));
-      const duplicates = await findCustomerDuplicates(client, organizationId, input.value, { excludeId: customerId });
+      // Archived customers count too: their email is still unique, and moving their
+      // phone onto another record would split one customer's history (CS-05).
+      const duplicates = await findCustomerDuplicates(client, organizationId, input.value, {
+        excludeId: customerId,
+        includeArchived: true,
+      });
       const exact = duplicates.find((candidate) => candidate.matchReason.startsWith("exact_"));
       if (exact) {
         return json(event, 409, {
           code: CUSTOMER_ERROR_CODES.ALREADY_EXISTS,
-          error: "That phone number or email already belongs to another customer.",
+          error: exact.deletedAt
+            ? "That phone number or email belongs to an archived customer. Reactivate that record instead."
+            : "That phone number or email already belongs to another customer.",
           candidate: customerSummary(exact),
         });
       }
@@ -392,18 +407,24 @@ export async function handler(event = {}) {
           return json(event, 400, { error: "Invalid customer segment." });
         }
       }
-      const customer = await inTransaction(client, async () => {
-        const updated = await updateCustomer(client, organizationId, customerId, input.value, { segmentOverride });
-        if (!updated) return null;
-        await writeCustomerAudit(client, event, {
-          authUser,
-          organizationId,
-          action: "CUSTOMER_UPDATED",
-          customer: updated,
-          metadata: { fields: Object.keys(body).filter((key) => key !== "id") },
+      let customer;
+      try {
+        customer = await inTransaction(client, async () => {
+          const updated = await updateCustomer(client, organizationId, customerId, input.value, { segmentOverride });
+          if (!updated) return null;
+          await writeCustomerAudit(client, event, {
+            authUser,
+            organizationId,
+            action: "CUSTOMER_UPDATED",
+            customer: updated,
+            metadata: { fields: Object.keys(body).filter((key) => key !== "id") },
+          });
+          return updated;
         });
-        return updated;
-      });
+      } catch (error) {
+        if (isCustomerIdentityConflict(error)) return identityConflict(event);
+        throw error;
+      }
       if (!customer) return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });
       return json(event, 200, customer);
     }

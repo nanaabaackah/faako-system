@@ -4,6 +4,7 @@ import {
   createCustomer,
   findCustomerDuplicates,
 } from "../../modules/customers/customerRepository.js";
+import { isCustomerIdentityConflict } from "../../modules/customers/customerPolicy.js";
 
 const CUSTOMER_SEGMENTS = new Set(["prospect", "active", "loyal", "risk"]);
 
@@ -48,7 +49,21 @@ export const upsertCrmCustomerFromContact = async (
   // archived customer and flags it; reactivation is a staff action in Customers.
   if (existing) return existing;
 
-  const customer = await createCustomer(client, organizationId, input.value);
+  // A savepoint lets a simultaneous submission with the same email or phone,
+  // refused by the unique indexes (CS-05), fall back to the record it created.
+  await client.query("SAVEPOINT crm_customer_create");
+  let customer;
+  try {
+    customer = await createCustomer(client, organizationId, input.value);
+  } catch (error) {
+    if (!isCustomerIdentityConflict(error)) throw error;
+    await client.query("ROLLBACK TO SAVEPOINT crm_customer_create");
+    const winners = await findCustomerDuplicates(client, organizationId, input.value, { includeArchived: true });
+    const winner = winners.find((candidate) => candidate.matchReason.startsWith("exact_"));
+    if (!winner) throw error;
+    return winner;
+  }
+  await client.query("RELEASE SAVEPOINT crm_customer_create");
   // Same entry staff creates write (customers.js), with no user: the caller's
   // transaction keeps the record and its audit entry together (CS-03).
   await writeAuditLog(client, {

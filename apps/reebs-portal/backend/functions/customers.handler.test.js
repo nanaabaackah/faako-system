@@ -41,9 +41,15 @@ globalThis[key] = {
   },
   repository: {
     findCustomerById: async () => state.current,
-    findCustomerDuplicates: async () => [],
+    findCustomerDuplicates: async () => state.duplicates || [],
+    createCustomer: async () => {
+      state.calls.push("INSERT customer");
+      if (state.createConflict) throw state.createConflict;
+      return customerRow({ id: 43, reference: "CUS-000043" });
+    },
     updateCustomer: async () => {
       state.calls.push("UPDATE customer");
+      if (state.updateConflict) throw state.updateConflict;
       return state.updated;
     },
     archiveCustomer: async () => {
@@ -64,7 +70,7 @@ export const findCustomerDuplicates = (...a) => f.findCustomerDuplicates(...a);
 export const updateCustomer = (...a) => f.updateCustomer(...a);
 export const archiveCustomer = (...a) => f.archiveCustomer(...a);
 export const reactivateCustomer = (...a) => f.reactivateCustomer(...a);
-export const createCustomer = async () => { throw new Error("not used"); };
+export const createCustomer = (...a) => f.createCustomer(...a);
 export const listCustomers = async () => ({ rows: [], total: 0 });
 export const listCompactCustomers = async () => [];
 `;
@@ -141,4 +147,32 @@ test("a reactivation and its audit entry commit together; an active customer ret
   reset({ reactivated: null });
   assert.equal((await send("PUT", { id: 42, reactivate: true })).statusCode, 409);
   assert.deepEqual(state.calls, ["BEGIN", "REACTIVATE customer", "ROLLBACK"]);
+});
+
+const uniqueViolation = () => Object.assign(new Error("duplicate key value violates unique constraint"), {
+  code: "23505",
+  constraint: "customer_org_normalizedPhone_active_key",
+});
+
+test("a create refused by the unique indexes answers 409, not 500 (CS-05)", async () => {
+  reset({ createConflict: uniqueViolation() });
+  const response = await send("POST", { name: "Ama Mensah", phone: "0240000000" });
+  assert.equal(response.statusCode, 409);
+  assert.equal(JSON.parse(response.body).code, "CUSTOMER_ALREADY_EXISTS");
+  assert.equal(state.calls.at(-1), "ROLLBACK");
+});
+
+test("an edit refused by the unique indexes answers 409, not 500 (CS-05)", async () => {
+  reset({ updateConflict: uniqueViolation() });
+  const response = await send("PUT", { id: 42, phone: "0240000000" });
+  assert.equal(response.statusCode, 409);
+  assert.deepEqual(state.calls, ["BEGIN", "UPDATE customer", "ROLLBACK"]);
+});
+
+test("an edit onto an archived customer's phone or email is refused with a clear message (CS-05)", async () => {
+  reset({ duplicates: [customerRow({ id: 7, deletedAt: new Date(), matchReason: "exact_phone" })] });
+  const response = await send("PUT", { id: 42, phone: "0240000000" });
+  assert.equal(response.statusCode, 409);
+  assert.match(JSON.parse(response.body).error, /archived customer/);
+  assert.equal(state.calls.includes("UPDATE customer"), false);
 });
