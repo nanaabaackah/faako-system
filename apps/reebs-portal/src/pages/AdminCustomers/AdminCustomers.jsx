@@ -629,6 +629,9 @@ export default function AdminCustomers() {
 
     setDetailSaving(true);
     setDetailError("");
+    // The version this form was loaded from (CS-06). If someone saved since, the API
+    // answers 409 CUSTOMER_CHANGED instead of overwriting their changes.
+    const expectedUpdatedAt = detail?.customer?.updatedAt || selectedCustomer.updatedAt || undefined;
 
     try {
       const response = await reebsApiResponse("/api/customers", {
@@ -637,8 +640,26 @@ export default function AdminCustomers() {
         body: JSON.stringify({
           id: selectedCustomer.id,
           ...detailForm,
+          expectedUpdatedAt,
         }),
       });
+
+      if (response.status === 409) {
+        const conflict = await response.json().catch(() => ({}));
+        if (conflict?.code === "CUSTOMER_CHANGED") {
+          setDetailSaving(false);
+          const reload = await confirm({
+            title: "This customer was changed",
+            message: "Someone else saved changes after you opened this record. Reload it to see their changes; your edits here will be discarded.",
+            confirmLabel: "Reload latest",
+            cancelLabel: "Keep my edits",
+            tone: "primary",
+          });
+          if (reload) await openDetail(selectedCustomer);
+          return;
+        }
+        throw new Error(conflict?.error || "Failed to save customer.");
+      }
 
       if (!response.ok) {
         throw new Error(await readResponseError(response, "Failed to save customer."));
