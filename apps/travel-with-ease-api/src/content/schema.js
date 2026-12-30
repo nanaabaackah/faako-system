@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { countryCodes } from "@faako/validation";
 import { packageOccasions, serviceSlug } from "./catalogue-constants.js";
 import { editorialFields } from "./editorial-fields.js";
 import { withUpdatedPackageFlow } from "./process-flow.js";
 import { placementSlots } from './placement-catalogue.js';
+import { brandColorDefaults, brandContrastChecks, buttonRadiusRange, buttonShapes } from "./brand.js";
 
 export const pageNames = [
   "home",
@@ -122,11 +124,7 @@ const tipSchema = z
       .default(""),
   })
   .strict();
-// Countries represented by the reviewed Natural Earth public map. Zanzibar is TZ.
-export const footprintCountryCodes =
-  "FJ TZ EH CA US KZ UZ PG ID AR CL CD SO KE SD TD HT DO RU BS FK NO GL TF TL ZA LS MX UY BR BO PE CO PA CR NI HN SV GT BZ VE GY SR FR EC PR JM CU ZW BW NA SN ML MR BJ NE NG CM TG GH CI GN GW LR SL BF CF CG GA GQ ZM MW MZ SZ AO BI IL LB MG PS GM TN DZ JO AE QA KW IQ OM VU KH TH LA MM VN KP KR MN IN BD BT NP PK AF TJ KG TM IR SY AM SE BY UA PL AT HU MD RO LT LV EE DE BG GR TR AL HR CH LU BE NL PT ES IE NC SB NZ AU LK CN TW IT DK GB IS AZ GE PH MY BN SI FI SK CZ ER JP PY YE SA CY MA EG LY ET DJ UG RW BA MK RS ME XK TT SS".split(
-    " ",
-  );
+// Zanzibar is counted under Tanzania (TZ).
 const articleSchema = z
   .object({
     slug: text(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -179,14 +177,30 @@ export const contentBodySchema = z
         footerDesktop: z.number().int().min(80).max(240).optional(),
         footerMobile: z.number().int().min(80).max(240).optional(),
       }).strict().optional(),
+      // Unset colours and button settings use the approved TWE defaults.
+      colors: z.object(Object.fromEntries(Object.keys(brandColorDefaults).map(key => [key, z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a six-digit HEX colour such as #010c33.").optional()]))).strict().optional(),
+      buttonShape: z.enum(Object.keys(buttonShapes)).optional(),
+      buttonRadius: z.number().int().min(buttonRadiusRange.min).max(buttonRadiusRange.max).optional(),
+    }).strict().superRefine((branding, context) => {
+      for (const check of brandContrastChecks(branding)) {
+        if (!check.passes) context.addIssue({ code: z.ZodIssueCode.custom, path: ["colors"], message: `${check.label} needs a contrast of at least ${check.minimum}:1 (now ${check.ratio}:1).` });
+      }
     // prefault parses {} through the schema so the font and logo defaults apply.
-    }).strict().prefault({}),
+    }).prefault({}),
     editorialCopy: z.record(z.string(), text(2000).min(1)).default({}),
     reviews: z.array(z.object({
+      id: z.string().uuid().optional(),
       fullReview: text(9000).min(1).optional(),
       preview: text(3000).min(1).optional(),
       more: text(6000).optional(),
       rating: z.number().int().min(1).max(5).optional(),
+      // Optional attribution. Feedback reviews carry the traveller's chosen
+      // display name and link back to the feedback they came from.
+      displayName: text(80).min(1).optional(),
+      destination: text(160).min(1).optional(),
+      featured: z.boolean().optional(),
+      source: z.enum(["staff", "feedback"]).optional(),
+      feedbackId: z.string().uuid().optional(),
     }).strict().superRefine((review, context) => {
       if (!review.fullReview && !review.preview) context.addIssue({
         code: z.ZodIssueCode.custom,
@@ -256,6 +270,14 @@ export const contentBodySchema = z
       visible: z.boolean().default(true),
       order: z.number().int().min(0).max(999).default(0),
     }).strict()).max(40).default([]).refine(items => new Set(items.map(item => item.id)).size === items.length, "Footer link IDs must be unique."),
+    // About only: a name and a logo from the media library, with an optional
+    // secure link to the accrediting body.
+    accreditations: z.array(z.object({
+      id: z.string().uuid(),
+      name: text(120).min(1, "Enter the accreditation's name."),
+      logoId: z.string({ error: "Choose a logo." }).uuid({ error: "Choose a logo." }),
+      url: text(500).refine(value => value === "" || (/^https:\/\/[^\s]+$/.test(value) && URL.canParse(value)), "Enter a secure link starting with https://.").default(""),
+    }).strict()).max(24).default([]).refine(items => new Set(items.map(item => item.id)).size === items.length, "Accreditation IDs must be unique."),
     articles: z
       .array(articleSchema)
       .max(20)
@@ -289,15 +311,13 @@ export const contentBodySchema = z
       .array(
         z
           .object({
-            countryCode: z
-              .string()
-              .refine((value) => footprintCountryCodes.includes(value)),
+            countryCode: z.enum(countryCodes),
             total: z.number().int().min(0).max(1_000_000),
             status: z.literal("verified"),
           })
           .strict(),
       )
-      .max(180)
+      .max(countryCodes.length)
       .default([])
       .refine(
         (items) =>
@@ -305,14 +325,14 @@ export const contentBodySchema = z
         "Choose each country once.",
       ),
     experienceCountries: z.array(z.object({
-      countryCode: z.enum([...footprintCountryCodes, "MC", "MT", "SC", "MU"]),
+      countryCode: z.enum(countryCodes),
       source: z.enum(["founder", "business"]),
       visitCount: z.number().int().min(1).max(1_000_000).nullable().default(null),
       countQualifier: z.enum(["exact", "approximate", "at_least", "unspecified"]).default("unspecified"),
     }).strict().refine(row => row.visitCount === null
       ? row.countQualifier === "unspecified" : row.countQualifier !== "unspecified",
     "Specify whether the supplied visit count is exact, approximate or a lower bound."))
-      .max(180).default([])
+      .max(countryCodes.length).default([])
       .refine(rows => new Set(rows.map(row => row.countryCode)).size === rows.length,
         "Travel experience countries must be unique."),
   })
@@ -338,6 +358,7 @@ export function contentForPage(page, body) {
   }
   if (page !== "home" && value.reviews !== undefined) throw new ContentError(400, "validation_error", "Edit traveller reviews in Home.");
   if (page !== "footer" && value.footerLinks.length) throw new ContentError(400, "validation_error", "Edit footer links in Footer.");
+  if (page !== "about" && value.accreditations.length) throw new ContentError(400, "validation_error", "Edit accreditations in About.");
   const allowed=new Set(placementSlots(page).map(slot=>slot.id));
   for(const [key,placement] of Object.entries(value.imagePlacements)) {
     if(!allowed.has(key)||(!placementSlots(page).find(slot=>slot.id===key)?.split&&placement.layout!=='default')) throw new ContentError(400,'validation_error','Choose a supported image placement and layout for this section.');
@@ -403,6 +424,7 @@ export function contentMediaIds(body) {
         body.branding?.socialImageId,
         ...[...Object.values(body.imagePlacements||{}),...body.entries.map(entry=>entry.imagePlacement),...body.tips.map(tip=>tip.imagePlacement),...[...body.packages,...body.articles].map(item=>item.imagePlacement)].filter(Boolean).flatMap(placement=>[placement.imageId,placement.mobileImageId]),
         ...body.tips.map((tip) => tip.imageId),
+        ...(body.accreditations || []).map((item) => item.logoId),
         ...[...body.packages, ...body.articles].flatMap((item) => [
           item.imageId,
           ...item.galleryImageIds,

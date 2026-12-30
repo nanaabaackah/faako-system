@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { manifestDigest } from "./publication.js";
 import { contentForPage, pageSchema } from "./schema.js";
-import sharp from "sharp";
+import sharp from "../media/sharp.js";
 import { createHash } from "node:crypto";
 
 export async function preparePublication(job, media, directory, { approvedBaseline = false } = {}) {
@@ -108,6 +108,9 @@ export async function preparePublication(job, media, directory, { approvedBaseli
       headingFont: body.branding.headingFont,
       bodyFont: body.branding.bodyFont,
       ...(body.branding.logoSizes ? { logoSizes: body.branding.logoSizes } : {}),
+      ...(body.branding.colors ? { colors: body.branding.colors } : {}),
+      ...(body.branding.buttonShape ? { buttonShape: body.branding.buttonShape } : {}),
+      ...(body.branding.buttonRadius !== undefined ? { buttonRadius: body.branding.buttonRadius } : {}),
       headerLogo: (await imageFor(body.branding.headerLogoId)).image,
       scrolledLogo: (await imageFor(body.branding.scrolledLogoId)).image,
       footerLogo: (await imageFor(body.branding.footerLogoId)).image,
@@ -115,6 +118,7 @@ export async function preparePublication(job, media, directory, { approvedBaseli
       favicon: (await imageFor(body.branding.faviconId)).image,
       socialImage: (await imageFor(body.branding.socialImageId)).socialImage,
     };
+    const accreditations = await Promise.all(body.accreditations.map(async entry => ({ ...entry, logo: (await imageFor(entry.logoId)).image })));
     const packages = await records(body.packages,'packages');
     const articles = await records(body.articles,'articles');
     pages[item.slug] = {
@@ -125,6 +129,7 @@ export async function preparePublication(job, media, directory, { approvedBaseli
       tips,
       packages,
       articles,
+      accreditations,
       image,
       socialImage,
     };

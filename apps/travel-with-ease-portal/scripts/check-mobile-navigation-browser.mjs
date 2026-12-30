@@ -64,16 +64,16 @@ try {
         await expect(nav).toBeHidden();
         const sidebar = page.getByRole("navigation", { name: "Staff navigation" });
         await expect(sidebar).toBeVisible();
-        await expect(sidebar.getByRole("button", { name: "Content", exact: true })).toBeVisible();
-        await sidebar.getByRole("button", { name: "Content", exact: true }).click();
-        await expect(sidebar.getByRole("group", { name: "Content sections" })).toBeVisible();
+        await expect(sidebar.getByRole("button", { name: "Pages", exact: true })).toBeVisible();
+        await sidebar.getByRole("button", { name: "Pages", exact: true }).click();
+        await expect(sidebar.getByRole("group", { name: "Pages sections" })).toBeVisible();
         await expect(sidebar.getByRole("button", { name: "Brand & Assets", exact: true })).toBeVisible();
         await page.getByRole("button", { name: "Collapse navigation", exact: true }).click();
         await expect(page.locator(".twe-faako-sidebar")).toHaveClass(/is-collapsed/);
-        await expect(sidebar.getByRole("group", { name: "Content sections" })).toHaveCount(0);
+        await expect(sidebar.getByRole("group", { name: "Pages sections" })).toHaveCount(0);
         await page.getByRole("button", { name: "Expand navigation", exact: true }).click();
-        await expect(sidebar.getByRole("group", { name: "Content sections" })).toBeVisible();
-        const contentGroup = sidebar.getByRole("group", { name: "Content sections" });
+        await expect(sidebar.getByRole("group", { name: "Pages sections" })).toBeVisible();
+        const contentGroup = sidebar.getByRole("group", { name: "Pages sections" });
         await contentGroup.getByRole("button", { name: "Packages", exact: true }).click();
         await expect(contentGroup.getByRole("button", { name: "Packages", exact: true })).toHaveAttribute("aria-current", "page");
         await sidebar.getByRole("button", { name: "Brand & Assets", exact: true }).click();
@@ -91,8 +91,8 @@ try {
       } else {
         await expect(nav).toBeVisible();
         assert.deepEqual(await nav.getByRole("button").allTextContents(),
-          ["Home", "Enquiries", "Content", "Media", "Account"]);
-        for (const label of ["Home", "Enquiries", "Content", "Media", "Account"]) {
+          ["Home", "Enquiries", "Proposals", "Content", "Account"]);
+        for (const label of ["Home", "Enquiries", "Proposals", "Content", "Account"]) {
           const tab = nav.getByRole("button", { name: label, exact: true });
           await tab.click();
           await expect(tab).toHaveAttribute("aria-current", "page");
@@ -223,7 +223,7 @@ try {
     await page.goto(origin);
     await expect(page.locator("html")).toHaveAttribute("data-admin-theme", "dark");
     const nav = page.getByRole("navigation", { name: "Workspace shortcuts" });
-    for (const label of ["Home", "Enquiries", "Content", "Media", "Account"]) {
+    for (const label of ["Home", "Enquiries", "Proposals", "Content", "Account"]) {
       await nav.getByRole("button", { name: label, exact: true }).click();
       await expect(nav.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

@@ -54,7 +54,7 @@ test("permissions and disabled features exclude inaccessible modules", () => {
   );
   assert.deepEqual(
     allowedTutorials(ROLE_PERMISSIONS.platform_admin).map((tour) => tour.id),
-    ["welcome", "content", "media", "enquiries", "publishing", "staff", "account"],
+    ["welcome", "content", "media", "enquiries", "publishing", "staff", "proposals", "packs", "account"],
   );
   assert.equal(
     allowedTutorials(ROLE_PERMISSIONS.owner, ["media"]).some(
@@ -62,6 +62,9 @@ test("permissions and disabled features exclude inaccessible modules", () => {
     ),
     false,
   );
+  assert.equal(editor.some(tour => tour.id === "proposals"), true);
+  assert.equal(editor.some(tour => tour.id === "packs"), true);
+  assert.equal(allowedTutorials([], []).some(tour => ["proposals", "packs"].includes(tour.id)), false);
   assert.throws(() =>
     transitionProgress(
       initial(),

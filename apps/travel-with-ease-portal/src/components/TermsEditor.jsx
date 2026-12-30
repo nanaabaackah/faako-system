@@ -42,7 +42,7 @@ export default function TermsEditor({ entries = [], onChange }) {
                 onChange={event => update(index, { text: event.target.value })} />
               <TextField label="Attribution (optional)" maxLength={160} value={entry.attribution || ""}
                 onChange={event => update(index, { attribution: event.target.value })} />
-              <Button type="button" icon="close" disabled={members.length <= 1}
+              <Button type="button" disabled={members.length <= 1}
                 onClick={() => remove(index)}>Remove term {position + 1}</Button>
             </fieldset>
           ))}

@@ -217,3 +217,29 @@ test("stored brand artwork can be cropped and resized without removing alpha", a
   assert.equal(result.hasAlpha, true);
   assert.equal((await sharp(input).metadata()).width, 200);
 });
+
+test("pack photos are organisation-scoped active photo derivatives",async()=>{
+  const id="asset";
+  let derivatives=[{key:"org/asset/640.webp",width:640},{key:"org/asset/1280.webp",width:1280}];
+  const fetched=[];
+  const service=new MediaService({query:async(sql,params)=>{
+    assert.match(sql,/organisation_id=\$1 AND id=\$2 AND asset_kind='photo' AND archived_at IS NULL/);
+    assert.deepEqual(params,["org",id]);
+    return {rows:derivatives?[{derivatives}]:[]};
+  }},"org",{get:async key=>{fetched.push(key);return Buffer.from("photo");}});
+  assert.deepEqual(await service.packPhoto(id),Buffer.from("photo"));
+  assert.deepEqual(fetched,["org/asset/1280.webp"]);
+  derivatives=[{key:"other/asset/1280.webp",width:1280}];
+  assert.equal(await service.packPhoto(id),null);
+  derivatives=null;
+  assert.equal(await service.packPhoto(id),null);
+  assert.equal(fetched.length,1);
+});
+
+test("image processing runs libvips on one thread with no operation cache", () => {
+  // images.js imports the configured instance; the settings are process-wide.
+  assert.equal(sharp.concurrency(), 1);
+  const cache = sharp.cache();
+  assert.equal(cache.memory.max, 0);
+  assert.equal(cache.items.max, 0);
+});

@@ -3,7 +3,8 @@ import { transaction, verifyDatabaseIdentity } from "./database.js";
 import { DETAILED_FORM_ID } from "../enquiries/questionnaires/configuration.js";
 import { QUESTIONNAIRE_VERSION } from "../enquiries/questionnaires/index.js";
 import { INTAKE_FORM_ID, INTAKE_BASELINE_VERSION } from "../enquiries/intake-definition.js";
-import { continuationRecord, replayContinuation, submissionRecord, replaySubmission } from "../enquiries/submission.js";
+import { assertContinuationContext, continuationRecord, replayContinuation, submissionRecord, replaySubmission } from "../enquiries/submission.js";
+import { continuableEnquiry, latestInvitationExpiry, linkIsCurrent } from "../enquiries/questionnaire-invitations.js";
 
 export class PostgresLeadRepository {
   constructor(pool, { organisationId, environment }) {
@@ -57,13 +58,15 @@ export class PostgresLeadRepository {
     });
   }
 
-  async continuationContext(enquiryId) {
+  // linkExpiresAt comes from the verified link; only the newest one opens.
+  async continuationContext(enquiryId, linkExpiresAt) {
     const { rows } = await this.pool.query(
       `SELECT id, contact, details FROM twe.enquiries
-       WHERE organisation_id = $1 AND id = $2`,
+       WHERE organisation_id = $1 AND id = $2 AND anonymised_at IS NULL`,
       [this.organisationId, enquiryId]);
     const row = rows[0];
-    if (!row || !["website_intake", "website_progressive_enquiry"].includes(row.details?.source) || row.details?.questionnaireCompletedAt) return null;
+    if (!row || !continuableEnquiry(row.details) || row.details?.questionnaireCompletedAt) return null;
+    if (!linkIsCurrent(linkExpiresAt, await latestInvitationExpiry(this.pool, this.organisationId, enquiryId))) return null;
     return {
       inquiryId: row.id,
       contact: row.contact,
@@ -80,14 +83,16 @@ export class PostgresLeadRepository {
     };
   }
 
-  async completeEnquiryContinuation(enquiryId, data) {
+  async completeEnquiryContinuation(enquiryId, data, linkExpiresAt) {
     return transaction(this.pool, async (client) => {
       const { rows } = await client.query(
         `SELECT id, details FROM twe.enquiries
-         WHERE organisation_id = $1 AND id = $2 FOR UPDATE`,
+         WHERE organisation_id = $1 AND id = $2 AND anonymised_at IS NULL FOR UPDATE`,
         [this.organisationId, enquiryId]);
       const prior = rows[0];
-      if (!prior || !["website_intake", "website_progressive_enquiry"].includes(prior.details?.source)) {
+      const replaced = prior && !prior.details?.questionnaireCompletedAt
+        && !linkIsCurrent(linkExpiresAt, await latestInvitationExpiry(client, this.organisationId, enquiryId));
+      if (!prior || !continuableEnquiry(prior.details) || replaced) {
         const error = new Error("Enquiry continuation is unavailable.");
         error.code = "enquiry_continuation_unavailable";
         throw error;
@@ -95,20 +100,17 @@ export class PostgresLeadRepository {
       if (data.questionnaireVersion !== (prior.details.pinnedQuestionnaireVersion || QUESTIONNAIRE_VERSION)) {
         throw Object.assign(new Error("Questionnaire version mismatch."), { code: "enquiry_continuation_unavailable" });
       }
-      const expectedContext = {
-        ...(prior.details.selectedServiceId && prior.details.selectedServiceTitle ? { serviceId: prior.details.selectedServiceId, serviceTitle: prior.details.selectedServiceTitle } : {}),
-        ...(prior.details.selectedPackageId && prior.details.selectedPackageTitle ? { packageId: prior.details.selectedPackageId, packageTitle: prior.details.selectedPackageTitle } : {}),
-      };
-      if (!prior.details.questionnaireCompletedAt && ((prior.details.entryType || "general") !== data.entryType ||
-        Object.keys({ ...expectedContext, ...data.context }).some(key => expectedContext[key] !== data.context[key]))) {
-        throw Object.assign(new Error("Questionnaire context mismatch."), { code: "enquiry_continuation_unavailable" });
-      }
+      if (!prior.details.questionnaireCompletedAt) assertContinuationContext(prior.details, data);
       const next = continuationRecord(prior.details, data);
       if (prior.details.questionnaireCompletedAt) return replayContinuation(prior, data.submissionId, next.fingerprint);
       await client.query(
         `UPDATE twe.enquiries SET kind = $3, contact = $4, details = $5, updated_at = now()
          WHERE organisation_id = $1 AND id = $2`,
         [this.organisationId, enquiryId, next.kind, next.contact, next.details]);
+      await client.query(
+        `INSERT INTO twe.notification_outbox (id, organisation_id, enquiry_id, event_type)
+         VALUES ($1, $2, $3, 'questionnaire_submitted')`,
+        [randomUUID(), this.organisationId, enquiryId]);
       return { inquiryId: enquiryId, status: "completed", replayed: false };
     });
   }

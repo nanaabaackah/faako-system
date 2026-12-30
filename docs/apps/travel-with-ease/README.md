@@ -11,7 +11,19 @@ hosted operational acceptance are separate evidence sets.
 - [Production hardening and migration preflight](./release-hardening-2026-11-24.md)
 - [CMS publishing and production promotion](./cms-publishing-and-production-promotion-2026-11-20.md)
 - [Staging operations](./staging-operations.md), [email delivery](./email-test-flow.md) and [Drive/R2 media](./drive-r2-sync.md)
+- [Worker startup during a deploy](./worker-startup.md)
 - [Security](./security.md), [implementation plan](./implementation-plan.md) and [progress log](./progress-log.md)
+- [Travel Plans v1.1.0 implementation record](./travel-plans-v1.1.md) and
+  [accepted domain/security ADR](../../decisions/travel-with-ease-travel-plans.md)
+
+## Current development — Travel Plans v1.1.0
+
+The approved v1.1.0 module uses one Proposal/Travel Pack domain and shared
+document-layout contract. Portal editing, private client access, revisions,
+sharing, payment-gated delivery, protected photos and booking-document selection
+are implemented locally. PDF/offline delivery, the licensed Pecita webfont and
+hosted staging acceptance remain open. Travel Plan operations remain separate
+from website CMS publication and do not trigger Pages deployments.
 
 ## Production-readiness audit — 2026-11-29 (historical decision)
 

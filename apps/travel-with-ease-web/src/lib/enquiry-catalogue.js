@@ -1,5 +1,6 @@
 import { publishedPage } from "./published.js";
 import { publishedServices } from "./services.js";
+import { serviceChoices } from "./service-choice.js";
 
 const serviceIds = Object.freeze({
   "travel-readiness-session": "readiness",
@@ -7,6 +8,11 @@ const serviceIds = Object.freeze({
   "premium-concierge": "premium",
   "group-trip-planning": "group",
 });
+
+/** The longer questionnaire shows fees; the short form on every page does not need them. */
+export function publishedServiceChoices() {
+  return serviceChoices(publishedPage("services"));
+}
 
 export function publishedEnquiryCatalogue() {
   return {

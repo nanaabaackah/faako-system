@@ -1,0 +1,27 @@
+---
+import "../styles/components/accreditations.css";
+interface Logo { src: string; width: number; height: number; sources?: { src: string; width: number }[] }
+interface Props {
+  heading: string;
+  items: { id: string; name: string; url?: string; logo?: Logo | null }[];
+}
+const { heading, items } = Astro.props;
+// An accreditation is only shown with its logo.
+const shown = items.filter(item => item.name && item.logo?.src);
+const srcset = (logo: Logo) => logo.sources?.length ? logo.sources.map(source => `${source.src} ${source.width}w`).join(", ") : undefined;
+---
+{shown.length > 0 && <section class="accreditations" aria-labelledby="accreditations-heading">
+  <h2 id="accreditations-heading">{heading}</h2>
+  <ul class="accreditations__list">
+    {shown.map(item => {
+      const logo = item.logo as Logo;
+      const content = <>
+        <img src={logo.src} srcset={srcset(logo)} sizes="160px" alt={item.name} width={logo.width} height={logo.height} loading="lazy" decoding="async"/>
+        <span aria-hidden="true">{item.name}</span>
+      </>;
+      return <li>{item.url
+        ? <a class="accreditations__item" href={item.url} target="_blank" rel="noopener noreferrer" aria-label={`${item.name} (opens in a new tab)`}>{content}</a>
+        : <div class="accreditations__item">{content}</div>}</li>;
+    })}
+  </ul>
+</section>}

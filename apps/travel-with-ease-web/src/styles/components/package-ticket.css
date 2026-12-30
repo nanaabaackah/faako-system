@@ -60,6 +60,19 @@
   opacity: .9;
   filter: saturate(.72);
 }
+/* Safari does not clip the separately composited, parallax image to the
+   face's rounded overflow, so its square corners show while the ticket
+   rests or tilts. Clip the image's own wrapper instead; the face itself
+   is never masked (see above). The image keeps its size and position. */
+.twe-package-ticket .tilted-card__front > picture {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: var(--twe-ticket-radius);
+  clip-path: inset(0 round var(--twe-ticket-radius));
+  pointer-events: none;
+}
 .twe-ticket {
   position: absolute;
   inset: 0;

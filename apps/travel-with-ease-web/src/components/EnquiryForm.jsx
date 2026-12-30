@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserApiClient } from "@faako/api-client/browser";
-import { Button, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal, ToastProvider, useToast } from "@faako/ui";
+import { Button, Checkbox, IconsaxIcon, AnimatedLoadingState, InlineNotice, ERPModal, ToastProvider, useToast } from "@faako/ui";
 import { defaultIntakeDefinition, intakeDefinitionSchema, INTAKE_FORM_ID, INTAKE_BASELINE_VERSION } from "../../../travel-with-ease-api/src/enquiries/intake-definition.js";
 import IntakeQuestionFields from "./IntakeQuestionFields.jsx";
 import { enquiryTypes } from "../../../travel-with-ease-api/src/content/catalogue-constants.js";
@@ -133,7 +133,7 @@ function EnquiryFormContent({ catalogue = { services: [], packages: [] }, copy =
       <legend>{definition.title}</legend>
       <IntakeQuestionFields definition={definition} entryType={entry.entryType} form={form} setForm={setForm} update={update} additionalAnswers={additionalAnswers} setAnswer={setAnswer}/>
       <div className="enquiry-honeypot" aria-hidden="true"><label>Leave this blank<input name="website" value={form.website} onChange={update} tabIndex={-1} autoComplete="off" /></label></div>
-      <label className="enquiry-consent"><input name="consent" type="checkbox" checked={form.consent} onChange={update} required /><span>I agree that Travel With Ease may use these details to respond to my enquiry.</span></label>
+      <Checkbox className="enquiry-consent" name="consent" checked={form.consent} onChange={update} required label="I agree that Travel With Ease may use these details to respond to my enquiry."/>
       <a className="enquiry-privacy-note" href="/privacy">Privacy notice</a>
       {siteKey && <TurnstileChallenge siteKey={siteKey} resetCount={resetCount} onToken={setTurnstileToken} />}
       {hosted && !siteKey && <p>Online enquiries are temporarily unavailable. Contact us on WhatsApp.</p>}

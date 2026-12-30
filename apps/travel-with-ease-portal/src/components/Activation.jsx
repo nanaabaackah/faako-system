@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { TextField, InlineNotice } from "@faako/ui";
+import { TextField, InlineNotice, FileUpload } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import Invitations from "./LazyInvitations.jsx";
 import "../styles/activation.css";
+import { staffDateTime } from "../lib/staffDates.js";
 
 export default function Activation({ status, api, onActivated, onSwitchAccount = () => {} }) {
   const [code, setCode] = useState("");
@@ -102,8 +103,7 @@ export default function Activation({ status, api, onActivated, onSwitchAccount =
       ) : status.canImportAccount ? (
         <form onSubmit={importAccount}>
           <p>Import your approved staging account. Sign-in sessions and invitations are not transferred.</p>
-          <label htmlFor="account-migration-file">Account migration file</label>
-          <input id="account-migration-file" type="file" accept=".json,application/json" disabled={busy} onChange={event => setAccountFile(event.target.files?.[0] || null)} />
+          <FileUpload id="account-migration-file" label="Account migration file" accept=".json,application/json" disabled={busy} onChange={event => setAccountFile(event.target.files?.[0] || null)}/>
           <Button type="submit" disabled={busy || !accountFile} loading={busy}>Import my account</Button>
         </form>
       ) : status.canActivateSuperadmin ? (
@@ -119,7 +119,7 @@ export default function Activation({ status, api, onActivated, onSwitchAccount =
           {invitation ? (
             <p role="status">
               <strong>{invitation.role === "owner" ? "Owner" : "Editor"} access</strong> · Expires{" "}
-              {new Date(invitation.expiresAt).toLocaleString()}
+              {staffDateTime(invitation.expiresAt)}
             </p>
           ) : (
             <TextField

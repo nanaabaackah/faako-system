@@ -6,19 +6,21 @@ The current executable planning reference is the
 Trello cards to two implementation groups; the older phases/technical decision
 IDs below remain history, not new launch scope or Trello completion evidence.
 
-## Reconciled release sequence — 10 December 2026
+## Reconciled release sequence — 13 December 2026
 
 The historical phases below explain the architecture but no longer describe the
 next release order. Complete and accept the
 [1.0.1 stabilization patch](./release-1.0.1.md) before beginning feature work.
 Do not mix Travel Pack schema or UI changes into that patch.
 
-### 1.1.0 — Travel Pack module
+### 1.1.0 — Travel Plans module
 
-Travel Packs are private operational records, independent of public CMS
-publication. Staff can create a pack directly or from an existing enquiry without
-mutating the enquiry. Creation and editing must never queue or trigger a public
-website deployment.
+Travel Plans are private operational records with Proposal and confirmed Travel
+Pack stages, independent of public CMS publication. Staff can create a proposal
+or pack from scratch, an approved template or an existing enquiry without
+mutating the enquiry. One builder, domain model and renderer serve both stages;
+accepted proposal revisions are preserved during conversion. Creation, editing,
+approval and delivery must never queue or trigger a public website deployment.
 
 The release scope is:
 
@@ -33,6 +35,35 @@ The release scope is:
   role-scoped API permissions, audit events and redacted structured logs; and
 - focused migration, contract, permission-denial, tenant-isolation, version,
   PDF, share-expiry, offline-cache and browser tests.
+- editable revisions for approved/sent/accepted proposals and approved/delivered
+  packs, with review, direct owner approval, atomic publication, material-change
+  reacceptance, immutable prior decisions, payment preservation and linked
+  post-pack proposals.
+- automated post-trip feedback and reviews (P1, added 22 December 2026): timed
+  feedback requests and one reminder per traveller, a Feedback section in the
+  travel pack plus a standalone feedback page, one Feedback & Reviews CMS area,
+  follow-up for low ratings, dashboard KPIs, and consented, staff-approved
+  publication into the existing website reviews. Audit, plan, owner decisions
+  and acceptance criteria: [`post-trip-feedback-v1.1.md`](./post-trip-feedback-v1.1.md).
+  v1.1.0 is not promoted to production until this feature passes staging
+  acceptance.
+
+The release also includes the shared foundations required to deliver and
+support those plans:
+
+- Enquiry Details becomes the central staff workspace with optimistic editing,
+  archive/restore, archived filtering and linked questionnaires, Travel Plans,
+  communications and audit activity;
+- detailed questionnaire assignment, secure-link lifecycle, manual
+  send/resend/copy/regenerate/revoke controls, independent submission tracking
+  and append-only correction history;
+- server-owned Travel Proposal and Travel Pack creation from an enquiry using
+  available enquiry data without merging enquiry/questionnaire/plan statuses;
+- a central tenant-scoped email message and append-only delivery-event history
+  covering enquiries, questionnaires, Travel Plans, Staff Access and later
+  communication surfaces; and
+- the shared Faako 4-point spacing foundation, favouring 8-point increments for
+  routine layouts and adopted progressively rather than through redesign.
 
 Implementation order:
 
@@ -40,14 +71,39 @@ Implementation order:
    offline allowlist and reversible environment-scoped migration.
 2. Implement tenant-scoped pack/template/version repositories and audit events
    in the existing TWE API and PostgreSQL service boundary.
-3. Add private R2 document metadata and expiring access without exposing storage
+3. Add enquiry revisions/archive and independent questionnaire assignments,
+   secure links and immutable submission revisions.
+4. Generalise communication history around the existing outbox/Resend sender,
+   then add verified idempotent webhooks and central delivery queries. Do not
+   add polling or a new Railway service.
+5. Add private R2 document metadata and expiring access without exposing storage
    credentials or public object URLs.
-4. Build create-from-scratch and create-from-enquiry workflows using existing
+6. Build create-from-scratch and create-from-enquiry workflows using existing
    portal controls, tokens, autosave and feedback utilities.
-5. Add preview, version restoration, duplication, delivery tracking, PDF export
+7. Add preview, version restoration, duplication, delivery tracking, PDF export
    and bounded offline access in that order.
-6. Complete local/isolated verification, staging acceptance and documentation
+8. Complete local/isolated verification, staging acceptance and documentation
    before promotion.
+
+The shared revision lifecycle is implemented locally on
+`feat/twe-travel-plan-amendments` with isolated PostgreSQL evidence. Deployment
+of migration 040, hosted mail/link verification and mobile acceptance are still
+required; this is not staging or production completion.
+
+The architectural reconciliation for enquiry history, questionnaire lifecycle,
+central communication tracking and spacing ownership is recorded in
+[`twe-enquiry-communications-foundation.md`](../../decisions/twe-enquiry-communications-foundation.md).
+Its decision is accepted after the additive migration and first enquiry route
+contracts passed focused review. Verified Resend delivery webhooks and enquiry
+outbox message-ID capture are now implemented locally; central communication
+queries/UI, other sender integrations and hosted acceptance remain incomplete.
+Open/click tracking is explicitly outside v1.1.0 pending privacy and secure-link
+compatibility assessment.
+
+The approved domain and security decision is recorded in
+[`travel-with-ease-travel-plans.md`](../../decisions/travel-with-ease-travel-plans.md).
+Verified implementation evidence is tracked in
+[`travel-plans-v1.1.md`](./travel-plans-v1.1.md).
 
 Google Drive import/synchronization remains a provider-controlled enhancement.
 Do not make Google approval a dependency for the core pack editor, and do not

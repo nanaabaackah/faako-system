@@ -62,3 +62,9 @@ test("page changes ignore stale responses and disposal cancels queued autosaves"
   f.writer.edit({ heading: "No save after unmount" }); f.writer.dispose();
   assert.equal(await f.writer.flush(), false);
 });
+test("a rejected draft shows the server's reason and keeps the edits", async () => {
+  const f = fixture({ save: async () => { throw Object.assign(new Error("Text on background needs a contrast of at least 4.5:1 (now 1.29:1)."), { status: 400 }); } });
+  f.writer.edit({ heading: "Light text" }); await f.writer.flush();
+  assert.equal(f.states.at(-1).status, "error"); assert.equal(f.states.at(-1).dirty, true);
+  assert.equal(f.states.at(-1).error, "Text on background needs a contrast of at least 4.5:1 (now 1.29:1). Your edits remain here.");
+});

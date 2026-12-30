@@ -8,6 +8,8 @@ import MoneyText from "./MoneyText.astro";
 import EditorialPhoto from "./EditorialPhoto.astro";
 import photography from "../lib/journey-photography.json";
 import PlacedImage from './PlacedImage.astro';
+import Accreditations from "./Accreditations.astro";
+import { siteCopy } from "../lib/editorial-copy.js";
 import "../styles/components/published-content.css";
 interface Props {
   accordion?: boolean;
@@ -20,6 +22,7 @@ interface Props {
     contactEmail: string;
     contactPhone: string;
     entries: { heading: string; text: string; attribution: string; section?: "A" | "B" }[];
+    accreditations?: { id: string; name: string; url?: string; logo?: { src: string; width: number; height: number; sources?: { src: string; width: number }[] } | null }[];
     image: {
       src: string;
       alt: string;
@@ -76,6 +79,7 @@ const legal = terms || page === "/privacy";
         )}
         </div>
         )}
+        {story && content.accreditations?.length ? <Accreditations heading={siteCopy("about").accreditationsHeading} items={content.accreditations} /> : null}
         {content.contactEmail && <p><a href={"mailto:" + content.contactEmail}>{content.contactEmail}</a></p>}
         {content.contactPhone && <p><a href={"tel:" + content.contactPhone.replace(/[^+\\d]/g, "")}>{content.contactPhone}</a></p>}
         {content.ctaLabel && (

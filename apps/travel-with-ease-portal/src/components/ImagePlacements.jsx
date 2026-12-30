@@ -136,7 +136,6 @@ export default function ImagePlacements({ page, body, change, api, session, slot
                 : "Choose mobile image"}
             </Button>
             <Button
-              icon="refresh"
               onClick={() => {
                 // Editors may reset source images without changing the
                 // Superadmin-controlled focal points or layout of this slot.

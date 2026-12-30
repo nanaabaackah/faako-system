@@ -78,7 +78,7 @@ export default function TutorialWorkspace({ api, session, navigate, section }) {
         <div className="tutorial-hub">
           <header className="tutorial-hub__header">
             <div><h2>Workspace guides</h2><p>Choose a walkthrough or continue where you stopped.</p></div>
-            <Button type="button" icon={data?.progress.enabled ? "check" : "arrow"}
+            <Button type="button" icon={data?.progress.enabled ? "check" : null}
               aria-pressed={Boolean(data?.progress.enabled)} disabled={!data || busy}
               onClick={() => act("toggle", { enabled: !data.progress.enabled })}>
               Tutorial mode {data?.progress.enabled ? "on" : "off"}
@@ -88,9 +88,9 @@ export default function TutorialWorkspace({ api, session, navigate, section }) {
             <span style={{ width: `${steps.length ? Math.min(100, (completedCount / steps.length) * 100) : 0}%` }} />
           </div>}
           <div className="tutorial-footer-controls" aria-label="Tutorial controls">
-            <Button type="button" icon="arrow" disabled={!data || busy} onClick={() => act("resume")}>Resume tutorial</Button>
-            <Button type="button" icon="refresh" variant="ghost" disabled={!data || busy} onClick={() => act("restart")}>Restart tutorial</Button>
-            <Button type="button" icon="check" variant="ghost" disabled={!data || busy} onClick={() => act("complete")}>Mark tutorial completed</Button>
+            <Button type="button" disabled={!data || busy} onClick={() => act("resume")}>Resume tutorial</Button>
+            <Button type="button" variant="ghost" disabled={!data || busy} onClick={() => act("restart")}>Restart tutorial</Button>
+            <Button type="button" variant="ghost" disabled={!data || busy} onClick={() => act("complete")}>Mark tutorial completed</Button>
           </div>
           {data && <section className="tutorial-catalogue" aria-labelledby="tutorial-catalogue-heading">
             <h3 id="tutorial-catalogue-heading">Available tutorials</h3>

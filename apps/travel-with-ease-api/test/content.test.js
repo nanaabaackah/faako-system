@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { countries } from "@faako/validation";
 import {
   contentBodySchema,
   contentForPage,
-  footprintCountryCodes,
   pageSchema,
   pageNames,
   contentMediaIds,
@@ -100,7 +100,7 @@ test("Footer content uses stable ordered links and responsive managed background
   const linkId = "40000000-0000-4000-8000-000000000003";
   const body = contentForPage("footer", {
     heading: "Travel With Ease", body: "Plan with confidence", seoTitle: "Footer", seoDescription: "Footer information",
-    contactEmail: "info@travelwitheasegh.com", contactPhone: "+233 20 020 9170",
+    contactEmail: "info@travelwitheasegh.com", contactPhone: "+233 20 838 7020",
     imagePlacements: { "footer-background": { imageId: background, mobileImageId: mobile, focalY: 40 } },
     footerLinks: [{ id: linkId, group: "social", label: "Instagram", href: "https://www.instagram.com/travelwitheasegh/", visible: true, order: 0 }],
   });
@@ -108,6 +108,30 @@ test("Footer content uses stable ordered links and responsive managed background
   assert.deepEqual(contentMediaIds(body), [background, mobile]);
   assert.throws(() => contentForPage("footer", { ...body, footerLinks: [{ ...body.footerLinks[0], href: "javascript:alert(1)" }] }));
   assert.throws(() => contentForPage("home", { ...body }));
+});
+
+test("About accreditations need a name and a library logo, take only secure links, and belong to About", () => {
+  const logo = "41000000-0000-4000-8000-000000000001";
+  const id = "41000000-0000-4000-8000-000000000002";
+  const base = { heading: "About", body: "Our story", seoTitle: "About", seoDescription: "About Travel With Ease" };
+  const item = { id, name: "Example Travel Association", logoId: logo, url: "https://example.org/members" };
+  const body = contentForPage("about", { ...base, accreditations: [item, { ...item, id: "41000000-0000-4000-8000-000000000003", url: "" }] });
+  assert.equal(body.accreditations.length, 2);
+  assert.equal(body.accreditations[1].url, "");
+  assert.deepEqual(contentMediaIds(body), [logo], "Logos are tracked like other content images");
+  assert.deepEqual(contentForPage("about", base).accreditations, [], "Older About revisions have none");
+  for (const url of ["http://example.org/", "javascript:alert(1)", "https://", "https://exa mple.org", "/about"])
+    assert.throws(() => contentForPage("about", { ...base, accreditations: [{ ...item, url }] }), /secure link/, url);
+  assert.throws(() => contentForPage("about", { ...base, accreditations: [{ ...item, logoId: null }] }), /Choose a logo/);
+  assert.throws(() => contentForPage("about", { ...base, accreditations: [{ ...item, name: " " }] }));
+  assert.throws(() => contentForPage("about", { ...base, accreditations: [item, item] }), /unique/);
+  assert.throws(() => contentForPage("about", { ...base, accreditations: [{ ...item, description: "No text line" }] }));
+  assert.throws(() => contentForPage("about", { ...base, accreditations: Array.from({ length: 25 }, (_, index) => ({ ...item, id: `41000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}` })) }));
+  assert.throws(() => contentForPage("home", { ...base, accreditations: [item] }), /Edit accreditations in About/);
+  assert.equal(contentForPage("about", { ...base, editorialCopy: { accreditationsHeading: "Memberships" } }).editorialCopy.accreditationsHeading, "Memberships");
+  // A published About page seeds a draft without its resolved logo files.
+  const seeded = approvedEditorCopy({ ...body, accreditations: [{ ...item, logo: { src: "/media/x.webp", width: 1, height: 1 } }] });
+  assert.deepEqual(seeded.accreditations, [item]);
 });
 
 test("CMS cannot be mounted without staff session protection", () => {
@@ -168,18 +192,14 @@ test("journal and map content validates public URLs, dates, unique records and p
     contentForPage("travel-footprint", { ...base, footprint: [row, row] }),
   );
   assert.throws(() => contentForPage("about", { ...base, footprint: [row] }));
-  const countries = JSON.parse(
-    readFileSync(
-      new URL(
-        "../../travel-with-ease-web/src/lib/footprint-countries.json",
-        import.meta.url,
-      ),
-    ),
-  );
+  const map = (file) => JSON.parse(readFileSync(new URL(`../../travel-with-ease-web/src/lib/${file}.json`, import.meta.url))).countries;
+  const shown = [...map("world-boundaries").filter((country) => country.code), ...map("footprint-small-countries")];
+  // Every country staff can choose has the same name and a place on the website.
   assert.deepEqual(
-    [...footprintCountryCodes].sort(),
-    countries.map((country) => country.code).sort(),
+    shown.map(({ code, name }) => `${code} ${name}`).sort(),
+    countries.map(({ code, name }) => `${code} ${name}`).sort(),
   );
+  for (const country of countries) contentForPage("travel-footprint", { ...base, footprint: [{ ...row, countryCode: country.code }] });
 });
 
 test("Journal lead selection and brand settings are constrained and tracked as media references", () => {

@@ -79,3 +79,7 @@
  .twe-communication-command-bar .twe-action-button:not(.is-loading) .action-icon{display:none;}
  .portal-shell .twe-communication-command-bar .editor-actions > .ui-button{width:auto;flex:1 1 90px;}
 }
+
+/* Group and email side by side; stacked on phones. */
+.portal-shell .template-intro.twe-template-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: end; }
+@media (max-width: 640px) { .portal-shell .template-intro.twe-template-picker { grid-template-columns: minmax(0, 1fr); } }

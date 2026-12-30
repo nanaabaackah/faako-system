@@ -171,6 +171,7 @@ jobs:
               apps/travel-with-ease-web/scripts/check-public-followup.mjs
               apps/travel-with-ease-web/scripts/check-redesign-browser.mjs
               apps/travel-with-ease-web/scripts/check-collections-browser.mjs
+              apps/travel-with-ease-web/scripts/check-traveller-reviews-browser.mjs
               apps/travel-with-ease-web/scripts/check-currency-browser.mjs
               apps/travel-with-ease-api/scripts/check-private-preview-browser.mjs
     steps:

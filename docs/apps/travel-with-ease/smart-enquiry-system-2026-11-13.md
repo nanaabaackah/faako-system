@@ -57,6 +57,31 @@ Endpoint remains `POST /api/public/enquiries`; strict versioned payloads and leg
 
 The Traveller inbox adds status, category, service, package and traveller/reference filters with existing pagination. List queries return only the traveller display name and operational summary fields; they do not fetch or serialize full contact or enquiry details. Opening one authorised, tenant-scoped record retrieves its contact details and readable questionnaire sections. Legacy records use a bounded fallback that hides submission idempotency metadata. Tenant SQL, role permissions, CSRF, optimistic status versions and atomic status audit are unchanged.
 
+### Answer corrections — 28 December 2026
+
+`PATCH /api/agent/inquiries/:id` also accepts `answers` (the detailed questionnaire) and `intake` (the first enquiry's trip fields and additional answers). Both are optional and only sent when changed; contact and summary edits work as before.
+
+- Answers are validated with the same rules as a website submission, against the questionnaire version stored on the enquiry: the built-in questionnaire, or `cms.N` loaded from `twe.enquiry_form_versions`. First-enquiry answers use the stored `intakeSnapshot.version`. Versions are immutable, so a correction can never use questions the traveller didn't see.
+- The service type (the support and "not sure" routing questions, and the first-enquiry service) can't be changed. Other branching answers can, and questions that stop applying are removed.
+- The questionnaire's name, phone and email answers follow the contact details.
+- `GET /api/agent/inquiries/:id/edit-form` returns the CMS questionnaire definitions for that enquiry, or `available: false` when a version is missing (those answers stay read-only). It is on the portal proxy allowlist.
+- `GET …/corrections` adds `diff` to pending requests: each changed field with its label, before and after.
+- Approval, stale-version and fingerprint checks, audit actions and revision history are unchanged. No migration: changes are stored in the existing JSONB columns.
+- Manual and older enquiries with no questionnaire keep contact and summary editing only.
+
+### Questionnaire sends — 28 December 2026
+
+Staff can send, and resend, the private questionnaire link from an enquiry in the CMS.
+
+- `POST /api/agent/inquiries/:id/questionnaire-invitations` (body `{ idempotencyKey }`) needs `enquiries.write`, a CSRF token and a session, and is audited as `enquiries.questionnaire_sent`. The same key never sends twice. `GET …/questionnaire-invitations` (`enquiries.read`) returns the send history, whether a send is allowed now, and why not. Both are on the portal proxy allowlist.
+- Limits (owner decision): one send per enquiry every 10 minutes, 3 per enquiry a day, 30 a day for the business. Each staff member can also make at most 20 send requests per 10 minutes.
+- Every send gives a link that works for 14 days from the send, not from the enquiry. Only the newest delivered link opens; earlier links are refused, both when opening and when completing. Links stop working once the questionnaire is completed. Tampered links fail their signature.
+- Website enquiries and staff-recorded ones (WhatsApp, phone, walk-in) can be sent the link if they have an email address. A staff-recorded enquiry is pinned to the active questionnaire on its first send. Archived, anonymised and completed enquiries can't be sent the link.
+- The email uses the **Questionnaire invitation** template (CMS Emails, Questionnaires), with a staff preview. It is delivered by the notification worker under a stable provider key. Outside production it goes only to the test mailbox and the subject starts `[STAGING]`. A send replaced or completed before delivery is cancelled, not sent.
+- Each send is recorded in `twe.questionnaire_invitations` (migration 048): who, when, which questionnaire version, the link's expiry and the delivery state. Its email status comes from the Resend webhook through `twe.communication_messages`. Log lines carry only the job ID.
+- Migration 048 is additive apart from one owner-approved exception: it drops and re-adds the `email_templates` slug check to add `questionnaire-invitation`, and the three feedback templates, which the CMS could already edit but the database refused to save.
+- Asking a second, different set of questions is a separate later feature.
+
 ## Email and notifications
 
 New enquiries still create the existing notification event transactionally; notification failure cannot erase a saved enquiry.

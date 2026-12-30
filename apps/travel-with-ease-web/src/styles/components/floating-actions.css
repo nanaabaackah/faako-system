@@ -9,13 +9,13 @@
   min-width: 48px;
   min-height: 48px;
   padding: 0.65rem;
-  border: 1px solid #d8b56a;
+  border: 1px solid var(--brand-gold);
   border-radius: 50%;
   background: rgb(255 255 255 / 88%);
   -webkit-backdrop-filter: blur(12px) saturate(112%);
   backdrop-filter: blur(12px) saturate(112%);
   box-shadow: 0 8px 24px rgb(0 10 31 / 12%);
-  color: #010c33;
+  color: var(--brand-navy);
   text-decoration: none;
 }
 .floating-whatsapp {

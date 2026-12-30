@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Button, TextareaField } from "@faako/ui";
 import { formatSelection } from "../../../travel-with-ease-api/src/content/rich-text.js";
 import RichText from "../../../travel-with-ease-web/src/components/RichText.jsx";
+import PreviewModal from "./PreviewModal.jsx";
 import "../styles/rich-text.css";
 
 const actions = [
@@ -39,8 +40,10 @@ export default function RichTextField({ value = "", onChange, disabled, maxLengt
     <div className="twe-rich-toolbar" role="group" aria-label={`${props.label || "Text"} formatting`}>
       {actions.map(([key, label, icon]) => <Button key={key} type="button" variant="ghost" disabled={disabled}
         aria-label={label} title={label} onMouseDown={event => event.preventDefault()} onClick={() => apply(key)}>{icon}</Button>)}
-      <Button type="button" variant="ghost" aria-pressed={preview} onClick={() => setPreview(value => !value)}>{preview ? "Hide preview" : "Preview"}</Button>
+      <Button type="button" variant="ghost" aria-haspopup="dialog" onClick={() => setPreview(true)}>Preview</Button>
     </div>
-    {preview && <div className="twe-rich-preview" aria-label={`${props.label || "Text"} formatted preview`}><RichText value={value}/></div>}
+    <PreviewModal open={preview} title={`${props.label || "Text"} preview`} description="Formatted preview of the current field value." onClose={() => setPreview(false)}>
+      <div className="twe-rich-preview" aria-label={`${props.label || "Text"} formatted preview`}><RichText value={value}/></div>
+    </PreviewModal>
   </div>;
 }

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { access } from "node:fs/promises";
 import { createApp, createLimiter } from "./app.js";
 import { readNotificationConfig, ResendSender } from "./notifications/resend.js";
+import { readResendWebhookSecret, ResendDeliveryEvents } from "./notifications/resend-webhook.js";
 import { ExchangeRateApiProvider } from "./currency/provider.js";
 import { CurrencyService } from "./currency/service.js";
 import { FileLeadRepository } from "./crm/repository.js";
@@ -37,6 +38,17 @@ import { prepareHostedStartup } from "./staging-startup.js";
 import { readHostedPrerequisites, readinessFailureCode } from "./portal/readiness.js";
 import { createTurnstileVerifier } from "./enquiries/turnstile.js";
 import { createContinuationLinks, readContinuationConfig } from "./enquiries/continuation-links.js";
+import { TravelPlanRepository } from "./travel-plans/repository.js";
+import { createProposalCapabilities, readProposalLinkConfig } from "./travel-plans/proposal-capabilities.js";
+import { ProposalClient, readProposalClientSettings } from "./travel-plans/proposal-client.js";
+import { TravelPackClient } from "./travel-plans/pack-client.js";
+import { readFeedbackConfig } from "./feedback/config.js";
+import { createFeedbackCapabilities } from "./feedback/capabilities.js";
+import { FeedbackRepository } from "./feedback/repository.js";
+import { WebsiteReviews } from "./feedback/reviews.js";
+import { RetentionService } from "./retention/service.js";
+import { createPackCapabilities } from "./travel-plans/pack-capabilities.js";
+import { readPackDeliveryConfig } from "./travel-plans/pack-outbox.js";
 
 const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { environment, deployed, allowedOrigins, port, trustedProxyHops } = readConfig();
@@ -92,6 +104,7 @@ if (pool && authSettings?.mode === "cloudflare_access") {
   staffAuth.router.use(accountPromotionRoutes(promotion, staffAuth));
 }
 const contentRepository = pool ? new ContentRepository(pool, process.env.TWE_ORGANISATION_ID) : null;
+const travelPlanRepository = pool ? new TravelPlanRepository(pool, process.env.TWE_ORGANISATION_ID) : null;
 const publicationRepository = pool ? new PublicationRepository(pool, { organisationId: process.env.TWE_ORGANISATION_ID, environment, sourceSha: railwaySourceSha(process.env) }) : null;
 const mediaSettings = readR2Config();
 if (mediaSettings && !pool) throw new Error("Media storage requires PostgreSQL.");
@@ -111,7 +124,43 @@ const previewService = pool && process.env.TWE_CMS_PREVIEW_ENABLED === "true" ? 
 }) : null;
 const continuationSettings = readContinuationConfig(process.env);
 const continuationLinks = continuationSettings ? createContinuationLinks(continuationSettings) : null;
-const app = createApp({ repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, allowedOrigins, staffAuth, startupReceipt, environment, logger,
+const resendWebhookSecret = readResendWebhookSecret(process.env);
+let proposalClient=null;
+try {
+  if (pool && readProposalClientSettings(process.env)) {
+    const linkConfig=readProposalLinkConfig(process.env), notificationConfig=readNotificationConfig(process.env);
+    if (!linkConfig || !notificationConfig || linkConfig.environment!==environment || notificationConfig.environment!==environment) throw new Error("Proposal client configuration incomplete.");
+    proposalClient=new ProposalClient(pool,process.env.TWE_ORGANISATION_ID,environment,createProposalCapabilities(linkConfig),linkConfig.key,new ResendSender(notificationConfig));
+  }
+} catch { logger.warn({eventName:"proposal.client_configuration_invalid"},"Optional private proposal client disabled"); }
+let packClient=null;
+try {
+  const linkConfig=readPackDeliveryConfig(process.env);
+  if (pool && linkConfig) {
+    const notificationConfig=readNotificationConfig(process.env);
+    if (!notificationConfig || linkConfig.environment!==environment || notificationConfig.environment!==environment) throw new Error("Travel pack client configuration incomplete.");
+    // No document store during document-free staging acceptance.
+    packClient=new TravelPackClient(pool,process.env.TWE_ORGANISATION_ID,environment,createPackCapabilities(linkConfig),linkConfig.key,new ResendSender(notificationConfig),null,mediaService);
+  }
+} catch { logger.warn({eventName:"travel_pack.client_configuration_invalid"},"Optional private travel pack client disabled"); }
+// Staff can always see feedback and settings; links and emails need the
+// feedback secret and TWE_FEEDBACK_ENABLED=true.
+let feedbackRepository=null;
+if (pool) {
+  let capabilities=null;
+  try {
+    const feedbackConfig=readFeedbackConfig(process.env);
+    if (feedbackConfig && feedbackConfig.environment!==environment) throw new Error("Feedback environment mismatch.");
+    capabilities=feedbackConfig?createFeedbackCapabilities(feedbackConfig):null;
+  } catch { logger.warn({eventName:"feedback.configuration_invalid"},"Optional feedback links disabled"); }
+  feedbackRepository=new FeedbackRepository(pool,process.env.TWE_ORGANISATION_ID,environment,{capabilities});
+  if (packClient && capabilities) packClient.feedbackRepository=feedbackRepository;
+}
+const feedbackReviews=feedbackRepository&&contentRepository?new WebsiteReviews({pool,organisationId:process.env.TWE_ORGANISATION_ID,environment,content:contentRepository,publication:publicationRepository}):null;
+// Staff see what retention would change; only the worker runs it.
+const retentionService=pool?new RetentionService(pool,process.env.TWE_ORGANISATION_ID,environment,{enabled:process.env.TWE_RETENTION_ENABLED==="true"}):null;
+const app = createApp({ proposalClient, packClient, feedbackRepository, feedbackReviews, retentionService, repository, currencyService, estimatorService: new EstimatorService({ currencyService, configuration }), contentRepository, publicationRepository, previewService, mediaService, travelPlanRepository, allowedOrigins, staffAuth, startupReceipt, environment, logger,
+  resendWebhook: resendWebhookSecret && pool ? { secret: resendWebhookSecret, delivery: new ResendDeliveryEvents(pool, process.env.TWE_ORGANISATION_ID, environment) } : null,
   trustedProxyHops,
   continuationLinks,
   templateTestSenderFactory: () => {

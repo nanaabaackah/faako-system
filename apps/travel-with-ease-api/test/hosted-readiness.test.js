@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readHostedPrerequisites, verifyHostedDatabase } from "../src/portal/readiness.js";
+import { ReadinessError, readHostedPrerequisites, verifyHostedDatabase, waitForHostedDatabase } from "../src/portal/readiness.js";
 import { PublicationRepository } from "../src/content/publication.js";
 
 const env = { APP_ENV: "staging", NODE_ENV: "production", ALLOWED_ORIGINS: "https://portal.example.test",
@@ -43,4 +43,31 @@ test("read-only preflight reports actual PostgreSQL major and denies unsafe iden
   for (const changes of [{ identity: { environment: "production" } }, { identity: { organisation_id: "other" } }, { version: "invalid" }, { version: "-1" }, { version: "0" }, { role: { rolsuper: true } }, { role: { rolbypassrls: true } }, { migrations: [] }, { migrations: [{ name: migrations[0].name, checksum: "changed" }] }, { org: [] }]) {
     await assert.rejects(verifyHostedDatabase(pool(changes), identity, migrations));
   }
+});
+
+test("workers wait for a release's migrations but stop at once for any other failed check", async () => {
+  const behind = () => { throw new ReadinessError("migration_inventory_mismatch", "behind"); };
+  let attempts = 0, notices = 0;
+  const waits = [];
+  const wait = async ms => { waits.push(ms); };
+  const ready = await waitForHostedDatabase(async () => { if (++attempts < 4) behind(); return "ready"; }, { wait, onWait: () => notices++ });
+  assert.equal(ready, "ready");
+  assert.equal(notices, 1);
+  assert.deepEqual(waits, [5000, 5000, 5000]);
+
+  waits.length = 0;
+  await assert.rejects(waitForHostedDatabase(async () => behind(), { wait, timeoutMs: 15_000 }), { code: "migration_inventory_mismatch" });
+  assert.equal(waits.length, 3);
+  waits.length = 0;
+  await assert.rejects(waitForHostedDatabase(async () => behind(), { wait, timeoutMs: 0 }), { code: "migration_inventory_mismatch" });
+  await assert.rejects(waitForHostedDatabase(async () => { throw new ReadinessError("database_role_unsafe", "role"); }, { wait }), { code: "database_role_unsafe" });
+  await assert.rejects(waitForHostedDatabase(async () => { throw new Error("identity"); }, { wait }), /identity/);
+  assert.equal(waits.length, 0);
+});
+
+test("a stopped worker leaves the wait immediately", async () => {
+  const stop = new AbortController();
+  const waiting = waitForHostedDatabase(async () => { throw new ReadinessError("migration_inventory_mismatch", "behind"); },
+    { signal: stop.signal, onWait: () => setImmediate(() => stop.abort()) });
+  await assert.rejects(waiting, { name: "AbortError" });
 });

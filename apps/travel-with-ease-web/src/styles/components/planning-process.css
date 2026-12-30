@@ -32,8 +32,8 @@
   bottom: -12px;
 }
 .planning-process .journey-process__number {
-  background: #010c33;
-  color: #d8b56a;
+  background: var(--brand-navy);
+  color: var(--brand-gold);
   border: 0;
 }
 .planning-process h3 {
@@ -66,7 +66,7 @@
   line-height: 1.75;
 }
 .planning-example__label {
-  color: #77551b;
+  color: var(--brand-gold-deep);
   font-weight: 700;
   font-size: 0.875rem;
 }
@@ -85,7 +85,7 @@
 }
 .planning-example__steps li::before {
   content: counter(planning-example, decimal-leading-zero);
-  color: #77551b;
+  color: var(--brand-gold-deep);
   padding-top: 3px;
   font-size: 0.875rem;
 }

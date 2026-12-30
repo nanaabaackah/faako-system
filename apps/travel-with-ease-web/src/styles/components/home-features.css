@@ -51,7 +51,7 @@
 }
 .featured-journeys__photo {
   overflow: hidden;
-  background: var(--brand-deep, #000a1f);
+  background: var(--brand-deep, var(--brand-ink));
 }
 .featured-journeys__photo .placed-image,
 .featured-journeys__photo img {

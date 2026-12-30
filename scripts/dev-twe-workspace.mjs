@@ -10,6 +10,14 @@ if (
   throw new Error("The workspace launcher is local-only.");
 }
 // Do not forward hosted credentials or load .env files into the fixture server.
+const localPort = (name, fallback) => {
+  const value = Number(process.env[name] || fallback);
+  if (!Number.isInteger(value) || value < 1024 || value > 65535) throw new Error(`${name} must be a local port from 1024 to 65535.`);
+  return value;
+};
+const workspaceApiPort = localPort("TWE_WORKSPACE_API_PORT", 3090);
+const portalPort = localPort("TWE_PORTAL_PORT", 5188);
+const publicPort = localPort("TWE_PUBLIC_PORT", 4328);
 const env = {
   PATH: process.env.PATH,
   ...(process.env.HOME ? { HOME: process.env.HOME } : {}),
@@ -20,8 +28,11 @@ const env = {
   VITE_TWE_LOCAL_WORKSPACE: "true",
   ASTRO_TELEMETRY_DISABLED: "1",
   PUBLIC_APP_ENV: "development",
-  PUBLIC_SITE_URL: "http://127.0.0.1:4328",
-  TWE_API_PROXY_TARGET: "http://127.0.0.1:3090",
+  PUBLIC_SITE_URL: `http://127.0.0.1:${publicPort}`,
+  TWE_API_PROXY_TARGET: `http://127.0.0.1:${workspaceApiPort}`,
+  TWE_WORKSPACE_API_PORT: String(workspaceApiPort),
+  TWE_PORTAL_PORT: String(portalPort),
+  TWE_PUBLIC_PORT: String(publicPort),
 };
 const root = fileURLToPath(new URL("../", import.meta.url));
 const children = [];
@@ -72,5 +83,5 @@ runPnpm([
   "--host",
   "127.0.0.1",
   "--port",
-  "4328",
+  String(publicPort),
 ]);

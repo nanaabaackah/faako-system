@@ -5,7 +5,7 @@
 }
 .travel-tips__grid article {
   min-width: 0;
-  border-bottom: 1px solid var(--brand-grey, #b6b1a9);
+  border-bottom: 1px solid var(--brand-grey, var(--brand-grey));
   padding-bottom: 24px;
 }
 .travel-tips__featured {
@@ -25,7 +25,7 @@
 .travel-tips__category {
   margin-block: 16px 8px;
   font-size: 0.875rem;
-  color: var(--brand-navy, #010c33);
+  color: var(--brand-navy, var(--brand-navy));
 }
 .travel-tips__notice {
   padding-inline-start: 16px;

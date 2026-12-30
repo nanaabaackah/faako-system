@@ -63,6 +63,7 @@ The table records current/future variable names, not implemented capabilities. P
 | `PORT` | API | No | No | Listen port |
 | `APP_ENV` | API | Yes | No | Validated modes; both hosted environments require verified startup preflight |
 | `ALLOWED_ORIGINS` | API | Hosted | No | Comma-separated exact HTTPS allowed origins; include the configured portal origin |
+| `TWE_TRUST_PROXY_HOPS` | API | Hosted | No | `0` (default), `1` or `2`. Number of trusted reverse-proxy hops that append `X-Forwarded-For`. Set the verified hosted value (Railway edge = `1`; add one only for a verified extra proxy). At `0` every client appears to come from the proxy address, so address-based limits become shared. Client proposal/pack routes are limited per private link first, with an address ceiling of ten times the per-link quota. |
 | `DATABASE_URL` | API | Production | Yes | PostgreSQL connection URL |
 | `TWE_MIGRATION_DATABASE_URL` | Migration CLI | PostgreSQL setup | Yes | Separate migration-role connection URL |
 | `TWE_ORGANISATION_ID` | API / migrations | PostgreSQL mode | No | Server-owned UUID; must match persisted DB identity |
@@ -113,14 +114,42 @@ Additional implemented names (values belong in provider secret stores):
   Remove it after initial Owner activation; see [onboarding](./workspace-onboarding.md).
 - Notification worker: `TWE_RESEND_API_KEY` (secret), `TWE_EMAIL_FROM`, `APP_ENV`.
   Development/staging sends only to testing@travelwitheasegh.com; production
-  acknowledges the saved customer and CCs notifications@travelwitheasegh.com.
+  acknowledges the saved customer and sends a separate staff notification to
+  notifications@travelwitheasegh.com.
   `TWE_EMAIL_RECIPIENT` and `TWE_EMAIL_TEST_RECIPIENTS` are obsolete and ignored.
   `TWE_PORTAL_ORIGIN` remains required for authentication, not acknowledgement mail.
+- Resend delivery events: `TWE_RESEND_WEBHOOK_SECRET` is a server-only,
+  environment-specific signing secret. Staging and production require separate
+  Resend webhook registrations at
+  `https://staging-api.travelwitheasegh.com/api/webhooks/resend` and
+  `https://api.travelwitheasegh.com/api/webhooks/resend`. The implemented handler
+  verifies the exact raw body and Svix ID/timestamp/signature headers before
+  parsing, bounds signature freshness to five minutes and stores idempotent,
+  append-only delivery events. Subscribe only to sent, delivered, delayed,
+  bounced, failed, suppressed and complained events for v1.1.0; open/click
+  tracking remains off. A valid event whose provider message has not yet been
+  committed returns a temporary failure so Resend retries it; there is no polling.
 - Progressive enquiry: `TWE_ENQUIRY_CONTINUATION_SECRET` is an environment-specific,
   server-only base64url secret containing at least 32 random bytes. The API and
   notification worker use it to sign and verify 14-day questionnaire links.
   `TWE_PUBLIC_SITE_ORIGIN` supplies the exact environment origin. Never expose the
   secret through `PUBLIC_`/`VITE_`, logs, email template editing or browser bundles.
+- Data retention: `TWE_RETENTION_ENABLED` (`true` or unset), set on the
+  notification worker (and the API, so the CMS shows "On"). Unset, the daily run
+  only counts. Set it per environment only after checking the counts on staging
+  and taking a backup; anonymising can't be undone. See
+  [data-retention.md](data-retention.md). The existing
+  `TWE_VERIFICATION_RETENTION_ENABLED` still controls verification-code clean-up.
+- Post-trip feedback (v1.1.0): `TWE_FEEDBACK_ENABLED` (`true` or unset) and
+  `TWE_FEEDBACK_LINK_SECRET`, set on both the API and the notification worker.
+  The secret is server-only, exactly 43 base64url characters (32 random bytes,
+  e.g. `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`), different in
+  staging and production, and must not reuse the proposal, enquiry or invitation
+  secrets; startup fails if it does. Without both variables the feature is off and
+  its routes are not mounted. Switching it on still sends nothing until an Owner or
+  Superadmin enables automatic requests in Feedback & Reviews settings, and only
+  trips ending after that moment are included. Staging and other non-production
+  environments send every feedback email to the staging test mailbox.
 - Publication: Railway injects `RAILWAY_GIT_COMMIT_SHA` into Git-linked API/worker services; no manual `TWE_RELEASE_SHA` is required. Keep both services deployed from the same reviewed commit. Configure `TWE_PUBLIC_SITE_ORIGIN` and `TWE_PUBLIC_API_ORIGIN`. Build CLI sets private local `TWE_CONTENT_SNAPSHOT`,
   `TWE_BUILD_PUBLIC_DIR`, `TWE_BUILD_OUT_DIR`; never accept these from public API input.
 - Web: `PUBLIC_APP_ENV`, `PUBLIC_SITE_INDEXABLE`; production indexing is explicit.

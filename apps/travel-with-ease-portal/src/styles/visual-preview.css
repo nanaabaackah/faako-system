@@ -125,6 +125,10 @@
 .cms-page-sections { display: grid; gap: 10px; min-width: 0; }
 .twe-cms-editor-form { min-width: 0; }
 .twe-cms-entry-editor { display: grid; gap: 10px; min-width: 0; }
+.twe-accreditations-editor__logo { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 8px 16px; min-width: 0; }
+.twe-accreditations-editor__label { grid-column: 1 / -1; font-weight: 600; }
+.twe-accreditations-editor__logo .twe-asset-image { grid-column: auto; width: 120px; aspect-ratio: 3 / 2; border: 1px solid var(--sys-border); }
+.twe-accreditations-editor__logo > p, .twe-accreditations-editor__logo > button { justify-self: start; margin: 0; }
 .portal-shell .twe-cms-workspace .twe-cms-main-fieldset { border: 0; padding: 0; background: transparent; min-width: 0; display: grid; gap: 16px; }
 .portal-shell .twe-cms-workspace .twe-cms-image-fieldset { border: 0; padding: 0; margin: 0; background: transparent; min-width: 0; }
 .portal-shell .twe-cms-workspace .twe-cms-section-disclosure { min-width: 0; background: var(--sys-surface); border: 1px solid var(--sys-border); border-radius: 12px; }
@@ -160,3 +164,4 @@
 .portal-shell .twe-cms-workspace :is(section[aria-label="Packages"],section[aria-label="Journal articles"],section[aria-label="Travel tips"]) { display:grid; gap:12px; min-width:0; }
 .portal-shell .twe-cms-workspace .twe-builder-body > fieldset { margin:0; border:0; padding:0; min-width:0; background:transparent; }
 @media(max-width:600px){.portal-shell .twe-cms-workspace .twe-builder-body fieldset{padding:12px;gap:10px;}.portal-shell .twe-cms-workspace .twe-builder-body > fieldset{padding:0;}.portal-shell .twe-cms-workspace .twe-builder-disclosure > summary{padding:10px;}.portal-shell .twe-cms-outline button{min-width:0;overflow-wrap:anywhere;}.portal-shell .twe-cms-workspace :is(.cms-editor-group,fieldset) > *{min-width:0;max-width:100%;}}
+.portal-shell .twe-cms-section-picker .ui-field__label { margin: 0; }

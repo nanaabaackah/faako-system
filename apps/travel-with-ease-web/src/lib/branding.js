@@ -1,3 +1,4 @@
+import { brandCssVariables } from "../../../travel-with-ease-api/src/content/brand.js";
 // CMS-driven branding is deliberately constrained to approved hosted font
 // families and media produced by the private R2 publication pipeline.
 const headingFonts = Object.freeze({
@@ -31,7 +32,7 @@ export function siteBranding(appearance) {
   const logoVariables = Object.keys(sizeSpecs).map(key => "--twe-logo-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase()) + ": " + logoSize(key) + "px;").join(" ");
   return {
     logoVariables,
-    cssVariables: `--font-display: ${headingFont}; --font-body: ${bodyFont}; --font-display-weight: ${headingKey === "poiret-one" ? 400 : 700}; --font-display-stroke: ${headingKey === "poiret-one" ? "0.024em" : "0"}; --font-hero-stroke: ${headingKey === "poiret-one" ? "0.03em" : "0"}; ${logoVariables}`,
+    cssVariables: `--font-display: ${headingFont}; --font-body: ${bodyFont}; --font-display-weight: ${headingKey === "poiret-one" ? 400 : 700}; --font-display-stroke: ${headingKey === "poiret-one" ? "0.024em" : "0"}; --font-hero-stroke: ${headingKey === "poiret-one" ? "0.03em" : "0"}; ${logoVariables} ${brandCssVariables(branding)}`.trim(),
     headerLogo: logo("headerLogo", "/brand/Primary gold.webp"),
     scrolledLogo: logo("scrolledLogo", "/brand/dark mode symbol.webp"),
     footerLogo: logo("footerLogo", "/brand/midnight primary.webp"),

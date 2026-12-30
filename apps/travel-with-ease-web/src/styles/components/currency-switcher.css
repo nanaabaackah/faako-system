@@ -29,7 +29,7 @@
   border: 1px solid rgb(244 237 227 / 65%);
   border-radius: 999px;
   padding: 8px 12px;
-  color: #f4ede3;
+  color: var(--brand-cream);
   background: transparent;
   box-shadow: none;
   font-size: 0.875rem;
@@ -48,9 +48,9 @@
   justify-content: center;
   width: 44px;
   min-height: 44px;
-  border: 1px solid #d8b56a;
+  border: 1px solid var(--brand-gold);
   border-radius: 50%;
-  color: #d8b56a;
+  color: var(--brand-gold);
 }
 .twe-money [data-money-original] {
   font-size: 0.8em;

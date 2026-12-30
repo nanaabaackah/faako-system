@@ -1,9 +1,18 @@
 import { z } from "zod";
-import { questions, questionnaireSteps, branching, questionnaireRoute, applicableQuestionIds } from "./index.js";
+import { questions, questionnaireSteps, branching, questionnaireRoute, applicableQuestionIds, selectedServiceFromAnswers } from "./index.js";
 
 export const DETAILED_FORM_ID = "twe-detailed-questionnaire";
 export const DETAILED_BASELINE_VERSION = 1;
-export const DETAILED_ROUTES = ["router", "planning", "safe_general", "package", "group"];
+export const DETAILED_ROUTES = ["router", "planning", "premium", "safe_general", "package", "group"];
+// Route ids are stored in saved forms, so they keep their original names.
+export const detailedRouteOptions = Object.freeze([
+  { route: "safe_general", serviceId: "readiness", label: "Travel Readiness Session" },
+  { route: "planning", serviceId: "full_planning", label: "Full Trip Planning" },
+  { route: "premium", serviceId: "premium", label: "Premium Concierge" },
+  { route: "group", serviceId: "group", label: "Group Trip Planning" },
+  { route: "package", serviceId: "package", label: "Package enquiries" },
+  { route: "router", serviceId: "", label: "Help me choose" },
+]);
 const contactIds = ["476632894", "1078451195", "214964047"];
 // Existing routing, conditional branches, contact mapping and commercial
 // constraints remain system-owned, even when their display text is edited.
@@ -31,7 +40,7 @@ const editableQuestion = z.object({
   condition: condition.optional(),
 }).strict();
 const editableStep = z.object({
-  id: stepId, title: label, routes: z.array(route).min(1).max(5),
+  id: stepId, title: label, routes: z.array(route).min(1).max(6),
   questionIds: z.array(questionId).min(1).max(50),
 }).strict();
 
@@ -39,14 +48,22 @@ function baselineQuestion(question) {
   return { id: question.id, label: question.label, description: question.description,
     type: question.type, required: question.required, options: [...question.options] };
 }
-const baselineSteps = questionnaireSteps.map(step => ({
+// Forms saved before Premium Concierge had its own questions asked it the
+// Full Trip Planning questions. Reading them keeps exactly that behaviour.
+function withPremiumRoute(value) {
+  const routesOf = step => Array.isArray(step?.routes) ? step.routes : [];
+  if (!Array.isArray(value?.steps) || value.steps.some(step => routesOf(step).includes("premium"))) return value;
+  return { ...value, steps: value.steps.map(step => routesOf(step).includes("planning")
+    ? { ...step, routes: routesOf(step).flatMap(name => name === "planning" ? ["planning", "premium"] : [name]) } : step) };
+}
+const baselineSteps = questionnaireSteps.map(step => withPremiumRoute({ steps: [step] }).steps[0]).map(step => ({
   id: step.id, title: step.title, routes: step.routes.includes("all") ? [...DETAILED_ROUTES] : [...step.routes],
   questionIds: step.questionIds.filter(id => approved[id]),
 })).filter(step => step.questionIds.length);
 const baselineIds = new Set(baselineSteps.flatMap(step => step.questionIds));
 const originalRouteIds = name => baselineSteps.filter(step => step.routes.includes(name)).flatMap(step => step.questionIds);
 
-export const detailedDefinitionSchema = z.object({
+export const detailedDefinitionSchema = z.preprocess(withPremiumRoute, z.object({
   steps: z.array(editableStep).min(1).max(40),
   questions: z.array(editableQuestion).min(1).max(100),
   continueLabel: label,
@@ -109,7 +126,7 @@ export const detailedDefinitionSchema = z.object({
     }
   }
   if (definition.questions.some(item => !used.has(item.id))) issue(["questions"], "Every question must belong to a step.");
-});
+}));
 
 export function defaultDetailedDefinition() {
   return detailedDefinitionSchema.parse({
@@ -122,8 +139,15 @@ export function defaultDetailedDefinition() {
 // Apply the existing protected branch rules to an edited layout. Additional
 // conditional questions are processed in order; a hidden dependency never
 // makes its child visible, even if a client sends a stale hidden answer.
+// The configured form's route: as the built-in one, except that Premium
+// Concierge can ask its own questions.
+export function detailedRoute(context = {}, answers = {}) {
+  const route = questionnaireRoute(context, answers);
+  return route === "planning" && selectedServiceFromAnswers(answers, context.serviceId) === "premium" ? "premium" : route;
+}
+
 export function detailedApplicableIds(definition, context = {}, answers = {}) {
-  const routeName = questionnaireRoute(context, answers);
+  const routeName = detailedRoute(context, answers);
   const originalApplicable = new Set(applicableQuestionIds(context, answers));
   const byId = new Map(definition.questions.map(question => [question.id, question]));
   const visible = new Set();

@@ -6,6 +6,7 @@ import RichText from "../../../travel-with-ease-web/src/components/RichText.jsx"
 import { useEffect, useRef, useState } from "react";
 import {
   SelectField,
+  Checkbox,
   TextField,
   TextareaField,
   DateField,
@@ -32,15 +33,26 @@ import { approvedEditorCopy } from "@faako/validation";
 import { serviceSlug } from "../../../travel-with-ease-api/src/content/catalogue-constants.js";
 import { withUpdatedPackageFlow } from "../../../travel-with-ease-api/src/content/process-flow.js";
 import EditorialFields from "./EditorialFields.jsx";
+import PreviewModal from "./PreviewModal.jsx";
 import { editorialFields } from "../../../travel-with-ease-api/src/content/editorial-fields.js";
 import { websiteSectionOrder } from "../lib/websiteSections.js";
 import { sectionsForPage } from "../lib/pagePresentation.js";
 import PageSectionEditors from "./PageSectionEditors.jsx";
 
-import countryOptions from "../../../travel-with-ease-web/src/lib/footprint-countries.json";
-const countries = [...countryOptions].sort((a, b) =>
-  a.name.localeCompare(b.name),
-);
+import { countries } from "@faako/validation";
+import CountryField from "./CountryField.jsx";
+
+function SavedContentPreview({ preview }) {
+  return <section aria-label="Saved content preview">
+    <h3>{preview.heading}</h3>
+    <RichText value={preview.body}/>
+    {preview.entries.map((entry, index) => <div key={index}><h4>{entry.heading}</h4><RichText value={entry.text}/>{entry.attribution && <p>{entry.attribution}</p>}</div>)}
+    {(preview.articles || []).map(article => <article key={article.slug}><h4>{article.title}</h4><p>{article.date} · /journal/{article.slug}</p><p>{article.excerpt}</p><RichText value={article.body}/></article>)}
+    {(preview.packages || []).map(item => <article key={item.id}><h4>{item.title}</h4><p>{item.destination} · /packages/{item.slug}</p><RichText value={item.overview}/></article>)}
+    {(preview.tips || []).map(tip => <article key={tip.slug}><h4>{tip.title}</h4><p>{tip.category} · /travel-tips/{tip.slug}</p><p>{tip.excerpt}</p><RichText value={tip.body}/></article>)}
+    {!!preview.footprint?.length && <ul>{preview.footprint.map(row => <li key={row.countryCode}>{countries.find(country => country.code === row.countryCode)?.name}: {row.total} verified combined trips</li>)}</ul>}
+  </section>;
+}
 const pages = websiteSectionOrder;
 const sentenceCase = (value = "") => {
   const words = value.replaceAll("_", " ").replaceAll("-", " ");
@@ -60,6 +72,7 @@ const emptyBody = () => ({
   contactEmail: "",
   contactPhone: "",
   footerLinks: [],
+  accreditations: [],
   articles: [],
   tips: [],
   packages: [],
@@ -102,7 +115,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
   const [dirty, setDirty] = useState(false);
   const [preview, setPreview] = useState(null);
   const [visualPreview, setVisualPreview] = useState(null);
-  const [editorView, setEditorView] = useState("editor");
+  const previewTrigger = useRef(null);
   const [chooseImage, setChooseImage] = useState(false);
   const [tipImage, setTipImage] = useState(null);
   const [collectionImage, setCollectionImage] = useState(null);
@@ -123,7 +136,6 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     .concat(globalEditor || page === "footer" ? [["publication", "Publication"], ["versions", "Version history"]] : [["seo", "SEO"], ["publication", "Publication"], ["versions", "Version history"]]);
   const jumpTo = target => {
     setSectionTarget(target);
-    setEditorView("editor");
     requestAnimationFrame(() => {
       const region = workspace.current?.querySelector('[data-cms-section="' + target + '"]');
       if (!region) return;
@@ -206,7 +218,6 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
       setPreview(null);
       setVisualPreview(null);
       setRecordSlug("");
-      setEditorView("editor");
       setChooseImage(false);
       setTipImage(null);
       setCollectionImage(null);
@@ -289,14 +300,14 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     writer.current?.edit(next);
     setPreview(null);
     setVisualPreview(null);
-    setEditorView("editor");
   };
   async function save(event) {
     event.preventDefault();
-    const saved = await writer.current?.flush();
-    if (saved) pushToast({ tone: "success", title: "Draft saved", message: `Version ${version + (dirty ? 1 : 0)} is saved.` });
+    // The inline save status confirms success, so no toast repeats it.
+    await writer.current?.flush();
   }
   async function showPreview() {
+    previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setState({ loading: true, error: "", message: "" });
     try {
       const item = await api.get(`/api/agent/content/${contentPage}/preview`, {
@@ -307,7 +318,6 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         responseMode: "data", json: { expectedVersion: version },
         headers: { "X-CSRF-Token": session.csrfToken },
       }));
-      setEditorView("preview");
       setState({
         loading: false,
         error: "",
@@ -461,7 +471,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
     <h2 id="draft-pages-heading">Pages with drafts</h2>
     <Button type="button" icon="back" onClick={() => setDraftListVisible(false)}>All website sections</Button>
     {draftListError && <InlineNotice tone="danger" title="Draft list unavailable" message={draftListError}/>}
-    {!draftPages && !draftListError && <AnimatedLoadingState compact title="Loading drafts"/>}
+    {!draftPages && !draftListError && <AnimatedLoadingState layout="list" count={3} title="Loading drafts"/>}
     {draftPages?.length === 0 && <p>No unpublished drafts.</p>}
     {draftPages?.length > 0 && <ul className="twe-draft-page-list">
       {draftPages.map(item => <li key={item.id || item.slug}>
@@ -509,9 +519,9 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           {state.loading ? "Loading…" : publicationBusy ? ({ check: "Checking saved changes…", refresh: "Refreshing publication status…", publish: "Requesting publication…", unpublish: "Requesting unpublish…", retry: "Retrying publication…", cancel: "Cancelling publication…" }[publicationBusy] || "Updating publication…") : saveState.status === "saving" ? "Saving…" : saveState.status === "error" ? "Error — unsaved edits retained" : dirty ? "Unsaved" : `Saved · version ${version}`}
         </p>
         <div className="twe-cms-command-actions">
-          <Button icon="save" variant="primary" type="submit" form="twe-content-draft-form"
-            disabled={!canWrite || state.loading || Boolean(publicationBusy) || saveState.status === "saving" || editorView === "preview"}>Save draft</Button>
-          <Button icon="preview" type="button" disabled={state.loading || !version || dirty || Boolean(publicationBusy)} onClick={showPreview}>Preview saved content</Button>
+          <Button variant="primary" type="submit" form="twe-content-draft-form"
+            disabled={!canWrite || state.loading || Boolean(publicationBusy) || saveState.status === "saving"}>Save draft</Button>
+          <Button type="button" disabled={state.loading || !version || dirty || Boolean(publicationBusy)} onClick={showPreview}>Preview saved content</Button>
           <Button icon="arrow" variant="primary" type="button"
             disabled={!canPublish || state.loading || Boolean(publicationBusy) || Boolean(activePublication) || dirty || !version}
             onClick={requestPublication}>
@@ -532,10 +542,6 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           {sectionTargets.map(([target, label]) => <option key={target} value={target}>{label}</option>)}
         </SelectField>
       </div>
-      {visualPreview && <div className="cms-editor-view-switch" aria-label="Editing view">
-        <Button type="button" variant={editorView === "editor" ? "primary" : "secondary"} aria-pressed={editorView === "editor"} onClick={() => setEditorView("editor")}>Editor</Button>
-        <Button type="button" variant={editorView === "preview" ? "primary" : "secondary"} aria-pressed={editorView === "preview"} onClick={() => setEditorView("preview")}>Website preview</Button>
-      </div>}
       {state.error && (
         <InlineNotice
           tone="danger"
@@ -544,11 +550,10 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         />
       )}
       {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error} />}
-      <div className={`cms-editing-layout${visualPreview ? " cms-editing-layout--with-preview" : ""}`} data-view={editorView}>
+      <div className="cms-editing-layout">
       <div className="cms-editing-layout__fields">
       {state.loading ? (
-        <AnimatedLoadingState
-          compact
+        <AnimatedLoadingState layout="form" count={6}
           title="Loading website content"
           message={
             state.message || "Preparing saved content and publication status."
@@ -571,7 +576,6 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
                 writer.current?.edit(draft);
                 setPreview(null);
                 setVisualPreview(null);
-                setEditorView("editor");
               };
               if (dirty) setConfirmAction({ kind: "replace", title: "Replace unsaved edits?", message: "The current unsaved fields will be replaced by the approved review copy.", label: "Replace edits", run: replace });
               else replace();
@@ -581,7 +585,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           </Button>
         </section>
       )}
-      <div className="twe-cms-anchor" data-cms-section={page === "site-appearance" ? "brand" : "images"} tabIndex={-1}>
+      <div className="twe-cms-anchor twe-stack" data-cms-section={page === "site-appearance" ? "brand" : "images"} tabIndex={-1}>
       {!state.loading && page==='site-appearance' && <BrandAppearance branding={body.branding} change={change} api={api} session={session}
         assetKeys={['headerLogoId','scrolledLogoId','faviconId','socialImageId']} disabled={!canWrite || state.loading || Boolean(publicationBusy)}/>}
       {!state.loading && page==='site-appearance' && <Button type="button" icon="arrow" onClick={() => void saveAndSwitchPage("footer")} disabled={Boolean(publicationBusy)}>Manage footer logo placement</Button>}
@@ -611,7 +615,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
                 </SelectField>
                 <TextField label="Link label" value={link.label} maxLength={120} onChange={event => change("footerLinks", body.footerLinks.map(item => item.id === link.id ? {...item, label:event.target.value} : item))}/>
                 <TextField label="Link destination" value={link.href} maxLength={500} onChange={event => change("footerLinks", body.footerLinks.map(item => item.id === link.id ? {...item, href:event.target.value} : item))}/>
-                <label><input type="checkbox" checked={link.visible} onChange={event => change("footerLinks", body.footerLinks.map(item => item.id === link.id ? {...item, visible:event.target.checked} : item))}/> Show this link</label>
+                <Checkbox label="Show this link" checked={link.visible} onChange={event => change("footerLinks", body.footerLinks.map(item => item.id === link.id ? {...item, visible:event.target.checked} : item))}/>
                 <Button type="button" disabled={index === 0} onClick={() => { const items=[...body.footerLinks].sort((a,b)=>a.order-b.order); [items[index-1],items[index]]=[items[index],items[index-1]]; change("footerLinks", items.map((item,order)=>({...item,order}))); }}>Move up</Button>
                 <Button type="button" disabled={index === body.footerLinks.length - 1} onClick={() => { const items=[...body.footerLinks].sort((a,b)=>a.order-b.order); [items[index],items[index+1]]=[items[index+1],items[index]]; change("footerLinks", items.map((item,order)=>({...item,order}))); }}>Move down</Button>
                 <Button type="button" onClick={() => change("footerLinks", body.footerLinks.filter(item => item.id !== link.id))}>Remove link</Button>
@@ -1046,28 +1050,19 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
               {(body.footprint || []).map((row, index) => (
                 <BuilderDisclosure key={index} title={countries.find(country => country.code === row.countryCode)?.name || "New country"} detail={row.total != null ? row.total + " verified trips" : ""} initiallyOpen={!row.countryCode}>
                 <fieldset><legend className="twe-visually-hidden">Country {index + 1}</legend>
-                  <SelectField
-                    label="Country"
+                  <CountryField
                     required
                     value={row.countryCode}
-                    onChange={(event) =>
+                    exclude={body.footprint.map((item) => item.countryCode)}
+                    onChange={(countryCode) =>
                       change(
                         "footprint",
                         body.footprint.map((item, i) =>
-                          i === index
-                            ? { ...item, countryCode: event.target.value }
-                            : item,
+                          i === index ? { ...item, countryCode } : item,
                         ),
                       )
                     }
-                  >
-                    <option value="">Choose country</option>
-                    {countries.map((country) => (
-                      <option key={country.code} value={country.code}>
-                        {country.name}
-                      </option>
-                    ))}
-                  </SelectField>
+                  />
                   <TextField
                     label="Combined verified total"
                     type="number"
@@ -1214,7 +1209,7 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
                             },
                           })}
                         />
-                        <Button type="button" icon="close" disabled={(flow.exampleSteps || approvedRelease.pages["how-it-works"].processFlows[flowKey].exampleSteps).length <= 1}
+                        <Button type="button" disabled={(flow.exampleSteps || approvedRelease.pages["how-it-works"].processFlows[flowKey].exampleSteps).length <= 1}
                           onClick={() => change("processFlows", {
                             ...flows,
                             [flowKey]: {
@@ -1376,62 +1371,6 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
           <p>{activePublication?.needs_reconciliation ? "Verification is delayed. The worker must reconcile the exact deployed release before you can publish again." : activePublication ? "The publication worker is processing the saved version." : jobs[0]?.status === "live" ? "Deployment verified successfully." : jobs[0]?.status === "failed" ? "Publication failed. Review the history before retrying." : "Waiting for the publication worker."}</p>
         </div>
       </ERPModal>
-      {preview && !visualPreview && (
-        <section aria-label="Saved content preview">
-          <h3>{preview.heading}</h3>
-          <RichText value={preview.body}/>
-          {preview.entries.map((entry, index) => (
-            <div key={index}>
-              <h4>{entry.heading}</h4>
-              <RichText value={entry.text}/>
-              {entry.attribution && <p>{entry.attribution}</p>}
-            </div>
-          ))}
-          {(preview.articles || []).map((article) => (
-            <article key={article.slug}>
-              <h4>{article.title}</h4>
-              <p>
-                {article.date} · /journal/{article.slug}
-              </p>
-              <p>{article.excerpt}</p>
-              <RichText value={article.body}/>
-            </article>
-          ))}
-          {(preview.packages || []).map((item) => (
-            <article key={item.id}>
-              <h4>{item.title}</h4>
-              <p>
-                {item.destination} · /packages/{item.slug}
-              </p>
-              <RichText value={item.overview}/>
-            </article>
-          ))}
-          {(preview.tips || []).map((tip) => (
-            <article key={tip.slug}>
-              <h4>{tip.title}</h4>
-              <p>
-                {tip.category} · /travel-tips/{tip.slug}
-              </p>
-              <p>{tip.excerpt}</p>
-              <RichText value={tip.body}/>
-            </article>
-          ))}
-          {(preview.footprint || []).length > 0 && (
-            <ul>
-              {preview.footprint.map((row) => (
-                <li key={row.countryCode}>
-                  {
-                    countries.find(
-                      (country) => country.code === row.countryCode,
-                    )?.name
-                  }
-                  : {row.total} verified combined trips
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
       <section className="workspace-panel twe-cms-anchor" data-cms-section="versions" tabIndex={-1}>
         <HistoryDisclosure title={globalEditor ? "Shared brand and navigation version history" : "Version history"} count={history.length}>
           <ActivityList title="Content revision history" items={history.map(revision=>({...revision,action:`Saved revision ${revision.version}`}))}
@@ -1439,15 +1378,17 @@ export default function WebsiteContent({ api, session, onDirtyChange, onRefreshB
         </HistoryDisclosure>
       </section>
       {page !== "site-appearance" && <nav className="twe-cms-page-navigation" aria-label="Website page navigation">
-        <Button type="button" variant="ghost" icon="back" disabled={state.loading || Boolean(publicationBusy) || page === websitePages[0]}
+        <Button type="button" variant="ghost" disabled={state.loading || Boolean(publicationBusy) || page === websitePages[0]}
           onClick={() => void saveAndSwitchPage(websitePages[websitePages.indexOf(page) - 1])}>Previous page</Button>
         <span>{websitePages.indexOf(page) + 1} of {websitePages.length} · {sectionLabel(page)}</span>
-        <Button type="button" variant="ghost" icon="arrow" disabled={state.loading || Boolean(publicationBusy) || page === websitePages.at(-1)}
+        <Button type="button" variant="ghost" disabled={state.loading || Boolean(publicationBusy) || page === websitePages.at(-1)}
           onClick={() => void saveAndSwitchPage(websitePages[websitePages.indexOf(page) + 1])}>Next page</Button>
       </nav>}
       </div>
-      {visualPreview && preview && <VisualPreview key={visualPreview.id} job={visualPreview} api={api} body={preview} />}
       </div>
+      <PreviewModal open={Boolean(preview)} title={`${sectionLabel(page)} preview`} description="Saved draft preview. The public website is unchanged." onClose={() => { setPreview(null); setVisualPreview(null); }} className="twe-website-preview-modal" returnFocusRef={previewTrigger}>
+        {preview && visualPreview ? <VisualPreview key={visualPreview.id} job={visualPreview} api={api} body={preview} /> : preview ? <SavedContentPreview preview={preview}/> : null}
+      </PreviewModal>
     </section>
   );
 }

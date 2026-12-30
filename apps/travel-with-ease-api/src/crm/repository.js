@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { continuationRecord, replayContinuation, submissionRecord, replaySubmission } from "../enquiries/submission.js";
+import { assertContinuationContext, continuationRecord, replayContinuation, submissionRecord, replaySubmission } from "../enquiries/submission.js";
 
 export class MemoryLeadRepository {
   constructor(initial = []) { this.records = [...initial]; }
@@ -87,6 +87,7 @@ export class FileLeadRepository {
         error.code = "enquiry_continuation_unavailable";
         throw error;
       }
+      if (!prior.questionnaireCompletedAt) assertContinuationContext(prior, data);
       const next = continuationRecord(prior, data);
       if (prior.questionnaireCompletedAt) return replayContinuation({ id: enquiryId, details: prior }, data.submissionId, next.fingerprint);
       leads[index] = { ...item, contact: next.contact, inquiry: { id: enquiryId, ...next.details, consentAt: prior.consentAt }, updatedAt: next.details.questionnaireCompletedAt };

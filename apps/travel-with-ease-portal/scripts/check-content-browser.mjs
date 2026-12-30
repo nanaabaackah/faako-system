@@ -90,10 +90,12 @@ try {
     await page.getByRole("heading", { name: "Profile & settings", exact: true, level: 2 }).waitFor();
     await expect(page.locator(".account-summary")).toContainText("Demo Owner");
     assert.equal(await page.locator(".account-summary").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(1, 12, 51)");
-    const photoPicker = page.locator(".profile-photo-button");
+    const photoPicker = page.locator(".profile-photo-picker");
     await expect(photoPicker).toBeVisible();
-    await photoPicker.locator('input[type="file"]').focus();
-    await expect(photoPicker).toHaveCSS("outline-width", "3px");
+    const photoInput = photoPicker.getByLabel("Choose photograph");
+    await photoInput.focus();
+    await expect(photoInput).toBeFocused();
+    await expect(photoInput).toHaveCSS("outline-width", "2px");
     await page.getByRole("button", { name: "Account settings", exact: true }).click();
     await expect(page.getByText("owner@example.invalid", { exact: true })).toBeVisible();
     assert.equal(await page.getByText("synthetic-workspace", { exact: true }).count(), 0, "Internal workspace identifiers stay hidden");
@@ -108,7 +110,7 @@ try {
     await navigate("Content");
     const desktopNavigation = page.getByRole("navigation", { name: "Staff navigation" });
     if (width > 900) {
-      const contentPages = desktopNavigation.getByRole("group", { name: "Content sections" });
+      const contentPages = desktopNavigation.getByRole("group", { name: "Pages sections" });
       for (const label of ["Packages", "Journal", "Travel Footprint"]) {
         await expect(contentPages.getByRole("button", { name: label, exact: true })).toBeVisible();
         await expect(desktopNavigation.getByRole("button", { name: label, exact: true })).toHaveCount(1);
@@ -188,21 +190,26 @@ try {
     await articleBody.evaluate(node => node.setSelectionRange(0, node.value.length));
     await articleEditor.getByRole("button", { name: "Bulleted list", exact: true }).click();
     await expect(articleBody).toHaveValue("- **Pack** your bag\n- Check your passport");
-    await articleEditor.getByRole("button", { name: "Preview", exact: true }).click();
-    const formattedPreview = articleEditor.locator(".twe-rich-preview");
+    const richTextPreviewTrigger = articleEditor.getByRole("button", { name: "Preview", exact: true });
+    await richTextPreviewTrigger.click();
+    const richTextPreviewDialog = page.getByRole("dialog", { name: "Full article preview", exact: true });
+    await expect(richTextPreviewDialog).toBeVisible();
+    const formattedPreview = richTextPreviewDialog.locator(".twe-rich-preview");
     await expect(formattedPreview.locator("li strong")).toHaveText("Pack");
     await expect(formattedPreview.locator("li")).toHaveCount(2);
+    await richTextPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(richTextPreviewDialog).toHaveCount(0);
+    await expect(richTextPreviewTrigger).toBeFocused();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Formatting controls wrap without overflow");
     await page.getByLabel("Website CTA button text (optional)").first().fill("Plan my trip");
     const contentSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await contentSave.isEnabled()) await contentSave.click();
     else await page.getByText(/Saved · version/).waitFor();
-    await page
-      .getByRole("button", { name: "Preview saved content", exact: true })
-      .click();
-    await page
-      .getByRole("heading", { name: "Changed demo article", exact: true })
-      .waitFor();
+    await page.getByRole("button", { name: "Preview saved content", exact: true }).click();
+    const journalPreviewDialog = page.getByRole("dialog", { name: "Journal preview", exact: true });
+    await journalPreviewDialog.getByRole("heading", { name: "Changed demo article", exact: true }).waitFor();
+    await journalPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(journalPreviewDialog).toHaveCount(0);
     await select("travel-footprint");
     const countryField = page.getByLabel(/^Combined verified total/).first();
     await countryField.waitFor({state:"attached"});
@@ -216,12 +223,11 @@ try {
     const invitationSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await invitationSave.isEnabled()) await invitationSave.click();
     else await page.getByText(/Saved · version/).waitFor();
-    await page
-      .getByRole("button", { name: "Preview saved content", exact: true })
-      .click();
-    await page
-      .getByText("Kenya: 13 verified combined trips", { exact: true })
-      .waitFor();
+    await page.getByRole("button", { name: "Preview saved content", exact: true }).click();
+    const footprintPreviewDialog = page.getByRole("dialog", { name: "Travel footprint preview", exact: true });
+    await footprintPreviewDialog.getByText("Kenya: 13 verified combined trips", { exact: true }).waitFor();
+    await footprintPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(footprintPreviewDialog).toHaveCount(0);
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -355,13 +361,19 @@ try {
     assert.ok(requests.length > 0, "Actual API client exercised against isolated HTTP fixtures");
     await navigate("Templates");
     await expect(page.getByRole("button", { name: "Browse templates", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Email type", exact: true })).toContainText("Enquiry acknowledgement");
+    const groupPicker = page.getByRole("button", { name: "Group", exact: true });
+    const emailPicker = page.getByRole("button", { name: "Email", exact: true });
+    await expect(groupPicker).toContainText("Enquiries");
+    await expect(emailPicker).toContainText("Enquiry acknowledgement");
     await page.getByLabel("Subject").waitFor();
     await page.getByLabel(/^Heading/).fill("Synthetic acknowledgement");
     assert.equal(await page.getByRole("button", { name: "Activate saved template", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "Preview email", exact: true }).click();
+    const acknowledgementPreviewDialog = page.getByRole("dialog", { name: "Enquiry acknowledgement email preview", exact: true });
     await page.frameLocator('iframe[title="Enquiry acknowledgement preview"]')
       .getByRole("heading", { name: "Synthetic acknowledgement", exact: true }).waitFor();
+    await acknowledgementPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(acknowledgementPreviewDialog).toHaveCount(0);
     const templateSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await templateSave.isEnabled()) await templateSave.click({ timeout: 1000 }).catch(() => {});
     await page.getByText(/^Draft revision 1 ·/).waitFor();
@@ -369,34 +381,28 @@ try {
     await page.locator(".ui-erp-dialog-backdrop")
       .getByRole("button", { name: "Activate template", exact: true }).click();
     await page.getByText("Draft revision 2 · Active revision 1", { exact: true }).waitFor();
-    const emailType = page.getByRole("button", { name: "Email type", exact: true });
-    await emailType.focus();
+    await groupPicker.focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("option", { name: "Staff invitation", exact: true }).click();
-    await expect(emailType).toContainText("Staff invitation");
+    await page.getByRole("option", { name: "Administration", exact: true }).click();
+    await expect(emailPicker).toContainText("Staff invitation");
     await page.getByText("Draft revision 0 · Default invitation copy", { exact: true }).waitFor();
     await expect(page.getByLabel(/^Heading/)).toBeEnabled();
-    // The editor autosaves 1.2 s after the last keystroke; a saved draft
-    // switches without asking, and a save in progress ignores the switch.
-    // Hold the autosave back until the type-change check is done, so the copy
-    // is still unsaved however slow the runner. Save draft below sends it.
-    const invitationDraft = "**/api/agent/templates/staff-invitation/draft";
-    await page.route(invitationDraft, route => route.abort());
     await page.getByLabel(/^Heading/).fill("Synthetic team invitation");
-    await emailType.click();
+    await emailPicker.click();
     await page.getByRole("option", { name: "Staff invitation", exact: true }).click();
     await expect(page.getByLabel(/^Heading/)).toHaveValue("Synthetic team invitation");
-    await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
-    await emailType.click();
-    await page.getByRole("option", { name: "Enquiry acknowledgement", exact: true }).click();
+    await groupPicker.click();
+    await page.getByRole("option", { name: "Enquiries", exact: true }).click();
     await page.locator(".ui-erp-dialog-backdrop")
       .getByRole("button", { name: "Cancel", exact: true }).click();
     assert.equal(await page.getByLabel(/^Heading/).inputValue(), "Synthetic team invitation", "Cancelling a type change retains unsaved copy");
-    await page.unroute(invitationDraft);
     await page.getByRole("button", { name: "Preview email", exact: true }).click();
     const invitationPreview = page.frameLocator('iframe[title="Staff invitation preview"]');
     await invitationPreview.getByRole("heading", { name: "Synthetic team invitation", exact: true }).waitFor();
     assert.match(await invitationPreview.locator("body").innerText(), /does not grant workspace access/);
+    const invitationPreviewDialog = page.getByRole("dialog", { name: "Staff invitation email preview", exact: true });
+    await invitationPreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(invitationPreviewDialog).toHaveCount(0);
     const invitationTemplateSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await invitationTemplateSave.isEnabled()) await invitationTemplateSave.click({ timeout: 1000 }).catch(() => {});
     await page.getByText(/^Draft revision 1 ·/).waitFor();
@@ -413,34 +419,39 @@ try {
     await page.getByText("Draft revision 2 · Approved revision 1", { exact: true }).waitFor();
     await dismissNotifications();
     await page.screenshot({ path: path.join(output, `invitation-template-${width}.png`), fullPage: true });
-    await emailType.click();
-    await page.getByRole("option", { name: "Enquiry acknowledgement", exact: true }).click();
-    await expect(emailType).toContainText("Enquiry acknowledgement");
+    await groupPicker.click();
+    await page.getByRole("option", { name: "Enquiries", exact: true }).click();
+    await expect(emailPicker).toContainText("Enquiry acknowledgement");
     await page.getByText("Draft revision 2 · Active revision 1", { exact: true }).waitFor();
     await expect(page.getByLabel(/^Heading/)).toHaveValue("Synthetic acknowledgement");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await dismissNotifications();
     await page.screenshot({ path: path.join(output, `templates-${width}.png`), fullPage: true });
-    await emailType.click();
-    await page.getByRole("option", { name: "Package — Sample journey", exact: true }).click();
-    await page.getByText("Draft revision 0 · Using shared package template", { exact: true }).waitFor();
+    // Every package uses the one shared Package enquiry template.
+    await emailPicker.click();
+    await expect(page.getByRole("option", { name: /Sample journey/ })).toHaveCount(0);
+    await page.getByRole("option", { name: "Package enquiry", exact: true }).click();
+    await page.getByText("Draft revision 0 · Default template active", { exact: true }).waitFor();
     await expect(page.getByLabel(/^Heading/)).toBeEnabled();
-    await page.getByLabel(/^Heading/).fill("Your sample journey enquiry");
+    await page.getByLabel(/^Heading/).fill("Your package enquiry");
     await page.getByRole("button", { name: "Preview email", exact: true }).click();
-    const packagePreview = page.frameLocator('iframe[title="Sample journey preview"]');
-    await packagePreview.getByRole("heading", { name: "Your sample journey enquiry", exact: true }).waitFor();
-    assert.match(await packagePreview.locator("body").innerText(), /Sample journey/);
+    const packagePreview = page.frameLocator('iframe[title="Package enquiry preview"]');
+    await packagePreview.getByRole("heading", { name: "Your package enquiry", exact: true }).waitFor();
+    assert.match(await packagePreview.locator("body").innerText(), /Sample package/);
     await page.getByRole("button", { name: "Mobile", exact: true }).click();
-    await expect(page.locator('iframe[title="Sample journey preview"]')).toHaveClass("template-preview-mobile");
+    await expect(page.locator('iframe[title="Package enquiry preview"]')).toHaveClass("template-preview-mobile");
     await expect(page.getByRole("button", { name: "Mobile", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: "Desktop", exact: true })).toHaveAttribute("aria-pressed", "false");
+    const packagePreviewDialog = page.getByRole("dialog", { name: "Package enquiry email preview", exact: true });
+    await packagePreviewDialog.getByRole("button", { name: "Close preview", exact: true }).click();
+    await expect(packagePreviewDialog).toHaveCount(0);
     const packageTemplateSave = page.getByRole("button", { name: "Save draft", exact: true });
     if (await packageTemplateSave.isEnabled()) await packageTemplateSave.click({ timeout: 1000 }).catch(() => {});
     await page.getByText(/^Draft revision 1 ·/).waitFor();
     await page.getByRole("button", { name: "Activate saved template", exact: true }).click();
     await page.locator(".ui-erp-dialog-backdrop").getByRole("button", { name: "Activate template", exact: true }).click();
     await page.getByText("Draft revision 2 · Active revision 1", { exact: true }).waitFor();
-    await emailType.click();
+    await emailPicker.click();
     await page.getByRole("option", { name: "Enquiry acknowledgement", exact: true }).click();
     await expect(page.getByLabel(/^Heading/)).toHaveValue("Synthetic acknowledgement");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

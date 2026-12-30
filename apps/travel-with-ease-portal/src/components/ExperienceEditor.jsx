@@ -1,9 +1,7 @@
 import { SelectField, TextField } from "@faako/ui";
 import Button from "./ActionButton.jsx";
-import countries from "../../../travel-with-ease-web/src/lib/footprint-countries.json";
-import tiny from "../../../travel-with-ease-web/src/lib/footprint-small-countries.json";
-
-const choices = [...countries, ...tiny.countries].sort((a, b) => a.name.localeCompare(b.name));
+import { countries } from "@faako/validation";
+import CountryField from "./CountryField.jsx";
 
 export default function ExperienceEditor({ items, onChange }) {
   const update = (index, changes) => onChange(items.map((item, i) =>
@@ -18,10 +16,8 @@ export default function ExperienceEditor({ items, onChange }) {
       {items.map((item, index) => (
         <fieldset key={index}>
           <legend>Country {index + 1}</legend>
-          <SelectField label="Country" value={item.countryCode}
-            onChange={event => update(index, { countryCode: event.target.value })}>
-            {choices.map(country => <option key={country.code} value={country.code}>{country.name}</option>)}
-          </SelectField>
+          <CountryField required value={item.countryCode} exclude={items.map(row => row.countryCode)}
+            onChange={countryCode => update(index, { countryCode })}/>
           <SelectField label="Record source (internal)" value={item.source}
             onChange={event => update(index, { source: event.target.value })}>
             <option value="founder">Founder travel</option>
@@ -45,8 +41,8 @@ export default function ExperienceEditor({ items, onChange }) {
           </Button>
         </fieldset>
       ))}
-      <Button type="button" disabled={items.length >= choices.length} onClick={() => {
-        const next = choices.find(country => !items.some(item => item.countryCode === country.code));
+      <Button type="button" disabled={items.length >= countries.length} onClick={() => {
+        const next = countries.find(country => !items.some(item => item.countryCode === country.code));
         if (next) onChange([...items, { countryCode: next.code, source: "founder",
           visitCount: null, countQualifier: "unspecified" }]);
       }}>Add explored country</Button>
