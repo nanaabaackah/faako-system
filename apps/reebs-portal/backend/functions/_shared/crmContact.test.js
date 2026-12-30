@@ -76,3 +76,37 @@ test("an enquiry from an active customer is linked without changes", async () =>
   assert.deepEqual(JSON.parse(insert.values.at(-1)), { customerArchived: false });
   assert.equal(client.calls.some(({ sql }) => /UPDATE "customer"/.test(sql)), false);
 });
+
+test("a customer created from a website enquiry gets an audit entry in the same transaction (CS-03)", async () => {
+  const client = createClient();
+  await createCrmContactRequest(client, 1, enquiry, {
+    source: "website",
+    actorLabel: "Website enquiry",
+    requestId: "req-123",
+    ipAddress: "203.0.113.9",
+  });
+
+  const sqls = client.calls.map(({ sql }) => sql);
+  const createIndex = sqls.findIndex((sql) => /INSERT INTO "customer"/.test(sql));
+  const auditIndex = sqls.findIndex((sql) => /INSERT INTO "auditLog"/.test(sql));
+  assert.ok(createIndex > 0 && auditIndex > createIndex, "audit is written after the insert");
+  assert.equal(sqls[0], "BEGIN");
+  assert.equal(sqls.at(-1), "COMMIT");
+
+  const values = client.calls[auditIndex].values;
+  assert.equal(values[0], 1, "organisation");
+  assert.equal(values[1], null, "no user");
+  assert.equal(values[2], "CUSTOMER_CREATED");
+  assert.equal(values[3], "customer");
+  assert.equal(values[4], "CUS-000501");
+  assert.equal(values[7], "website");
+  assert.equal(values[12], "system");
+  assert.equal(values[13], "Website enquiry");
+  assert.equal(values[14], "req-123");
+});
+
+test("linking an existing customer writes no creation audit entry", async () => {
+  const client = createClient({ existing: { ...archivedCustomer, deletedAt: null } });
+  await createCrmContactRequest(client, 1, enquiry);
+  assert.equal(client.calls.some(({ sql }) => /INSERT INTO "auditLog"/.test(sql)), false);
+});

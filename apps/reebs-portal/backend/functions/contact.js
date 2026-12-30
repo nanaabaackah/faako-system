@@ -143,6 +143,11 @@ export async function handler(event = {}) {
         userAgent: cleanText(getHeaderValue(event, "user-agent"), 240),
         ip: getRequestClientIp(event),
       },
+    }, {
+      source: "website",
+      actorLabel: "Website enquiry",
+      requestId: getHeaderValue(event, "x-request-id") || null,
+      ipAddress: getRequestClientIp(event),
     });
   } catch (error) {
     console.error("Contact form CRM persistence failed", {

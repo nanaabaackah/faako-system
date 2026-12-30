@@ -1,4 +1,5 @@
 import { buildCustomerInput } from "../../modules/customers/customerIdentity.js";
+import { writeAuditLog } from "./auditLog.js";
 import {
   createCustomer,
   findCustomerDuplicates,
@@ -28,7 +29,10 @@ export const upsertCrmCustomerFromContact = async (
     email,
     phone,
     segmentOverride = "prospect",
-  } = {}
+  } = {},
+  // Who created the record, for its audit entry. Kept apart from the details above,
+  // which can come from a public request body.
+  { source = "website", actorLabel = "Website enquiry", requestId = null, ipAddress = null } = {}
 ) => {
   const input = buildCustomerInput({ name, email, phone });
   if (input.errors.length) {
@@ -45,6 +49,25 @@ export const upsertCrmCustomerFromContact = async (
   if (existing) return existing;
 
   const customer = await createCustomer(client, organizationId, input.value);
+  // Same entry staff creates write (customers.js), with no user: the caller's
+  // transaction keeps the record and its audit entry together (CS-03).
+  await writeAuditLog(client, {
+    userId: null,
+    organizationId,
+    action: "CUSTOMER_CREATED",
+    targetType: "customer",
+    targetId: String(customer.reference || customer.id),
+    source,
+    category: "customer",
+    severity: "info",
+    status: "ok",
+    summary: `Created customer ${customer.reference || customer.id} from ${actorLabel.toLowerCase()}.`,
+    actorType: "system",
+    actorLabel,
+    requestId,
+    ipAddress,
+    metadata: { customerType: customer.customerType || null },
+  });
   const safeSegment = CUSTOMER_SEGMENTS.has(segmentOverride) ? segmentOverride : "prospect";
   const result = await client.query(
     `UPDATE "customer" SET "segmentOverride" = $1, "updatedAt" = NOW()
@@ -68,7 +91,8 @@ export const createCrmContactRequest = async (
     message,
     source = "contact_form",
     metadata = {},
-  } = {}
+  } = {},
+  auditContext = {}
 ) => {
   const followUpDueAt = getDefaultFollowUpDueAt();
 
@@ -79,7 +103,7 @@ export const createCrmContactRequest = async (
       email,
       phone,
       segmentOverride: "prospect",
-    });
+    }, auditContext);
 
     const requestRes = await client.query(
       `INSERT INTO "contactRequest" (
