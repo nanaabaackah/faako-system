@@ -17,10 +17,13 @@ const folderSchema = z.object({
   trashed: z.literal(false),
 });
 const mime = z.enum(["image/jpeg", "image/png", "image/webp"]);
-const fileSchema = z.object({
+// The server cannot decode HEVC photos (audit TWE-R-010). Drive HEIC/HEIF
+// files are converted to JPEG in the CMS and imported through their own route.
+export const CONVERTIBLE_DRIVE_MIME_TYPES = Object.freeze(["image/heic", "image/heif"]);
+const convertibleMime = z.enum(CONVERTIBLE_DRIVE_MIME_TYPES);
+const fileFields = {
   id: driveId,
   name: z.string().min(1).max(1024),
-  mimeType: mime,
   size: z
     .string()
     .regex(/^\d+$/)
@@ -32,7 +35,9 @@ const fileSchema = z.object({
   trashed: z.literal(false),
   capabilities: z.object({ canDownload: z.literal(true) }),
   description: z.string().max(32768).optional(),
-});
+};
+const fileSchema = z.object({ ...fileFields, mimeType: mime });
+const convertibleSchema = z.object({ ...fileFields, mimeType: convertibleMime });
 const discoverySchema = z.object({
   id: driveId,
   name: z.string().min(1).max(1024),
@@ -369,8 +374,23 @@ export class DriveReader {
         });
         continue;
       }
+      // Importable by staff only: the CMS converts it, so automatic sync skips it.
+      const convertible = convertibleSchema.safeParse(file);
+      if (convertible.success) {
+        items.push({
+          id: convertible.data.id,
+          name: convertible.data.name,
+          mimeType: convertible.data.mimeType,
+          size: convertible.data.size,
+          version: convertible.data.version,
+          eligible: true,
+          conversion: "browser",
+          syncEligible: false,
+        });
+        continue;
+      }
       const numericSize = /^\d+$/.test(candidate.size || "") ? Number(candidate.size) : null;
-      const reason = !SUPPORTED_IMAGE_MIME_TYPES.includes(candidate.mimeType)
+      const reason = ![...SUPPORTED_IMAGE_MIME_TYPES, ...CONVERTIBLE_DRIVE_MIME_TYPES].includes(candidate.mimeType)
         ? "This image format is not supported."
         : !candidate.capabilities.canDownload
           ? "Google Drive does not allow this file to be downloaded."
@@ -396,7 +416,9 @@ export class DriveReader {
       incomplete: data.incompleteSearch === true,
     };
   }
-  async metadata(id) {
+  // A HEIC/HEIF file is accepted only when the caller asks for one, so the
+  // server-side import and preview never receive bytes they cannot decode.
+  async metadata(id, { convertible = false } = {}) {
     driveId.parse(id);
     const response = await this.request(
       { fields, supportsAllDrives: "true" },
@@ -408,7 +430,7 @@ export class DriveReader {
     } catch {
       throw unavailable();
     }
-    const parsed = fileSchema.safeParse(data);
+    const parsed = (convertible ? convertibleSchema : fileSchema).safeParse(data);
     if (!parsed.success || parsed.data.parents.length !== 1)
       throw new ContentError(400, "validation_error", "Choose a supported image within the approved Drive media folder.");
     const file = parsed.data;
@@ -418,7 +440,8 @@ export class DriveReader {
   }
   async download(file) {
     // Verify the source has not moved outside the approved tree before reading.
-    const before = await this.metadata(file.id);
+    const convertible = CONVERTIBLE_DRIVE_MIME_TYPES.includes(file.mimeType);
+    const before = await this.metadata(file.id, { convertible });
     if (before.version !== file.version || before.md5Checksum !== file.md5Checksum)
       throw new ContentError(409, "conflict", "The Drive image changed during download. Refresh the folder and try again.");
     const response = await this.request(
@@ -440,7 +463,7 @@ export class DriveReader {
         "conflict",
         "The Drive image changed during download. Refresh the folder and try again.",
       );
-    const current = await this.metadata(file.id);
+    const current = await this.metadata(file.id, { convertible });
     if (
       current.version !== file.version ||
       current.md5Checksum !== file.md5Checksum

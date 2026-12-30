@@ -326,8 +326,9 @@ What shipped, and where it differs from the plan above.
 - **Emails use the standalone link.** Request and reminder emails always link to
   `/feedback#t=…` on the website, which works with no access code. The pack also
   shows a Feedback section once the trip has ended, for travellers who open it.
-- **Production pack delivery is still staging-only**, so in production the first
-  recipients come from accepted proposal participants and standalone requests (D2).
+- **Pack delivery works in production** from TWE 1.1.1 (owner decision, 30 December
+  2026). Feedback recipients come from accepted proposal participants, pack
+  recipients and standalone requests (D2).
 - **Reviews publish on their own.** Approving, removing or featuring a review
   publishes the live Home page with only its reviews changed. Other unpublished
   website drafts stay unpublished. Reviews are managed in Feedback & Reviews; the
