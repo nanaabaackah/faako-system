@@ -380,6 +380,14 @@ try {
     await emailType.click();
     await page.getByRole("option", { name: "Staff invitation", exact: true }).click();
     await expect(page.getByLabel(/^Heading/)).toHaveValue("Synthetic team invitation");
+    // The editor autosaves 1.2 s after the last keystroke, and a saved draft
+    // switches without asking. Retype the last letter so the switch below
+    // happens while the copy is still unsaved, even on a slow runner.
+    await page.getByLabel(/^Heading/).fill("Synthetic team invitatio");
+    await page.getByLabel(/^Heading/).press("End");
+    await page.getByLabel(/^Heading/).press("n");
+    await expect(page.getByLabel(/^Heading/)).toHaveValue("Synthetic team invitation");
+    await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
     await emailType.click();
     await page.getByRole("option", { name: "Enquiry acknowledgement", exact: true }).click();
     await page.locator(".ui-erp-dialog-backdrop")
