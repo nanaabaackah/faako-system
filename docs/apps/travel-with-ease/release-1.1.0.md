@@ -1,7 +1,11 @@
 # TWE 1.1.0 release plan
 
-Date: 30 December 2026. Status: release candidate, not yet in production.
-Production runs TWE 1.0.1 (tag `twe-v1.0.1`) on database migration 024.
+Date: 30 December 2026. Status: **released**. #437 merged to main on
+30 December 2026 as `f5863a342`, tagged `twe-v1.1.0`. Production applied
+migrations 025–052 and the API and both workers run 1.1.0. The public website
+moves to 1.1.0 at the next Owner publish from the CMS (production builds come
+from the publication worker, not from Git). Before this, production ran TWE
+1.0.1 (tag `twe-v1.0.1`) on database migration 024.
 
 The owner chose to release in two pull requests (30 December 2026):
 
