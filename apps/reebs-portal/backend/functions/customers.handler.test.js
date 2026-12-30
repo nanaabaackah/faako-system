@@ -176,3 +176,20 @@ test("an edit onto an archived customer's phone or email is refused with a clear
   assert.match(JSON.parse(response.body).error, /archived customer/);
   assert.equal(state.calls.includes("UPDATE customer"), false);
 });
+
+test("Staff cannot archive or reactivate customers (D2, CS-07)", async () => {
+  reset({ role: "staff" });
+  const archive = await send("DELETE", { id: 42 });
+  assert.equal(archive.statusCode, 403);
+  assert.equal(JSON.parse(archive.body).code, "PERMISSION_DENIED");
+
+  reset({ role: "staff", current: customerRow({ deletedAt: new Date() }) });
+  assert.equal((await send("PUT", { id: 42, reactivate: true })).statusCode, 403);
+  assert.deepEqual(state.calls, [], "nothing was written");
+});
+
+test("Staff can still edit customers", async () => {
+  reset({ role: "staff" });
+  assert.equal((await send("PUT", { id: 42, name: "Ama K. Mensah" })).statusCode, 200);
+  assert.ok(state.calls.includes("UPDATE customer"));
+});

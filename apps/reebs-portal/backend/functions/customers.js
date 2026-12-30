@@ -103,6 +103,17 @@ const inTransaction = async (client, work) => {
   }
 };
 
+// Archive and reactivate are Owner and Admin actions (D2); Staff can create and edit.
+const archiveDenied = (event) => json(event, 403, {
+  code: CUSTOMER_ERROR_CODES.PERMISSION_DENIED,
+  error: "Only an Owner or Admin can archive or reactivate customers.",
+});
+
+const customerPermissions = (authUser) => ({
+  canEditCustomer: hasPermission(authUser, "customers:write"),
+  canArchiveCustomer: hasPermission(authUser, "customers:archive"),
+});
+
 const identityConflict = (event) => json(event, 409, {
   code: CUSTOMER_ERROR_CODES.ALREADY_EXISTS,
   error: "That phone number or email already belongs to another customer.",
@@ -270,7 +281,7 @@ export async function handler(event = {}) {
             canReadInvoices: hasPermission(authUser, "invoices:read"),
           });
         return json(event, 200, { customer, ...detail,
-          permissions: { ...detail.permissions, canEditCustomer: hasPermission(authUser, "customers:write") },
+          permissions: { ...detail.permissions, ...customerPermissions(authUser) },
         });
       }
 
@@ -309,6 +320,7 @@ export async function handler(event = {}) {
         scope,
         permissions: {
           canViewFinancials: scope === "core" && hasPermission(authUser, "financials:read"),
+          ...customerPermissions(authUser),
         },
       };
       return json(event, 200, wantsPagedContract ? payload : result.rows);
@@ -367,6 +379,7 @@ export async function handler(event = {}) {
       });
       if (!current) return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });
       if (body.reactivate) {
+        if (!hasPermission(authUser, "customers:archive")) return archiveDenied(event);
         const customer = await inTransaction(client, async () => {
           const reactivated = await reactivateCustomer(client, organizationId, customerId);
           if (!reactivated) return null;
@@ -430,6 +443,7 @@ export async function handler(event = {}) {
     }
 
     if (method === "DELETE") {
+      if (!hasPermission(authUser, "customers:archive")) return archiveDenied(event);
       const customerId = parseId(body.id);
       if (!customerId) return json(event, 400, { error: "Customer id is required." });
       const customer = await inTransaction(client, async () => {

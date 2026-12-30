@@ -52,6 +52,8 @@ const ROLE_PERMISSIONS = {
     "bookings:write",
     "customers:read",
     "customers:write",
+    // No "customers:archive": archiving and reactivating customers is for Owner and
+    // Admin (owner decision D2, 30 Dec 2026).
   ],
   water: ["water:read", "water:write", "water-pricing:view"],
 };

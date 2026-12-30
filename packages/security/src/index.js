@@ -83,6 +83,7 @@ export const REEBS_PERMISSION_IDS = Object.freeze([
   "bookings:write",
   "customers:read",
   "customers:write",
+  "customers:archive",
   "deliveries:read",
   "deliveries:write",
   "maintenance:read",
