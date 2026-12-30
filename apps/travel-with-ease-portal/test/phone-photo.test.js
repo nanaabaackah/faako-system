@@ -79,3 +79,14 @@ test("a large photo is resized and re-encoded under the limit", async () => {
     delete globalThis.document;
   }
 });
+
+test("Drive HEIC photos are converted in the browser and checked by the API", () => {
+  const library = readFileSync(new URL("../src/components/MediaLibrary.jsx", import.meta.url), "utf8");
+  assert.match(library, /api\.get\(`\/api\/agent\/media\/drive\/\$\{encodeURIComponent\(item\.id\)\}\/source`, \{ responseMode: "blob" \}\)/);
+  assert.match(library, /prepareImage\(new File\(\[source\], item\.name, \{ type: item\.mimeType \}\)\)/);
+  assert.match(library, /\/import-converted\?version=\$\{encodeURIComponent\(item\.version\)\}/);
+  assert.match(library, /"X-CSRF-Token": session\.csrfToken/);
+  // The server can't draw a HEIC preview, so none is requested.
+  assert.match(library, /configured=\{driveConfigured && item\.conversion !== "browser"\}/);
+  assert.doesNotMatch(library, /HEIC\/HEIF must be exported as JPEG first/);
+});
