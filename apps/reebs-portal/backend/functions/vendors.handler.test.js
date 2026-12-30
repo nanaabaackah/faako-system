@@ -63,7 +63,11 @@ globalThis[key] = {
     }
     return { rowCount: 0, rows: [] };
   },
-  auth: async () => ({ authUser: { id: 9, role: "admin", fullName: "Test Admin" }, organizationId: 7 }),
+  auth: async (_client, _event, permission) => {
+    state.permission = permission;
+    if (state.denied) return { errorResponse: { statusCode: 403, body: JSON.stringify({ error: "Forbidden." }) } };
+    return { authUser: { id: 9, role: "admin", fullName: "Test Admin" }, organizationId: 7 };
+  },
   audit: async (_client, data) => {
     state.calls.push({ sql: `AUDIT ${data.action}`, values: data });
     if (state.auditFails) throw new Error("audit insert failed");
@@ -408,6 +412,15 @@ test("revealing payment details is audited first, without the values (SU-09)", a
   const failed = await send("PATCH", { action: "reveal-payment", id: 3 });
   assert.equal(failed.statusCode, 500);
   assert.equal(failed.body.includes("0012345678"), false);
+});
+
+test("without vendors:write, a reveal reads nothing and returns no values (SU-09, D3)", async () => {
+  reset({ denied: true });
+  const response = await send("PATCH", { action: "reveal-payment", id: 3 });
+  assert.equal(state.permission, "vendors:write");
+  assert.equal(response.statusCode, 403);
+  assert.equal(state.calls.length, 0, "no query and no audit entry");
+  assert.equal(response.body.includes("0012345678"), false);
 });
 
 test("edits answer with masked payment details and refuse a masked value (SU-09)", async () => {
