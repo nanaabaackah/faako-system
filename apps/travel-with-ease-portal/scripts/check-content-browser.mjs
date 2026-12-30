@@ -376,16 +376,15 @@ try {
     await expect(emailType).toContainText("Staff invitation");
     await page.getByText("Draft revision 0 · Default invitation copy", { exact: true }).waitFor();
     await expect(page.getByLabel(/^Heading/)).toBeEnabled();
+    // The editor autosaves 1.2 s after the last keystroke; a saved draft
+    // switches without asking, and a save in progress ignores the switch.
+    // Hold the autosave back until the type-change check is done, so the copy
+    // is still unsaved however slow the runner. Save draft below sends it.
+    const invitationDraft = "**/api/agent/templates/staff-invitation/draft";
+    await page.route(invitationDraft, route => route.abort());
     await page.getByLabel(/^Heading/).fill("Synthetic team invitation");
     await emailType.click();
     await page.getByRole("option", { name: "Staff invitation", exact: true }).click();
-    await expect(page.getByLabel(/^Heading/)).toHaveValue("Synthetic team invitation");
-    // The editor autosaves 1.2 s after the last keystroke, and a saved draft
-    // switches without asking. Retype the last letter so the switch below
-    // happens while the copy is still unsaved, even on a slow runner.
-    await page.getByLabel(/^Heading/).fill("Synthetic team invitatio");
-    await page.getByLabel(/^Heading/).press("End");
-    await page.getByLabel(/^Heading/).press("n");
     await expect(page.getByLabel(/^Heading/)).toHaveValue("Synthetic team invitation");
     await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
     await emailType.click();
@@ -393,6 +392,7 @@ try {
     await page.locator(".ui-erp-dialog-backdrop")
       .getByRole("button", { name: "Cancel", exact: true }).click();
     assert.equal(await page.getByLabel(/^Heading/).inputValue(), "Synthetic team invitation", "Cancelling a type change retains unsaved copy");
+    await page.unroute(invitationDraft);
     await page.getByRole("button", { name: "Preview email", exact: true }).click();
     const invitationPreview = page.frameLocator('iframe[title="Staff invitation preview"]');
     await invitationPreview.getByRole("heading", { name: "Synthetic team invitation", exact: true }).waitFor();
