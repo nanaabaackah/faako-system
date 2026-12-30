@@ -156,6 +156,15 @@ const installSupplierFixtures = async (
   });
 };
 
+// The element a tap at the centre of this control would reach is the control
+// itself: nothing (such as the portal's top bar on phones) covers it.
+const isOnTop = (locator: import("@playwright/test").Locator) =>
+  locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return Boolean(hit && (hit === element || element.contains(hit)));
+  });
+
 const openSupplier = async (page: Page, name = supplier.name) => {
   await page.getByRole("button", { name: `Open ${name}` }).first().click();
   const panel = page.getByRole("dialog", { name });
@@ -177,6 +186,16 @@ test.describe("Suppliers", () => {
       }));
       expect(dimensions.page, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(dimensions.viewport + 1);
     }
+  });
+
+  test("on phones the side panel's header is not covered by the portal's top bar", async ({ page }) => {
+    await installSupplierFixtures(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/admin/suppliers");
+    await page.getByRole("button", { name: "Add supplier" }).click();
+    await expect(page.getByRole("dialog", { name: "New supplier" })).toBeVisible();
+    expect(await isOnTop(page.getByRole("button", { name: "Close new supplier" }))).toBe(true);
+    expect(await isOnTop(page.getByRole("heading", { name: "New supplier" }))).toBe(true);
   });
 
   test("the old /admin/vendors address opens Suppliers", async ({ page }) => {

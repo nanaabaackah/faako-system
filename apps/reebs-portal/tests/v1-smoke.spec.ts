@@ -81,6 +81,15 @@ const signIn = async (page: Page) => {
   await page.waitForURL(/\/admin/);
 };
 
+// The element a tap at the centre of this control would reach is the control
+// itself: nothing (such as the portal's top bar on phones) covers it.
+const isOnTop = (locator: import('@playwright/test').Locator) =>
+  locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return Boolean(hit && (hit === element || element.contains(hit)));
+  });
+
 const viewports = [
   { name: 'desktop', size: { width: 1280, height: 860 } },
   { name: 'mobile', size: { width: 390, height: 844 } },
@@ -126,6 +135,8 @@ for (const { name, size } of viewports) {
       const adjustSheet = page.getByRole('dialog', { name: 'Smoke Test Balloon Pack' });
       await expect(adjustSheet).toContainText('Adjust stock · ID 101');
       await expect(page.getByRole('button', { name: 'Confirm update' })).toBeInViewport({ ratio: 1 });
+      // The panel's close button is not covered by the portal's top bar.
+      expect(await isOnTop(page.getByRole('button', { name: 'Close stock adjustment' }))).toBe(true);
       await page.getByRole('button', { name: 'Close stock adjustment' }).click();
       await expect(adjustSheet).toHaveCount(0);
 

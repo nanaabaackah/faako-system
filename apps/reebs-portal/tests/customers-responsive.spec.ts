@@ -162,6 +162,15 @@ const installCustomerFixtures = async (page: Page, { user = adminUser, writes = 
   });
 };
 
+// The element a tap at the centre of this control would reach is the control
+// itself: nothing (such as the portal's top bar on phones) covers it.
+const isOnTop = (locator: import("@playwright/test").Locator) =>
+  locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return Boolean(hit && (hit === element || element.contains(hit)));
+  });
+
 const openCustomer = async (page: Page, name = "Ama Mensah") => {
   await page.getByRole("button", { name: `Open ${name}` }).first().click();
   const panel = page.getByRole("dialog", { name });
@@ -224,6 +233,16 @@ test.describe("Customers", () => {
     });
     await expect(panel).toHaveCount(0);
     await expect(page.getByText("Customer added")).toBeVisible();
+  });
+
+  test("on phones the side panel's header is not covered by the portal's top bar", async ({ page }) => {
+    await installCustomerFixtures(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/admin/crm");
+    await page.getByRole("button", { name: "Add customer" }).click();
+    await expect(page.getByRole("dialog", { name: "New customer" })).toBeVisible();
+    expect(await isOnTop(page.getByRole("button", { name: "Close new customer" }))).toBe(true);
+    expect(await isOnTop(page.getByRole("heading", { name: "New customer" }))).toBe(true);
   });
 
   test("asks before discarding a half-filled new customer", async ({ page }) => {
