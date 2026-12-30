@@ -784,6 +784,24 @@ function TweToast({ toast, onDismiss, defaultDurationMs }: { toast: ToastRecord;
   </div>;
 }
 
+// Publishes the stack height so an open dialog can leave room for it (twe-feedback.css),
+// instead of a persistent error covering the dialog's own buttons on a phone.
+const TWE_TOAST_STACK = "--twe-toast-stack";
+function TweToastViewport({ toasts, onDismiss, defaultDurationMs }: { toasts: ToastRecord[]; onDismiss: DismissToast; defaultDurationMs: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    const root = document.documentElement;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const publish = () => root.style.setProperty(TWE_TOAST_STACK, `${Math.ceil(node.getBoundingClientRect().height)}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(node);
+    return () => { observer.disconnect(); root.style.removeProperty(TWE_TOAST_STACK); };
+  }, []);
+  return <div ref={ref} className="ui-toast-viewport ui-toast-viewport--twe" data-count={toasts.length}>{toasts.map(toast => <TweToast key={toast.id} toast={toast} onDismiss={onDismiss} defaultDurationMs={defaultDurationMs} />)}</div>;
+}
+
 export function ToastViewport({
   toasts,
   onDismiss,
@@ -795,7 +813,7 @@ export function ToastViewport({
   toasts: ToastRecord[];
   onDismiss: DismissToast;
 }) {
-  if (presentation === "twe") return <div className="ui-toast-viewport ui-toast-viewport--twe">{toasts.map(toast => <TweToast key={toast.id} toast={toast} onDismiss={onDismiss} defaultDurationMs={defaultDurationMs} />)}</div>;
+  if (presentation === "twe") return <TweToastViewport toasts={toasts} onDismiss={onDismiss} defaultDurationMs={defaultDurationMs} />;
   return (
     <div className="ui-toast-viewport" aria-live="polite" aria-atomic="false">
       {toasts.map((toast) => (

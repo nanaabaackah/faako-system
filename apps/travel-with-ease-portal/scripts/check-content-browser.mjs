@@ -376,15 +376,23 @@ try {
     await expect(emailType).toContainText("Staff invitation");
     await page.getByText("Draft revision 0 · Default invitation copy", { exact: true }).waitFor();
     await expect(page.getByLabel(/^Heading/)).toBeEnabled();
+    // The editor autosaves 1.2 s after the last keystroke; a saved draft
+    // switches without asking, and a save in progress ignores the switch.
+    // Hold the autosave back until the type-change check is done, so the copy
+    // is still unsaved however slow the runner. Save draft below sends it.
+    const invitationDraft = "**/api/agent/templates/staff-invitation/draft";
+    await page.route(invitationDraft, route => route.abort());
     await page.getByLabel(/^Heading/).fill("Synthetic team invitation");
     await emailType.click();
     await page.getByRole("option", { name: "Staff invitation", exact: true }).click();
     await expect(page.getByLabel(/^Heading/)).toHaveValue("Synthetic team invitation");
+    await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
     await emailType.click();
     await page.getByRole("option", { name: "Enquiry acknowledgement", exact: true }).click();
     await page.locator(".ui-erp-dialog-backdrop")
       .getByRole("button", { name: "Cancel", exact: true }).click();
     assert.equal(await page.getByLabel(/^Heading/).inputValue(), "Synthetic team invitation", "Cancelling a type change retains unsaved copy");
+    await page.unroute(invitationDraft);
     await page.getByRole("button", { name: "Preview email", exact: true }).click();
     const invitationPreview = page.frameLocator('iframe[title="Staff invitation preview"]');
     await invitationPreview.getByRole("heading", { name: "Synthetic team invitation", exact: true }).waitFor();

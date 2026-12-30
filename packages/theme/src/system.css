@@ -21,6 +21,22 @@
   --sys-radius-md: 10px;
   --sys-radius-lg: 18px;
   --sys-page-max-width: 1180px;
+  /* Motion: hover, press and state changes use base; layout changes use slow. */
+  --sys-motion-fast: 120ms;
+  --sys-motion-base: 160ms;
+  --sys-motion-slow: 220ms;
+  --sys-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --sys-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --sys-hover-lift: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sys-motion-fast: 0.01ms;
+    --sys-motion-base: 0.01ms;
+    --sys-motion-slow: 0.01ms;
+    --sys-hover-lift: 0;
+  }
 }
 
 [data-faako-theme] {

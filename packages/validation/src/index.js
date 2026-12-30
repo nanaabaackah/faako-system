@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+export { formatDate, formatDateRange } from "./calendar-dates.js";
+export { countries, countryCodes, countryName, destinationLabel, destinationsHeadline } from "./countries.js";
+export { formatOffset, isTimeZone, matchesTimeZone, setPlaceTime, setPlaceTimeZone, timeZoneOffset, wallTime, zonedDateTime } from "./zoned-time.js";
+
 const EMAIL_MAX_LENGTH = 254;
 const PHONE_PATTERN = /^\+?[0-9][0-9\s().-]{6,24}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -9,9 +13,9 @@ const APPROVED_EDITOR_FIELDS = [
   "heading", "body", "ctaLabel", "ctaPath", "seoTitle", "seoDescription",
   "imageId", "entries", "editorialCopy", "reviews", "processFlows",
   "contactEmail", "contactPhone", "footerLinks", "articles", "tips",
-  "packages", "footprint", "experienceCountries",
+  "packages", "footprint", "experienceCountries", "accreditations",
 ];
-const RESOLVED_ASSET_FIELDS = new Set(["image", "socialImage", "gallery"]);
+const RESOLVED_ASSET_FIELDS = new Set(["image", "socialImage", "gallery", "logo"]);
 
 // Resolved public asset URLs are not database Media UUIDs. Selecting an R2
 // image remains a separate explicit editor action.

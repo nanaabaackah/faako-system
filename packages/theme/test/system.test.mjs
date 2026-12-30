@@ -28,3 +28,14 @@ test("exports the canonical Faako spacing scale", () => {
 test("does not reintroduce the deprecated 20px spacing token", () => {
   assert.doesNotMatch(systemCss, /--sys-space-5\s*:/);
 });
+
+test("motion tokens are shared and switch off under reduced motion", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../src/system.css", import.meta.url), "utf8");
+  for (const token of ["--sys-motion-fast", "--sys-motion-base", "--sys-motion-slow", "--sys-ease-standard", "--sys-hover-lift"]) {
+    assert.match(css, new RegExp(`${token}:`), `${token} must be defined`);
+  }
+  const reduced = css.slice(css.indexOf("prefers-reduced-motion"));
+  assert.match(reduced, /--sys-motion-base: 0\.01ms/);
+  assert.match(reduced, /--sys-hover-lift: 0/);
+});
