@@ -180,8 +180,10 @@ const loadCoreCustomerDetail = async (client, organizationId, customerId, {
       [customerId, organizationId]
     ),
     client.query(
+      // The enquiry's own name, email and phone are returned so staff can see when
+      // a website form (unverified, CS-02) differs from the stored customer.
       `SELECT id, source, status, priority, topic, "eventDate", location, message,
-              "followUpDueAt", "createdAt", "updatedAt"
+              name, email, phone, "followUpDueAt", "createdAt", "updatedAt"
        FROM "contactRequest"
        WHERE "customerId" = $1 AND "organizationId" = $2
        ORDER BY "createdAt" DESC LIMIT 12`,

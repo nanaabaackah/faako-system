@@ -28,6 +28,9 @@ globalThis[key] = {
         return { rows: [{ updatedAt: state.storedUpdatedAt }] };
       }
       state.calls.push(sql);
+      if (/FROM "contactRequest"/.test(sql) && /"customerId" = \$1/.test(sql)) {
+        return { rows: state.requests || [] };
+      }
       return { rows: [] };
     },
   }),
@@ -225,4 +228,16 @@ test("a stale customer edit gets a conflict instead of overwriting (CS-06)", asy
 
   reset();
   assert.equal((await send("PUT", { id: 42, expectedUpdatedAt: "not a date" })).statusCode, 400);
+});
+
+test("customer details include each enquiry's own contact details (CS-02)", async () => {
+  reset({ requests: [{ id: 15, source: "contact_form", name: "A. Mensah", email: "other@example.com", phone: "0241112222" }] });
+  const response = await handler({ httpMethod: "GET", queryStringParameters: { id: "42" } });
+  const [request] = JSON.parse(response.body).contactRequests;
+  assert.deepEqual(
+    { name: request.name, email: request.email, phone: request.phone, source: request.source },
+    { name: "A. Mensah", email: "other@example.com", phone: "0241112222", source: "contact_form" }
+  );
+  const sql = state.calls.find((call) => /FROM "contactRequest"/.test(call));
+  assert.match(sql, /name, email, phone/);
 });
