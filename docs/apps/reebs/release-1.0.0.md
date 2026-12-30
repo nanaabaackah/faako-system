@@ -59,7 +59,7 @@ two role migrations come with the portal release.
 6. Run the [release checklist](release-checklist.md) checks that apply to
    v1.0.0. Bookings, orders, invoices and payments are off, so only their
    off state is checked.
-7. After the owner approves, create the two tags.
+7. After the owner approves, create the two tags. **Done** 30 Dec, on `a36f96a1d`, with GitHub releases.
 
 ## How the release branches differ from develop
 
@@ -96,3 +96,24 @@ removed roles, and older code still offers them.
 
 Fill in at release: dates, deployment IDs, backfill counts, checks run and by
 whom, and the tag commit.
+
+| Step | Outcome |
+| --- | --- |
+| 1. Backup | Owner confirmed a backup before #425 (28 Dec) and before #430 (29 Dec). |
+| 2. R4.1 and backfill | #425 merged to `main` as `6cf0c5c83` (28 Dec). The owner ran the backfill in the production API shell (29 Dec). Counts were not recorded here. |
+| 3. Website | #429 merged as `b6956c7f6` (29 Dec). Pages deployment `bb946257`; previous `c9758633`. Read-only check at 1280 and 390 px: ten pages answered 200 with no page errors, the footer shows +233 27 774 1943, and commerce is paused. |
+| 4. Portal API and portal | #430 merged as `a36f96a1d` (29 Dec). `/api/health` reports that commit with the database ready, so both role migrations applied at start-up. The public `/api/inventory` lists 1,067 items, each with `stockStatus` and without counts or SKUs (it listed 1,167 before). Portal Pages deployment `c31bca8d` (previous `d60b0c5c`) shows the v1 sign-in page, and REEBS Water's sign-in loads. API rollback target: the Railway deployment of `b6956c7f6`. |
+| Owner checks | The owner reported the signed-in checks of the four modules and of Water orders, and the step 5 actions, as done (30 Dec). |
+| Tags | `reebs-portal-v1.0.0` and `reebs-website-v1.0.0` on `a36f96a1d`, the commit the API, portal and website all ran (30 Dec), with GitHub releases. |
+
+The `main` push of #430 changed more than 500 files, so the Faako Notebook sync
+stopped for manual review. Because that check failed, Railway skipped the Dev
+ERP API deploy, which had no changes.
+
+## REEBS Website 1.0.1
+
+A patch release from `main`. Route islands send their first `/api` calls to
+the API host. On production (29 Dec), about one in three Rentals loads called
+the static site's `/api/*` first and got 404, because the fetch patch waited
+for idle. The page fell back to its built-in snapshot. No API, portal or
+database changes. Rollback: the previous Pages production deployment.

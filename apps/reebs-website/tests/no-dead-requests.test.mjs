@@ -16,3 +16,13 @@ test("template copy sends no request unless a content URL is given (WEB-04)", ()
     assert.doesNotMatch(read(`src/components/islands/${file}`), /contentUrl=/, file);
   }
 });
+
+test("route islands patch fetch before their first /api call", () => {
+  // They hydrate on load; ClientSetupIsland waits for idle, so relative /api calls
+  // in Rentals, Rental item, Book, Checkout, About and Contact could reach the
+  // static host and get its 404 (seen on production, 29 Dec 2026).
+  for (const file of ["createCatalogueRouteIsland.jsx", "createPublicRouteIsland.jsx"]) {
+    const source = readFileSync(new URL(`../src/components/islands/${file}`, import.meta.url), "utf8");
+    assert.match(source, /^patchOrganizationFetch\(\);$/m, file);
+  }
+});
