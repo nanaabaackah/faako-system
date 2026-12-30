@@ -4,7 +4,7 @@ import {
   Route,
   Routes,
 } from "react-router-dom";
-import { TemplateConfigProvider } from "@faako/core";
+import { patchOrganizationFetch, TemplateConfigProvider } from "@faako/core";
 import AuthProvider from "../AuthContext/AuthContext.jsx";
 import { CartProvider } from "../CartContext/CartContext.jsx";
 import BackToTop from "../BackToTop/BackToTop.jsx";
@@ -13,6 +13,11 @@ import Footer from "../Footer/Footer.jsx";
 import Navbar from "../Navbar/Navbar.jsx";
 import PartyConfetti from "../PartyConfetti/PartyConfetti.jsx";
 import { STOREFRONT_CART_ENABLED } from "../../config/storefrontCommerce.js";
+
+// Route islands hydrate on load, before ClientSetupIsland (client:idle). Patch fetch
+// here too, so their first relative /api calls go to the API host instead of the
+// static site. The patch runs once and does nothing on the server.
+patchOrganizationFetch();
 
 export const createPublicRouteIsland = (
   PageComponent,
