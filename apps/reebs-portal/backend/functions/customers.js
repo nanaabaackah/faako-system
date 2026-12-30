@@ -268,8 +268,11 @@ export async function handler(event = {}) {
         return json(event, 400, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Enter a valid customer id." });
       }
       if (customerId) {
+        // Archived customers open read-only, so an Owner or Admin can review one (for
+        // example after a website enquiry, D1) before reactivating it.
         const customer = await findCustomerById(client, organizationId, customerId, {
           includeInternalNotes: scope === "core" && hasPermission(authUser, "customers:write"),
+          includeArchived: true,
         });
         if (!customer) {
           return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });

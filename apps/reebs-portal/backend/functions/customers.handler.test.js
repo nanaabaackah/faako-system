@@ -40,7 +40,10 @@ globalThis[key] = {
     if (state.auditFails) throw new Error("audit insert failed");
   },
   repository: {
-    findCustomerById: async () => state.current,
+    findCustomerById: async (_client, _org, _id, options = {}) => {
+      state.lookups = [...(state.lookups || []), options];
+      return state.current;
+    },
     findCustomerDuplicates: async () => state.duplicates || [],
     createCustomer: async () => {
       state.calls.push("INSERT customer");
@@ -192,4 +195,14 @@ test("Staff can still edit customers", async () => {
   reset({ role: "staff" });
   assert.equal((await send("PUT", { id: 42, name: "Ama K. Mensah" })).statusCode, 200);
   assert.ok(state.calls.includes("UPDATE customer"));
+});
+
+test("an archived customer's details open, so it can be reviewed before reactivating", async () => {
+  reset({ current: customerRow({ deletedAt: new Date("2026-11-01T10:00:00Z") }) });
+  const response = await handler({ httpMethod: "GET", queryStringParameters: { id: "42" } });
+  assert.equal(response.statusCode, 200);
+  assert.equal(state.lookups[0].includeArchived, true);
+  const body = JSON.parse(response.body);
+  assert.ok(body.customer.deletedAt);
+  assert.equal(body.permissions.canArchiveCustomer, true);
 });
