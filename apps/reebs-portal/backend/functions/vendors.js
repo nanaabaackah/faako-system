@@ -108,6 +108,51 @@ const validateVendorPayload = (payload, { partial }) => {
   };
 };
 
+const VENDOR_RETURNING = `id, name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "archivedAt", "createdAt", "updatedAt"`;
+
+// Archived suppliers are kept for history and existing product links (SU-04);
+// lists show active ones unless asked otherwise.
+const VENDOR_STATUS_FILTERS = {
+  active: `AND v."archivedAt" IS NULL`,
+  archived: `AND v."archivedAt" IS NOT NULL`,
+  all: "",
+};
+
+// Likely duplicates (SU-04): the same name ignoring case, spaces and punctuation,
+// the same email, or the same phone on its last nine digits. Archived suppliers
+// count, so an old record is reactivated instead of created again.
+const comparableName = (value) => cleanText(value).toLowerCase().replace(/[^a-z0-9]+/g, "");
+const comparablePhone = (value) => cleanText(value).replace(/\D/g, "").slice(-9);
+const findDuplicateVendors = async (client, organizationId, { id = 0, name, email, phone }) => {
+  const nameKey = comparableName(name);
+  const emailKey = cleanText(email).toLowerCase() || null;
+  const phoneKey = comparablePhone(phone).length >= 7 ? comparablePhone(phone) : null;
+  if (!nameKey && !emailKey && !phoneKey) return [];
+  const result = await client.query(
+    `SELECT id, name, "archivedAt"
+     FROM "vendor"
+     WHERE "organizationId" = $1
+       AND id <> $2
+       AND (
+         ($3::text <> '' AND regexp_replace(lower(name), '[^a-z0-9]+', '', 'g') = $3)
+         OR ($4::text IS NOT NULL AND lower(email) = $4)
+         OR ($5::text IS NOT NULL AND right(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 9) = $5)
+       )
+     ORDER BY name ASC
+     LIMIT 5`,
+    [organizationId, id, nameKey, emailKey, phoneKey]
+  );
+  return (result.rows || []).map((row) => ({ id: row.id, name: row.name, archived: Boolean(row.archivedAt) }));
+};
+
+const duplicateWarning = (event, candidates) => respond(event, 409, {
+  code: "VENDOR_DUPLICATE_WARNING",
+  error: candidates.some((candidate) => candidate.archived)
+    ? "A supplier with the same name, email or phone already exists (archived). Reactivate it instead, or confirm to add another."
+    : "A supplier with the same name, email or phone already exists. Check it before adding another.",
+  candidates,
+}, { methods: VENDOR_METHODS });
+
 const uniqueTextList = (values = []) => {
   const seen = new Set();
   const list = [];
@@ -242,7 +287,11 @@ export async function handler(event = {}) {
 
     if (event.httpMethod === "GET") {
       const params = [organizationId];
-      const whereClause = `WHERE v."organizationId" = $1`;
+      const status = cleanText(event.queryStringParameters?.status).toLowerCase() || "active";
+      if (!Object.prototype.hasOwnProperty.call(VENDOR_STATUS_FILTERS, status)) {
+        return respond(event, 400, { error: "status must be active, archived or all." }, { methods: VENDOR_METHODS });
+      }
+      const whereClause = `WHERE v."organizationId" = $1 ${VENDOR_STATUS_FILTERS[status]}`;
       const result = await client.query(
         `SELECT
           v.id,
@@ -257,6 +306,7 @@ export async function handler(event = {}) {
           v."leadTimeDays",
           COALESCE(v."suppliedItems", '{}'::text[]) AS "suppliedItems",
           v.notes,
+          v."archivedAt",
           v."createdAt",
           v."updatedAt"
         FROM "vendor" v
@@ -293,13 +343,59 @@ export async function handler(event = {}) {
 
     if (event.httpMethod === "PATCH") {
       const action = cleanText(payload.action).toLowerCase();
+      if (action === "archive" || action === "reactivate") {
+        const id = Number(payload.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          return respond(event, 400, { error: "Vendor id is required." }, { methods: VENDOR_METHODS });
+        }
+        const archiving = action === "archive";
+        const outcome = await inTransaction(client, async () => {
+          const result = await client.query(
+            archiving
+              ? `UPDATE "vendor"
+                 SET "archivedAt" = NOW(), "archivedByUserId" = $3, "updatedAt" = NOW()
+                 WHERE id = $1 AND "organizationId" = $2 AND "archivedAt" IS NULL
+                 RETURNING ${VENDOR_RETURNING}`
+              : `UPDATE "vendor"
+                 SET "archivedAt" = NULL, "archivedByUserId" = NULL, "updatedAt" = NOW()
+                 WHERE id = $1 AND "organizationId" = $2 AND "archivedAt" IS NOT NULL
+                 RETURNING ${VENDOR_RETURNING}`,
+            archiving ? [id, organizationId, authUser?.id ?? null] : [id, organizationId]
+          );
+          const vendor = result.rows?.[0];
+          if (!vendor) {
+            const exists = await client.query(
+              `SELECT id FROM "vendor" WHERE id = $1 AND "organizationId" = $2`,
+              [id, organizationId]
+            );
+            return { status: exists.rowCount ? 409 : 404 };
+          }
+          await writeVendorAudit(client, event, {
+            authUser,
+            organizationId,
+            action: archiving ? "VENDOR_ARCHIVED" : "VENDOR_REACTIVATED",
+            vendor,
+            summary: `${archiving ? "Archived" : "Reactivated"} vendor ${vendor.name}.`,
+          });
+          return { status: 200, vendor };
+        });
+        if (outcome.status === 404) {
+          return respond(event, 404, { error: "Vendor not found." }, { methods: VENDOR_METHODS });
+        }
+        if (outcome.status === 409) {
+          return respond(event, 409, {
+            error: archiving ? "This supplier is already archived." : "This supplier is already active.",
+          }, { methods: VENDOR_METHODS });
+        }
+        return respond(event, 200, outcome.vendor, { methods: VENDOR_METHODS });
+      }
       if (action !== "autolink-products") {
         return respond(event, 400, { error: "Unsupported vendor action." }, { methods: VENDOR_METHODS });
       }
 
       const vendorIdFilter = Number(payload.vendorId);
       const params = [organizationId];
-      let vendorWhere = `WHERE COALESCE(array_length(v."suppliedItems", 1), 0) > 0 AND v."organizationId" = $1`;
+      let vendorWhere = `WHERE COALESCE(array_length(v."suppliedItems", 1), 0) > 0 AND v."organizationId" = $1 AND v."archivedAt" IS NULL`;
       if (Number.isFinite(vendorIdFilter) && vendorIdFilter > 0) {
         params.push(vendorIdFilter);
         vendorWhere += ` AND v.id = $${params.length}`;
@@ -453,13 +549,17 @@ export async function handler(event = {}) {
 
     if (event.httpMethod === "POST") {
       if (!name) return respond(event, 400, { error: "Vendor name is required." }, { methods: VENDOR_METHODS });
+      if (!payload.confirmPossibleDuplicate) {
+        const candidates = await findDuplicateVendors(client, organizationId, { name, email, phone });
+        if (candidates.length) return duplicateWarning(event, candidates);
+      }
 
       const created = await inTransaction(client, async () => {
         const result = await client.query(
           `INSERT INTO "vendor"
             ("organizationId", name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt")
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
-           RETURNING id, name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt"`,
+           RETURNING ${VENDOR_RETURNING}`,
           [
             organizationId,
             name,
@@ -548,12 +648,26 @@ export async function handler(event = {}) {
       );
       const current = currentResult.rows?.[0];
       if (!current) return { status: 404 };
+      // An archived supplier is read-only until it is reactivated (SU-04).
+      if (current.archivedAt) return { status: 423 };
+      const identityChanged = ["name", "email", "phone"].some(
+        (field) => hasField(payload, field) && !sameValue(current[field], sentFields[field])
+      );
+      if (identityChanged && !payload.confirmPossibleDuplicate) {
+        const candidates = await findDuplicateVendors(client, organizationId, {
+          id,
+          name: hasField(payload, "name") ? name : current.name,
+          email: hasField(payload, "email") ? email : current.email,
+          phone: hasField(payload, "phone") ? phone : current.phone,
+        });
+        if (candidates.length) return { status: "duplicate", candidates };
+      }
 
       const result = await client.query(
         `UPDATE "vendor"
          SET ${updates.join(", ")}
          WHERE ${where.join(" AND ")}
-         RETURNING id, name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt"`,
+         RETURNING ${VENDOR_RETURNING}`,
         values
       );
       // The row is locked, so no match here means the version token is stale.
@@ -578,6 +692,13 @@ export async function handler(event = {}) {
     if (outcome.status === 404) {
       return respond(event, 404, { error: "Vendor not found." }, { methods: VENDOR_METHODS });
     }
+    if (outcome.status === 423) {
+      return respond(event, 409, {
+        code: "VENDOR_ARCHIVED",
+        error: "This supplier is archived. Reactivate it before making changes.",
+      }, { methods: VENDOR_METHODS });
+    }
+    if (outcome.status === "duplicate") return duplicateWarning(event, outcome.candidates);
     if (outcome.status === 409) {
       return respond(event, 409, {
         code: "VENDOR_CHANGED",

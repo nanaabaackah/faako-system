@@ -34,7 +34,14 @@ globalThis[key] = {
       return { rowCount: 2, rows: [{ id: 11, name: "Gold foil balloon", stock: 4 }, { id: 12, name: "Party hat", stock: 9 }] };
     }
     if (/^SELECT l\."vendorId"/.test(text)) return { rowCount: 1, rows: [{ vendorId: 3, productCount: 2, productNames: ["Balloon arch", "Foil balloon"] }] };
-    if (/^UPDATE "vendor"/.test(text)) return { rowCount: state.updateRowCount ?? 1, rows: [state.updatedRow || vendorRow] };
+    if (/^SELECT id, name, "archivedAt" FROM "vendor"/.test(text)) {
+      return { rowCount: (state.duplicates || []).length, rows: state.duplicates || [] };
+    }
+    if (/^SELECT id FROM "vendor" WHERE id = \$1/.test(text)) return { rowCount: state.exists === false ? 0 : 1, rows: [{ id: 3 }] };
+    if (/^UPDATE "vendor"/.test(text)) {
+      const rowCount = state.updateRowCount ?? 1;
+      return { rowCount, rows: rowCount ? [state.updatedRow || vendorRow] : [] };
+    }
     if (/^INSERT INTO "vendor"/.test(text)) return { rowCount: 1, rows: [{ ...vendorRow, id: 4 }] };
     if (/^SELECT \* FROM "vendor" WHERE id = \$1 AND "organizationId" = \$2 FOR UPDATE$/.test(text)) {
       return { rowCount: state.current ? 1 : 0, rows: state.current ? [state.current] : [] };
@@ -143,7 +150,7 @@ test("creating a vendor writes an audit entry in the same transaction (SU-02)", 
   const response = await send("POST", { ...vendorRow, id: undefined });
   assert.equal(response.statusCode, 200);
   assert.deepEqual(sqlTrail(), [
-    "BEGIN", 'INSERT INTO "vendor"', "AUDIT VENDOR_CREATED", "COMMIT",
+    "SELECT id, name,", "BEGIN", 'INSERT INTO "vendor"', "AUDIT VENDOR_CREATED", "COMMIT",
   ]);
   const [{ values: audit }] = audits();
   assert.equal(audit.targetType, "vendor");
@@ -230,5 +237,85 @@ test("an edit is checked only on the fields it sends, and a blank lead time is c
   reset();
   assert.equal((await send("PUT", { id: 3, leadTimeDays: "14" })).statusCode, 200);
   assert.deepEqual(vendorUpdate().values, [14, 3, 7]);
+});
+
+const listSql = () => state.calls.find(({ sql }) => sql.startsWith("SELECT v.id, v.name, v.\"contactName\""))?.sql;
+
+test("the supplier list shows active suppliers unless asked for archived or all (SU-04)", async () => {
+  reset();
+  await handler({ httpMethod: "GET" });
+  assert.match(listSql(), /v\."archivedAt" IS NULL/);
+
+  reset();
+  await handler({ httpMethod: "GET", queryStringParameters: { status: "archived" } });
+  assert.match(listSql(), /v\."archivedAt" IS NOT NULL/);
+
+  reset();
+  await handler({ httpMethod: "GET", queryStringParameters: { status: "all" } });
+  assert.doesNotMatch(listSql(), /archivedAt" IS/);
+
+  reset();
+  assert.equal((await handler({ httpMethod: "GET", queryStringParameters: { status: "deleted" } })).statusCode, 400);
+});
+
+test("archive and reactivate are audited in one transaction (SU-04)", async () => {
+  reset({ updatedRow: { ...vendorRow, archivedAt: "2026-12-30T10:00:00.000Z" } });
+  const archived = await send("PATCH", { action: "archive", id: 3 });
+  assert.equal(archived.statusCode, 200);
+  assert.deepEqual(sqlTrail(), ["BEGIN", 'UPDATE "vendor" SET', "AUDIT VENDOR_ARCHIVED", "COMMIT"]);
+  const update = vendorUpdate();
+  assert.match(update.sql, /SET "archivedAt" = NOW\(\), "archivedByUserId" = \$3/);
+  assert.match(update.sql, /"archivedAt" IS NULL/);
+  assert.deepEqual(update.values, [3, 7, 9]);
+
+  reset();
+  assert.equal((await send("PATCH", { action: "reactivate", id: 3 })).statusCode, 200);
+  assert.equal(audits()[0].values.action, "VENDOR_REACTIVATED");
+  assert.match(vendorUpdate().sql, /SET "archivedAt" = NULL, "archivedByUserId" = NULL/);
+
+  reset({ updateRowCount: 0, updatedRow: null });
+  assert.equal((await send("PATCH", { action: "archive", id: 3 })).statusCode, 409, "already archived");
+  assert.equal(audits().length, 0);
+
+  reset({ updateRowCount: 0, updatedRow: null, exists: false });
+  assert.equal((await send("PATCH", { action: "archive", id: 3 })).statusCode, 404);
+});
+
+test("an archived supplier cannot be edited until it is reactivated (SU-04)", async () => {
+  reset({ current: { ...vendorRow, archivedAt: "2026-11-01T10:00:00.000Z" } });
+  const response = await send("PUT", { id: 3, phone: "+233 24 111 1111" });
+  assert.equal(response.statusCode, 409);
+  assert.equal(JSON.parse(response.body).code, "VENDOR_ARCHIVED");
+  assert.equal(vendorUpdate(), undefined);
+});
+
+test("a likely duplicate supplier is flagged unless the user confirms (SU-04)", async () => {
+  const duplicates = [{ id: 8, name: "Accra Party Supplies Ltd", archivedAt: "2026-10-01T10:00:00.000Z" }];
+  reset({ duplicates });
+  const warned = await send("POST", { name: "Accra party supplies", phone: "020 000 0000" });
+  assert.equal(warned.statusCode, 409);
+  const body = JSON.parse(warned.body);
+  assert.equal(body.code, "VENDOR_DUPLICATE_WARNING");
+  assert.deepEqual(body.candidates, [{ id: 8, name: "Accra Party Supplies Ltd", archived: true }]);
+  assert.equal(state.calls.some(({ sql }) => sql.startsWith("INSERT")), false);
+  const lookup = state.calls.find(({ sql }) => sql.startsWith('SELECT id, name, "archivedAt"'));
+  assert.deepEqual(lookup.values, [7, 0, "accrapartysupplies", null, "200000000"]);
+
+  reset({ duplicates });
+  assert.equal((await send("POST", { name: "Accra party supplies", confirmPossibleDuplicate: true })).statusCode, 200);
+
+  reset({ duplicates });
+  assert.equal((await send("PUT", { id: 3, name: "Accra Party Supplies Ltd" })).statusCode, 409);
+  assert.equal(vendorUpdate(), undefined);
+
+  reset({ duplicates });
+  assert.equal((await send("PUT", { id: 3, notes: "No identity change" })).statusCode, 200, "only name, email or phone edits are checked");
+});
+
+test("auto-link only uses active suppliers (SU-04)", async () => {
+  reset();
+  await send("PATCH", { action: "autolink-products" });
+  const vendorQuery = state.calls.find(({ sql }) => sql.startsWith("SELECT v.id, v.name, COALESCE"));
+  assert.match(vendorQuery.sql, /v\."archivedAt" IS NULL/);
 });
 
