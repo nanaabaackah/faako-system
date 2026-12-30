@@ -9,6 +9,7 @@ import AdminBreadcrumb from "../../components/AdminBreadcrumb/AdminBreadcrumb";
 import AdminPageHeader from "../../components/AdminPageHeader/AdminPageHeader";
 import SearchField from "../../components/SearchField/SearchField";
 import { reebsApiResponse } from "../../api/client";
+import AutoLinkDrawer from "./components/AutoLinkDrawer";
 import SupplierDrawer from "./components/SupplierDrawer";
 import { MOBILE_VIEW_QUERY, STATUS_OPTIONS, formatLeadTime } from "./suppliersShared";
 
@@ -31,6 +32,7 @@ export default function AdminVendors() {
   const [isMobileView, setIsMobileView] = useState(getIsMobileView);
   // { id: null } adds a new supplier; { id } opens one.
   const [drawer, setDrawer] = useState(null);
+  const [autoLinkOpen, setAutoLinkOpen] = useState(false);
 
   useEffect(() => {
     document.body.classList.add("admin-theme");
@@ -114,6 +116,9 @@ export default function AdminVendors() {
               >
                 <AppIcon icon={faRotateRight} />
                 <span className="admin-action-label">Refresh</span>
+              </button>
+              <button type="button" className="admin-secondary" onClick={() => setAutoLinkOpen(true)}>
+                Auto-link products
               </button>
               <button type="button" className="admin-primary" onClick={() => setDrawer({ id: null })}>
                 <AppIcon icon={faPlus} />
@@ -258,6 +263,11 @@ export default function AdminVendors() {
         supplierId={drawer?.id ?? null}
         onClose={() => setDrawer(null)}
         onSaved={handleSaved}
+      />
+      <AutoLinkDrawer
+        open={autoLinkOpen}
+        onClose={() => setAutoLinkOpen(false)}
+        onApplied={handleSaved}
       />
     </div>
   );

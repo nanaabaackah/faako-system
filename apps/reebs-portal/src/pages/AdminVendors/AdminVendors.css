@@ -343,3 +343,75 @@
 .supplier-payment-actions small {
   font-size: 0.75rem;
 }
+
+/* Auto-link preview (SU-05). */
+.supplier-autolink {
+  display: grid;
+  gap: var(--sys-space-3, 12px);
+}
+
+.supplier-autolink-all,
+.supplier-autolink-matches label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sys-space-2, 8px);
+  cursor: pointer;
+}
+
+.supplier-autolink-all {
+  font-weight: 600;
+}
+
+.supplier-autolink input[type="checkbox"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 2px 0 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.supplier-autolink-list,
+.supplier-autolink-matches {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.supplier-autolink-list {
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.supplier-autolink-list > li {
+  display: grid;
+  gap: var(--sys-space-2, 8px);
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
+}
+
+.supplier-autolink-list > li + li {
+  border-top: 1px solid var(--admin-border);
+}
+
+.supplier-autolink-product {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sys-space-3, 12px);
+}
+
+.supplier-autolink-product span,
+.supplier-autolink-matches small {
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+}
+
+.supplier-autolink-matches {
+  gap: var(--sys-space-2, 8px);
+}
+
+.supplier-autolink-matches label > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}

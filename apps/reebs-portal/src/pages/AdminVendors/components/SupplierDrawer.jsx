@@ -422,7 +422,7 @@ export default function SupplierDrawer({ open, supplierId, onClose, onSaved }) {
               ))}
             </ul>
           ) : (
-            <p className="supplier-muted">No products linked yet. Link them from a Stock item.</p>
+            <p className="supplier-muted">No products linked yet. Link them from a Stock item, or use Auto-link products.</p>
           )}
         </section>
       ) : null}
