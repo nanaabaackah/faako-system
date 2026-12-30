@@ -1,0 +1,334 @@
+/* Suppliers (SU-08): spacing on the --sys-space-* 4/8 scale, neutral borders. */
+.supplier-shell {
+  display: grid;
+  gap: var(--sys-space-4, 16px);
+}
+
+.supplier-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sys-space-3, 12px);
+  margin: 0;
+}
+
+.supplier-summary > div {
+  display: grid;
+  gap: var(--sys-space-1, 4px);
+  padding: var(--sys-space-3, 12px) var(--sys-space-4, 16px);
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: var(--admin-surface);
+}
+
+.supplier-summary dt {
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+}
+
+.supplier-summary dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.supplier-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem);
+  gap: var(--sys-space-2, 8px);
+  align-items: center;
+}
+
+.supplier-empty {
+  padding: var(--sys-space-6, 24px);
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.supplier-empty h3 {
+  margin: 0 0 var(--sys-space-2, 8px);
+}
+
+.supplier-empty p,
+.supplier-muted {
+  margin: 0;
+  color: var(--admin-muted);
+}
+
+.supplier-table-open {
+  display: grid;
+  gap: var(--sys-space-1, 4px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.supplier-table-open span {
+  font-weight: 700;
+}
+
+.supplier-table-open small {
+  color: var(--admin-muted);
+}
+
+.supplier-table-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--sys-space-1, 4px);
+}
+
+/* Compact supplier rows on phones, matching Stock's. */
+.supplier-mobile-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: var(--admin-surface);
+  overflow: hidden;
+}
+
+.supplier-mobile-list > li + li {
+  border-top: 1px solid var(--admin-border);
+}
+
+.supplier-mobile-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sys-space-3, 12px);
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.supplier-mobile-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.supplier-mobile-row-main,
+.supplier-mobile-row-side {
+  display: grid;
+  gap: var(--sys-space-1, 4px);
+  min-width: 0;
+}
+
+.supplier-mobile-row-side {
+  justify-items: end;
+  text-align: right;
+}
+
+.supplier-mobile-row strong {
+  overflow: hidden;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.supplier-mobile-row-main span,
+.supplier-mobile-row-side span {
+  overflow: hidden;
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Supplier side panel: the shared ERPDrawer, as Stock and Customers use. */
+.ui-erp-drawer.supplier-drawer {
+  width: min(100%, 48rem);
+  /* A long form needs a solid panel rather than the portal's glass. */
+  background: #ffffff;
+}
+
+[data-admin-theme="dark"] .ui-erp-drawer.supplier-drawer {
+  background: #0f172a;
+}
+
+.supplier-drawer .ui-erp-dialog__header h2 {
+  font-size: 1.25rem;
+}
+
+.supplier-drawer .ui-erp-dialog__body {
+  display: grid;
+  gap: var(--sys-space-4, 16px);
+  align-content: start;
+}
+
+.supplier-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sys-space-2, 8px);
+}
+
+.supplier-quick-actions a {
+  text-decoration: none;
+}
+
+.supplier-form,
+.supplier-form-sections {
+  display: grid;
+  gap: var(--sys-space-4, 16px);
+}
+
+.supplier-form-section {
+  display: grid;
+  gap: var(--sys-space-3, 12px);
+  margin: 0;
+  padding: var(--sys-space-4, 16px);
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+}
+
+.supplier-form-section legend {
+  padding: 0 var(--sys-space-2, 8px);
+  font-weight: 700;
+}
+
+.supplier-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sys-space-3, 12px);
+}
+
+.supplier-field {
+  display: grid;
+  gap: var(--sys-space-1, 4px);
+  min-width: 0;
+}
+
+.supplier-field--full {
+  grid-column: 1 / -1;
+}
+
+.supplier-field > span {
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.supplier-field small {
+  color: var(--admin-muted);
+  font-size: 0.75rem;
+}
+
+.supplier-field input,
+.supplier-field textarea {
+  width: 100%;
+  min-width: 0;
+  padding: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  background: var(--admin-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.supplier-field input:disabled,
+.supplier-field textarea:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.supplier-payment-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sys-space-3, 12px);
+  margin: 0;
+}
+
+.supplier-payment-summary dt {
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+}
+
+.supplier-payment-summary dd {
+  margin: var(--sys-space-1, 4px) 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.supplier-detail-block {
+  display: grid;
+  gap: var(--sys-space-3, 12px);
+}
+
+.supplier-detail-block-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sys-space-3, 12px);
+}
+
+.supplier-detail-block-head h3 {
+  margin: 0;
+}
+
+.supplier-detail-block-head span {
+  color: var(--admin-muted);
+}
+
+.supplier-product-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.supplier-product-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sys-space-3, 12px);
+  padding: var(--sys-space-2, 8px) var(--sys-space-4, 16px);
+}
+
+.supplier-product-list li + li {
+  border-top: 1px solid var(--admin-border);
+}
+
+.supplier-product-list span {
+  color: var(--admin-muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .supplier-shell {
+    gap: var(--sys-space-3, 12px);
+  }
+
+  .supplier-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .supplier-summary > div:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .supplier-toolbar,
+  .supplier-field-grid,
+  .supplier-payment-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .supplier-product-list li {
+    flex-direction: column;
+    gap: var(--sys-space-1, 4px);
+  }
+}
