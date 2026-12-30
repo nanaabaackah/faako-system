@@ -14,6 +14,10 @@ const CONTACT_REQUEST_STATUSES = new Set([
   "spam",
 ]);
 
+// A request in one of these states needs no more follow-up, so its open
+// follow-up task is completed with it (CS-08).
+const FINISHED_CONTACT_REQUEST_STATUSES = new Set(["converted", "closed", "spam"]);
+
 const cleanText = (value, maxLength = 240) =>
   String(value || "")
     .replace(/[\u0000-\u001f\u007f]/g, " ")
@@ -172,6 +176,17 @@ export async function handler(event = {}) {
       }
 
       const updated = updatedRes.rows[0];
+      if (FINISHED_CONTACT_REQUEST_STATUSES.has(status)) {
+        await client.query(
+          `UPDATE "customerActivity"
+           SET status = 'done', "completedAt" = NOW(), "updatedAt" = NOW()
+           WHERE "organizationId" = $1
+             AND "contactRequestId" = $2
+             AND type = 'follow_up_task'
+             AND status = 'open'`,
+          [organizationId, updated.id]
+        );
+      }
       await client.query(
         `INSERT INTO "customerActivity" (
           "organizationId",
