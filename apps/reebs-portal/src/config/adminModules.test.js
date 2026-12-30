@@ -11,12 +11,23 @@ const visibleSidebarKeys = () =>
       .map((child) => child.key),
   ]);
 
-test("RB-10: the v1.0.0 sidebar lists only Dashboard, Stock, Maintenance, Users & Permissions, Settings and the external links", () => {
-  assert.deepEqual(visibleSidebarKeys().sort(), ["home", "inventory", "maintenance", "roles", "settings", "water", "website"]);
+test("v1.1: the sidebar lists Dashboard, Stock, Maintenance, Suppliers, Customers, Users & Permissions, Settings and the external links", () => {
+  assert.deepEqual(
+    visibleSidebarKeys().sort(),
+    ["customers", "home", "inventory", "maintenance", "roles", "settings", "vendors", "water", "website"]
+  );
+});
+
+test("v1.1: Customers and Suppliers are switched on (SH-01)", () => {
+  for (const key of ["customers", "vendors"]) {
+    const module = getModuleByKey(REEBS_ADMIN_MODULES, key);
+    assert.equal(isModuleVisible(module), true, key);
+    assert.equal(isModuleEnabled(module), true, key);
+  }
 });
 
 test("RB-10: switched-off modules stay in the registry, hidden and disabled", () => {
-  for (const key of ["orders", "bookings", "pos", "payments", "customers", "vendors", "reports", "audit-log", "hr", "marketing"]) {
+  for (const key of ["orders", "bookings", "pos", "payments", "reports", "audit-log", "hr", "marketing"]) {
     const module = getModuleByKey(REEBS_ADMIN_MODULES, key);
     assert.ok(module, key);
     assert.equal(isModuleVisible(module), false, key);

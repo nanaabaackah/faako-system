@@ -1,4 +1,5 @@
-// REEBS Portal v1.0.0 browser smoke test (RB-32).
+// REEBS Portal v1 browser smoke test (RB-32): the v1.0.0 modules, plus Customers and
+// Suppliers from v1.1.0 (SH-01).
 //
 // Runs against a built portal (PORTAL_PREVIEW_URL) or the dev server. Every
 // /api request is answered from synthetic fixtures and every other request
@@ -40,7 +41,8 @@ const respond = (session: Session, method: string, pathname: string, view: strin
     case 'dashboardOverview': return json(api.dashboardOverview);
     case 'sourceCategories': return json(api.sourceCategories);
     case 'specificCategories': return json(api.specificCategories);
-    case 'vendors': return json([]);
+    case 'vendors': return json(api.vendors);
+    case 'customers': return json(api.customers);
     case 'inventory': return json(view ? [] : api.inventory);
     case 'staffProfile': return json(api.staffProfile);
     case 'users': return json(api.users);
@@ -103,7 +105,7 @@ for (const { name, size } of viewports) {
       await expect(page.locator('input[type="password"]').first()).toBeVisible();
     });
 
-    test('the four v1 modules open and an inactive one redirects', async ({ page }) => {
+    test('the v1 modules open and an inactive one redirects', async ({ page }) => {
       const { unhandled, pageErrors } = await openPortal(page);
       await signIn(page);
       await expect(page.getByRole('heading', { level: 1, name: /Welcome back, Ama/ })).toBeVisible();
@@ -140,7 +142,22 @@ for (const { name, size } of viewports) {
       await expect(page.getByText('Kofi Staff').first()).toBeVisible();
       await expect(page.getByRole('main')).toHaveCount(1);
 
-      // Orders is switched off for v1.0.0 and must not open.
+      // Customers and Suppliers are on from v1.1.0; their old addresses still work.
+      await page.goto('/admin/crm');
+      await expect(page.getByRole('heading', { level: 1, name: 'Customers' })).toBeVisible();
+      await expect(page.getByText('Smoke Test Customer').first()).toBeVisible();
+      await expect(page.getByRole('main')).toHaveCount(1);
+      await page.goto('/admin/customers');
+      await page.waitForURL((url) => url.pathname === '/admin/crm');
+
+      await page.goto('/admin/suppliers');
+      await expect(page.getByRole('heading', { level: 1, name: 'Suppliers' })).toBeVisible();
+      await expect(page.getByText('Smoke Test Supplier').first()).toBeVisible();
+      await expect(page.getByRole('main')).toHaveCount(1);
+      await page.goto('/admin/vendors');
+      await page.waitForURL((url) => url.pathname === '/admin/suppliers');
+
+      // Orders is switched off and must not open.
       await page.goto('/admin/orders');
       await page.waitForURL((url) => url.pathname === '/admin');
 

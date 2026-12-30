@@ -1,9 +1,8 @@
 // Customers page (v1.1) browser checks. Every /api request is answered from the
 // synthetic fixtures below, so nothing reaches a real API.
 //
-// Customers is switched off in v1.0.0 (REEBS_ACTIVE_MODULES), where /admin/crm
-// redirects. These checks apply once the module is switched on, and are not part
-// of the CI smoke run until then.
+// Runs in CI with the v1 smoke test (test:e2e:smoke) from v1.1.0, when the module
+// was switched on (SH-01).
 import { expect, test, type Page } from "@playwright/test";
 import { checkA11y, injectAxe } from "axe-playwright";
 
