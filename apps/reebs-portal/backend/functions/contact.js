@@ -160,6 +160,9 @@ export async function handler(event = {}) {
     "New REEBS planning brief",
     crmResult?.request?.id ? `Request ID: ${crmResult.request.id}` : "",
     crmResult?.customer?.id ? `CRM customer ID: ${crmResult.customer.id}` : "",
+    crmResult?.customer?.deletedAt
+      ? "This customer is archived. Reactivate them in Customers if you take the enquiry on."
+      : "",
     "",
     `Name: ${name}`,
     `Email: ${email}`,

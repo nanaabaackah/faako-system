@@ -39,17 +39,10 @@ export const upsertCrmCustomerFromContact = async (
 
   const duplicates = await findCustomerDuplicates(client, organizationId, input.value, { includeArchived: true });
   const existing = duplicates.find((candidate) => candidate.matchReason.startsWith("exact_"));
-  if (existing) {
-    if (!existing.deletedAt) return existing;
-    const restored = await client.query(
-      `UPDATE "customer"
-       SET "deletedAt" = NULL, "deletedByUserId" = NULL, "segmentOverride" = 'prospect', "updatedAt" = NOW()
-       WHERE id = $1 AND "organizationId" = $2
-       RETURNING id, reference, "customerType", name, email, phone, "segmentOverride", "createdAt", "updatedAt"`,
-      [existing.id, organizationId]
-    );
-    return restored.rows[0];
-  }
+  // An archived customer stays archived (owner decision D1, 30 Dec 2026). A public
+  // form must not reverse a staff decision, so the caller links its record to the
+  // archived customer and flags it; reactivation is a staff action in Customers.
+  if (existing) return existing;
 
   const customer = await createCustomer(client, organizationId, input.value);
   const safeSegment = CUSTOMER_SEGMENTS.has(segmentOverride) ? segmentOverride : "prospect";
@@ -120,7 +113,7 @@ export const createCrmContactRequest = async (
         location || null,
         message,
         followUpDueAt,
-        JSON.stringify(metadata || {}),
+        JSON.stringify({ ...(metadata || {}), customerArchived: Boolean(customer.deletedAt) }),
       ]
     );
     const request = requestRes.rows[0];

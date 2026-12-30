@@ -45,6 +45,7 @@ const toContactRequest = (row) => ({
   customerName: row.customerName || row.name,
   customerEmail: row.customerEmail || row.email,
   customerPhone: row.customerPhone || row.phone,
+  ...(row.customerArchived === undefined ? {} : { customerArchived: Boolean(row.customerArchived) }),
   source: row.source,
   status: row.status,
   priority: row.priority,
@@ -124,7 +125,8 @@ export async function handler(event = {}) {
            r."updatedAt" AS "updatedAt",
            c.name AS "customerName",
            c.email AS "customerEmail",
-           c.phone AS "customerPhone"
+           c.phone AS "customerPhone",
+           (c."deletedAt" IS NOT NULL) AS "customerArchived"
          FROM "contactRequest" r
          LEFT JOIN "customer" c ON c.id = r."customerId" AND c."organizationId" = r."organizationId"
          WHERE ${where.join(" AND ")}
