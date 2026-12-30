@@ -26,7 +26,6 @@ globalThis[key] = {
   query: async (sql, values) => {
     const text = sql.replace(/\s+/g, " ").trim();
     state.calls.push({ sql: text, values });
-    if (/information_schema\.columns/.test(text)) return { rowCount: 1, rows: [{ "?column?": 1 }] };
     if (/^SELECT v\.id, v\.name, v\."contactName"/.test(text)) return { rowCount: 1, rows: [vendorRow] };
     if (/^SELECT v\.id, v\.name, COALESCE\(v\."suppliedItems"/.test(text)) {
       return { rowCount: 1, rows: [{ id: 3, name: vendorRow.name, suppliedItems: ["foil balloon"] }] };
@@ -53,7 +52,8 @@ const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     if (context.parentURL === handlerUrl) {
       const source = {
-        pg: `export class Client { async connect() {} async end() {} query(...a) { return globalThis.${key}.query(...a); } }`,
+        "./_shared/databaseClient.js": `export const createDatabaseClient = () => ({ async end() {}, query: (...a) => globalThis.${key}.query(...a) });`,
+        "./_shared/logger.js": `const quiet = { info() {}, warn() {}, error() {}, debug() {}, child() { return quiet; } }; export const createLogger = () => quiet;`,
         "./_shared/internalApi.js": `export const requirePermission = globalThis.${key}.auth; export const hasPermission = () => true; export const respond = (_event, statusCode, body) => ({ statusCode, body: JSON.stringify(body) });`,
         "./_shared/auditLog.js": `export const writeAuditLog = globalThis.${key}.audit; export const getEventHeader = () => 'test-request'; export const getEventIpAddress = () => '127.0.0.1';`,
       }[specifier];
@@ -74,6 +74,13 @@ const reset = (extra = {}) => {
 const send = (httpMethod, body) => handler({ httpMethod, body: body === undefined ? undefined : JSON.stringify(body) });
 
 const WRITE = /^(INSERT|UPDATE|DELETE)\b/;
+
+test("no request checks the schema at run time (SU-07)", async () => {
+  reset();
+  await send("GET");
+  await send("PUT", { id: 3, phone: "+233 24 111 1111" });
+  assert.equal(state.calls.some(({ sql }) => /information_schema/.test(sql)), false);
+});
 
 test("reading vendors writes nothing (SU-01)", async () => {
   reset();
@@ -129,10 +136,7 @@ test("a stale version token gets a conflict instead of overwriting (SU-03)", asy
 });
 
 const audits = () => state.calls.filter(({ sql }) => sql.startsWith("AUDIT "));
-// The column checks (information_schema) are left out: they come before any change.
-const sqlTrail = () => state.calls
-  .filter(({ sql }) => !/information_schema/.test(sql))
-  .map(({ sql }) => sql.split(" ").slice(0, 3).join(" "));
+const sqlTrail = () => state.calls.map(({ sql }) => sql.split(" ").slice(0, 3).join(" "));
 
 test("creating a vendor writes an audit entry in the same transaction (SU-02)", async () => {
   reset();

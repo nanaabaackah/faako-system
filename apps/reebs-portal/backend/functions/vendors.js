@@ -1,6 +1,5 @@
-/* eslint-disable no-undef */
-import { resolvePgSslConfig } from "../../runtimeEnv.js";
-import { Client } from "pg";
+import { createDatabaseClient } from "./_shared/databaseClient.js";
+import { createLogger } from "./_shared/logger.js";
 import {
   getProductVendorIdsMap,
   getVendorProductSummaries,
@@ -14,6 +13,7 @@ import {
 import { getEventHeader, getEventIpAddress, writeAuditLog } from "./_shared/auditLog.js";
 
 const VENDOR_METHODS = "GET,POST,PUT,PATCH,OPTIONS";
+const logger = createLogger("vendors");
 
 export const requiredVendorsPermission = (method) =>
   String(method || "").toUpperCase() === "GET"
@@ -22,19 +22,6 @@ export const requiredVendorsPermission = (method) =>
 
 export const canAccessVendorsMethod = (user, method) =>
   hasPermission(user, requiredVendorsPermission(method));
-
-const hasColumn = async (client, tableName, columnName) => {
-  const result = await client.query(
-    `SELECT 1
-     FROM information_schema.columns
-     WHERE table_schema = 'public'
-       AND table_name = $1
-       AND column_name = $2
-     LIMIT 1`,
-    [tableName, columnName]
-  );
-  return result.rowCount > 0;
-};
 
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 
@@ -202,13 +189,12 @@ export async function handler(event = {}) {
     return respond(event, 204, {}, { methods: VENDOR_METHODS });
   }
 
-  const client = new Client({
-    connectionString: process.env.DATABASE_URL,
-    ssl: resolvePgSslConfig(),
-  });
+  // The shared client (pool, tenant context, structured errors) replaces a pg.Client
+  // per request (SU-07).
+  const client = createDatabaseClient({ component: "vendors-database" });
+  const requestLogger = logger.child({ requestId: getEventHeader(event, "x-request-id") || undefined });
 
   try {
-    await client.connect();
     const authResult = await requirePermission(
       client,
       event,
@@ -224,14 +210,12 @@ export async function handler(event = {}) {
     const { authUser, organizationId } = authResult;
     // No write here: every path that sets product."vendorId" also writes its
     // productVendorLink row (setProductVendorLinks), so reads stay reads (SU-01).
-    const hasVendorOrganizationId = await hasColumn(client, "vendor", "organizationId");
-    const hasProductOrganizationId = await hasColumn(client, "product", "organizationId");
-    const hasProductIsDeleted = await hasColumn(client, "product", "isDeleted");
-    const hasProductIsArchived = await hasColumn(client, "product", "isArchived");
+    // The vendor and product columns are all in reviewed migrations (RB-05), so the
+    // per-request information_schema checks are gone (SU-07).
 
     if (event.httpMethod === "GET") {
-      const params = hasVendorOrganizationId ? [organizationId] : [];
-      const whereClause = hasVendorOrganizationId ? `WHERE v."organizationId" = $1` : "";
+      const params = [organizationId];
+      const whereClause = `WHERE v."organizationId" = $1`;
       const result = await client.query(
         `SELECT
           v.id,
@@ -287,12 +271,8 @@ export async function handler(event = {}) {
       }
 
       const vendorIdFilter = Number(payload.vendorId);
-      const params = [];
-      let vendorWhere = `WHERE COALESCE(array_length(v."suppliedItems", 1), 0) > 0`;
-      if (hasVendorOrganizationId) {
-        params.push(organizationId);
-        vendorWhere += ` AND v."organizationId" = $${params.length}`;
-      }
+      const params = [organizationId];
+      let vendorWhere = `WHERE COALESCE(array_length(v."suppliedItems", 1), 0) > 0 AND v."organizationId" = $1`;
       if (Number.isFinite(vendorIdFilter) && vendorIdFilter > 0) {
         params.push(vendorIdFilter);
         vendorWhere += ` AND v.id = $${params.length}`;
@@ -323,18 +303,13 @@ export async function handler(event = {}) {
         }, { methods: VENDOR_METHODS });
       }
 
-      const productParams = [];
-      const productWhere = [`COALESCE(stock, 0) > 0`];
-      if (hasProductOrganizationId) {
-        productParams.push(organizationId);
-        productWhere.push(`"organizationId" = $${productParams.length}`);
-      }
-      if (hasProductIsDeleted) {
-        productWhere.push(`COALESCE("isDeleted", false) = false`);
-      }
-      if (hasProductIsArchived) {
-        productWhere.push(`COALESCE("isArchived", false) = false`);
-      }
+      const productParams = [organizationId];
+      const productWhere = [
+        `COALESCE(stock, 0) > 0`,
+        `"organizationId" = $1`,
+        `COALESCE("isDeleted", false) = false`,
+        `COALESCE("isArchived", false) = false`,
+      ];
 
       const productRes = await client.query(
         `SELECT id, name, stock
@@ -451,25 +426,23 @@ export async function handler(event = {}) {
       const created = await inTransaction(client, async () => {
         const result = await client.query(
           `INSERT INTO "vendor"
-            (${hasVendorOrganizationId ? `"organizationId", ` : ""}name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt")
-           VALUES (${hasVendorOrganizationId ? `$1, ` : ""}$${hasVendorOrganizationId ? 2 : 1}, $${hasVendorOrganizationId ? 3 : 2}, $${hasVendorOrganizationId ? 4 : 3}, $${hasVendorOrganizationId ? 5 : 4}, $${hasVendorOrganizationId ? 6 : 5}, $${hasVendorOrganizationId ? 7 : 6}, $${hasVendorOrganizationId ? 8 : 7}, $${hasVendorOrganizationId ? 9 : 8}, $${hasVendorOrganizationId ? 10 : 9}, $${hasVendorOrganizationId ? 11 : 10}, $${hasVendorOrganizationId ? 12 : 11}, NOW(), NOW())
+            ("organizationId", name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
            RETURNING id, name, "contactName", email, phone, "mobileMoneyNumber", address, "bankName", "bankAccount", "leadTimeDays", "suppliedItems", notes, "createdAt", "updatedAt"`,
-          hasVendorOrganizationId
-            ? [
-                organizationId,
-                name,
-                contactName,
-                email,
-                phone,
-                mobileMoneyNumber,
-                address,
-                bankName,
-                bankAccount,
-                leadTimeDays,
-                suppliedItems,
-                notes,
-              ]
-            : [name, contactName, email, phone, mobileMoneyNumber, address, bankName, bankAccount, leadTimeDays, suppliedItems, notes]
+          [
+            organizationId,
+            name,
+            contactName,
+            email,
+            phone,
+            mobileMoneyNumber,
+            address,
+            bankName,
+            bankAccount,
+            leadTimeDays,
+            suppliedItems,
+            notes,
+          ]
         );
 
         const vendor = result.rows[0];
@@ -523,10 +496,8 @@ export async function handler(event = {}) {
 
     values.push(id);
     const where = [`id = $${values.length}`];
-    if (hasVendorOrganizationId) {
-      values.push(organizationId);
-      where.push(`"organizationId" = $${values.length}`);
-    }
+    values.push(organizationId);
+    where.push(`"organizationId" = $${values.length}`);
     // Optional version token: a stale editor gets a conflict instead of
     // overwriting a newer save.
     const expectedUpdatedAt = cleanText(payload.expectedUpdatedAt);
@@ -541,8 +512,8 @@ export async function handler(event = {}) {
 
     const outcome = await inTransaction(client, async () => {
       const currentResult = await client.query(
-        `SELECT * FROM "vendor" WHERE id = $1${hasVendorOrganizationId ? ` AND "organizationId" = $2` : ""} FOR UPDATE`,
-        hasVendorOrganizationId ? [id, organizationId] : [id]
+        `SELECT * FROM "vendor" WHERE id = $1 AND "organizationId" = $2 FOR UPDATE`,
+        [id, organizationId]
       );
       const current = currentResult.rows?.[0];
       if (!current) return { status: 404 };
@@ -583,8 +554,8 @@ export async function handler(event = {}) {
       }, { methods: VENDOR_METHODS });
     }
     return respond(event, 200, outcome.vendor, { methods: VENDOR_METHODS });
-  } catch (err) {
-    console.error("❌ Vendors error:", err);
+  } catch (error) {
+    requestLogger.error({ err: error, eventName: "vendors.request.failed", method: event.httpMethod }, "Vendor request failed");
     return respond(event, 500, { error: "Failed to process vendors." }, { methods: VENDOR_METHODS });
   } finally {
     await client.end().catch(() => {});
