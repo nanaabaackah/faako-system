@@ -9,7 +9,7 @@ import { TravelPlanPayments, assertPackDeposit, assertPackDelivery, ledgerAmount
 import { ProposalParticipants, assertGroupAccepted } from "./participants.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
 import { chosenOptionIds, conversionSummary, packBodyFromProposal } from "./conversion.js";
-import { ProposalGroupOnlyError, assertProposalAllowed, enquiryIsGroup, proposalAllowed, proposalAllowedSql, groupTripSql, groupTravellersSql } from "./trip-type.js";
+import { ProposalGroupOnlyError, assertProposalAllowed, enquiryIsGroup, proposalAllowed, proposalAllowedSql, groupTripSql, groupTripSwitchableSql, groupTravellersSql } from "./trip-type.js";
 
 const referenceFor = (id) => `TP-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
 
@@ -160,6 +160,7 @@ export class TravelPlanRepository {
       p.draft_revision_id,p.approved_revision_id,p.proposal_snapshot_revision_id,p.amendment_status,p.amendment_base_revision_id,p.related_pack_id,p.applied_proposal_id,p.applied_proposal_revision_id,p.client_updated_at,p.created_at,p.updated_at,p.anonymised_at,p.retention_hold_reason,p.retention_hold_at,r.body,${changesRequested} AS changes_requested,
       ${proposalAllowedSql("p")} AS proposal_allowed,
       ${groupTripSql("p")} AS group_trip, ${groupTravellersSql("p")} AS group_travellers,
+      p.group_trip_marked, ${groupTripSwitchableSql("p")} AS group_trip_switchable,
       EXISTS (SELECT 1 FROM twe.proposal_shares s WHERE s.organisation_id=p.organisation_id AND s.plan_id=p.id) AS proposal_shared
       FROM twe.travel_plans p JOIN twe.travel_plan_revisions r ON r.organisation_id=p.organisation_id AND r.plan_id=p.id AND r.id=p.draft_revision_id
       WHERE p.organisation_id=$1 AND p.reference=$2 AND p.archived_at IS NULL`, [this.organisationId, reference]);
@@ -372,6 +373,29 @@ export class TravelPlanRepository {
   // A proposal made from a non-group enquiry, before any client link went
   // out, becomes a draft travel plan (Travel Pack stage) with the same
   // content. It needs its own review and approval before delivery.
+  // Marks a scratch or template pack as a group trip, or clears the mark. An
+  // editing aid only: it changes which seat fields staff see, not the pack
+  // content or its version, so it never conflicts with an open draft.
+  async setGroupTrip(reference, groupTrip, actor, requestId) {
+    this.assertActor(actor);
+    if (!hasPermission(actor, "plans.write", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Editing requires travel plan write access.");
+    return transaction(this.pool, async (client) => {
+      const plan = (await client.query(`SELECT p.id,p.group_trip_marked,${groupTripSwitchableSql("p")} AS switchable,r.body FROM twe.travel_plans p
+        JOIN twe.travel_plan_revisions r ON r.organisation_id=p.organisation_id AND r.plan_id=p.id AND r.id=p.draft_revision_id
+        WHERE p.organisation_id=$1 AND p.reference=$2 AND p.archived_at IS NULL AND p.anonymised_at IS NULL FOR UPDATE OF p`, [this.organisationId, reference])).rows[0];
+      if (!plan) throw new TravelPlanError(404, "not_found", "Travel plan not found.");
+      if (!plan.switchable) throw new TravelPlanError(409, "conflict", "Only a travel pack made from scratch or a template can be marked as a group trip.");
+      if (plan.group_trip_marked === groupTrip) return { reference, group_trip_marked: groupTrip, group_trip: groupTrip };
+      // Turning it off would hide seats already entered, which the client would still see.
+      if (!groupTrip && (plan.body.sections || []).some(section => section.type === "flights" && (section.content?.items || []).some(item => (item.seats || []).filter(seat => seat?.trim()).length > 1))) {
+        throw new TravelPlanError(409, "conflict", "Clear the extra seat boxes on each flight before turning off Group trip.");
+      }
+      await client.query("UPDATE twe.travel_plans SET group_trip_marked=$3,updated_by=$4,updated_at=now() WHERE organisation_id=$1 AND id=$2", [this.organisationId, plan.id, groupTrip, actor.id]);
+      await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: groupTrip ? "travel_plan.group_trip_marked" : "travel_plan.group_trip_cleared", recordId: plan.id, requestId });
+      return { reference, group_trip_marked: groupTrip, group_trip: groupTrip };
+    });
+  }
+
   async turnIntoTravelPlan(reference, expectedVersion, actor, requestId) {
     this.assertActor(actor);
     if (!hasPermission(actor, "plans.write", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Editing requires travel plan write access.");

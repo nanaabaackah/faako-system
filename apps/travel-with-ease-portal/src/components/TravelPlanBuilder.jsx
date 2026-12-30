@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { AnimatedLoadingState, Checkbox, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, StatusPill, TextareaField, TextField, useToast } from "@faako/ui";
+import { AnimatedLoadingState, Checkbox, DateField, ERPConfirmDialog, ERPModal, InlineNotice, SelectField, StatusPill, Switch, TextareaField, TextField, useToast } from "@faako/ui";
 import Button from "./ActionButton.jsx";
 import DestinationsField from "./DestinationsField.jsx";
 import { destinationsHeadline } from "@faako/validation";
@@ -188,6 +188,25 @@ function TravelPlanPaymentPanel({ api, session, reference, currency, disabled, o
   </section>;
 }
 
+
+// Scratch and template packs have no proposal or enquiry to show they are a
+// group trip, so staff mark it here; flights then get one seat box per traveller.
+function GroupTripSwitch({ api, session, reference, checked, onChange }) {
+  const { pushToast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const toggle = async event => {
+    const groupTrip = event.target.checked;
+    setBusy(true);
+    try {
+      const result = await api.post(`/api/agent/travel-plans/${reference}/group-trip`, { responseMode: "data", headers: { "X-CSRF-Token": session.csrfToken }, json: { groupTrip } });
+      onChange(result);
+      pushToast({ tone: "success", title: groupTrip ? "Marked as a group trip" : "Group trip turned off" });
+    } catch (error) {
+      pushToast({ tone: "error", title: "Group trip not changed", message: error.message });
+    } finally { setBusy(false); }
+  };
+  return <Switch label="Group trip" hint="Flights get one seat box per traveller. Uses the number of travellers." checked={checked} disabled={busy} onChange={toggle}/>;
+}
 
 // Client words are shown exactly as written, newest first.
 function ClientFeedback({ items }) {
@@ -524,7 +543,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
         <TextField label="Prepared for" maxLength={160} value={body.trip.travellerLabel || ""} onChange={event => editTrip("travellerLabel", event.target.value)}/>
         <TextField label="Number of travellers" type="number" min="1" max="500" value={body.trip.travellerCount ?? ""} onChange={event => editTrip("travellerCount", event.target.value === "" ? undefined : Math.min(500, Math.max(1, Math.round(Number(event.target.value)))))}/>
         <TravelCurrencyField value={body.trip.currency} disabled={body.sections.some(section=>section.type==="budget"&&section.content.options.some(option=>option.lines.some(line=>line.amountMinor>0)))} onChange={event => editTrip("currency", event.target.value)}/>
-      </div><DestinationsField values={body.trip.destinations} onChange={destinations => editTrip("destinations", destinations)}/></fieldset>
+      </div>{record.group_trip_switchable && <GroupTripSwitch api={api} session={session} reference={reference} checked={record.group_trip_marked === true} onChange={result => setRecord(current => ({ ...current, ...result }))}/>}<DestinationsField values={body.trip.destinations} onChange={destinations => editTrip("destinations", destinations)}/></fieldset>
       <fieldset className="travel-plan-editor-panel"><legend>Cover</legend><div className="travel-plan-editor-grid">
         <SelectField label="Cover layout" value={body.cover.layout} onChange={event => editCover("layout", event.target.value)}><option value="editorial">Editorial</option><option value="classic">Classic</option><option value="immersive">Immersive</option></SelectField>
         <TextField label="Headline" required maxLength={160} value={body.cover.headline} onChange={event => editCover("headline", event.target.value)}/>

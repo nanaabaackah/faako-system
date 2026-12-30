@@ -152,6 +152,10 @@ export function travelPlanRoutes({ repository, auth, notices = null, limiter = n
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
     send(req, res, await repository.returnToDraft(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));
   });
+  router.post("/:reference/group-trip", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
+    const { groupTrip } = z.object({ groupTrip: z.boolean() }).strict().parse(req.body);
+    send(req, res, await repository.setGroupTrip(travelPlanReferenceSchema.parse(req.params.reference), groupTrip, req.staff, req.requestId));
+  });
   router.post("/:reference/turn-into-travel-plan", auth.requireMutation, auth.requirePermission("plans.write"), async (req, res) => {
     const { expectedVersion } = transitionTravelPlanSchema.parse(req.body);
     send(req, res, await repository.turnIntoTravelPlan(travelPlanReferenceSchema.parse(req.params.reference), expectedVersion, req.staff, req.requestId));

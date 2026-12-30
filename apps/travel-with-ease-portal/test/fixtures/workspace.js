@@ -458,9 +458,23 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
           title: json.body.trip.title, destination: json.body.trip.destination, start_date: json.body.trip.startDate, end_date: json.body.trip.endDate,
           currency: json.body.trip.currency, version: 1, body: copy(json.body), updated_at: new Date().toISOString(),
           revisions: [{ version: 1, stage, actorName: session.user.displayName, created_at: new Date().toISOString() }],
+          // Same rule as the API: only scratch and template packs can be marked as a group trip.
+          group_trip: false, group_trip_marked: false, group_trip_switchable: stage === "pack" && json.sourceKind !== "enquiry",
         };
         travelPlans.set(reference, plan);
         return copy(plan);
+      }
+      const groupTripMatch = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/group-trip$/);
+      if (groupTripMatch) {
+        const plan = travelPlans.get(groupTripMatch[1]);
+        if (!plan) return fail(404, "Demo travel plan not found.");
+        if (!session.user.permissions.includes("plans.write")) return fail(403, "Editing requires travel plan write access.");
+        if (typeof json.groupTrip !== "boolean" || Object.keys(json).length !== 1) return fail(400, "Check the highlighted fields.");
+        if (!plan.group_trip_switchable) return fail(409, "Only a travel pack made from scratch or a template can be marked as a group trip.");
+        const extraSeats = plan.body.sections.some(section => section.type === "flights" && section.content.items.some(item => (item.seats || []).filter(seat => seat?.trim()).length > 1));
+        if (!json.groupTrip && plan.group_trip_marked && extraSeats) return fail(409, "Clear the extra seat boxes on each flight before turning off Group trip.");
+        Object.assign(plan, { group_trip_marked: json.groupTrip, group_trip: json.groupTrip });
+        return copy({ reference: plan.reference, group_trip_marked: json.groupTrip, group_trip: json.groupTrip });
       }
       const travelPlanAction = path.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/(draft|submit-review|approve|return-draft|start-update|start-proposal-update|turn-into-travel-plan|update\/(?:review|approve|return|publish|discard))$/);
       if (travelPlanAction) {

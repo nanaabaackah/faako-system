@@ -1050,10 +1050,10 @@ split per participant.
   `POST /api/agent/travel-plans/:reference/payment-refunds`. It needs a
   reference, a date and a note, cannot exceed the credit, and reduces net paid.
   Owner or Superadmin only (`plans.approve`), with CSRF and an audit record
-  (`travel_plan.payment_refunded`). Refunds cannot be reversed, because a
-  reversal still matches one original payment.
+  (`travel_plan.payment_refunded`). A refund recorded by mistake can be
+  reversed (see "Payment follow-ups — 30 December 2026").
 - **Net paid:** each kind is named explicitly (payment +, reversal −,
-  refund −). The API refuses a ledger that contains an unknown kind. The
+  refund −, refund reversal +). The API refuses a ledger that contains an unknown kind. The
   dashboard's "payments due" list uses the same SQL.
 - **Duplicate references:** a payment reference can be live on only one payment
   in an organisation, across all plans. Matching ignores case, spaces and
@@ -1127,3 +1127,68 @@ The owner approved the wording and these rules.
 > credit towards your planning fee; refunds are made within 7 working days of
 > your request, at no charge to you.
 
+## Payment follow-ups — 30 December 2026
+
+Four follow-ups from the overpayment work. The owner chose the behaviour for
+the last two on 30 December 2026.
+
+### Error messages no longer cover dialog buttons
+
+Error messages stay until dismissed, and on phones they used to sit over the
+buttons at the bottom of a dialog. While a dialog is open, TWE messages now sit
+at the top of the screen and the dialog starts below them. The message area
+publishes its height as `--twe-toast-stack`, and is capped at 40% of the
+screen. This changes only the TWE presentation (`twe-feedback.css` and the TWE
+toast viewport); the other ERP apps are unchanged.
+
+### Dashboard: credit to resolve
+
+"Needs attention" has a "Credit to resolve" group: packs whose net paid is
+above the latest planning fee, with the credit amount and the next step
+("Refund or keep as credit"). Declined and expired packs are included, because
+the money is still held. It uses the same ledger SQL as "Payments due" and is
+organisation-scoped.
+
+### Reversing a refund
+
+- On a refund in the payment history, Owners and Superadmins see "Reverse
+  refund". It uses the existing `POST …/payment-reversals` route and needs a
+  reason. The credit comes back, and the refund stays in the history, marked
+  reversed. Each refund can be reversed once; a reversal cannot be reversed.
+- It is stored as a new ledger kind, `refund_reversal` (net paid +), linked to
+  the refund with the same currency and amount. A trigger enforces the link,
+  and it is audited as `travel_plan.refund_reversed`.
+- Migration `051_refund_reversals.sql` (additive): widens the kind check and
+  replaces the unnamed "a reversal links to what it reverses" check with the
+  named `travel_plan_payments_reversal_link`. It finds the old check by its
+  definition and stops if it is not there exactly once.
+- Rollback: roll back the code first. The previous release refuses (rather
+  than misreads) a ledger that holds a refund reversal, so such a plan shows a
+  payments error until this release is back. Undo the schema only while no
+  `refund_reversal` rows exist. The steps are in the migration file.
+
+### Group trip switch for scratch and template packs
+
+- Packs made from scratch or a template have no proposal or enquiry to show
+  they are a group trip. On these packs, Trip details now has a "Group trip"
+  switch. When it is on, each flight gets one seat box per traveller (from
+  "Number of travellers"), labelled "Traveller 1 seat" and so on.
+- Packs from a group proposal or a group enquiry already follow their source
+  and show no switch.
+- Route: `POST /api/agent/travel-plans/:reference/group-trip` with
+  `{ groupTrip: boolean }` (strict). It needs `plans.write` and CSRF, is in the
+  portal proxy allowlist, and is audited as `travel_plan.group_trip_marked` or
+  `travel_plan.group_trip_cleared`. It changes neither the pack content nor its
+  version, so it never conflicts with an open draft.
+- Turning it off is refused while any flight has more than one seat filled in.
+  Otherwise seats the client still sees would be hidden from staff.
+- Migration `052_group_trip_marker.sql` (additive): a
+  `group_trip_marked BOOLEAN NOT NULL DEFAULT false` column on `travel_plans`,
+  with a check that only scratch and template packs can be marked. It is a
+  column rather than part of the pack content, so the previous release can
+  still read every pack. Rollback: code first; the column can stay.
+
+### Deployment order
+
+Migrations 048, 049, 050, 051 and 052 run in order on each environment before
+the API and the worker that need them.
