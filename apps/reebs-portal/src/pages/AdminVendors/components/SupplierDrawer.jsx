@@ -16,6 +16,7 @@ import { useConfirm } from "../../../hooks/useConfirm";
 import useUnsavedChanges from "../../../hooks/useUnsavedChanges";
 import {
   EMPTY_SUPPLIER_FORM,
+  PAYMENT_FIELDS,
   changedSupplierFields,
   formatDate,
   formatLeadTime,
@@ -47,6 +48,10 @@ export default function SupplierDrawer({ open, supplierId, onClose, onSaved }) {
   const [form, setForm] = useState(EMPTY_SUPPLIER_FORM);
   const [saving, setSaving] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  // Payment details stay masked until an Owner/Admin reveals them (SU-09). The
+  // revealed values live only in this panel and are dropped when it closes.
+  const [revealedPayment, setRevealedPayment] = useState(null);
+  const [revealing, setRevealing] = useState(false);
   const requestRef = useRef(0);
 
   const isArchived = Boolean(detail?.archivedAt);
@@ -64,6 +69,7 @@ export default function SupplierDrawer({ open, supplierId, onClose, onSaved }) {
       if (requestRef.current !== requestId) return;
       if (!response.ok) throw new Error(data?.error || "Could not load this supplier.");
       setDetail(data);
+      setRevealedPayment(null);
       const next = toSupplierForm(data);
       setBaseline(next);
       setForm(next);
@@ -77,6 +83,7 @@ export default function SupplierDrawer({ open, supplierId, onClose, onSaved }) {
   useEffect(() => {
     if (!open) return;
     setFormError("");
+    setRevealedPayment(null);
     if (isNew) {
       requestRef.current += 1;
       setDetail(null);
@@ -141,7 +148,7 @@ export default function SupplierDrawer({ open, supplierId, onClose, onSaved }) {
   };
 
   const saveChanges = async (confirmPossibleDuplicate = false) => {
-    const changes = changedSupplierFields(form, baseline);
+    const changes = changedSupplierFields(form, baseline, { includePayment: Boolean(revealedPayment) });
     if (!Object.keys(changes).length) {
       pushToast({ tone: "info", title: "Nothing to save", message: "No details have changed." });
       return;
@@ -181,7 +188,13 @@ export default function SupplierDrawer({ open, supplierId, onClose, onSaved }) {
     if (!response.ok) throw new Error(data?.error || "Could not save this supplier.");
     const next = { ...detail, ...data };
     setDetail(next);
-    const nextForm = toSupplierForm(next);
+    // The response is masked; keep showing what was just saved while revealed.
+    const savedPayload = toSupplierPayload(form);
+    const nextPayment = revealedPayment
+      ? Object.fromEntries(PAYMENT_FIELDS.map((field) => [field, savedPayload[field]]))
+      : null;
+    setRevealedPayment(nextPayment);
+    const nextForm = toSupplierForm(next, nextPayment);
     setBaseline(nextForm);
     setForm(nextForm);
     pushToast({ tone: "success", title: "Supplier saved", message: `${data?.name || "Supplier"} is up to date.` });
@@ -200,6 +213,43 @@ export default function SupplierDrawer({ open, supplierId, onClose, onSaved }) {
     } finally {
       setSaving(false);
     }
+  };
+
+  const paymentDirty = PAYMENT_FIELDS.some((field) => form[field] !== baseline[field]);
+
+  const revealPayment = async () => {
+    // Nothing on file: there is nothing to reveal or to record, just open the inputs.
+    if (!detail?.hasPaymentDetails) {
+      setRevealedPayment({ bankName: "", bankAccount: "", mobileMoneyNumber: "" });
+      return;
+    }
+    setRevealing(true);
+    try {
+      const response = await sendVendorRequest("PATCH", { action: "reveal-payment", id: supplierId });
+      const data = await readJson(response);
+      if (!response.ok) throw new Error(data?.error || "Could not show the payment details.");
+      const payment = Object.fromEntries(PAYMENT_FIELDS.map((field) => [field, data?.[field] || ""]));
+      setRevealedPayment(payment);
+      setBaseline((current) => ({ ...current, ...payment }));
+      setForm((current) => ({ ...current, ...payment }));
+    } catch (error) {
+      pushToast({ tone: "danger", title: "Payment details not shown", message: error.message || "Could not show the payment details." });
+    } finally {
+      setRevealing(false);
+    }
+  };
+
+  const hidePayment = async () => {
+    if (paymentDirty && !(await confirm({
+      title: "Discard payment changes?",
+      message: "Your changes to the payment details have not been saved.",
+      confirmLabel: "Discard changes",
+      cancelLabel: "Keep editing",
+    }))) return;
+    const cleared = Object.fromEntries(PAYMENT_FIELDS.map((field) => [field, ""]));
+    setRevealedPayment(null);
+    setBaseline((current) => ({ ...current, ...cleared }));
+    setForm((current) => ({ ...current, ...cleared }));
   };
 
   const changeArchive = async (archive) => {
@@ -318,10 +368,10 @@ export default function SupplierDrawer({ open, supplierId, onClose, onSaved }) {
 
           <fieldset className="supplier-form-section">
             <legend>Payment details</legend>
-            {isNew ? (
-              <PaymentFields form={form} onChange={updateField} idPrefix={formId} />
-            ) : detail?.hasPaymentDetails || detail?.bankName ? (
-              <dl className="supplier-payment-summary">
+            {isNew || revealedPayment ? (
+              <PaymentFields form={form} onChange={updateField} idPrefix={formId} disabled={!editable} />
+            ) : detail?.hasPaymentDetails ? (
+              <dl className="supplier-payment-summary" aria-label="Payment details, hidden">
                 <div><dt>Bank</dt><dd>{detail.bankName || "-"}</dd></div>
                 <div><dt>Account number</dt><dd>{detail.bankAccount || "-"}</dd></div>
                 <div><dt>Mobile Money</dt><dd>{detail.mobileMoneyNumber || "-"}</dd></div>
@@ -329,6 +379,24 @@ export default function SupplierDrawer({ open, supplierId, onClose, onSaved }) {
             ) : (
               <p className="supplier-muted">No payment details on file.</p>
             )}
+            {!isNew ? (
+              <div className="supplier-payment-actions">
+                {revealedPayment ? (
+                  <ERPSecondaryAction onClick={hidePayment} disabled={saving}>
+                    Hide payment details
+                  </ERPSecondaryAction>
+                ) : detail?.hasPaymentDetails ? (
+                  <ERPSecondaryAction onClick={revealPayment} loading={revealing} loadingLabel="Showing...">
+                    Show payment details
+                  </ERPSecondaryAction>
+                ) : editable ? (
+                  <ERPSecondaryAction onClick={revealPayment}>Add payment details</ERPSecondaryAction>
+                ) : null}
+                {detail?.hasPaymentDetails ? (
+                  <small className="supplier-muted">Each time these are shown, it is recorded in the audit log.</small>
+                ) : null}
+              </div>
+            ) : null}
           </fieldset>
         </form>
       ) : null}

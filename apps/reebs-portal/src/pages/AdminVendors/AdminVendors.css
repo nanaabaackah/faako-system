@@ -332,3 +332,14 @@
     gap: var(--sys-space-1, 4px);
   }
 }
+
+.supplier-payment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sys-space-2, 8px) var(--sys-space-3, 12px);
+}
+
+.supplier-payment-actions small {
+  font-size: 0.75rem;
+}
