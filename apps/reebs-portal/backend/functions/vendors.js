@@ -274,6 +274,179 @@ const collectVendorMatches = (productName, vendors = []) => {
   });
 };
 
+const AUTO_LINK_LIMIT = 500;
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+// Proposes product links from each active supplier's "supplied items" (D4, SU-05).
+// It is a word-matching rule, not AI, and it writes nothing: staff tick the links
+// they want and apply them with autolink-apply.
+const buildAutoLinkProposals = async (client, organizationId, vendorIdInput) => {
+  const vendorIdFilter = Number(vendorIdInput);
+  const forOneVendor = Number.isInteger(vendorIdFilter) && vendorIdFilter > 0;
+  const params = [organizationId];
+  let vendorWhere = `WHERE COALESCE(array_length(v."suppliedItems", 1), 0) > 0 AND v."organizationId" = $1 AND v."archivedAt" IS NULL`;
+  if (forOneVendor) {
+    params.push(vendorIdFilter);
+    vendorWhere += ` AND v.id = $2`;
+  }
+  const vendorRes = await client.query(
+    `SELECT
+       v.id,
+       v.name,
+       COALESCE(v."suppliedItems", '{}'::text[]) AS "suppliedItems"
+     FROM "vendor" v
+     ${vendorWhere}
+     ORDER BY v.name ASC`,
+    params
+  );
+  const vendors = (vendorRes.rows || []).map((row) => ({ ...row, suppliedItems: parseSuppliedItems(row.suppliedItems) }));
+  if (!vendors.length) {
+    return { proposals: [], proposalCount: 0, skippedCount: 0, truncated: false, message: "No active suppliers with supplied items to match." };
+  }
+
+  const productRes = await client.query(
+    `SELECT id, name, stock
+     FROM "product"
+     WHERE COALESCE(stock, 0) > 0
+       AND "organizationId" = $1
+       AND COALESCE("isDeleted", false) = false
+       AND COALESCE("isArchived", false) = false
+     ORDER BY id ASC`,
+    [organizationId]
+  );
+  const productRows = Array.isArray(productRes.rows) ? productRes.rows : [];
+  const linkedVendorIdsByProduct = await getProductVendorIdsMap(client, {
+    organizationId,
+    productIds: productRows.map((product) => product.id),
+  });
+
+  const proposals = [];
+  let skippedCount = 0;
+  for (const product of productRows) {
+    const currentVendorIds = linkedVendorIdsByProduct.get(Number(product.id)) || [];
+    // Across all suppliers, products that already have a supplier are left alone.
+    if (!forOneVendor && currentVendorIds.length) {
+      skippedCount += 1;
+      continue;
+    }
+    const matches = collectVendorMatches(product.name, vendors)
+      .filter((match) => !currentVendorIds.includes(match.vendorId));
+    if (!matches.length) continue;
+    proposals.push({
+      productId: Number(product.id),
+      productName: product.name || "Untitled product",
+      stock: Number(product.stock || 0),
+      matches: matches.map((match) => ({
+        vendorId: match.vendorId,
+        vendorName: match.vendorName,
+        matchedOn: match.suppliedItem,
+      })),
+    });
+  }
+  return {
+    proposals: proposals.slice(0, AUTO_LINK_LIMIT),
+    proposalCount: proposals.length,
+    skippedCount,
+    truncated: proposals.length > AUTO_LINK_LIMIT,
+    message: proposals.length
+      ? `${plural(proposals.length, "product")} could be linked. Tick the links to apply.`
+      : "No in-stock products matched a supplier's supplied items.",
+  };
+};
+
+// Applies only the links staff ticked, all together with one audit entry, or none.
+const applyAutoLinks = async (client, event, { authUser, organizationId, links }) => {
+  if (!Array.isArray(links) || !links.length) {
+    return { status: 400, body: { error: "Choose at least one link to apply." } };
+  }
+  if (links.length > AUTO_LINK_LIMIT) {
+    return { status: 400, body: { error: `Apply at most ${AUTO_LINK_LIMIT} links at a time.` } };
+  }
+  const pairs = new Map();
+  for (const link of links) {
+    const productId = Number(link?.productId);
+    const vendorId = Number(link?.vendorId);
+    if (!Number.isInteger(productId) || productId <= 0 || !Number.isInteger(vendorId) || vendorId <= 0) {
+      return { status: 400, body: { error: "Each link needs a product and a supplier." } };
+    }
+    pairs.set(`${productId}:${vendorId}`, { productId, vendorId });
+  }
+  const chosen = Array.from(pairs.values());
+  const productIds = Array.from(new Set(chosen.map((pair) => pair.productId)));
+  const vendorIds = Array.from(new Set(chosen.map((pair) => pair.vendorId)));
+
+  try {
+    return await inTransaction(client, async () => {
+      const productRes = await client.query(
+        `SELECT id FROM "product"
+         WHERE "organizationId" = $1 AND id = ANY($2::int[])
+           AND COALESCE("isDeleted", false) = false AND COALESCE("isArchived", false) = false
+         FOR UPDATE`,
+        [organizationId, productIds]
+      );
+      const vendorRes = await client.query(
+        `SELECT id FROM "vendor"
+         WHERE "organizationId" = $1 AND id = ANY($2::int[]) AND "archivedAt" IS NULL`,
+        [organizationId, vendorIds]
+      );
+      const foundProducts = new Set((productRes.rows || []).map((row) => Number(row.id)));
+      const foundVendors = new Set((vendorRes.rows || []).map((row) => Number(row.id)));
+      if (productIds.some((id) => !foundProducts.has(id)) || vendorIds.some((id) => !foundVendors.has(id))) {
+        throw Object.assign(new Error("Auto-link target missing."), { code: "AUTO_LINK_INVALID" });
+      }
+
+      const currentByProduct = await getProductVendorIdsMap(client, { organizationId, productIds });
+      let linkedCount = 0;
+      let alreadyLinkedCount = 0;
+      const applied = [];
+      for (const productId of productIds) {
+        const current = currentByProduct.get(productId) || [];
+        const added = chosen
+          .filter((pair) => pair.productId === productId && !current.includes(pair.vendorId))
+          .map((pair) => pair.vendorId);
+        alreadyLinkedCount += chosen.filter((pair) => pair.productId === productId).length - added.length;
+        if (!added.length) continue;
+        // Existing links (and the primary supplier) stay first.
+        await setProductVendorLinks(client, { organizationId, productId, vendorIds: [...current, ...added] });
+        linkedCount += added.length;
+        applied.push({ productId, vendorIds: added });
+      }
+      if (linkedCount) {
+        await writeVendorAudit(client, event, {
+          authUser,
+          organizationId,
+          action: "VENDOR_PRODUCTS_LINKED",
+          vendor: { id: vendorIds.length === 1 ? vendorIds[0] : "several" },
+          summary: `Linked ${plural(linkedCount, "supplier link")} across ${plural(applied.length, "product")} from the auto-link preview.`,
+          metadata: { linkedCount, linkedProductCount: applied.length, links: applied.slice(0, 200) },
+        });
+      }
+      return {
+        status: 200,
+        body: {
+          linkedCount,
+          linkedProductCount: applied.length,
+          alreadyLinkedCount,
+          message: linkedCount
+            ? `Linked ${plural(linkedCount, "supplier link")} across ${plural(applied.length, "product")}.`
+            : "Those links were already in place.",
+        },
+      };
+    });
+  } catch (error) {
+    if (error?.code === "AUTO_LINK_INVALID") {
+      return {
+        status: 409,
+        body: {
+          code: "AUTO_LINK_STALE",
+          error: "A product or supplier in this list was removed or archived. Preview again before applying.",
+        },
+      };
+    }
+    throw error;
+  }
+};
+
 export async function handler(event = {}) {
   if (event.httpMethod === "OPTIONS") {
     return respond(event, 204, {}, { methods: VENDOR_METHODS });
@@ -468,143 +641,16 @@ export async function handler(event = {}) {
         }
         return respond(event, 200, toMaskedVendor(outcome.vendor), { methods: VENDOR_METHODS });
       }
-      if (action !== "autolink-products") {
-        return respond(event, 400, { error: "Unsupported vendor action." }, { methods: VENDOR_METHODS });
+      if (action === "autolink-preview") {
+        const preview = await buildAutoLinkProposals(client, organizationId, payload.vendorId);
+        return respond(event, 200, preview, { methods: VENDOR_METHODS });
       }
-
-      const vendorIdFilter = Number(payload.vendorId);
-      const params = [organizationId];
-      let vendorWhere = `WHERE COALESCE(array_length(v."suppliedItems", 1), 0) > 0 AND v."organizationId" = $1 AND v."archivedAt" IS NULL`;
-      if (Number.isFinite(vendorIdFilter) && vendorIdFilter > 0) {
-        params.push(vendorIdFilter);
-        vendorWhere += ` AND v.id = $${params.length}`;
+      if (action === "autolink-apply") {
+        const outcome = await applyAutoLinks(client, event, { authUser, organizationId, links: payload.links });
+        return respond(event, outcome.status, outcome.body, { methods: VENDOR_METHODS });
       }
-
-      const vendorRes = await client.query(
-        `SELECT
-           v.id,
-           v.name,
-           COALESCE(v."suppliedItems", '{}'::text[]) AS "suppliedItems"
-         FROM "vendor" v
-         ${vendorWhere}
-         ORDER BY v.name ASC`,
-        params
-      );
-
-      const vendors = (vendorRes.rows || []).map((row) => ({
-        ...row,
-        suppliedItems: parseSuppliedItems(row.suppliedItems),
-      }));
-      if (!vendors.length) {
-        return respond(event, 200, {
-          linkedCount: 0,
-          skippedCount: 0,
-          ambiguousCount: 0,
-          items: [],
-          message: "No vendors with supplied items were available to match.",
-        }, { methods: VENDOR_METHODS });
-      }
-
-      const productParams = [organizationId];
-      const productWhere = [
-        `COALESCE(stock, 0) > 0`,
-        `"organizationId" = $1`,
-        `COALESCE("isDeleted", false) = false`,
-        `COALESCE("isArchived", false) = false`,
-      ];
-
-      const productRes = await client.query(
-        `SELECT id, name, stock
-         FROM "product"
-         WHERE ${productWhere.join(" AND ")}
-         ORDER BY id ASC`,
-        productParams
-      );
-
-      const productRows = Array.isArray(productRes.rows) ? productRes.rows : [];
-      const linkedVendorIdsByProduct = await getProductVendorIdsMap(client, {
-        organizationId,
-        productIds: productRows.map((product) => product.id),
-      });
-
-      let linkedCount = 0;
-      let linkedProductCount = 0;
-      let skippedCount = 0;
-      let ambiguousCount = 0;
-      const linkedItems = [];
-      // All links and their audit entry are saved together, or none are.
-      await client.query("BEGIN");
-      try {
-        for (const product of productRows) {
-          const currentVendorIds = linkedVendorIdsByProduct.get(Number(product.id)) || [];
-          if (!(Number.isFinite(vendorIdFilter) && vendorIdFilter > 0) && currentVendorIds.length) {
-            skippedCount += 1;
-            continue;
-          }
-
-          const matches = collectVendorMatches(product.name, vendors);
-          if (!matches.length) continue;
-
-          const newMatches = matches.filter((match) => !currentVendorIds.includes(match.vendorId));
-          if (!newMatches.length) {
-            skippedCount += 1;
-            continue;
-          }
-
-          const nextVendorIds = currentVendorIds.length
-            ? [...currentVendorIds, ...newMatches.map((match) => match.vendorId)]
-            : newMatches.map((match) => match.vendorId);
-          await setProductVendorLinks(client, {
-            organizationId,
-            productId: product.id,
-            vendorIds: nextVendorIds,
-          });
-          linkedVendorIdsByProduct.set(Number(product.id), nextVendorIds);
-
-          linkedCount += newMatches.length;
-          linkedProductCount += 1;
-          linkedItems.push({
-            productId: Number(product.id),
-            productName: product.name || "Untitled product",
-            linkedVendors: newMatches.map((match) => ({
-              vendorId: match.vendorId,
-              vendorName: match.vendorName,
-              matchedOn: match.suppliedItem,
-            })),
-          });
-        }
-        if (linkedCount) {
-          await writeVendorAudit(client, event, {
-            authUser,
-            organizationId,
-            action: "VENDOR_PRODUCTS_LINKED",
-            vendor: { id: Number.isFinite(vendorIdFilter) && vendorIdFilter > 0 ? vendorIdFilter : "all" },
-            summary: `Auto-linked ${linkedCount} vendor link${linkedCount === 1 ? "" : "s"} across ${linkedProductCount} product${linkedProductCount === 1 ? "" : "s"}.`,
-            metadata: {
-              linkedCount,
-              linkedProductCount,
-              links: linkedItems.slice(0, 200).map((item) => ({
-                productId: item.productId,
-                vendorIds: item.linkedVendors.map((vendor) => vendor.vendorId),
-              })),
-            },
-          });
-        }
-        await client.query("COMMIT");
-      } catch (error) {
-        await client.query("ROLLBACK").catch(() => {});
-        throw error;
-      }
-
-      return respond(event, 200, {
-        linkedCount,
-        linkedProductCount,
-        skippedCount,
-        ambiguousCount,
-        items: linkedItems,
-        message: linkedCount
-          ? `Created ${linkedCount} vendor link${linkedCount === 1 ? "" : "s"} across ${linkedProductCount} product${linkedProductCount === 1 ? "" : "s"}.`
-          : "No matching in-stock products were linked.",
+      return respond(event, 400, {
+        error: "Unsupported vendor action. Preview links with autolink-preview, then apply the chosen ones with autolink-apply.",
       }, { methods: VENDOR_METHODS });
     }
 

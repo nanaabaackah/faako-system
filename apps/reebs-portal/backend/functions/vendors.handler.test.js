@@ -44,6 +44,14 @@ globalThis[key] = {
     if (/FROM "productVendorLink" l JOIN "product" p/.test(text)) {
       return { rowCount: 1, rows: [{ id: 11, name: "Gold foil balloon", sku: "BAL-11", stock: 4, isArchived: false }] };
     }
+    if (/^SELECT id FROM "product" WHERE "organizationId" = \$1 AND id = ANY/.test(text)) {
+      const rows = state.applyProducts ?? [{ id: 11 }];
+      return { rowCount: rows.length, rows };
+    }
+    if (/^SELECT id FROM "vendor" WHERE "organizationId" = \$1 AND id = ANY/.test(text)) {
+      const rows = state.applyVendors ?? [{ id: 3 }];
+      return { rowCount: rows.length, rows };
+    }
     if (/^SELECT id FROM "vendor" WHERE id = \$1/.test(text)) return { rowCount: state.exists === false ? 0 : 1, rows: [{ id: 3 }] };
     if (/^UPDATE "vendor"/.test(text)) {
       const rowCount = state.updateRowCount ?? 1;
@@ -197,21 +205,52 @@ test("a failed vendor audit write rolls the edit back (SU-02)", async () => {
   assert.equal(state.calls.at(-1).sql, "ROLLBACK");
 });
 
-test("auto-link saves its links and one audit entry together (SU-02)", async () => {
+test("auto-link preview proposes links and writes nothing (SU-05)", async () => {
   reset();
-  const response = await send("PATCH", { action: "autolink-products" });
+  const response = await send("PATCH", { action: "autolink-preview" });
   assert.equal(response.statusCode, 200);
-  assert.equal(JSON.parse(response.body).linkedCount, 1);
+  const preview = JSON.parse(response.body);
+  assert.deepEqual(preview.proposals, [{
+    productId: 11,
+    productName: "Gold foil balloon",
+    stock: 4,
+    matches: [{ vendorId: 3, vendorName: "Accra Party Supplies", matchedOn: "foil balloon" }],
+  }]);
+  assert.deepEqual(state.calls.filter(({ sql }) => WRITE.test(sql) || /^(BEGIN|AUDIT)/.test(sql)), []);
+});
 
+test("auto-link applies only the ticked links, with one audit entry, together (SU-05)", async () => {
+  reset();
+  const response = await send("PATCH", { action: "autolink-apply", links: [{ productId: 11, vendorId: 3 }, { productId: 11, vendorId: 3 }] });
+  assert.equal(response.statusCode, 200);
+  assert.equal(JSON.parse(response.body).linkedCount, 1, "a repeated link counts once");
   const trail = sqlTrail();
-  assert.equal(trail.indexOf("BEGIN") < trail.indexOf("AUDIT VENDOR_PRODUCTS_LINKED"), true);
+  assert.equal(trail[0], "BEGIN");
   assert.equal(trail.at(-1), "COMMIT");
-  const [{ values: audit }] = audits();
-  assert.deepEqual(audit.metadata.links, [{ productId: 11, vendorIds: [3] }]);
+  assert.ok(trail.indexOf("AUDIT VENDOR_PRODUCTS_LINKED") > 0);
+  assert.deepEqual(audits()[0].values.metadata.links, [{ productId: 11, vendorIds: [3] }]);
+  assert.equal(state.calls.some(({ sql }) => /FOR UPDATE$/.test(sql) && /"product"/.test(sql)), true, "products are locked");
 
   reset({ auditFails: true });
-  assert.equal((await send("PATCH", { action: "autolink-products" })).statusCode, 500);
+  assert.equal((await send("PATCH", { action: "autolink-apply", links: [{ productId: 11, vendorId: 3 }] })).statusCode, 500);
   assert.equal(state.calls.at(-1).sql, "ROLLBACK");
+});
+
+test("auto-link apply refuses stale or empty choices and the old one-click action (SU-05)", async () => {
+  reset({ applyVendors: [] });
+  const stale = await send("PATCH", { action: "autolink-apply", links: [{ productId: 11, vendorId: 3 }] });
+  assert.equal(stale.statusCode, 409);
+  assert.equal(JSON.parse(stale.body).code, "AUTO_LINK_STALE");
+  assert.equal(state.calls.at(-1).sql, "ROLLBACK");
+  assert.equal(audits().length, 0);
+
+  reset();
+  assert.equal((await send("PATCH", { action: "autolink-apply", links: [] })).statusCode, 400);
+  assert.equal((await send("PATCH", { action: "autolink-apply", links: [{ productId: "x", vendorId: 3 }] })).statusCode, 400);
+
+  reset();
+  assert.equal((await send("PATCH", { action: "autolink-products" })).statusCode, 400);
+  assert.deepEqual(state.calls.filter(({ sql }) => WRITE.test(sql)), []);
 });
 
 test("supplier details are checked on the server with the portal's schema (SU-06)", async () => {
@@ -321,7 +360,7 @@ test("a likely duplicate supplier is flagged unless the user confirms (SU-04)", 
 
 test("auto-link only uses active suppliers (SU-04)", async () => {
   reset();
-  await send("PATCH", { action: "autolink-products" });
+  await send("PATCH", { action: "autolink-preview" });
   const vendorQuery = state.calls.find(({ sql }) => sql.startsWith("SELECT v.id, v.name, COALESCE"));
   assert.match(vendorQuery.sql, /v\."archivedAt" IS NULL/);
 });
