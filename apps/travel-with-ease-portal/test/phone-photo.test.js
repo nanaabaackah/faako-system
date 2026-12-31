@@ -87,8 +87,9 @@ test("Drive HEIC photos are converted in the browser and checked by the API", ()
   assert.match(library, /const DRIVE_CONVERSION_EDGE = 2560;/);
   assert.match(library, /\/import-converted\?version=\$\{encodeURIComponent\(item\.version\)\}/);
   assert.match(library, /"X-CSRF-Token": session\.csrfToken/);
-  // The server can't draw a HEIC preview, so none is requested.
-  assert.match(library, /configured=\{driveConfigured && item\.conversion !== "browser"\}/);
+  // Every Drive photo, HEIC included, lazy-loads its preview before selection.
+  assert.match(library, /<AssetThumbnail api=\{api\} id=\{item\.id\} configured=\{driveConfigured\} drive\/>/);
+  assert.doesNotMatch(library, /item\.conversion !== "browser"/);
   assert.doesNotMatch(library, /HEIC\/HEIF must be exported as JPEG first/);
 });
 

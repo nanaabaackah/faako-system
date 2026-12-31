@@ -558,8 +558,8 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
                         return next;
                       });
                     }}>
-                    {/* The server can't draw a HEIC preview; the photo icon stands in. */}
-                    <AssetThumbnail api={api} id={item.id} configured={driveConfigured && item.conversion !== "browser"} drive/>
+                    {/* HEIC photos show Drive's own thumbnail; the photo icon stands in if Drive has none. */}
+                    <AssetThumbnail api={api} id={item.id} configured={driveConfigured} drive/>
                     <span className="twe-drive-file-copy"><strong title={item.name}>{item.name}</strong><small>{item.eligible === false ? item.reason : item.archived ? "Archived revision" : item.importedId ? "Imported" : item.conversion === "browser" ? "HEIC photo · converted to JPEG on import" : item.syncEligible === false ? "Needs alternative text" : "Not imported"}</small></span>
                     <NavigationIcon name={driveSelection.includes(item.id) ? "check" : "arrow"}/>
                   </button>
