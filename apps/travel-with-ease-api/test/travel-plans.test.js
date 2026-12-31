@@ -124,12 +124,19 @@ test("Travel Plan routes enforce mutation permissions and structured responses",
 
 test("Travel Plan dashboard counts are organisation-scoped and independent of pagination", async () => {
   const pool = { query: async (sql, params) => {
-    assert.match(sql, /organisation_id=\$1 AND archived_at IS NULL GROUP BY stage,status/);
     assert.deepEqual(params, ["tenant"]);
+    if (/AS lifecycle/.test(sql)) {
+      assert.match(sql, /p\.organisation_id=\$1 AND p\.archived_at IS NULL GROUP BY 1/);
+      return { rows: [{ lifecycle: "planning", count: 135, overdue: 0 }, { lifecycle: "awaiting_closeout", count: 5, overdue: 2 }, { lifecycle: "completed", count: 2, overdue: 0 }] };
+    }
+    assert.match(sql, /organisation_id=\$1 AND archived_at IS NULL GROUP BY stage,status/);
     return { rows: [{ stage: "proposal", status: "draft", count: 120 }, { stage: "proposal", status: "approved", count: 15 }, { stage: "pack", status: "delivered", count: 7 }] };
   } };
   const repository = new TravelPlanRepository(pool, "tenant");
-  assert.deepEqual(await repository.summary(), { proposal: { total: 135, statuses: { draft: 120, approved: 15 } }, pack: { total: 7, statuses: { delivered: 7 } } });
+  assert.deepEqual(await repository.summary(), {
+    proposal: { total: 135, statuses: { draft: 120, approved: 15 } }, pack: { total: 7, statuses: { delivered: 7 } },
+    lifecycle: { planning: 135, upcoming: 0, in_progress: 0, awaiting_closeout: 5, completed: 2, cancelled: 0, archived: 0, overdue: 2 },
+  });
 });
 
 test("travel plan list and detail serialize calendar dates without driver-specific timestamps", () => {

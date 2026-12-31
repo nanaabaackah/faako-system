@@ -13,6 +13,7 @@ hosted operational acceptance are separate evidence sets.
 - [Staging operations](./staging-operations.md), [email delivery](./email-test-flow.md) and [Drive/R2 media](./drive-r2-sync.md)
 - [Worker startup during a deploy](./worker-startup.md)
 - [Security](./security.md), [implementation plan](./implementation-plan.md) and [progress log](./progress-log.md)
+- [Trip lifecycle, closeout and automatic completion](./trip-lifecycle-closeout.md)
 - [Travel Plans v1.1.0 implementation record](./travel-plans-v1.1.md) and
   [accepted domain/security ADR](../../decisions/travel-with-ease-travel-plans.md)
 

@@ -24,6 +24,7 @@ import Activation from "./components/Activation.jsx";
 import Invitations from "./components/LazyInvitations.jsx";
 import { ADMIN_PREFERENCES_CHANGE_EVENT, readAdminPreferences } from "@faako/theme/adminPreferences";
 import { applyPortalPreferences } from "./lib/admin-theme.js";
+import { isTripFilter } from "./lib/tripLifecycle.js";
 
 // Operational modules are loaded only after authorisation and navigation.
 // This keeps the sign-in and shell path small without changing permissions.
@@ -242,7 +243,10 @@ function StaffWorkspace() {
     }
     if (["plans","packs"].includes(parameters.get("section")) && session.user.permissions?.includes("plans.read")) {
       const planReference = parameters.get("plan");
+      // Owner closeout summaries link to the Trips tab with one lifecycle chosen.
+      const lifecycle = parameters.get("lifecycle");
       if (/^TP-[A-F0-9]{12}$/.test(planReference || "")) setDestination({ planReference });
+      else if (lifecycle && isTripFilter(lifecycle)) setDestination({ lifecycle });
       setSection(parameters.get("section"));
       setNavigationRevision(value => value + 1);
     }
@@ -538,7 +542,7 @@ function StaffWorkspace() {
               <Enquiries key={`enquiries-${navigationRevision}`} api={api} session={session} initialStatus={destination.status} initialEnquiryId={destination.enquiryId} onCreateProposal={(id, group) => navigate(group ? "plans" : "packs", { createFromEnquiryId: id })} onRefreshBlockedChange={setEditorBusy} />
             )}
           {!state.loading && session?.user.permissions?.includes("plans.read") && ["plans", "packs"].includes(section) && (
-            <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} initialStatus={destination.status} initialReference={destination.planReference} initialEnquiryId={destination.createFromEnquiryId} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
+            <TravelPlans key={`plans-${section}-${navigationRevision}`} api={api} session={session} initialView={section === "packs" ? "packs" : "proposals"} initialStatus={destination.status} initialLifecycle={destination.lifecycle} initialReference={destination.planReference} initialEnquiryId={destination.createFromEnquiryId} onDirtyChange={setDirty} onRefreshBlockedChange={setEditorBusy}/>
           )}
           {!state.loading && session?.user.permissions?.includes("feedback.read") && section === "feedback" && (
             <FeedbackReviews key={`feedback-${navigationRevision}`} api={api} session={session} initialView={destination.view} initialFeedbackId={destination.feedbackId} />

@@ -6,6 +6,8 @@ import { TravelPlanAmendmentPublication } from "./amendment-publication.js";
 import { readPackDeliveryConfig } from "./pack-outbox.js";
 import { ProposalParticipants } from "./participants.js";
 import { clientPreview } from "./client-preview.js";
+import { TripCloseout } from "./closeout.js";
+import { TRIP_LIFECYCLES } from "./lifecycle.js";
 import { auditProposalRefusal } from "./trip-type.js";
 import { ProposalDelivery, proposalDeliveryConfig, proposalDeliveryAvailable } from "./proposal-delivery.js";
 import { z } from "zod";
@@ -18,6 +20,10 @@ import {
 const listSchema = z.object({
   stage: travelPlanStageSchema.optional(),
   status: z.union([travelPlanStatusSchema, z.literal("changes_requested")]).optional(),
+  lifecycle: z.enum(TRIP_LIFECYCLES).optional(),
+  overdue: z.enum(["true", "false"]).optional().transform(value => value === "true"),
+  // Confirmed trips only: approved or delivered packs and accepted proposals without one.
+  trips: z.enum(["true", "false"]).optional().transform(value => value === "true"),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 }).strict();
@@ -28,6 +34,7 @@ export function travelPlanRoutes({ repository, auth, notices = null, limiter = n
   const participants = new ProposalParticipants(repository.pool, repository.organisationId);
   // Intentionally no inspection verifier or write store until hosted Gateway acceptance.
   const attachments=new BookingAttachments(repository);
+  const closeout=()=>new TripCloseout(repository.pool,repository.organisationId,process.env.APP_ENV||"development");
   const send = (req, res, data, status = 200) => res.status(status).json(createSuccessResponse(data, { requestId: req.requestId }));
   const found = (value) => { if (!value) throw new TravelPlanError(404, "not_found", "Travel plan not found."); return value; };
   router.use(auth.requirePermission("plans.read"));
@@ -39,8 +46,21 @@ export function travelPlanRoutes({ repository, auth, notices = null, limiter = n
   });
   router.get("/summary", async (req, res) => send(req, res, await repository.summary()));
   router.get("/attention", async (req, res) => send(req, res, await repository.attention()));
+  // Automatic completion writes only where the environment enables it; the Owner sets the days.
+  const autoCompletion=()=>process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED==="true";
+  router.get("/closeout-settings", async (req, res) => send(req, res, await closeout().settings(autoCompletion())));
+  router.post("/closeout-settings", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) =>
+    send(req, res, await closeout().updateSettings(req.body, req.staff, req.requestId, autoCompletion())));
   router.get("/:reference", async (req, res) => send(req, res, found(await repository.get(travelPlanReferenceSchema.parse(req.params.reference)))));
   router.get("/:reference/revisions", async (req, res) => send(req, res, { items: await repository.history(travelPlanReferenceSchema.parse(req.params.reference)) }));
+  router.get("/:reference/closeout", async (req,res) => send(req,res,{...await closeout().checklist(travelPlanReferenceSchema.parse(req.params.reference),req.staff),automaticCompletion:autoCompletion()}));
+  // Owner or Superadmin only; each is keyed, versioned, audited and recorded as a closeout event.
+  for (const action of ["complete","reopen","cancel","restore"]) {
+    router.post(`/:reference/${action}`,auth.requireMutation,auth.requirePermission("plans.approve"),async(req,res)=>{
+      const result=await closeout()[action](travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId);
+      send(req,res,result,result.replayed?200:201);
+    });
+  }
   router.get("/:reference/participants", async (req,res) => {
     send(req,res,{...await participants.get(travelPlanReferenceSchema.parse(req.params.reference)),deliveryEnabled:proposalDeliveryAvailable()});
   });

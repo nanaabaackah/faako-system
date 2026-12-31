@@ -3,7 +3,7 @@ import NavigationIcon from "./NavigationIcon.jsx";
 import "../styles/dashboard-navigation.css";
 import { useEffect, useState } from "react";
 import { KpiCard, InlineNotice, AnimatedLoadingState, StatusPill } from "@faako/ui";
-import { staffDateTime } from "../lib/staffDates.js";
+import { staffDate, staffDateTime } from "../lib/staffDates.js";
 import { travelMoney } from "@faako/ui/travel-document";
 import { formatTravelPlanDateRange } from "../lib/travelPlanDraft.js";
 import { enquiryNextStep, travelPlanNextStep } from "../lib/nextStep.js";
@@ -48,7 +48,7 @@ function NeedsAttention({ attention, enquiries, newCount, onNavigate }) {
     open: () => onNavigate(item.stage === "pack" ? "packs" : "plans", { planReference: item.reference }) });
   // A missing group reads as empty rather than breaking the whole dashboard.
   const listed = value => ({ total: Number(value?.total) || 0, items: Array.isArray(value?.items) ? value.items : [] });
-  const data = attention.data && Object.fromEntries(["reviews", "responses", "payments", "credit", "upcoming"].map(key => [key, listed(attention.data[key])]));
+  const data = attention.data && Object.fromEntries(["reviews", "responses", "payments", "credit", "closeout", "upcoming"].map(key => [key, listed(attention.data[key])]));
   const groups = [
     { title: "New enquiries", total: newCount, onMore: () => onNavigate("enquiries", { status: "new" }),
       rows: enquiries.filter(item => item.status === "new").slice(0, 5).map(item => ({ key: item.id, label: item.contact?.name || "Traveller",
@@ -61,6 +61,9 @@ function NeedsAttention({ attention, enquiries, newCount, onNavigate }) {
       rows: data.payments.items.map(item => ({ ...plan(item, travelMoney(item.balanceMinor, item.currency) + " owed" + (item.awaitingDeposit ? " · deposit not received" : "")), next: "Record a payment" })) },
     data && { title: "Credit to resolve", total: data.credit.total,
       rows: data.credit.items.map(item => ({ ...plan(item, travelMoney(item.creditMinor, item.currency) + " paid above the planning fee"), next: "Refund or keep as credit" })) },
+    // Finished trips; overdue ones (past automatic completion, something blocks them) first.
+    data && { title: "Trips to close out", total: data.closeout.total, onMore: () => onNavigate("plans", { lifecycle: "awaiting_closeout" }),
+      rows: data.closeout.items.map(item => ({ ...plan(item, (item.overdue ? "Closeout overdue · " : "") + "Ended " + staffDate(item.end_date)), next: "Close out trip" })) },
     data && { title: "Starting in the next 30 days", total: data.upcoming.total, onMore: () => onNavigate("packs"),
       rows: data.upcoming.items.map(item => plan(item, formatTravelPlanDateRange(item.start_date, item.end_date))) },
   ].filter(Boolean);
@@ -94,6 +97,7 @@ export default function Dashboard({
   const contentResource = useDashboardResource(api, "/api/agent/content", canEdit, revision);
   const publicationResource = useDashboardResource(api, "/api/agent/content/publication-jobs", canEdit, revision);
   const enquiries = enquiriesResource.data?.items || [];
+  const closeout = { awaiting: planSummary.data?.lifecycle?.awaiting_closeout ?? 0, overdue: planSummary.data?.lifecycle?.overdue ?? 0 };
   const drafts = (contentResource.data?.items || []).filter(item => item.draft_revision_id && item.draft_revision_id !== item.published_revision_id);
   const jobs = publicationResource.data?.items || [];
   const latest = jobs[0];
@@ -161,6 +165,10 @@ export default function Dashboard({
           ].map(metric => <button key={metric.label} type="button" className="twe-kpi-link" aria-label={`Open ${metric.label.toLowerCase()}`} onClick={() => onNavigate(metric.destination, metric.status ? { status: metric.status } : {})}>
             <KpiCard label={metric.label} value={metricValue(planSummary, metric.status ? (planSummary.data?.[metric.stage]?.statuses?.[metric.status] ?? 0) : (planSummary.data?.[metric.stage]?.total ?? 0))} detail={metricDetail(planSummary)} tone={metric.tone}/>
           </button>)}
+          <button type="button" className="twe-kpi-link" aria-label="Open trips awaiting closeout" onClick={() => onNavigate("plans", { lifecycle: "awaiting_closeout" })}>
+            <KpiCard label="Awaiting closeout" value={metricValue(planSummary, closeout.awaiting)}
+              detail={metricDetail(planSummary) || (closeout.overdue ? closeout.overdue + " overdue" : undefined)} tone={closeout.overdue ? "danger" : closeout.awaiting ? "warning" : undefined}/>
+          </button>
         </div>
       </section>}
       {canFeedback && <section className="dashboard-panel" aria-labelledby="dashboard-feedback">

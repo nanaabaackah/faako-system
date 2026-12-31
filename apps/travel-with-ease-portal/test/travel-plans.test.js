@@ -49,7 +49,8 @@ test("portal navigation exposes one Travel Plans workspace with proposal and pac
 test("Travel Plans workspace connects live list, create, autosave, revision and approval routes", () => {
   const workspace = source("components/TravelPlans.jsx");
   const builder = source("components/TravelPlanBuilder.jsx");
-  assert.match(workspace, /\/api\/agent\/travel-plans\?stage=/);
+  assert.match(workspace, /\/api\/agent\/travel-plans\?\$\{filter\}/);
+  assert.match(workspace, /`stage=\$\{viewStage\[view\]\}/);
   assert.match(workspace, /pageSize = 25/);
   assert.match(workspace, /if \(!active\) return/);
   assert.match(workspace, /offset=\$\{offset\}/);

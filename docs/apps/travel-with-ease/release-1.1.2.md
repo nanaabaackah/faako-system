@@ -1,7 +1,9 @@
 # TWE 1.1.2 release plan
 
-Date: 31 December 2026. Status: release candidate, not yet in production.
-Production runs TWE 1.1.1 (tag `twe-v1.1.1`, `ceba8775a`) on migration 052.
+Date: 31 December 2026. Status: **released**. #446 merged to main on
+31 December 2026 as `fc9910915`, tagged `twe-v1.1.2`; the API, which also
+serves the CMS, runs 1.1.2 and started cleanly. Before this, production ran
+TWE 1.1.1 (tag `twe-v1.1.1`, `ceba8775a`) on migration 052, which is unchanged.
 
 ## What 1.1.2 contains
 
