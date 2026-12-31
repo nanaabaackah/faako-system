@@ -52,6 +52,16 @@ export const DEV_ERP_ADMIN_MODULES = [
     requiredPermission: ["clients", "faako-onboarding"],
   },
   {
+    key: "portfolio",
+    label: "Portfolio",
+    ...DEFAULT_MODULE_STATE,
+    path: "/portfolio",
+    group: ERP_MODULE_GROUPS.OPERATIONS,
+    status: ERP_MODULE_STATUSES.IN_PROGRESS,
+    core: false,
+    requiredPermission: "portfolio",
+  },
+  {
     key: "projects",
     label: "Projects",
     ...DEFAULT_MODULE_STATE,

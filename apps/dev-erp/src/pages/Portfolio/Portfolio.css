@@ -1,0 +1,33 @@
+/* Portfolio editor. Neutral 1px borders, 4/8 spacing, shared tokens only. */
+.portfolio-page { display: grid; gap: 1rem; }
+.portfolio-save-status { margin: 0; font-size: 0.875rem; }
+
+.portfolio-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem 1rem; margin: 0; }
+.portfolio-summary > div { display: grid; gap: 0.25rem; }
+.portfolio-summary dt { color: var(--muted); font-size: 0.875rem; }
+.portfolio-summary dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
+
+.portfolio-history { display: grid; margin: 0; padding: 0; list-style: none; }
+.portfolio-history li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--border); }
+.portfolio-history li:first-child { border-top: 0; }
+.portfolio-history li > div { display: grid; gap: 0.25rem; min-width: 0; }
+
+.portfolio-list { display: grid; gap: 0.75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.portfolio-list > legend { padding: 0; margin-bottom: 0.5rem; font-weight: 700; }
+.portfolio-list > .button, .portfolio-list > .ui-erp-action { justify-self: start; }
+.portfolio-list__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0.5rem; }
+
+.portfolio-record { display: grid; gap: 0.75rem; padding: 1rem 0; border-top: 1px solid var(--border); min-width: 0; }
+.portfolio-record > .ui-erp-action { justify-self: start; }
+/* The first row sits right under its heading, so it needs no rule of its own. */
+.portfolio-record:first-child,
+.portfolio-list > legend + .portfolio-record { padding-top: 0; border-top: 0; }
+.portfolio-record__head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-width: 0; }
+.portfolio-record__head strong { overflow-wrap: anywhere; }
+.portfolio-record__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; gap: 0.75rem 1rem; min-width: 0; }
+.portfolio-row-actions { display: flex; gap: 0.25rem; }
+
+@media (max-width: 480px) {
+  .portfolio-list__row { grid-template-columns: minmax(0, 1fr); }
+  .portfolio-history li { align-items: flex-start; flex-direction: column; }
+}
