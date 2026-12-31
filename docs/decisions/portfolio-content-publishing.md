@@ -15,9 +15,12 @@ Dev ERP. The repository is public, so unpublished drafts must never be committed
 
 - **One format.** All editable content is one plain-data document defined by
   `@faako/validation/portfolio-content` (version 1). Both apps check against it.
-- **Dev ERP is the editor.** Dev ERP stores the draft (`PortfolioContent`) and every
-  saved version (`PortfolioRevision`), scoped to the admin's organisation and the
-  `portfolio` permission.
+- **Dev ERP is the editor.** Dev ERP stores the draft (`PortfolioContent`) and its
+  saved versions (`PortfolioRevision`), scoped to the admin's organisation and the
+  `portfolio` permission. A save must pass the format and name the revision it
+  started from, so an older tab never overwrites newer work. Autosaves by one person
+  within ten minutes update that session's version; imports and restores always add
+  one.
 - **First import.** The site publishes its current content at
   `/portfolio-content.json` during each build; the build fails if the content is
   invalid. Dev ERP reads it from `PORTFOLIO_SITE_URL`, a server setting, never a

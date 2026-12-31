@@ -1,5 +1,13 @@
 # Dev ERP Progress Log
 
+### 2026-12-31 — Portfolio editor step 4a: saving drafts
+
+What changed: `PUT /api/portfolio/draft` saves the draft when it passes the format (422 lists each problem with its path) and names the revision it started from (409 with the current revision otherwise). Unchanged content saves nothing. `GET /api/portfolio/revisions` lists saved versions with who saved them, `GET /api/portfolio/revisions/:revision` opens one, and `POST /api/portfolio/revisions/:revision/restore` makes it the draft again, audited as `PORTFOLIO_DRAFT_RESTORED`. Autosaves are kept in the version history, not the audit log: saves by one person within ten minutes update that session's version.
+
+Data impact: Additive migration `20261231130000_portfolio_revision_updated_at` adds `PortfolioRevision.updatedAt`.
+
+Rollback notes: Revert the code; the column can stay.
+
 ### 2026-12-31 — Portfolio editor step 3: storage and import
 
 What changed: New `portfolio` permission (Admins have it automatically) protecting `/api/portfolio`. `PortfolioContent` holds the draft and `PortfolioRevision` every saved version. `GET /api/portfolio` returns the draft. `POST /api/portfolio/import` reads `PORTFOLIO_SITE_URL/portfolio-content.json` and checks it against `@faako/validation/portfolio-content`. With `{ "apply": false }` it reports what it would create; `{ "apply": true }` stores revision 1 and audits `PORTFOLIO_CONTENT_IMPORTED`. Running it again changes nothing, and it never overwrites a draft that differs from the site. See `docs/decisions/portfolio-content-publishing.md`.

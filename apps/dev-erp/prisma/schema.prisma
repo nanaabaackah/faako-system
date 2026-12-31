@@ -1096,7 +1096,8 @@ model PortfolioContent {
   updatedAt      DateTime     @updatedAt
 }
 
-// Every saved version of the portfolio draft. Rows are never changed.
+// Saved versions of the portfolio draft. Saves by one person within ten minutes update
+// that session's row; imports and restores always add a row.
 model PortfolioRevision {
   id             Int          @id @default(autoincrement())
   organizationId Int
@@ -1107,6 +1108,7 @@ model PortfolioRevision {
   source         String
   createdById    Int?
   createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @default(now()) @updatedAt
 
   @@unique([organizationId, revision])
 }
