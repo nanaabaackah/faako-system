@@ -19,7 +19,6 @@ const listSourceFiles = (directory) => readdirSync(directory).flatMap((name) => 
 const NATIVE_DIALOG_ALLOWLIST = new Set([
   "pages/AdminAccounting/AdminAccounting.jsx",
   "pages/AdminBookings/AdminBookings.jsx",
-  "pages/AdminCustomers/AdminCustomers.jsx",
   "pages/AdminInvoicing/AdminInvoicing.jsx",
   "pages/AdminMarketing/AdminMarketing.jsx",
   "pages/AdminRentals/AdminRentals.jsx",

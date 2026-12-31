@@ -7,6 +7,7 @@ import { loadWaterCustomerDetail } from "../modules/water/customerDetail.js";
 import { buildCustomerInput, getCustomerIdentitySearchTerms } from "../modules/customers/customerIdentity.js";
 import {
   CUSTOMER_ERROR_CODES,
+  isCustomerIdentityConflict,
   parseCustomerPage,
   parseCustomerScope,
   toCustomerValidationError,
@@ -88,6 +89,56 @@ const writeCustomerAudit = async (client, event, {
   });
 };
 
+// Saves a change and its audit entry together, so a failed audit write leaves no
+// unrecorded change (CS-04). `work` returns null when nothing changed, which rolls back.
+const inTransaction = async (client, work) => {
+  await client.query("BEGIN");
+  try {
+    const result = await work();
+    await client.query(result ? "COMMIT" : "ROLLBACK");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  }
+};
+
+// Archive and reactivate are Owner and Admin actions (D2); Staff can create and edit.
+const archiveDenied = (event) => json(event, 403, {
+  code: CUSTOMER_ERROR_CODES.PERMISSION_DENIED,
+  error: "Only an Owner or Admin can archive or reactivate customers.",
+});
+
+const customerPermissions = (authUser) => ({
+  canEditCustomer: hasPermission(authUser, "customers:write"),
+  canArchiveCustomer: hasPermission(authUser, "customers:archive"),
+});
+
+const staleCustomer = (event) => json(event, 409, {
+  code: "CUSTOMER_CHANGED",
+  error: "This customer was changed by someone else. Reload it and try again.",
+});
+
+// Optional version token (CS-06): the updatedAt the editor loaded. The row is
+// locked and compared in JavaScript, where both values come from the same driver,
+// so the column's lack of a time zone cannot cause a false conflict.
+const assertCustomerUnchanged = async (client, organizationId, customerId, expectedUpdatedAt) => {
+  if (!expectedUpdatedAt) return;
+  const result = await client.query(
+    `SELECT "updatedAt" FROM "customer" WHERE id = $1 AND "organizationId" = $2 FOR UPDATE`,
+    [customerId, organizationId]
+  );
+  const stored = result.rows?.[0]?.updatedAt;
+  if (stored && new Date(stored).getTime() !== expectedUpdatedAt.getTime()) {
+    throw Object.assign(new Error("Customer changed since it was loaded."), { code: "CUSTOMER_CHANGED" });
+  }
+};
+
+const identityConflict = (event) => json(event, 409, {
+  code: CUSTOMER_ERROR_CODES.ALREADY_EXISTS,
+  error: "That phone number or email already belongs to another customer.",
+});
+
 const loadCoreCustomerDetail = async (client, organizationId, customerId, {
   canReadFinancials,
   canReadInvoices,
@@ -129,8 +180,10 @@ const loadCoreCustomerDetail = async (client, organizationId, customerId, {
       [customerId, organizationId]
     ),
     client.query(
+      // The enquiry's own name, email and phone are returned so staff can see when
+      // a website form (unverified, CS-02) differs from the stored customer.
       `SELECT id, source, status, priority, topic, "eventDate", location, message,
-              "followUpDueAt", "createdAt", "updatedAt"
+              name, email, phone, "followUpDueAt", "createdAt", "updatedAt"
        FROM "contactRequest"
        WHERE "customerId" = $1 AND "organizationId" = $2
        ORDER BY "createdAt" DESC LIMIT 12`,
@@ -237,8 +290,11 @@ export async function handler(event = {}) {
         return json(event, 400, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Enter a valid customer id." });
       }
       if (customerId) {
+        // Archived customers open read-only, so an Owner or Admin can review one (for
+        // example after a website enquiry, D1) before reactivating it.
         const customer = await findCustomerById(client, organizationId, customerId, {
           includeInternalNotes: scope === "core" && hasPermission(authUser, "customers:write"),
+          includeArchived: true,
         });
         if (!customer) {
           return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });
@@ -250,7 +306,7 @@ export async function handler(event = {}) {
             canReadInvoices: hasPermission(authUser, "invoices:read"),
           });
         return json(event, 200, { customer, ...detail,
-          permissions: { ...detail.permissions, canEditCustomer: hasPermission(authUser, "customers:write") },
+          permissions: { ...detail.permissions, ...customerPermissions(authUser) },
         });
       }
 
@@ -289,6 +345,7 @@ export async function handler(event = {}) {
         scope,
         permissions: {
           canViewFinancials: scope === "core" && hasPermission(authUser, "financials:read"),
+          ...customerPermissions(authUser),
         },
       };
       return json(event, 200, wantsPagedContract ? payload : result.rows);
@@ -332,6 +389,8 @@ export async function handler(event = {}) {
         return json(event, 201, customer);
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
+        // Another request created the same identity first (CS-05).
+        if (isCustomerIdentityConflict(error)) return identityConflict(event);
         throw error;
       }
     }
@@ -345,26 +404,46 @@ export async function handler(event = {}) {
       });
       if (!current) return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });
       if (body.reactivate) {
-        const customer = await reactivateCustomer(client, organizationId, customerId);
-        if (!customer) return json(event, 409, { error: "Customer is already active." });
-        await writeCustomerAudit(client, event, {
-          authUser,
-          organizationId,
-          action: "CUSTOMER_REACTIVATED",
-          customer,
+        if (!hasPermission(authUser, "customers:archive")) return archiveDenied(event);
+        const customer = await inTransaction(client, async () => {
+          const reactivated = await reactivateCustomer(client, organizationId, customerId);
+          if (!reactivated) return null;
+          await writeCustomerAudit(client, event, {
+            authUser,
+            organizationId,
+            action: "CUSTOMER_REACTIVATED",
+            customer: reactivated,
+          });
+          return reactivated;
         });
+        if (!customer) return json(event, 409, { error: "Customer is already active." });
         return json(event, 200, customer);
       }
       const input = buildCustomerInput({ ...current, ...body });
       if (input.errors.length) return json(event, 400, toCustomerValidationError(input.errors));
-      const duplicates = await findCustomerDuplicates(client, organizationId, input.value, { excludeId: customerId });
+      // Archived customers count too: their email is still unique, and moving their
+      // phone onto another record would split one customer's history (CS-05).
+      const duplicates = await findCustomerDuplicates(client, organizationId, input.value, {
+        excludeId: customerId,
+        includeArchived: true,
+      });
       const exact = duplicates.find((candidate) => candidate.matchReason.startsWith("exact_"));
       if (exact) {
         return json(event, 409, {
           code: CUSTOMER_ERROR_CODES.ALREADY_EXISTS,
-          error: "That phone number or email already belongs to another customer.",
+          error: exact.deletedAt
+            ? "That phone number or email belongs to an archived customer. Reactivate that record instead."
+            : "That phone number or email already belongs to another customer.",
           candidate: customerSummary(exact),
         });
+      }
+
+      let expectedUpdatedAt = null;
+      if (body.expectedUpdatedAt) {
+        expectedUpdatedAt = new Date(body.expectedUpdatedAt);
+        if (Number.isNaN(expectedUpdatedAt.getTime())) {
+          return json(event, 400, { error: "expectedUpdatedAt must be a date." });
+        }
       }
 
       let segmentOverride;
@@ -374,24 +453,41 @@ export async function handler(event = {}) {
           return json(event, 400, { error: "Invalid customer segment." });
         }
       }
-      const customer = await updateCustomer(client, organizationId, customerId, input.value, { segmentOverride });
+      let customer;
+      try {
+        customer = await inTransaction(client, async () => {
+          await assertCustomerUnchanged(client, organizationId, customerId, expectedUpdatedAt);
+          const updated = await updateCustomer(client, organizationId, customerId, input.value, { segmentOverride });
+          if (!updated) return null;
+          await writeCustomerAudit(client, event, {
+            authUser,
+            organizationId,
+            action: "CUSTOMER_UPDATED",
+            customer: updated,
+            metadata: { fields: Object.keys(body).filter((key) => !["id", "expectedUpdatedAt"].includes(key)) },
+          });
+          return updated;
+        });
+      } catch (error) {
+        if (isCustomerIdentityConflict(error)) return identityConflict(event);
+        if (error?.code === "CUSTOMER_CHANGED") return staleCustomer(event);
+        throw error;
+      }
       if (!customer) return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });
-      await writeCustomerAudit(client, event, {
-        authUser,
-        organizationId,
-        action: "CUSTOMER_UPDATED",
-        customer,
-        metadata: { fields: Object.keys(body).filter((key) => key !== "id") },
-      });
       return json(event, 200, customer);
     }
 
     if (method === "DELETE") {
+      if (!hasPermission(authUser, "customers:archive")) return archiveDenied(event);
       const customerId = parseId(body.id);
       if (!customerId) return json(event, 400, { error: "Customer id is required." });
-      const customer = await archiveCustomer(client, organizationId, customerId, authUser.id);
+      const customer = await inTransaction(client, async () => {
+        const archived = await archiveCustomer(client, organizationId, customerId, authUser.id);
+        if (!archived) return null;
+        await writeCustomerAudit(client, event, { authUser, organizationId, action: "CUSTOMER_ARCHIVED", customer: archived });
+        return archived;
+      });
       if (!customer) return json(event, 404, { code: CUSTOMER_ERROR_CODES.NOT_FOUND, error: "Customer not found." });
-      await writeCustomerAudit(client, event, { authUser, organizationId, action: "CUSTOMER_ARCHIVED", customer });
       return json(event, 200, customer);
     }
 

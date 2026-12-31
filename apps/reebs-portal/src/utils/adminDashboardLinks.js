@@ -35,7 +35,7 @@ export const DASHBOARD_PATHS = {
   profile: "/admin/profile",
   expenses: "/admin/expenses",
   userDirectory: "/admin/directory?tab=users",
-  vendors: "/admin/vendors",
+  vendors: "/admin/suppliers",
   water: WATER_APP_URL,
 };
 

@@ -72,3 +72,13 @@ test("assertSeedActionsAllowed requires SEED_ENABLED outside production", () => 
     }
   );
 });
+
+test("only Owner and Admin can archive customers (D2, 30 Dec 2026)", () => {
+  for (const role of ["owner", "admin"]) {
+    assert.equal(hasPermission({ role }, "customers:archive"), true, role);
+  }
+  for (const role of ["staff", "water", "manager", "driver"]) {
+    assert.equal(hasPermission({ role }, "customers:archive"), false, role);
+  }
+  assert.equal(hasPermission({ role: "staff" }, "customers:write"), true);
+});

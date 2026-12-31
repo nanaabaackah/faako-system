@@ -18,11 +18,15 @@ test("RB-10: every portal page names the module that owns it", () => {
   assert.deepEqual(adminRoutes.filter((route) => !route.module).map((route) => route.path), []);
 });
 
-test("RB-10: only Dashboard, Stock, Settings, Users & Permissions and the Water link render in v1.0.0", () => {
+// v1.1.0 adds Customers (/admin/crm) and Suppliers (/admin/suppliers), with their old
+// addresses as redirects (SH-01).
+test("v1.1: only Dashboard, Stock, Customers, Suppliers, Settings, Users & Permissions and the Water link render", () => {
   const active = adminRoutes.filter(isReebsRouteActive).map((route) => route.path).sort();
   assert.deepEqual(active, [
     "/admin",
     "/admin/advanced",
+    "/admin/crm",
+    "/admin/customers",
     "/admin/inventory",
     "/admin/inventory/products",
     "/admin/inventory/templates",
@@ -30,6 +34,8 @@ test("RB-10: only Dashboard, Stock, Settings, Users & Permissions and the Water 
     "/admin/profile",
     "/admin/roles",
     "/admin/settings",
+    "/admin/suppliers",
+    "/admin/vendors",
     "/admin/water",
     "/admin/website-template",
   ]);
@@ -37,7 +43,7 @@ test("RB-10: only Dashboard, Stock, Settings, Users & Permissions and the Water 
 
 test("RB-10: switched-off pages redirect to the dashboard, and /admin/users to Users & Permissions", () => {
   const byPath = Object.fromEntries(adminRoutes.map((route) => [route.path, route]));
-  for (const path of ["/admin/orders", "/admin/bookings", "/admin/payments", "/admin/crm", "/admin/store-mode", "/admin/reports"]) {
+  for (const path of ["/admin/orders", "/admin/bookings", "/admin/payments", "/admin/store-mode", "/admin/reports", "/admin/invoicing"]) {
     assert.equal(isReebsRouteActive(byPath[path]), false, path);
     assert.equal(getInactiveRouteRedirect(byPath[path]), "/admin", path);
   }

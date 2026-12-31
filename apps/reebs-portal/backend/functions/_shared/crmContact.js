@@ -1,8 +1,10 @@
 import { buildCustomerInput } from "../../modules/customers/customerIdentity.js";
+import { writeAuditLog } from "./auditLog.js";
 import {
   createCustomer,
   findCustomerDuplicates,
 } from "../../modules/customers/customerRepository.js";
+import { isCustomerIdentityConflict } from "../../modules/customers/customerPolicy.js";
 
 const CUSTOMER_SEGMENTS = new Set(["prospect", "active", "loyal", "risk"]);
 
@@ -28,7 +30,10 @@ export const upsertCrmCustomerFromContact = async (
     email,
     phone,
     segmentOverride = "prospect",
-  } = {}
+  } = {},
+  // Who created the record, for its audit entry. Kept apart from the details above,
+  // which can come from a public request body.
+  { source = "website", actorLabel = "Website enquiry", requestId = null, ipAddress = null } = {}
 ) => {
   const input = buildCustomerInput({ name, email, phone });
   if (input.errors.length) {
@@ -39,19 +44,45 @@ export const upsertCrmCustomerFromContact = async (
 
   const duplicates = await findCustomerDuplicates(client, organizationId, input.value, { includeArchived: true });
   const existing = duplicates.find((candidate) => candidate.matchReason.startsWith("exact_"));
-  if (existing) {
-    if (!existing.deletedAt) return existing;
-    const restored = await client.query(
-      `UPDATE "customer"
-       SET "deletedAt" = NULL, "deletedByUserId" = NULL, "segmentOverride" = 'prospect', "updatedAt" = NOW()
-       WHERE id = $1 AND "organizationId" = $2
-       RETURNING id, reference, "customerType", name, email, phone, "segmentOverride", "createdAt", "updatedAt"`,
-      [existing.id, organizationId]
-    );
-    return restored.rows[0];
-  }
+  // An archived customer stays archived (owner decision D1, 30 Dec 2026). A public
+  // form must not reverse a staff decision, so the caller links its record to the
+  // archived customer and flags it; reactivation is a staff action in Customers.
+  if (existing) return existing;
 
-  const customer = await createCustomer(client, organizationId, input.value);
+  // A savepoint lets a simultaneous submission with the same email or phone,
+  // refused by the unique indexes (CS-05), fall back to the record it created.
+  await client.query("SAVEPOINT crm_customer_create");
+  let customer;
+  try {
+    customer = await createCustomer(client, organizationId, input.value);
+  } catch (error) {
+    if (!isCustomerIdentityConflict(error)) throw error;
+    await client.query("ROLLBACK TO SAVEPOINT crm_customer_create");
+    const winners = await findCustomerDuplicates(client, organizationId, input.value, { includeArchived: true });
+    const winner = winners.find((candidate) => candidate.matchReason.startsWith("exact_"));
+    if (!winner) throw error;
+    return winner;
+  }
+  await client.query("RELEASE SAVEPOINT crm_customer_create");
+  // Same entry staff creates write (customers.js), with no user: the caller's
+  // transaction keeps the record and its audit entry together (CS-03).
+  await writeAuditLog(client, {
+    userId: null,
+    organizationId,
+    action: "CUSTOMER_CREATED",
+    targetType: "customer",
+    targetId: String(customer.reference || customer.id),
+    source,
+    category: "customer",
+    severity: "info",
+    status: "ok",
+    summary: `Created customer ${customer.reference || customer.id} from ${actorLabel.toLowerCase()}.`,
+    actorType: "system",
+    actorLabel,
+    requestId,
+    ipAddress,
+    metadata: { customerType: customer.customerType || null },
+  });
   const safeSegment = CUSTOMER_SEGMENTS.has(segmentOverride) ? segmentOverride : "prospect";
   const result = await client.query(
     `UPDATE "customer" SET "segmentOverride" = $1, "updatedAt" = NOW()
@@ -75,7 +106,8 @@ export const createCrmContactRequest = async (
     message,
     source = "contact_form",
     metadata = {},
-  } = {}
+  } = {},
+  auditContext = {}
 ) => {
   const followUpDueAt = getDefaultFollowUpDueAt();
 
@@ -86,7 +118,7 @@ export const createCrmContactRequest = async (
       email,
       phone,
       segmentOverride: "prospect",
-    });
+    }, auditContext);
 
     const requestRes = await client.query(
       `INSERT INTO "contactRequest" (
@@ -120,7 +152,7 @@ export const createCrmContactRequest = async (
         location || null,
         message,
         followUpDueAt,
-        JSON.stringify(metadata || {}),
+        JSON.stringify({ ...(metadata || {}), customerArchived: Boolean(customer.deletedAt) }),
       ]
     );
     const request = requestRes.rows[0];

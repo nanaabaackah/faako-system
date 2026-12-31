@@ -54,9 +54,13 @@ test("R5: figures from switched-off modules are not read, whatever the role allo
   assert.equal(result.canReadInventory, true);
   assert.equal(result.canViewCostPrices, true);
   for (const key of ["canReadOrders", "canWriteOrders", "canReadBookings", "canWriteBookings",
-    "canReadDelivery", "canReadFinancials", "canReadCustomers", "canWriteCustomers"]) {
+    "canReadDelivery", "canReadFinancials"]) {
     assert.equal(result[key], false, key);
   }
+  // Customers is on from v1.1.0 (SH-01). The dashboard reads no customer figures;
+  // the flags only follow the module and the role.
+  assert.equal(result.canReadCustomers, true);
+  assert.equal(result.canWriteCustomers, true);
   const staff = buildDashboardPermissions({ role: "staff" }, (_u, p) => p === "inventory:read", isReebsModuleActive);
   assert.equal(staff.canReadInventory, true);
   assert.equal(staff.canViewCostPrices, false);

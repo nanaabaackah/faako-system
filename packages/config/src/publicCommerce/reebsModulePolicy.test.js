@@ -8,8 +8,8 @@ import {
   isReebsModuleKey,
 } from "./reebsModulePolicy.js";
 
-test("REEBS v1.0.0 keeps exactly Dashboard, Stock, Settings, and Users & Permissions active", () => {
-  assert.deepEqual([...REEBS_ACTIVE_MODULES].sort(), ["dashboard", "settings", "stock", "users"]);
+test("REEBS v1.1.0 keeps exactly Dashboard, Stock, Customers, Suppliers, Settings, and Users & Permissions active", () => {
+  assert.deepEqual([...REEBS_ACTIVE_MODULES].sort(), ["customers", "dashboard", "settings", "stock", "suppliers", "users"]);
   for (const key of Object.values(REEBS_MODULE_KEYS)) {
     assert.equal(isReebsModuleActive(key), REEBS_ACTIVE_MODULES.includes(key), key);
   }

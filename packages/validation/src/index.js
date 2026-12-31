@@ -253,10 +253,15 @@ export const vendorFormSchema = z
     address: nullableOptionalText(500),
     bankName: nullableOptionalText(160),
     bankAccount: nullableOptionalText(160),
+    // Whole days, at most a year (SU-06): the portal and the API share this rule.
     leadTimeDays: z
       .union([
-        z.number().int().nonnegative(),
-        z.string().trim().regex(/^\d+$/, "Lead time must be zero or more whole days."),
+        z.number().int().nonnegative().max(365, "Lead time can be at most 365 days."),
+        z
+          .string()
+          .trim()
+          .regex(/^\d+$/, "Lead time must be zero or more whole days.")
+          .refine((value) => Number(value) <= 365, "Lead time can be at most 365 days."),
         z.literal(""),
         z.null(),
       ])

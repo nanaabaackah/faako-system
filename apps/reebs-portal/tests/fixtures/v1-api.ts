@@ -1,4 +1,5 @@
-// Synthetic API responses for the v1.0.0 portal smoke test. Shapes follow the
+// Synthetic API responses for the v1 portal smoke test (v1.0.0, plus Customers and
+// Suppliers from v1.1.0). Shapes follow the
 // real endpoints; every name, address and number here is made up.
 
 const stamp = '2026-12-01T09:00:00.000Z';
@@ -187,8 +188,8 @@ export const dashboardOverview = {
     canViewCostPrices: true,
     canReadDelivery: false,
     canReadFinancials: false,
-    canReadCustomers: false,
-    canWriteCustomers: false,
+    canReadCustomers: true,
+    canWriteCustomers: true,
     canReadWater: false,
     canViewSystemHealthDetail: false,
   },
@@ -216,3 +217,49 @@ export const dashboardOverview = {
   },
   activity: [],
 };
+
+export const customers = {
+  items: [{
+    id: 41,
+    organizationId: 1,
+    reference: 'CUS-000041',
+    customerType: 'individual',
+    name: 'Smoke Test Customer',
+    email: 'customer@example.test',
+    phone: '+233 20 000 0041',
+    locality: 'Osu',
+    region: 'Greater Accra',
+    orders: 0,
+    bookings: 0,
+    total_spent: 0,
+    total_rented: 0,
+    contact_requests: 0,
+    open_contact_requests: 0,
+    last_activity_at: stamp,
+    deletedAt: null,
+    createdAt: stamp,
+    updatedAt: stamp,
+  }],
+  pagination: { page: 1, pageSize: 25, total: 1, pageCount: 1 },
+  scope: 'core',
+  permissions: { canViewFinancials: true, canEditCustomer: true, canArchiveCustomer: true },
+};
+
+// The supplier list never carries bank or Mobile Money details (SU-09).
+export const vendors = [{
+  id: 7,
+  organizationId: 1,
+  name: 'Smoke Test Supplier',
+  contactName: 'Kojo Supplier',
+  email: 'supplier@example.test',
+  phone: '+233 20 000 0007',
+  address: 'Kaneshie',
+  leadTimeDays: 4,
+  suppliedItems: ['balloons'],
+  notes: '',
+  products: 1,
+  hasPaymentDetails: false,
+  archivedAt: null,
+  createdAt: stamp,
+  updatedAt: stamp,
+}];

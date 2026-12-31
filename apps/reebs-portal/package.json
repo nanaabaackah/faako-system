@@ -1,10 +1,10 @@
 {
   "name": "@faako/reebs-portal",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
-    "start": "pnpm run server:with-migrate",
+    "start": "node backend/server.js",
     "dev": "pnpm run predeploy:local && pnpm run dev:frontend",
     "dev:frontend": "VITE_API_BASE_URL=http://localhost:8888 vite --host 0.0.0.0 --port 5174",
     "dev:backend": "APP_ENV=development NODE_ENV=development node backend/server.js",
@@ -78,7 +78,7 @@
     "test:e2e": "PORT=5174 npx playwright test",
     "test:security-foundation": "node --test backend/functions/login.test.js src/components/AuthContext/authResponse.test.js",
     "test:e2e:ui": "PORT=5174 npx playwright test --ui",
-    "test:e2e:smoke": "playwright test tests/v1-smoke.spec.ts",
+    "test:e2e:smoke": "playwright test tests/v1-smoke.spec.ts tests/customers-responsive.spec.ts tests/suppliers.spec.ts",
     "test:e2e:all": "concurrently \"pnpm run dev:backend\" \"pnpm run dev:frontend\" \"pnpm run test:e2e\""
   },
   "dependencies": {
@@ -109,7 +109,7 @@
     "pg": "^8.16.3",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
-    "react-router-dom": "^7.18.0"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",
