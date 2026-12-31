@@ -60,6 +60,7 @@
 ## Environment variables
 
 - Compare required values against `apps/dev-erp/.env.example`.
+- `PORTFOLIO_SITE_URL` defaults to `https://nanaabaackah.com`. The import needs the portfolio build that publishes `/portfolio-content.json` to be live there first.
 - Keep local/non-production `EMAIL_FORCE_TO=dev@nanaabaackah.com` so test emails do not go to customer or input addresses.
 - Confirm `OAUTH_TOKEN_ENCRYPTION_KEY` when Google Calendar integration is enabled.
 - Keep only browser-safe values in `VITE_*`.

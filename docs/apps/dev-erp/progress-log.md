@@ -1,5 +1,13 @@
 # Dev ERP Progress Log
 
+### 2026-12-31 — Portfolio editor step 3: storage and import
+
+What changed: New `portfolio` permission (Admins have it automatically) protecting `/api/portfolio`. `PortfolioContent` holds the draft and `PortfolioRevision` every saved version. `GET /api/portfolio` returns the draft. `POST /api/portfolio/import` reads `PORTFOLIO_SITE_URL/portfolio-content.json` and checks it against `@faako/validation/portfolio-content`. With `{ "apply": false }` it reports what it would create; `{ "apply": true }` stores revision 1 and audits `PORTFOLIO_CONTENT_IMPORTED`. Running it again changes nothing, and it never overwrites a draft that differs from the site. See `docs/decisions/portfolio-content-publishing.md`.
+
+Data impact: Additive migration `20261231120000_portfolio_content` creates two tables. No existing data changes.
+
+Rollback notes: Revert the code; drop the two tables if they should go too.
+
 ### 2026-12-25 — Lower Railway memory and storage use
 
 What changed: The API starts with `node backend/server.js`; the Railway pre-deploy command already applies migrations once per deploy, so the start no longer generates the Prisma client and migrates again inside two extra `pnpm run` processes (about 68 MB each). The audit log page counts distinct actors with a database `GROUP BY` instead of loading every matching row. Migration `20261225120000_drop_unused_healthcheck_status_index` drops the `HealthCheck` index on (`status`, `startedAt`), which no query uses (0 scans in production) and which takes about 80 MB.

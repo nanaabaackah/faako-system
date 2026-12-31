@@ -121,6 +121,8 @@ import {
 } from "./audit/audit.service.js";
 import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
 import { registerClientRoutes, resolveClientId } from "./clients/clients.routes.js";
+import { createPortfolioStore } from "./portfolio/portfolioStore.js";
+import { registerPortfolioRoutes } from "./portfolio/portfolio.routes.js";
 import { registerEmailDeliveryRoutes, withDeliveryLog } from "./notifications/emailDeliveries.js";
 import { createWorkCounts } from "./dashboard/workCounts.js";
 import { createOrganisationProfile, registerOrganisationProfileRoutes } from "./settings/organisationProfile.js";
@@ -5224,6 +5226,11 @@ registerUserRoutes(app, {
 });
 
 registerClientRoutes(app, { authMiddleware, requireAdmin, prisma, auditAdminChange });
+registerPortfolioRoutes(app, {
+  authMiddleware, requireAdmin, auditAdminChange,
+  portfolioStore: createPortfolioStore({ prisma }),
+  siteUrl: process.env.PORTFOLIO_SITE_URL,
+});
 
 const organisationProfile = createOrganisationProfile({ prisma, auditAdminChange });
 registerOrganisationProfileRoutes(app, {
