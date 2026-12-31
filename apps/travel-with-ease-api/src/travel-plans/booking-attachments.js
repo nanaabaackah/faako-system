@@ -4,6 +4,7 @@ import {transaction} from "../db/database.js";
 import {appendAudit} from "../audit.js";
 import {hasPermission} from "../auth/permissions.js";
 import {TravelPlanError} from "./schema.js";
+import { assertTripOpen } from "./lifecycle.js";
 
 export const maxBookingUploadBytes=10*1024*1024;
 export const bookingKinds=["flight","hotel","transfer","activity","booking"];
@@ -54,6 +55,7 @@ export class BookingAttachments{
     // remains a tracked, inaccessible pending object for operator cleanup.
     const planId=await transaction(this.pool,async client=>{
       const plan=await this.plan(client,reference,true);
+      await assertTripOpen(client,this.organisationId,plan.id);
       if(plan.status!=="draft")throw new TravelPlanError(409,"conflict","Edit a draft travel pack.");
       await this.repository.requirePlanningDeposit(client,plan);
       const limit=await client.query("SELECT count(*)::int AS count FROM twe.travel_documents WHERE organisation_id=$1 AND plan_id=$2 AND status<>'deleted'",[this.organisationId,plan.id]);
@@ -64,6 +66,7 @@ export class BookingAttachments{
     try{await this.store.write({objectKey,mimeType:data.mimeType,bytes});}catch{throw unavailable();}
     return transaction(this.pool,async client=>{
       const plan=await this.plan(client,reference,true);
+      await assertTripOpen(client,this.organisationId,plan.id);
       if(plan.id!==planId||plan.status!=="draft")throw new TravelPlanError(409,"conflict","Pack changed during upload. Contact the administrator.");
       await this.repository.requirePlanningDeposit(client,plan);
       const result=await client.query("UPDATE twe.travel_documents SET status='available' WHERE organisation_id=$1 AND id=$2 AND plan_id=$3 AND status='pending' RETURNING id,file_name,mime_type,byte_size,booking_kind,status",[this.organisationId,id,planId]);

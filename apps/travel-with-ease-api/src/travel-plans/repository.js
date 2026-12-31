@@ -9,6 +9,7 @@ import { TravelPlanPayments, assertPackDeposit, assertPackDelivery, ledgerAmount
 import { ProposalParticipants, assertGroupAccepted } from "./participants.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
 import { chosenOptionIds, conversionSummary, packBodyFromProposal } from "./conversion.js";
+import { assertTripOpen, confirmedTripSql, lifecycleColumns, tripLifecycleSql, tripOverdueSql, TRIP_LIFECYCLES } from "./lifecycle.js";
 import { ProposalGroupOnlyError, assertProposalAllowed, enquiryIsGroup, proposalAllowed, proposalAllowedSql, groupTripSql, groupTripSwitchableSql, groupTravellersSql } from "./trip-type.js";
 
 const referenceFor = (id) => `TP-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
@@ -98,6 +99,15 @@ export class TravelPlanRepository {
       counts[row.stage].total += row.count;
       counts[row.stage].statuses[row.status] = row.count;
     }
+    // Trips by lifecycle, and how many are past their automatic completion date.
+    const lifecycle = await this.pool.query(`SELECT ${tripLifecycleSql("p")} AS lifecycle,count(*)::int AS count,count(*) FILTER (WHERE ${tripOverdueSql("p")})::int AS overdue
+      FROM twe.travel_plans p WHERE p.organisation_id=$1 AND p.archived_at IS NULL GROUP BY 1`, [this.organisationId]);
+    counts.lifecycle = { ...Object.fromEntries(TRIP_LIFECYCLES.map(key => [key, 0])), overdue: 0 };
+    for (const row of lifecycle.rows) {
+      if (!Object.hasOwn(counts.lifecycle, row.lifecycle) || row.lifecycle === "overdue") continue;
+      counts.lifecycle[row.lifecycle] = row.count;
+      counts.lifecycle.overdue += row.overdue;
+    }
     return counts;
   }
 
@@ -115,7 +125,7 @@ export class TravelPlanRepository {
             WHERE ft.organisation_id=p.organisation_id AND ft.plan_id=p.id ORDER BY ft.version DESC LIMIT 1) t ON true
           LEFT JOIN LATERAL (SELECT sum(${ledgerAmountSql("pp")}) AS amount
             FROM twe.travel_plan_payments pp WHERE pp.organisation_id=p.organisation_id AND pp.plan_id=p.id) paid ON true`;
-    const [reviews, responses, payments, upcoming, credit] = await Promise.all([
+    const [reviews, responses, payments, upcoming, credit, closeout] = await Promise.all([
       query("(p.status='ready_for_review' OR p.amendment_status='ready_for_review')", "p.updated_at ASC,p.id"),
       query(`(${changesRequested} OR (p.stage='proposal' AND p.status='accepted' AND p.amendment_status IS NULL))`, "p.client_updated_at DESC NULLS LAST,p.updated_at DESC,p.id",
         { extra: `,${changesRequested} AS changes_requested` }),
@@ -130,9 +140,12 @@ export class TravelPlanRepository {
         extra: ",t.currency,(COALESCE(paid.amount,0) - t.fee_minor)::text AS credit_minor",
         joins: ledgerJoins,
       }),
+      // Finished trips waiting to be closed out; those past the automatic
+      // completion date (something blocks them) come first.
+      query(`${tripLifecycleSql("p")}='awaiting_closeout'`, `${tripOverdueSql("p")} DESC,p.end_date ASC,p.id`, { extra: `,${tripOverdueSql("p")} AS overdue` }),
     ]);
     return {
-      reviews, responses, upcoming,
+      reviews, responses, upcoming, closeout,
       payments: { total: payments.total, items: payments.items.map(({ fee_minor, deposit_minor, paid_minor, ...row }) => {
         const fee = Number(fee_minor), deposit = Number(deposit_minor), paid = Number(paid_minor);
         return { ...row, balanceMinor: Math.max(0, fee - paid), awaitingDeposit: paid < deposit };
@@ -141,16 +154,20 @@ export class TravelPlanRepository {
     };
   }
 
-  async list({ stage, status, limit = 50, offset = 0 } = {}) {
+  async list({ stage, status, lifecycle, overdue, trips, limit = 50, offset = 0 } = {}) {
     const values = [this.organisationId];
     const clauses = ["p.organisation_id=$1", "p.archived_at IS NULL"];
     if (stage) { values.push(stage); clauses.push(`p.stage=$${values.length}`); }
+    if (lifecycle) { values.push(lifecycle); clauses.push(`${tripLifecycleSql("p")}=$${values.length}`); }
+    if (overdue) clauses.push(tripOverdueSql("p"));
+    if (trips) clauses.push(confirmedTripSql("p"));
     // Filters match the label staff see, so each proposal appears under one status.
     if (status === "changes_requested") clauses.push(changesRequested);
     else if (status) { values.push(status); clauses.push(`p.status=$${values.length}`, `NOT ${changesRequested}`); }
     values.push(limit, offset);
     const result = await this.pool.query(`SELECT p.id,p.reference,p.stage,p.status,p.source_kind,p.title,p.destination,p.start_date::text AS start_date,p.end_date::text AS end_date,p.currency,p.version,p.updated_at,p.anonymised_at,p.retention_hold_at,
-      p.amendment_status,p.client_updated_at,p.related_pack_id,p.approved_revision_id IS NOT NULL AS has_approved_revision,${changesRequested} AS changes_requested
+      p.amendment_status,p.client_updated_at,p.related_pack_id,p.approved_revision_id IS NOT NULL AS has_approved_revision,${changesRequested} AS changes_requested,
+      ${lifecycleColumns("p")}
       FROM twe.travel_plans p WHERE ${clauses.join(" AND ")} ORDER BY p.updated_at DESC,p.id DESC LIMIT $${values.length - 1} OFFSET $${values.length}`, values);
     return result.rows;
   }
@@ -161,7 +178,8 @@ export class TravelPlanRepository {
       ${proposalAllowedSql("p")} AS proposal_allowed,
       ${groupTripSql("p")} AS group_trip, ${groupTravellersSql("p")} AS group_travellers,
       p.group_trip_marked, ${groupTripSwitchableSql("p")} AS group_trip_switchable,
-      EXISTS (SELECT 1 FROM twe.proposal_shares s WHERE s.organisation_id=p.organisation_id AND s.plan_id=p.id) AS proposal_shared
+      EXISTS (SELECT 1 FROM twe.proposal_shares s WHERE s.organisation_id=p.organisation_id AND s.plan_id=p.id) AS proposal_shared,
+      ${lifecycleColumns("p")},p.completed_by,p.completion_note,p.cancelled_by,p.cancellation_reason,p.auto_complete_not_before
       FROM twe.travel_plans p JOIN twe.travel_plan_revisions r ON r.organisation_id=p.organisation_id AND r.plan_id=p.id AND r.id=p.draft_revision_id
       WHERE p.organisation_id=$1 AND p.reference=$2 AND p.archived_at IS NULL`, [this.organisationId, reference]);
     return result.rows[0] || null;
@@ -181,6 +199,7 @@ export class TravelPlanRepository {
     return transaction(this.pool, async client => {
       const plan=(await client.query("SELECT id,stage,status,version,approved_revision_id,amendment_status FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL AND anonymised_at IS NULL FOR UPDATE",[this.organisationId,reference])).rows[0];
       this.assertTransition(plan,expectedVersion,plan?.status);
+      await assertTripOpen(client,this.organisationId,plan.id);
       if (!amendmentEligible(plan)) throw new TravelPlanError(409,"conflict","This travel plan cannot be updated in its current state.");
       if (plan.stage==="proposal") await assertProposalAllowed(client,this.organisationId,plan.id);
       await this.requirePlanningDeposit(client,plan);
@@ -202,6 +221,7 @@ export class TravelPlanRepository {
     return transaction(this.pool,async client=>{
       const pack=(await client.query("SELECT * FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL AND anonymised_at IS NULL FOR UPDATE",[this.organisationId,reference])).rows[0];
       this.assertTransition(pack,expectedVersion,["approved","delivered"]);
+      await assertTripOpen(client,this.organisationId,pack.id);
       if(pack.stage!=="pack"||!pack.proposal_snapshot_revision_id)throw new TravelPlanError(409,"conflict","This Travel Pack was not created from a group proposal.");
       await assertProposalAllowed(client,this.organisationId,pack.id);
       const existing=(await client.query("SELECT reference FROM twe.travel_plans WHERE organisation_id=$1 AND related_pack_id=$2 AND archived_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR SHARE",[this.organisationId,pack.id])).rows[0];
@@ -224,6 +244,7 @@ export class TravelPlanRepository {
     return transaction(this.pool,async client=>{
       const plan=(await client.query("SELECT id,stage,status,version,approved_revision_id,draft_revision_id,amendment_status,updated_by FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL AND anonymised_at IS NULL FOR UPDATE",[this.organisationId,reference])).rows[0];
       this.assertTransition(plan,expectedVersion,plan?.status);
+      await assertTripOpen(client,this.organisationId,plan.id);
       const canWrite=hasPermission(actor,"plans.write",this.organisationId);
       const canReview=hasPermission(actor,"plans.review.submit",this.organisationId);
       const canApprove=hasPermission(actor,"plans.approve",this.organisationId);
@@ -256,6 +277,7 @@ export class TravelPlanRepository {
       const plan = result.rows[0];
       if (!plan) throw new TravelPlanError(404, "not_found", "Travel plan not found.");
       if (plan.version !== expectedVersion) throw new TravelPlanError(409, "conflict", "This travel plan changed. Reload before saving.");
+      await assertTripOpen(client,this.organisationId,plan.id);
       if ((plan.amendment_status || plan.status) !== "draft") throw new TravelPlanError(409, "conflict", "This travel plan cannot be edited in its current state.");
       await this.requirePlanningDeposit(client, plan);
       await this.validateReferences(client, validated,plan.id,plan.stage);
@@ -288,6 +310,7 @@ export class TravelPlanRepository {
       const result = await client.query("SELECT id,stage,status,version,draft_revision_id,updated_by,amendment_status FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL AND anonymised_at IS NULL FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
       this.assertTransition(plan, expectedVersion, ["draft", "ready_for_review"]);
+      await assertTripOpen(client,this.organisationId,plan.id);
       if(plan.amendment_status)throw new TravelPlanError(409,"conflict","Use the update approval workflow.");
       await this.requirePlanningDeposit(client, plan);
       await client.query("UPDATE twe.travel_plans SET status='approved',approved_revision_id=draft_revision_id,client_updated_at=now(),updated_by=$1,updated_at=now() WHERE organisation_id=$2 AND id=$3", [actor.id, this.organisationId, plan.id]);
@@ -334,12 +357,14 @@ export class TravelPlanRepository {
       const result = await client.query("SELECT id,reference,stage,status,version,draft_revision_id,approved_revision_id,amendment_status,related_pack_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL AND anonymised_at IS NULL FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
       this.assertTransition(plan, expectedVersion, "accepted");
+      await assertTripOpen(client,this.organisationId,plan.id);
       if(plan.amendment_status)throw new TravelPlanError(409,"conflict","Complete or discard the proposal update before creating a travel pack.");
       if (plan.stage !== "proposal" || !plan.approved_revision_id) throw new TravelPlanError(409, "conflict", "Only an accepted approved proposal can become a travel pack.");
       assertGroupAccepted(await new ProposalParticipants(this.pool, this.organisationId).state(client, plan));
       if(plan.related_pack_id) {
         const pack=(await client.query("SELECT id,reference,stage,status,version,approved_revision_id,amendment_status FROM twe.travel_plans WHERE organisation_id=$1 AND id=$2 AND archived_at IS NULL AND anonymised_at IS NULL FOR UPDATE",[this.organisationId,plan.related_pack_id])).rows[0];
         if(!pack||pack.stage!=="pack"||!pack.approved_revision_id||!['approved','delivered'].includes(pack.status)||pack.amendment_status)throw new TravelPlanError(409,"conflict","Complete the linked Travel Pack update before applying this proposal.");
+        await assertTripOpen(client,this.organisationId,pack.id);
         const revisions=await client.query("SELECT id,body FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND ((plan_id=$2 AND id=$3) OR (plan_id=$4 AND id=$5))",[this.organisationId,pack.id,pack.approved_revision_id,plan.id,plan.approved_revision_id]);
         const byId=new Map(revisions.rows.map(item=>[item.id,travelPlanBodySchema.parse(item.body)]));
         if(!byId.has(plan.approved_revision_id)||!byId.has(pack.approved_revision_id))throw new TravelPlanError(409,"conflict","The accepted proposal or published Travel Pack revision is unavailable.");
@@ -384,6 +409,7 @@ export class TravelPlanRepository {
         JOIN twe.travel_plan_revisions r ON r.organisation_id=p.organisation_id AND r.plan_id=p.id AND r.id=p.draft_revision_id
         WHERE p.organisation_id=$1 AND p.reference=$2 AND p.archived_at IS NULL AND p.anonymised_at IS NULL FOR UPDATE OF p`, [this.organisationId, reference])).rows[0];
       if (!plan) throw new TravelPlanError(404, "not_found", "Travel plan not found.");
+      await assertTripOpen(client,this.organisationId,plan.id);
       if (!plan.switchable) throw new TravelPlanError(409, "conflict", "Only a travel pack made from scratch or a template can be marked as a group trip.");
       if (plan.group_trip_marked === groupTrip) return { reference, group_trip_marked: groupTrip, group_trip: groupTrip };
       // Turning it off would hide seats already entered, which the client would still see.
@@ -402,6 +428,7 @@ export class TravelPlanRepository {
     return transaction(this.pool, async (client) => {
       const plan = (await client.query("SELECT id,stage,status,version,draft_revision_id,amendment_status,related_pack_id FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL AND anonymised_at IS NULL FOR UPDATE", [this.organisationId, reference])).rows[0];
       this.assertTransition(plan, expectedVersion, ["draft", "ready_for_review", "approved"]);
+      await assertTripOpen(client,this.organisationId,plan.id);
       if (plan.stage !== "proposal" || plan.amendment_status || plan.related_pack_id) throw new TravelPlanError(409, "conflict", "Only a proposal that has not been sent can become a travel plan.");
       const shared = await client.query("SELECT 1 FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 LIMIT 1", [this.organisationId, plan.id]);
       if (shared.rowCount) throw new TravelPlanError(409, "conflict", "This proposal has already been sent, so it stays a proposal.");
@@ -425,6 +452,7 @@ export class TravelPlanRepository {
       const result = await client.query("SELECT id,stage,status,version,draft_revision_id,updated_by,amendment_status FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL AND anonymised_at IS NULL FOR UPDATE", [this.organisationId, reference]);
       const plan = result.rows[0];
       this.assertTransition(plan, expectedVersion, fromStatus);
+      await assertTripOpen(client,this.organisationId,plan.id);
       if(plan.amendment_status)throw new TravelPlanError(409,"conflict","Use the existing update workflow.");
       if (toStatus === "ready_for_review") await this.requirePlanningDeposit(client, plan);
       if (toStatus === "draft" && plan.stage === "proposal" && plan.status === "approved") {

@@ -1192,3 +1192,17 @@ organisation-scoped.
 
 Migrations 048, 049, 050, 051 and 052 run in order on each environment before
 the API and the worker that need them.
+
+## Trip lifecycle, closeout and automatic completion — 31 December 2026
+
+Confirmed trips now show Upcoming, Travelling, Awaiting closeout, Completed or
+Cancelled, with a closeout checklist, Owner and Superadmin actions to complete,
+reopen, cancel and restore (each with a reason where needed), a Trips tab, a
+dashboard count and optional daily automatic completion. Cancelling a trip now
+needs a reason and moved from the Feedback panel to Trip closeout. Details,
+settings and rollout: [trip-lifecycle-closeout.md](./trip-lifecycle-closeout.md).
+
+### Deployment order
+
+Migrations 053 and 054 run in order on each environment before the API and the
+worker that need them.

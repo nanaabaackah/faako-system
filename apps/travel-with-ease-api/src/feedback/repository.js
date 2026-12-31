@@ -495,21 +495,13 @@ export class FeedbackRepository {
     return this.detail(id);
   }
 
-  async setTripCancelled(planId, cancelled, actor, requestId) {
-    return transaction(this.pool, async client => {
-      const plan = (await client.query("SELECT id,cancelled_at FROM twe.travel_plans WHERE organisation_id=$1 AND id=$2 FOR UPDATE", [this.organisationId, planId])).rows[0];
-      if (!plan) throw new FeedbackError(404, "not_found", "Travel plan not found.");
-      if (Boolean(plan.cancelled_at) === cancelled) return { cancelled };
-      await client.query("UPDATE twe.travel_plans SET cancelled_at=$3,cancelled_by=$4,updated_at=now() WHERE organisation_id=$1 AND id=$2",
-        [this.organisationId, planId, cancelled ? new Date() : null, cancelled ? actor.id : null]);
-      if (cancelled) {
-        const { rows } = await client.query(`UPDATE twe.feedback_requests SET status='cancelled',cancelled_at=now(),cancelled_by=$3,next_reminder_at=NULL,updated_at=now()
-          WHERE organisation_id=$1 AND environment=$4 AND plan_id=$2 AND status IN ('scheduled','sent') RETURNING id`, [this.organisationId, planId, actor.id, this.environment]);
-        if (rows.length) await this.#cancelQueued(client, rows.map(row => row.id));
-      }
-      await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: cancelled ? "travel_plan.trip_cancelled" : "travel_plan.trip_restored", recordId: planId, requestId });
-      return { cancelled };
-    });
+  // A cancelled trip gets no more feedback emails. Call inside the transaction
+  // that holds the plan lock.
+  async cancelPlanRequests(client, planId, actorId) {
+    const { rows } = await client.query(`UPDATE twe.feedback_requests SET status='cancelled',cancelled_at=now(),cancelled_by=$3,next_reminder_at=NULL,updated_at=now()
+      WHERE organisation_id=$1 AND environment=$4 AND plan_id=$2 AND status IN ('scheduled','sent') RETURNING id`, [this.organisationId, planId, actorId, this.environment]);
+    if (rows.length) await this.#cancelQueued(client, rows.map(row => row.id));
+    return rows.length;
   }
 
   // Response rate counts unique travellers who were asked, not emails sent.
