@@ -55,8 +55,8 @@ const routes = [
   ["POST", /^\/api\/agent\/retention\/holds$/],
   ["GET", new RegExp(`^/api/agent/feedback(?:/summary|/settings|/reviews|/${id}|/plans/${id})?/?$`)],
   ["POST", new RegExp(`^/api/agent/feedback/(?:settings|standalone|reviews|reviews/(?:${id}|i[0-9]{1,2})/(?:update|remove|feature)|plans/${id}/(?:send|cancelled)|${id}/(?:actions|follow-ups|review/(?:publish|unpublish|decline)))$`)],
-  ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/preview)?|/${id}/preview)?/?$`)],
-  ["POST", new RegExp(`^/api/agent/media/(?:upload|logo/upload|drive/import(?:-batch)?|${id}/(?:replace|archive|classify|edit-brand))$`)],
+  ["GET", new RegExp(`^/api/agent/media(?:/drive(?:/${driveFileId}/(?:preview|source))?|/${id}/preview)?/?$`)],
+  ["POST", new RegExp(`^/api/agent/media/(?:upload|logo/upload|drive/import(?:-batch)?|drive/${driveFileId}/import-converted|${id}/(?:replace|archive|classify|edit-brand))$`)],
 ];
 
 export const isAllowedPortalApiRoute = (method, pathname) =>
@@ -104,7 +104,7 @@ export function createPortalApp({ settings, upstream, distDirectory, verifier, l
     if (!isAllowedPortalApiRoute(req.method, pathname)) return fail(req, res, 404);
     if (req.url.length > 4096 || /[\\#]/.test(req.url)) return fail(req, res, 400);
     if (["POST", "PATCH"].includes(req.method) && req.headers.origin !== settings.portalOrigin) return fail(req, res, 403);
-    const mediaUpload = /\/media\/(?:upload|logo\/upload|[a-fA-F0-9-]{36}\/replace)$/.test(pathname);
+    const mediaUpload = /\/media\/(?:upload|logo\/upload|[a-fA-F0-9-]{36}\/replace|drive\/[A-Za-z0-9_-]{10,200}\/import-converted)$/.test(pathname);
     const profileUpload = pathname === "/api/auth/profile/photo";
     express.raw({ type: () => true, limit: mediaUpload ? "8mb" : profileUpload ? "3mb" : pathname === "/api/auth/activation/import-account" ? "1mb" : isTravelPlanWrite(req.method, pathname) ? TRAVEL_PLAN_JSON_LIMIT : "32kb", inflate: false })(req, res, next);
   });

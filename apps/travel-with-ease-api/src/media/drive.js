@@ -17,10 +17,13 @@ const folderSchema = z.object({
   trashed: z.literal(false),
 });
 const mime = z.enum(["image/jpeg", "image/png", "image/webp"]);
-const fileSchema = z.object({
+// The server cannot decode HEVC photos (audit TWE-R-010). Drive HEIC/HEIF
+// files are converted to JPEG in the CMS and imported through their own route.
+export const CONVERTIBLE_DRIVE_MIME_TYPES = Object.freeze(["image/heic", "image/heif"]);
+const convertibleMime = z.enum(CONVERTIBLE_DRIVE_MIME_TYPES);
+const fileFields = {
   id: driveId,
   name: z.string().min(1).max(1024),
-  mimeType: mime,
   size: z
     .string()
     .regex(/^\d+$/)
@@ -32,7 +35,10 @@ const fileSchema = z.object({
   trashed: z.literal(false),
   capabilities: z.object({ canDownload: z.literal(true) }),
   description: z.string().max(32768).optional(),
-});
+  thumbnailLink: z.string().max(4096).optional(),
+};
+const fileSchema = z.object({ ...fileFields, mimeType: mime });
+const convertibleSchema = z.object({ ...fileFields, mimeType: convertibleMime });
 const discoverySchema = z.object({
   id: driveId,
   name: z.string().min(1).max(1024),
@@ -46,7 +52,13 @@ const discoverySchema = z.object({
   description: z.string().max(32768).optional(),
 });
 const fields =
-  "id,name,mimeType,size,version,md5Checksum,parents,trashed,capabilities(canDownload),description";
+  "id,name,mimeType,size,version,md5Checksum,parents,trashed,capabilities(canDownload),description,thumbnailLink";
+// Drive's own thumbnail of a HEIC photo is what the CMS shows before import.
+// The link comes from Drive's response, never the browser, and is fetched
+// only from Google's thumbnail hosts, with redirects refused.
+const thumbnailHost = /^(?:lh[0-9]\.googleusercontent\.com|drive\.google\.com|docs\.google\.com)$/;
+const thumbnailTypes = ["image/jpeg", "image/png", "image/webp"];
+const noThumbnail = () => new ContentError(404, "not_found", "No preview is available for this photo.");
 const unavailable = (reason = "drive_provider_unavailable") => {
   const error = new ContentError(
     503,
@@ -369,8 +381,23 @@ export class DriveReader {
         });
         continue;
       }
+      // Importable by staff only: the CMS converts it, so automatic sync skips it.
+      const convertible = convertibleSchema.safeParse(file);
+      if (convertible.success) {
+        items.push({
+          id: convertible.data.id,
+          name: convertible.data.name,
+          mimeType: convertible.data.mimeType,
+          size: convertible.data.size,
+          version: convertible.data.version,
+          eligible: true,
+          conversion: "browser",
+          syncEligible: false,
+        });
+        continue;
+      }
       const numericSize = /^\d+$/.test(candidate.size || "") ? Number(candidate.size) : null;
-      const reason = !SUPPORTED_IMAGE_MIME_TYPES.includes(candidate.mimeType)
+      const reason = ![...SUPPORTED_IMAGE_MIME_TYPES, ...CONVERTIBLE_DRIVE_MIME_TYPES].includes(candidate.mimeType)
         ? "This image format is not supported."
         : !candidate.capabilities.canDownload
           ? "Google Drive does not allow this file to be downloaded."
@@ -396,7 +423,9 @@ export class DriveReader {
       incomplete: data.incompleteSearch === true,
     };
   }
-  async metadata(id) {
+  // A HEIC/HEIF file is accepted only when the caller asks for one, so the
+  // server-side import and preview never receive bytes they cannot decode.
+  async metadata(id, { convertible = false, anyType = false } = {}) {
     driveId.parse(id);
     const response = await this.request(
       { fields, supportsAllDrives: "true" },
@@ -408,7 +437,7 @@ export class DriveReader {
     } catch {
       throw unavailable();
     }
-    const parsed = fileSchema.safeParse(data);
+    const parsed = (anyType ? fileSchema.or(convertibleSchema) : convertible ? convertibleSchema : fileSchema).safeParse(data);
     if (!parsed.success || parsed.data.parents.length !== 1)
       throw new ContentError(400, "validation_error", "Choose a supported image within the approved Drive media folder.");
     const file = parsed.data;
@@ -416,9 +445,35 @@ export class DriveReader {
     await this.assertFolder(file.parents[0]);
     return file;
   }
+  async thumbnail(file) {
+    let url = null;
+    try { url = new URL(file.thumbnailLink); } catch { /* no usable link */ }
+    if (!url || url.protocol !== "https:" || url.username || url.password || url.port || !thumbnailHost.test(url.hostname))
+      throw noThumbnail();
+    // Drive's default is 220 px; ask for the preview's own 480 px where the link allows it.
+    url.pathname = url.pathname.replace(/=s\d{1,4}$/, "=s480");
+    const token = await this.accessToken();
+    let response;
+    try {
+      response = await this.fetcher(url, {
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      throw noThumbnail();
+    }
+    const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (!response.ok || !thumbnailTypes.includes(type)) {
+      await response.body?.cancel();
+      throw noThumbnail();
+    }
+    return { bytes: await readBytes(response, 2 * 1024 * 1024), type };
+  }
   async download(file) {
     // Verify the source has not moved outside the approved tree before reading.
-    const before = await this.metadata(file.id);
+    const convertible = CONVERTIBLE_DRIVE_MIME_TYPES.includes(file.mimeType);
+    const before = await this.metadata(file.id, { convertible });
     if (before.version !== file.version || before.md5Checksum !== file.md5Checksum)
       throw new ContentError(409, "conflict", "The Drive image changed during download. Refresh the folder and try again.");
     const response = await this.request(
@@ -440,7 +495,7 @@ export class DriveReader {
         "conflict",
         "The Drive image changed during download. Refresh the folder and try again.",
       );
-    const current = await this.metadata(file.id);
+    const current = await this.metadata(file.id, { convertible });
     if (
       current.version !== file.version ||
       current.md5Checksum !== file.md5Checksum
