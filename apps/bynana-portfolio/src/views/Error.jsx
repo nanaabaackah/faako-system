@@ -2,7 +2,6 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Refresh } from 'iconsax-react';
 import { HiArrowRight } from 'react-icons/hi2';
-import Seo from '../components/Seo';
 import '../styles/pages/Error.css';
 
 const quickLinks = [
@@ -33,13 +32,6 @@ function ErrorPage({ variant = 'error', error, onReset }) {
 
   return (
     <main id="main-content" tabIndex="-1" className="error-case">
-      <Seo
-        title={isNotFound ? '404 | By Nana' : 'Error | By Nana'}
-        description="The requested By Nana portfolio page could not be loaded."
-        path={location?.pathname || '/'}
-        type="website"
-        noIndex
-      />
 
       <section className="error-stage" aria-labelledby="error-title">
         <div className="error-stage__glow" aria-hidden="true" />

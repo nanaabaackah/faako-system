@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import Seo from '../components/Seo';
 import '../styles/pages/Privacy.css';
 
 const sections = [
@@ -40,10 +39,6 @@ const sections = [
 function Privacy() {
   return (
     <main className="privacy-page" id="main-content">
-      <Seo
-        title="Privacy & Cookie Policy | By Nana"
-        description="How By Nana handles contact details, browser storage, analytics choices, and payment-provider disclosures."
-      />
       <section className="privacy-hero">
         <p className="privacy-eyebrow">Privacy & Cookie Policy</p>
         <h1>Small data footprint, clearly explained.</h1>

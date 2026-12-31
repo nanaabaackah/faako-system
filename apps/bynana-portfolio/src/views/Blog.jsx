@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import Seo from '../components/Seo';
 import { articles } from '../content/blogPosts';
 import '../styles/pages/Blog.css';
 
@@ -158,14 +157,6 @@ function Blog({ embedded = false, sectionId }) {
       tabIndex={!embedded ? '-1' : undefined}
       className="blog-page"
     >
-      {!embedded && (
-        <Seo
-          title="Blog | By Nana"
-          description="Thoughts, project notes, and practical playbooks from Nana Aba."
-          path="/blog"
-        />
-      )}
-
       <div className="blog-layout" data-scroll-reveal="fadeInUp">
         <aside className="blog-meta" aria-label="Blog metadata">
           <p className="blog-meta__eyebrow">Blog index</p>
