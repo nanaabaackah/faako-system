@@ -206,3 +206,50 @@ database credentials or access to another Faako client.
 
 If a save or publication fails, keep your text and the displayed request reference
 and contact support. Never share passwords, session cookies, tokens or database URLs.
+
+## Closing out a trip
+
+A trip is confirmed once its travel pack is approved or sent, or its group
+proposal is accepted without a travel pack. **Travel Plans › Trips** lists every
+confirmed trip. Choose a filter to see Upcoming, Travelling, Awaiting closeout,
+Closeout overdue, Completed or Cancelled. The dashboard shows how many trips are
+awaiting closeout, with overdue ones in red, and lists them under Needs
+attention.
+
+A trip is **awaiting closeout** from the day after it ends. Open it to see the
+**Trip closeout** panel: a checklist of what still needs doing, each item marked
+done, blocking or worth checking.
+
+- **Blocking** items stop the trip from completing: credit owed to the client,
+  an unfinished travel plan update, an open group proposal update, and travel
+  pack emails still sending. Resolve them first. If one really doesn't apply,
+  an Owner or Superadmin can override it with a reason.
+- **Check before completing** items never stop it: an unpaid planning fee,
+  unanswered feedback, reviews waiting for approval, feedback follow-ups and
+  enquiry corrections.
+
+Only an Owner or Superadmin can complete, reopen, cancel or restore a trip.
+Other staff see the checklist read-only.
+
+- **Complete trip** takes an optional closeout note. A trip that hasn't ended
+  yet needs a reason to complete early; one that hasn't started can't be
+  completed, so cancel it instead. A completed trip is read-only: payments,
+  refunds, notes, feedback and pack links still work, but changing the plan
+  means reopening it.
+- **Reopen trip** needs a reason. The trip won't complete automatically for the
+  next 30 days.
+- **Cancel trip** needs a reason and stops any pending feedback requests.
+  Credit owed or pack emails still sending must be resolved or overridden
+  first. Reopen a completed trip before cancelling it.
+- **Restore trip** needs a reason and makes a cancelled trip confirmed again.
+
+Each action is listed under **Closeout history** with who did it, when and why.
+
+### Automatic completion
+
+Trips with nothing blocking them can complete on their own a set number of days
+after they end. Owners and Superadmins set the days (14 unless changed) under
+**Trips › Closeout settings**, which also says whether automatic completion is
+switched on for this site. When it is, Owners get a daily email listing the
+trips completed and those still blocked. Trips completed this way show
+"Completed automatically" in their history.
