@@ -3,6 +3,9 @@ import { parsePortfolioContent } from "@faako/validation/portfolio-content";
 
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
+// Saves by the same person within this window update one history entry, so autosave
+// keeps one version per editing session rather than one per keystroke pause.
+export const PORTFOLIO_SESSION_WINDOW_MS = 10 * 60 * 1000;
 
 export class PortfolioError extends Error {
   constructor(status, message, details = {}) {
@@ -66,7 +69,14 @@ export const fetchSiteContent = async ({ siteUrl, fetchImpl = fetch, timeoutMs =
   return result.data;
 };
 
-export const createPortfolioStore = ({ prisma }) => {
+/** Checks content an admin saves. Returns the content, or a 422 with each problem and where it is. */
+export const checkPortfolioDraft = (value) => {
+  const result = parsePortfolioContent(value);
+  if (!result.success) throw new PortfolioError(422, "The draft has problems to fix before it can be saved.", { issues: result.issues });
+  return result.data;
+};
+
+export const createPortfolioStore = ({ prisma, now = () => new Date() }) => {
   const current = (organizationId, tx = prisma) => tx.portfolioContent.findUnique({ where: { organizationId } });
 
   // What an import would do. It never overwrites a draft that differs from the site.
@@ -86,6 +96,53 @@ export const createPortfolioStore = ({ prisma }) => {
       const checksum = portfolioChecksum(content);
       const existing = await current(organizationId);
       return { action: decide(existing, checksum), checksum, revision: existing?.revision ?? 0, summary: summarizePortfolioContent(content) };
+    },
+
+    /**
+     * Saves a new draft. The caller sends the revision it started from; a save from an
+     * older tab is refused instead of overwriting newer work. Unchanged content saves nothing.
+     */
+    saveDraft: async ({ organizationId, userId }, value, baseRevision, source = "EDIT") => {
+      const content = checkPortfolioDraft(value);
+      const checksum = portfolioChecksum(content);
+      return prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Organization" WHERE "id" = ${organizationId} FOR UPDATE`;
+        const existing = await current(organizationId, tx);
+        if (!existing) throw new PortfolioError(404, "Import the site content first.");
+        if (existing.revision !== baseRevision) {
+          throw new PortfolioError(409, "The draft was saved from somewhere else. Reload to see the latest version.", { revision: existing.revision });
+        }
+        if (existing.checksum === checksum) return { saved: false, revision: existing.revision, checksum };
+        const revision = existing.revision + 1;
+        await tx.portfolioContent.update({ where: { organizationId }, data: { draft: content, revision, checksum, updatedById: userId ?? null } });
+        const latest = await tx.portfolioRevision.findFirst({ where: { organizationId }, orderBy: { revision: "desc" } });
+        const sameSession = source === "EDIT" && latest?.source === "EDIT" && latest.createdById === (userId ?? null)
+          && now().getTime() - new Date(latest.updatedAt ?? latest.createdAt).getTime() < PORTFOLIO_SESSION_WINDOW_MS;
+        if (sameSession) {
+          await tx.portfolioRevision.update({ where: { id: latest.id }, data: { revision, content, checksum } });
+        } else {
+          await tx.portfolioRevision.create({ data: { organizationId, revision, content, checksum, source, createdById: userId ?? null } });
+        }
+        return { saved: true, revision, checksum };
+      });
+    },
+
+    /** Saved versions, newest first, without their content. */
+    listRevisions: async (organizationId, limit = 50) => {
+      const rows = await prisma.portfolioRevision.findMany({
+        where: { organizationId }, orderBy: { revision: "desc" }, take: Math.min(Math.max(Number(limit) || 50, 1), 200),
+        select: { revision: true, source: true, checksum: true, createdById: true, createdAt: true, updatedAt: true },
+      });
+      const ids = [...new Set(rows.map((row) => row.createdById).filter(Boolean))];
+      const users = ids.length ? await prisma.user.findMany({ where: { id: { in: ids }, organizationId }, select: { id: true, fullName: true } }) : [];
+      const names = new Map(users.map((user) => [user.id, user.fullName]));
+      return rows.map(({ createdById, ...row }) => ({ ...row, savedBy: names.get(createdById) ?? null }));
+    },
+
+    getRevision: async (organizationId, revision) => {
+      const row = await prisma.portfolioRevision.findUnique({ where: { organizationId_revision: { organizationId, revision } } });
+      if (!row) throw new PortfolioError(404, "That version was not found.");
+      return { revision: row.revision, source: row.source, content: row.content, savedAt: row.updatedAt ?? row.createdAt };
     },
 
     /** Stores the site content as revision 1. Running it again changes nothing. */
