@@ -42,3 +42,9 @@ test("a dialog underneath leaves Escape and Tab to the dialog stacked on top", (
   assert.match(source, /if \(focusIsInAnotherDialog\(dialogRef\?\.current\)\) return;/);
   assert.match(source, /if \(focusIsInAnotherDialog\(dialog\)\) return;/);
 });
+
+test("dialog parts add no landmarks and use roles their elements allow", () => {
+  assert.doesNotMatch(source, /<(aside|header|footer)\b/);
+  assert.match(source, /<div className="ui-erp-dialog__header">/);
+  assert.match(source, /<div className="ui-erp-dialog__footer">/);
+});
