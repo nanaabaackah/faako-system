@@ -360,16 +360,7 @@ test.describe("Suppliers", () => {
       detailedReportOptions: { html: true },
     });
     await openSupplier(page);
-    // The shared ERPDrawer renders <aside role="dialog"> with a <footer>, which axe
-    // reports as aria-allowed-role and a duplicate contentinfo landmark. Stock's
-    // drawer has the same markup; the fix belongs in @faako/ui, not this page.
     await checkA11y(page, ".supplier-drawer", {
-      axeOptions: {
-        rules: {
-          "aria-allowed-role": { enabled: false },
-          "landmark-no-duplicate-contentinfo": { enabled: false },
-        },
-      },
       detailedReport: true,
       detailedReportOptions: { html: true },
     });
