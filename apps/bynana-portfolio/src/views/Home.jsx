@@ -9,7 +9,6 @@ import {
 } from 'react-icons/hi2';
 import { FaCss3Alt } from 'react-icons/fa6';
 import { Link } from 'react-router-dom';
-import Seo from '../components/Seo';
 import LogoLoop from '../components/LogoLoop';
 import DecryptedText from '../components/DecryptedText';
 import StarBorder from '../components/StarBorder';
@@ -369,11 +368,6 @@ function Home() {
 
   return (
     <>
-      <Seo
-        title="Nana Aba Ackah | Business Analyst & Product Engineer"
-        description="Business Analyst and Product Engineer focused on business-process automation, ERP systems, operational products, and reliable digital delivery."
-        path="/"
-      />
 
       <main id="main-content" tabIndex="-1" className="home home-page">
         <section className="home-hero" aria-labelledby="home-hero-title">

@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import Seo from '../components/Seo';
 import { TickCircle } from 'iconsax-react';
 import { HiArrowDown } from 'react-icons/hi2';
 import ExploreMore from '../components/ExploreMore';
@@ -196,12 +195,6 @@ function Resume({ embedded = false, sectionId }) {
         tabIndex={!embedded ? '-1' : undefined}
         className="resume-page"
       >
-        {!embedded && (
-          <Seo
-            title="Resume | By Nana"
-            description="Experience, skills, and selected work across business analysis, business-process automation, product engineering, and ERP systems."
-          />
-        )}
         <section {...desktopSectionProps}>
           <div className="who">
             <ResumeContent idPrefix="desktop" />

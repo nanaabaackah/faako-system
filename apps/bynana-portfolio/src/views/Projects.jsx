@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import Seo from '../components/Seo';
 import '../styles/pages/Projects.css';
 import { projects } from '../content/projectsPage';
 
@@ -100,14 +99,6 @@ function Projects({ embedded = false, sectionId }) {
         tabIndex={!embedded ? '-1' : undefined}
         className="projects-page"
       >
-        {!embedded && (
-          <Seo
-            title="Projects | By Nana"
-            description="Selected case studies by Nana Aba across ERP systems, internal tools, and product engineering."
-            path="/projects"
-          />
-        )}
-
         <ProjectsContent />
       </WrapperTag>
     </>

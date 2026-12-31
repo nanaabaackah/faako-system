@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import Seo from '../components/Seo';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarTick, DocumentDownload } from 'iconsax-react';
 import { HiArrowRight } from 'react-icons/hi2';
@@ -505,14 +504,6 @@ function Contact({ embedded = false, sectionId }) {
         tabIndex={!embedded ? '-1' : undefined}
       className="contact-page"
       >
-        {!embedded && (
-          <Seo
-            title="Contact | By Nana"
-            description="Get in touch with Nana Aba for project work, collaboration, or speaking requests."
-            path="/contact"
-          />
-        )}
-
         <ContactContent
           formState={formState}
           onFormChange={handleChange}

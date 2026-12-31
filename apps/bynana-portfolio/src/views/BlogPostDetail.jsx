@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { HiArrowLeft } from 'react-icons/hi2';
-import Seo from '../components/Seo';
 import NextUpCta from '../components/NextUpCta';
 import { articles } from '../content/blogPosts';
 import { blogPostDetailsBySlug } from '../content/blogPostDetails';
@@ -137,12 +136,6 @@ function BlogPostDetail() {
 
   return (
     <main id="main-content" tabIndex="-1" className="blog-post">
-      <Seo
-        title={detail.seo?.title}
-        description={detail.seo?.description}
-        path={detail.seo?.path}
-        type="article"
-      />
 
       <article className="blog-post__shell">
         <header className="blog-post__hero" data-scroll-reveal="fadeInUp">

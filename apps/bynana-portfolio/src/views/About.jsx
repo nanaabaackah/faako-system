@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { HiArrowUpRight } from 'react-icons/hi2';
-import Seo from '../components/Seo';
 import ExploreMore from '../components/ExploreMore';
 import '../styles/pages/About.css';
 import { SERVICES, STACK_COLUMNS, BLOG_POSTS, PROJECTS, SKILLS, CERTIFICATES, EDUCATION, ABOUT_CLARITY, ABOUT_ROWS } from '../content/about';
@@ -140,14 +139,6 @@ function About({ embedded = false, sectionId }) {
         tabIndex={!embedded ? '-1' : undefined}
         className={wrapperClassName}
       >
-        {!embedded && (
-          <Seo
-            title="About | Nana Aba Ackah"
-            description="Business Analyst and Product Engineer focused on business-process automation, ERP-connected products, and workflow-focused systems."
-            path="/about"
-          />
-        )}
-
         <AboutContent />
       </WrapperTag>
     </>
