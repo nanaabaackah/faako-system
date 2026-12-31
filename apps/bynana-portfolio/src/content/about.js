@@ -67,6 +67,7 @@ export const ABOUT_CLARITY = {
               'With a lot of knowledge and yes, AI.'],
 };
 
+// Rows name the list they show (contentList, sideList), so each list is written once.
 export const ABOUT_ROWS = [
   {
     label: 'Bio',
@@ -74,7 +75,7 @@ export const ABOUT_ROWS = [
       'Business Analyst and Product Engineer. I turn operational needs into clear requirements, automated workflows, and reliable digital systems.',
     sideTitle: 'Services',
     sideType: 'list',
-    sideContent: SERVICES,
+    sideList: 'services',
   },
   {
     label: 'Currently',
@@ -82,7 +83,7 @@ export const ABOUT_ROWS = [
       'Working as a Business Analyst at MTN Ghana, with a current focus on analyzing and automating business processes.',
     sideTitle: 'Stack',
     sideType: 'stack',
-    sideContent: STACK_COLUMNS,
+    sideList: 'stackColumns',
   },
   {
     label: 'Formerly',
@@ -94,27 +95,27 @@ export const ABOUT_ROWS = [
   },
   {
     label: 'Projects',
-    content: PROJECTS,
+    contentList: 'projects',
     contentType: 'projectLinks',
   },
   {
     label: 'Skills',
-    content: SKILLS,
+    contentList: 'skills',
     contentType: 'list',
   },
   {
     label: 'Blog Posts',
-    content: BLOG_POSTS,
+    contentList: 'blogPosts',
     contentType: 'links',
   },
   {
     label: 'Certificates',
-    content: CERTIFICATES,
+    contentList: 'certificates',
     contentType: 'list',
   },
   {
     label: 'Education',
-    content: EDUCATION,
+    contentList: 'education',
     contentType: 'list',
   },
 ];

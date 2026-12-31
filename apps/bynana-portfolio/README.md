@@ -9,7 +9,7 @@ ByNana Portfolio is Nana Aba Ackah's public portfolio site. It presents projects
 - `src/pages/`: Astro file-based routes, including generated project and article pages
 - `src/layouts/BaseLayout.astro`: canonical metadata, social cards, and JSON-LD foundation
 - `src/views/`: server-rendered React views retained during the visual-parity migration
-- `src/content/`: all editable page content as plain data: case studies, articles, SEO/AEO metadata, and the Home, About, Résumé, Projects and Contact content. Icons are named by key; each page maps keys to icon components. The Dev ERP portfolio editor will manage these records.
+- `src/content/`: all editable page content as plain data: case studies, articles, SEO/AEO metadata, and the Home, About, Résumé, Projects and Contact content. Icons are named by key; each page maps keys to icon components. The Dev ERP portfolio editor will manage these records. `src/content/portfolioContent.js` assembles them into one document in the shared format from `@faako/validation/portfolio-content`; `tests/content-format.test.mjs` checks it passes the format, names only existing images and documents, links only to pages the site builds, and uses only icons the pages map.
 - `public/fonts/`: current custom font assets used by the site
 - `public/_redirects`: SPA fallback routing
 - `.env.example`: local public configuration reference
