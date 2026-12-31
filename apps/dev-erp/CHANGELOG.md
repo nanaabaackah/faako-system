@@ -1,6 +1,6 @@
 # Dev ERP changelog
 
-## Unreleased
+## 1.0.1 (31 December 2026)
 
 **Added**
 - Nightly archival of old System Health records, off until a checked backup restore date is set in `MONITORING_ARCHIVAL_BACKUP_VERIFIED_ON`.
