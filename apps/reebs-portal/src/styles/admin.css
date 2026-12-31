@@ -15986,6 +15986,14 @@ body.admin-theme .portal-app-shell .portal-sidebar__link {
   min-height: 44px;
 }
 
+/* The shared sidebar stacks at 1400, above the shared dialog layer (1200). On
+   phones its sticky top bar then covered the top of every side panel, title and
+   close button included. In the portal it sits under dialogs and above page
+   content (1000). Water keeps the shared value. */
+body.admin-theme .portal-app-shell .portal-sidebar {
+  z-index: 1150;
+}
+
 body.admin-theme .portal-app-shell .portal-sidebar__group-label {
   padding-inline: var(--sys-space-4, 16px);
 }

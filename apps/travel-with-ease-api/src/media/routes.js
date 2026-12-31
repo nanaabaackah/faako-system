@@ -99,6 +99,42 @@ export function mediaRoutes({ service, auth }) {
       res.status(200).json(createSuccessResponse({ results }, { requestId: req.requestId }));
     },
   );
+  // HEIC/HEIF only: the original, for the CMS to convert to JPEG.
+  router.get(
+    "/drive/:id/source",
+    auth.requirePermission("media.write"),
+    async (req, res) => {
+      const source = await service.driveSource(driveId.parse(req.params.id));
+      res.setHeader("Content-Type", source.mimeType);
+      res.setHeader("Content-Disposition", "attachment; filename=drive-source.heic");
+      res.setHeader("Cache-Control", "private, no-store");
+      res.send(source.bytes);
+    },
+  );
+  router.post(
+    "/drive/:id/import-converted",
+    auth.requireMutation,
+    auth.requirePermission("media.write"),
+    express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES, inflate: false }),
+    async (req, res) => {
+      let alt;
+      try {
+        alt = decodeURIComponent(req.get("X-Media-Alt") || "");
+      } catch {
+        throw new ContentError(400, "validation_error", "Image metadata is invalid.");
+      }
+      const input = mediaMetadataSchema
+        .extend({ fileId: driveId, version: z.string().regex(/^\d{1,30}$/) })
+        .strict()
+        .parse({ fileId: req.params.id, version: req.query.version, alt });
+      res.status(201).json(
+        createSuccessResponse(
+          await service.importConvertedDrive(input, req.body, req.get("Content-Type"), req.staff, req.requestId),
+          { requestId: req.requestId },
+        ),
+      );
+    },
+  );
   router.get(
     "/drive/:id/preview",
     auth.requirePermission("media.write"),

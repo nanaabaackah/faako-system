@@ -8,13 +8,16 @@ import { readNotificationConfig } from "../notifications/resend.js";
 import { visiblePackDocuments } from "./pack-documents.js";
 import { activeTransactionalCopy } from "../notifications/transactional-templates.js";
 
-// Phase 4 hosted acceptance only. Production remains fail-closed regardless
-// of environment flags until a separate reviewed production release.
+// Travel Pack emails and client links, on staging and production only.
+// Production sends to the pack's recipients; staging sends every email to the
+// test mailbox and also needs the explicit acceptance switch.
+const packEnvironments=["staging","production"];
 export function readPackDeliveryConfig(env=process.env) {
-  if (env.APP_ENV !== "staging" || env.TWE_PACK_STAGING_ACCEPTANCE_ENABLED !== "true" || env.TWE_PACK_DELIVERY_ENABLED !== "true" || env.TWE_PACK_CLIENT_ENABLED !== "true") return null;
+  if (!packEnvironments.includes(env.APP_ENV) || env.TWE_PACK_DELIVERY_ENABLED !== "true" || env.TWE_PACK_CLIENT_ENABLED !== "true") return null;
+  if (env.APP_ENV==="staging" && env.TWE_PACK_STAGING_ACCEPTANCE_ENABLED !== "true") return null;
   const config=readProposalLinkConfig(env);
   const notification=readNotificationConfig(env);
-  if (!config || !notification || config.environment!=="staging" || notification.environment!=="staging") throw new Error("Travel pack staging configuration is incomplete.");
+  if (!config || !notification || config.environment!==env.APP_ENV || notification.environment!==env.APP_ENV) throw new Error("Travel pack delivery configuration is incomplete.");
   return config;
 }
 export function packPayload(config,share,capabilities,staff=false,copy=undefined) {

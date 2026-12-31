@@ -41,6 +41,8 @@ export function createDriveScanner(service, { now = Date.now, logger } = {}) {
         for (const item of result.items) {
           if (item.eligible === false) { status.notEligible++; continue; }
           if (item.importedId || item.archived) continue;
+          // HEIC/HEIF is converted in the CMS, so staff import it themselves.
+          if (item.conversion) { status.notEligible++; continue; }
           if (!item.syncEligible) { status.needsDescription++; continue; }
           candidates.push(item);
         }

@@ -63,3 +63,14 @@ test("the legacy Water URL redirects to the separately deployed Water app", () =
   assert.match(routeSource, /path:\s*"\/admin\/water",\s*domain:\s*"water",\s*externalRedirect:\s*WATER_APP_URL/);
   assert.doesNotMatch(routeSource, /loadWaterPage|AdminWater\/AdminWater/);
 });
+
+test("D5: /admin/suppliers opens Suppliers and the old /admin/vendors link redirects", () => {
+  assert.match(
+    routeSource,
+    /path:\s*"\/admin\/suppliers",\s*domain:\s*"vendors",\s*component:\s*Vendors,\s*auth:\s*true,\s*access:\s*"privileged",\s*module:\s*K\.SUPPLIERS/
+  );
+  assert.match(
+    routeSource,
+    /path:\s*"\/admin\/vendors",\s*domain:\s*"vendors",\s*redirect:\s*"\/admin\/suppliers",\s*module:\s*K\.SUPPLIERS/
+  );
+});

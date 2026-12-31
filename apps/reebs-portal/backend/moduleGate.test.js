@@ -77,23 +77,26 @@ test("RB-10: browser preflight requests are never refused by the gate", () => {
   assert.equal(evaluateReebsModuleGate("orders", { method: "OPTIONS" }).allowed, true);
 });
 
-test("RB-10: Stock and Water can still read suppliers, but supplier writes are refused", () => {
-  assert.equal(evaluateReebsModuleGate("vendors", { method: "GET", hasCredentials: true }).allowed, true);
-  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
-    assert.equal(evaluateReebsModuleGate("vendors", { method, hasCredentials: true }).allowed, false, method);
+// v1.1.0 switches Customers and Suppliers on (SH-01). The read-only exceptions for
+// vendors and Water customers stay in the gate: they apply again if either module
+// is switched off as a rollback.
+test("v1.1: Suppliers is on, so supplier reads and writes reach the handler", () => {
+  for (const method of ["GET", "POST", "PUT", "PATCH"]) {
+    assert.equal(evaluateReebsModuleGate("vendors", { method, hasCredentials: true }).allowed, true, method);
   }
 });
 
-test("RB-10: Water keeps its customer records; the CRM itself is refused", () => {
-  for (const method of ["GET", "POST", "PATCH"]) {
+test("v1.1: Customers is on, so the CRM and contact requests reach their handlers", () => {
+  for (const method of ["GET", "POST", "PUT", "PATCH"]) {
+    assert.equal(evaluateReebsModuleGate("customers", { method, hasCredentials: true, query: {} }).allowed, true, method);
     assert.equal(
       evaluateReebsModuleGate("customers", { method, hasCredentials: true, query: { scope: "water" } }).allowed,
       true,
-      method
+      `Water ${method}`
     );
   }
-  assert.equal(evaluateReebsModuleGate("customers", { method: "GET", hasCredentials: true, query: {} }).allowed, false);
-  assert.equal(evaluateReebsModuleGate("contactRequests", { method: "GET", hasCredentials: true }).allowed, false);
+  assert.equal(evaluateReebsModuleGate("contactRequests", { method: "GET", hasCredentials: true }).allowed, true);
+  assert.equal(evaluateReebsModuleGate("contactRequests", { method: "PATCH", hasCredentials: true }).allowed, true);
 });
 
 test("RB-10: anonymous website commerce requests keep the handler's paused-commerce response", () => {
@@ -119,7 +122,7 @@ test("RB-10: the API refuses inactive modules before any handler or database wor
   context.after(() => new Promise((resolve) => server.close(resolve)));
   const headers = { Origin: "http://localhost:5174", Authorization: "Bearer test-session", "X-Request-Id": "req_rb10_gate_test" };
 
-  for (const route of ["/api/orders", "/api/v1/customers", "/api/payments", "/api/accounting-journals"]) {
+  for (const route of ["/api/orders", "/api/v1/bookings", "/api/payments", "/api/accounting-journals"]) {
     const response = await fetch(`http://127.0.0.1:${port}${route}`, { headers });
     assert.equal(response.status, 403, route);
     const body = await response.json();

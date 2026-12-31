@@ -258,6 +258,10 @@ export async function handler(event = {}) {
         ...customer,
         segmentOverride: "active",
         matchByName: false,
+      }, {
+        source: "website",
+        actorLabel: "Storefront checkout",
+        requestId: requestId || null,
       });
       const payload = sanitizePublicCheckoutPayload({
         ...body,
