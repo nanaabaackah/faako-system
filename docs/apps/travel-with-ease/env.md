@@ -150,6 +150,13 @@ Additional implemented names (values belong in provider secret stores):
   Superadmin enables automatic requests in Feedback & Reviews settings, and only
   trips ending after that moment are included. Staging and other non-production
   environments send every feedback email to the staging test mailbox.
+- Automatic trip completion: `TWE_TRIP_AUTOCOMPLETE_ENABLED` (`true` or unset),
+  set per environment on the notification worker (which runs it) and the API
+  (which only reports it in Closeout settings). Unset, the worker counts overdue
+  trips once a day and changes nothing. Needs migrations 053 and 054. Owner
+  closeout summaries use the existing staff email sender and go to the test
+  mailbox outside production. See
+  [trip-lifecycle-closeout.md](trip-lifecycle-closeout.md).
 - Publication: Railway injects `RAILWAY_GIT_COMMIT_SHA` into Git-linked API/worker services; no manual `TWE_RELEASE_SHA` is required. Keep both services deployed from the same reviewed commit. Configure `TWE_PUBLIC_SITE_ORIGIN` and `TWE_PUBLIC_API_ORIGIN`. Build CLI sets private local `TWE_CONTENT_SNAPSHOT`,
   `TWE_BUILD_PUBLIC_DIR`, `TWE_BUILD_OUT_DIR`; never accept these from public API input.
 - Web: `PUBLIC_APP_ENV`, `PUBLIC_SITE_INDEXABLE`; production indexing is explicit.

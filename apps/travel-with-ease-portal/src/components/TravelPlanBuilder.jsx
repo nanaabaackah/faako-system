@@ -8,6 +8,8 @@ import HistoryDisclosure from "./HistoryDisclosure.jsx";
 import TravelCurrencyField from "./TravelCurrencyField.jsx";
 import PackDeliveryPanel from "./PackDeliveryPanel.jsx";
 import TravelPlanFeedbackPanel from "./TravelPlanFeedbackPanel.jsx";
+import TripCloseoutPanel from "./TripCloseoutPanel.jsx";
+import { tripLifecycleChip } from "../lib/tripLifecycle.js";
 import { AnonymisedNotice, RetentionHold } from "./DataRetention.jsx";
 import CommunicationHistory from "./CommunicationHistory.jsx";
 import BookingAttachments from "./BookingAttachments.jsx";
@@ -358,6 +360,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
   const [previewViewport, setPreviewViewport] = useState("desktop");
   const [deliveryAction, setDeliveryAction] = useState(null);
   const [newSectionType, setNewSectionType] = useState("itinerary");
+  const [feedbackRevision, setFeedbackRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -394,7 +397,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
   useEffect(() => { onBusyChange?.(loading || Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"); return () => onBusyChange?.(false); }, [loading, busy, paymentBusy, participantBusy, saveState.status, onBusyChange]);
 
   const edit = updater => {
-    if (actionLock.current || paymentBusy || (record?.amendment_status||record?.status) !== "draft" || (record.stage === "pack" && !depositConfirmed) || !session.user.permissions.includes("plans.write")) return;
+    if (actionLock.current || paymentBusy || record?.completed_at || (record?.amendment_status||record?.status) !== "draft" || (record.stage === "pack" && !depositConfirmed) || !session.user.permissions.includes("plans.write")) return;
     const next = typeof updater === "function" ? updater(bodyRef.current) : updater;
     bodyRef.current = next;
     setBody(next);
@@ -489,21 +492,25 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
   const workingStatus=record.amendment_status||record.status;
   const updating=Boolean(record.amendment_status);
   const canWrite=session.user.permissions.includes("plans.write");
+  // A completed trip is read-only until an Owner or Superadmin reopens it.
+  const tripClosed=Boolean(record.completed_at);
+  const tripChip=tripLifecycleChip(record);
+  const isTrip=Boolean(tripChip);
   // Proposals are for group trips only; older non-group proposals stay readable.
   const notGroupProposal=record.stage==="proposal"&&record.proposal_allowed===false;
   // Group Travel Packs get one seat box per traveller: the larger of the trip's
   // traveller count and the participants who accepted the proposal.
   const groupTravellers=Array.isArray(record.group_travellers)?record.group_travellers:[];
   const seatGroup=record.stage==="pack"&&record.group_trip?{travellers:groupTravellers,count:Math.max(groupTravellers.length,body.trip.travellerCount||0,1)}:null;
-  const canTurnIntoPlan=notGroupProposal&&!record.proposal_shared&&canWrite&&!updating&&!record.related_pack_id&&["draft","ready_for_review","approved"].includes(record.status);
-  const canStartUpdate=!notGroupProposal&&canWrite&&planningAllowed&&!updating&&Boolean(record.approved_revision_id)&&(record.stage==="proposal"?["approved","sent","viewed","accepted","declined","expired"].includes(record.status):["approved","delivered"].includes(record.status));
-  const editable = planningAllowed && workingStatus === "draft" && canWrite;
+  const canTurnIntoPlan=!tripClosed&&notGroupProposal&&!record.proposal_shared&&canWrite&&!updating&&!record.related_pack_id&&["draft","ready_for_review","approved"].includes(record.status);
+  const canStartUpdate=!tripClosed&&!notGroupProposal&&canWrite&&planningAllowed&&!updating&&Boolean(record.approved_revision_id)&&(record.stage==="proposal"?["approved","sent","viewed","accepted","declined","expired"].includes(record.status):["approved","delivered"].includes(record.status));
+  const editable = !tripClosed && planningAllowed && workingStatus === "draft" && canWrite;
   const sectionOptions = travelPlanSectionOptionsFor(record?.stage);
   const outstanding = record.stage === "pack" ? packOutstanding(body) : [];
   const missingCount = sectionOptions.filter(([type]) => !body.sections.some(section => section.type === type)).length;
   return <section className="travel-plan-builder" aria-label={`Edit ${body.trip.title}`}>
     <header className="travel-plan-builder__header">
-      <div><Button type="button" variant="secondary" disabled={Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"} onClick={requestBack}>Back to {record.stage === "pack" ? "Travel Packs" : "Proposals"}</Button><h2>{body.trip.title}</h2><p className="travel-plan-builder__meta">{record.reference} · {label(travelPlanStatus(record))}{updating&&" · Update "+label(record.amendment_status)}{record.client_updated_at&&` · Updated ${updatedDate(record.client_updated_at)}`}</p></div>
+      <div><Button type="button" variant="secondary" disabled={Boolean(busy) || paymentBusy || participantBusy || saveState.status === "saving"} onClick={requestBack}>Back to {record.stage === "pack" ? "Travel Packs" : "Proposals"}</Button><h2>{body.trip.title}</h2>{tripChip&&<StatusPill className="travel-plan-builder__trip" tone={tripChip.tone}>{tripChip.label}</StatusPill>}<p className="travel-plan-builder__meta">{record.reference} · {label(travelPlanStatus(record))}{updating&&" · Update "+label(record.amendment_status)}{record.client_updated_at&&` · Updated ${updatedDate(record.client_updated_at)}`}</p></div>
     </header>
     <RetentionHold api={api} session={session} type="travel_plan" id={record.id}
       hold={record.retention_hold_at ? { reason: record.retention_hold_reason, heldAt: record.retention_hold_at } : null}
@@ -517,7 +524,7 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
         {updating&&workingStatus==="approved"&&canApprove&&<Button type="button" variant="primary" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy==="update/publish"} loadingLabel="Publishing…" onClick={()=>setConfirmPublishUpdate(true)}>Publish update</Button>}
         {canTurnIntoPlan&&<Button type="button" variant="primary" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy==="turn-into-travel-plan"} loadingLabel="Turning…" onClick={()=>setConfirmTurn(true)}>Turn into travel plan</Button>}
         {canStartUpdate&&<Button type="button" variant="primary" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy==="start-update"} loadingLabel="Opening…" onClick={()=>transition("start-update")}>{record.stage==="pack"?"Update Travel Pack":"Update Proposal"}</Button>}
-        {record.stage==="pack"&&record.proposal_snapshot_revision_id&&canWrite&&!updating&&<Button type="button" variant="secondary" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy==="start-proposal-update"} loadingLabel="Creating…" onClick={()=>transition("start-proposal-update")}>Update proposal</Button>}
+        {record.stage==="pack"&&record.proposal_snapshot_revision_id&&canWrite&&!updating&&!tripClosed&&<Button type="button" variant="secondary" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy==="start-proposal-update"} loadingLabel="Creating…" onClick={()=>transition("start-proposal-update")}>Update proposal</Button>}
         {["ready_for_review","approved"].includes(workingStatus)&&canApprove&&(!canStartUpdate||updating)&&<Button type="button" variant="secondary" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy===(updating?"update/return":"return-draft")} loadingLabel="Returning…" onClick={()=>setConfirmReturn(true)}>{workingStatus==="approved"?"Reopen draft":"Return for correction"}</Button>}
         {updating&&(canApprove||(canWrite&&workingStatus==="draft"))&&<Button type="button" variant="secondary" disabled={Boolean(busy)||paymentBusy||participantBusy} loading={busy==="update/discard"} loadingLabel="Discarding…" onClick={()=>setConfirmDiscardUpdate(true)}>Discard update</Button>}
       </div>
@@ -525,13 +532,16 @@ export default function TravelPlanBuilder({ api, session, reference, onBack, onO
     {error && <InlineNotice tone="danger" title="Travel plan request unsuccessful" message={error}/>} 
     {saveState.error && <InlineNotice tone="danger" title="Draft not saved" message={saveState.error}/>} 
     {record.stage==="pack"&&record.status!=="delivered"&&outstanding.length>0&&<InlineNotice tone="warning" title="Before sending" message={outstanding.map(item=>item.label).join(" · ")}/>}
+    {tripClosed&&<InlineNotice tone="info" dismissible={false} title="Trip completed" message="This trip is read-only. Notes, payments, refunds and feedback still work. An Owner or Superadmin can reopen it to make changes."/>}
     {updating&&<InlineNotice tone="info" title={workingStatus==="approved"?"Update approved, not published":"Unpublished update"} message="Clients continue to see the previous approved version."/>}
     {notGroupProposal&&<InlineNotice tone="info" dismissible={false} title="Not a group trip" message={record.proposal_shared?"Proposals are only for group trips. Links already sent keep working and can be revoked, but this proposal can’t be sent again.":"Proposals are only for group trips. Turn this into a travel plan to deliver it as a Travel Pack."}/>}
+    {isTrip && <TripCloseoutPanel api={api} session={session} reference={reference} disabled={Boolean(busy)||paymentBusy||participantBusy}
+      onChange={view => { setRecord(current => ({ ...current, lifecycle: view.lifecycle, closeout_overdue: view.overdue, completed_at: view.completion?.at ?? null, cancelled_at: view.cancellation?.at ?? null })); setFeedbackRevision(value => value + 1); }}/>}
     {record.stage === "proposal" && (!notGroupProposal||record.proposal_shared) && <ProposalParticipantsPanel api={api} session={session} record={record} sendAllowed={!notGroupProposal} showRoster={!updating && ["approved","sent","viewed","accepted","declined","expired"].includes(record.status)} disabled={Boolean(busy)} onBusyChange={setParticipantBusy} onConvert={()=>setConvertOpen(true)}/>}
     <ConversionSummary api={api} reference={reference} open={convertOpen} converting={busy==="convert"} onCancel={()=>setConvertOpen(false)} onConfirm={async()=>{await transition("convert");setConvertOpen(false);}}/>
     {record.stage === "pack" && <TravelPlanPaymentPanel api={api} session={session} reference={reference} currency={body.trip.currency} disabled={Boolean(busy)} onBusyChange={setPaymentBusy} onDepositChange={setDepositConfirmed}/>}
     {!updating && record.stage==="pack" && ["approved","delivered"].includes(record.status) && <PackDeliveryPanel api={api} session={session} record={record} disabled={Boolean(busy)||paymentBusy} onBusyChange={setParticipantBusy} onPrimaryActionChange={setDeliveryAction}/>}
-    {!updating && record.id && session.user.permissions?.includes("feedback.read") && ((record.stage==="pack" && ["approved","delivered"].includes(record.status)) || (record.stage==="proposal" && record.status==="accepted")) && <TravelPlanFeedbackPanel api={api} session={session} record={record}/>}
+    {!updating && record.id && session.user.permissions?.includes("feedback.read") && ((record.stage==="pack" && ["approved","delivered"].includes(record.status)) || (record.stage==="proposal" && record.status==="accepted")) && <TravelPlanFeedbackPanel key={feedbackRevision} api={api} session={session} record={record}/>}
     {record.stage === "pack" && !planningAllowed && record.status === "draft" && <p className="travel-plan-section-note">Confirm the required deposit to unlock planning.</p>}
     {["approved","sent","viewed","accepted","declined","expired","delivered"].includes(record.status)&&<CommunicationHistory api={api} reference={reference}/>}
     {editable && <form className="travel-plan-builder__form" onSubmit={save}><fieldset className="travel-plan-edit-lock" disabled={Boolean(busy) || paymentBusy || participantBusy}>

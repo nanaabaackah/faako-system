@@ -4,6 +4,7 @@ import { TravelPlanRepository } from "../../src/travel-plans/repository.js";
 import { TravelPlanPayments } from "../../src/travel-plans/payments.js";
 import { TravelPackDelivery } from "../../src/travel-plans/pack-delivery.js";
 import { FeedbackRepository } from "../../src/feedback/repository.js";
+import { TripCloseout } from "../../src/travel-plans/closeout.js";
 import { FeedbackOutbox, deliverOneFeedback } from "../../src/feedback/outbox.js";
 import { createFeedbackCapabilities } from "../../src/feedback/capabilities.js";
 import { WebsiteReviews } from "../../src/feedback/reviews.js";
@@ -149,14 +150,18 @@ export async function feedbackChecks({ pool, organisationId, otherOrg, staffId }
     // Cancelling the trip stops pending requests but keeps answers.
     await pool.query(`INSERT INTO twe.feedback_requests(id,organisation_id,environment,plan_id,source,recipient_email,recipient_name,trip_label,trip_end_date,status,due_at)
       VALUES($1,$2,'test',$3,'automatic','second@example.invalid','Second Traveller','Feedback trip',$4,'scheduled',now()+interval '1 day')`, [randomUUID(), organisationId, plan.id, day(-4)]);
-    await repo.setTripCancelled(plan.id, true, owner, "feedback-trip-cancel");
+    const closeout = new TripCloseout(pool, organisationId, "test");
+    const planVersion = async () => (await pool.query("SELECT version FROM twe.travel_plans WHERE id=$1", [plan.id])).rows[0].version;
+    await closeout.cancel(plan.reference, { expectedVersion: await planVersion(), idempotencyKey: randomUUID(), reason: "Synthetic cancellation",
+      // The drill's pack email is still queued, which blocks cancelling unless overridden in writing.
+      overrides: [{ item: "pack_delivery", reason: "Synthetic: the client asked us to stop" }] }, owner, "feedback-trip-cancel");
     assert.deepEqual((await pool.query("SELECT recipient_email,status FROM twe.feedback_requests WHERE organisation_id=$1 AND plan_id=$2 ORDER BY recipient_email", [organisationId, plan.id])).rows,
       [{ recipient_email: "ama-feedback@example.invalid", status: "submitted" }, { recipient_email: "second@example.invalid", status: "cancelled" }]);
     assert.equal((await repo.runSchedule()).created, 0);
     const panel = await repo.planRecipients(plan.id);
     assert.equal(panel.cancelled, true);
     await assert.rejects(repo.sendForPlan(plan.id, "second@example.invalid", editor, "feedback-send-cancelled"), { status: 409 });
-    await repo.setTripCancelled(plan.id, false, owner, "feedback-trip-restore");
+    await closeout.restore(plan.reference, { expectedVersion: await planVersion(), idempotencyKey: randomUUID(), reason: "Synthetic restore" }, owner, "feedback-trip-restore");
 
     // Private notes go after 24 months, unless follow-up is still open.
     await pool.query("UPDATE twe.feedback_responses SET submitted_at=now()-interval '25 months' WHERE organisation_id=$1 AND request_id=$2", [organisationId, request.id]);

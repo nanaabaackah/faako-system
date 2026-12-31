@@ -20,6 +20,9 @@ Act and any other law that applies before switching retention on in production.
 | Feedback private notes | Cleared (existing job) | 24 months, unless follow-up is open |
 | Email queue entries | Deleted (existing jobs) | 60 days (review requests), 180 days (feedback) |
 
+Completing or cancelling a trip doesn't change these periods. Owner closeout
+summaries hold only staff and trip references and have no clean-up job yet.
+
 Payments and fee terms are financial records and are never touched. They stay
 for the applicable legal and contractual periods.
 
@@ -30,8 +33,10 @@ Records stay so reports, counts and money still add up. What goes:
 - **Enquiry:** name, email, phone, answers, notes, questionnaire answers and
   correction requests. The destination, service, package, status and dates stay.
 - **Travel plan:** traveller names and emails, client comments, the plan
-  contents (which name the travellers) and the plan title. The reference,
-  destination, dates, status, totals and payments stay.
+  contents (which name the travellers), the plan title, the closeout note and
+  cancellation reason. Closeout history reasons, notes and override reasons
+  become "Removed". The reference, destination, dates, status, completion and
+  cancellation dates, totals and payments stay.
 - **Email history:** the address, name, subject and provider details. The
   template, status and dates stay.
   Questionnaire sends keep who sent them, when, the version and link expiry,
