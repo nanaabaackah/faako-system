@@ -1,6 +1,6 @@
 # REEBS Portal 1.1.0 — release plan
 
-Prepared 30 December 2026. **Not released.** This page records what REEBS
+Prepared 30 December 2026; released 31 December (see Outcome). This page records what REEBS
 Portal 1.1.0 contains, the order it reaches production in, and the rollback
 targets. It isn't evidence that any step happened. Record each step's outcome
 where it says so below.
@@ -108,8 +108,8 @@ The three 1.0.0 differences, re-checked on 31 Dec 2026:
 | Component | Rollback target |
 | --- | --- |
 | Repository | `main` at `ceba8775a` (31 Dec 2026, TWE 1.1.1), the last `main` before REEBS Portal 1.1.0. REEBS Portal 1.0.0 is `a36f96a1d`. |
-| Portal API (Railway) | Previous production deployment: record its ID here before step 3 |
-| Portal (Cloudflare Pages) | Previous production deployment: record its ID here before step 3 |
+| Portal API (Railway) | The production deployment of `f5863a342`, which the API ran before the release |
+| Portal (Cloudflare Pages) | The production deployment before 31 Dec 2026, 09:12 UTC (IDs not recorded) |
 | Database | Backup point from step 1. Prefer forward fixes: the migrations only add indexes and columns, and older code ignores them. |
 
 To switch the two modules off without other changes, remove `customers` and
@@ -123,8 +123,13 @@ commit.
 
 | Step | Outcome |
 | --- | --- |
-| 1. Backup | |
-| 2. Duplicate count | |
-| 3. Portal API and portal | |
-| 4. Checks | |
-| 5. Tag | |
+| 1. Backup | The owner confirmed a backup point before #443 was merged (31 Dec). |
+| 2. Duplicate count | The owner confirmed the read-only count of active customers sharing a normalised email or phone was 0 (31 Dec), as on 30 Dec. |
+| 3. Portal API and portal | #443 merged to `main` as `da0e2bd91` (31 Dec, 09:12 UTC). By 09:17 `/api/health` reported that commit with the database ready, so both migrations applied at start-up. The API ran `f5863a342` before. The portal build serving by 09:26 lists Customers and Suppliers as active. Pages deployment IDs were not recorded. |
+| 4. Checks | Read-only, signed out: customers, enquiries and suppliers ask for sign-in; Orders and Payments are refused as switched off; the public `/api/inventory` still lists 1,067 items with `stockStatus` and without counts, SKUs, cost or supplier fields; the portal and REEBS Water sign-in pages load at 1280 and 390 px with no page errors. The owner approved the tag after the signed-in checks (31 Dec). |
+| 5. Tag | `reebs-portal-v1.1.0` on `da0e2bd91`, with a GitHub release (31 Dec). |
+
+`main` still has three customer dialog files that develop deleted in #436
+(`CustomerCreateModal.jsx`, `CustomerDetailModal.jsx`, `useCustomerDialog.js`
+under `src/pages/AdminCustomers`). Nothing imports them. Remove them in the
+next portal release.
