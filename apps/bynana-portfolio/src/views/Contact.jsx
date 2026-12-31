@@ -8,50 +8,15 @@ import { BsLinkedin } from 'react-icons/bs';
 import { InlineNotice } from '@faako/ui';
 import ExploreMore from '../components/ExploreMore';
 import '../styles/pages/Contact.css';
+import { CONTACT_EMAIL, contactLinks, contactFocusAreas } from '../content/contact';
+
+// Content names icons by key; the page decides which icon component each key shows.
+const ICONS = { BsLinkedin, CalendarTick, DocumentDownload, SiGithub, SiGmail };
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const LAST_SUBMISSION_KEY = 'bynana-contact-last-submission';
 const CONTACT_SUBMIT_ENDPOINT = import.meta.env.VITE_CONTACT_SUBMIT_ENDPOINT || '';
-const CONTACT_EMAIL = 'nanaabaackah@gmail.com';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const contactLinks = [
-  {
-    href: 'https://dev.nanaabaackah.com/book',
-    label: 'Book a session',
-    icon: CalendarTick,
-  },
-  {
-    href: 'mailto:nanaabaackah@gmail.com',
-    label: 'Email',
-    icon: SiGmail,
-  },
-  {
-    href: 'https://www.linkedin.com/in/nana-aba-ackah/',
-    label: 'LinkedIn',
-    icon: BsLinkedin,
-  },
-  {
-    href: 'https://github.com/nanaabaackah/',
-    label: 'GitHub',
-    icon: SiGithub,
-  },
-  {
-    href: '/documents/Nana Aba Ackah Resume.pdf',
-    label: 'Resume',
-    icon: DocumentDownload,
-    iconVariant: 'Bold',
-  },
-];
-
-const contactFocusAreas = [
-  'Product strategy',
-  'ERP modernization',
-  'Internal tools',
-  'Frontend systems',
-  'Automation',
-  'Technical advisory',
-];
 
 const normalizeTag = (value = '') =>
   value
@@ -338,7 +303,7 @@ const ContactContent = ({
                   data-scroll-reveal="fadeInUp"
                 >
                   <div className="contact-link__icon" aria-hidden="true">
-                    {React.createElement(icon, {
+                    {React.createElement(ICONS[icon], {
                       size: 18,
                       ...(iconVariant ? { variant: iconVariant } : {}),
                       'aria-hidden': 'true',
