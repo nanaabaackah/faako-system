@@ -45,8 +45,20 @@ Keep that reader's sharing limited to approved media, not client documents.
 1. Put licensed JPEG/PNG/WebP images directly in the configured folder.
 2. In the staff portal, open Media → Refresh Drive folder. Pagination is explicit.
 3. Choose an image, supply alternative text and source/licence evidence, then
-   import it. Up to 8 MiB and 24 million decoded pixels; HEIC, SVG, shortcuts,
+   import it. Up to 8 MiB and 24 million decoded pixels; SVG, shortcuts,
    Google documents, inaccessible files and subfolder contents are not imported.
+   HEIC/HEIF photos (up to 8 MiB) are converted to JPEG in the CMS on import,
+   because the server cannot decode HEVC. The API reads the Drive original
+   again, confirms it is a HEIF photo whose shape matches the converted copy,
+   and stores the copy with the original's revision and checksum. Routes:
+   `GET /api/agent/media/drive/:id/source` and
+   `POST /api/agent/media/drive/:id/import-converted?version=N` (media.write,
+   CSRF on the import, both on the portal proxy allowlist). Automatic sync does
+   not import HEIC; it counts them as needing review. Their picker preview is
+   Drive's own thumbnail (`thumbnailLink`), fetched by the server with the
+   read-only token from Google thumbnail hosts only, redirects refused, at most
+   2 MiB; without one the picker shows the photo icon. The HEIC itself is not
+   downloaded for a preview.
 4. Open Content, choose a page and select the imported image. Save the draft.
 5. An authorised Owner requests publication through the existing reviewed build
    workflow. Confirm its deployment marker before calling the image live.

@@ -1,7 +1,10 @@
 # TWE 1.1.1 release plan
 
-Date: 30 December 2026. Status: release candidate, not yet in production.
-Production runs TWE 1.1.0 (tag `twe-v1.1.0`, `f5863a342`) on migration 052.
+Date: 30 December 2026. Status: **released**. #440 merged to main on
+30 December 2026 as `ceba8775a`, tagged `twe-v1.1.1`; the API and workers run
+1.1.1. Pack delivery stays off until the owner sets the two production
+switches below. Before this, production ran TWE 1.1.0 (tag `twe-v1.1.0`,
+`f5863a342`) on migration 052.
 
 ## What 1.1.1 contains
 
