@@ -5,7 +5,23 @@ import ExploreMore from '../components/ExploreMore';
 import '../styles/pages/About.css';
 import { SERVICES, STACK_COLUMNS, BLOG_POSTS, PROJECTS, SKILLS, CERTIFICATES, EDUCATION, ABOUT_CLARITY, ABOUT_ROWS } from '../content/about';
 
-function AboutRow({ row }) {
+// The lists an About row can name.
+const LISTS = {
+  blogPosts: BLOG_POSTS,
+  certificates: CERTIFICATES,
+  education: EDUCATION,
+  projects: PROJECTS,
+  services: SERVICES,
+  skills: SKILLS,
+  stackColumns: STACK_COLUMNS,
+};
+
+function AboutRow({ row: { contentList, sideList, ...fields } }) {
+  const row = {
+    ...fields,
+    content: contentList ? LISTS[contentList] : fields.content,
+    sideContent: sideList ? LISTS[sideList] : fields.sideContent,
+  };
   return (
     <article className="about-hero__row" data-scroll-reveal="fadeInUp">
       <p className="about-hero__label">{row.label}</p>
