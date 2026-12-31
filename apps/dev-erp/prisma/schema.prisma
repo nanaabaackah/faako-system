@@ -40,6 +40,8 @@ model Organization {
   clients                  Client[]
   profile                  OrganisationProfile?
   emailDeliveries          EmailDelivery[]
+  portfolioContent         PortfolioContent?
+  portfolioRevisions       PortfolioRevision[]
   projects                 Project[]
   projectTasks             ProjectTask[]
   trelloConnection         TrelloConnection?
@@ -1079,6 +1081,34 @@ model OrganisationProfile {
   updatedById         Int?
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
+}
+
+// The portfolio draft being edited, in the @faako/validation/portfolio-content format.
+model PortfolioContent {
+  id             Int          @id @default(autoincrement())
+  organizationId Int          @unique
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  draft          Json
+  revision       Int
+  checksum       String
+  updatedById    Int?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+// Every saved version of the portfolio draft. Rows are never changed.
+model PortfolioRevision {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  revision       Int
+  content        Json
+  checksum       String
+  source         String
+  createdById    Int?
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, revision])
 }
 
 // One row per email handed to the provider. Never the subject or the message.

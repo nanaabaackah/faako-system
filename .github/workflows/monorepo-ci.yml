@@ -315,7 +315,7 @@ jobs:
         run: |
           pnpm --filter @faako/dev-erp run db:generate
           pnpm --filter @faako/dev-erp exec node --test backend/invoices/paymentLedger.postgres.test.js backend/monitoring/monitoring.statistics.postgres.test.js
-          pnpm --filter @faako/dev-erp exec node --test backend/bookings/bookings.postgres.test.js
+          pnpm --filter @faako/dev-erp exec node --test backend/bookings/bookings.postgres.test.js backend/portfolio/portfolio.postgres.test.js
 
       - name: Verify Dev ERP database invariants (PostgreSQL 19, latest stable)
         env:
@@ -324,7 +324,7 @@ jobs:
           APP_ENV: test
         run: |
           pnpm --filter @faako/dev-erp exec node --test backend/invoices/paymentLedger.postgres.test.js backend/monitoring/monitoring.statistics.postgres.test.js
-          pnpm --filter @faako/dev-erp exec node --test backend/bookings/bookings.postgres.test.js
+          pnpm --filter @faako/dev-erp exec node --test backend/bookings/bookings.postgres.test.js backend/portfolio/portfolio.postgres.test.js
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()

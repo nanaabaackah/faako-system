@@ -27,6 +27,7 @@ export const DEV_ERP_MODULE_IDS: readonly [
   "projects",
   "proposals",
   "clients",
+  "portfolio",
   "faako-onboarding",
   "rent",
   "accounting",
