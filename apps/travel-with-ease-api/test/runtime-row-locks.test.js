@@ -15,6 +15,8 @@ const source = (file) => fs.readFileSync(path.join(root, file), "utf8");
 // Locks on dynamically named tables, keyed by file and the table expression.
 const dynamicTargets = {
   "src/travel-plans/amendment-publication.js|twe.${table}": ["proposal_shares", "travel_pack_shares"],
+  // TripCloseout.plan() reads twe.travel_plans p; the actions pass this lock clause in.
+  "src/travel-plans/closeout.js|p": ["travel_plans"],
   "src/travel-plans/recipient-verification.js|${this.verificationTable}": ["proposal_verifications", "travel_pack_verifications"],
   "src/travel-plans/repository.js|twe.${table}": ["enquiries", "travel_plan_templates"],
   "src/travel-plans/retention.js|v": ["proposal_verifications", "travel_pack_verifications"],

@@ -19,6 +19,9 @@ import {
 const joinClasses = (...values: Array<string | false | null | undefined>) =>
   values.filter(Boolean).join(" ");
 
+// Dialog parts are plain divs. An aside element may not take role="dialog",
+// and a header or footer element outside a sectioning element is read as the
+// page's banner or contentinfo landmark, so the dialog would add a second one.
 const renderDialogLayer = (content: ReactNode) =>
   typeof document === "undefined" ? content : createPortal(content, document.body);
 
@@ -239,7 +242,7 @@ export function ERPModal({
         })}
         {...props}
       >
-        <header className="ui-erp-dialog__header">
+        <div className="ui-erp-dialog__header">
           <div>
             {title ? <h2 id={titleId}>{title}</h2> : null}
             {description ? <p id={descriptionId}>{description}</p> : null}
@@ -249,9 +252,9 @@ export function ERPModal({
               <IconsaxIcon name="CloseCircle" />
             </ERPIconAction>
           ) : null}
-        </header>
+        </div>
         <div className="ui-erp-dialog__body">{children}</div>
-        {footer ? <footer className="ui-erp-dialog__footer">{footer}</footer> : null}
+        {footer ? <div className="ui-erp-dialog__footer">{footer}</div> : null}
       </div>
     </div>,
   );
@@ -281,7 +284,7 @@ export function ERPDrawer({
   const baseId = useId();
   const titleId = `${baseId}-title`;
   const descriptionId = `${baseId}-description`;
-  const drawerRef = useRef<HTMLElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   useDialogEscape(open, closeOnEscape && !closeDisabled, onClose, drawerRef);
   useDialogFocus(open, drawerRef, returnFocusRef);
 
@@ -297,7 +300,7 @@ export function ERPDrawer({
       className={joinClasses("ui-erp-dialog-backdrop", `ui-erp-dialog-backdrop--drawer-${side}`)}
       onMouseDown={handleBackdropMouseDown}
     >
-      <aside
+      <div
         ref={drawerRef}
         className={joinClasses("ui-erp-drawer", `ui-erp-drawer--${side}`, className)}
         role="dialog"
@@ -314,7 +317,7 @@ export function ERPDrawer({
         })}
         {...props}
       >
-        <header className="ui-erp-dialog__header">
+        <div className="ui-erp-dialog__header">
           <div>
             {title ? <h2 id={titleId}>{title}</h2> : null}
             {description ? <p id={descriptionId}>{description}</p> : null}
@@ -324,10 +327,10 @@ export function ERPDrawer({
               <IconsaxIcon name="CloseCircle" />
             </ERPIconAction>
           ) : null}
-        </header>
+        </div>
         <div className="ui-erp-dialog__body">{children}</div>
-        {footer ? <footer className="ui-erp-dialog__footer">{footer}</footer> : null}
-      </aside>
+        {footer ? <div className="ui-erp-dialog__footer">{footer}</div> : null}
+      </div>
     </div>,
   );
 }
