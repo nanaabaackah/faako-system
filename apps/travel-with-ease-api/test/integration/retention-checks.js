@@ -41,6 +41,16 @@ export async function retentionChecks({ pool, organisationId, staffId }) {
 
   await pool.query("UPDATE twe.travel_plans SET start_date = (now() - interval '13 months' - interval '6 days')::date, end_date = (now() - interval '13 months')::date WHERE id = $1", [plan.id]);
 
+  // Closeout words can name people, so they go with the rest of the plan's details.
+  if ((await one("SELECT cancelled_at FROM twe.travel_plans WHERE id = $1", [plan.id])).cancelled_at) {
+    await pool.query("UPDATE twe.travel_plans SET cancellation_reason = 'Ama fell ill' WHERE id = $1", [plan.id]);
+  } else {
+    await pool.query("UPDATE twe.travel_plans SET completed_at = now(), completion_method = 'manual', completed_by = $2, completion_note = 'Ama loved Kumasi' WHERE id = $1", [plan.id, staffId]);
+  }
+  await pool.query(`INSERT INTO twe.travel_plan_closeout_events (id, organisation_id, plan_id, event, method, actor_id, reason, note, overrides, idempotency_key, request_id)
+    VALUES ($1, $2, $3, 'trip_completed', 'manual', $4, 'Ama flew home early', 'Call Ama next year', $5, $6, 'retention-drill')`,
+  [randomUUID(), organisationId, plan.id, staffId, JSON.stringify([{ item: "credit", reason: "Ama keeps the credit" }]), randomUUID()]);
+
   const client = await pool.connect();
   await client.query("SET ROLE twe_test_runtime");
   const query = (...args) => client.query(...args);
@@ -101,6 +111,10 @@ export async function retentionChecks({ pool, organisationId, staffId }) {
     assert.deepEqual(await one("SELECT count(*)::int AS n, sum(amount_minor)::bigint AS total FROM twe.travel_plan_payments WHERE organisation_id = $1 AND plan_id = $2", [organisationId, plan.id]),
       paymentsBefore, "Payments are financial records and are never touched");
     assert.ok(await one("SELECT 1 AS ok FROM twe.audit_records WHERE action = 'retention.travel_plan_anonymised' AND record_id = $1", [plan.id]));
+    assert.deepEqual(await one("SELECT completion_note, cancellation_reason FROM twe.travel_plans WHERE id = $1", [plan.id]), { completion_note: null, cancellation_reason: null });
+    const closeoutEvent = await one("SELECT event, reason, note, overrides FROM twe.travel_plan_closeout_events WHERE plan_id = $1", [plan.id]);
+    assert.deepEqual(closeoutEvent, { event: "trip_completed", reason: "Removed", note: null, overrides: [{ item: "credit", reason: "Removed" }] },
+      "What happened stays; the words go");
 
     // The unsuccessful enquiry keeps reportable fields only.
     const enquiry = await one("SELECT contact, details, anonymised_at FROM twe.enquiries WHERE id = $1", [oldEnquiry]);

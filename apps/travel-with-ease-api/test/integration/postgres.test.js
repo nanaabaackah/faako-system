@@ -53,6 +53,7 @@ import { tripTypeChecks } from "./trip-type-checks.js";
 import { answerCorrectionChecks } from "./answer-correction-checks.js";
 import { questionnaireInvitationChecks } from "./questionnaire-invitation-checks.js";
 import { overpaymentNoticeChecks } from "./overpayment-notice-checks.js";
+import { closeoutChecks } from "./closeout-checks.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -2146,5 +2147,9 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
 
   await context.test("staff email the enquiry contact about unresolved credit, within limits, never with a changed amount", async () => {
     await overpaymentNoticeChecks({ pool, organisationId, otherOrg, staffId: preservedUser });
+  });
+
+  await context.test("trip lifecycle is derived from dates, filters and counts agree, and the closeout checklist reads live records", async () => {
+    await closeoutChecks({ pool, organisationId, otherOrg, staffId: preservedUser });
   });
 });
