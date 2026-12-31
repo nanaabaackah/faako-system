@@ -3,7 +3,7 @@ import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { reviewNotificationTemplate } from "./enquiry-template.js";
 
-const testMailbox = "testing@travelwitheasegh.com";
+export const testMailbox = "testing@travelwitheasegh.com";
 const email = z.string().email().max(254);
 const headings = Object.freeze({ review_requested: "Review requested", approved: "Review approved", returned: "Returned for correction",
   client_accepted: "Proposal accepted", client_declined: "Proposal declined", client_changes_requested: "Changes requested" });

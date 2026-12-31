@@ -8,11 +8,13 @@ import { ROLE_PERMISSIONS } from "../../../travel-with-ease-api/src/auth/permiss
 import { clientPreview } from "../../../travel-with-ease-api/src/travel-plans/client-preview.js";
 import { brandContrastChecks } from "../../../travel-with-ease-api/src/content/brand.js";
 import { conversionSummary } from "../../../travel-with-ease-api/src/travel-plans/conversion.js";
+import { confirmedTrip } from "../../../travel-with-ease-api/src/travel-plans/lifecycle.js";
 import { websiteSectionOrder } from "../../src/lib/websiteSections.js";
 import { addMissingTravelPlanSections, createTravelPlanDraft } from "../../src/lib/travelPlanDraft.js";
 import { createFeedbackFixture } from "./feedback.js";
 import { createRetentionFixture } from "./retention.js";
 import { createPaymentsFixture } from "./payments.js";
+import { createCloseoutFixture } from "./closeout.js";
 import { createQuestionnaireInvitationFixture } from "./questionnaire-invitations.js";
 import { QUESTIONNAIRE_ID, QUESTIONNAIRE_VERSION, applicableQuestionIds, branching, questions } from "../../../travel-with-ease-api/src/enquiries/questionnaires/index.js";
 import { validatedQuestionnaireSnapshot } from "../../../travel-with-ease-api/src/enquiries/questionnaire-validation.js";
@@ -39,7 +41,7 @@ function plannedQuestionnaireDemo(timestamp) {
     created_at: timestamp,
   };
 }
-export function createWorkspaceFixture({role='owner', interactivePreview=false}={}) {
+export function createWorkspaceFixture({role='owner', interactivePreview=false, closeoutTrips=false}={}) {
   if(!Object.hasOwn(ROLE_PERMISSIONS,role))role='owner';
   const templates = new Map([...Object.entries(defaultTemplateCopies), ...Object.entries(transactionalDefaults)].map(([slug, defaults]) => [slug, { version: 0, draft: { ...defaults }, active: { ...defaults }, active_version: null }]));
   for (const option of transactionalTemplateOptions.filter(item => !item.editable)) templates.set(option.slug, { version: 0, draft: null, active: null, active_version: null, editable: false });
@@ -145,6 +147,22 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
     currency:initialTravelBody.trip.currency,version:1,body:{...structuredClone(initialTravelBody),trip:{...initialTravelBody.trip,title:"Older proposal for a solo trip"}},updated_at:timestamp,
     approved_revision_id:"demo-proposal-approved-4",proposal_allowed:false,proposal_shared:false,revisions:[{version:1,stage:"proposal",actorName:"Demo Owner",created_at:timestamp}],
   }]]:[])]);
+  // Trips at each closeout stage, dated relative to today so they stay current.
+  if (closeoutTrips) {
+    const isoDay = offset => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+    const trip = (n, title, status, start, end, demoCloseout) => {
+      const body = structuredClone(demoPackBody);
+      body.trip = { ...body.trip, title, startDate: isoDay(start), endDate: isoDay(end) };
+      const reference = "TP-A1000000000" + n;
+      travelPlans.set(reference, { id: "a1000000-0000-4000-8000-00000000000" + n, reference, stage: "pack", status, source_kind: "enquiry", title, destination: body.trip.destination,
+        start_date: body.trip.startDate, end_date: body.trip.endDate, currency: body.trip.currency, version: 1, body, updated_at: timestamp, client_updated_at: timestamp,
+        approved_revision_id: "demo-pack-approved-" + n, demoCloseout, revisions: [{ version: 1, stage: "pack", actorName: "Demo Owner", created_at: timestamp }] });
+    };
+    trip(5, "Cape Town family trip", "delivered", -32, -25, { feedback: 1, follow_up: 1 });
+    trip(6, "Marrakech long weekend", "delivered", -6, -3, { pack_delivery: 1 });
+    trip(7, "Lisbon team offsite", "approved", -2, 3, {});
+    trip(8, "Zanzibar honeymoon", "approved", 20, 27, {});
+  }
   let signedIn = true;
   const fail = (status, message) => {
     throw Object.assign(new Error(message), { status });
@@ -154,6 +172,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
   const retention = createRetentionFixture({ session, fail, copy, enquiries, plans: travelPlans });
   const invitations = createQuestionnaireInvitationFixture({ session, fail, copy, enquiries });
   const payments = createPaymentsFixture({ session, fail, copy, plans: travelPlans, timestamp });
+  const closeout = createCloseoutFixture({ session, fail, copy, plans: travelPlans, payments });
   const pageBody = (page) => ({
     heading: `Demo ${page}`,
     body: "Synthetic draft. Changes stay in this browser tab and disappear on reload.",
@@ -272,6 +291,11 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
           stage.total++;
           stage.statuses[plan.status] = (stage.statuses[plan.status] || 0) + 1;
         }
+        counts.lifecycle = { planning: 0, upcoming: 0, in_progress: 0, awaiting_closeout: 0, completed: 0, cancelled: 0, archived: 0, overdue: 0 };
+        for (const plan of [...travelPlans.values()].map(closeout.decorate)) {
+          counts.lifecycle[plan.lifecycle]++;
+          if (plan.closeout_overdue) counts.lifecycle.overdue++;
+        }
         return copy(counts);
       }
       if (url.pathname === "/api/agent/travel-plans/attention") {
@@ -284,13 +308,19 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
           payments: list([]),
           credit: list(payments.credit()),
           upcoming: list(live.filter(plan => plan.start_date >= today && plan.start_date <= soon && (plan.stage === "pack" || plan.status === "accepted"))),
+          closeout: list(live.map(closeout.decorate).filter(plan => plan.lifecycle === "awaiting_closeout")
+            .sort((a, b) => Number(b.closeout_overdue) - Number(a.closeout_overdue) || a.end_date.localeCompare(b.end_date)).map(plan => ({ ...plan, overdue: plan.closeout_overdue }))),
         });
       }
       if (url.pathname === "/api/agent/travel-plans") {
         const stage = url.searchParams.get("stage");
-        const status = url.searchParams.get("status");
-        return copy({ items: [...travelPlans.values()].filter(item => (!stage || item.stage === stage) && (!status || item.status === status)).map(({ body: _body, revisions: _revisions, ...item }) => item) });
+        const status = url.searchParams.get("status"), lifecycle = url.searchParams.get("lifecycle");
+        const trips = url.searchParams.get("trips") === "true", overdue = url.searchParams.get("overdue") === "true";
+        return copy({ items: [...travelPlans.values()].map(closeout.decorate).filter(item => (!stage || item.stage === stage) && (!status || item.status === status)
+          && (!trips || confirmedTrip(item)) && (!lifecycle || item.lifecycle === lifecycle) && (!overdue || item.closeout_overdue)).map(({ body: _body, revisions: _revisions, ...item }) => item) });
       }
+      const closeoutResult = closeout.get(url);
+      if (closeoutResult !== undefined) return closeoutResult;
       const paymentsResult = payments.get(url);
       if (paymentsResult !== undefined) return paymentsResult;
       const participantsMatch=url.pathname.match(/^\/api\/agent\/travel-plans\/(TP-[A-F0-9]{12})\/participants$/);
@@ -324,7 +354,7 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       if (travelPlanMatch) {
         const plan = travelPlans.get(travelPlanMatch[1]);
         if (!plan) return fail(404, "Demo travel plan not found.");
-        return copy(travelPlanMatch[2] ? { items: plan.revisions } : plan);
+        return copy(travelPlanMatch[2] ? { items: plan.revisions } : closeout.decorate(plan));
       }
       const formMatch = url.pathname.match(/^\/api\/agent\/enquiry-forms\/(intake|detailed)(\/history)?$/);
       if (formMatch) {
@@ -434,6 +464,8 @@ export function createWorkspaceFixture({role='owner', interactivePreview=false}=
       if (feedbackResult !== undefined) return feedbackResult;
       const invitationResult = signedIn ? invitations.post(path, json) : undefined;
       if (invitationResult !== undefined) return invitationResult;
+      const closeoutResult = signedIn ? closeout.post(path, json) : undefined;
+      if (closeoutResult !== undefined) return closeoutResult;
       const paymentsResult = signedIn ? payments.post(path, json) : undefined;
       if (paymentsResult !== undefined) return paymentsResult;
       if (path === "/api/auth/logout" || path === "/api/auth/logout-all") {

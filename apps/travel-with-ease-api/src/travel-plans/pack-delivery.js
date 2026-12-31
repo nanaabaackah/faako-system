@@ -9,6 +9,7 @@ import { TravelPlanPayments,assertPackDelivery } from "./payments.js";
 import { travelPackExpiresAt } from "./pack-access-policy.js";
 import { visiblePackDocuments,readTravelDocumentConfig } from "./pack-documents.js";
 import { activeTransactionalCopy } from "../notifications/transactional-templates.js";
+import { assertTripOpen } from "./lifecycle.js";
 
 const conflict=message=>new TravelPlanError(409,"conflict",message);
 const recipient=z.object({name:z.string().trim().min(1).max(160),email:z.string().trim().email().max(254).transform(value=>value.toLowerCase())}).strict();
@@ -152,6 +153,7 @@ export class TravelPackDelivery {
     const value=packDeliverySchema.parse(input);
     return transaction(this.pool,async client=>{
       const plan=await this.lockPlan(client,reference,true);
+      await assertTripOpen(client,this.organisationId,plan.id);
       if (plan.version!==value.expectedVersion) throw conflict("Refresh the travel pack.");
       const {summary}=await new TravelPlanPayments(this.pool,this.organisationId).state(client,plan.id);
       assertPackDelivery(plan,summary);

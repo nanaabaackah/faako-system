@@ -2,6 +2,7 @@ import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { hasPermission } from "../auth/permissions.js";
 import { TravelPlanError } from "./schema.js";
+import { assertTripOpen } from "./lifecycle.js";
 import { LEDGER_KINDS, REFERENCE_GUARD, REVERSIBLE, STORED_KINDS, assertFeeTerms, auditActions, conflict, duplicateReferenceMessage, feeTermsSchema, isOverpayment, ledgerAmountSql, ledgerChange, ledgerSchemas, paymentSummary } from "./payment-rules.js";
 
 export { LEDGER_KINDS, REFERENCE_GUARD, assertFeeTerms, assertPackDelivery, assertPackDeposit, duplicateReferenceMessage, feeTermsSchema, isOverpayment, ledgerAmountSql, ledgerChange, paymentEntrySchema, paymentRefundSchema, paymentReversalSchema, paymentSummary } from "./payment-rules.js";
@@ -36,6 +37,7 @@ export class TravelPlanPayments {
     const value=feeTermsSchema.parse(input);
     return transaction(this.pool,async client=>{
       const plan=await this.lockPlan(client,reference,true);
+      await assertTripOpen(client,this.organisationId,plan.id);
       const {terms,summary}=await this.state(client,plan.id);
       const replay=(await client.query("SELECT version,currency,fee_minor,deposit_minor,reason FROM twe.travel_plan_fee_terms WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,value.operationId])).rows[0];
       if (replay) {
