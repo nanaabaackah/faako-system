@@ -1,8 +1,13 @@
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
 import { transaction } from "../db/database.js";
+import { appendAudit } from "../audit.js";
 import { hasPermission } from "../auth/permissions.js";
+import { FeedbackRepository } from "../feedback/repository.js";
 import { TravelPlanPayments } from "./payments.js";
 import { TravelPlanError } from "./schema.js";
-import { autoCompleteDaysSql, lifecycleColumns } from "./lifecycle.js";
+import { REOPEN_HOLD_DAYS, autoCompleteDaysSql, lifecycleColumns } from "./lifecycle.js";
 
 // What still needs doing before a trip is closed out, worked out from the live
 // records each time. Blocking items stop completion (an Owner may override
@@ -20,6 +25,20 @@ export const CLOSEOUT_ITEMS = Object.freeze({
   enquiry_correction: { severity: "warning", target: "enquiry", label: "Enquiry corrections decided" },
 });
 export const BLOCKING_ITEMS = Object.freeze(Object.keys(CLOSEOUT_ITEMS).filter(key => CLOSEOUT_ITEMS[key].severity === "blocking"));
+// Cancelling checks only what would leave money or emails in limbo.
+export const CANCEL_BLOCKING_ITEMS = Object.freeze(["credit", "pack_delivery"]);
+
+const blankToUndefined = value => typeof value === "string" && !value.trim() ? undefined : value;
+const reason = z.string().trim().min(1, "Give a reason.").max(500);
+const optional = schema => z.preprocess(blankToUndefined, schema.optional());
+const overrides = z.array(z.object({ item: z.enum(BLOCKING_ITEMS), reason }).strict()).max(10).default([])
+  .refine(list => new Set(list.map(entry => entry.item)).size === list.length, "Override each item once.");
+const base = { expectedVersion: z.number().int().min(1).max(2147483646), idempotencyKey: z.string().uuid() };
+export const completeTripSchema = z.object({ ...base, note: optional(z.string().trim().min(1).max(1000)), earlyReason: optional(reason), overrides }).strict();
+export const reopenTripSchema = z.object({ ...base, reason }).strict();
+export const cancelTripSchema = z.object({ ...base, reason, overrides }).strict();
+export const restoreTripSchema = z.object({ ...base, reason }).strict();
+const conflict = message => new TravelPlanError(409, "conflict", message);
 
 const plural = (count, one, many = one + "s") => `${count} ${count === 1 ? one : many}`;
 const staffName = alias => `coalesce(nullif(trim(coalesce(${alias}.preferred_name,${alias}.first_name,'')||' '||coalesce(${alias}.last_name,'')),''),'Staff member')`;
@@ -131,6 +150,111 @@ export class TripCloseout {
       canManage: hasPermission(actor, "plans.approve", this.organisationId),
       events,
     };
+  }
+
+  async referenceFor(planId) {
+    const { rows } = await this.pool.query("SELECT reference FROM twe.travel_plans WHERE organisation_id=$1 AND id=$2 AND archived_at IS NULL", [this.organisationId, planId]);
+    if (!rows[0]) throw new TravelPlanError(404, "not_found", "Travel plan not found.");
+    return rows[0].reference;
+  }
+
+  // Only an Owner or Superadmin closes, reopens, cancels or restores a trip.
+  // Each change is keyed: a retry with the same key and the same words returns
+  // the current state; the same key with different words is refused.
+  async #act(reference, event, input, actor, requestId, apply) {
+    if (!actor?.id || actor.organisationId !== this.organisationId) throw new TravelPlanError(403, "permission_error", "Organisation access denied.");
+    if (!hasPermission(actor, "plans.approve", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Only an Owner or Superadmin can close out, reopen or cancel a trip.");
+    return transaction(this.pool, async client => {
+      const plan = await this.plan(client, reference, "FOR UPDATE OF p");
+      const used = (await client.query("SELECT event,reason,note,overrides FROM twe.travel_plan_closeout_events WHERE organisation_id=$1 AND plan_id=$2 AND idempotency_key=$3",
+        [this.organisationId, plan.id, input.idempotencyKey])).rows[0];
+      if (used) {
+        const same = used.event === event && used.reason === (input.reason ?? input.earlyReason ?? null) && used.note === (input.note ?? null) && isDeepStrictEqual(used.overrides, input.overrides ?? []);
+        if (!same) throw conflict("This request was already used for a different change. Reload and try again.");
+        return { ...await this.#current(client, reference, actor), replayed: true };
+      }
+      if (plan.anonymised_at) throw conflict("This trip's details were removed under the retention policy.");
+      if (plan.version !== input.expectedVersion) throw conflict("This travel plan changed. Reload before continuing.");
+      const recorded = await apply(client, plan);
+      await client.query(`INSERT INTO twe.travel_plan_closeout_events(id,organisation_id,plan_id,event,method,actor_id,reason,note,overrides,idempotency_key,request_id)
+        VALUES($1,$2,$3,$4,'manual',$5,$6,$7,$8,$9,$10)`, [randomUUID(), this.organisationId, plan.id, event, actor.id, recorded.reason ?? null, recorded.note ?? null,
+        JSON.stringify(recorded.overrides ?? []), input.idempotencyKey, requestId]);
+      await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan." + event, recordId: plan.id, requestId });
+      if (recorded.overrides?.length) await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.closeout_overridden", recordId: plan.id, requestId });
+      return { ...await this.#current(client, reference, actor), replayed: false };
+    });
+  }
+
+  async #current(client, reference, actor) {
+    const plan = await this.plan(client, reference);
+    const items = await this.evaluate(client, plan);
+    const names = { completed: await this.staffName(client, plan.completed_by), cancelled: await this.staffName(client, plan.cancelled_by) };
+    return this.view(plan, items, await this.events(client, plan.id), names, actor);
+  }
+
+  // Every blocking item needs either fixing or a written override. An override
+  // for something that no longer blocks means the screen is out of date.
+  async #assertClear(client, plan, given, which) {
+    const items = await this.evaluate(client, plan);
+    const blocking = items.filter(entry => entry.state === "blocking" && which.includes(entry.item));
+    const stale = given.filter(entry => !blocking.some(item => item.item === entry.item));
+    if (stale.length) throw conflict("The checklist changed. Reload it before overriding.");
+    const missing = blocking.filter(item => !given.some(entry => entry.item === item.item));
+    if (missing.length) throw conflict(`Resolve these first, or override each with a reason: ${missing.map(item => item.label).join(", ")}.`);
+  }
+
+  async complete(reference, input, actor, requestId) {
+    const value = completeTripSchema.parse(input);
+    return this.#act(reference, "trip_completed", value, actor, requestId, async (client, plan) => {
+      if (plan.lifecycle === "completed") throw conflict("This trip is already completed.");
+      if (plan.lifecycle === "cancelled") throw conflict("A cancelled trip can't be completed. Restore it first.");
+      if (plan.lifecycle === "upcoming") throw conflict("This trip hasn't started. Cancel it instead if it isn't going ahead.");
+      if (plan.lifecycle !== "in_progress" && plan.lifecycle !== "awaiting_closeout") throw conflict("Only an approved or delivered trip can be completed.");
+      const early = plan.lifecycle === "in_progress";
+      if (early && !value.earlyReason) throw new TravelPlanError(400, "validation_error", "The trip hasn't ended yet. Say why it ended early.");
+      if (!early && value.earlyReason) throw new TravelPlanError(400, "validation_error", "The trip has ended, so no early-completion reason is needed.");
+      await this.#assertClear(client, plan, value.overrides, BLOCKING_ITEMS);
+      await client.query(`UPDATE twe.travel_plans SET completed_at=now(),completed_by=$3,completion_method='manual',completion_note=$4,auto_complete_not_before=NULL,
+        updated_by=$3,updated_at=now() WHERE organisation_id=$1 AND id=$2`, [this.organisationId, plan.id, actor.id, value.note ?? null]);
+      return { reason: early ? value.earlyReason : null, note: value.note, overrides: value.overrides };
+    });
+  }
+
+  async reopen(reference, input, actor, requestId) {
+    const value = reopenTripSchema.parse(input);
+    return this.#act(reference, "trip_reopened", value, actor, requestId, async (client, plan) => {
+      if (plan.lifecycle !== "completed") throw conflict("Only a completed trip can be reopened.");
+      // Automatic completion waits, so the trip isn't closed again straight away.
+      await client.query(`UPDATE twe.travel_plans SET completed_at=NULL,completed_by=NULL,completion_method=NULL,completion_note=NULL,
+        auto_complete_not_before=now()+make_interval(days=>$4::int),updated_by=$3,updated_at=now() WHERE organisation_id=$1 AND id=$2`,
+      [this.organisationId, plan.id, actor.id, REOPEN_HOLD_DAYS]);
+      return { reason: value.reason };
+    });
+  }
+
+  async cancel(reference, input, actor, requestId) {
+    const value = cancelTripSchema.parse(input);
+    return this.#act(reference, "trip_cancelled", value, actor, requestId, async (client, plan) => {
+      if (plan.lifecycle === "cancelled") throw conflict("This trip is already cancelled.");
+      if (plan.lifecycle === "completed") throw conflict("Reopen this trip before cancelling it.");
+      if (value.overrides.some(entry => !CANCEL_BLOCKING_ITEMS.includes(entry.item))) throw conflict("The checklist changed. Reload it before overriding.");
+      await this.#assertClear(client, plan, value.overrides, CANCEL_BLOCKING_ITEMS);
+      await client.query("UPDATE twe.travel_plans SET cancelled_at=now(),cancelled_by=$3,cancellation_reason=$4,updated_by=$3,updated_at=now() WHERE organisation_id=$1 AND id=$2",
+        [this.organisationId, plan.id, actor.id, value.reason]);
+      // Cancelling keeps excluding the trip from feedback, as before.
+      await new FeedbackRepository(this.pool, this.organisationId, this.environment).cancelPlanRequests(client, plan.id, actor.id);
+      return { reason: value.reason, overrides: value.overrides };
+    });
+  }
+
+  async restore(reference, input, actor, requestId) {
+    const value = restoreTripSchema.parse(input);
+    return this.#act(reference, "trip_restored", value, actor, requestId, async (client, plan) => {
+      if (plan.lifecycle !== "cancelled") throw conflict("Only a cancelled trip can be restored.");
+      await client.query("UPDATE twe.travel_plans SET cancelled_at=NULL,cancelled_by=NULL,cancellation_reason=NULL,updated_by=$3,updated_at=now() WHERE organisation_id=$1 AND id=$2",
+        [this.organisationId, plan.id, actor.id]);
+      return { reason: value.reason };
+    });
   }
 
   async checklist(reference, actor) {

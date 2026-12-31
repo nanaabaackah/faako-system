@@ -47,6 +47,13 @@ export function travelPlanRoutes({ repository, auth, notices = null, limiter = n
   router.get("/:reference", async (req, res) => send(req, res, found(await repository.get(travelPlanReferenceSchema.parse(req.params.reference)))));
   router.get("/:reference/revisions", async (req, res) => send(req, res, { items: await repository.history(travelPlanReferenceSchema.parse(req.params.reference)) }));
   router.get("/:reference/closeout", async (req,res) => send(req,res,await closeout().checklist(travelPlanReferenceSchema.parse(req.params.reference),req.staff)));
+  // Owner or Superadmin only; each is keyed, versioned, audited and recorded as a closeout event.
+  for (const action of ["complete","reopen","cancel","restore"]) {
+    router.post(`/:reference/${action}`,auth.requireMutation,auth.requirePermission("plans.approve"),async(req,res)=>{
+      const result=await closeout()[action](travelPlanReferenceSchema.parse(req.params.reference),req.body,req.staff,req.requestId);
+      send(req,res,result,result.replayed?200:201);
+    });
+  }
   router.get("/:reference/participants", async (req,res) => {
     send(req,res,{...await participants.get(travelPlanReferenceSchema.parse(req.params.reference)),deliveryEnabled:proposalDeliveryAvailable()});
   });

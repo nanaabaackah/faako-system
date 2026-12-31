@@ -6,6 +6,7 @@ import { hasPermission } from "../auth/permissions.js";
 import { amendmentTransition,proposalAmendmentImpact } from "./amendments.js";
 import { travelPackExpiresAt } from "./pack-access-policy.js";
 import { TravelPlanError,travelPlanBodySchema } from "./schema.js";
+import { assertTripOpen } from "./lifecycle.js";
 
 const conflict=message=>new TravelPlanError(409,"conflict",message);
 
@@ -23,6 +24,7 @@ export class TravelPlanAmendmentPublication {
         amendment_status,amendment_base_revision_id,title,destination,start_date,end_date,currency
         FROM twe.travel_plans WHERE organisation_id=$1 AND reference=$2 AND archived_at IS NULL FOR UPDATE`,[this.organisationId,reference])).rows[0];
       this.repository.assertTransition(plan,expectedVersion,plan?.status);
+      await assertTripOpen(client,this.organisationId,plan.id);
       if(plan.amendment_status!=="approved"||!plan.draft_revision_id||!plan.approved_revision_id||plan.amendment_base_revision_id!==plan.approved_revision_id)throw conflict("Approve the current update before publishing it.");
       // Revisions are append-only and the parent plan row is already locked.
       // A row-lock clause would additionally require UPDATE privilege, which the

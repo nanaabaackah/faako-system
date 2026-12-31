@@ -94,3 +94,52 @@ test("plan lists filter by lifecycle and overdue, and the closeout checklist is 
   assert.equal(isAllowedPortalApiRoute("GET", plan + "/closeout"), true);
   assert.equal(isAllowedPortalApiRoute("POST", plan + "/closeout"), false);
 });
+
+test("completing, reopening, cancelling and restoring are Owner or Superadmin routes behind the portal allowlist", async (context) => {
+  let role = "editor";
+  const calls = [];
+  const auth = {
+    requirePermission: permission => (req, res, next) => ROLE_PERMISSIONS[role].includes(permission) ? next() : res.status(403).json({ ok: false }),
+    requireMutation: (_req, _res, next) => next(),
+  };
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { req.requestId = "closeout-routes"; req.staff = { id: "actor", organisationId: "tenant", role }; next(); });
+  const repository = { pool: {}, organisationId: "tenant" };
+  app.use("/api/agent/travel-plans", travelPlanRoutes({ repository, auth }));
+  const original = TripCloseout.prototype.complete;
+  for (const action of ["complete", "reopen", "cancel", "restore"]) {
+    context.mock.method(TripCloseout.prototype, action, async (reference, body) => { calls.push([action, reference, body.idempotencyKey]); return { reference, replayed: body.replay === true }; });
+  }
+  assert.notEqual(TripCloseout.prototype.complete, original);
+  const server = app.listen(0, "127.0.0.1"); await once(server, "listening"); context.after(() => server.close());
+  const post = (action, body = {}) => fetch(`http://127.0.0.1:${server.address().port}/api/agent/travel-plans/TP-ABCDEF123456/${action}`,
+    { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ idempotencyKey: "key", ...body }) });
+  for (const action of ["complete", "reopen", "cancel", "restore"]) assert.equal((await post(action)).status, 403, "Editor: " + action);
+  assert.equal(calls.length, 0);
+  for (const next of ["owner", "platform_admin"]) {
+    role = next;
+    for (const action of ["complete", "reopen", "cancel", "restore"]) assert.equal((await post(action)).status, 201, next + ": " + action);
+  }
+  assert.equal((await post("complete", { replay: true })).status, 200, "A replay is not a new change");
+  assert.equal(calls.length, 9);
+  const plan = "/api/agent/travel-plans/TP-ABCDEF123456";
+  for (const action of ["complete", "reopen", "cancel", "restore"]) {
+    assert.equal(isAllowedPortalApiRoute("POST", `${plan}/${action}`), true);
+    assert.equal(isAllowedPortalApiRoute("GET", `${plan}/${action}`), false);
+  }
+});
+
+test("closeout requests are strict: reasons are required, overrides name blocking items once", async () => {
+  const { completeTripSchema, reopenTripSchema, cancelTripSchema } = await import("../src/travel-plans/closeout.js");
+  const base = { expectedVersion: 3, idempotencyKey: "10000000-0000-4000-8000-000000000001" };
+  const blank = completeTripSchema.parse({ ...base, note: "  ", earlyReason: "" });
+  assert.deepEqual([blank.note, blank.earlyReason, blank.overrides], [undefined, undefined, []], "Blank optional text is left out");
+  assert.throws(() => completeTripSchema.parse({ ...base, overrides: [{ item: "balance", reason: "x" }] }), "Warnings are never overridden");
+  assert.throws(() => completeTripSchema.parse({ ...base, overrides: [{ item: "credit", reason: "" }] }));
+  assert.throws(() => completeTripSchema.parse({ ...base, overrides: [{ item: "credit", reason: "a" }, { item: "credit", reason: "b" }] }));
+  assert.throws(() => completeTripSchema.parse({ ...base, completedBy: "someone" }), "Unknown fields are refused");
+  assert.throws(() => reopenTripSchema.parse(base));
+  assert.throws(() => cancelTripSchema.parse({ ...base, reason: "x".repeat(501) }));
+  assert.throws(() => completeTripSchema.parse({ ...base, idempotencyKey: "not-a-uuid" }));
+});

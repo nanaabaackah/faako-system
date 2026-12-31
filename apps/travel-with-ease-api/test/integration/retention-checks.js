@@ -112,9 +112,15 @@ export async function retentionChecks({ pool, organisationId, staffId }) {
       paymentsBefore, "Payments are financial records and are never touched");
     assert.ok(await one("SELECT 1 AS ok FROM twe.audit_records WHERE action = 'retention.travel_plan_anonymised' AND record_id = $1", [plan.id]));
     assert.deepEqual(await one("SELECT completion_note, cancellation_reason FROM twe.travel_plans WHERE id = $1", [plan.id]), { completion_note: null, cancellation_reason: null });
-    const closeoutEvent = await one("SELECT event, reason, note, overrides FROM twe.travel_plan_closeout_events WHERE plan_id = $1", [plan.id]);
-    assert.deepEqual(closeoutEvent, { event: "trip_completed", reason: "Removed", note: null, overrides: [{ item: "credit", reason: "Removed" }] },
-      "What happened stays; the words go");
+    const closeoutEvents = (await pool.query("SELECT event, reason, note, overrides, request_id FROM twe.travel_plan_closeout_events WHERE plan_id = $1 ORDER BY created_at", [plan.id])).rows;
+    assert.ok(closeoutEvents.length >= 1);
+    for (const event of closeoutEvents) {
+      assert.ok(event.reason === null || event.reason === "Removed", event.event);
+      assert.equal(event.note, null);
+      assert.ok(event.overrides.every(entry => entry.reason === "Removed" && entry.item));
+    }
+    assert.deepEqual(closeoutEvents.find(event => event.request_id === "retention-drill"),
+      { event: "trip_completed", reason: "Removed", note: null, overrides: [{ item: "credit", reason: "Removed" }], request_id: "retention-drill" }, "What happened stays; the words go");
 
     // The unsuccessful enquiry keeps reportable fields only.
     const enquiry = await one("SELECT contact, details, anonymised_at FROM twe.enquiries WHERE id = $1", [oldEnquiry]);

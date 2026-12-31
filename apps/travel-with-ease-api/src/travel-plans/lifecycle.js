@@ -1,3 +1,5 @@
+import { TravelPlanError } from "./schema.js";
+
 // Where a trip is in its life, derived rather than stored, so it can never
 // disagree with the dates. The document status (draft … delivered) is separate
 // and unchanged. A trip counts as finished at the start of the day after its
@@ -72,3 +74,10 @@ export function autoCompleteAt(plan, days = DEFAULT_AUTO_COMPLETE_DAYS) {
 }
 
 export const tripFinished = (plan, now = Date.now()) => now >= finishedAt(plan.end_date);
+
+// A completed trip is read-only apart from notes, payment resolution, feedback
+// and link management. Call inside the transaction that holds the plan lock.
+export async function assertTripOpen(client, organisationId, planId) {
+  const { rows } = await client.query("SELECT completed_at FROM twe.travel_plans WHERE organisation_id=$1 AND id=$2", [organisationId, planId]);
+  if (rows[0]?.completed_at) throw new TravelPlanError(409, "conflict", "This trip is completed. Reopen it to make changes.");
+}
