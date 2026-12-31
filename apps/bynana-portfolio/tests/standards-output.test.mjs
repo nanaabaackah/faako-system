@@ -67,8 +67,11 @@ test('generated images stay inside their delivery budget and all rewritten refer
 
   assert.ok(totalImageBytes <= 70 * 1024 * 1024, 'generated images exceed the 70 MB delivery budget');
 
+  // The published content document keeps source image names on purpose; the last test
+  // checks it against the source content instead.
   for (const file of allOutputFiles.filter((output) =>
-    ['.css', '.html', '.js', '.json', '.txt', '.xml'].includes(extname(output))
+    ['.css', '.html', '.js', '.json', '.txt', '.xml'].includes(extname(output)) &&
+    !output.endsWith('/portfolio-content.json')
   )) {
     const content = readFileSync(file, 'utf8');
     for (const match of content.matchAll(/\/imgs\/[^"'`)\s]+/g)) {
@@ -164,4 +167,14 @@ test('static routes defer hydration while the contact form remains immediately i
 test('the Astro client build exposes the documented public Vite variables', () => {
   const config = readFileSync(new URL('../astro.config.mjs', import.meta.url), 'utf8');
   assert.match(config, /envPrefix:\s*\['PUBLIC_', 'VITE_'\]/);
+});
+
+test('the published content document matches the site content and stays out of search', async () => {
+  const { parsePortfolioContent } = await import('@faako/validation/portfolio-content');
+  const { portfolioContent } = await import('../src/content/portfolioContent.js');
+  const published = JSON.parse(readFileSync(join(DIST_DIR, 'portfolio-content.json'), 'utf8'));
+  assert.equal(parsePortfolioContent(published).success, true);
+  assert.deepEqual(published, portfolioContent);
+  assert.doesNotMatch(readFileSync(join(DIST_DIR, 'sitemap-0.xml'), 'utf8'), /portfolio-content/);
+  assert.match(readFileSync(join(DIST_DIR, '_headers'), 'utf8'), /\/portfolio-content\.json\n\s+X-Robots-Tag: noindex/);
 });
