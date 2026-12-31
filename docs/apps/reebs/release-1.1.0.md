@@ -86,18 +86,28 @@ additive; neither changes a row. Each file's header has its rollback SQL.
 
 ## How the release branch differs from develop
 
-As for 1.0.0, the release branch starts from `main` and takes the portal as it
-is on develop, plus only the shared changes it needs (`@faako/config`'s module
-list, the `@faako/validation` supplier schema). Re-check the three 1.0.0
-differences when the branch is made: `main`'s start command, no
-`@faako/validation/strict-csp` import, and the `react-router-dom` version that
-`@faako/ui` uses on `main`.
+As for 1.0.0, `release/reebs-portal-1.1.0` starts from `main` (`ceba8775a`)
+and takes the portal as it is on develop at `622eb48a6`, plus only the shared
+changes it needs: `@faako/config`'s module list, `@faako/security`'s
+`customers:archive` permission ID and the `@faako/validation` supplier lead
+time cap. The other shared packages already match develop on `main`.
+
+The three 1.0.0 differences, re-checked on 31 Dec 2026:
+
+- The portal keeps `main`'s start command (`pnpm run server:with-migrate`),
+  which runs the two migrations when the API starts. develop's
+  `node backend/server.js` belongs to the Railway cost work (#419).
+- The portal keeps `react-router-dom` `^7.18.0`, the range `@faako/ui` has on
+  `main`.
+- No longer a difference: `main`'s `@faako/validation` is now on zod 4 with the
+  `strict-csp` entry point, so the portal keeps
+  `import "@faako/validation/strict-csp"`.
 
 ## Rollback
 
 | Component | Rollback target |
 | --- | --- |
-| Repository | `main` at the commit before the release PR (record it here) |
+| Repository | `main` at `ceba8775a` (31 Dec 2026, TWE 1.1.1), the last `main` before REEBS Portal 1.1.0. REEBS Portal 1.0.0 is `a36f96a1d`. |
 | Portal API (Railway) | Previous production deployment: record its ID here before step 3 |
 | Portal (Cloudflare Pages) | Previous production deployment: record its ID here before step 3 |
 | Database | Backup point from step 1. Prefer forward fixes: the migrations only add indexes and columns, and older code ignores them. |
