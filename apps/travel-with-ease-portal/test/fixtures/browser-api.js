@@ -2,8 +2,8 @@ import { createWorkspaceFixture } from './workspace.js';
 
 // Playwright-only HTTP boundary: the shipped portal always uses its real API
 // client. No synthetic identity or fixture adapter is reachable from src/.
-export async function mockWorkspaceApi(page, { role = 'owner', requests = [], writes = [], templateDelay = 0, contentDelay = 0 } = {}) {
-  const client = createWorkspaceFixture({ role });
+export async function mockWorkspaceApi(page, { role = 'owner', requests = [], writes = [], templateDelay = 0, contentDelay = 0, closeoutTrips = false } = {}) {
+  const client = createWorkspaceFixture({ role, closeoutTrips });
   await page.route('**/api/**', async route => {
     const request = route.request();
     const url = new URL(request.url());

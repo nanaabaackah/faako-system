@@ -89,6 +89,17 @@ test("plan lists filter by lifecycle and overdue, and the closeout checklist is 
   assert.deepEqual(calls.map(({ lifecycle, overdue }) => [lifecycle, overdue]), [["awaiting_closeout", true], ["completed", false]]);
   assert.equal((await fetch(`${base}?lifecycle=closed`)).status, 400);
   assert.equal((await fetch(`${base}?overdue=yes`)).status, 400);
+  assert.equal((await fetch(`${base}?trips=true`)).status, 200);
+  assert.equal(calls.at(-1).trips, true, "The CMS Trips tab lists confirmed trips only");
+  assert.equal((await fetch(`${base}?trips=1`)).status, 400);
+  // The checklist says whether automatic completion is switched on here.
+  context.mock.method(TripCloseout.prototype, "checklist", async reference => ({ reference, version: 3 }));
+  const previous = process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED;
+  context.after(() => { if (previous === undefined) delete process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED; else process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED = previous; });
+  delete process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED;
+  assert.equal((await (await fetch(`${base}/TP-ABCDEF123456/closeout`)).json()).data.automaticCompletion, false);
+  process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED = "true";
+  assert.deepEqual((await (await fetch(`${base}/TP-ABCDEF123456/closeout`)).json()).data, { reference: "TP-ABCDEF123456", version: 3, automaticCompletion: true });
 
   const plan = "/api/agent/travel-plans/TP-ABCDEF123456";
   assert.equal(isAllowedPortalApiRoute("GET", plan + "/closeout"), true);

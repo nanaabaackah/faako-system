@@ -8,15 +8,21 @@ import "../styles/travel-plans.css";
 import EnquiryField from "./EnquiryField.jsx";
 import { travelPlanNextStep } from "../lib/nextStep.js";
 import { enquiryTrip, isGroupTrip, proposalGroupOnlyMessage } from "../lib/enquiryTrip.js";
+import { isTripFilter, tripFilterQuery, tripFilters, tripLifecycleChip } from "../lib/tripLifecycle.js";
+import TripCloseoutSettings from "./TripCloseoutSettings.jsx";
 
 const pageSize = 25;
 const viewStage = { proposals: "proposal", packs: "pack" };
 const planStatuses = ["draft", "ready_for_review", "approved", "sent", "viewed", "changes_requested", "accepted", "declined", "expired", "delivered", "archived"];
-const titleFor = view => view === "packs" ? "Travel Packs" : "Proposals";
+// Trips: confirmed trips from both stages, by where they are in the journey.
+const views = [["proposals", "Proposals"], ["packs", "Travel Packs"], ["trips", "Trips"]];
+const titleFor = view => views.find(([key]) => key === view)?.[1] || "Proposals";
 
-export default function TravelPlans({ api, session, initialView = "proposals", initialStatus = "", initialReference = "", initialEnquiryId = "", onDirtyChange, onRefreshBlockedChange }) {
+export default function TravelPlans({ api, session, initialView = "proposals", initialStatus = "", initialLifecycle = "", initialReference = "", initialEnquiryId = "", onDirtyChange, onRefreshBlockedChange }) {
   const { pushToast } = useToast();
-  const [view, setView] = useState(Object.hasOwn(viewStage, initialView) ? initialView : "proposals");
+  const [view, setView] = useState(isTripFilter(initialLifecycle) && initialLifecycle ? "trips" : views.some(([key]) => key === initialView) ? initialView : "proposals");
+  const [tripFilter, setTripFilter] = useState(isTripFilter(initialLifecycle) ? initialLifecycle : "");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [status, setStatus] = useState(planStatuses.includes(initialStatus) ? initialStatus : "");
   const [items, setItems] = useState([]);
   const [offset, setOffset] = useState(0);
@@ -28,7 +34,8 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const createLock = useRef(false);
-  const isPack = view === "packs";
+  const isPack = view === "packs", isTrips = view === "trips";
+  const canCreate = !isTrips && session.user.permissions.includes("plans.write");
   const creationLabel = isPack ? "travel pack" : "group proposal";
   const [sourceKind, setSourceKind] = useState("scratch");
   const [source, setSource] = useState(null);
@@ -41,7 +48,8 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
     let active = true;
     if (selected) return () => { active = false; };
     setLoading(true); setError("");
-    api.get(`/api/agent/travel-plans?stage=${viewStage[view]}&limit=${pageSize + 1}&offset=${offset}${status ? `&status=${encodeURIComponent(status)}` : ""}`, { responseMode: "data" })
+    const filter = isTrips ? tripFilterQuery(tripFilter) : `stage=${viewStage[view]}${status ? `&status=${encodeURIComponent(status)}` : ""}`;
+    api.get(`/api/agent/travel-plans?${filter}&limit=${pageSize + 1}&offset=${offset}`, { responseMode: "data" })
       .then(result => {
         if (!active) return;
         const rows = result.items || [];
@@ -52,7 +60,7 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
       .catch(nextError => { if (active) { setError(nextError.message); setItems([]); setHasMore(false); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [api, view, status, offset, selected, revision]);
+  }, [api, view, isTrips, status, tripFilter, offset, selected, revision]);
   useEffect(() => { onRefreshBlockedChange?.(loading || creating); return () => onRefreshBlockedChange?.(false); }, [loading, creating, onRefreshBlockedChange]);
 
   const startFrom = kind => {
@@ -100,18 +108,22 @@ export default function TravelPlans({ api, session, initialView = "proposals", i
 
   return <section className="travel-plans-workspace">
     <header className="travel-plans-workspace__header"><div><h2>{titleFor(view)}</h2></div>
-      {session.user.permissions.includes("plans.write") && <Button type="button" variant="primary" onClick={openCreate}>Create {creationLabel}</Button>}
+      {canCreate && <Button type="button" variant="primary" onClick={openCreate}>Create {creationLabel}</Button>}
+      {isTrips && session.user.permissions.includes("plans.approve") && <Button type="button" variant="secondary" icon="settings" onClick={() => setSettingsOpen(true)}>Closeout settings</Button>}
     </header>
-    <nav className="travel-plans-tabs" aria-label="Travel Plans workspace"><Button type="button" icon={null} variant={view === "proposals" ? "primary" : "ghost"} aria-current={view === "proposals" ? "page" : undefined} onClick={() => { setView("proposals"); setStatus(""); setOffset(0); }}>Proposals</Button><Button type="button" icon={null} variant={view === "packs" ? "primary" : "ghost"} aria-current={view === "packs" ? "page" : undefined} onClick={() => { setView("packs"); setStatus(""); setOffset(0); }}>Travel Packs</Button></nav>
-    <SelectField label="Status" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); }}><option value="">All statuses</option>{planStatuses.filter(value => value !== "archived" && (view === "packs" ? !["accepted","declined","expired","sent","viewed","changes_requested"].includes(value) : value !== "delivered")).map(value => <option key={value} value={value}>{label(value)}</option>)}</SelectField>
+    <nav className="travel-plans-tabs" aria-label="Travel Plans workspace">{views.map(([key, name]) => <Button key={key} type="button" icon={null} variant={view === key ? "primary" : "ghost"} aria-current={view === key ? "page" : undefined} onClick={() => { setView(key); setStatus(""); setTripFilter(""); setOffset(0); }}>{name}</Button>)}</nav>
+    {isTrips
+      ? <SelectField label="Trip" value={tripFilter} onChange={event => { setTripFilter(event.target.value); setOffset(0); }}>{tripFilters.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</SelectField>
+      : <SelectField label="Status" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); }}><option value="">All statuses</option>{planStatuses.filter(value => value !== "archived" && (view === "packs" ? !["accepted","declined","expired","sent","viewed","changes_requested"].includes(value) : value !== "delivered")).map(value => <option key={value} value={value}>{label(value)}</option>)}</SelectField>}
     {error && <InlineNotice tone="danger" title="Travel Plans request unsuccessful" message={error}/>} 
     {loading ? <AnimatedLoadingState layout="list" count={4} title={`Loading ${titleFor(view).toLowerCase()}`}/> : items.length ? <div className="travel-plan-list" role="list">{items.map(item => <article role="listitem" key={item.id}>
-      <button type="button" onClick={() => setSelected(item.reference)} aria-label={`Open ${item.title}`}><div><small>{item.reference}</small><h3>{item.title}</h3><p>{item.destination}</p></div><div className="travel-plan-list__meta"><span data-status={travelPlanStatus(item)}>{label(travelPlanStatus(item))}</span><p>{formatTravelPlanDateRange(item.start_date, item.end_date)}</p>{travelPlanNextStep(item) ? <small className="travel-plan-list__next">{travelPlanNextStep(item)}</small> : <small>Version {item.version}</small>}</div></button>
-    </article>)}</div> : <div className="travel-plan-empty"><h3>{status ? "No matching travel plans" : `No ${titleFor(view).toLowerCase()} yet`}</h3>{session.user.permissions.includes("plans.write") && <Button type="button" onClick={openCreate}>Create {creationLabel}</Button>}</div>}
+      <button type="button" onClick={() => setSelected(item.reference)} aria-label={`Open ${item.title}${tripLifecycleChip(item) ? ", " + tripLifecycleChip(item).label : ""}`}><div><small>{item.reference}{isTrips ? (item.stage === "pack" ? " · Travel pack" : " · Proposal") : ""}</small><h3>{item.title}</h3><p>{item.destination}</p></div><div className="travel-plan-list__meta"><span data-status={travelPlanStatus(item)}>{label(travelPlanStatus(item))}</span>{tripLifecycleChip(item) && <span data-lifecycle={tripLifecycleChip(item).lifecycle} data-overdue={item.closeout_overdue || undefined}>{tripLifecycleChip(item).label}</span>}<p>{formatTravelPlanDateRange(item.start_date, item.end_date)}</p>{travelPlanNextStep(item) ? <small className="travel-plan-list__next">{travelPlanNextStep(item)}</small> : <small>Version {item.version}</small>}</div></button>
+    </article>)}</div> : <div className="travel-plan-empty"><h3>{isTrips ? (tripFilter ? "No trips match this filter" : "No confirmed trips yet") : status ? "No matching travel plans" : `No ${titleFor(view).toLowerCase()} yet`}</h3>{canCreate && <Button type="button" onClick={openCreate}>Create {creationLabel}</Button>}</div>}
     {(offset > 0 || hasMore) && <div className="editor-actions" aria-label="Travel Plans pagination">
       <Button type="button" disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Previous</Button>
       <Button type="button" disabled={loading || !hasMore} onClick={() => setOffset(value => value + pageSize)}>Next</Button>
     </div>}
+    {settingsOpen && <TripCloseoutSettings api={api} session={session} onClose={() => setSettingsOpen(false)} onSaved={() => { setSettingsOpen(false); setRevision(value => value + 1); pushToast({ tone: "success", title: "Closeout settings saved" }); }}/>}
     <ERPModal open={createOpen} title={`Create ${creationLabel}`} onClose={() => !creating && setCreateOpen(false)} closeDisabled={creating} size="lg" footer={<><Button type="button" variant="ghost" icon={null} disabled={creating} onClick={() => setCreateOpen(false)}>Cancel</Button><Button form="create-travel-plan" type="submit" variant="primary" disabled={sourceLoading} loading={creating} loadingLabel="Creating…">Create {creationLabel}</Button></>}>
       <form id="create-travel-plan" className="travel-plan-create" onSubmit={create}>
         <SelectField label="Start from" value={sourceKind} onChange={event => startFrom(event.target.value)}><option value="scratch">Scratch</option>{session.user.permissions.includes("enquiries.read") && <option value="enquiry">Existing enquiry</option>}</SelectField>

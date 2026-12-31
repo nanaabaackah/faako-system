@@ -9,7 +9,7 @@ import { TravelPlanPayments, assertPackDeposit, assertPackDelivery, ledgerAmount
 import { ProposalParticipants, assertGroupAccepted } from "./participants.js";
 import { TravelPlanError, travelPlanBodySchema, travelPlanReferences } from "./schema.js";
 import { chosenOptionIds, conversionSummary, packBodyFromProposal } from "./conversion.js";
-import { assertTripOpen, lifecycleColumns, tripLifecycleSql, tripOverdueSql, TRIP_LIFECYCLES } from "./lifecycle.js";
+import { assertTripOpen, confirmedTripSql, lifecycleColumns, tripLifecycleSql, tripOverdueSql, TRIP_LIFECYCLES } from "./lifecycle.js";
 import { ProposalGroupOnlyError, assertProposalAllowed, enquiryIsGroup, proposalAllowed, proposalAllowedSql, groupTripSql, groupTripSwitchableSql, groupTravellersSql } from "./trip-type.js";
 
 const referenceFor = (id) => `TP-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
@@ -154,12 +154,13 @@ export class TravelPlanRepository {
     };
   }
 
-  async list({ stage, status, lifecycle, overdue, limit = 50, offset = 0 } = {}) {
+  async list({ stage, status, lifecycle, overdue, trips, limit = 50, offset = 0 } = {}) {
     const values = [this.organisationId];
     const clauses = ["p.organisation_id=$1", "p.archived_at IS NULL"];
     if (stage) { values.push(stage); clauses.push(`p.stage=$${values.length}`); }
     if (lifecycle) { values.push(lifecycle); clauses.push(`${tripLifecycleSql("p")}=$${values.length}`); }
     if (overdue) clauses.push(tripOverdueSql("p"));
+    if (trips) clauses.push(confirmedTripSql("p"));
     // Filters match the label staff see, so each proposal appears under one status.
     if (status === "changes_requested") clauses.push(changesRequested);
     else if (status) { values.push(status); clauses.push(`p.status=$${values.length}`, `NOT ${changesRequested}`); }

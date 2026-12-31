@@ -35,7 +35,7 @@ test("the dashboard leads with what needs attention and every row opens its reco
 
 test("the dashboard lists packs holding credit above the planning fee, with the amount and next step", async () => {
   const dashboard = readFileSync(new URL("../src/components/Dashboard.jsx", import.meta.url), "utf8");
-  assert.match(dashboard, /\["reviews", "responses", "payments", "credit", "upcoming"\]/);
+  assert.match(dashboard, /\["reviews", "responses", "payments", "credit", "closeout", "upcoming"\]/);
   assert.match(dashboard, /travelMoney\(item\.creditMinor, item\.currency\) \+ " paid above the planning fee"/);
   assert.match(dashboard, /next: "Refund or keep as credit"/);
   const repository = readFileSync(new URL("../../travel-with-ease-api/src/travel-plans/repository.js", import.meta.url), "utf8");

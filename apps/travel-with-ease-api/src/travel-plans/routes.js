@@ -22,6 +22,8 @@ const listSchema = z.object({
   status: z.union([travelPlanStatusSchema, z.literal("changes_requested")]).optional(),
   lifecycle: z.enum(TRIP_LIFECYCLES).optional(),
   overdue: z.enum(["true", "false"]).optional().transform(value => value === "true"),
+  // Confirmed trips only: approved or delivered packs and accepted proposals without one.
+  trips: z.enum(["true", "false"]).optional().transform(value => value === "true"),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 }).strict();
@@ -51,7 +53,7 @@ export function travelPlanRoutes({ repository, auth, notices = null, limiter = n
     send(req, res, await closeout().updateSettings(req.body, req.staff, req.requestId, autoCompletion())));
   router.get("/:reference", async (req, res) => send(req, res, found(await repository.get(travelPlanReferenceSchema.parse(req.params.reference)))));
   router.get("/:reference/revisions", async (req, res) => send(req, res, { items: await repository.history(travelPlanReferenceSchema.parse(req.params.reference)) }));
-  router.get("/:reference/closeout", async (req,res) => send(req,res,await closeout().checklist(travelPlanReferenceSchema.parse(req.params.reference),req.staff)));
+  router.get("/:reference/closeout", async (req,res) => send(req,res,{...await closeout().checklist(travelPlanReferenceSchema.parse(req.params.reference),req.staff),automaticCompletion:autoCompletion()}));
   // Owner or Superadmin only; each is keyed, versioned, audited and recorded as a closeout event.
   for (const action of ["complete","reopen","cancel","restore"]) {
     router.post(`/:reference/${action}`,auth.requireMutation,auth.requirePermission("plans.approve"),async(req,res)=>{

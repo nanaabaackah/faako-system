@@ -86,6 +86,10 @@ export async function closeoutChecks({ pool, organisationId, otherOrg, staffId }
     for (const item of [draft, upcoming, completed, cancelled]) assert.equal(awaiting.includes(item.reference), false);
     const mine = new Set([...expected.keys()].map(item => item.reference));
     assert.deepEqual((await repository.list({ overdue: true, limit: 100 })).filter(row => mine.has(row.reference)).map(row => row.reference), [overdue.reference]);
+    // The CMS Trips tab: confirmed trips only, completed and cancelled included.
+    const trips = new Set((await repository.list({ trips: true, limit: 100 })).map(row => row.reference));
+    assert.deepEqual([...expected.keys()].filter(item => trips.has(item.reference)).map(item => item.reference),
+      [upcoming, inProgress, lastDay, ended, overdue, held, completed, cancelled].map(item => item.reference), "Drafts and proposals with a pack are not trips");
     const after = await repository.summary();
     const delta = key => after.lifecycle[key] - before.lifecycle[key];
     assert.deepEqual([delta("planning"), delta("upcoming"), delta("in_progress"), delta("awaiting_closeout"), delta("completed"), delta("cancelled"), delta("overdue")], [2, 1, 2, 3, 1, 1, 1]);
@@ -105,6 +109,7 @@ export async function closeoutChecks({ pool, organisationId, otherOrg, staffId }
     // A clean trip has nothing blocking and nothing to warn about.
     const clean = await closeout.checklist(ended.reference, owner);
     assert.deepEqual([clean.lifecycle, clean.blocking, clean.warnings, clean.canManage], ["awaiting_closeout", 0, 0, true]);
+    assert.deepEqual([clean.reference, clean.stage, clean.version], [ended.reference, "pack", ended.version], "The CMS sends this version back");
     assert.deepEqual(clean.items.map(item => item.item), ["credit", "amendment", "linked_proposal", "pack_delivery", "balance", "feedback", "review", "follow_up", "enquiry_correction"]);
     assert.equal((await closeout.checklist(ended.reference, editor)).canManage, false, "Other staff see the list only");
 

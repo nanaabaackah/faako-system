@@ -142,7 +142,7 @@ export class TripCloseout {
   view(plan, items, events, names, actor) {
     const blocking = items.filter(entry => entry.state === "blocking").length;
     return {
-      reference: plan.reference, lifecycle: plan.lifecycle, overdue: Boolean(plan.closeout_overdue),
+      reference: plan.reference, stage: plan.stage, version: plan.version, lifecycle: plan.lifecycle, overdue: Boolean(plan.closeout_overdue),
       autoCompleteAt: plan.auto_complete_at, autoCompleteDays: plan.auto_complete_days,
       completion: plan.completed_at ? { at: plan.completed_at, method: plan.completion_method, by: names.completed, note: plan.completion_note } : null,
       cancellation: plan.cancelled_at ? { at: plan.cancelled_at, by: names.cancelled, reason: plan.cancellation_reason } : null,
