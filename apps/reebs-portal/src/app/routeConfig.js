@@ -109,5 +109,7 @@ export const routeConfig = [
   { path: "/admin/profile", domain: "settings", component: Settings, props: { profileOnly: true }, auth: true, module: K.SETTINGS },
   { path: "/admin/settings", domain: "settings", component: Settings, auth: true, accessPath: "/admin/settings", module: K.SETTINGS },
   { path: "/admin/website-template", domain: "settings", redirect: "/admin/settings?tab=advanced", module: K.SETTINGS },
-  { path: "/admin/vendors", domain: "vendors", component: Vendors, auth: true, access: "privileged", module: K.SUPPLIERS },
+  // Suppliers (D5): /admin/suppliers is the page; the old /admin/vendors link redirects.
+  { path: "/admin/suppliers", domain: "vendors", component: Vendors, auth: true, access: "privileged", module: K.SUPPLIERS },
+  { path: "/admin/vendors", domain: "vendors", redirect: "/admin/suppliers", module: K.SUPPLIERS },
 ];

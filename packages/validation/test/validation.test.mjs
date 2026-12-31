@@ -359,3 +359,13 @@ test("newsletter and event registration require affirmative consent", () => {
     true,
   );
 });
+
+test("vendor lead time is whole days up to a year (SU-06)", async () => {
+  const { vendorFormSchema } = await import("../src/index.js");
+  for (const leadTimeDays of [0, 14, 365, "30", "", null]) {
+    assert.equal(vendorFormSchema.safeParse({ name: "Supplier", leadTimeDays }).success, true, String(leadTimeDays));
+  }
+  for (const leadTimeDays of [366, "400", 2.5, -1, "12 days"]) {
+    assert.equal(vendorFormSchema.safeParse({ name: "Supplier", leadTimeDays }).success, false, String(leadTimeDays));
+  }
+});

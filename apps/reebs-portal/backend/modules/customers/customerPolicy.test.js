@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseCustomerPage, parseCustomerScope } from "./customerPolicy.js";
+import { isCustomerIdentityConflict, parseCustomerPage, parseCustomerScope } from "./customerPolicy.js";
 
 test("Customer commercial scope defaults to Core and Water remains explicit", () => {
   assert.equal(parseCustomerScope(), "core");
@@ -14,4 +14,13 @@ test("Customer pagination is bounded", () => {
     pageSize: 100,
     offset: 100,
   });
+});
+
+test("only unique violations on customer identity keys count as identity conflicts", () => {
+  assert.equal(isCustomerIdentityConflict({ code: "23505", constraint: "customer_org_normalizedEmail_active_key" }), true);
+  assert.equal(isCustomerIdentityConflict({ code: "23505", constraint: "customer_org_normalizedPhone_active_key" }), true);
+  assert.equal(isCustomerIdentityConflict({ code: "23505", constraint: "customer_organizationId_email_key" }), true);
+  assert.equal(isCustomerIdentityConflict({ code: "23505", constraint: "customer_organizationId_reference_key" }), false);
+  assert.equal(isCustomerIdentityConflict({ code: "23503", constraint: "customer_org_normalizedPhone_active_key" }), false);
+  assert.equal(isCustomerIdentityConflict(null), false);
 });

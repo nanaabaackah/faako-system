@@ -49,6 +49,17 @@ export const SEGMENT_OPTIONS = [
   { key: "prospect", label: "New" },
 ];
 
+export const STATUS_OPTIONS = [
+  { key: "active", label: "Active customers" },
+  { key: "archived", label: "Archived" },
+];
+
+// Matches the API: these enquiry statuses close the enquiry's open follow-up tasks.
+export const FINISHED_REQUEST_STATUSES = new Set(["converted", "closed", "spam"]);
+
+export const isOpenFollowUpTask = (activity) =>
+  activity?.type === "follow_up_task" && activity?.status === "open";
+
 export const SORT_OPTIONS = [
   { key: "recent", label: "Recent" },
   { key: "value", label: "Value" },

@@ -2,7 +2,7 @@ import React from "react";
 import CustomerArchiveButton from "./CustomerArchiveButton";
 import { getSegmentLabel, getTouchLabel } from "../crmShared";
 
-export function CustomerResultCard({ customer, onOpen, onArchive, isRemoving, canMutateCustomers }) {
+export function CustomerResultCard({ customer, onOpen, onArchive, isRemoving, canArchiveCustomer }) {
   return (
     <article className="bubble-card crm-customer-card">
       <button
@@ -42,7 +42,7 @@ export function CustomerResultCard({ customer, onOpen, onArchive, isRemoving, ca
         </div>
       </button>
 
-      {canMutateCustomers ? (
+      {canArchiveCustomer ? (
         <CustomerArchiveButton
           customer={customer}
           onArchive={onArchive}
@@ -63,14 +63,15 @@ export function CustomerKanbanCard({
   isMoving,
   onDragStart,
   onDragEnd,
-  canMutateCustomers,
+  canEditCustomer,
+  canArchiveCustomer,
 }) {
   return (
     <article
       className={`bubble-card crm-card crm-card--compact crm-kanban-card ${
         isDragging ? "is-dragging" : ""
       } ${isMoving ? "is-moving" : ""}`}
-      draggable={canMutateCustomers && !isRemoving && !isMoving}
+      draggable={canEditCustomer && !isRemoving && !isMoving}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
     >
@@ -105,7 +106,7 @@ export function CustomerKanbanCard({
         </div>
       </button>
 
-      {canMutateCustomers ? (
+      {canArchiveCustomer ? (
         <CustomerArchiveButton
           customer={customer}
           onArchive={onArchive}
@@ -117,7 +118,7 @@ export function CustomerKanbanCard({
   );
 }
 
-export function CustomerListTable({ customers, onOpen, onArchive, removingCustomerId, canMutateCustomers }) {
+export function CustomerListTable({ customers, onOpen, onArchive, removingCustomerId, canArchiveCustomer }) {
   const ordersTotal = customers.reduce((sum, customer) => sum + Number(customer.orders || 0), 0);
   const bookingsTotal = customers.reduce((sum, customer) => sum + Number(customer.bookings || 0), 0);
 
@@ -186,7 +187,7 @@ export function CustomerListTable({ customers, onOpen, onArchive, removingCustom
                   </div>
                 </td>
                 <td className="crm-table-action">
-                  {canMutateCustomers ? (
+                  {canArchiveCustomer ? (
                     <CustomerArchiveButton
                       customer={customer}
                       onArchive={onArchive}
@@ -202,7 +203,7 @@ export function CustomerListTable({ customers, onOpen, onArchive, removingCustom
             <tfoot className="admin-table-footer">
               <tr>
                 <td className="admin-table-summary-cell is-count" colSpan={4}>
-                  <span className="admin-table-summary-value">{customers.length} customers</span>
+                  <span className="admin-table-summary-value">{customers.length} {customers.length === 1 ? "customer" : "customers"}</span>
                 </td>
                 <td className="admin-table-summary-cell">
                   <span className="admin-table-summary-value">{ordersTotal}</span>
@@ -217,5 +218,33 @@ export function CustomerListTable({ customers, onOpen, onArchive, removingCustom
         </table>
       </div>
     </section>
+  );
+}
+
+// Phones get one compact row per customer, as Stock does (CS-09). Details, edits and
+// archive are in the side panel.
+export function CustomerMobileList({ customers, onOpen }) {
+  return (
+    <ul className="crm-mobile-list" aria-label="Customers">
+      {customers.map((customer) => (
+        <li key={customer.id}>
+          <button
+            type="button"
+            className="crm-mobile-row"
+            onClick={() => onOpen(customer)}
+            aria-label={`Open ${customer.name || "customer"}`}
+          >
+            <span className="crm-mobile-row-main">
+              <strong>{customer.name || "Unnamed customer"}</strong>
+              <span>{customer.phone || customer.email || customer.reference || "No contact details"}</span>
+            </span>
+            <span className="crm-mobile-row-side">
+              <span className={`crm-pill is-${customer.segment}`}>{getSegmentLabel(customer.segment)}</span>
+              <span>{getTouchLabel(customer.daysSince)}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

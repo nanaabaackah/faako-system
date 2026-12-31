@@ -1,4 +1,5 @@
-// REEBS Portal v1.0.0 browser smoke test (RB-32).
+// REEBS Portal v1 browser smoke test (RB-32): the v1.0.0 modules, plus Customers and
+// Suppliers from v1.1.0 (SH-01).
 //
 // Runs against a built portal (PORTAL_PREVIEW_URL) or the dev server. Every
 // /api request is answered from synthetic fixtures and every other request
@@ -40,7 +41,8 @@ const respond = (session: Session, method: string, pathname: string, view: strin
     case 'dashboardOverview': return json(api.dashboardOverview);
     case 'sourceCategories': return json(api.sourceCategories);
     case 'specificCategories': return json(api.specificCategories);
-    case 'vendors': return json([]);
+    case 'vendors': return json(api.vendors);
+    case 'customers': return json(api.customers);
     case 'inventory': return json(view ? [] : api.inventory);
     case 'staffProfile': return json(api.staffProfile);
     case 'users': return json(api.users);
@@ -79,6 +81,15 @@ const signIn = async (page: Page) => {
   await page.waitForURL(/\/admin/);
 };
 
+// The element a tap at the centre of this control would reach is the control
+// itself: nothing (such as the portal's top bar on phones) covers it.
+const isOnTop = (locator: import('@playwright/test').Locator) =>
+  locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return Boolean(hit && (hit === element || element.contains(hit)));
+  });
+
 const viewports = [
   { name: 'desktop', size: { width: 1280, height: 860 } },
   { name: 'mobile', size: { width: 390, height: 844 } },
@@ -103,7 +114,7 @@ for (const { name, size } of viewports) {
       await expect(page.locator('input[type="password"]').first()).toBeVisible();
     });
 
-    test('the four v1 modules open and an inactive one redirects', async ({ page }) => {
+    test('the v1 modules open and an inactive one redirects', async ({ page }) => {
       const { unhandled, pageErrors } = await openPortal(page);
       await signIn(page);
       await expect(page.getByRole('heading', { level: 1, name: /Welcome back, Ama/ })).toBeVisible();
@@ -124,6 +135,8 @@ for (const { name, size } of viewports) {
       const adjustSheet = page.getByRole('dialog', { name: 'Smoke Test Balloon Pack' });
       await expect(adjustSheet).toContainText('Adjust stock · ID 101');
       await expect(page.getByRole('button', { name: 'Confirm update' })).toBeInViewport({ ratio: 1 });
+      // The panel's close button is not covered by the portal's top bar.
+      expect(await isOnTop(page.getByRole('button', { name: 'Close stock adjustment' }))).toBe(true);
       await page.getByRole('button', { name: 'Close stock adjustment' }).click();
       await expect(adjustSheet).toHaveCount(0);
 
@@ -140,7 +153,22 @@ for (const { name, size } of viewports) {
       await expect(page.getByText('Kofi Staff').first()).toBeVisible();
       await expect(page.getByRole('main')).toHaveCount(1);
 
-      // Orders is switched off for v1.0.0 and must not open.
+      // Customers and Suppliers are on from v1.1.0; their old addresses still work.
+      await page.goto('/admin/crm');
+      await expect(page.getByRole('heading', { level: 1, name: 'Customers' })).toBeVisible();
+      await expect(page.getByText('Smoke Test Customer').first()).toBeVisible();
+      await expect(page.getByRole('main')).toHaveCount(1);
+      await page.goto('/admin/customers');
+      await page.waitForURL((url) => url.pathname === '/admin/crm');
+
+      await page.goto('/admin/suppliers');
+      await expect(page.getByRole('heading', { level: 1, name: 'Suppliers' })).toBeVisible();
+      await expect(page.getByText('Smoke Test Supplier').first()).toBeVisible();
+      await expect(page.getByRole('main')).toHaveCount(1);
+      await page.goto('/admin/vendors');
+      await page.waitForURL((url) => url.pathname === '/admin/suppliers');
+
+      // Orders is switched off and must not open.
       await page.goto('/admin/orders');
       await page.waitForURL((url) => url.pathname === '/admin');
 

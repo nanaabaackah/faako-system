@@ -1,7 +1,8 @@
-# REEBS v1.0.0 module policy
+# REEBS v1 module policy
 
 REEBS v1.0.0 runs the portal with four modules: **Dashboard, Stock, Settings,
-and Users & Permissions**. Every other portal module is switched off. Switching
+and Users & Permissions**. v1.1.0 adds **Customers and Suppliers**
+([release plan](release-1.1.0.md)). Every other portal module is switched off. Switching
 a module off hides and refuses it. It never deletes or changes its records,
 relationships, or booking reservations.
 
@@ -31,11 +32,11 @@ These stay reachable while their owning module is off:
 
 | Handler | Why | Rule |
 | --- | --- | --- |
-| `vendors` | Stock links outsourced items; Water reads suppliers | GET only |
-| `customers` | Water manages its own customers | only with `scope=water` |
+| `vendors` | Stock links outsourced items; Water reads suppliers | GET only (applies only if Suppliers is switched off again) |
+| `customers` | Water manages its own customers | only with `scope=water` (applies only if Customers is switched off again) |
 | `bookings`, `createOrder`, `checkoutQuote` | Anonymous website requests keep the `PUBLIC_COMMERCE_DISABLED` response | anonymous only; signed-in staff are refused |
 | `maintenance`, `bookingAvailability` | Stock dependencies (open maintenance; booking commitments) | assigned to Stock |
-| `contact` | Website enquiries still reach the CRM records and email | platform |
+| `contact` | Website enquiries reach the customer records and email whether or not Customers is on | platform |
 | `paystack-webhook`, `water-momo-webhook`, `railwayEvents` | In-flight payments and operations events | platform |
 | `managerBookings` | Manager app bookings (owner decision #4, 25 Dec 2026: the app is not in use) | bookings |
 | `managerLogin`, `managerOrders`, `managerTokens` | Manager app sign-in, orders and push tokens (decision #4) | orders |
@@ -49,7 +50,8 @@ are hidden and disabled, and their routes redirect to `/admin`
 (`/admin/users` goes to `/admin/roles`). Sidebar search and notifications do not
 request switched-off modules.
 
-The sidebar groups are Overview (Dashboard), Stock (Stock, Maintenance), Water
+The sidebar groups are Overview (Dashboard), Stock (Stock, Suppliers for Owner
+and Admin, Maintenance), Sales & Rentals (Customers, from v1.1.0), Water
 Business (Water roles only) and Administration (Settings, Users & Permissions).
 On desktop the quick-access tabs are hidden because they duplicated the sidebar.
 Tablet and mobile keep the bar: Dashboard, Stock, Settings, and Water for Water
@@ -57,8 +59,8 @@ roles.
 
 The Dashboard follows the same policy on the server (R5). `dashboardOverview`
 does not read or return figures from a switched-off module: Orders, Bookings,
-Delivery, Payments and Customers send nothing while they are off, whatever the
-user's role allows. See `dashboard-quick-access-revamp.md`, "REEBS v1.0.0 stock
+Delivery and Payments send nothing while they are off, whatever the user's role
+allows. It reads no customer figures in v1.1.0 either. See `dashboard-quick-access-revamp.md`, "REEBS v1.0.0 stock
 dashboard".
 
 ## Website while public commerce is paused (R7)

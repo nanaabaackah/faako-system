@@ -845,7 +845,9 @@ function Admin() {
 
   const loadVendors = useCallback(async () => {
     try {
-      const response = await fetch("/api/vendors");
+      // Archived suppliers are included so an item linked to one keeps that link and
+      // shows its name; the picker offers them only where already selected (SU-04).
+      const response = await fetch("/api/vendors?status=all");
       const data = await response.json().catch(() => null);
       if (!response.ok) {
         throw new Error(data?.error || "Unable to fetch vendors.");
@@ -5990,7 +5992,7 @@ function Admin() {
                   />
                 </label>
                 <label>
-                  Vendors
+                  Suppliers
                   <SelectField
                     multiple
                     size={Math.min(Math.max(vendors.length || 2, 2), 6)}
@@ -5999,15 +6001,17 @@ function Admin() {
                       updateDetailForm("vendorIds", Array.isArray(nextValue) ? nextValue : [String(nextValue)])
                     }
                     disabled={!isDetailFieldEditable("vendorIds")}
-                    placeholder={vendors.length ? "Select vendors" : "No vendors available"}
-                    ariaLabel="Linked vendors"
+                    placeholder={vendors.length ? "Select suppliers" : "No suppliers available"}
+                    ariaLabel="Linked suppliers"
                   >
-                    {!vendors.length && <option value="" disabled>No vendors available</option>}
-                    {vendors.map((vendor) => (
-                      <option key={vendor.id} value={vendor.id}>
-                        {vendor.name}
-                      </option>
-                    ))}
+                    {!vendors.length && <option value="" disabled>No suppliers available</option>}
+                    {vendors
+                      .filter((vendor) => !vendor.archivedAt || detailForm.vendorIds.includes(String(vendor.id)))
+                      .map((vendor) => (
+                        <option key={vendor.id} value={vendor.id}>
+                          {vendor.archivedAt ? `${vendor.name} (archived)` : vendor.name}
+                        </option>
+                      ))}
                   </SelectField>
                   <span className="admin-field-hint">Select one or more suppliers for this item.</span>
                 </label>
