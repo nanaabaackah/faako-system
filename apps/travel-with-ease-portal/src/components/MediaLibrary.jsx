@@ -301,13 +301,16 @@ export default function MediaLibrary({ api, session, onSelect, logoMode = false,
   }
   // The server can't decode HEIC/HEIF, so this browser converts the Drive
   // original to JPEG and the API checks it against the original before saving.
+  // The library keeps at most 1920 px wide; 2560 px still gives that in portrait
+  // and keeps the upload small enough for a phone on mobile data.
+  const DRIVE_CONVERSION_EDGE = 2560;
   async function importConvertedDrive(item, alt, onConverted) {
     const unreadable = "This Drive photo couldn't be read. Refresh the folder and retry.";
     const source = await api.get(`/api/agent/media/drive/${encodeURIComponent(item.id)}/source`, { responseMode: "blob" });
     if (!(source instanceof Blob) || !source.size || source.size > MAX_UPLOAD_BYTES) throw new Error(unreadable);
     let file;
     try {
-      file = await prepareImage(new File([source], item.name, { type: item.mimeType }));
+      file = await prepareImage(new File([source], item.name, { type: item.mimeType }), { maxEdge: DRIVE_CONVERSION_EDGE });
     } catch (error) {
       throw new Error(error?.message === "unreadable" ? unreadable : imageProblem(error));
     }

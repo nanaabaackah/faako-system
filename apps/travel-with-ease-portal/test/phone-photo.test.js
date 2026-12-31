@@ -83,10 +83,19 @@ test("a large photo is resized and re-encoded under the limit", async () => {
 test("Drive HEIC photos are converted in the browser and checked by the API", () => {
   const library = readFileSync(new URL("../src/components/MediaLibrary.jsx", import.meta.url), "utf8");
   assert.match(library, /api\.get\(`\/api\/agent\/media\/drive\/\$\{encodeURIComponent\(item\.id\)\}\/source`, \{ responseMode: "blob" \}\)/);
-  assert.match(library, /prepareImage\(new File\(\[source\], item\.name, \{ type: item\.mimeType \}\)\)/);
+  assert.match(library, /prepareImage\(new File\(\[source\], item\.name, \{ type: item\.mimeType \}\), \{ maxEdge: DRIVE_CONVERSION_EDGE \}\)/);
+  assert.match(library, /const DRIVE_CONVERSION_EDGE = 2560;/);
   assert.match(library, /\/import-converted\?version=\$\{encodeURIComponent\(item\.version\)\}/);
   assert.match(library, /"X-CSRF-Token": session\.csrfToken/);
   // The server can't draw a HEIC preview, so none is requested.
   assert.match(library, /configured=\{driveConfigured && item\.conversion !== "browser"\}/);
   assert.doesNotMatch(library, /HEIC\/HEIF must be exported as JPEG first/);
+});
+
+test("a Drive HEIC converted at 2560 px still fills the largest library size", () => {
+  // The API keeps 640, 1280 and 1920 px wide versions.
+  assert.deepEqual(fitSize(3024, 4032, 2560), { width: 1920, height: 2560 });
+  assert.deepEqual(fitSize(4032, 3024, 2560), { width: 2560, height: 1920 });
+  assert.deepEqual(fitSize(8064, 6048, 2560), { width: 2560, height: 1920 }, "48 MP");
+  assert.deepEqual(fitSize(1600, 1200, 2560), { width: 1600, height: 1200 }, "never enlarged");
 });
