@@ -9,7 +9,7 @@ ByNana Portfolio is Nana Aba Ackah's public portfolio site. It presents projects
 - `src/pages/`: Astro file-based routes, including generated project and article pages
 - `src/layouts/BaseLayout.astro`: canonical metadata, social cards, and JSON-LD foundation
 - `src/views/`: server-rendered React views retained during the visual-parity migration
-- `src/content/`: project, article, and centralized SEO/AEO metadata
+- `src/content/`: all editable page content as plain data: case studies, articles, SEO/AEO metadata, and the Home, About, Résumé, Projects and Contact content. Icons are named by key; each page maps keys to icon components. The Dev ERP portfolio editor will manage these records.
 - `public/fonts/`: current custom font assets used by the site
 - `public/_redirects`: SPA fallback routing
 - `.env.example`: local public configuration reference
@@ -29,6 +29,14 @@ pnpm --filter @faako/bynana-portfolio run build
 pnpm --filter @faako/bynana-portfolio run preview
 pnpm --filter @faako/bynana-portfolio run lint
 ```
+
+To prove a content or refactoring change is invisible, build before and after, then compare:
+
+```bash
+node scripts/compare-builds.mjs <before-dist> <after-dist>
+```
+
+Pages must match apart from build file-name hashes, island ids and the Contact clock. A different order of the same style blocks is reported for review.
 
 ## Configuration
 
