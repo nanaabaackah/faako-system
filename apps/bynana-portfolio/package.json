@@ -9,15 +9,17 @@
     "lint": "eslint .",
     "typecheck": "astro check",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
-    "test": "pnpm run test:seo && pnpm run test:standards",
+    "test": "pnpm run test:content && pnpm run test:seo && pnpm run test:standards",
     "test:seo": "node --test tests/seo-output.test.mjs",
-    "test:standards": "node --test tests/standards-output.test.mjs"
+    "test:standards": "node --test tests/standards-output.test.mjs",
+    "test:content": "node --test tests/content-format.test.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^6.0.4",
     "@astrojs/sitemap": "^3.7.8",
     "@faako/discovery": "workspace:*",
     "@faako/ui": "workspace:*",
+    "@faako/validation": "workspace:*",
     "animejs": "^4.3.6",
     "astro": "^7.4.13",
     "iconsax-react": "^0.0.8",
