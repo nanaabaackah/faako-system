@@ -5,6 +5,10 @@ const MODULE_PAGES = {
     { label: "Enquiries", to: "/clients/enquiries" },
     { label: "Match records", to: "/clients/match" },
   ],
+  portfolio: [
+    { label: "Overview", to: "/portfolio" },
+    { label: "Profile", to: "/portfolio/profile" },
+  ],
   finance: [
     { label: "Overview", to: "/finance" },
     { label: "Invoices", to: "/finance/invoices" },

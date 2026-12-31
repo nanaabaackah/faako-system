@@ -273,5 +273,20 @@ export const apiPatch = <T = unknown>(
   });
 };
 
+export const apiPut = <T = unknown>(
+  path: string,
+  body?: unknown,
+  options: ApiRequestOptions<T> = {}
+) => {
+  const headers = new Headers(options.headers);
+  headers.set("Content-Type", "application/json");
+  return apiRequest<T>(path, {
+    ...options,
+    method: "PUT",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+};
+
 export const apiDelete = <T = unknown>(path: string, options: ApiRequestOptions<T> = {}) =>
   apiRequest<T>(path, { ...options, method: "DELETE" });

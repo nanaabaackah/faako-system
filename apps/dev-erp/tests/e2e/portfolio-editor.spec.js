@@ -1,0 +1,116 @@
+import { expect, test } from "@playwright/test";
+import { minimal } from "../../backend/portfolio/portfolioTestContent.js";
+
+const user = { id: 1, organizationId: 7, organization: { id: 7, name: "By Nana" }, fullName: "Ama Owusu", role: { name: "Admin", permissions: { modules: [] } }, disabledModules: [] };
+const summary = { caseStudies: 1, articles: 1, homeProjects: 1, experience: 1, services: 1, pagesWithSeo: 8 };
+
+async function mockApi(page, { imported = true, conflict = false } = {}) {
+  const state = { draft: imported ? minimal() : null, revision: imported ? 1 : 0, saves: [], imports: [], restores: [] };
+  await page.addInitScript((stored) => localStorage.setItem("faako_user", JSON.stringify(stored)), user);
+  await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const method = route.request().method();
+    const reply = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (pathname === "/api/auth/session") return reply({ user, csrfToken: "csrf-token" });
+    if (pathname === "/api/portfolio") return reply(state.draft ? { content: state.draft, revision: state.revision, updatedAt: "2027-01-04T09:00:00Z", summary } : { content: null, revision: 0 });
+    if (pathname === "/api/portfolio/import") {
+      const { apply } = route.request().postDataJSON();
+      state.imports.push(apply);
+      if (apply) { state.draft = minimal(); state.revision = 1; }
+      return reply({ applied: Boolean(apply), action: "create", revision: apply ? 1 : 0, summary });
+    }
+    if (pathname === "/api/portfolio/draft" && method === "PUT") {
+      const body = route.request().postDataJSON();
+      state.saves.push(body);
+      if (conflict) return reply({ error: "The draft was saved from somewhere else.", revision: 5 }, 409);
+      state.draft = body.content;
+      state.revision += 1;
+      return reply({ saved: true, revision: state.revision });
+    }
+    if (pathname === "/api/portfolio/revisions") {
+      return reply({ revisions: [
+        { revision: state.revision, source: state.revision === 1 ? "IMPORT" : "EDIT", savedBy: "Ama Owusu", createdAt: "2027-01-04T09:00:00Z", updatedAt: "2027-01-04T09:00:00Z" },
+        ...(state.revision > 1 ? [{ revision: 1, source: "IMPORT", savedBy: "Ama Owusu", createdAt: "2027-01-03T09:00:00Z", updatedAt: "2027-01-03T09:00:00Z" }] : []),
+      ] });
+    }
+    const restore = pathname.match(/^\/api\/portfolio\/revisions\/(\d+)\/restore$/);
+    if (restore) { state.restores.push({ revision: Number(restore[1]), ...route.request().postDataJSON() }); state.revision += 1; return reply({ saved: true, revision: state.revision }); }
+    return reply({ notifications: [], unreadCount: 0, invoices: [], links: [], payments: [], reports: [], items: [] });
+  });
+  return state;
+}
+
+const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+test("the menu has a Content group with Portfolio and its two pages", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page);
+  await page.goto("/portfolio", { waitUntil: "domcontentloaded" });
+  const menu = page.getByRole("navigation", { name: "Main module navigation" });
+  await expect(menu.getByRole("group", { name: "Content" }).getByRole("link", { name: "Portfolio" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Portfolio sections" }).getByRole("link")).toHaveText(["Overview", "Profile"]);
+});
+
+test("with no draft, Overview checks the site first and imports only when asked", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = await mockApi(page, { imported: false });
+  await page.goto("/portfolio", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Check the site content" }).click();
+  await expect(page.getByText("Pages with search listings")).toBeVisible();
+  expect(state.imports).toEqual([false]);
+  await page.screenshot({ path: testInfo.outputPath("overview-import-390.png"), fullPage: true });
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByText("Version 1, last saved", { exact: false })).toBeVisible();
+  expect(state.imports).toEqual([false, true]);
+  await expect(page.getByText("Current draft")).toBeVisible();
+  expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+});
+
+test("Profile saves edits automatically from the version it started from", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await mockApi(page);
+  await page.goto("/portfolio/profile", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("All changes saved")).toBeVisible();
+  await page.getByLabel("Greeting").fill("Hello, I'm Nana");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await expect.poll(() => state.saves.length).toBe(1);
+  expect(state.saves[0].baseRevision).toBe(1);
+  expect(state.saves[0].content.home.heroTitle).toBe("Hello, I'm Nana");
+  await expect(page.getByText("All changes saved")).toBeVisible();
+  await page.getByLabel("Role").fill("Product Engineer");
+  await expect.poll(() => state.saves.length).toBe(2);
+  expect(state.saves[1].baseRevision).toBe(2);
+});
+
+test("a problem shows beside its field and nothing is saved until it is fixed", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await mockApi(page);
+  await page.goto("/portfolio/profile", { waitUntil: "domcontentloaded" });
+  await page.getByLabel("Greeting").fill("");
+  await expect(page.getByText("Not saved", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Fix the problem shown below/)).toBeVisible();
+  await page.waitForTimeout(1800);
+  expect(state.saves).toEqual([]);
+  await page.getByLabel("Greeting").fill("Hi again");
+  await expect.poll(() => state.saves.length).toBe(1);
+});
+
+test("a save from an out-of-date tab is refused and offers a reload", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page, { conflict: true });
+  await page.goto("/portfolio/profile", { waitUntil: "domcontentloaded" });
+  await page.getByLabel("Greeting").fill("Changed here");
+  await expect(page.getByText("Saved from somewhere else")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+});
+
+for (const width of [390, 1440]) {
+  test(`Profile fits at ${width}px without sideways scrolling`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockApi(page);
+    await page.goto("/portfolio/profile", { waitUntil: "domcontentloaded" });
+    await expect(page.getByLabel("Greeting")).toBeVisible();
+    expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: testInfo.outputPath(`profile-${width}.png`), fullPage: true });
+  });
+}

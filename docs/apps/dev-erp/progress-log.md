@@ -1,5 +1,16 @@
 # Dev ERP Progress Log
 
+### 2026-12-31 — Portfolio editor step 4b: Overview and Profile pages
+
+What changed: A Portfolio menu item under a new Content group, for people with the `portfolio` permission (Admins).
+- **Overview:** checks the live site's content before importing it, then shows the draft's version and counts, and the version history with restore.
+- **Profile:** edits the Home introduction, statistics, About page text, contact details, and the search listings for Home, About and Contact.
+- **Saving:** edits save automatically 1.2 seconds after the last change, only when the draft passes the shared format; problems show beside their fields. A save from an out-of-date tab shows a notice with Reload. The shared list editors (add, reorder, remove) and the `usePortfolioDraft` hook are reused by the later pages. Adds `apiPut`.
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
 ### 2026-12-31 — Portfolio editor step 4a: saving drafts
 
 What changed: `PUT /api/portfolio/draft` saves the draft when it passes the format (422 lists each problem with its path) and names the revision it started from (409 with the current revision otherwise). Unchanged content saves nothing. `GET /api/portfolio/revisions` lists saved versions with who saved them, `GET /api/portfolio/revisions/:revision` opens one, and `POST /api/portfolio/revisions/:revision/restore` makes it the draft again, audited as `PORTFOLIO_DRAFT_RESTORED`. Autosaves are kept in the version history, not the audit log: saves by one person within ten minutes update that session's version.

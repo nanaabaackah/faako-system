@@ -77,6 +77,8 @@ const FaakoOnboarding = lazy(() => import("./pages/FaakoOnboarding/FaakoOnboardi
 const Settings = lazy(() => import("./pages/Settings/Settings"));
 const AuditLogs = lazy(() => import("./pages/AuditLogs/AuditLogs"));
 const Clients = lazy(() => import("./pages/Clients/Clients"));
+const PortfolioOverview = lazy(() => import("./pages/Portfolio/PortfolioOverview"));
+const PortfolioProfile = lazy(() => import("./pages/Portfolio/PortfolioProfile"));
 const ClientDetail = lazy(() => import("./pages/Clients/ClientDetail"));
 const ClientMatches = lazy(() => import("./pages/Clients/ClientMatches"));
 const ProfileSettings = lazy(() => import("./pages/Settings/ProfileSettings"));
@@ -953,6 +955,22 @@ function App() {
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <Invoicing />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/portfolio"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <PortfolioOverview />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/portfolio/profile"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <PortfolioProfile />
             </ShellPage>
           }
         />
