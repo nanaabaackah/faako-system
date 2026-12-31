@@ -143,3 +143,64 @@ test("closeout requests are strict: reasons are required, overrides name blockin
   assert.throws(() => cancelTripSchema.parse({ ...base, reason: "x".repeat(501) }));
   assert.throws(() => completeTripSchema.parse({ ...base, idempotencyKey: "not-a-uuid" }));
 });
+
+test("the Owner summary names trips by reference, caps the list and only reaches real inboxes in production", async () => {
+  const { tripCloseoutDigestPayload } = await import("../src/travel-plans/closeout-digest.js");
+  const config = environment => ({ environment, from: "Travel With Ease <no-reply@example.invalid>", portalOrigin: "https://portal.example.invalid" });
+  const job = { environment: "production", completed_references: ["TP-AAAAAAAAAAAA"], completed_total: 3, blocked_references: [], blocked_total: 0 };
+  const live = tripCloseoutDigestPayload(config("production"), job, "owner@example.invalid");
+  assert.deepEqual(live.to, ["owner@example.invalid"]);
+  assert.equal(live.subject, "Travel With Ease — Trip closeout summary");
+  assert.match(live.text, /3 trips were completed automatically: TP-AAAAAAAAAAAA and 2 more\./);
+  assert.match(live.text, /section=plans&lifecycle=awaiting_closeout/);
+  assert.throws(() => tripCloseoutDigestPayload(config("production"), job, null), /recipient_unverified/);
+  const staging = tripCloseoutDigestPayload(config("staging"), { ...job, environment: "staging", blocked_references: ["TP-BBBBBBBBBBBB"], blocked_total: 1 }, "owner@example.invalid");
+  assert.deepEqual(staging.to, ["testing@travelwitheasegh.com"]);
+  assert.match(staging.subject, /^\[STAGING\]/);
+  assert.match(staging.text, /1 finished trip is past the automatic completion date/);
+  assert.throws(() => tripCloseoutDigestPayload(config("staging"), job, "owner@example.invalid"), /delivery_configuration_changed/, "Environment must match");
+  assert.throws(() => tripCloseoutDigestPayload(config("production"), { ...job, completed_references: ["Ama's trip"] }, "owner@example.invalid"), /delivery_configuration_changed/);
+});
+
+test("automatic completion is flag-gated per environment and logs counts only", async () => {
+  const { TripAutoComplete } = await import("../src/travel-plans/autocomplete.js");
+  assert.throws(() => new TripAutoComplete({}, "tenant", "nowhere"), /explicit tenant and environment/);
+  assert.equal(new TripAutoComplete({}, "tenant", "staging", { enabled: "true" }).enabled, false, "Only a real true enables it");
+  await assert.rejects(new TripAutoComplete({}, "tenant", "staging").run({ dryRun: false }), /not enabled/);
+  const worker = readFileSync(new URL("../src/notifications/worker.js", import.meta.url), "utf8");
+  assert.match(worker, /enabled: process\.env\.TWE_TRIP_AUTOCOMPLETE_ENABLED === "true"/);
+  assert.match(worker, /logger\.info\(\{ eventName: "trip_autocomplete\.run", \.\.\.result \}/);
+  assert.match(worker, /deliverOneTripCloseoutDigest\(closeoutDigestOutbox, reviewSender, logger\)/);
+  const sql = readFileSync(new URL("../db/migrations/054_trip_autocomplete.sql", import.meta.url), "utf8").split("\n").filter(line => !line.trim().startsWith("--")).join("\n");
+  assert.doesNotMatch(sql, /\bDROP\b|ALTER TABLE|DELETE FROM|TRUNCATE/i, "054 only adds tables");
+  assert.match(sql, /PRIMARY KEY \(organisation_id, environment, run_date\)/);
+  assert.match(sql, /UNIQUE \(organisation_id, environment, run_date, recipient_id\)/);
+});
+
+test("closeout settings: everyone with plan access reads them, only Owner or Superadmin saves", async (context) => {
+  let role = "editor";
+  const auth = {
+    requirePermission: permission => (req, res, next) => ROLE_PERMISSIONS[role].includes(permission) ? next() : res.status(403).json({ ok: false }),
+    requireMutation: (_req, _res, next) => next(),
+  };
+  context.mock.method(TripCloseout.prototype, "settings", async automatic => ({ autoCompleteDays: 14, version: 0, automaticCompletion: automatic }));
+  context.mock.method(TripCloseout.prototype, "updateSettings", async body => ({ autoCompleteDays: body.autoCompleteDays, version: 1 }));
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { req.requestId = "closeout-settings"; req.staff = { id: "actor", organisationId: "tenant", role }; next(); });
+  app.use("/api/agent/travel-plans", travelPlanRoutes({ repository: { pool: {}, organisationId: "tenant" }, auth }));
+  const server = app.listen(0, "127.0.0.1"); await once(server, "listening"); context.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}/api/agent/travel-plans/closeout-settings`;
+  const previous = process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED;
+  context.after(() => { if (previous === undefined) delete process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED; else process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED = previous; });
+  delete process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED;
+  assert.deepEqual((await (await fetch(url)).json()).data, { autoCompleteDays: 14, version: 0, automaticCompletion: false });
+  const save = () => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ autoCompleteDays: 21, expectedVersion: 0 }) });
+  assert.equal((await save()).status, 403);
+  role = "owner";
+  assert.equal((await save()).status, 200);
+  process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED = "true";
+  assert.equal((await (await fetch(url)).json()).data.automaticCompletion, true);
+  assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/travel-plans/closeout-settings"), true);
+  assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/travel-plans/closeout-settings"), true);
+});

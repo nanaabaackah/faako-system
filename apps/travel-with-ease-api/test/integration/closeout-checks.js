@@ -330,3 +330,104 @@ export async function closeoutActionChecks({ pool, organisationId, otherOrg, sta
     assert.equal(byKey(await closeout.checklist(race.reference, owner)).enquiry_correction.state, "ok");
   } finally { await release(); }
 }
+
+// The daily automatic completion and the Owner summary, as the runtime role.
+export async function closeoutAutoCompleteChecks({ pool, organisationId, staffId }) {
+  const { owner, editor, runtime, payments, closeout, day, plan, byKey, release } = await setup({ pool, organisationId, staffId });
+  const { TripAutoComplete } = await import("../../src/travel-plans/autocomplete.js");
+  const { TripCloseoutDigestOutbox, deliverOneTripCloseoutDigest } = await import("../../src/travel-plans/closeout-digest.js");
+  const state = async created => (await pool.query("SELECT completed_at,completion_method,completed_by FROM twe.travel_plans WHERE id=$1", [created.id])).rows[0];
+  const events = async created => (await pool.query("SELECT method,actor_id,request_id FROM twe.travel_plan_closeout_events WHERE plan_id=$1 AND event='trip_completed'", [created.id])).rows;
+  try {
+    // An Owner who receives the summary.
+    const summaryOwner = randomUUID();
+    await pool.query("INSERT INTO twe.staff_users(id,organisation_id,issuer,subject,role,notification_email) VALUES($1,$2,'https://closeout.invalid','closeout-owner','owner','closeout-owner@example.invalid')",
+      [summaryOwner, organisationId]);
+
+    // The Owner sets the days for this environment; stale saves and Editors are refused.
+    assert.deepEqual(await closeout.settings(), { autoCompleteDays: 14, version: 0, updatedAt: null, automaticCompletion: false });
+    await assert.rejects(closeout.updateSettings({ autoCompleteDays: 7, expectedVersion: 0 }, editor, "settings-editor"), { status: 403 });
+    const saved = await closeout.updateSettings({ autoCompleteDays: 7, expectedVersion: 0 }, owner, "settings-save", true);
+    assert.deepEqual([saved.autoCompleteDays, saved.version, saved.automaticCompletion], [7, 1, true]);
+    await assert.rejects(closeout.updateSettings({ autoCompleteDays: 10, expectedVersion: 0 }, owner, "settings-stale"), /changed\. Reload/);
+    await assert.rejects(closeout.updateSettings({ autoCompleteDays: 91, expectedVersion: 1 }, owner, "settings-range"), error => error.name === "ZodError");
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE organisation_id=$1 AND action='travel_plan.closeout_settings_updated'", [organisationId])).rows[0].n, 1);
+
+    const clean = await plan("Auto clean", -25, -20, { status: "delivered" });
+    const warned = await plan("Auto warning only", -25, -20, { status: "delivered" });
+    await payments.setTerms(warned.reference, { operationId: randomUUID(), expectedVersion: 0, currency: "GHS", feeMinor: 100000, depositMinor: 50000 }, owner, "auto-terms");
+    await payments.record(warned.reference, { operationId: randomUUID(), expectedVersion: 1, amountMinor: 50000, receivedDate: day(-40), paymentReference: null, note: null }, owner, "auto-pay");
+    const blocked = await plan("Auto credit owed", -25, -20, { status: "delivered" });
+    await payments.setTerms(blocked.reference, { operationId: randomUUID(), expectedVersion: 0, currency: "GHS", feeMinor: 100000, depositMinor: 50000 }, owner, "auto-terms-2");
+    await payments.record(blocked.reference, { operationId: randomUUID(), expectedVersion: 1, amountMinor: 120000, receivedDate: day(-40), paymentReference: null, note: "Paid twice", confirmOverpayment: true }, owner, "auto-over");
+    const held = await plan("Auto reopened", -25, -20, { status: "delivered" });
+    await pool.query("UPDATE twe.travel_plans SET auto_complete_not_before=now()+interval '29 days' WHERE id=$1", [held.id]);
+    const recent = await plan("Auto recent", -8, -3, { status: "delivered" });
+    const cancelledTrip = await plan("Auto cancelled", -25, -20, { status: "delivered" });
+    await pool.query("UPDATE twe.travel_plans SET cancelled_at=now(),cancelled_by=$2,cancellation_reason='Weather' WHERE id=$1", [cancelledTrip.id, staffId]);
+    const untouched = [held, recent, cancelledTrip];
+
+    // With the flag off it only counts: nothing changes, nothing is queued.
+    const counting = new TripAutoComplete(runtime, organisationId, "test");
+    const counted = await counting.run();
+    assert.equal(counted.dryRun, true);
+    assert.ok(counted.completed >= 2 && counted.blocked >= 1, JSON.stringify(counted));
+    assert.deepEqual(Object.keys(counted).sort(), ["blocked", "completed", "dryRun", "failed", "skipped"], "Counts only: no references or amounts to log");
+    for (const item of [clean, warned, blocked, ...untouched]) assert.equal((await state(item)).completed_at, null);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.trip_autocomplete_runs WHERE organisation_id=$1", [organisationId])).rows[0].n, 0);
+    await assert.rejects(counting.run({ dryRun: false }), /not enabled/);
+
+    // Enabled: clean and warning-only trips complete; blocked and held ones don't.
+    const service = new TripAutoComplete(runtime, organisationId, "test", { enabled: true });
+    const result = await service.run();
+    assert.equal(result.dryRun, false);
+    for (const item of [clean, warned]) {
+      assert.deepEqual(await state(item), { ...(await state(item)), completion_method: "auto", completed_by: null });
+      assert.ok((await state(item)).completed_at, item.reference);
+      assert.deepEqual(await events(item), [{ method: "auto", actor_id: null, request_id: "trip-autocomplete" }]);
+    }
+    for (const item of [blocked, ...untouched]) assert.equal((await state(item)).completed_at, null, item.reference);
+    const blockedView = await closeout.checklist(blocked.reference, owner);
+    assert.deepEqual([blockedView.lifecycle, blockedView.overdue, byKey(blockedView).credit.state], ["awaiting_closeout", true, "blocking"], "Blocked trips stay open and overdue");
+    const autoView = await closeout.checklist(clean.reference, owner);
+    assert.deepEqual([autoView.completion.method, autoView.completion.by, autoView.events[0].actorName], ["auto", null, null], "Shown as completed automatically");
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.audit_records WHERE record_id=$1 AND action='travel_plan.trip_completed' AND actor_id IS NULL", [clean.id])).rows[0].n, 1);
+
+    // The same day again does nothing, however many times the worker restarts.
+    assert.deepEqual(await service.run(), { dryRun: false, skipped: true });
+    assert.equal((await events(clean)).length, 1);
+
+    // One summary per active Owner, by reference only.
+    const digest = (await pool.query("SELECT * FROM twe.trip_closeout_digests WHERE organisation_id=$1 AND recipient_id=$2", [organisationId, summaryOwner])).rows[0];
+    assert.ok(digest.completed_references.includes(clean.reference) && digest.completed_references.includes(warned.reference));
+    assert.ok(digest.blocked_references.includes(blocked.reference));
+    assert.equal(digest.blocked_references.includes(held.reference), false);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.trip_closeout_digests WHERE organisation_id=$1 AND recipient_id=$2", [organisationId, staffId])).rows[0].n, 0, "Editors get no summary");
+    const sent = [];
+    const sender = { sendMessage: async (message, key) => { sent.push({ message, key }); return "provider-" + sent.length; } };
+    const outbox = new TripCloseoutDigestOutbox(runtime, organisationId, { environment: "test", from: "Travel With Ease <no-reply@example.invalid>", portalOrigin: "https://portal.example.invalid" });
+    while (await deliverOneTripCloseoutDigest(outbox, sender, null)) { /* drain */ }
+    const mine = sent.find(item => item.key.endsWith(digest.id));
+    assert.deepEqual(mine.message.to, ["testing@travelwitheasegh.com"], "Outside production only the test mailbox");
+    assert.match(mine.message.subject, /^\[STAGING\] Travel With Ease — Trip closeout summary$/);
+    assert.ok(mine.message.text.includes(clean.reference) && mine.message.text.includes(blocked.reference));
+    const summaryLine = mine.message.text.split("\n").find(line => line.includes("completed automatically"));
+    assert.doesNotMatch(mine.message.text, /Closeout Traveller|@example\.invalid|GHS/, "No traveller details or currency");
+    assert.doesNotMatch(summaryLine.replace(/TP-[A-F0-9]{12}/g, ""), /\d{3,}/, "No amounts; only counts and references");
+    const after = (await pool.query("SELECT status,provider_id FROM twe.trip_closeout_digests WHERE id=$1", [digest.id])).rows[0];
+    assert.equal(after.status, "sent");
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.communication_messages WHERE business_record_id=$1 AND template_key='staff-trip-closeout-summary'", [digest.id])).rows[0].n, 1);
+    assert.equal(await deliverOneTripCloseoutDigest(outbox, sender, null), false, "Sent once");
+
+    // A reopened trip waits out its hold; once it passes, the next day completes it.
+    await pool.query("UPDATE twe.travel_plans SET auto_complete_not_before=now()-interval '1 minute' WHERE id=$1", [held.id]);
+    // Two workers on the same new day: only one runs, nothing completes twice.
+    await pool.query("DELETE FROM twe.trip_closeout_digests WHERE organisation_id=$1", [organisationId]);
+    await pool.query("DELETE FROM twe.trip_autocomplete_runs WHERE organisation_id=$1", [organisationId]);
+    const workers = [new TripAutoComplete(pool, organisationId, "test", { enabled: true }), new TripAutoComplete(pool, organisationId, "test", { enabled: true })];
+    const both = await Promise.all(workers.map(worker => worker.run()));
+    assert.deepEqual(both.map(item => Boolean(item.skipped)).sort(), [false, true]);
+    assert.deepEqual(await events(held), [{ method: "auto", actor_id: null, request_id: "trip-autocomplete" }]);
+    assert.equal((await events(clean)).length, 1);
+  } finally { await release(); }
+}

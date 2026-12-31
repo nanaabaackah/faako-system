@@ -21,6 +21,8 @@ import { FeedbackRepository } from "../feedback/repository.js";
 import { FeedbackOutbox, deliverOneFeedback } from "../feedback/outbox.js";
 import { QuestionnaireInvitationOutbox, deliverOneQuestionnaireInvitation } from "../enquiries/questionnaire-invitations.js";
 import { OverpaymentNoticeOutbox, deliverOneOverpaymentNotice } from "../travel-plans/overpayment-notices.js";
+import { TripAutoComplete } from "../travel-plans/autocomplete.js";
+import { TripCloseoutDigestOutbox, deliverOneTripCloseoutDigest } from "../travel-plans/closeout-digest.js";
 
 const continuous = process.argv[2] === "--continuous";
 if (process.argv.slice(2).length > (continuous ? 1 : 0)) throw new Error("Unknown notification worker option.");
@@ -103,6 +105,15 @@ try {
     dataRetention = new RetentionService(pool, process.env.TWE_ORGANISATION_ID, environment,
       { enabled: process.env.TWE_RETENTION_ENABLED === "true", store: storage ? new R2Store(storage) : null });
   } catch { logger.warn({ eventName: "retention.configuration_invalid" }, "Data retention disabled"); }
+  // Automatic trip completion: counts once a day until the environment sets
+  // TWE_TRIP_AUTOCOMPLETE_ENABLED=true; then it tries hourly and runs once per
+  // UTC day (the run record stops restarts and a second worker repeating it).
+  let nextTripAutoComplete = 0;
+  let tripAutoComplete = null;
+  try {
+    tripAutoComplete = new TripAutoComplete(pool, process.env.TWE_ORGANISATION_ID, environment, { enabled: process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED === "true" });
+  } catch { logger.warn({ eventName: "trip_autocomplete.configuration_invalid" }, "Automatic trip completion disabled"); }
+  const closeoutDigestOutbox = new TripCloseoutDigestOutbox(pool, process.env.TWE_ORGANISATION_ID, config);
   let nextVerificationRetentionRun=0;
   const tick = async () => {
     if (Date.now()>=nextVerificationRetentionRun) {
@@ -118,6 +129,13 @@ try {
         const result = await dataRetention.run();
         logger.info({ eventName: "retention.run", ...result }, result.dryRun ? "Data retention counted (no changes)" : "Data retention batch");
       } catch { logger.warn({ eventName: "retention.run_failed" }, "Data retention requires operator review"); }
+    }
+    if (tripAutoComplete && Date.now() >= nextTripAutoComplete) {
+      nextTripAutoComplete = Date.now() + (tripAutoComplete.enabled ? 60 : 24 * 60) * 60 * 1000;
+      try {
+        const result = await tripAutoComplete.run();
+        if (!result.skipped) logger.info({ eventName: "trip_autocomplete.run", ...result }, result.dryRun ? "Automatic trip completion counted (no changes)" : "Automatic trip completion batch");
+      } catch { logger.warn({ eventName: "trip_autocomplete.run_failed" }, "Automatic trip completion requires operator review"); }
     }
     if (Date.now() >= nextRetentionRun) {
       // At most one bounded batch per day; failures cannot block email delivery.
@@ -200,7 +218,11 @@ try {
       }
       noticeAttempted = await deliverOneOverpaymentNotice(noticeOutbox, reviewSender, logger);
     } catch { logger.warn({ eventName: "overpayment_notice.delivery_unavailable" }, "Credit email delivery requires operator review"); }
-    return invitationAttempted || enquiryAttempted || reviewAttempted || proposalAttempted || packAttempted || feedbackAttempted || questionnaireAttempted || noticeAttempted;
+    // Owner closeout summaries queued by the daily run.
+    let digestAttempted = false;
+    try { digestAttempted = await deliverOneTripCloseoutDigest(closeoutDigestOutbox, reviewSender, logger); }
+    catch { logger.warn({ eventName: "trip_closeout_digest.delivery_unavailable" }, "Closeout summary delivery requires operator review"); }
+    return invitationAttempted || enquiryAttempted || reviewAttempted || proposalAttempted || packAttempted || feedbackAttempted || questionnaireAttempted || noticeAttempted || digestAttempted;
   };
   logger.info({ eventName: "notification.worker_ready", continuous }, "Notification worker verified its environment and database.");
   if (continuous) await runNotificationLoop({ tick, signal: shutdown.signal });

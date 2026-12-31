@@ -44,6 +44,11 @@ export function travelPlanRoutes({ repository, auth, notices = null, limiter = n
   });
   router.get("/summary", async (req, res) => send(req, res, await repository.summary()));
   router.get("/attention", async (req, res) => send(req, res, await repository.attention()));
+  // Automatic completion writes only where the environment enables it; the Owner sets the days.
+  const autoCompletion=()=>process.env.TWE_TRIP_AUTOCOMPLETE_ENABLED==="true";
+  router.get("/closeout-settings", async (req, res) => send(req, res, await closeout().settings(autoCompletion())));
+  router.post("/closeout-settings", auth.requireMutation, auth.requirePermission("plans.approve"), async (req, res) =>
+    send(req, res, await closeout().updateSettings(req.body, req.staff, req.requestId, autoCompletion())));
   router.get("/:reference", async (req, res) => send(req, res, found(await repository.get(travelPlanReferenceSchema.parse(req.params.reference)))));
   router.get("/:reference/revisions", async (req, res) => send(req, res, { items: await repository.history(travelPlanReferenceSchema.parse(req.params.reference)) }));
   router.get("/:reference/closeout", async (req,res) => send(req,res,await closeout().checklist(travelPlanReferenceSchema.parse(req.params.reference),req.staff)));

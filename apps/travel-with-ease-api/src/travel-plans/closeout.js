@@ -7,7 +7,7 @@ import { hasPermission } from "../auth/permissions.js";
 import { FeedbackRepository } from "../feedback/repository.js";
 import { TravelPlanPayments } from "./payments.js";
 import { TravelPlanError } from "./schema.js";
-import { REOPEN_HOLD_DAYS, autoCompleteDaysSql, lifecycleColumns } from "./lifecycle.js";
+import { DEFAULT_AUTO_COMPLETE_DAYS, REOPEN_HOLD_DAYS, autoCompleteDaysSql, lifecycleColumns } from "./lifecycle.js";
 
 // What still needs doing before a trip is closed out, worked out from the live
 // records each time. Blocking items stop completion (an Owner may override
@@ -38,6 +38,7 @@ export const completeTripSchema = z.object({ ...base, note: optional(z.string().
 export const reopenTripSchema = z.object({ ...base, reason }).strict();
 export const cancelTripSchema = z.object({ ...base, reason, overrides }).strict();
 export const restoreTripSchema = z.object({ ...base, reason }).strict();
+export const closeoutSettingsSchema = z.object({ autoCompleteDays: z.number().int().min(1).max(90), expectedVersion: z.number().int().min(0).max(2147483646) }).strict();
 const conflict = message => new TravelPlanError(409, "conflict", message);
 
 const plural = (count, one, many = one + "s") => `${count} ${count === 1 ? one : many}`;
@@ -255,6 +256,30 @@ export class TripCloseout {
         [this.organisationId, plan.id, actor.id]);
       return { reason: value.reason };
     });
+  }
+
+  // How many days after a trip ends it completes automatically, for this
+  // environment. Whether anything is written is decided by the environment flag.
+  async settings(automaticCompletion = false) {
+    const { rows } = await this.pool.query("SELECT auto_complete_days,version,updated_at FROM twe.trip_closeout_settings WHERE organisation_id=$1 AND environment=$2",
+      [this.organisationId, this.environment]);
+    return { autoCompleteDays: rows[0]?.auto_complete_days ?? DEFAULT_AUTO_COMPLETE_DAYS, version: rows[0]?.version ?? 0, updatedAt: rows[0]?.updated_at ?? null,
+      automaticCompletion: automaticCompletion === true };
+  }
+
+  async updateSettings(input, actor, requestId, automaticCompletion = false) {
+    const value = closeoutSettingsSchema.parse(input);
+    if (!actor?.id || actor.organisationId !== this.organisationId) throw new TravelPlanError(403, "permission_error", "Organisation access denied.");
+    if (!hasPermission(actor, "plans.approve", this.organisationId)) throw new TravelPlanError(403, "permission_error", "Only an Owner or Superadmin can change closeout settings.");
+    await transaction(this.pool, async client => {
+      const current = (await client.query("SELECT version FROM twe.trip_closeout_settings WHERE organisation_id=$1 AND environment=$2 FOR UPDATE", [this.organisationId, this.environment])).rows[0];
+      if ((current?.version ?? 0) !== value.expectedVersion) throw conflict("These settings changed. Reload before saving.");
+      await client.query(`INSERT INTO twe.trip_closeout_settings(organisation_id,environment,auto_complete_days,version,updated_by,updated_at) VALUES($1,$2,$3,1,$4,now())
+        ON CONFLICT (organisation_id,environment) DO UPDATE SET auto_complete_days=EXCLUDED.auto_complete_days,version=twe.trip_closeout_settings.version+1,
+          updated_by=EXCLUDED.updated_by,updated_at=now()`, [this.organisationId, this.environment, value.autoCompleteDays, actor.id]);
+      await appendAudit(client, { organisationId: this.organisationId, actorId: actor.id, action: "travel_plan.closeout_settings_updated", requestId });
+    });
+    return this.settings(automaticCompletion);
   }
 
   async checklist(reference, actor) {

@@ -53,6 +53,8 @@ export async function grantRuntimeAccess(client, role) {
   // Trip closeout: events are append-only; settings are Owner-edited per environment.
   await client.query(`GRANT SELECT, INSERT ON twe.travel_plan_closeout_events TO ${identifier}`);
   await client.query(`GRANT SELECT, INSERT, UPDATE ON twe.trip_closeout_settings TO ${identifier}`);
+  // Automatic completion: the daily run record and the Owner summary queue.
+  await client.query(`GRANT SELECT, INSERT, UPDATE ON twe.trip_autocomplete_runs, twe.trip_closeout_digests TO ${identifier}`);
   // Data retention: only the entry points, which decide eligibility and holds
   // themselves. The redaction helpers are never granted.
   await client.query(`GRANT EXECUTE ON FUNCTION twe.retention_anonymise_enquiry(UUID,TEXT,UUID,TEXT), twe.retention_anonymise_plan(UUID,TEXT,UUID,TEXT),
