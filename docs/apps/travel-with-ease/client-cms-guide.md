@@ -86,8 +86,8 @@ JPEG before upload, keeping it within 4096 px and 20 million pixels. The decoder
 gzipped, with its own build budget). It decodes in a blob worker, so the CMS
 policy adds `worker-src 'self' blob:`; scripts still never use `eval`. Google
 Drive JPG, PNG and WebP images are decoded on the server. Drive HEIC/HEIF photos
-show a photo icon instead of a preview and are converted the same way when
-imported: the CMS reads the original through a staff-only route, converts it to
+preview with Drive's own thumbnail (the photo icon stands in if Drive has none)
+and are converted the same way when imported, at a 2560 px longest edge: the CMS reads the original through a staff-only route, converts it to
 JPEG in the browser, and the API checks the copy against the Drive original
 (same revision and checksum, same shape) before saving it with the Drive source.
 Automatic Drive sync leaves HEIC photos for staff to import.

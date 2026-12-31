@@ -3,6 +3,7 @@ import { z } from "zod";
 import { transaction } from "../db/database.js";
 import { appendAudit } from "../audit.js";
 import { ContentError } from "../content/schema.js";
+import { CONVERTIBLE_DRIVE_MIME_TYPES } from "./drive.js";
 import { prepareImage, prepareImagePreview, prepareLogoBackground, editBrandImage, imageSize, inspectHeifSource, matchesSourceShape, MAX_UPLOAD_BYTES } from "./images.js";
 
 export const mediaMetadataSchema = z
@@ -257,7 +258,12 @@ export class MediaService {
         "service_unavailable",
         "Google Drive image previews are not configured.",
       );
-    const file = await this.drive.metadata(id);
+    const file = await this.drive.metadata(id, { anyType: true });
+    // The server can't decode HEIC, so it shows Drive's own thumbnail instead.
+    if (CONVERTIBLE_DRIVE_MIME_TYPES.includes(file.mimeType)) {
+      const thumbnail = await this.drive.thumbnail(file);
+      return prepareImagePreview(thumbnail.bytes, thumbnail.type);
+    }
     const bytes = await this.drive.download(file);
     return prepareImagePreview(bytes, file.mimeType);
   }

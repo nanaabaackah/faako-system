@@ -256,3 +256,66 @@ test("the portal proxy allows only the two HEIC routes", () => {
   assert.equal(isAllowedPortalApiRoute("GET", "/api/agent/media/drive/bad/source"), false);
   assert.equal(isAllowedPortalApiRoute("POST", "/api/agent/media/drive/../upload/import-converted"), false);
 });
+
+const thumbnailLink = "https://lh3.googleusercontent.com/drive-storage/synthetic-thumbnail=s220";
+
+test("a HEIC preview uses Drive's own thumbnail, fetched with the token and no redirects", async () => {
+  const thumbnail = await jpeg(220, 165);
+  const requests = [];
+  const drive = reader(async (url, options) => {
+    requests.push({ url: String(url), options });
+    if (url.hostname === "lh3.googleusercontent.com")
+      return new Response(thumbnail, { headers: { "content-type": "image/jpeg" } });
+    return json(driveFile({ thumbnailLink }));
+  });
+  const service = new MediaService(fakeDatabase(), "synthetic-org", fakeStore(), null, drive);
+  const preview = await service.previewDrive(fileId);
+  const metadata = await sharp(preview).metadata();
+  assert.equal(metadata.format, "webp");
+  assert.deepEqual([metadata.width, metadata.height], [220, 165]);
+  const fetched = requests.find(({ url }) => url.startsWith("https://lh3."));
+  assert.equal(fetched.url, "https://lh3.googleusercontent.com/drive-storage/synthetic-thumbnail=s480");
+  assert.equal(fetched.options.redirect, "error");
+  assert.equal(fetched.options.headers.Authorization, "Bearer synthetic-not-a-real-token");
+  assert.equal(requests.some(({ url }) => url.includes("alt=media")), false, "the HEIC itself is not downloaded");
+});
+
+test("a HEIC preview is refused, without fetching, unless Drive gave a Google thumbnail link", async () => {
+  for (const link of [undefined, "not a url", "http://lh3.googleusercontent.com/x=s220", "https://untrusted.invalid/x=s220",
+    "https://lh3.googleusercontent.com.untrusted.invalid/x", "https://user:pass@lh3.googleusercontent.com/x", "https://lh3.googleusercontent.com:8443/x"]) {
+    let thumbnailFetches = 0;
+    const drive = reader(async (url) => {
+      if (url.hostname !== "www.googleapis.com") { thumbnailFetches++; return new Response("unexpected"); }
+      return json(driveFile(link ? { thumbnailLink: link } : {}));
+    });
+    await assert.rejects(new MediaService(fakeDatabase(), "synthetic-org", fakeStore(), null, drive).previewDrive(fileId), { status: 404 }, String(link));
+    assert.equal(thumbnailFetches, 0, String(link));
+  }
+});
+
+test("a failed, redirected or non-image Drive thumbnail gives no preview", async () => {
+  for (const reply of [
+    () => new Response("missing", { status: 404, headers: { "content-type": "text/html" } }),
+    () => new Response("<html>", { headers: { "content-type": "text/html" } }),
+    () => { throw new TypeError("redirect mode is set to error"); },
+  ]) {
+    const drive = reader(async (url) => (url.hostname === "lh3.googleusercontent.com" ? reply() : json(driveFile({ thumbnailLink }))));
+    await assert.rejects(new MediaService(fakeDatabase(), "synthetic-org", fakeStore(), null, drive).previewDrive(fileId), { status: 404 });
+  }
+});
+
+test("JPEG previews still come from the file itself, and thumbnail links never reach the browser", async () => {
+  const photo = await jpeg(64, 48);
+  const requests = [];
+  const drive = reader(async (url) => {
+    requests.push(String(url));
+    if (url.searchParams.get("alt") === "media") return new Response(photo, { headers: { "content-type": "image/jpeg" } });
+    if (url.searchParams.has("q")) return json({ files: [driveFile({ thumbnailLink })] });
+    return json(driveFile({ mimeType: "image/jpeg", size: String(photo.length), md5Checksum: md5(photo), thumbnailLink }));
+  });
+  const preview = await new MediaService(fakeDatabase(), "synthetic-org", fakeStore(), null, drive).previewDrive(fileId);
+  assert.equal((await sharp(preview).metadata()).format, "webp");
+  assert.equal(requests.some((url) => url.startsWith("https://lh3.")), false);
+  const { items } = await drive.list();
+  assert.equal(JSON.stringify(items).includes("googleusercontent"), false);
+});

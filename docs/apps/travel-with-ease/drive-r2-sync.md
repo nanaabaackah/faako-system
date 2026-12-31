@@ -54,7 +54,11 @@ Keep that reader's sharing limited to approved media, not client documents.
    `GET /api/agent/media/drive/:id/source` and
    `POST /api/agent/media/drive/:id/import-converted?version=N` (media.write,
    CSRF on the import, both on the portal proxy allowlist). Automatic sync does
-   not import HEIC; it counts them as needing review.
+   not import HEIC; it counts them as needing review. Their picker preview is
+   Drive's own thumbnail (`thumbnailLink`), fetched by the server with the
+   read-only token from Google thumbnail hosts only, redirects refused, at most
+   2 MiB; without one the picker shows the photo icon. The HEIC itself is not
+   downloaded for a preview.
 4. Open Content, choose a page and select the imported image. Save the draft.
 5. An authorised Owner requests publication through the existing reviewed build
    workflow. Confirm its deployment marker before calling the image live.

@@ -35,6 +35,7 @@ const fileFields = {
   trashed: z.literal(false),
   capabilities: z.object({ canDownload: z.literal(true) }),
   description: z.string().max(32768).optional(),
+  thumbnailLink: z.string().max(4096).optional(),
 };
 const fileSchema = z.object({ ...fileFields, mimeType: mime });
 const convertibleSchema = z.object({ ...fileFields, mimeType: convertibleMime });
@@ -51,7 +52,13 @@ const discoverySchema = z.object({
   description: z.string().max(32768).optional(),
 });
 const fields =
-  "id,name,mimeType,size,version,md5Checksum,parents,trashed,capabilities(canDownload),description";
+  "id,name,mimeType,size,version,md5Checksum,parents,trashed,capabilities(canDownload),description,thumbnailLink";
+// Drive's own thumbnail of a HEIC photo is what the CMS shows before import.
+// The link comes from Drive's response, never the browser, and is fetched
+// only from Google's thumbnail hosts, with redirects refused.
+const thumbnailHost = /^(?:lh[0-9]\.googleusercontent\.com|drive\.google\.com|docs\.google\.com)$/;
+const thumbnailTypes = ["image/jpeg", "image/png", "image/webp"];
+const noThumbnail = () => new ContentError(404, "not_found", "No preview is available for this photo.");
 const unavailable = (reason = "drive_provider_unavailable") => {
   const error = new ContentError(
     503,
@@ -418,7 +425,7 @@ export class DriveReader {
   }
   // A HEIC/HEIF file is accepted only when the caller asks for one, so the
   // server-side import and preview never receive bytes they cannot decode.
-  async metadata(id, { convertible = false } = {}) {
+  async metadata(id, { convertible = false, anyType = false } = {}) {
     driveId.parse(id);
     const response = await this.request(
       { fields, supportsAllDrives: "true" },
@@ -430,13 +437,38 @@ export class DriveReader {
     } catch {
       throw unavailable();
     }
-    const parsed = (convertible ? convertibleSchema : fileSchema).safeParse(data);
+    const parsed = (anyType ? fileSchema.or(convertibleSchema) : convertible ? convertibleSchema : fileSchema).safeParse(data);
     if (!parsed.success || parsed.data.parents.length !== 1)
       throw new ContentError(400, "validation_error", "Choose a supported image within the approved Drive media folder.");
     const file = parsed.data;
     if (file.id !== id) throw unavailable();
     await this.assertFolder(file.parents[0]);
     return file;
+  }
+  async thumbnail(file) {
+    let url = null;
+    try { url = new URL(file.thumbnailLink); } catch { /* no usable link */ }
+    if (!url || url.protocol !== "https:" || url.username || url.password || url.port || !thumbnailHost.test(url.hostname))
+      throw noThumbnail();
+    // Drive's default is 220 px; ask for the preview's own 480 px where the link allows it.
+    url.pathname = url.pathname.replace(/=s\d{1,4}$/, "=s480");
+    const token = await this.accessToken();
+    let response;
+    try {
+      response = await this.fetcher(url, {
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      throw noThumbnail();
+    }
+    const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (!response.ok || !thumbnailTypes.includes(type)) {
+      await response.body?.cancel();
+      throw noThumbnail();
+    }
+    return { bytes: await readBytes(response, 2 * 1024 * 1024), type };
   }
   async download(file) {
     // Verify the source has not moved outside the approved tree before reading.
