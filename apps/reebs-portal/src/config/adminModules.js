@@ -130,6 +130,16 @@ const REEBS_ADMIN_MODULE_DEFINITIONS = [
         path: "/admin/maintenance",
         requiredPermission: "standard",
       },
+      // Suppliers sit under Stock (D5), for Owner and Admin. Hidden until the
+      // Suppliers module is switched on.
+      {
+        key: "vendors",
+        reebsModule: K.SUPPLIERS,
+        label: "Suppliers",
+        path: "/admin/suppliers",
+        legacyRoutes: [{ from: "/admin/vendors", to: "/admin/suppliers" }],
+        requiredPermission: "privileged",
+      },
     ],
   },
   {
@@ -159,7 +169,7 @@ const REEBS_ADMIN_MODULE_DEFINITIONS = [
     label: "Finance",
     ...DEFAULT_MODULE_STATE,
     path: "/admin/accounting",
-    matchPaths: ["/admin/payments", "/admin/expenses", "/admin/invoicing", "/admin/documents", "/admin/vendors"],
+    matchPaths: ["/admin/payments", "/admin/expenses", "/admin/invoicing", "/admin/documents"],
     group: ERP_MODULE_GROUPS.FINANCE,
     status: ERP_MODULE_STATUSES.STABLE,
     requiredPermission: "privileged",
@@ -200,13 +210,6 @@ const REEBS_ADMIN_MODULE_DEFINITIONS = [
         path: "/admin/expenses",
         requiredPermission: "privileged",
         sidebar: true,
-      },
-      {
-        key: "vendors",
-        reebsModule: K.SUPPLIERS,
-        label: "Vendors",
-        path: "/admin/vendors",
-        requiredPermission: "privileged",
       },
     ],
   },

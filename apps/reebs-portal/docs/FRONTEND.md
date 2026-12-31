@@ -54,7 +54,8 @@ Auth and admin pages:
 - `/admin/hr` -> HR profiles
 - `/admin/documents` -> Documents and invoices
 - `/admin/timesheets` -> Timesheets
-- `/admin/vendors` -> Vendors
+- `/admin/suppliers` -> Suppliers, under Stock (Owner and Admin). Bank and Mobile Money
+  details are masked until shown, and each Show is audited. `/admin/vendors` redirects here (v1.1).
 - `/admin/maintenance` -> Maintenance logs
 - `/admin/delivery` -> Delivery board
 - `/admin/roles` -> Roles and permissions

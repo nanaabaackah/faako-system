@@ -9,7 +9,7 @@ export default function CustomerActivityList({
   keyPrefix,
 }) {
   return (
-    <section className="glass-card crm-detail-block">
+    <section className="crm-detail-block">
       <div className="crm-detail-block-header">
         <h3>{title}</h3>
         <span>{items.length}</span>
@@ -24,6 +24,7 @@ export default function CustomerActivityList({
                 <div>
                   <strong>{meta.title}</strong>
                   <p>{meta.subtitle}</p>
+                  {meta.note ? <p className="crm-detail-activity-note">{meta.note}</p> : null}
                 </div>
                 <div className="crm-detail-activity-value">{renderValue(item)}</div>
               </article>

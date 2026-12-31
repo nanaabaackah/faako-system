@@ -566,10 +566,13 @@ model Vendor {
   leadTimeDays Int?
   suppliedItems String[] @default([])
   notes        String?
+  archivedAt       DateTime? @db.Timestamptz
+  archivedByUserId Int?
   products     Product[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  @@index([organizationId, archivedAt])
   @@map("vendor")
 }
 
@@ -691,6 +694,9 @@ model Customer {
   
   @@unique([organizationId, email])
   @@unique([organizationId, reference])
+  // Partial unique indexes kept in SQL (Prisma cannot express them), migration
+  // 20261230120000_customer_identity_unique: one active customer per
+  // (organizationId, normalizedEmail) and per (organizationId, normalizedPhone).
   @@index([organizationId, normalizedEmail])
   @@index([organizationId, normalizedPhone])
   @@index([organizationId, name])

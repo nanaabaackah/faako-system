@@ -29,11 +29,15 @@ export const REEBS_MODULE_KEYS = Object.freeze({
 });
 
 // REEBS v1.0.0: Dashboard, Stock, Settings, and Users & Permissions only.
+// v1.1.0 adds Customers and Suppliers (SH-01). Rolling back means removing them
+// here; their records are kept either way.
 export const REEBS_ACTIVE_MODULES = Object.freeze([
   REEBS_MODULE_KEYS.DASHBOARD,
   REEBS_MODULE_KEYS.STOCK,
   REEBS_MODULE_KEYS.SETTINGS,
   REEBS_MODULE_KEYS.USERS,
+  REEBS_MODULE_KEYS.CUSTOMERS,
+  REEBS_MODULE_KEYS.SUPPLIERS,
 ]);
 
 export const REEBS_MODULE_INACTIVE = Object.freeze({

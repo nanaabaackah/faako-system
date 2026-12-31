@@ -126,6 +126,7 @@ const canAccessPortalRoute = (role, path = "") => {
     || normalizedPath === "/admin/accounting"
     || normalizedPath === "/admin/expenses"
     || normalizedPath === "/admin/vendors"
+    || normalizedPath === "/admin/suppliers"
     || normalizedPath === "/admin/documents"
     || normalizedPath === "/admin/hr"
     || normalizedPath === "/admin/roles"

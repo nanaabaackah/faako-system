@@ -1,9 +1,9 @@
 /* eslint-disable no-undef */
-import { Client } from "pg";
-import { resolvePgSslConfig } from "../../runtimeEnv.js";
 import {
   createCrmContactRequest,
 } from "./_shared/crmContact.js";
+import { createDatabaseClient } from "./_shared/databaseClient.js";
+import { createLogger } from "./_shared/logger.js";
 import { json, isCrossSiteBrowserRequest } from "./_shared/http.js";
 import {
   getNotificationCatchallEmail,
@@ -14,6 +14,8 @@ import {
   applyWindowRateLimit,
   getRequestClientIp,
 } from "./_shared/requestRateLimit.js";
+
+const logger = createLogger("contact");
 
 const MAX_NAME_LENGTH = 80;
 const MAX_EMAIL_LENGTH = 120;
@@ -107,14 +109,13 @@ export async function handler(event = {}) {
     });
   }
 
-  const client = new Client({
-    connectionString: process.env.DATABASE_URL,
-    ssl: resolvePgSslConfig(),
-  });
+  // The shared client (pool, structured errors) replaces a pg.Client per request,
+  // and logs carry the request ID (CS-11). Logs never include the visitor's details.
+  const client = createDatabaseClient({ component: "contact-database" });
+  const requestLogger = logger.child({ requestId: getHeaderValue(event, "x-request-id") || undefined });
 
   let crmResult = null;
   try {
-    await client.connect();
     const rateLimit = await applyWindowRateLimit(client, {
       scope: "reebs-contact",
       identifier: `${getRequestClientIp(event)}:${email}`,
@@ -143,11 +144,14 @@ export async function handler(event = {}) {
         userAgent: cleanText(getHeaderValue(event, "user-agent"), 240),
         ip: getRequestClientIp(event),
       },
+    }, {
+      source: "website",
+      actorLabel: "Website enquiry",
+      requestId: getHeaderValue(event, "x-request-id") || null,
+      ipAddress: getRequestClientIp(event),
     });
   } catch (error) {
-    console.error("Contact form CRM persistence failed", {
-      message: error?.message || String(error),
-    });
+    requestLogger.error({ err: error, eventName: "contact.save.failed" }, "Contact form CRM persistence failed");
     return respond(event, Number(error?.statusCode) || 500, {
       error: "We could not save your planning brief right now.",
     });
@@ -160,6 +164,9 @@ export async function handler(event = {}) {
     "New REEBS planning brief",
     crmResult?.request?.id ? `Request ID: ${crmResult.request.id}` : "",
     crmResult?.customer?.id ? `CRM customer ID: ${crmResult.customer.id}` : "",
+    crmResult?.customer?.deletedAt
+      ? "This customer is archived. Reactivate them in Customers if you take the enquiry on."
+      : "",
     "",
     `Name: ${name}`,
     `Email: ${email}`,
@@ -183,10 +190,11 @@ export async function handler(event = {}) {
     });
 
     if (result?.skipped) {
-      console.warn("Contact form email notification skipped", {
+      requestLogger.warn({
+        eventName: "contact.email.skipped",
         reason: result.reason,
-        requestId: crmResult?.request?.id || null,
-      });
+        contactRequestId: crmResult?.request?.id || null,
+      }, "Contact form email notification skipped");
       return respond(event, 200, {
         ok: true,
         requestId: crmResult?.request?.id || null,
@@ -203,11 +211,19 @@ export async function handler(event = {}) {
       message: "Your planning brief was sent. We will reply within one business day.",
     });
   } catch (error) {
-    console.error("Contact form email failed", {
-      message: error?.message || String(error),
-    });
-    return respond(event, 500, {
-      error: "We could not send your planning brief right now.",
+    // The brief is already saved in the CRM, so the visitor is told it was received.
+    // Answering with an error made them resend a request staff already have (CS-13).
+    requestLogger.error({
+      err: error,
+      eventName: "contact.email.failed",
+      contactRequestId: crmResult?.request?.id || null,
+    }, "Contact form email failed");
+    return respond(event, 200, {
+      ok: true,
+      requestId: crmResult?.request?.id || null,
+      customerId: crmResult?.customer?.id || null,
+      emailFailed: true,
+      message: "Your planning brief was saved. We will reply within one business day.",
     });
   }
 }

@@ -1,36 +1,3 @@
-export const backfillProductVendorLinksFromProducts = async (client, organizationId = null) => {
-  const params = [];
-  const where = [`p."vendorId" IS NOT NULL`];
-  if (Number.isFinite(Number(organizationId)) && Number(organizationId) > 0) {
-    params.push(Number(organizationId));
-    where.push(`p."organizationId" = $${params.length}`);
-  }
-
-  await client.query(
-    `INSERT INTO "productVendorLink" (
-      "organizationId",
-      "productId",
-      "vendorId",
-      "isPrimary",
-      "createdAt",
-      "updatedAt"
-    )
-    SELECT
-      COALESCE(p."organizationId", 1),
-      p.id,
-      p."vendorId",
-      true,
-      NOW(),
-      NOW()
-    FROM "product" p
-    WHERE ${where.join(" AND ")}
-    ON CONFLICT ("organizationId", "productId", "vendorId") DO UPDATE
-    SET "isPrimary" = EXCLUDED."isPrimary",
-        "updatedAt" = NOW()`,
-    params
-  );
-};
-
 export const parseVendorIdsInput = (value) => {
   const values = Array.isArray(value)
     ? value

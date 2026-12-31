@@ -3,6 +3,7 @@ import { formatMoney } from "../crmShared";
 import {
   CustomerKanbanCard,
   CustomerListTable,
+  CustomerMobileList,
   CustomerResultCard,
 } from "./CustomerResultViews";
 
@@ -22,15 +23,27 @@ export default function CustomerResultsSection({
   onKanbanDragStart,
   onKanbanDragEnd,
   searchTerm,
-  canMutateCustomers,
+  isArchivedView,
+  canEditCustomer,
+  canArchiveCustomer,
 }) {
   if (!visibleCustomers.length) {
     return (
       <div className="glass-card crm-empty-state">
-        <h3>No customers</h3>
-        <p>{searchTerm ? "Try a different search." : "Create the first customer record."}</p>
+        <h3>{isArchivedView ? "No archived customers" : "No customers"}</h3>
+        <p>
+          {searchTerm
+            ? "Try a different search."
+            : isArchivedView
+              ? "Customers you archive appear here and can be reactivated."
+              : "Add the first customer record."}
+        </p>
       </div>
     );
+  }
+
+  if (activeViewMode === "mobile") {
+    return <CustomerMobileList customers={visibleCustomers} onOpen={onOpenDetail} />;
   }
 
   if (activeViewMode === "kanban") {
@@ -59,7 +72,8 @@ export default function CustomerResultsSection({
                     customer={customer}
                     onOpen={onOpenDetail}
                     onArchive={onArchiveCustomer}
-                    canMutateCustomers={canMutateCustomers}
+                    canEditCustomer={canEditCustomer}
+                    canArchiveCustomer={canArchiveCustomer}
                     isRemoving={removingCustomerId === customer.id}
                     isDragging={draggedCustomerId === customer.id}
                     isMoving={movingCustomerId === customer.id}
@@ -83,7 +97,8 @@ export default function CustomerResultsSection({
         customers={visibleCustomers}
         onOpen={onOpenDetail}
         onArchive={onArchiveCustomer}
-        canMutateCustomers={canMutateCustomers}
+        canEditCustomer={canEditCustomer}
+        canArchiveCustomer={canArchiveCustomer}
         removingCustomerId={removingCustomerId}
       />
     );
@@ -97,7 +112,8 @@ export default function CustomerResultsSection({
           customer={customer}
           onOpen={onOpenDetail}
           onArchive={onArchiveCustomer}
-          canMutateCustomers={canMutateCustomers}
+          canEditCustomer={canEditCustomer}
+          canArchiveCustomer={canArchiveCustomer}
           isRemoving={removingCustomerId === customer.id}
         />
       ))}

@@ -1102,9 +1102,10 @@ function AdminDirectory() {
                 </div>
                 <div className="glass-card crm-detail-card">
                   <h4>Payments & notes</h4>
-                  <p>Mobile money: {detailRecord.mobileMoneyNumber || "Not set"}</p>
-                  <p>Bank: {detailRecord.bankName || "Not set"}</p>
-                  <p>Account: {detailRecord.bankAccount || "Not set"}</p>
+                  {/* Bank and Mobile Money details are only in the supplier's own detail (D3, SU-09). */}
+                  <p>
+                    Payment details: {detailRecord.hasPaymentDetails ? "on file. Open the supplier to view them." : "not set"}
+                  </p>
                   <p>{detailRecord.notes || "No notes yet."}</p>
                 </div>
               </div>
