@@ -71,7 +71,7 @@ test('generated images stay inside their delivery budget and all rewritten refer
   // checks it against the source content instead.
   for (const file of allOutputFiles.filter((output) =>
     ['.css', '.html', '.js', '.json', '.txt', '.xml'].includes(extname(output)) &&
-    !output.endsWith('/portfolio-content.json')
+    !output.endsWith('/portfolio-content.json') && !output.endsWith('/portfolio-media.json')
   )) {
     const content = readFileSync(file, 'utf8');
     for (const match of content.matchAll(/\/imgs\/[^"'`)\s]+/g)) {
@@ -177,4 +177,16 @@ test('the published content document matches the site content and stays out of s
   assert.deepEqual(published, portfolioContent);
   assert.doesNotMatch(readFileSync(join(DIST_DIR, 'sitemap-0.xml'), 'utf8'), /portfolio-content/);
   assert.match(readFileSync(join(DIST_DIR, '_headers'), 'utf8'), /\/portfolio-content\.json\n\s+X-Robots-Tag: noindex/);
+});
+
+test('the image list names every site image by its source name and stays out of search', async () => {
+  const { portfolioContent } = await import('../src/content/portfolioContent.js');
+  const media = JSON.parse(readFileSync(join(DIST_DIR, 'portfolio-media.json'), 'utf8'));
+  assert.equal(media.version, 1);
+  assert.ok(media.images.length > 50);
+  assert.ok(media.images.every((image) => image.startsWith('/imgs/')));
+  const used = JSON.stringify(portfolioContent).match(/\/imgs\/[^"]+/g);
+  assert.deepEqual(used.filter((image) => !media.images.includes(image)), [], 'every image the content uses is in the list');
+  assert.doesNotMatch(readFileSync(join(DIST_DIR, 'sitemap-0.xml'), 'utf8'), /portfolio-media/);
+  assert.match(readFileSync(join(DIST_DIR, '_headers'), 'utf8'), /\/portfolio-media\.json\n\s+X-Robots-Tag: noindex/);
 });

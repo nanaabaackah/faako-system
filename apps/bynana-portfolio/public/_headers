@@ -8,3 +8,7 @@
 /portfolio-content.json
   X-Robots-Tag: noindex
   Cache-Control: no-cache
+
+/portfolio-media.json
+  X-Robots-Tag: noindex
+  Cache-Control: no-cache

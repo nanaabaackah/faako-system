@@ -12,6 +12,8 @@ ByNana Portfolio is Nana Aba Ackah's public portfolio site. It presents projects
 - `src/content/`: all editable page content as plain data: case studies, articles, SEO/AEO metadata, and the Home, About, Résumé, Projects and Contact content. Icons are named by key; each page maps keys to icon components. The Dev ERP portfolio editor will manage these records. `src/content/portfolioContent.js` assembles them into one document in the shared format from `@faako/validation/portfolio-content`; `tests/content-format.test.mjs` checks it passes the format, names only existing images and documents, links only to pages the site builds, and uses only icons the pages map.
 
 Each build also writes that document to `/portfolio-content.json` for Dev ERP to import. The build fails if the content does not pass the format. The file keeps the source image names (the image step leaves it alone), is served with `X-Robots-Tag: noindex`, and is left out of the sitemap. Everything in it is already public on the site.
+
+The build also writes `/portfolio-media.json`, the list of images in `public/imgs` by their source names, for Dev ERP's image picker. It gets the same treatment: source names kept, `noindex`, and no sitemap entry.
 - `public/fonts/`: current custom font assets used by the site
 - `public/_redirects`: SPA fallback routing
 - `.env.example`: local public configuration reference
