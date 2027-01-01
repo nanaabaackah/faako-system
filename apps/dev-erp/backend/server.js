@@ -124,6 +124,7 @@ import { registerClientRoutes, resolveClientId } from "./clients/clients.routes.
 import { createPortfolioStore, createSiteMediaReader } from "./portfolio/portfolioStore.js";
 import { registerPortfolioRoutes } from "./portfolio/portfolio.routes.js";
 import { createPortfolioDocuments } from "./portfolio/portfolioDocuments.js";
+import { createPortfolioImages } from "./portfolio/portfolioImages.js";
 import { createPortfolioPublishing, resolvePublishingConfig } from "./portfolio/portfolioPublishing.js";
 import { registerEmailDeliveryRoutes, withDeliveryLog } from "./notifications/emailDeliveries.js";
 import { createWorkCounts } from "./dashboard/workCounts.js";
@@ -5228,11 +5229,13 @@ registerUserRoutes(app, {
 });
 
 registerClientRoutes(app, { authMiddleware, requireAdmin, prisma, auditAdminChange });
+const portfolioImages = createPortfolioImages({ prisma });
 registerPortfolioRoutes(app, {
   authMiddleware, requireAdmin, auditAdminChange,
   portfolioStore: createPortfolioStore({ prisma }),
   portfolioDocuments: createPortfolioDocuments({ prisma }),
-  portfolioPublishing: createPortfolioPublishing({ prisma, config: resolvePublishingConfig(process.env) }),
+  portfolioImages,
+  portfolioPublishing: createPortfolioPublishing({ prisma, config: resolvePublishingConfig(process.env), portfolioImages }),
   siteUrl: process.env.PORTFOLIO_SITE_URL,
   readSiteMedia: createSiteMediaReader({ siteUrl: process.env.PORTFOLIO_SITE_URL }),
 });

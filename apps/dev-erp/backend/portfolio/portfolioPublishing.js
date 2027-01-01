@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { PortfolioError, checkPortfolioDraft, portfolioChecksum } from "./portfolioStore.js";
 import { checkPortfolioPrivacy } from "./privacyCheck.js";
+import { createPortfolioImages } from "./portfolioImages.js";
 
 export const PUBLISH_TARGETS = Object.freeze({ live: "LIVE", preview: "PREVIEW" });
 // Deploy hooks are Cloudflare Pages addresses; nothing else is ever called.
@@ -27,7 +28,7 @@ const targetFrom = (value) => {
   return target;
 };
 
-export const createPortfolioPublishing = ({ prisma, config, fetchImpl = fetch }) => {
+export const createPortfolioPublishing = ({ prisma, config, fetchImpl = fetch, portfolioImages = createPortfolioImages({ prisma }) }) => {
   const portfolioOrganizationId = async () => (await prisma.organization.findFirst({ where: { slug: config.organizationSlug }, select: { id: true } }))?.id ?? null;
   const requirePortfolioOrganization = async (organizationId) => {
     if ((await portfolioOrganizationId()) !== organizationId) throw new PortfolioError(403, "This organisation does not publish the portfolio site.");
@@ -46,10 +47,10 @@ export const createPortfolioPublishing = ({ prisma, config, fetchImpl = fetch })
     }
   };
   // Saves an unchangeable snapshot, then asks Cloudflare to build it.
-  const publishSnapshot = async ({ organizationId, userId, target, content, revision, resumePdf, resumePdfChecksum, restoredFromId = null }) => {
+  const publishSnapshot = async ({ organizationId, userId, target, content, revision, resumePdf, resumePdfChecksum, images, restoredFromId = null }) => {
     const url = hookFor(target);
     const row = await prisma.portfolioPublication.create({ data: {
-      organizationId, target, revision, content, checksum: portfolioChecksum(content), resumePdf, resumePdfChecksum,
+      organizationId, target, revision, content, checksum: portfolioChecksum(content), resumePdf, resumePdfChecksum, images,
       restoredFromId, publishedById: userId ?? null, hookStatus: "PENDING",
     } });
     const hook = await triggerBuild(url);
@@ -66,7 +67,7 @@ export const createPortfolioPublishing = ({ prisma, config, fetchImpl = fetch })
   };
   const privacyFor = async (organizationId, content) => checkPortfolioPrivacy(content, await privacyBaseline(organizationId));
 
-  return {
+  const publishing = {
     /** Privacy findings in the current draft, for the publisher to review before publishing. */
     privacyCheck: async (organizationId) => {
       const draft = await prisma.portfolioContent.findUnique({ where: { organizationId }, select: { draft: true } });
@@ -107,8 +108,9 @@ export const createPortfolioPublishing = ({ prisma, config, fetchImpl = fetch })
       const privacy = await privacyFor(organizationId, content);
       if (privacy.blocking.length) throw new PortfolioError(422, "The draft contains something that looks like a secret. Remove it before publishing.", { privacy, code: "PRIVACY_BLOCKED" });
       if (privacy.warnings.length && acknowledgePrivacy !== true) throw new PortfolioError(409, "Review the privacy warnings before publishing.", { privacy, code: "PRIVACY_REVIEW" });
+      const images = await portfolioImages.forContent(organizationId, content);
       const resume = await prisma.portfolioDocument.findUnique({ where: { organizationId_kind: { organizationId, kind: "RESUME" } }, select: { bytes: true, checksum: true } });
-      const result = await publishSnapshot({ organizationId, userId, target, content, revision: draft.revision, resumePdf: resume?.bytes ?? null, resumePdfChecksum: resume?.checksum ?? null });
+      const result = await publishSnapshot({ organizationId, userId, target, content, revision: draft.revision, resumePdf: resume?.bytes ?? null, resumePdfChecksum: resume?.checksum ?? null, images });
       return { ...result, privacyWarnings: privacy.warnings.map(({ path, kind }) => ({ path, kind })) };
     },
 
@@ -119,7 +121,7 @@ export const createPortfolioPublishing = ({ prisma, config, fetchImpl = fetch })
       if (!source) throw new PortfolioError(404, "That publication was not found.");
       return publishSnapshot({
         organizationId, userId, target: "LIVE", content: source.content, revision: source.revision,
-        resumePdf: source.resumePdf, resumePdfChecksum: source.resumePdfChecksum, restoredFromId: source.id,
+        resumePdf: source.resumePdf, resumePdfChecksum: source.resumePdfChecksum, images: source.images ?? [], restoredFromId: source.id,
       });
     },
 
@@ -132,5 +134,12 @@ export const createPortfolioPublishing = ({ prisma, config, fetchImpl = fetch })
       if (!row) throw new PortfolioError(404, `Nothing has been published for ${target.toLowerCase()} yet.`);
       return row;
     },
+
+    /** For the portfolio build only: an uploaded image the latest snapshot for a target uses. */
+    imageForBuild: async (targetKey, token, path) => {
+      const row = await publishing.latestForBuild(targetKey, token);
+      return portfolioImages.readForBuild(row.organizationId, row.images, String(path || ""));
+    },
   };
+  return publishing;
 };
