@@ -1,6 +1,6 @@
 # Dev ERP changelog
 
-## Unreleased
+## 1.1.0 (1 January 2027)
 
 **Added**
 - Portfolio editor groundwork: a `portfolio` permission (Admins only), storage for the portfolio draft and its saved versions, and an import of the live site's content as the first draft, draft saving with version history and restore.
