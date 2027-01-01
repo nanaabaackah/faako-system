@@ -1,41 +1,6 @@
-// Page content, kept as plain data so the editor can manage it later.
+// Contact page content. Icons are named by key; the page maps keys to icon components.
+import content from './siteContent.js';
 
-export const CONTACT_EMAIL = 'nanaabaackah@gmail.com';
-
-export const contactLinks = [
-  {
-    href: 'https://dev.nanaabaackah.com/book',
-    label: 'Book a session',
-    icon: 'CalendarTick',
-  },
-  {
-    href: 'mailto:nanaabaackah@gmail.com',
-    label: 'Email',
-    icon: 'SiGmail',
-  },
-  {
-    href: 'https://www.linkedin.com/in/nana-aba-ackah/',
-    label: 'LinkedIn',
-    icon: 'BsLinkedin',
-  },
-  {
-    href: 'https://github.com/nanaabaackah/',
-    label: 'GitHub',
-    icon: 'SiGithub',
-  },
-  {
-    href: '/documents/Nana Aba Ackah Resume.pdf',
-    label: 'Resume',
-    icon: 'DocumentDownload',
-    iconVariant: 'Bold',
-  },
-];
-
-export const contactFocusAreas = [
-  'Product strategy',
-  'ERP modernization',
-  'Internal tools',
-  'Frontend systems',
-  'Automation',
-  'Technical advisory',
-];
+export const CONTACT_EMAIL = content.contact.email;
+export const contactLinks = content.contact.links;
+export const contactFocusAreas = content.contact.focusAreas;
