@@ -5,8 +5,8 @@ import { minimal } from "../../backend/portfolio/portfolioTestContent.js";
 const user = { id: 1, organizationId: 7, organization: { id: 7, name: "By Nana" }, fullName: "Ama Owusu", role: { name: "Admin", permissions: { modules: [] } }, disabledModules: [] };
 const summary = { caseStudies: 1, articles: 1, homeProjects: 1, experience: 1, services: 1, pagesWithSeo: 8 };
 
-async function mockApi(page, { imported = true, conflict = false, resume = null, publishing = { portfolioOrganization: true, live: true, preview: true, previewUrl: "https://portfolio-preview.example.pages.dev" } } = {}) {
-  const state = { draft: imported ? minimal() : null, revision: imported ? 1 : 0, saves: [], imports: [], restores: [], resume, uploads: [], publishing, publications: [], publishes: [] };
+async function mockApi(page, { imported = true, conflict = false, resume = null, privacy = { blocking: [], warnings: [] }, publishing = { portfolioOrganization: true, live: true, preview: true, previewUrl: "https://portfolio-preview.example.pages.dev" } } = {}) {
+  const state = { draft: imported ? minimal() : null, revision: imported ? 1 : 0, saves: [], imports: [], restores: [], resume, uploads: [], publishing, publications: [], publishes: [], privacy };
   await page.addInitScript((stored) => localStorage.setItem("faako_user", JSON.stringify(stored)), user);
   // Thumbnails come from the portfolio site; a 1x1 PNG stands in for each.
   const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
@@ -17,6 +17,7 @@ async function mockApi(page, { imported = true, conflict = false, resume = null,
     const reply = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (pathname === "/api/auth/session") return reply({ user, csrfToken: "csrf-token" });
     if (pathname === "/api/portfolio") return reply(state.draft ? { content: state.draft, revision: state.revision, updatedAt: "2027-01-04T09:00:00Z", summary } : { content: null, revision: 0 });
+    if (pathname === "/api/portfolio/privacy-check") return reply(state.privacy);
     if (pathname === "/api/portfolio/publications") return reply({ publishing: state.publishing, publications: [...state.publications].reverse() });
     if (pathname === "/api/portfolio/publish") {
       const body = route.request().postDataJSON();
@@ -104,7 +105,7 @@ test("publishing asks first, sends the version on screen, and can put an earlier
   const dialog = page.getByRole("alertdialog", { name: "Publish to the live site?" });
   await expect(dialog).toContainText("Version 1 of the draft");
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect.poll(() => state.publishes).toEqual([{ target: "live", baseRevision: 1 }]);
+  await expect.poll(() => state.publishes).toEqual([{ target: "live", baseRevision: 1, acknowledgePrivacy: false }]);
   await expect(page.getByText("Live site: version 1")).toBeVisible();
   await expect(page.getByText("On the live site", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Preview", exact: true }).click();
@@ -118,6 +119,29 @@ test("publishing asks first, sends the version on screen, and can put an earlier
   await expect(page.getByText("On the live site", { exact: true })).toHaveCount(1);
   expect(state.publishes.at(-1)).toEqual({ republish: 2 });
   await page.screenshot({ path: testInfo.outputPath("publishing-1440.png"), fullPage: true });
+});
+
+test("new privacy warnings are listed before publishing, and publishing needs a second look", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await mockApi(page, { privacy: { blocking: [], warnings: [{ path: "caseStudies.0.summary", kind: "a price", excerpt: "GHS 12,000" }] } });
+  await page.goto("/portfolio", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Publish to the live site" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Publish to the live site?" });
+  await expect(dialog).toContainText("Check these before they become public:");
+  await expect(dialog).toContainText("Case studies: a price, “GHS 12,000”");
+  await page.screenshot({ path: testInfo.outputPath("privacy-dialog-1440.png") });
+  await dialog.getByRole("button", { name: "Publish anyway" }).click();
+  await expect.poll(() => state.publishes).toEqual([{ target: "live", baseRevision: 1, acknowledgePrivacy: true }]);
+});
+
+test("something that looks like a secret stops publishing before anything is sent", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await mockApi(page, { privacy: { blocking: [{ path: "caseStudies.0.summary", kind: "a payment provider secret key", excerpt: "sk_l…dc" }], warnings: [] } });
+  await page.goto("/portfolio", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Publish to the live site" }).click();
+  await expect(page.getByText("Not published. Remove a payment provider secret key (Case studies: sk_l…dc) first.")).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(state.publishes).toEqual([]);
 });
 
 test("publishing explains itself when it is not set up or belongs to another organisation", async ({ page }) => {

@@ -56,8 +56,9 @@ Dev ERP. The repository is public, so unpublished drafts must never be committed
 ## Security and data impact
 
 - Only fields typed into the public record are published. Internal project notes,
-  client names, prices and repository links are never copied automatically, and a
-  privacy check warns before publishing (step 6).
+  client names, prices and repository links are never copied automatically. Before
+  every publish, a privacy check blocks anything that looks like a secret and lists new
+  email addresses, repository links, internal addresses and prices for confirmation.
 - `/portfolio-content.json` contains only content already public on the site. It is
   served with `X-Robots-Tag: noindex` and left out of the sitemap.
 - Drafts and revisions stay in Dev ERP's database; the deploy-hook URLs and the build

@@ -9,6 +9,8 @@ const sendError = (res, error) => {
     ...(error.issues ? { issues: error.issues } : {}),
     ...(error.action ? { action: error.action } : {}),
     ...(error.revision !== undefined ? { revision: error.revision } : {}),
+    ...(error.privacy ? { privacy: error.privacy } : {}),
+    ...(error.code ? { code: error.code } : {}),
   });
 };
 
@@ -19,13 +21,23 @@ export const registerPortfolioRoutes = (app, { authMiddleware, requireAdmin, por
     res.json(await portfolioPublishing.list(req.user.organizationId));
   });
 
+  app.get("/api/portfolio/privacy-check", authMiddleware, requireAdmin, async (req, res) => {
+    try {
+      res.set("Cache-Control", "private, no-store");
+      return res.json(await portfolioPublishing.privacyCheck(req.user.organizationId));
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
   app.post("/api/portfolio/publish", authMiddleware, requireAdmin, async (req, res) => {
     try {
-      const result = await portfolioPublishing.publish(req.user, req.body?.target, Number(req.body?.baseRevision));
+      const result = await portfolioPublishing.publish(req.user, req.body?.target, Number(req.body?.baseRevision), req.body?.acknowledgePrivacy === true);
       await auditAdminChange(req, {
         action: "PORTFOLIO_PUBLISHED", targetType: "portfolio", targetId: String(req.user.organizationId),
         summary: `Published portfolio version ${result.revision} to the ${result.target === "LIVE" ? "live site" : "preview"}.`,
-        metadata: { publicationId: result.id, target: result.target, revision: result.revision, hookStatus: result.hookStatus },
+        // Where and what kind, never the matched text itself.
+        metadata: { publicationId: result.id, target: result.target, revision: result.revision, hookStatus: result.hookStatus, privacyWarningsAcknowledged: result.privacyWarnings },
       });
       return res.status(result.hookStatus === "SENT" ? 200 : 502).json(result.hookStatus === "SENT" ? result : { ...result, error: `The snapshot is saved, but the build did not start: ${result.hookError} Try publishing again.` });
     } catch (error) {

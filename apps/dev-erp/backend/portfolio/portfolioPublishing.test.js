@@ -23,6 +23,7 @@ const setup = ({ hookOk = true, draft = minimal(), resume = pdf } = {}) => {
       findFirst: async ({ where }) => [...db.publications].reverse().find((row) => row.organizationId === where.organizationId && (!where.id || row.id === where.id) && (!where.target || row.target === where.target)) ?? null,
       findMany: async ({ where }) => [...db.publications].reverse().filter((row) => row.organizationId === where.organizationId),
     },
+    portfolioRevision: { findFirst: async () => ({ content: minimal() }) },
     user: { findMany: async () => [{ id: 3, fullName: "Ama Owusu" }] },
   };
   const fetchImpl = async (url, options) => { db.hookCalls.push([url, options.method]); if (hookOk === "throw") throw new Error("down"); return { ok: hookOk, status: hookOk ? 200 : 500 }; };
@@ -39,7 +40,7 @@ test("settings come from the environment, with the portfolio organisation as the
 test("publishing saves an unchangeable snapshot with the résumé PDF, then starts the build", async () => {
   const { db, publishing } = setup();
   const result = await publishing.publish(ama, "live", 4);
-  assert.deepEqual(result, { id: 1, target: "LIVE", revision: 4, hookStatus: "SENT", hookError: null });
+  assert.deepEqual(result, { id: 1, target: "LIVE", revision: 4, hookStatus: "SENT", hookError: null, privacyWarnings: [] });
   assert.deepEqual(db.hookCalls, [[HOOK, "POST"]]);
   assert.deepEqual(db.publications[0].content, minimal());
   assert.deepEqual(db.publications[0].resumePdf, pdf);
@@ -62,6 +63,27 @@ test("only the portfolio's organisation publishes, only when set up, and only wh
   await assert.rejects(setup({ draft: broken }).publishing.publish(ama, "live", 4), { status: 422 });
   assert.equal(db.publications.length, 0);
   assert.equal(db.hookCalls.length, 0);
+});
+
+test("secrets stop a publish; new privacy warnings need acknowledging, and only where and what kind is kept", async () => {
+  const secret = minimal();
+  secret.caseStudies[0].summary = `Key ${["sk_", "live_", "Z".repeat(24)].join("")}`;
+  const blocked = setup({ draft: secret });
+  await assert.rejects(blocked.publishing.publish(ama, "live", 4, true), (error) => error.status === 422 && error.code === "PRIVACY_BLOCKED" && error.privacy.blocking.length === 1);
+  assert.equal(blocked.db.publications.length, 0);
+
+  const priced = minimal();
+  priced.caseStudies[0].summary = "The budget was GHS 12,000.";
+  const review = setup({ draft: priced });
+  const found = await review.publishing.privacyCheck(7);
+  assert.deepEqual(found.warnings.map((item) => item.kind), ["a price"]);
+  await assert.rejects(review.publishing.publish(ama, "live", 4), (error) => error.status === 409 && error.code === "PRIVACY_REVIEW");
+  assert.equal(review.db.publications.length, 0);
+  const result = await review.publishing.publish(ama, "live", 4, true);
+  assert.deepEqual(result.privacyWarnings, [{ path: "caseStudies.0.summary", kind: "a price" }]);
+  // Once live, the same text is public and is not raised again.
+  assert.deepEqual((await review.publishing.privacyCheck(7)).warnings, []);
+  assert.equal((await review.publishing.publish(ama, "preview", 4)).target, "PREVIEW");
 });
 
 test("a build that fails to start keeps the snapshot and says so", async () => {
