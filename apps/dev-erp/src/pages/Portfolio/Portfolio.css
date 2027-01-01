@@ -47,3 +47,5 @@
 .portfolio-picker span { overflow-wrap: anywhere; font-size: 0.8125rem; }
 .portfolio-picker figure { display: grid; gap: 0.25rem; margin: 0; }
 .portfolio-picker figcaption { display: grid; gap: 0.125rem; font-size: 0.8125rem; overflow-wrap: anywhere; }
+
+.portfolio-preview-link { align-self: center; font-weight: 600; }

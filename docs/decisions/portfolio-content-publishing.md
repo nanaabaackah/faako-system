@@ -26,9 +26,10 @@ Dev ERP. The repository is public, so unpublished drafts must never be committed
   invalid. Dev ERP reads it from `PORTFOLIO_SITE_URL`, a server setting, never a
   request value. An import only creates the first draft; it never overwrites a draft
   that differs from the site.
-- **Publishing (step 5).** Publish checks the draft, saves an unchangeable snapshot
-  and triggers a Cloudflare Pages deploy hook for the portfolio only (a second hook
-  builds an unlisted preview). The build downloads that snapshot with a build-only
+- **Publishing.** Publish checks the draft, saves an unchangeable snapshot
+  (`PortfolioPublication`, with the résumé PDF) and triggers a Cloudflare Pages deploy
+  hook for the portfolio only (a second hook builds the `portfolio-preview` branch).
+  Only the portfolio's organisation can publish. The build downloads that snapshot with a build-only
   secret, checks it and builds static pages as today. A failed download or check
   fails the build, so the live site stays as it was. Rollback publishes an earlier
   snapshot. The content files remain the fallback until two publishes succeed.

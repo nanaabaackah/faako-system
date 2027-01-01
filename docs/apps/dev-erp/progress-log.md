@@ -1,5 +1,20 @@
 # Dev ERP Progress Log
 
+### 2027-01-01 — Portfolio editor step 5b: publishing
+
+What changed:
+- **Publish.** `POST /api/portfolio/publish { target, baseRevision }` saves an unchangeable `PortfolioPublication` of the draft, with a copy of the current résumé PDF. It then posts the Cloudflare Pages deploy hook for the live site or the preview.
+- **Refusals.** It refuses other organisations (only `PORTFOLIO_ORGANIZATION_SLUG`, defaulting to `DEFAULT_ORG_SLUG`), a missing hook (503, nothing saved), a stale page (409) and an invalid draft (422).
+- **Hook failure.** If the hook call fails, the snapshot is kept and the response says the build did not start (502).
+- **Rollback.** `POST /api/portfolio/publications/:id/republish` publishes an earlier snapshot to the live site again, exactly.
+- **History.** `GET /api/portfolio/publications` lists the history and whether publishing is set up.
+- **The build's download.** It reads `GET /api/public/portfolio/snapshot?target=` and `/snapshot/resume.pdf`, behind `PORTFOLIO_BUILD_TOKEN` (constant-time comparison), never cached.
+- **Audit and UI.** Publishes and rollbacks are audited. Overview shows Preview, Publish and the history.
+
+Data impact: Additive migration `20270101130000_portfolio_publications` creates `PortfolioPublication`.
+
+Rollback notes: Revert the code, or unset the deploy hooks to stop publishing. To make the site ignore published snapshots, remove `PORTFOLIO_BUILD_TOKEN` from Cloudflare Pages.
+
 ### 2027-01-01 — Portfolio editor step 4f-2: résumé PDF
 
 What changed: The owner uploads the résumé PDF in Portfolio > Media & Documents (owner decision, 31 Dec 2026). `PUT /api/portfolio/documents/resume` takes the raw PDF: up to 5 MB, it must start with `%PDF-` and end with `%%EOF`, and only a readable file name is kept. Each upload replaces the previous one and is audited as `PORTFOLIO_RESUME_UPLOADED`. It stores the checksum of the draft's résumé text, so `GET /api/portfolio/documents/resume` can warn when the résumé is edited later. `GET .../resume/file` downloads it. Publishing the PDF to the site comes with step 5.
