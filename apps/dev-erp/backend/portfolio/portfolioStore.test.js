@@ -122,3 +122,22 @@ test("the import route previews first, stores on request, and audits only a real
   assert.equal(draft.body.revision, 1);
   assert.equal(draft.headers["Cache-Control"], "private, no-store");
 });
+
+test("the image list is read from the site, checked, and kept for five minutes", async () => {
+  const { createSiteMediaReader } = await import("./portfolioStore.js");
+  let calls = 0;
+  let clock = 0;
+  const media = { version: 1, images: ["/imgs/b.png", "/imgs/a.jpg", "/imgs/a.jpg"] };
+  const read = createSiteMediaReader({ siteUrl: "https://site.example", now: () => clock, fetchImpl: async (url) => { calls += 1; assert.equal(url, "https://site.example/portfolio-media.json"); return jsonResponse(media); } });
+  assert.deepEqual(await read(), { siteUrl: "https://site.example", images: ["/imgs/a.jpg", "/imgs/b.png"] });
+  clock = 4 * 60 * 1000;
+  await read();
+  assert.equal(calls, 1);
+  clock = 6 * 60 * 1000;
+  await read();
+  assert.equal(calls, 2);
+  for (const bad of [{ version: 2, images: [] }, { version: 1, images: ["https://elsewhere.example/a.png"] }, { version: 1, images: ["/imgs/a.exe"] }]) {
+    const reader = createSiteMediaReader({ siteUrl: "https://site.example", fetchImpl: async () => jsonResponse(bad) });
+    await assert.rejects(reader(), { status: 502, message: /not in the expected format/ });
+  }
+});

@@ -1,5 +1,13 @@
 # Dev ERP Progress Log
 
+### 2027-01-01 — Portfolio editor step 4f-1: choosing site images
+
+What changed: The portfolio build publishes `/portfolio-media.json` (every image in `public/imgs`, by source name). `GET /api/portfolio/media` reads it from `PORTFOLIO_SITE_URL`, checks it, and keeps it for five minutes. Every portfolio image field (portrait, project cards, case study images and sections, article cards and galleries) is now a picker with thumbnails and search, not a typed path. Thumbnails ask for the site's WebP version and fall back to the original name. Portfolio > Media & Documents lists every site image and how many times the draft uses it. Adding a new image still means adding it to the site's files (owner decision: no uploads in 1.1).
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
 ### 2027-01-01 — Portfolio editor step 4e: Articles
 
 What changed: Portfolio > Articles edits:

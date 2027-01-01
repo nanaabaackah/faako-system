@@ -118,9 +118,9 @@ const totals = results.reduce(
 );
 
 const replacements = results.filter((result) => result.optimized);
-// The published content document keeps the source image names that Dev ERP edits;
+// The published content and image documents keep the source image names that Dev ERP edits;
 // each build converts them, as it does for every page.
-const keepSourceNames = new Set(['portfolio-content.json']);
+const keepSourceNames = new Set(['portfolio-content.json', 'portfolio-media.json']);
 const textFiles = (await walk(fileURLToPath(new URL('../dist/', import.meta.url)))).filter((file) =>
   textExtensions.has(path.extname(file).toLowerCase()) && !keepSourceNames.has(path.basename(file))
 );

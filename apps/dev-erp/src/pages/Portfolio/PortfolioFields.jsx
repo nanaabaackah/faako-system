@@ -1,5 +1,6 @@
 import { Checkbox, ERPIconAction, ERPNotice, ERPSecondaryAction, SelectField, TextField, TextareaField } from "@faako/ui";
 import { FiArrowDown, FiArrowUp, FiPlus, FiTrash2 } from "react-icons/fi";
+import { DraftImage } from "./PortfolioImageField";
 import { getAt } from "./usePortfolioDraft";
 
 const STATUS_TEXT = {
@@ -79,16 +80,18 @@ const useListActions = (draft, path) => {
   };
 };
 
-/** A list of short texts, such as skills or focus areas. */
-export function StringList({ draft, path, label, itemLabel, addLabel }) {
+/** A list of short texts, such as skills or focus areas; with image, a list of site images. */
+export function StringList({ draft, path, label, itemLabel, addLabel, image = false }) {
   const { items, add, remove, move } = useListActions(draft, path);
   return (
     <fieldset className="portfolio-list">
       <legend>{label}</legend>
       {items.map((item, index) => (
         <div className="portfolio-list__row" key={index}>
-          <TextField fieldClassName="form-field" label={`${itemLabel} ${index + 1}`} value={item} error={draft.issueAt([...path, index])}
-            onChange={(event) => draft.update([...path, index], event.target.value)} />
+          {image
+            ? <DraftImage draft={draft} path={[...path, index]} label={`${itemLabel} ${index + 1}`} />
+            : <TextField fieldClassName="form-field" label={`${itemLabel} ${index + 1}`} value={item} error={draft.issueAt([...path, index])}
+              onChange={(event) => draft.update([...path, index], event.target.value)} />}
           <RowActions index={index} count={items.length} onMove={move} onRemove={remove} itemLabel={itemLabel.toLowerCase()} />
         </div>
       ))}
@@ -99,7 +102,7 @@ export function StringList({ draft, path, label, itemLabel, addLabel }) {
 
 /**
  * A list of records with the same fields, such as statistics or contact links.
- * fields: [{ key (may be dotted, e.g. "cta.label"), label, multiline?, options?: [[value, text]], checkbox?: true, list?: { itemLabel, addLabel } }]
+ * fields: [{ key (may be dotted, e.g. "cta.label"), label, multiline?, image?: true, options?: [[value, text]], checkbox?: true, list?: { itemLabel, addLabel } }]
  */
 export function RecordList({ draft, path, label, itemLabel, addLabel, fields, newItem, titleOf }) {
   const { items, add, remove, move } = useListActions(draft, path);
@@ -116,9 +119,14 @@ export function RecordList({ draft, path, label, itemLabel, addLabel, fields, ne
           </div>
           {draft.issueAt([...path, index]) ? <p className="ui-field__message ui-field__message--error">{draft.issueAt([...path, index])}</p> : null}
           <div className="portfolio-record__fields">
-            {fields.filter((field) => !field.list && !field.checkbox).map((field) => (field.options
+            {fields.filter((field) => !field.list && !field.checkbox && !field.image).map((field) => (field.options
               ? <DraftSelect key={field.key} draft={draft} path={fieldPath(index, field)} label={field.label} options={field.options} />
               : <DraftText key={field.key} draft={draft} path={fieldPath(index, field)} label={field.label} multiline={field.multiline} />))}
+          </div>
+          <div className="portfolio-record__fields">
+            {fields.filter((field) => field.image).map((field) => (
+              <DraftImage key={field.key} draft={draft} path={fieldPath(index, field)} label={field.label} />
+            ))}
           </div>
           {fields.filter((field) => field.checkbox).map((field) => (
             <DraftCheckbox key={field.key} draft={draft} path={fieldPath(index, field)} label={field.label} />

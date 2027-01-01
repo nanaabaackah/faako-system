@@ -10,7 +10,17 @@ const sendError = (res, error) => {
   });
 };
 
-export const registerPortfolioRoutes = (app, { authMiddleware, requireAdmin, portfolioStore, auditAdminChange, siteUrl, fetchImpl }) => {
+export const registerPortfolioRoutes = (app, { authMiddleware, requireAdmin, portfolioStore, auditAdminChange, siteUrl, fetchImpl, readSiteMedia }) => {
+  // The site's own images, for the image picker.
+  app.get("/api/portfolio/media", authMiddleware, requireAdmin, async (req, res) => {
+    try {
+      res.set("Cache-Control", "private, no-store");
+      return res.json(await readSiteMedia());
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
   // The draft in the admin's own organisation.
   app.get("/api/portfolio", authMiddleware, requireAdmin, async (req, res) => {
     res.set("Cache-Control", "private, no-store");

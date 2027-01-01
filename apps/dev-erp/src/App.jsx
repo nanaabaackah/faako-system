@@ -82,6 +82,7 @@ const PortfolioProfile = lazy(() => import("./pages/Portfolio/PortfolioProfile")
 const PortfolioExperience = lazy(() => import("./pages/Portfolio/PortfolioExperience"));
 const PortfolioProjects = lazy(() => import("./pages/Portfolio/PortfolioProjects"));
 const PortfolioArticles = lazy(() => import("./pages/Portfolio/PortfolioArticles"));
+const PortfolioMedia = lazy(() => import("./pages/Portfolio/PortfolioMedia"));
 const ClientDetail = lazy(() => import("./pages/Clients/ClientDetail"));
 const ClientMatches = lazy(() => import("./pages/Clients/ClientMatches"));
 const ProfileSettings = lazy(() => import("./pages/Settings/ProfileSettings"));
@@ -998,6 +999,14 @@ function App() {
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <PortfolioArticles />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/portfolio/media"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <PortfolioMedia />
             </ShellPage>
           }
         />

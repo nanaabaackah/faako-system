@@ -17,7 +17,7 @@ function ArticleSection({ draft, path, section }) {
       ) : null}
       {section.gallery ? (
         <RecordList draft={draft} path={[...path, "gallery"]} label="Gallery" itemLabel="Photo" addLabel="Add photo" titleOf={(photo) => photo.alt}
-          newItem={() => ({ src: "", alt: "" })} fields={[{ key: "src", label: "Image" }, { key: "alt", label: "Description for screen readers" }]} />
+          newItem={() => ({ src: "", alt: "" })} fields={[{ key: "src", label: "Image", image: true }, { key: "alt", label: "Description for screen readers" }]} />
       ) : null}
     </div>
   );
@@ -77,7 +77,7 @@ export default function PortfolioArticles() {
               </fieldset>
               <RecordList draft={draft} path={["articles", "cards"]} label="Article cards" itemLabel="Card" addLabel="Add card" titleOf={(item) => item.title}
                 newItem={() => ({ title: "", date: "", readTime: "", image: "", summary: "", takeaways: [""], tags: [""], cta: { label: "Read", href: "/blog" } })}
-                fields={[{ key: "title", label: "Title" }, { key: "date", label: "Date" }, { key: "readTime", label: "Reading time" }, { key: "image", label: "Image" },
+                fields={[{ key: "title", label: "Title" }, { key: "date", label: "Date" }, { key: "readTime", label: "Reading time" }, { key: "image", label: "Image", image: true },
                   { key: "cta.label", label: "Button text" }, { key: "cta.href", label: "Button address" }, { key: "summary", label: "Summary", multiline: true },
                   { key: "takeaways", label: "Takeaways", list: { itemLabel: "Takeaway", addLabel: "Add takeaway" } },
                   { key: "tags", label: "Tags", list: { itemLabel: "Tag", addLabel: "Add tag" } }]} />
