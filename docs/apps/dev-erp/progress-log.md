@@ -1,5 +1,18 @@
 # Dev ERP Progress Log
 
+### 2027-01-01 — Portfolio editor step 6: privacy check before publishing
+
+What changed: `backend/portfolio/privacyCheck.js` scans the draft before every publish or preview.
+- **Blocking:** anything that looks like a secret stops the publish (422, `PRIVACY_BLOCKED`) and is shown masked. That covers payment, GitHub, AWS, Slack and email-service keys, private keys, bearer tokens, and database addresses with passwords.
+- **Warnings:** new email addresses (other than the contact email), links into a code repository (profile pages are fine), internal addresses (localhost, private IPs, Railway, pages.dev, the Dev ERP API) and prices. These must be acknowledged (409 `PRIVACY_REVIEW` otherwise).
+- **Only new findings.** Warnings already on the live site, or before the first publish in the imported site content, are not repeated.
+- **UI and audit.** `GET /api/portfolio/privacy-check` feeds the publish confirmation, which lists the warnings and asks to "Publish anyway". The audit records where and what kind of each acknowledged warning, never the text.
+- Rollback publishes a snapshot that was public before, so it is not re-checked.
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
 ### 2027-01-01 — Portfolio editor step 5b: publishing
 
 What changed:

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { PortfolioError, checkPortfolioDraft, portfolioChecksum } from "./portfolioStore.js";
+import { checkPortfolioPrivacy } from "./privacyCheck.js";
 
 export const PUBLISH_TARGETS = Object.freeze({ live: "LIVE", preview: "PREVIEW" });
 // Deploy hooks are Cloudflare Pages addresses; nothing else is ever called.
@@ -56,7 +57,23 @@ export const createPortfolioPublishing = ({ prisma, config, fetchImpl = fetch })
     return { id: row.id, target, revision, ...hook };
   };
 
+  // What is public already: the live snapshot, or before the first publish, the imported site.
+  const privacyBaseline = async (organizationId) => {
+    const live = await prisma.portfolioPublication.findFirst({ where: { organizationId, target: "LIVE" }, orderBy: { createdAt: "desc" }, select: { content: true } });
+    if (live) return live.content;
+    const imported = await prisma.portfolioRevision.findFirst({ where: { organizationId, source: "IMPORT" }, orderBy: { revision: "asc" }, select: { content: true } });
+    return imported?.content ?? null;
+  };
+  const privacyFor = async (organizationId, content) => checkPortfolioPrivacy(content, await privacyBaseline(organizationId));
+
   return {
+    /** Privacy findings in the current draft, for the publisher to review before publishing. */
+    privacyCheck: async (organizationId) => {
+      const draft = await prisma.portfolioContent.findUnique({ where: { organizationId }, select: { draft: true } });
+      if (!draft) throw new PortfolioError(404, "Import the site content first.");
+      return privacyFor(organizationId, draft.draft);
+    },
+
     /** Publishing status and history, newest first, without the snapshots themselves. */
     list: async (organizationId) => {
       const isPortfolio = (await portfolioOrganizationId()) === organizationId;
@@ -79,7 +96,7 @@ export const createPortfolioPublishing = ({ prisma, config, fetchImpl = fetch })
     },
 
     /** Publishes the current draft, with the current résumé PDF, to the live site or the preview. */
-    publish: async ({ organizationId, userId }, targetKey, baseRevision) => {
+    publish: async ({ organizationId, userId }, targetKey, baseRevision, acknowledgePrivacy = false) => {
       const target = targetFrom(targetKey);
       await requirePortfolioOrganization(organizationId);
       hookFor(target);
@@ -87,8 +104,12 @@ export const createPortfolioPublishing = ({ prisma, config, fetchImpl = fetch })
       if (!draft) throw new PortfolioError(404, "Import the site content first.");
       if (draft.revision !== baseRevision) throw new PortfolioError(409, "The draft changed since this page loaded. Reload to publish the latest version.", { revision: draft.revision });
       const content = checkPortfolioDraft(draft.draft);
+      const privacy = await privacyFor(organizationId, content);
+      if (privacy.blocking.length) throw new PortfolioError(422, "The draft contains something that looks like a secret. Remove it before publishing.", { privacy, code: "PRIVACY_BLOCKED" });
+      if (privacy.warnings.length && acknowledgePrivacy !== true) throw new PortfolioError(409, "Review the privacy warnings before publishing.", { privacy, code: "PRIVACY_REVIEW" });
       const resume = await prisma.portfolioDocument.findUnique({ where: { organizationId_kind: { organizationId, kind: "RESUME" } }, select: { bytes: true, checksum: true } });
-      return publishSnapshot({ organizationId, userId, target, content, revision: draft.revision, resumePdf: resume?.bytes ?? null, resumePdfChecksum: resume?.checksum ?? null });
+      const result = await publishSnapshot({ organizationId, userId, target, content, revision: draft.revision, resumePdf: resume?.bytes ?? null, resumePdfChecksum: resume?.checksum ?? null });
+      return { ...result, privacyWarnings: privacy.warnings.map(({ path, kind }) => ({ path, kind })) };
     },
 
     /** Rollback: publishes an earlier snapshot to the live site again, exactly as it was. */

@@ -49,3 +49,8 @@
 .portfolio-picker figcaption { display: grid; gap: 0.125rem; font-size: 0.8125rem; overflow-wrap: anywhere; }
 
 .portfolio-preview-link { align-self: center; font-weight: 600; }
+
+/* Privacy warnings inside the publish confirmation (spans: the dialog wraps them in a paragraph). */
+.portfolio-privacy__intro, .portfolio-privacy__title, .portfolio-privacy__item { display: block; }
+.portfolio-privacy__title { margin-top: 0.75rem; font-weight: 700; }
+.portfolio-privacy__item { margin-top: 0.25rem; overflow-wrap: anywhere; }

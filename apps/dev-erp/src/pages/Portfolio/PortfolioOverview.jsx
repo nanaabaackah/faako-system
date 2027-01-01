@@ -107,6 +107,11 @@ function History({ revision, onRestored, setFeedback }) {
 }
 
 const TARGET_LABELS = { LIVE: "Live site", PREVIEW: "Preview" };
+const AREA_LABELS = {
+  home: "Home", about: "About", resume: "Résumé", projectsPage: "Projects page", contact: "Contact",
+  caseStudies: "Case studies", articles: "Blog page", articlePages: "Articles", pageSeo: "Search listings",
+};
+const where = (path) => AREA_LABELS[path.split(".")[0]] || path;
 
 function PublishingPanel({ revision, setFeedback }) {
   const confirm = useConfirm();
@@ -119,6 +124,9 @@ function PublishingPanel({ revision, setFeedback }) {
 
   const run = async ({ key, path, body, title, message, confirmLabel, done }) => {
     if (!(await confirm({ title, message, confirmLabel }))) return;
+    await send({ key, path, body, done });
+  };
+  const send = async ({ key, path, body, done }) => {
     setBusy(key);
     try {
       const result = await apiPost(path, body, { fallbackMessage: "Unable to publish." });
@@ -130,15 +138,37 @@ function PublishingPanel({ revision, setFeedback }) {
       void load();
     }
   };
-  const publish = (target) => run({
-    key: target, path: "/api/portfolio/publish", body: { target, baseRevision: revision },
-    title: target === "live" ? "Publish to the live site?" : "Build a preview?",
-    message: target === "live"
+  // The privacy check runs first: secrets stop here; new warnings are listed in the confirmation.
+  const publish = async (target) => {
+    let privacy;
+    try {
+      privacy = await apiGet("/api/portfolio/privacy-check", { fallbackMessage: "Unable to check the draft before publishing." });
+    } catch (error) {
+      setFeedback({ tone: "error", message: error.message });
+      return;
+    }
+    if (privacy.blocking.length) {
+      setFeedback({ tone: "error", message: `Not published. Remove ${privacy.blocking.map((item) => `${item.kind} (${where(item.path)}: ${item.excerpt})`).join(", ")} first.` });
+      return;
+    }
+    const intro = target === "live"
       ? `Version ${revision} of the draft, with the current résumé PDF, replaces what visitors see once the build finishes, in a few minutes. You can put an earlier publication back at any time.`
-      : `Version ${revision} of the draft is built at the preview address only. The live site does not change.`,
-    confirmLabel: target === "live" ? "Publish" : "Build preview",
-    done: (result) => (target === "live" ? `Version ${result.revision} is publishing. The site updates in a few minutes.` : `Version ${result.revision} is building at the preview address.`),
-  });
+      : `Version ${revision} of the draft is built at the preview address only. The live site does not change.`;
+    const warned = privacy.warnings.length > 0;
+    await run({
+      key: target, path: "/api/portfolio/publish", body: { target, baseRevision: revision, acknowledgePrivacy: warned },
+      title: target === "live" ? "Publish to the live site?" : "Build a preview?",
+      message: warned ? (
+        <>
+          <span className="portfolio-privacy__intro">{intro}</span>
+          <span className="portfolio-privacy__title">Check these before they become public:</span>
+          {privacy.warnings.map((item) => <span key={`${item.path}-${item.excerpt}`} className="portfolio-privacy__item">{where(item.path)}: {item.kind}, “{item.excerpt}”</span>)}
+        </>
+      ) : intro,
+      confirmLabel: warned ? "Publish anyway" : target === "live" ? "Publish" : "Build preview",
+      done: (result) => (target === "live" ? `Version ${result.revision} is publishing. The site updates in a few minutes.` : `Version ${result.revision} is building at the preview address.`),
+    });
+  };
   const rollback = (publication) => run({
     key: `again-${publication.id}`, path: `/api/portfolio/publications/${publication.id}/republish`, body: {},
     title: `Put publication ${publication.id} back on the live site?`,
