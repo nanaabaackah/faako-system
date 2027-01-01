@@ -288,5 +288,17 @@ export const apiPut = <T = unknown>(
   });
 };
 
+/** Downloads a file from the API, with the same sign-in and error handling as other requests. */
+export const apiDownload = async (path: string, { fallbackMessage = "Unable to download the file." }: { fallbackMessage?: string } = {}): Promise<Blob> => {
+  const url = buildApiUrl(path);
+  const response = await fetch(url, withApiDefaults(url, { method: "GET" }));
+  if (!response.ok) {
+    handleUnauthorized(url, response.status);
+    const payload = await readJsonResponse(response).catch(() => null);
+    throw new ApiError(getApiErrorMessage(payload, fallbackMessage), { status: response.status, payload, url });
+  }
+  return response.blob();
+};
+
 export const apiDelete = <T = unknown>(path: string, options: ApiRequestOptions<T> = {}) =>
   apiRequest<T>(path, { ...options, method: "DELETE" });

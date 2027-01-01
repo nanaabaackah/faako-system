@@ -1,3 +1,5 @@
+import express from "express";
+import { RESUME_MAX_BYTES } from "./portfolioDocuments.js";
 import { PortfolioError, fetchSiteContent, resolvePortfolioSiteUrl } from "./portfolioStore.js";
 
 const sendError = (res, error) => {
@@ -10,7 +12,41 @@ const sendError = (res, error) => {
   });
 };
 
-export const registerPortfolioRoutes = (app, { authMiddleware, requireAdmin, portfolioStore, auditAdminChange, siteUrl, fetchImpl, readSiteMedia }) => {
+export const registerPortfolioRoutes = (app, { authMiddleware, requireAdmin, portfolioStore, portfolioDocuments, auditAdminChange, siteUrl, fetchImpl, readSiteMedia }) => {
+  // The résumé PDF: its details, the file itself, and replacing it.
+  app.get("/api/portfolio/documents/resume", authMiddleware, requireAdmin, async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await portfolioDocuments.getResume(req.user.organizationId));
+  });
+
+  app.get("/api/portfolio/documents/resume/file", authMiddleware, requireAdmin, async (req, res) => {
+    try {
+      const { bytes, fileName } = await portfolioDocuments.readResumeFile(req.user.organizationId);
+      res.set({ "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${fileName}"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+      return res.send(bytes);
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
+  app.put("/api/portfolio/documents/resume", authMiddleware, requireAdmin,
+    express.raw({ type: "application/pdf", limit: RESUME_MAX_BYTES }),
+    async (req, res) => {
+      try {
+        if (!req.is("application/pdf")) throw new PortfolioError(415, "That file is not a PDF.");
+        const saved = await portfolioDocuments.saveResume(req.user, req.body, req.get("x-file-name"));
+        await auditAdminChange(req, {
+          action: "PORTFOLIO_RESUME_UPLOADED", targetType: "portfolio", targetId: String(req.user.organizationId),
+          summary: "Uploaded a new résumé PDF for the portfolio.", metadata: { size: saved.size, checksum: saved.checksum },
+        });
+        return res.json(await portfolioDocuments.getResume(req.user.organizationId));
+      } catch (error) {
+        return sendError(res, error);
+      }
+    },
+    // Bodies over the limit are refused before they reach the handler.
+    (error, req, res, next) => (error?.type === "entity.too.large" ? res.status(413).json({ error: "The PDF is larger than 5 MB." }) : next(error)));
+
   // The site's own images, for the image picker.
   app.get("/api/portfolio/media", authMiddleware, requireAdmin, async (req, res) => {
     try {

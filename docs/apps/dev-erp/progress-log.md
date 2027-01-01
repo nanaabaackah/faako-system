@@ -1,5 +1,13 @@
 # Dev ERP Progress Log
 
+### 2027-01-01 — Portfolio editor step 4f-2: résumé PDF
+
+What changed: The owner uploads the résumé PDF in Portfolio > Media & Documents (owner decision, 31 Dec 2026). `PUT /api/portfolio/documents/resume` takes the raw PDF: up to 5 MB, it must start with `%PDF-` and end with `%%EOF`, and only a readable file name is kept. Each upload replaces the previous one and is audited as `PORTFOLIO_RESUME_UPLOADED`. It stores the checksum of the draft's résumé text, so `GET /api/portfolio/documents/resume` can warn when the résumé is edited later. `GET .../resume/file` downloads it. Publishing the PDF to the site comes with step 5.
+
+Data impact: Additive migration `20270101120000_portfolio_documents` creates `PortfolioDocument` (one row per organisation and kind, file bytes in the database).
+
+Rollback notes: Revert the code; drop the table if it should go too.
+
 ### 2027-01-01 — Portfolio editor step 4f-1: choosing site images
 
 What changed: The portfolio build publishes `/portfolio-media.json` (every image in `public/imgs`, by source name). `GET /api/portfolio/media` reads it from `PORTFOLIO_SITE_URL`, checks it, and keeps it for five minutes. Every portfolio image field (portrait, project cards, case study images and sections, article cards and galleries) is now a picker with thumbnails and search, not a typed path. Thumbnails ask for the site's WebP version and fall back to the original name. Portfolio > Media & Documents lists every site image and how many times the draft uses it. Adding a new image still means adding it to the site's files (owner decision: no uploads in 1.1).

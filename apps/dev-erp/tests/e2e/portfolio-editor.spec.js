@@ -5,8 +5,8 @@ import { minimal } from "../../backend/portfolio/portfolioTestContent.js";
 const user = { id: 1, organizationId: 7, organization: { id: 7, name: "By Nana" }, fullName: "Ama Owusu", role: { name: "Admin", permissions: { modules: [] } }, disabledModules: [] };
 const summary = { caseStudies: 1, articles: 1, homeProjects: 1, experience: 1, services: 1, pagesWithSeo: 8 };
 
-async function mockApi(page, { imported = true, conflict = false } = {}) {
-  const state = { draft: imported ? minimal() : null, revision: imported ? 1 : 0, saves: [], imports: [], restores: [] };
+async function mockApi(page, { imported = true, conflict = false, resume = null } = {}) {
+  const state = { draft: imported ? minimal() : null, revision: imported ? 1 : 0, saves: [], imports: [], restores: [], resume, uploads: [] };
   await page.addInitScript((stored) => localStorage.setItem("faako_user", JSON.stringify(stored)), user);
   // Thumbnails come from the portfolio site; a 1x1 PNG stands in for each.
   const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
@@ -17,6 +17,13 @@ async function mockApi(page, { imported = true, conflict = false } = {}) {
     const reply = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (pathname === "/api/auth/session") return reply({ user, csrfToken: "csrf-token" });
     if (pathname === "/api/portfolio") return reply(state.draft ? { content: state.draft, revision: state.revision, updatedAt: "2027-01-04T09:00:00Z", summary } : { content: null, revision: 0 });
+    if (pathname === "/api/portfolio/documents/resume/file") return route.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.7\n%%EOF\n" });
+    if (pathname === "/api/portfolio/documents/resume" && method === "PUT") {
+      state.uploads.push({ type: route.request().headers()["content-type"], name: route.request().headers()["x-file-name"], size: route.request().postDataBuffer()?.length });
+      state.resume = { fileName: route.request().headers()["x-file-name"], size: route.request().postDataBuffer()?.length, uploadedAt: "2027-01-02T10:00:00Z", uploadedBy: "Ama Owusu", outdated: false };
+      return reply({ document: state.resume });
+    }
+    if (pathname === "/api/portfolio/documents/resume") return reply({ document: state.resume });
     if (pathname === "/api/portfolio/media") return reply({ siteUrl: "https://site.example", images: ["/imgs/me.jpg", "/imgs/odoo.png", "/imgs/team.png"] });
     if (pathname === "/api/portfolio/import") {
       const { apply } = route.request().postDataJSON();
@@ -192,6 +199,35 @@ test("Media & Documents lists the site's images and how often the draft uses eac
   await expect(page.getByRole("listitem").filter({ hasText: "team.png" })).toContainText("Not used");
   expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: testInfo.outputPath("media-390.png"), fullPage: true });
+});
+
+test("the résumé PDF is uploaded, checked in the browser first, and can be downloaded", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await mockApi(page);
+  await page.goto("/portfolio/media", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("No PDF uploaded yet.", { exact: false })).toBeVisible();
+  await page.getByLabel("Upload a PDF").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await expect(page.getByText("Choose a PDF file.")).toBeVisible();
+  expect(state.uploads).toEqual([]);
+  const pdfFile = Buffer.from("%PDF-1.7\n1 0 obj << >> endobj\n%%EOF\n");
+  await page.getByLabel("Upload a PDF").setInputFiles({ name: "Nana Resume.pdf", mimeType: "application/pdf", buffer: pdfFile });
+  await expect(page.getByText("Nana Resume.pdf, 1 KB.", { exact: false })).toBeVisible();
+  expect(state.uploads).toEqual([{ type: "application/pdf", name: "Nana Resume.pdf", size: pdfFile.length }]);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).click();
+  expect((await download).suggestedFilename()).toBe("Nana Resume.pdf");
+});
+
+test("the Media page warns when the résumé text changed after the PDF was uploaded", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, { resume: { fileName: "resume.pdf", size: 204800, uploadedAt: "2027-01-02T10:00:00Z", uploadedBy: "Ama Owusu", outdated: true } });
+  await page.goto("/portfolio/media", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("The résumé text has changed")).toBeVisible();
+  await expect(page.getByText("resume.pdf, 200 KB.", { exact: false })).toBeVisible();
+  await expect(page.getByLabel("Replace the PDF")).toBeVisible();
+  expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+  await page.getByText("Résumé PDF").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("resume-390.png") });
 });
 
 for (const width of [390, 1440]) {

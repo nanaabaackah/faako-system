@@ -42,6 +42,7 @@ model Organization {
   emailDeliveries          EmailDelivery[]
   portfolioContent         PortfolioContent?
   portfolioRevisions       PortfolioRevision[]
+  portfolioDocuments       PortfolioDocument[]
   projects                 Project[]
   projectTasks             ProjectTask[]
   trelloConnection         TrelloConnection?
@@ -1111,6 +1112,26 @@ model PortfolioRevision {
   updatedAt      DateTime     @default(now()) @updatedAt
 
   @@unique([organizationId, revision])
+}
+
+// Files the portfolio links to, such as the résumé PDF. One per kind; an upload replaces it.
+model PortfolioDocument {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kind           String
+  fileName       String
+  contentType    String
+  size           Int
+  bytes          Bytes
+  checksum       String
+  // The résumé text's checksum when this file was uploaded, to warn when they drift apart.
+  resumeChecksum String
+  uploadedById   Int?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, kind])
 }
 
 // One row per email handed to the provider. Never the subject or the message.
