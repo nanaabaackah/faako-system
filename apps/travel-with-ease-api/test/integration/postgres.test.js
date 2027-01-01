@@ -53,7 +53,7 @@ import { tripTypeChecks } from "./trip-type-checks.js";
 import { answerCorrectionChecks } from "./answer-correction-checks.js";
 import { questionnaireInvitationChecks } from "./questionnaire-invitation-checks.js";
 import { overpaymentNoticeChecks } from "./overpayment-notice-checks.js";
-import { closeoutActionChecks, closeoutAutoCompleteChecks, closeoutChecks } from "./closeout-checks.js";
+import { closeoutActionChecks, closeoutAutoCompleteChecks, closeoutChecks, closeoutEdgeChecks } from "./closeout-checks.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -2159,5 +2159,9 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
 
   await context.test("trips complete automatically once a day when nothing blocks them, counting only until enabled", async () => {
     await closeoutAutoCompleteChecks({ pool, organisationId, staffId: preservedUser });
+  });
+
+  await context.test("archived and anonymised trips stay untouched; cancel, restore and reopen work after finishing or automatic completion", async () => {
+    await closeoutEdgeChecks({ pool, organisationId, staffId: preservedUser });
   });
 });
