@@ -5,6 +5,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 import { minimal } from "./portfolioTestContent.js";
 import { createPortfolioStore } from "./portfolioStore.js";
+import { createPortfolioDocuments } from "./portfolioDocuments.js";
 
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
 if (databaseUrl) {
@@ -52,6 +53,18 @@ test("portfolio imports hold on disposable PostgreSQL", { skip: !databaseUrl, ti
     const versions = await prisma.portfolioRevision.findMany({ where: { organizationId: gamma.id }, orderBy: { revision: "asc" } });
     assert.deepEqual(versions.map((version) => [version.revision, version.source, version.content.home.heroTitle]), [[1, "IMPORT", "Hi"], [3, "EDIT", "Four"]]);
     assert.ok(versions[1].updatedAt >= versions[1].createdAt);
+  });
+
+  await t.test("the résumé PDF keeps its exact bytes, one per organisation", async () => {
+    const documents = createPortfolioDocuments({ prisma });
+    const bytes = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.from([0, 255, 128, 10, 13]), Buffer.from("\n%%EOF\n")]);
+    await documents.saveResume({ organizationId: alpha.id, userId: null }, bytes, "first.pdf");
+    await documents.saveResume({ organizationId: alpha.id, userId: null }, Buffer.concat([bytes, Buffer.from(" ")]), "second.pdf");
+    assert.equal(await prisma.portfolioDocument.count({ where: { organizationId: alpha.id } }), 1);
+    const stored = await documents.readResumeFile(alpha.id);
+    assert.equal(stored.fileName, "second.pdf");
+    assert.deepEqual(stored.bytes, Buffer.concat([bytes, Buffer.from(" ")]));
+    assert.equal((await documents.getResume(alpha.id)).document.outdated, false);
   });
 
   await t.test("each organisation has its own draft", async () => {

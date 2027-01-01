@@ -9,6 +9,7 @@
 - Portfolio > Projects & Case Studies: project cards on Home, Projects, Résumé and About, the Projects page search listing, and each case study's text, images, facts, sections, diagram text, buttons and search listing. Case study addresses stay fixed.
 - Portfolio > Articles: the Blog page's featured article, article cards (including their buttons), quick notes, reading list and search listing, and each article page's text, tags, quick facts, sections and search listing. Article addresses stay fixed.
 - Portfolio image fields are chosen from the site's own images, with thumbnails and search. Portfolio > Media & Documents lists every site image and how often the draft uses it.
+- Portfolio > Media & Documents: upload the résumé PDF (up to 5 MB, checked to be a real PDF), download it, and see a warning when the résumé text changed after the upload.
 
 ## 1.0.1 (31 December 2026)
 
