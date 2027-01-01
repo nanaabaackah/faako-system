@@ -9,7 +9,7 @@ ByNana Portfolio is Nana Aba Ackah's public portfolio site. It presents projects
 - `src/pages/`: Astro file-based routes, including generated project and article pages
 - `src/layouts/BaseLayout.astro`: canonical metadata, social cards, and JSON-LD foundation
 - `src/views/`: server-rendered React views retained during the visual-parity migration
-- `src/content/`: all editable page content as plain data: case studies, articles, SEO/AEO metadata, and the Home, About, Résumé, Projects and Contact content. Icons are named by key; each page maps keys to icon components. The Dev ERP portfolio editor will manage these records. `src/content/portfolioContent.js` assembles them into one document in the shared format from `@faako/validation/portfolio-content`; `tests/content-format.test.mjs` checks it passes the format, names only existing images and documents, links only to pages the site builds, and uses only icons the pages map.
+- `src/content/`: all editable content lives in `site-content.json`, one document in the shared format. The modules beside it (`home.js`, `about.js`, `projectDetails.js`, `seo.js` and the rest) read from it and keep the names the pages import. Icons are named by key; each page maps keys to icon components. The Dev ERP portfolio editor manages this content. `src/content/portfolioContent.js` assembles them into one document in the shared format from `@faako/validation/portfolio-content`; `tests/content-format.test.mjs` checks it passes the format, names only existing images and documents, links only to pages the site builds, and uses only icons the pages map.
 
 Each build also writes that document to `/portfolio-content.json` for Dev ERP to import. The build fails if the content does not pass the format. The file keeps the source image names (the image step leaves it alone), is served with `X-Robots-Tag: noindex`, and is left out of the sitemap. Everything in it is already public on the site.
 
@@ -33,6 +33,14 @@ pnpm --filter @faako/bynana-portfolio run build
 pnpm --filter @faako/bynana-portfolio run preview
 pnpm --filter @faako/bynana-portfolio run lint
 ```
+
+### Published content
+
+`pnpm run build` first runs `scripts/use-published-content.mjs`. With `PORTFOLIO_SNAPSHOT_URL` (the Dev ERP API address) and `PORTFOLIO_BUILD_TOKEN` (a build-only secret) set in Cloudflare Pages, it fetches the snapshot published from Dev ERP and checks it against the content format. It also fetches its résumé PDF, then writes both over `site-content.json` and `public/documents/Nana Aba Ackah Resume.pdf` in the build workspace; they are never committed.
+
+- `main` builds the live snapshot, and `PORTFOLIO_PREVIEW_BRANCH` (default `portfolio-preview`) builds the preview snapshot. Other branches build the repository content.
+- Without the two settings, or before the first publish, the repository content is built.
+- Any other failure stops the build, so Cloudflare keeps serving the last good deployment.
 
 To prove a content or refactoring change is invisible, build before and after, then compare:
 
