@@ -8,12 +8,10 @@ import { ProposalDecisions } from "./proposal-decisions.js";
 
 const unavailable=reason=>linkUnavailable("This proposal link is unavailable or expired.",reason);
 
+// The client proposal page. Its terms are the published Terms page, copied
+// onto each proposal when it is sent (see proposal-terms.js).
 export function readProposalClientSettings(env=process.env) {
-  const version=env.TWE_PROPOSAL_TERMS_VERSION?.trim();
-  const text=env.TWE_PROPOSAL_TERMS_TEXT?.trim();
-  if (env.TWE_PROPOSAL_CLIENT_ENABLED !== "true") return null;
-  if (!version || version.length>80 || !text || text.length>12000) throw new Error("Approved proposal terms and version are required.");
-  return Object.freeze({version,text});
+  return env.TWE_PROPOSAL_CLIENT_ENABLED === "true" ? Object.freeze({ enabled: true }) : null;
 }
 
 const pick=(item,keys)=>Object.fromEntries(keys.filter(key=>item[key]!==undefined).map(key=>[key,item[key]]));

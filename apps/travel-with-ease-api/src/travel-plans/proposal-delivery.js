@@ -8,6 +8,7 @@ import { TravelPlanError } from "./schema.js";
 import { readProposalLinkConfig, createProposalCapabilities } from "./proposal-capabilities.js";
 import { proposalDeliveryTemplate, proposalSubject } from "../notifications/enquiry-template.js";
 import { readProposalClientSettings } from "./proposal-client.js";
+import { publishedProposalTerms } from "./proposal-terms.js";
 import { activeTransactionalCopy } from "../notifications/transactional-templates.js";
 
 const testMailbox = "testing@travelwitheasegh.com";
@@ -18,9 +19,8 @@ export function proposalDeliveryConfig(env=process.env) {
   if (env.TWE_PROPOSAL_DELIVERY_ENABLED !== "true") return null;
   const config=readProposalLinkConfig(env);
   if (!config) throw new Error("Proposal delivery requires sharing configuration.");
-  const terms=readProposalClientSettings(env);
-  if (!terms) throw new Error("Proposal delivery requires the enabled client and approved terms.");
-  return {...config,terms};
+  if (!readProposalClientSettings(env)) throw new Error("Proposal delivery requires the enabled client.");
+  return config;
 }
 export function proposalDeliveryAvailable(env=process.env) {
   try { return Boolean(proposalDeliveryConfig(env)); } catch { return false; }
@@ -125,8 +125,9 @@ export class ProposalDelivery {
       if (plan.version!==expectedVersion || !plan.approved_revision_id || !["approved","sent","viewed"].includes(plan.status)) throw conflict("Approve the current proposal before sending.");
       const roster=await participants.state(client,plan);
       if (roster.total<2) throw conflict("Lock the complete group roster before sending.");
-      if (!this.config.terms) throw conflict("Approved proposal terms are not configured.");
-      await client.query("INSERT INTO twe.proposal_terms_snapshots(organisation_id,plan_id,revision_id,terms_version,terms_text) VALUES($1,$2,$3,$4,$5) ON CONFLICT(organisation_id,plan_id,revision_id) DO NOTHING",[this.organisationId,plan.id,plan.approved_revision_id,this.config.terms.version,this.config.terms.text]);
+      // The Terms page as live on the website now; a later change leaves this copy alone.
+      const terms=await publishedProposalTerms(client,this.organisationId);
+      await client.query("INSERT INTO twe.proposal_terms_snapshots(organisation_id,plan_id,revision_id,terms_version,terms_text) VALUES($1,$2,$3,$4,$5) ON CONFLICT(organisation_id,plan_id,revision_id) DO NOTHING",[this.organisationId,plan.id,plan.approved_revision_id,terms.version,terms.text]);
       const existing=(await client.query("SELECT participant_id FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3",[this.organisationId,plan.id,plan.approved_revision_id])).rows;
       const seen=new Set(existing.map(row=>row.participant_id));
       let queued=0;

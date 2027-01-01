@@ -109,7 +109,7 @@ Each switch in this table must have the same value on the API and the worker.
 | `TWE_ENQUIRY_CONTINUATION_SECRET` (secret) | Questionnaire links | No questionnaire links |
 | `TWE_INVITATION_DELIVERY_ENABLED`, `TWE_INVITATION_DELIVERY_SECRET` (secret), `TWE_INVITATION_PORTAL_ORIGIN` | Staff invitation emails | Invitations are created but not emailed |
 | `TWE_PROPOSAL_SHARING_ENABLED`, `TWE_PROPOSAL_SHARING_SECRET` (secret) | Private client links for **proposals and Travel Packs** | No client links of either kind. Required for packs too. |
-| `TWE_PROPOSAL_CLIENT_ENABLED`, `TWE_PROPOSAL_TERMS_VERSION`, `TWE_PROPOSAL_TERMS_TEXT` | Client proposal page and replies | Proposal links don't open |
+| `TWE_PROPOSAL_CLIENT_ENABLED` | Client proposal page and replies | Proposal links don't open. The terms come from the **published Terms page** in the CMS, copied onto each proposal when it is sent, so there is no terms variable. |
 | `TWE_PROPOSAL_DELIVERY_ENABLED` | Proposal emails | "Send" is not offered. Needs the two rows above. |
 | `TWE_PACK_CLIENT_ENABLED`, `TWE_PACK_DELIVERY_ENABLED` | Travel Pack links and emails | Packs can't be sent. Both must be `true`, together with proposal sharing. |
 | `TWE_PACK_STAGING_ACCEPTANCE_ENABLED` | Staging only | Pack sending stays off on staging |
@@ -142,6 +142,7 @@ Don't add these. They can be removed wherever they are set:
 
 - `TWE_EMAIL_RECIPIENT`, `TWE_EMAIL_TEST_RECIPIENTS`, `TWE_EMAIL_NOTIFICATION_TO`, `TWE_EMAIL_REPLY_TO`
 - `TWE_DEMO_ORIGIN`, `TWE_STAGING_PORTAL_DEMO_ENABLED`, a hand-set `TWE_RELEASE_SHA`
+- `TWE_PROPOSAL_TERMS_VERSION`, `TWE_PROPOSAL_TERMS_TEXT`: replaced in 1.1.3 by the published Terms page
 - `TWE_AGENT_API_TOKEN` and `TWE_LOCAL_DATA_FILE` (hosted preflight refuses both)
 - Any `TWE_OIDC_*` name (startup refuses these)
 

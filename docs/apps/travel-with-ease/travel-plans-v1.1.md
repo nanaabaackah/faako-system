@@ -1127,6 +1127,18 @@ The owner approved the wording and these rules.
 > credit towards your planning fee; refunds are made within 7 working days of
 > your request, at no charge to you.
 
+### Proposal terms from the published Terms page (1.1.3, 1 January 2027)
+
+Owner decision: proposal terms are the published CMS Terms page, not the
+`TWE_PROPOSAL_TERMS_VERSION`/`TWE_PROPOSAL_TERMS_TEXT` variables, which are no
+longer read. Sending a proposal (and publishing a material update) copies the
+published page, as plain text in website order, into the existing
+`proposal_terms_snapshots` row; the version is the page's revision reference
+(`REV-YYYYMMDD-…`). A non-material update that carries acceptances copies the
+previous revision's terms. Sending fails closed when the page is unpublished or
+its text exceeds 12,000 characters. No migration; old snapshots and decisions
+are unchanged.
+
 ## Payment follow-ups — 30 December 2026
 
 Four follow-ups from the overpayment work. The owner chose the behaviour for

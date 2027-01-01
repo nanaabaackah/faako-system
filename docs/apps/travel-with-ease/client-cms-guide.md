@@ -207,6 +207,17 @@ database credentials or access to another Faako client.
 If a save or publication fails, keep your text and the displayed request reference
 and contact support. Never share passwords, session cookies, tokens or database URLs.
 
+## Proposal terms
+
+The terms a client agrees to on a proposal are your **Terms page as it is
+published on the website**. When you send a proposal, the current published
+Terms are copied onto it, and the client reads and accepts that copy under
+"Read proposal terms". Editing the Terms page changes proposals you send after
+you publish it; proposals already sent keep the wording they were sent with. A
+small update that carries the client's acceptance forward keeps the terms they
+accepted. If the Terms page has never been published, sending a proposal says
+"Publish the Terms page before sending proposals."
+
 ## Closing out a trip
 
 A trip is confirmed once its travel pack is approved or sent, or its group

@@ -4,7 +4,7 @@ import { ContentError, contentForPage, pageSchema, contentMediaIds } from "./sch
 import { appendAudit } from "../audit.js";
 import { assertImageLayoutAuthority } from "./image-layout-authority.js";
 
-const revisionReference = row => `REV-${new Date(row.created_at).toISOString().slice(0,10).replaceAll("-","")}-${String(row.id).replaceAll("-","").slice(0,12).toUpperCase()}`;
+export const revisionReference = row => `REV-${new Date(row.created_at).toISOString().slice(0,10).replaceAll("-","")}-${String(row.id).replaceAll("-","").slice(0,12).toUpperCase()}`;
 
 export class ContentRepository {
   constructor(pool, organisationId) { this.pool = pool; this.organisationId = organisationId; }
