@@ -86,7 +86,7 @@ export function StringList({ draft, path, label, itemLabel, addLabel }) {
 
 /**
  * A list of records with the same fields, such as statistics or contact links.
- * fields: [{ key, label, multiline?, options?: [[value, text]] }]
+ * fields: [{ key, label, multiline?, options?: [[value, text]], list?: { itemLabel, addLabel } }]
  */
 export function RecordList({ draft, path, label, itemLabel, addLabel, fields, newItem, titleOf }) {
   const { items, add, remove, move } = useListActions(draft, path);
@@ -101,10 +101,13 @@ export function RecordList({ draft, path, label, itemLabel, addLabel, fields, ne
           </div>
           {draft.issueAt([...path, index]) ? <p className="ui-field__message ui-field__message--error">{draft.issueAt([...path, index])}</p> : null}
           <div className="portfolio-record__fields">
-            {fields.map((field) => (field.options
+            {fields.filter((field) => !field.list).map((field) => (field.options
               ? <DraftSelect key={field.key} draft={draft} path={[...path, index, field.key]} label={field.label} options={field.options} />
               : <DraftText key={field.key} draft={draft} path={[...path, index, field.key]} label={field.label} multiline={field.multiline} />))}
           </div>
+          {fields.filter((field) => field.list).map((field) => (
+            <StringList key={field.key} draft={draft} path={[...path, index, field.key]} label={field.label} itemLabel={field.list.itemLabel} addLabel={field.list.addLabel} />
+          ))}
         </div>
       ))}
       <ERPSecondaryAction icon={<FiPlus aria-hidden="true" />} onClick={() => add(newItem())}>{addLabel}</ERPSecondaryAction>

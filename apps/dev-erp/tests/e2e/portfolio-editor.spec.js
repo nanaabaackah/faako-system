@@ -48,7 +48,7 @@ test("the menu has a Content group with Portfolio and its two pages", async ({ p
   await page.goto("/portfolio", { waitUntil: "domcontentloaded" });
   const menu = page.getByRole("navigation", { name: "Main module navigation" });
   await expect(menu.getByRole("group", { name: "Content" }).getByRole("link", { name: "Portfolio" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Portfolio sections" }).getByRole("link")).toHaveText(["Overview", "Profile"]);
+  await expect(page.getByRole("navigation", { name: "Portfolio sections" }).getByRole("link")).toHaveText(["Overview", "Profile", "Experience & Skills"]);
 });
 
 test("with no draft, Overview checks the site first and imports only when asked", async ({ page }, testInfo) => {
@@ -103,6 +103,35 @@ test("a save from an out-of-date tab is refused and offers a reload", async ({ p
   await expect(page.getByText("Saved from somewhere else")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
 });
+
+test("Experience & Skills edits timeline roles, nested highlights and lists, and saves them", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await mockApi(page);
+  await page.goto("/portfolio/experience", { waitUntil: "domcontentloaded" });
+  await page.getByRole("textbox", { name: "Company", exact: true }).first().fill("Faako");
+  await expect.poll(() => state.saves.length).toBe(1);
+  expect(state.saves[0].content.home.experience[0].company).toBe("Faako");
+  await page.getByRole("textbox", { name: "Highlight 1", exact: true }).fill("Shipped the portfolio editor.");
+  await expect.poll(() => state.saves.length).toBe(2);
+  expect(state.saves[1].content.resume.experience[0].highlights).toEqual(["Shipped the portfolio editor."]);
+  await page.getByRole("button", { name: "Add certificate" }).click();
+  await expect(page.getByText("Not saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Fill this in.")).toBeVisible();
+  await page.getByRole("textbox", { name: /^Certificate 2/ }).fill("Prisma Essentials");
+  await expect.poll(() => state.saves.length).toBe(3);
+  expect(state.saves[2].content.about.certificates).toEqual(["React", "Prisma Essentials"]);
+});
+
+for (const width of [390, 1440]) {
+  test(`Experience & Skills fits at ${width}px without sideways scrolling`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockApi(page);
+    await page.goto("/portfolio/experience", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "Experience & Skills" })).toBeVisible();
+    expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: testInfo.outputPath(`experience-${width}.png`), fullPage: true });
+  });
+}
 
 for (const width of [390, 1440]) {
   test(`Profile fits at ${width}px without sideways scrolling`, async ({ page }, testInfo) => {
