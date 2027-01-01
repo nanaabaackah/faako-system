@@ -16,7 +16,8 @@ export const PORTFOLIO_CONTACT_ICON_KEYS = Object.freeze(["BsLinkedin", "Calenda
 export const PORTFOLIO_STATIC_PAGES = Object.freeze(["/", "/about", "/resume", "/projects", "/blog", "/contact", "/privacy", "/404"]);
 export const PORTFOLIO_ABOUT_LISTS = Object.freeze(["blogPosts", "certificates", "education", "projects", "services", "skills", "stackColumns"]);
 
-const text = (max = 2000) => z.string().min(1).max(max);
+// Plain messages: the editor shows them beside the field.
+const text = (max = 2000) => z.string({ error: "Fill this in." }).min(1, "Fill this in.").max(max, `Keep this to ${max} characters or fewer.`);
 const texts = (max) => z.array(text(max));
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lowercase letters, numbers and single hyphens.");
 const link = z.string().max(500).refine(
@@ -40,13 +41,18 @@ const home = z.strictObject({
   blurbTitle: text(400),
   blurbBody: text(600),
   portraitImage: image,
-  experienceStart: z.strictObject({ year: z.int().min(1990).max(2100), monthIndex: z.int().min(0).max(11) }),
+  experienceStart: z.strictObject({
+    year: z.int({ error: "Use a year such as 2022." }).min(1990, "Use a year from 1990 onwards.").max(2100, "Use a year before 2100."),
+    monthIndex: z.int().min(0).max(11),
+  }),
   statsHeadline: text(300),
   statsIntro: text(600),
-  stats: z.array(z.union([
-    z.strictObject({ value: text(40), label: text(120) }),
-    z.strictObject({ dynamicValue: z.enum(["experience", "organizations"]), label: text(120) }),
-  ])),
+  // A figure is fixed (value) or worked out by the site (dynamicValue), never both.
+  stats: z.array(z.strictObject({
+    value: text(40).optional(),
+    dynamicValue: z.enum(["experience", "organizations"]).optional(),
+    label: text(120),
+  }).refine((stat) => (stat.value === undefined) !== (stat.dynamicValue === undefined), "A figure is either fixed or calculated, not both.")),
   services: z.array(z.strictObject({ number: text(8), title: text(120), description: text(600), icon: homeIcon })),
   experience: z.array(z.strictObject({ company: text(120), role: text(120), summary: text(600), date: text(60) })),
   skills: z.array(z.strictObject({ label: text(60), icon: homeIcon })),
@@ -94,7 +100,7 @@ const projectsPage = z.strictObject({
 });
 
 const contact = z.strictObject({
-  email: z.email().max(254),
+  email: z.email("Enter an email address, such as hello@example.com.").max(254),
   links: z.array(z.strictObject({
     href: link, label: text(60), icon: z.enum(PORTFOLIO_CONTACT_ICON_KEYS), iconVariant: z.enum(["Bold", "Linear", "Outline"]).optional(),
   })),

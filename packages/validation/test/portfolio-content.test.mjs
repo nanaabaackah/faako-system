@@ -134,3 +134,24 @@ test("text has sensible limits, and only known static pages carry page SEO", () 
   empty.home.heroTitle = "";
   assert.match(messages(empty), /^home\.heroTitle: /m);
 });
+
+test("problems read as plain sentences the editor can show beside the field", () => {
+  const issues = (content) => Object.fromEntries(parsePortfolioContent(content).issues.map((item) => [item.path, item.message]));
+  const empty = minimal();
+  empty.home.heroTitle = "";
+  empty.home.stats[1].value = "";
+  empty.contact.email = "not an email";
+  empty.home.experienceStart.year = 1800;
+  assert.deepEqual(issues(empty), {
+    "home.heroTitle": "Fill this in.",
+    "home.stats.1.value": "Fill this in.",
+    "contact.email": "Enter an email address, such as hello@example.com.",
+    "home.experienceStart.year": "Use a year from 1990 onwards.",
+  });
+  const long = minimal();
+  long.home.heroTitle = "x".repeat(121);
+  assert.equal(issues(long)["home.heroTitle"], "Keep this to 120 characters or fewer.");
+  const both = minimal();
+  both.home.stats[0] = { value: "5", dynamicValue: "experience", label: "Years" };
+  assert.equal(issues(both)["home.stats.0"], "A figure is either fixed or calculated, not both.");
+});
