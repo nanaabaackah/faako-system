@@ -1,5 +1,6 @@
 import express from "express";
 import { RESUME_MAX_BYTES } from "./portfolioDocuments.js";
+import { IMAGE_MAX_UPLOAD_BYTES } from "./portfolioImages.js";
 import { PortfolioError, fetchSiteContent, resolvePortfolioSiteUrl } from "./portfolioStore.js";
 
 const sendError = (res, error) => {
@@ -14,7 +15,7 @@ const sendError = (res, error) => {
   });
 };
 
-export const registerPortfolioRoutes = (app, { authMiddleware, requireAdmin, portfolioStore, portfolioDocuments, portfolioPublishing, auditAdminChange, siteUrl, fetchImpl, readSiteMedia }) => {
+export const registerPortfolioRoutes = (app, { authMiddleware, requireAdmin, portfolioStore, portfolioDocuments, portfolioImages, portfolioPublishing, auditAdminChange, siteUrl, fetchImpl, readSiteMedia }) => {
   // Publishing: status and history, publish the draft, and roll back to an earlier snapshot.
   app.get("/api/portfolio/publications", authMiddleware, requireAdmin, async (req, res) => {
     res.set("Cache-Control", "private, no-store");
@@ -67,7 +68,7 @@ export const registerPortfolioRoutes = (app, { authMiddleware, requireAdmin, por
     try {
       const row = await portfolioPublishing.latestForBuild(req.query?.target, bearer(req));
       res.set("Cache-Control", "no-store");
-      return res.json({ publicationId: row.id, revision: row.revision, checksum: row.checksum, content: row.content, resumePdf: Boolean(row.resumePdf) });
+      return res.json({ publicationId: row.id, revision: row.revision, checksum: row.checksum, content: row.content, resumePdf: Boolean(row.resumePdf), images: row.images ?? [] });
     } catch (error) {
       return sendError(res, error);
     }
@@ -79,6 +80,70 @@ export const registerPortfolioRoutes = (app, { authMiddleware, requireAdmin, por
       if (!row.resumePdf) throw new PortfolioError(404, "That snapshot has no résumé PDF.");
       res.set({ "Content-Type": "application/pdf", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
       return res.send(Buffer.from(row.resumePdf));
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
+  app.get("/api/public/portfolio/snapshot/image", async (req, res) => {
+    try {
+      const bytes = await portfolioPublishing.imageForBuild(req.query?.target, bearer(req), req.query?.path);
+      res.set({ "Content-Type": "image/webp", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      return res.send(bytes);
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
+  // Uploaded images: the list, uploading, the file or its thumbnail, and deleting.
+  const imageParam = (req) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) throw new PortfolioError(400, "Choose an image.");
+    return id;
+  };
+
+  app.get("/api/portfolio/images", authMiddleware, requireAdmin, async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await portfolioImages.list(req.user.organizationId));
+  });
+
+  app.post("/api/portfolio/images", authMiddleware, requireAdmin,
+    express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: IMAGE_MAX_UPLOAD_BYTES }),
+    async (req, res) => {
+      try {
+        if (!req.is(["image/jpeg", "image/png", "image/webp"])) throw new PortfolioError(415, "Upload a JPEG, PNG or WebP image.");
+        const { image, created } = await portfolioImages.save(req.user, req.body, req.get("x-file-name"));
+        if (created) {
+          await auditAdminChange(req, {
+            action: "PORTFOLIO_IMAGE_UPLOADED", targetType: "portfolio", targetId: String(req.user.organizationId),
+            summary: `Uploaded the portfolio image ${image.path}.`, metadata: { imageId: image.id, path: image.path, size: image.size, checksum: image.checksum },
+          });
+        }
+        return res.status(created ? 201 : 200).json({ image, created });
+      } catch (error) {
+        return sendError(res, error);
+      }
+    },
+    (error, req, res, next) => (error?.type === "entity.too.large" ? res.status(413).json({ error: "The image is larger than 15 MB." }) : next(error)));
+
+  app.get("/api/portfolio/images/:id/file", authMiddleware, requireAdmin, async (req, res) => {
+    try {
+      const bytes = await portfolioImages.read(req.user.organizationId, imageParam(req), req.query?.size === "thumbnail" ? "thumbnail" : "full");
+      res.set({ "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" });
+      return res.send(bytes);
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
+  app.delete("/api/portfolio/images/:id", authMiddleware, requireAdmin, async (req, res) => {
+    try {
+      const removed = await portfolioImages.remove(req.user.organizationId, imageParam(req));
+      await auditAdminChange(req, {
+        action: "PORTFOLIO_IMAGE_DELETED", targetType: "portfolio", targetId: String(req.user.organizationId),
+        summary: `Deleted the portfolio image ${removed.path}.`, metadata: { imageId: removed.id, path: removed.path, checksum: removed.checksum },
+      });
+      return res.json({ deleted: true });
     } catch (error) {
       return sendError(res, error);
     }
