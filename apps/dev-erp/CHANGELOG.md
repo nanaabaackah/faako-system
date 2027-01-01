@@ -1,5 +1,18 @@
 # Dev ERP changelog
 
+## Unreleased
+
+**Added**
+- Portfolio editor groundwork: a `portfolio` permission (Admins only), storage for the portfolio draft and its saved versions, and an import of the live site's content as the first draft, draft saving with version history and restore.
+- A Portfolio module under a new Content menu group, with Overview (import, draft status and version history with restore) and Profile (Home introduction, statistics, About page, contact details and their search listings). Edits save automatically once they pass the content checks; publishing comes later.
+- Portfolio > Experience & Skills: the Home timeline, services and skill logos; the résumé's roles and highlights, figures, skill groups, certifications, top details and search listing; and the About page lists.
+- Portfolio > Projects & Case Studies: project cards on Home, Projects, Résumé and About, the Projects page search listing, and each case study's text, images, facts, sections, diagram text, buttons and search listing. Case study addresses stay fixed.
+- Portfolio > Articles: the Blog page's featured article, article cards (including their buttons), quick notes, reading list and search listing, and each article page's text, tags, quick facts, sections and search listing. Article addresses stay fixed.
+- Portfolio image fields are chosen from the site's own images, with thumbnails and search. Portfolio > Media & Documents lists every site image and how often the draft uses it.
+- Portfolio > Media & Documents: upload the résumé PDF (up to 5 MB, checked to be a real PDF), download it, and see a warning when the résumé text changed after the upload.
+- Portfolio publishing: Preview and Publish to the live site from Overview, with the current résumé PDF, a history of publications, and putting an earlier publication back. Off until set up; see docs/apps/dev-erp/portfolio-publishing-setup.md.
+- A privacy check before every publish or preview: anything that looks like a secret stops it; new email addresses, repository links, internal addresses and prices are listed for a second look.
+
 ## 1.0.1 (31 December 2026)
 
 **Added**

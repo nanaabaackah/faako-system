@@ -39,6 +39,7 @@ export const DEV_ERP_MODULE_IDS = Object.freeze([
   "projects",
   "proposals",
   "clients",
+  "portfolio",
   "faako-onboarding",
   "rent",
   "accounting",

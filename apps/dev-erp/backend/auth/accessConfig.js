@@ -29,6 +29,7 @@ export const AUTHENTICATED_MODULE_CAPABILITY_ROUTES = [
   { pattern: /^\/api\/projects(?:\/|$)/, modules: ["projects"] },
   { pattern: /^\/api\/proposals(?:\/|$)/, modules: ["proposals"] },
   { pattern: /^\/api\/clients(?:\/|$)/, modules: ["clients"] },
+  { pattern: /^\/api\/portfolio(?:\/|$)/, modules: ["portfolio"] },
   { pattern: /^\/api\/faako-onboarding(?:\/|$)/, modules: ["faako-onboarding"] },
   { pattern: /^\/api\/rent(?:\/|$)/, modules: ["rent"] },
   { pattern: /^\/api\/accounting(?:\/|$)/, modules: ["accounting"] },

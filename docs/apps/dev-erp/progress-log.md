@@ -1,5 +1,113 @@
 # Dev ERP Progress Log
 
+### 2027-01-01 — Portfolio editor step 6: privacy check before publishing
+
+What changed: `backend/portfolio/privacyCheck.js` scans the draft before every publish or preview.
+- **Blocking:** anything that looks like a secret stops the publish (422, `PRIVACY_BLOCKED`) and is shown masked. That covers payment, GitHub, AWS, Slack and email-service keys, private keys, bearer tokens, and database addresses with passwords.
+- **Warnings:** new email addresses (other than the contact email), links into a code repository (profile pages are fine), internal addresses (localhost, private IPs, Railway, pages.dev, the Dev ERP API) and prices. These must be acknowledged (409 `PRIVACY_REVIEW` otherwise).
+- **Only new findings.** Warnings already on the live site, or before the first publish in the imported site content, are not repeated.
+- **UI and audit.** `GET /api/portfolio/privacy-check` feeds the publish confirmation, which lists the warnings and asks to "Publish anyway". The audit records where and what kind of each acknowledged warning, never the text.
+- Rollback publishes a snapshot that was public before, so it is not re-checked.
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
+### 2027-01-01 — Portfolio editor step 5b: publishing
+
+What changed:
+- **Publish.** `POST /api/portfolio/publish { target, baseRevision }` saves an unchangeable `PortfolioPublication` of the draft, with a copy of the current résumé PDF. It then posts the Cloudflare Pages deploy hook for the live site or the preview.
+- **Refusals.** It refuses other organisations (only `PORTFOLIO_ORGANIZATION_SLUG`, defaulting to `DEFAULT_ORG_SLUG`), a missing hook (503, nothing saved), a stale page (409) and an invalid draft (422).
+- **Hook failure.** If the hook call fails, the snapshot is kept and the response says the build did not start (502).
+- **Rollback.** `POST /api/portfolio/publications/:id/republish` publishes an earlier snapshot to the live site again, exactly.
+- **History.** `GET /api/portfolio/publications` lists the history and whether publishing is set up.
+- **The build's download.** It reads `GET /api/public/portfolio/snapshot?target=` and `/snapshot/resume.pdf`, behind `PORTFOLIO_BUILD_TOKEN` (constant-time comparison), never cached.
+- **Audit and UI.** Publishes and rollbacks are audited. Overview shows Preview, Publish and the history.
+
+Data impact: Additive migration `20270101130000_portfolio_publications` creates `PortfolioPublication`.
+
+Rollback notes: Revert the code, or unset the deploy hooks to stop publishing. To make the site ignore published snapshots, remove `PORTFOLIO_BUILD_TOKEN` from Cloudflare Pages.
+
+### 2027-01-01 — Portfolio editor step 4f-2: résumé PDF
+
+What changed: The owner uploads the résumé PDF in Portfolio > Media & Documents (owner decision, 31 Dec 2026). `PUT /api/portfolio/documents/resume` takes the raw PDF: up to 5 MB, it must start with `%PDF-` and end with `%%EOF`, and only a readable file name is kept. Each upload replaces the previous one and is audited as `PORTFOLIO_RESUME_UPLOADED`. It stores the checksum of the draft's résumé text, so `GET /api/portfolio/documents/resume` can warn when the résumé is edited later. `GET .../resume/file` downloads it. Publishing the PDF to the site comes with step 5.
+
+Data impact: Additive migration `20270101120000_portfolio_documents` creates `PortfolioDocument` (one row per organisation and kind, file bytes in the database).
+
+Rollback notes: Revert the code; drop the table if it should go too.
+
+### 2027-01-01 — Portfolio editor step 4f-1: choosing site images
+
+What changed: The portfolio build publishes `/portfolio-media.json` (every image in `public/imgs`, by source name). `GET /api/portfolio/media` reads it from `PORTFOLIO_SITE_URL`, checks it, and keeps it for five minutes. Every portfolio image field (portrait, project cards, case study images and sections, article cards and galleries) is now a picker with thumbnails and search, not a typed path. Thumbnails ask for the site's WebP version and fall back to the original name. Portfolio > Media & Documents lists every site image and how many times the draft uses it. Adding a new image still means adding it to the site's files (owner decision: no uploads in 1.1).
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
+### 2027-01-01 — Portfolio editor step 4e: Articles
+
+What changed: Portfolio > Articles edits:
+- the Blog page: featured article, article cards (title, date, reading time, image, button, summary, takeaways, tags), quick notes, reading list and search listing;
+- one article page at a time: label, title, summary, search listing, tags, quick facts, and its sections' headings, points, cards and gallery.
+
+Article slugs are shown but not editable, for the same reason as case studies. Record list fields can now reach one level down, such as a card's `cta.label`.
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
+### 2027-01-01 — Portfolio editor step 4d: Projects & Case Studies
+
+What changed: Portfolio > Projects & Case Studies edits:
+- the project cards on Home, Projects, Résumé and About, and the Projects page search listing;
+- one case study at a time, picked from a list: its title, summary, search listing, images, tags, facts, results, challenges, showcase, sections (heading, image, summary, points, cards, before/after) and buttons.
+
+Diagram titles, captions and box labels can be edited, but not their layout. Slugs are shown but not editable, and case studies cannot be added or removed here: their addresses are public, and changing them needs redirects. A section's existing parts can be edited, but parts cannot be added or removed. Adds a checkbox for optional yes/no fields; unticking removes the field.
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
+### 2027-01-01 — Portfolio editor step 4c: Experience & Skills
+
+What changed: Portfolio > Experience & Skills edits:
+- the Home experience timeline, services and skill logos;
+- the résumé's roles (each with its highlights), figures, skill groups, certifications, top details and search listing;
+- the About page lists (services, both stack columns, skills, certificates, education).
+
+Record lists can now hold list fields. The shared content format's problems now read as plain sentences ("Fill this in.", "Keep this to 120 characters or fewer."), and an empty fixed figure is reported on its Figure field.
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
+### 2026-12-31 — Portfolio editor step 4b: Overview and Profile pages
+
+What changed: A Portfolio menu item under a new Content group, for people with the `portfolio` permission (Admins).
+- **Overview:** checks the live site's content before importing it, then shows the draft's version and counts, and the version history with restore.
+- **Profile:** edits the Home introduction, statistics, About page text, contact details, and the search listings for Home, About and Contact.
+- **Saving:** edits save automatically 1.2 seconds after the last change, only when the draft passes the shared format; problems show beside their fields. A save from an out-of-date tab shows a notice with Reload. The shared list editors (add, reorder, remove) and the `usePortfolioDraft` hook are reused by the later pages. Adds `apiPut`.
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
+### 2026-12-31 — Portfolio editor step 4a: saving drafts
+
+What changed: `PUT /api/portfolio/draft` saves the draft when it passes the format (422 lists each problem with its path) and names the revision it started from (409 with the current revision otherwise). Unchanged content saves nothing. `GET /api/portfolio/revisions` lists saved versions with who saved them, `GET /api/portfolio/revisions/:revision` opens one, and `POST /api/portfolio/revisions/:revision/restore` makes it the draft again, audited as `PORTFOLIO_DRAFT_RESTORED`. Autosaves are kept in the version history, not the audit log: saves by one person within ten minutes update that session's version.
+
+Data impact: Additive migration `20261231130000_portfolio_revision_updated_at` adds `PortfolioRevision.updatedAt`.
+
+Rollback notes: Revert the code; the column can stay.
+
+### 2026-12-31 — Portfolio editor step 3: storage and import
+
+What changed: New `portfolio` permission (Admins have it automatically) protecting `/api/portfolio`. `PortfolioContent` holds the draft and `PortfolioRevision` every saved version. `GET /api/portfolio` returns the draft. `POST /api/portfolio/import` reads `PORTFOLIO_SITE_URL/portfolio-content.json` and checks it against `@faako/validation/portfolio-content`. With `{ "apply": false }` it reports what it would create; `{ "apply": true }` stores revision 1 and audits `PORTFOLIO_CONTENT_IMPORTED`. Running it again changes nothing, and it never overwrites a draft that differs from the site. See `docs/decisions/portfolio-content-publishing.md`.
+
+Data impact: Additive migration `20261231120000_portfolio_content` creates two tables. No existing data changes.
+
+Rollback notes: Revert the code; drop the two tables if they should go too.
+
 ### 2026-12-25 — Paystack fees recorded as expenses
 
 What changed: The business absorbs Paystack's fee, so clients pay the amount due and Paystack pays out less. When a Paystack payment settles, Dev ERP reads the fee from Paystack's verify response and records it once as a paid expense (source `PAYSTACK_FEE`, labelled "Paystack fee"), in the same transaction as the payment. Invoice fees carry the invoice number. The settlement audit event records the fee. Checking an already-settled payment again adds a missing fee, so payments taken before this change can be backfilled one at a time.

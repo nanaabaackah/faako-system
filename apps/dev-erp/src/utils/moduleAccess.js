@@ -14,6 +14,7 @@ const MODULE_ROUTE_RULES = [
   { path: "/proposals", module: "proposals" },
   { path: "/clients/enquiries", module: "faako-onboarding" },
   { path: "/clients", module: "clients" },
+  { path: "/portfolio", module: "portfolio" },
   { path: "/finance/invoices", module: "invoicing" },
   { path: "/finance", module: "accounting" },
   { path: "/appointments", module: "bookings" },

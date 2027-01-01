@@ -38,8 +38,8 @@ test("the menu groups modules, and Finance has one submenu", async ({ page }, te
   await mockApi(page, { user: person(adminRole) });
   await page.goto("/finance", { waitUntil: "domcontentloaded" });
   const menu = page.getByRole("navigation", { name: "Main module navigation" });
-  await expect(menu.getByRole("link")).toHaveText(["Dashboard", "Clients", "Projects", "Proposals", /Finance/, "Appointments", "Rent", "System Health", "Notifications", "Settings", "Audit Logs"]);
-  await expect(menu.getByRole("group")).toHaveCount(3);
+  await expect(menu.getByRole("link")).toHaveText(["Dashboard", "Clients", "Projects", "Proposals", /Finance/, "Appointments", "Rent", "Portfolio", "System Health", "Notifications", "Settings", "Audit Logs"]);
+  await expect(menu.getByRole("group")).toHaveCount(4);
   await expect(menu.getByRole("link", { name: /Finance/ })).toContainText("3");
   await expect(page.getByRole("navigation", { name: "Finance sections" }).getByRole("link")).toHaveText(["Overview", "Invoices", "Payments", "Expenses", "Transactions", "Reports"]);
   await expect(page.getByRole("navigation", { name: "Finance page tabs" })).toBeHidden();

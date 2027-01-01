@@ -21,6 +21,11 @@
       "types": "./src/strict-csp.d.ts",
       "import": "./src/strict-csp.js",
       "default": "./src/strict-csp.js"
+    },
+    "./portfolio-content": {
+      "types": "./src/portfolio-content.d.ts",
+      "import": "./src/portfolio-content.js",
+      "default": "./src/portfolio-content.js"
     }
   }
 }

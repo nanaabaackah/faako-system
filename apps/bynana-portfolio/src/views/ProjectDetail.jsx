@@ -27,7 +27,6 @@ import {
   HiOutlineSwatch,
   HiOutlineUsers,
 } from 'react-icons/hi2';
-import Seo from '../components/Seo';
 import NextUpCta from '../components/NextUpCta';
 import { projectDetails, projectDetailsBySlug } from '../content/projectDetails';
 import '../styles/pages/ProjectDetail.css';
@@ -862,12 +861,6 @@ function ProjectDetail() {
 
   return (
     <main id="main-content" tabIndex="-1" className="case-page case-page--detail">
-      <Seo
-        title={detail.seo?.title}
-        description={detail.seo?.description}
-        path={detail.seo?.path}
-        type="article"
-      />
       <article className="case-shell">
         <ProjectDetailContent detail={detail} />
       </article>
