@@ -32,7 +32,9 @@ Dev ERP. The repository is public, so unpublished drafts must never be committed
   Only the portfolio's organisation can publish. The build downloads that snapshot with a build-only
   secret, checks it and builds static pages as today. A failed download or check
   fails the build, so the live site stays as it was. Rollback publishes an earlier
-  snapshot. The content files remain the fallback until two publishes succeed.
+  snapshot. `apps/bynana-portfolio/src/content/site-content.json` in the repository stays
+  the fallback: it is built when publishing is not set up, before the first publish,
+  and for branches other than `main` and the preview branch.
 
 ## Alternatives considered
 

@@ -1,3 +1,4 @@
+import content from './siteContent.js';
 import { articles } from './blogPosts.js';
 import { blogPostDetails } from './blogPostDetails.js';
 import { projectDetails } from './projectDetails.js';
@@ -6,48 +7,7 @@ export const SITE_URL = 'https://nanaabaackah.com';
 export const SITE_NAME = 'By Nana';
 export const DEFAULT_IMAGE = '/assets/bn-long.png';
 
-export const staticPageSeo = {
-  '/': {
-    title: 'Nana Aba Ackah | Business Analyst, ERP & Automation',
-    description:
-      'Nana Aba Ackah analyzes and automates business processes and builds ERP, SaaS, and operational web products. Explore selected systems, case studies, and practical writing.',
-  },
-  '/about': {
-    title: 'About Nana Aba Ackah | Business Analyst & Product Engineer',
-    description:
-      'Meet Nana Aba Ackah, a Business Analyst and Product Engineer combining process analysis, automation, ERP customization, UX, and operational systems thinking.',
-    schemaType: 'ProfilePage',
-  },
-  '/resume': {
-    title: 'Business Analyst & Product Engineer Resume | Nana Aba Ackah',
-    description:
-      'Experience, capabilities, and selected outcomes from Nana Aba Ackah across business analysis, process automation, product engineering, ERP, UX, and technical delivery.',
-  },
-  '/projects': {
-    title: 'ERP, Automation & Product Engineering Projects | By Nana',
-    description:
-      'Case studies covering ERP systems, operational tools, automation, ecommerce, internal platforms, and frontend product engineering by Nana Aba Ackah.',
-  },
-  '/blog': {
-    title: 'Product Engineering, ERP & Automation Writing | By Nana',
-    description:
-      'Practical articles and field notes from Nana Aba Ackah on ERP delivery, automation, product engineering, UX, data, and reliable operations.',
-  },
-  '/contact': {
-    title: 'Work With Nana Aba Ackah | Product Engineering & ERP',
-    description:
-      'Discuss a product, ERP, automation, operational workflow, or frontend engineering project with Nana Aba Ackah.',
-  },
-  '/privacy': {
-    title: 'Privacy | By Nana',
-    description: 'How nanaabaackah.com handles contact information, browser storage, cookies, and analytics preferences.',
-  },
-  '/404': {
-    title: 'Page Not Found | By Nana',
-    description: 'The requested page could not be found.',
-    noIndex: true,
-  },
-};
+export const staticPageSeo = content.pageSeo;
 
 const articleByPath = new Map(
   articles
