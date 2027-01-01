@@ -1,5 +1,18 @@
 # Dev ERP Progress Log
 
+### 2027-01-01 — Portfolio editor step 4c: Experience & Skills
+
+What changed: Portfolio > Experience & Skills edits:
+- the Home experience timeline, services and skill logos;
+- the résumé's roles (each with its highlights), figures, skill groups, certifications, top details and search listing;
+- the About page lists (services, both stack columns, skills, certificates, education).
+
+Record lists can now hold list fields. The shared content format's problems now read as plain sentences ("Fill this in.", "Keep this to 120 characters or fewer."), and an empty fixed figure is reported on its Figure field.
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
 ### 2026-12-31 — Portfolio editor step 4b: Overview and Profile pages
 
 What changed: A Portfolio menu item under a new Content group, for people with the `portfolio` permission (Admins).

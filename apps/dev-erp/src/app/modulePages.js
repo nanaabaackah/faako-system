@@ -8,6 +8,7 @@ const MODULE_PAGES = {
   portfolio: [
     { label: "Overview", to: "/portfolio" },
     { label: "Profile", to: "/portfolio/profile" },
+    { label: "Experience & Skills", to: "/portfolio/experience" },
   ],
   finance: [
     { label: "Overview", to: "/finance" },
