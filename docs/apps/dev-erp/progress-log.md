@@ -1,5 +1,17 @@
 # Dev ERP Progress Log
 
+### 2027-01-01 — Portfolio editor step 4e: Articles
+
+What changed: Portfolio > Articles edits:
+- the Blog page: featured article, article cards (title, date, reading time, image, button, summary, takeaways, tags), quick notes, reading list and search listing;
+- one article page at a time: label, title, summary, search listing, tags, quick facts, and its sections' headings, points, cards and gallery.
+
+Article slugs are shown but not editable, for the same reason as case studies. Record list fields can now reach one level down, such as a card's `cta.label`.
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
 ### 2027-01-01 — Portfolio editor step 4d: Projects & Case Studies
 
 What changed: Portfolio > Projects & Case Studies edits:
