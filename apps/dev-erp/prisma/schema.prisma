@@ -43,6 +43,7 @@ model Organization {
   portfolioContent         PortfolioContent?
   portfolioRevisions       PortfolioRevision[]
   portfolioDocuments       PortfolioDocument[]
+  portfolioPublications    PortfolioPublication[]
   projects                 Project[]
   projectTasks             ProjectTask[]
   trelloConnection         TrelloConnection?
@@ -1132,6 +1133,27 @@ model PortfolioDocument {
   updatedAt      DateTime     @updatedAt
 
   @@unique([organizationId, kind])
+}
+
+// Unchangeable snapshots published to the portfolio site (LIVE) or its preview (PREVIEW).
+// The build reads the latest one for its target. Rollback publishes an earlier one again.
+model PortfolioPublication {
+  id                Int          @id @default(autoincrement())
+  organizationId    Int
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  target            String
+  revision          Int
+  content           Json
+  checksum          String
+  resumePdf         Bytes?
+  resumePdfChecksum String?
+  restoredFromId    Int?
+  hookStatus        String
+  hookError         String?
+  publishedById     Int?
+  createdAt         DateTime     @default(now())
+
+  @@index([organizationId, target, createdAt])
 }
 
 // One row per email handed to the provider. Never the subject or the message.

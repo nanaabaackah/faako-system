@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import { minimal } from "./portfolioTestContent.js";
 import { createPortfolioStore } from "./portfolioStore.js";
 import { createPortfolioDocuments } from "./portfolioDocuments.js";
+import { createPortfolioPublishing, resolvePublishingConfig } from "./portfolioPublishing.js";
 
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
 if (databaseUrl) {
@@ -65,6 +66,24 @@ test("portfolio imports hold on disposable PostgreSQL", { skip: !databaseUrl, ti
     assert.equal(stored.fileName, "second.pdf");
     assert.deepEqual(stored.bytes, Buffer.concat([bytes, Buffer.from(" ")]));
     assert.equal((await documents.getResume(alpha.id)).document.outdated, false);
+  });
+
+  await t.test("the build gets the newest snapshot for its target, with its résumé PDF", async () => {
+    const hook = "https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/abc-123";
+    const config = resolvePublishingConfig({ PORTFOLIO_ORGANIZATION_SLUG: alpha.slug, PORTFOLIO_DEPLOY_HOOK_LIVE: hook, PORTFOLIO_DEPLOY_HOOK_PREVIEW: hook, PORTFOLIO_BUILD_TOKEN: "secret" });
+    const publishing = createPortfolioPublishing({ prisma, config, fetchImpl: async () => ({ ok: true, status: 200 }) });
+    const { revision } = await prisma.portfolioContent.findUniqueOrThrow({ where: { organizationId: alpha.id } });
+    await prisma.portfolioContent.update({ where: { organizationId: alpha.id }, data: { checksum: "x" } });
+    const first = await publishing.publish({ organizationId: alpha.id, userId: null }, "live", revision);
+    await publishing.publish({ organizationId: alpha.id, userId: null }, "preview", revision);
+    const again = await publishing.republish({ organizationId: alpha.id, userId: null }, first.id);
+    const live = await publishing.latestForBuild("live", "secret");
+    assert.equal(live.id, again.id);
+    assert.equal(live.restoredFromId, first.id);
+    assert.equal(live.hookStatus, "SENT");
+    assert.ok(Buffer.from(live.resumePdf).subarray(0, 5).equals(Buffer.from("%PDF-")));
+    assert.equal((await publishing.latestForBuild("preview", "secret")).target, "PREVIEW");
+    await assert.rejects(publishing.publish({ organizationId: beta.id, userId: null }, "live", 1), { status: 403 });
   });
 
   await t.test("each organisation has its own draft", async () => {

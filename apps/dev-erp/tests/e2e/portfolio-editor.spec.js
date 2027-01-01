@@ -5,8 +5,8 @@ import { minimal } from "../../backend/portfolio/portfolioTestContent.js";
 const user = { id: 1, organizationId: 7, organization: { id: 7, name: "By Nana" }, fullName: "Ama Owusu", role: { name: "Admin", permissions: { modules: [] } }, disabledModules: [] };
 const summary = { caseStudies: 1, articles: 1, homeProjects: 1, experience: 1, services: 1, pagesWithSeo: 8 };
 
-async function mockApi(page, { imported = true, conflict = false, resume = null } = {}) {
-  const state = { draft: imported ? minimal() : null, revision: imported ? 1 : 0, saves: [], imports: [], restores: [], resume, uploads: [] };
+async function mockApi(page, { imported = true, conflict = false, resume = null, publishing = { portfolioOrganization: true, live: true, preview: true, previewUrl: "https://portfolio-preview.example.pages.dev" } } = {}) {
+  const state = { draft: imported ? minimal() : null, revision: imported ? 1 : 0, saves: [], imports: [], restores: [], resume, uploads: [], publishing, publications: [], publishes: [] };
   await page.addInitScript((stored) => localStorage.setItem("faako_user", JSON.stringify(stored)), user);
   // Thumbnails come from the portfolio site; a 1x1 PNG stands in for each.
   const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
@@ -17,6 +17,22 @@ async function mockApi(page, { imported = true, conflict = false, resume = null 
     const reply = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (pathname === "/api/auth/session") return reply({ user, csrfToken: "csrf-token" });
     if (pathname === "/api/portfolio") return reply(state.draft ? { content: state.draft, revision: state.revision, updatedAt: "2027-01-04T09:00:00Z", summary } : { content: null, revision: 0 });
+    if (pathname === "/api/portfolio/publications") return reply({ publishing: state.publishing, publications: [...state.publications].reverse() });
+    if (pathname === "/api/portfolio/publish") {
+      const body = route.request().postDataJSON();
+      state.publishes.push(body);
+      const publication = { id: state.publications.length + 1, target: body.target.toUpperCase(), revision: body.baseRevision, hookStatus: "SENT", hookError: null, restoredFromId: null, publishedBy: "Ama Owusu", createdAt: "2027-01-02T10:00:00Z", hasResumePdf: true };
+      state.publications.push(publication);
+      return reply({ id: publication.id, target: publication.target, revision: publication.revision, hookStatus: "SENT", hookError: null });
+    }
+    const again = pathname.match(/^\/api\/portfolio\/publications\/(\d+)\/republish$/);
+    if (again) {
+      const source = state.publications.find((item) => item.id === Number(again[1]));
+      const publication = { ...source, id: state.publications.length + 1, target: "LIVE", restoredFromId: source.id };
+      state.publications.push(publication);
+      state.publishes.push({ republish: source.id });
+      return reply({ id: publication.id, target: "LIVE", revision: publication.revision, hookStatus: "SENT", hookError: null });
+    }
     if (pathname === "/api/portfolio/documents/resume/file") return route.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.7\n%%EOF\n" });
     if (pathname === "/api/portfolio/documents/resume" && method === "PUT") {
       state.uploads.push({ type: route.request().headers()["content-type"], name: route.request().headers()["x-file-name"], size: route.request().postDataBuffer()?.length });
@@ -76,6 +92,49 @@ test("with no draft, Overview checks the site first and imports only when asked"
   expect(state.imports).toEqual([false, true]);
   await expect(page.getByText("Current draft")).toBeVisible();
   expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+});
+
+test("publishing asks first, sends the version on screen, and can put an earlier publication back", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await mockApi(page);
+  await page.goto("/portfolio", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Nothing published from Dev ERP yet.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the preview" })).toHaveAttribute("href", "https://portfolio-preview.example.pages.dev");
+  await page.getByRole("button", { name: "Publish to the live site" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Publish to the live site?" });
+  await expect(dialog).toContainText("Version 1 of the draft");
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect.poll(() => state.publishes).toEqual([{ target: "live", baseRevision: 1 }]);
+  await expect(page.getByText("Live site: version 1")).toBeVisible();
+  await expect(page.getByText("On the live site", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Build a preview?" }).getByRole("button", { name: "Build preview" }).click();
+  await expect(page.getByText("Preview: version 1")).toBeVisible();
+  // The current live publication is tagged, so only the preview can be put on the live site.
+  await expect(page.getByRole("button", { name: "Put this on the live site" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Put this on the live site" }).click();
+  await page.getByRole("alertdialog", { name: "Put publication 2 back on the live site?" }).getByRole("button", { name: "Put it back" }).click();
+  await expect(page.getByText("Live site: version 1, put back from publication 2")).toBeVisible();
+  await expect(page.getByText("On the live site", { exact: true })).toHaveCount(1);
+  expect(state.publishes.at(-1)).toEqual({ republish: 2 });
+  await page.screenshot({ path: testInfo.outputPath("publishing-1440.png"), fullPage: true });
+});
+
+test("publishing explains itself when it is not set up or belongs to another organisation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, { publishing: { portfolioOrganization: true, live: false, preview: false, previewUrl: null } });
+  await page.goto("/portfolio", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Publishing is not set up yet")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish to the live site" })).toHaveCount(0);
+  expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+});
+
+test("an Admin of another organisation cannot publish the portfolio", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page, { publishing: { portfolioOrganization: false, live: true, preview: true, previewUrl: null } });
+  await page.goto("/portfolio", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Not the portfolio's organisation")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish to the live site" })).toHaveCount(0);
 });
 
 test("Profile saves edits automatically from the version it started from", async ({ page }) => {

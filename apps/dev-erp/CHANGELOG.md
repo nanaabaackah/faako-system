@@ -10,6 +10,7 @@
 - Portfolio > Articles: the Blog page's featured article, article cards (including their buttons), quick notes, reading list and search listing, and each article page's text, tags, quick facts, sections and search listing. Article addresses stay fixed.
 - Portfolio image fields are chosen from the site's own images, with thumbnails and search. Portfolio > Media & Documents lists every site image and how often the draft uses it.
 - Portfolio > Media & Documents: upload the résumé PDF (up to 5 MB, checked to be a real PDF), download it, and see a warning when the résumé text changed after the upload.
+- Portfolio publishing: Preview and Publish to the live site from Overview, with the current résumé PDF, a history of publications, and putting an earlier publication back. Off until set up; see docs/apps/dev-erp/portfolio-publishing-setup.md.
 
 ## 1.0.1 (31 December 2026)
 

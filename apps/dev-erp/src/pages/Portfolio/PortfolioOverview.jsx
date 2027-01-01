@@ -106,6 +106,88 @@ function History({ revision, onRestored, setFeedback }) {
   );
 }
 
+const TARGET_LABELS = { LIVE: "Live site", PREVIEW: "Preview" };
+
+function PublishingPanel({ revision, setFeedback }) {
+  const confirm = useConfirm();
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState("");
+  const load = useCallback(() => apiGet("/api/portfolio/publications", { fallbackMessage: "Unable to load publishing." })
+    .then(setData)
+    .catch((error) => setFeedback({ tone: "error", message: error.message })), [setFeedback]);
+  useEffect(() => { void load(); }, [load]);
+
+  const run = async ({ key, path, body, title, message, confirmLabel, done }) => {
+    if (!(await confirm({ title, message, confirmLabel }))) return;
+    setBusy(key);
+    try {
+      const result = await apiPost(path, body, { fallbackMessage: "Unable to publish." });
+      setFeedback({ tone: "success", message: done(result) });
+    } catch (error) {
+      setFeedback({ tone: "error", message: error.message });
+    } finally {
+      setBusy("");
+      void load();
+    }
+  };
+  const publish = (target) => run({
+    key: target, path: "/api/portfolio/publish", body: { target, baseRevision: revision },
+    title: target === "live" ? "Publish to the live site?" : "Build a preview?",
+    message: target === "live"
+      ? `Version ${revision} of the draft, with the current résumé PDF, replaces what visitors see once the build finishes, in a few minutes. You can put an earlier publication back at any time.`
+      : `Version ${revision} of the draft is built at the preview address only. The live site does not change.`,
+    confirmLabel: target === "live" ? "Publish" : "Build preview",
+    done: (result) => (target === "live" ? `Version ${result.revision} is publishing. The site updates in a few minutes.` : `Version ${result.revision} is building at the preview address.`),
+  });
+  const rollback = (publication) => run({
+    key: `again-${publication.id}`, path: `/api/portfolio/publications/${publication.id}/republish`, body: {},
+    title: `Put publication ${publication.id} back on the live site?`,
+    message: `The live site goes back to version ${publication.revision} exactly as it was published, including its résumé PDF. The draft does not change.`,
+    confirmLabel: "Put it back",
+    done: () => `Publication ${publication.id} is going back on the live site.`,
+  });
+
+  if (!data) return <ErpPanel><ErpPanelHeader title="Publishing" /><AnimatedLoadingState compact title="Loading publishing" message="" /></ErpPanel>;
+  const { publishing, publications } = data;
+  const onLiveSite = publications.find((publication) => publication.target === "LIVE")?.id;
+  return (
+    <ErpPanel>
+      <ErpPanelHeader title="Publishing" />
+      <StackGroup>
+        {!publishing.portfolioOrganization ? <ERPNotice tone="info" title="Not the portfolio's organisation" message="Only the organisation that owns the portfolio site can publish it." /> : null}
+        {publishing.portfolioOrganization && !publishing.live && !publishing.preview ? (
+          <ERPNotice tone="info" title="Publishing is not set up yet" message="It needs the Cloudflare deploy hooks in Dev ERP's settings. Until then, edits stay here." />
+        ) : null}
+        {publishing.portfolioOrganization && (publishing.live || publishing.preview) ? (
+          <div className="header-actions">
+            {publishing.preview ? <ERPSecondaryAction loading={busy === "preview"} loadingLabel="Starting" disabled={Boolean(busy)} onClick={() => publish("preview")}>Preview</ERPSecondaryAction> : null}
+            {publishing.live ? <ERPPrimaryAction loading={busy === "live"} loadingLabel="Publishing" disabled={Boolean(busy)} onClick={() => publish("live")}>Publish to the live site</ERPPrimaryAction> : null}
+            {publishing.previewUrl ? <a className="portfolio-preview-link" href={publishing.previewUrl} target="_blank" rel="noreferrer noopener">Open the preview</a> : null}
+          </div>
+        ) : null}
+        {publications.length ? (
+          <ol className="portfolio-history">
+            {publications.map((publication) => (
+              <li key={publication.id}>
+                <div>
+                  <strong>{TARGET_LABELS[publication.target]}: version {publication.revision}{publication.restoredFromId ? `, put back from publication ${publication.restoredFromId}` : ""}</strong>
+                  <span className="muted">
+                    {formatDateTime(publication.createdAt)}{publication.publishedBy ? ` by ${publication.publishedBy}` : ""}
+                    {publication.hasResumePdf ? ", with the résumé PDF" : ""}. {publication.hookStatus === "SENT" ? "Build started." : publication.hookStatus === "FAILED" ? `Build did not start: ${publication.hookError}` : "Starting the build."}
+                  </span>
+                </div>
+                {publication.id === onLiveSite ? <span className="status-pill">On the live site</span> : publishing.portfolioOrganization && publishing.live ? (
+                  <ERPSecondaryAction loading={busy === `again-${publication.id}`} loadingLabel="Starting" disabled={Boolean(busy)} onClick={() => rollback(publication)}>Put this on the live site</ERPSecondaryAction>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        ) : <p className="muted">Nothing published from Dev ERP yet. The site shows the content built into its code.</p>}
+      </StackGroup>
+    </ErpPanel>
+  );
+}
+
 export default function PortfolioOverview() {
   const draft = usePortfolioDraft();
   const [feedback, setFeedback] = useState({ tone: "", message: "" });
@@ -122,10 +204,11 @@ export default function PortfolioOverview() {
           <ErpPanel>
             <ErpPanelHeader title="Draft" />
             <StackGroup>
-              <p className="muted">Version {draft.revision}, last saved {formatDateTime(draft.updatedAt)}. Edits stay here until publishing is added.</p>
+              <p className="muted">Version {draft.revision}, last saved {formatDateTime(draft.updatedAt)}.</p>
               <Summary summary={draft.summary} />
             </StackGroup>
           </ErpPanel>
+          <PublishingPanel revision={draft.revision} setFeedback={setFeedback} />
           <History revision={draft.revision} onRestored={draft.reload} setFeedback={setFeedback} />
         </>
       ) : null}

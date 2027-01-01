@@ -12,7 +12,66 @@ const sendError = (res, error) => {
   });
 };
 
-export const registerPortfolioRoutes = (app, { authMiddleware, requireAdmin, portfolioStore, portfolioDocuments, auditAdminChange, siteUrl, fetchImpl, readSiteMedia }) => {
+export const registerPortfolioRoutes = (app, { authMiddleware, requireAdmin, portfolioStore, portfolioDocuments, portfolioPublishing, auditAdminChange, siteUrl, fetchImpl, readSiteMedia }) => {
+  // Publishing: status and history, publish the draft, and roll back to an earlier snapshot.
+  app.get("/api/portfolio/publications", authMiddleware, requireAdmin, async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await portfolioPublishing.list(req.user.organizationId));
+  });
+
+  app.post("/api/portfolio/publish", authMiddleware, requireAdmin, async (req, res) => {
+    try {
+      const result = await portfolioPublishing.publish(req.user, req.body?.target, Number(req.body?.baseRevision));
+      await auditAdminChange(req, {
+        action: "PORTFOLIO_PUBLISHED", targetType: "portfolio", targetId: String(req.user.organizationId),
+        summary: `Published portfolio version ${result.revision} to the ${result.target === "LIVE" ? "live site" : "preview"}.`,
+        metadata: { publicationId: result.id, target: result.target, revision: result.revision, hookStatus: result.hookStatus },
+      });
+      return res.status(result.hookStatus === "SENT" ? 200 : 502).json(result.hookStatus === "SENT" ? result : { ...result, error: `The snapshot is saved, but the build did not start: ${result.hookError} Try publishing again.` });
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
+  app.post("/api/portfolio/publications/:id/republish", authMiddleware, requireAdmin, async (req, res) => {
+    try {
+      const publicationId = Number(req.params.id);
+      if (!Number.isInteger(publicationId) || publicationId < 1) throw new PortfolioError(400, "Choose a publication.");
+      const result = await portfolioPublishing.republish(req.user, publicationId);
+      await auditAdminChange(req, {
+        action: "PORTFOLIO_ROLLED_BACK", targetType: "portfolio", targetId: String(req.user.organizationId),
+        summary: `Published publication ${publicationId} (version ${result.revision}) to the live site again.`,
+        metadata: { publicationId: result.id, restoredFromId: publicationId, revision: result.revision, hookStatus: result.hookStatus },
+      });
+      return res.status(result.hookStatus === "SENT" ? 200 : 502).json(result.hookStatus === "SENT" ? result : { ...result, error: `The snapshot is saved, but the build did not start: ${result.hookError} Try again.` });
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
+  // For the portfolio build only, behind PORTFOLIO_BUILD_TOKEN. Never cached.
+  const bearer = (req) => String(req.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  app.get("/api/public/portfolio/snapshot", async (req, res) => {
+    try {
+      const row = await portfolioPublishing.latestForBuild(req.query?.target, bearer(req));
+      res.set("Cache-Control", "no-store");
+      return res.json({ publicationId: row.id, revision: row.revision, checksum: row.checksum, content: row.content, resumePdf: Boolean(row.resumePdf) });
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
+  app.get("/api/public/portfolio/snapshot/resume.pdf", async (req, res) => {
+    try {
+      const row = await portfolioPublishing.latestForBuild(req.query?.target, bearer(req));
+      if (!row.resumePdf) throw new PortfolioError(404, "That snapshot has no résumé PDF.");
+      res.set({ "Content-Type": "application/pdf", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      return res.send(Buffer.from(row.resumePdf));
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
   // The résumé PDF: its details, the file itself, and replacing it.
   app.get("/api/portfolio/documents/resume", authMiddleware, requireAdmin, async (req, res) => {
     res.set("Cache-Control", "private, no-store");
