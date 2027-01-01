@@ -1,4 +1,4 @@
-import { ERPIconAction, ERPNotice, ERPSecondaryAction, SelectField, TextField, TextareaField } from "@faako/ui";
+import { Checkbox, ERPIconAction, ERPNotice, ERPSecondaryAction, SelectField, TextField, TextareaField } from "@faako/ui";
 import { FiArrowDown, FiArrowUp, FiPlus, FiTrash2 } from "react-icons/fi";
 import { getAt } from "./usePortfolioDraft";
 
@@ -38,6 +38,19 @@ export function DraftSelect({ draft, path, label, options, numeric = false }) {
       onChange={(event) => draft.update(path, numeric ? Number(event.target.value) : event.target.value)}>
       {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
     </SelectField>
+  );
+}
+
+/** A yes/no value. Unticked removes the field, so optional flags stay absent rather than false. */
+export function DraftCheckbox({ draft, path, label }) {
+  const value = getAt(draft.content, path);
+  const parentPath = path.slice(0, -1);
+  const key = path.at(-1);
+  return (
+    <Checkbox label={label} checked={Boolean(value)} onChange={(event) => {
+      const { [key]: _removed, ...rest } = getAt(draft.content, parentPath) || {};
+      draft.update(parentPath, event.target.checked ? { ...rest, [key]: true } : rest);
+    }} />
   );
 }
 
@@ -86,7 +99,7 @@ export function StringList({ draft, path, label, itemLabel, addLabel }) {
 
 /**
  * A list of records with the same fields, such as statistics or contact links.
- * fields: [{ key, label, multiline?, options?: [[value, text]], list?: { itemLabel, addLabel } }]
+ * fields: [{ key, label, multiline?, options?: [[value, text]], checkbox?: true, list?: { itemLabel, addLabel } }]
  */
 export function RecordList({ draft, path, label, itemLabel, addLabel, fields, newItem, titleOf }) {
   const { items, add, remove, move } = useListActions(draft, path);
@@ -101,10 +114,13 @@ export function RecordList({ draft, path, label, itemLabel, addLabel, fields, ne
           </div>
           {draft.issueAt([...path, index]) ? <p className="ui-field__message ui-field__message--error">{draft.issueAt([...path, index])}</p> : null}
           <div className="portfolio-record__fields">
-            {fields.filter((field) => !field.list).map((field) => (field.options
+            {fields.filter((field) => !field.list && !field.checkbox).map((field) => (field.options
               ? <DraftSelect key={field.key} draft={draft} path={[...path, index, field.key]} label={field.label} options={field.options} />
               : <DraftText key={field.key} draft={draft} path={[...path, index, field.key]} label={field.label} multiline={field.multiline} />))}
           </div>
+          {fields.filter((field) => field.checkbox).map((field) => (
+            <DraftCheckbox key={field.key} draft={draft} path={[...path, index, field.key]} label={field.label} />
+          ))}
           {fields.filter((field) => field.list).map((field) => (
             <StringList key={field.key} draft={draft} path={[...path, index, field.key]} label={field.label} itemLabel={field.list.itemLabel} addLabel={field.list.addLabel} />
           ))}

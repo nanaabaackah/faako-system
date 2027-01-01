@@ -1,5 +1,17 @@
 # Dev ERP Progress Log
 
+### 2027-01-01 — Portfolio editor step 4d: Projects & Case Studies
+
+What changed: Portfolio > Projects & Case Studies edits:
+- the project cards on Home, Projects, Résumé and About, and the Projects page search listing;
+- one case study at a time, picked from a list: its title, summary, search listing, images, tags, facts, results, challenges, showcase, sections (heading, image, summary, points, cards, before/after) and buttons.
+
+Diagram titles, captions and box labels can be edited, but not their layout. Slugs are shown but not editable, and case studies cannot be added or removed here: their addresses are public, and changing them needs redirects. A section's existing parts can be edited, but parts cannot be added or removed. Adds a checkbox for optional yes/no fields; unticking removes the field.
+
+Data impact: None.
+
+Rollback notes: Revert the code.
+
 ### 2027-01-01 — Portfolio editor step 4c: Experience & Skills
 
 What changed: Portfolio > Experience & Skills edits:

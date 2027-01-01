@@ -80,6 +80,7 @@ const Clients = lazy(() => import("./pages/Clients/Clients"));
 const PortfolioOverview = lazy(() => import("./pages/Portfolio/PortfolioOverview"));
 const PortfolioProfile = lazy(() => import("./pages/Portfolio/PortfolioProfile"));
 const PortfolioExperience = lazy(() => import("./pages/Portfolio/PortfolioExperience"));
+const PortfolioProjects = lazy(() => import("./pages/Portfolio/PortfolioProjects"));
 const ClientDetail = lazy(() => import("./pages/Clients/ClientDetail"));
 const ClientMatches = lazy(() => import("./pages/Clients/ClientMatches"));
 const ProfileSettings = lazy(() => import("./pages/Settings/ProfileSettings"));
@@ -980,6 +981,14 @@ function App() {
           element={
             <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
               <PortfolioExperience />
+            </ShellPage>
+          }
+        />
+        <Route
+          path="/portfolio/projects"
+          element={
+            <ShellPage authReady={authReady} currentUser={currentUser} theme={theme} onToggleTheme={handleToggleTheme}>
+              <PortfolioProjects />
             </ShellPage>
           }
         />

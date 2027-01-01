@@ -6,6 +6,7 @@
 - Portfolio editor groundwork: a `portfolio` permission (Admins only), storage for the portfolio draft and its saved versions, and an import of the live site's content as the first draft, draft saving with version history and restore.
 - A Portfolio module under a new Content menu group, with Overview (import, draft status and version history with restore) and Profile (Home introduction, statistics, About page, contact details and their search listings). Edits save automatically once they pass the content checks; publishing comes later.
 - Portfolio > Experience & Skills: the Home timeline, services and skill logos; the résumé's roles and highlights, figures, skill groups, certifications, top details and search listing; and the About page lists.
+- Portfolio > Projects & Case Studies: project cards on Home, Projects, Résumé and About, the Projects page search listing, and each case study's text, images, facts, sections, diagram text, buttons and search listing. Case study addresses stay fixed.
 
 ## 1.0.1 (31 December 2026)
 
