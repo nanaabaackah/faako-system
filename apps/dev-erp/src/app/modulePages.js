@@ -5,6 +5,14 @@ const MODULE_PAGES = {
     { label: "Enquiries", to: "/clients/enquiries" },
     { label: "Match records", to: "/clients/match" },
   ],
+  portfolio: [
+    { label: "Overview", to: "/portfolio" },
+    { label: "Profile", to: "/portfolio/profile" },
+    { label: "Experience & Skills", to: "/portfolio/experience" },
+    { label: "Projects & Case Studies", to: "/portfolio/projects" },
+    { label: "Articles", to: "/portfolio/articles" },
+    { label: "Media & Documents", to: "/portfolio/media" },
+  ],
   finance: [
     { label: "Overview", to: "/finance" },
     { label: "Invoices", to: "/finance/invoices" },

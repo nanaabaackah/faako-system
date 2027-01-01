@@ -40,6 +40,10 @@ model Organization {
   clients                  Client[]
   profile                  OrganisationProfile?
   emailDeliveries          EmailDelivery[]
+  portfolioContent         PortfolioContent?
+  portfolioRevisions       PortfolioRevision[]
+  portfolioDocuments       PortfolioDocument[]
+  portfolioPublications    PortfolioPublication[]
   projects                 Project[]
   projectTasks             ProjectTask[]
   trelloConnection         TrelloConnection?
@@ -1079,6 +1083,77 @@ model OrganisationProfile {
   updatedById         Int?
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
+}
+
+// The portfolio draft being edited, in the @faako/validation/portfolio-content format.
+model PortfolioContent {
+  id             Int          @id @default(autoincrement())
+  organizationId Int          @unique
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  draft          Json
+  revision       Int
+  checksum       String
+  updatedById    Int?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+// Saved versions of the portfolio draft. Saves by one person within ten minutes update
+// that session's row; imports and restores always add a row.
+model PortfolioRevision {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  revision       Int
+  content        Json
+  checksum       String
+  source         String
+  createdById    Int?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @default(now()) @updatedAt
+
+  @@unique([organizationId, revision])
+}
+
+// Files the portfolio links to, such as the résumé PDF. One per kind; an upload replaces it.
+model PortfolioDocument {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kind           String
+  fileName       String
+  contentType    String
+  size           Int
+  bytes          Bytes
+  checksum       String
+  // The résumé text's checksum when this file was uploaded, to warn when they drift apart.
+  resumeChecksum String
+  uploadedById   Int?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, kind])
+}
+
+// Unchangeable snapshots published to the portfolio site (LIVE) or its preview (PREVIEW).
+// The build reads the latest one for its target. Rollback publishes an earlier one again.
+model PortfolioPublication {
+  id                Int          @id @default(autoincrement())
+  organizationId    Int
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  target            String
+  revision          Int
+  content           Json
+  checksum          String
+  resumePdf         Bytes?
+  resumePdfChecksum String?
+  restoredFromId    Int?
+  hookStatus        String
+  hookError         String?
+  publishedById     Int?
+  createdAt         DateTime     @default(now())
+
+  @@index([organizationId, target, createdAt])
 }
 
 // One row per email handed to the provider. Never the subject or the message.

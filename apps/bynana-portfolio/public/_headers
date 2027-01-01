@@ -4,3 +4,11 @@
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), geolocation=(), microphone=(), payment=(), usb=()
+
+/portfolio-content.json
+  X-Robots-Tag: noindex
+  Cache-Control: no-cache
+
+/portfolio-media.json
+  X-Robots-Tag: noindex
+  Cache-Control: no-cache

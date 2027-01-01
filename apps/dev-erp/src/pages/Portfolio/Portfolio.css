@@ -1,0 +1,56 @@
+/* Portfolio editor. Neutral 1px borders, 4/8 spacing, shared tokens only. */
+.portfolio-page { display: grid; gap: 1rem; }
+.portfolio-save-status { margin: 0; font-size: 0.875rem; }
+
+.portfolio-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem 1rem; margin: 0; }
+.portfolio-summary > div { display: grid; gap: 0.25rem; }
+.portfolio-summary dt { color: var(--muted); font-size: 0.875rem; }
+.portfolio-summary dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
+
+.portfolio-history { display: grid; margin: 0; padding: 0; list-style: none; }
+.portfolio-history li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--border); }
+.portfolio-history li:first-child { border-top: 0; }
+.portfolio-history li > div { display: grid; gap: 0.25rem; min-width: 0; }
+
+.portfolio-list { display: grid; gap: 0.75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.portfolio-list > legend { padding: 0; margin-bottom: 0.5rem; font-weight: 700; }
+.portfolio-list > .button, .portfolio-list > .ui-erp-action { justify-self: start; }
+.portfolio-list__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0.5rem; }
+
+.portfolio-record { display: grid; gap: 0.75rem; padding: 1rem 0; border-top: 1px solid var(--border); min-width: 0; }
+.portfolio-record > .ui-erp-action { justify-self: start; }
+/* The first row sits right under its heading, so it needs no rule of its own. */
+.portfolio-record:first-child,
+.portfolio-list > legend + .portfolio-record { padding-top: 0; border-top: 0; }
+.portfolio-record__head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-width: 0; }
+.portfolio-record__head strong { overflow-wrap: anywhere; }
+.portfolio-record__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; gap: 0.75rem 1rem; min-width: 0; }
+.portfolio-row-actions { display: flex; gap: 0.25rem; }
+
+@media (max-width: 480px) {
+  .portfolio-list__row { grid-template-columns: minmax(0, 1fr); }
+  .portfolio-history li { align-items: flex-start; flex-direction: column; }
+}
+
+/* Site images: thumbnails, the picker grid and the library. */
+.portfolio-thumb { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--neutral-soft); }
+.portfolio-thumb--empty { display: block; }
+.portfolio-image-field { display: grid; gap: 0.5rem; min-width: 0; }
+.portfolio-image-field__body { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: center; gap: 0.75rem; }
+.portfolio-image-field__meta { display: grid; gap: 0.5rem; justify-items: start; min-width: 0; }
+.portfolio-image-field__path { overflow-wrap: anywhere; font-size: 0.875rem; }
+.portfolio-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.75rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.portfolio-picker button { display: grid; gap: 0.25rem; width: 100%; padding: 0.25rem; border: 1px solid transparent; border-radius: 0.75rem; background: none; color: inherit; text-align: left; cursor: pointer; }
+.portfolio-picker button:hover { border-color: var(--border); }
+.portfolio-picker button.is-selected { border-color: var(--accent); }
+.portfolio-picker button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.portfolio-picker span { overflow-wrap: anywhere; font-size: 0.8125rem; }
+.portfolio-picker figure { display: grid; gap: 0.25rem; margin: 0; }
+.portfolio-picker figcaption { display: grid; gap: 0.125rem; font-size: 0.8125rem; overflow-wrap: anywhere; }
+
+.portfolio-preview-link { align-self: center; font-weight: 600; }
+
+/* Privacy warnings inside the publish confirmation (spans: the dialog wraps them in a paragraph). */
+.portfolio-privacy__intro, .portfolio-privacy__title, .portfolio-privacy__item { display: block; }
+.portfolio-privacy__title { margin-top: 0.75rem; font-weight: 700; }
+.portfolio-privacy__item { margin-top: 0.25rem; overflow-wrap: anywhere; }

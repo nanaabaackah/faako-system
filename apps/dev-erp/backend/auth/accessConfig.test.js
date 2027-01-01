@@ -52,6 +52,12 @@ test("projects API is protected by the projects module", () => {
   assert.deepEqual(resolveModulesForPath("/api/projects/12/task-assignees"), ["projects"]);
 });
 
+test("portfolio editor API is protected by the portfolio module and is never public", () => {
+  assert.deepEqual(resolveModulesForPath("/api/portfolio"), ["portfolio"]);
+  assert.deepEqual(resolveModulesForPath("/api/portfolio/import"), ["portfolio"]);
+  assert.equal(isPublicCapabilityPath("/api/portfolio"), false);
+});
+
 test("Faako onboarding API is protected by the onboarding module", () => {
   assert.deepEqual(resolveModulesForPath("/api/faako-onboarding"), ["faako-onboarding"]);
   assert.deepEqual(resolveModulesForPath("/api/faako-onboarding/request-1"), ["faako-onboarding"]);

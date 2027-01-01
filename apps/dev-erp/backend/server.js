@@ -121,6 +121,10 @@ import {
 } from "./audit/audit.service.js";
 import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
 import { registerClientRoutes, resolveClientId } from "./clients/clients.routes.js";
+import { createPortfolioStore, createSiteMediaReader } from "./portfolio/portfolioStore.js";
+import { registerPortfolioRoutes } from "./portfolio/portfolio.routes.js";
+import { createPortfolioDocuments } from "./portfolio/portfolioDocuments.js";
+import { createPortfolioPublishing, resolvePublishingConfig } from "./portfolio/portfolioPublishing.js";
 import { registerEmailDeliveryRoutes, withDeliveryLog } from "./notifications/emailDeliveries.js";
 import { createWorkCounts } from "./dashboard/workCounts.js";
 import { createOrganisationProfile, registerOrganisationProfileRoutes } from "./settings/organisationProfile.js";
@@ -5224,6 +5228,14 @@ registerUserRoutes(app, {
 });
 
 registerClientRoutes(app, { authMiddleware, requireAdmin, prisma, auditAdminChange });
+registerPortfolioRoutes(app, {
+  authMiddleware, requireAdmin, auditAdminChange,
+  portfolioStore: createPortfolioStore({ prisma }),
+  portfolioDocuments: createPortfolioDocuments({ prisma }),
+  portfolioPublishing: createPortfolioPublishing({ prisma, config: resolvePublishingConfig(process.env) }),
+  siteUrl: process.env.PORTFOLIO_SITE_URL,
+  readSiteMedia: createSiteMediaReader({ siteUrl: process.env.PORTFOLIO_SITE_URL }),
+});
 
 const organisationProfile = createOrganisationProfile({ prisma, auditAdminChange });
 registerOrganisationProfileRoutes(app, {
