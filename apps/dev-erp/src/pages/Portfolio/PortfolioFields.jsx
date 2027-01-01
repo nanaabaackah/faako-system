@@ -99,10 +99,12 @@ export function StringList({ draft, path, label, itemLabel, addLabel }) {
 
 /**
  * A list of records with the same fields, such as statistics or contact links.
- * fields: [{ key, label, multiline?, options?: [[value, text]], checkbox?: true, list?: { itemLabel, addLabel } }]
+ * fields: [{ key (may be dotted, e.g. "cta.label"), label, multiline?, options?: [[value, text]], checkbox?: true, list?: { itemLabel, addLabel } }]
  */
 export function RecordList({ draft, path, label, itemLabel, addLabel, fields, newItem, titleOf }) {
   const { items, add, remove, move } = useListActions(draft, path);
+  // A field key may reach one level down, such as "cta.label".
+  const fieldPath = (index, field) => [...path, index, ...field.key.split(".")];
   return (
     <fieldset className="portfolio-list">
       <legend>{label}</legend>
@@ -115,14 +117,14 @@ export function RecordList({ draft, path, label, itemLabel, addLabel, fields, ne
           {draft.issueAt([...path, index]) ? <p className="ui-field__message ui-field__message--error">{draft.issueAt([...path, index])}</p> : null}
           <div className="portfolio-record__fields">
             {fields.filter((field) => !field.list && !field.checkbox).map((field) => (field.options
-              ? <DraftSelect key={field.key} draft={draft} path={[...path, index, field.key]} label={field.label} options={field.options} />
-              : <DraftText key={field.key} draft={draft} path={[...path, index, field.key]} label={field.label} multiline={field.multiline} />))}
+              ? <DraftSelect key={field.key} draft={draft} path={fieldPath(index, field)} label={field.label} options={field.options} />
+              : <DraftText key={field.key} draft={draft} path={fieldPath(index, field)} label={field.label} multiline={field.multiline} />))}
           </div>
           {fields.filter((field) => field.checkbox).map((field) => (
-            <DraftCheckbox key={field.key} draft={draft} path={[...path, index, field.key]} label={field.label} />
+            <DraftCheckbox key={field.key} draft={draft} path={fieldPath(index, field)} label={field.label} />
           ))}
           {fields.filter((field) => field.list).map((field) => (
-            <StringList key={field.key} draft={draft} path={[...path, index, field.key]} label={field.label} itemLabel={field.list.itemLabel} addLabel={field.list.addLabel} />
+            <StringList key={field.key} draft={draft} path={fieldPath(index, field)} label={field.label} itemLabel={field.list.itemLabel} addLabel={field.list.addLabel} />
           ))}
         </div>
       ))}

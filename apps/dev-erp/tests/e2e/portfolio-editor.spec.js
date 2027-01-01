@@ -48,7 +48,7 @@ test("the menu has a Content group with Portfolio and its two pages", async ({ p
   await page.goto("/portfolio", { waitUntil: "domcontentloaded" });
   const menu = page.getByRole("navigation", { name: "Main module navigation" });
   await expect(menu.getByRole("group", { name: "Content" }).getByRole("link", { name: "Portfolio" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Portfolio sections" }).getByRole("link")).toHaveText(["Overview", "Profile", "Experience & Skills", "Projects & Case Studies"]);
+  await expect(page.getByRole("navigation", { name: "Portfolio sections" }).getByRole("link")).toHaveText(["Overview", "Profile", "Experience & Skills", "Projects & Case Studies", "Articles"]);
 });
 
 test("with no draft, Overview checks the site first and imports only when asked", async ({ page }, testInfo) => {
@@ -144,6 +144,33 @@ test("Projects & Case Studies edits cards and a case study, and keeps its addres
   await page.waitForTimeout(1500);
   expect(state.saves.length).toBe(4);
 });
+
+test("Articles edits the blog page, a card's button and an article page", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await mockApi(page);
+  await page.goto("/portfolio/articles", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Address: /blog/odoo-notes")).toBeVisible();
+  await page.getByRole("textbox", { name: /^Button text/ }).fill("Read the notes");
+  await expect.poll(() => state.saves.length, { timeout: 30_000 }).toBe(1);
+  expect(state.saves[0].content.articles.cards[0].cta).toEqual({ label: "Read the notes", href: "/blog/odoo-notes" });
+  await page.getByRole("textbox", { name: /^Button address/ }).fill("/blog/gone");
+  await expect(page.getByText("/blog/gone is not a page on the site.")).toBeVisible();
+  await page.getByRole("textbox", { name: /^Button address/ }).fill("/blog/odoo-notes");
+  await page.getByRole("textbox", { name: /^Point 1/ }).fill("Start with the workflow.");
+  await expect.poll(() => state.saves.length, { timeout: 30_000 }).toBe(2);
+  expect(state.saves[1].content.articlePages[0].sections[0].list).toEqual(["Start with the workflow."]);
+});
+
+for (const width of [390, 1440]) {
+  test(`Articles fits at ${width}px without sideways scrolling`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockApi(page);
+    await page.goto("/portfolio/articles", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "Articles", exact: true })).toBeVisible();
+    expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: testInfo.outputPath(`articles-${width}.png`), fullPage: true });
+  });
+}
 
 for (const width of [390, 1440]) {
   test(`Projects & Case Studies fits at ${width}px without sideways scrolling`, async ({ page }, testInfo) => {
