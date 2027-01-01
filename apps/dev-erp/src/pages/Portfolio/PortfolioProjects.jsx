@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AnimatedLoadingState, ERPNotice, ErpPanel, ErpPanelHeader, SelectField, StackGroup } from "@faako/ui";
 import { DraftText, RecordList, SaveStatus, StringList } from "./PortfolioFields";
+import { DraftImage } from "./PortfolioImageField";
 import { usePortfolioDraft } from "./usePortfolioDraft";
 import "./Portfolio.css";
 
@@ -15,7 +16,7 @@ function CaseSection({ draft, path, section }) {
       <div className="portfolio-record__head"><strong>{section.title || section.id}</strong><span className="muted">#{section.id}</span></div>
       <div className="portfolio-record__fields">
         <DraftText draft={draft} path={[...path, "title"]} label="Heading" />
-        <DraftText draft={draft} path={[...path, "image"]} label="Image" />
+        <DraftImage draft={draft} path={[...path, "image"]} label="Image" />
       </div>
       {section.summary !== undefined ? <DraftText draft={draft} path={[...path, "summary"]} label="Summary" multiline /> : null}
       {section.list ? <StringList draft={draft} path={[...path, "list"]} label="Points" itemLabel="Point" addLabel="Add point" /> : null}
@@ -73,10 +74,10 @@ function CaseStudy({ draft, index }) {
         <DraftText draft={draft} path={[...path, "seo", "description"]} label="Description in search results" multiline rows={2} />
       </div>
       <div className="portfolio-record__fields">
-        <DraftText draft={draft} path={[...path, "heroImage"]} label="Main image" />
-        <DraftText draft={draft} path={[...path, "discoveryImage"]} label="Discovery image" />
+        <DraftImage draft={draft} path={[...path, "heroImage"]} label="Main image" />
+        <DraftImage draft={draft} path={[...path, "discoveryImage"]} label="Discovery image" />
       </div>
-      <StringList draft={draft} path={[...path, "supportingImages"]} label="Supporting images" itemLabel="Image" addLabel="Add image" />
+      <StringList draft={draft} path={[...path, "supportingImages"]} label="Supporting images" itemLabel="Supporting image" addLabel="Add image" image />
       <StringList draft={draft} path={[...path, "pills"]} label="Tags" itemLabel="Tag" addLabel="Add tag" />
       <RecordList draft={draft} path={[...path, "heroFacts"]} label="Key facts" itemLabel="Fact" addLabel="Add fact" titleOf={(item) => item.label} newItem={() => ({ label: "", value: "" })} fields={labelValue} />
       <RecordList draft={draft} path={[...path, "atAGlance"]} label="At a glance" itemLabel="Item" addLabel="Add item" titleOf={(item) => item.label} newItem={() => ({ label: "", value: "" })} fields={labelValue} />
@@ -86,7 +87,7 @@ function CaseStudy({ draft, index }) {
         <legend>Showcase</legend>
         <div className="portfolio-record__fields">
           <DraftText draft={draft} path={[...path, "storefrontShowcase", "label"]} label="Label" />
-          <DraftText draft={draft} path={[...path, "storefrontShowcase", "image"]} label="Image" />
+          <DraftImage draft={draft} path={[...path, "storefrontShowcase", "image"]} label="Showcase image" />
         </div>
         <DraftText draft={draft} path={[...path, "storefrontShowcase", "headline"]} label="Headline" multiline rows={2} />
         <StringList draft={draft} path={[...path, "storefrontShowcase", "paragraphs"]} label="Paragraphs" itemLabel="Paragraph" addLabel="Add paragraph" />
@@ -126,15 +127,15 @@ export default function PortfolioProjects() {
               <RecordList draft={draft} path={["home", "projects"]} label="On the Home page" itemLabel="Project" addLabel="Add project" titleOf={(item) => item.title}
                 newItem={() => ({ title: "", summary: "", stack: "", category: "", href: "/projects", image: "", cta: "View project" })}
                 fields={[{ key: "title", label: "Title" }, { key: "category", label: "Category" }, { key: "stack", label: "Stack" }, { key: "href", label: "Address" },
-                  { key: "image", label: "Image" }, { key: "cta", label: "Button text" }, { key: "summary", label: "Summary", multiline: true }]} />
+                  { key: "image", label: "Image", image: true }, { key: "cta", label: "Button text" }, { key: "summary", label: "Summary", multiline: true }]} />
               <RecordList draft={draft} path={["projectsPage", "projects"]} label="On the Projects page" itemLabel="Project" addLabel="Add project" titleOf={(item) => item.title}
                 newItem={() => ({ title: "", summary: "", impact: "", stack: "", track: "", badge: "", href: "/projects", image: "", cta: "View project" })}
                 fields={[{ key: "title", label: "Title" }, { key: "track", label: "Track" }, { key: "badge", label: "Badge" }, { key: "stack", label: "Stack" },
-                  { key: "href", label: "Address" }, { key: "image", label: "Image" }, { key: "cta", label: "Button text" },
+                  { key: "href", label: "Address" }, { key: "image", label: "Image", image: true }, { key: "cta", label: "Button text" },
                   { key: "impact", label: "Impact", multiline: true }, { key: "summary", label: "Summary", multiline: true }]} />
               <RecordList draft={draft} path={["resume", "projectHighlights"]} label="On the Résumé" itemLabel="Project" addLabel="Add project" titleOf={(item) => item.name}
                 newItem={() => ({ name: "", summary: "", stack: "", href: "/projects", image: "" })}
-                fields={[{ key: "name", label: "Name" }, { key: "stack", label: "Stack" }, { key: "href", label: "Address" }, { key: "image", label: "Image" },
+                fields={[{ key: "name", label: "Name" }, { key: "stack", label: "Stack" }, { key: "href", label: "Address" }, { key: "image", label: "Image", image: true },
                   { key: "summary", label: "Summary", multiline: true }, { key: "external", label: "Opens another site", checkbox: true }]} />
               <RecordList draft={draft} path={["about", "projects"]} label="On the About page" itemLabel="Project" addLabel="Add project" titleOf={(item) => item.label}
                 newItem={() => ({ label: "", href: "/projects" })} fields={[{ key: "label", label: "Text" }, { key: "href", label: "Address" }]} />

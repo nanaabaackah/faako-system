@@ -121,7 +121,7 @@ import {
 } from "./audit/audit.service.js";
 import { createAdminAudit, describeChanges } from "./audit/adminAudit.js";
 import { registerClientRoutes, resolveClientId } from "./clients/clients.routes.js";
-import { createPortfolioStore } from "./portfolio/portfolioStore.js";
+import { createPortfolioStore, createSiteMediaReader } from "./portfolio/portfolioStore.js";
 import { registerPortfolioRoutes } from "./portfolio/portfolio.routes.js";
 import { registerEmailDeliveryRoutes, withDeliveryLog } from "./notifications/emailDeliveries.js";
 import { createWorkCounts } from "./dashboard/workCounts.js";
@@ -5230,6 +5230,7 @@ registerPortfolioRoutes(app, {
   authMiddleware, requireAdmin, auditAdminChange,
   portfolioStore: createPortfolioStore({ prisma }),
   siteUrl: process.env.PORTFOLIO_SITE_URL,
+  readSiteMedia: createSiteMediaReader({ siteUrl: process.env.PORTFOLIO_SITE_URL }),
 });
 
 const organisationProfile = createOrganisationProfile({ prisma, auditAdminChange });

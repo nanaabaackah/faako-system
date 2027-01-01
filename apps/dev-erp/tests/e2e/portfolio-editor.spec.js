@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { expect, test } from "@playwright/test";
 import { minimal } from "../../backend/portfolio/portfolioTestContent.js";
 
@@ -7,12 +8,16 @@ const summary = { caseStudies: 1, articles: 1, homeProjects: 1, experience: 1, s
 async function mockApi(page, { imported = true, conflict = false } = {}) {
   const state = { draft: imported ? minimal() : null, revision: imported ? 1 : 0, saves: [], imports: [], restores: [] };
   await page.addInitScript((stored) => localStorage.setItem("faako_user", JSON.stringify(stored)), user);
+  // Thumbnails come from the portfolio site; a 1x1 PNG stands in for each.
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  await page.route("https://site.example/**", (route) => route.fulfill({ status: 200, contentType: "image/png", body: pixel }));
   await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
     const { pathname } = new URL(route.request().url());
     const method = route.request().method();
     const reply = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (pathname === "/api/auth/session") return reply({ user, csrfToken: "csrf-token" });
     if (pathname === "/api/portfolio") return reply(state.draft ? { content: state.draft, revision: state.revision, updatedAt: "2027-01-04T09:00:00Z", summary } : { content: null, revision: 0 });
+    if (pathname === "/api/portfolio/media") return reply({ siteUrl: "https://site.example", images: ["/imgs/me.jpg", "/imgs/odoo.png", "/imgs/team.png"] });
     if (pathname === "/api/portfolio/import") {
       const { apply } = route.request().postDataJSON();
       state.imports.push(apply);
@@ -48,7 +53,7 @@ test("the menu has a Content group with Portfolio and its two pages", async ({ p
   await page.goto("/portfolio", { waitUntil: "domcontentloaded" });
   const menu = page.getByRole("navigation", { name: "Main module navigation" });
   await expect(menu.getByRole("group", { name: "Content" }).getByRole("link", { name: "Portfolio" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Portfolio sections" }).getByRole("link")).toHaveText(["Overview", "Profile", "Experience & Skills", "Projects & Case Studies", "Articles"]);
+  await expect(page.getByRole("navigation", { name: "Portfolio sections" }).getByRole("link")).toHaveText(["Overview", "Profile", "Experience & Skills", "Projects & Case Studies", "Articles", "Media & Documents"]);
 });
 
 test("with no draft, Overview checks the site first and imports only when asked", async ({ page }, testInfo) => {
@@ -157,8 +162,36 @@ test("Articles edits the blog page, a card's button and an article page", async 
   await expect(page.getByText("/blog/gone is not a page on the site.")).toBeVisible();
   await page.getByRole("textbox", { name: /^Button address/ }).fill("/blog/odoo-notes");
   await page.getByRole("textbox", { name: /^Point 1/ }).fill("Start with the workflow.");
-  await expect.poll(() => state.saves.length, { timeout: 30_000 }).toBe(2);
-  expect(state.saves[1].content.articlePages[0].sections[0].list).toEqual(["Start with the workflow."]);
+  // The address fix may save on its own first on a slow machine; wait for the save with the point.
+  await expect.poll(() => state.saves.at(-1)?.content.articlePages[0].sections[0].list, { timeout: 30_000 }).toEqual(["Start with the workflow."]);
+  expect(state.saves.at(-1).content.articles.cards[0].cta.href).toBe("/blog/odoo-notes");
+});
+
+test("an image is chosen from the site's images, not typed", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await mockApi(page);
+  await page.goto("/portfolio/profile", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("/imgs/me.jpg")).toBeVisible();
+  await page.getByRole("button", { name: "Choose portrait image" }).click();
+  const picker = page.getByRole("dialog", { name: "Choose an image" });
+  await picker.getByRole("searchbox", { name: "Search images by file name" }).fill("odoo");
+  await expect(picker.getByRole("button")).toContainText(["odoo.png"]);
+  await picker.getByRole("button", { name: /odoo\.png/ }).click();
+  await expect(picker).toHaveCount(0);
+  await expect.poll(() => state.saves.length, { timeout: 30_000 }).toBe(1);
+  expect(state.saves[0].content.home.portraitImage).toBe("/imgs/odoo.png");
+});
+
+test("Media & Documents lists the site's images and how often the draft uses each", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page);
+  await page.goto("/portfolio/media", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Site images (3)" })).toBeVisible();
+  const odoo = page.getByRole("listitem").filter({ hasText: "odoo.png" });
+  await expect(odoo).toContainText(/Used \d+ times/);
+  await expect(page.getByRole("listitem").filter({ hasText: "team.png" })).toContainText("Not used");
+  expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: testInfo.outputPath("media-390.png"), fullPage: true });
 });
 
 for (const width of [390, 1440]) {

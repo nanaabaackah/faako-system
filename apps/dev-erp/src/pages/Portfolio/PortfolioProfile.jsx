@@ -2,6 +2,7 @@ import { AnimatedLoadingState, ERPNotice, ERPSecondaryAction, ErpPanel, ErpPanel
 import { FiPlus } from "react-icons/fi";
 import { PORTFOLIO_CONTACT_ICON_KEYS } from "@faako/validation/portfolio-content";
 import { DraftSelect, DraftText, RecordList, SaveStatus, StringList } from "./PortfolioFields";
+import { DraftImage } from "./PortfolioImageField";
 import { usePortfolioDraft } from "./usePortfolioDraft";
 import "./Portfolio.css";
 
@@ -84,7 +85,7 @@ export default function PortfolioProfile() {
               <DraftText draft={draft} path={["home", "blurbTitle"]} label="Introduction" multiline />
               <DraftText draft={draft} path={["home", "blurbBody"]} label="Follow-up line" multiline />
               <div className="portfolio-record__fields">
-                <DraftText draft={draft} path={["home", "portraitImage"]} label="Portrait image" hint="A site image, such as /imgs/portrait.jpg" />
+                <DraftImage draft={draft} path={["home", "portraitImage"]} label="Portrait image" />
                 <DraftText draft={draft} path={["home", "experienceStart", "year"]} label="Working since (year)" type="number" />
                 <DraftSelect draft={draft} path={["home", "experienceStart", "monthIndex"]} label="Working since (month)" numeric
                   options={MONTHS.map((month, index) => [String(index), month])} />

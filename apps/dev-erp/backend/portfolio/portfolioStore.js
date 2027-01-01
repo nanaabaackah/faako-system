@@ -76,6 +76,37 @@ export const checkPortfolioDraft = (value) => {
   return result.data;
 };
 
+const MEDIA_CACHE_MS = 5 * 60 * 1000;
+const SITE_IMAGE = /^\/imgs\/[^?#]+\.(?:png|jpe?g|webp|gif|svg|avif)$/i;
+
+/**
+ * Reads the site's image list for the picker. It changes only when the site is rebuilt,
+ * so one copy is kept for five minutes.
+ */
+export const createSiteMediaReader = ({ siteUrl, fetchImpl = fetch, now = () => Date.now() }) => {
+  let cached = null;
+  return async () => {
+    if (cached && now() - cached.at < MEDIA_CACHE_MS) return cached.value;
+    const origin = resolvePortfolioSiteUrl(siteUrl);
+    let response;
+    try {
+      response = await fetchImpl(`${origin}/portfolio-media.json`, { headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    } catch {
+      throw new PortfolioError(502, "The portfolio site could not be reached. Try again shortly.");
+    }
+    if (!response.ok) throw new PortfolioError(502, `The portfolio site answered ${response.status} for its image list.`);
+    const body = await response.text();
+    if (Buffer.byteLength(body) > MAX_DOCUMENT_BYTES) throw new PortfolioError(502, "The site's image list is larger than expected.");
+    let media;
+    try { media = JSON.parse(body); } catch { throw new PortfolioError(502, "The site's image list is not valid JSON."); }
+    if (media?.version !== 1 || !Array.isArray(media.images) || !media.images.every((image) => typeof image === "string" && SITE_IMAGE.test(image))) {
+      throw new PortfolioError(502, "The site's image list is not in the expected format.");
+    }
+    cached = { at: now(), value: { siteUrl: origin, images: [...new Set(media.images)].sort() } };
+    return cached.value;
+  };
+};
+
 export const createPortfolioStore = ({ prisma, now = () => new Date() }) => {
   const current = (organizationId, tx = prisma) => tx.portfolioContent.findUnique({ where: { organizationId } });
 
