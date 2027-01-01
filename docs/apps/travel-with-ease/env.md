@@ -51,9 +51,106 @@ Never copy production customer records into local or staging. Staging identities
 
 Production readiness additionally requires monitoring/alert ownership, encrypted backups with restore evidence, approved migrations, recorded previous artifacts and rollback/forward-fix instructions. The branch-to-environment recommendation and release gates are in [design-engineering-standard.md](./design-engineering-standard.md#environments-git-and-deployment). No hosted resources or external deployment hooks were verified or changed by this alignment.
 
+## Service checklist (1.1.3)
+
+Checked 1 January 2027 against the code each service runs. TWE runs three
+Railway services per environment from the same commit:
+
+- **API**: `node src/server.js`. It serves the website API and the embedded CMS, and it runs the pre-deploy migration step.
+- **Notification worker**: `notifications:worker`. It sends every email and runs the daily jobs.
+- **Publication worker**: `publication:worker`. It builds the website and publishes it to Cloudflare Pages.
+
+A switch is on only when its value is exactly `true`; anything else counts as
+off. "Both" means the API and the notification worker. A switch set on only one
+of them is the most common mistake: the API lets staff queue something, and the
+worker never sends it.
+
+### Every service
+
+| Variable | API | Notif. worker | Pub. worker | If unset |
+| --- | --- | --- | --- | --- |
+| `APP_ENV` | Yes | Yes | Yes | Startup fails in hosted environments |
+| `NODE_ENV` | Yes | Yes | Yes | `production` in hosted environments |
+| `DATABASE_URL` (secret) | Yes | Yes | Yes | Hosted startup fails |
+| `TWE_ORGANISATION_ID` | Yes | Yes | Yes | Startup fails; must match the database identity |
+| `TWE_DATABASE_TLS`, `TWE_DATABASE_CA` | Optional | Optional | Optional | Verified TLS by default (see below) |
+| `TWE_PUBLIC_SITE_ORIGIN` | Yes | Yes | Yes | Links and publishing fail closed |
+
+### API only
+
+| Variable | If unset |
+| --- | --- |
+| `ALLOWED_ORIGINS` | Hosted startup fails |
+| `TWE_AUTH_MODE`, `TWE_ACCESS_TEAM_DOMAIN`, `TWE_ACCESS_AUDIENCE`, `TWE_PORTAL_ORIGIN` | No staff sign-in; hosted startup fails. The worker also reads `TWE_PORTAL_ORIGIN` for staff links in emails. |
+| `TWE_TRUST_PROXY_HOPS` | `0`: every visitor shares one rate-limit bucket. The value is set in Step 4 of 1.1.3 from header evidence. |
+| `TWE_MIGRATION_DATABASE_URL` (secret), `TWE_MIGRATION_APPROVED_ENV` | The pre-deploy migration step refuses to run |
+| `TWE_DB_INITIALISE`, `TWE_ORGANISATION_NAME` | Normal: only for first-time setup |
+| `TWE_TURNSTILE_SECRET_KEY` (secret) | Website enquiries are refused |
+| `TWE_RESEND_WEBHOOK_SECRET` (secret) | The delivery-event webhook is not mounted; email status stays "sent" |
+| `TWE_R2_ACCOUNT_ID`, `TWE_R2_ACCESS_KEY_ID`, `TWE_R2_SECRET_ACCESS_KEY` (secret), `TWE_R2_PRIVATE_BUCKET` | No media uploads or images. The publication worker needs them too. |
+| `TWE_GOOGLE_DRIVE_MEDIA_FOLDER_ID`, plus `TWE_GOOGLE_SERVICE_ACCOUNT_JSON` or `TWE_GOOGLE_OAUTH_CLIENT_ID`/`_SECRET`/`_REFRESH_TOKEN` (secrets) | No Drive import |
+| `TWE_DRIVE_SYNC_ENABLED` | No scheduled Drive sync; manual import still works |
+| `TWE_CMS_PREVIEW_ENABLED` | No private page preview |
+| `TWE_PUBLIC_API_ORIGIN` | A private preview is built without an API address, so forms inside the preview cannot submit. The publication worker requires it. |
+| `TWE_DOCUMENT_R2_*` (four names, secret) | Travel Packs carry no uploaded documents. The bucket must differ from the media bucket. |
+| `TWE_ACCOUNT_PROMOTION_KEY`, `TWE_ACCOUNT_PROMOTION_CONFIG` | Account promotion is off |
+| `TWE_SETUP_OPERATOR_SUBJECT` | Normal: only for first setup, then removed |
+| `EXCHANGE_RATE_*` | Display currency uses the open provider defaults |
+| `VITE_API_BASE_URL` | Must be present and **empty** at build time |
+
+### API and notification worker
+
+Each switch in this table must have the same value on the API and the worker.
+
+| Variable | Switch for | If unset |
+| --- | --- | --- |
+| `TWE_RESEND_API_KEY` (secret), `TWE_EMAIL_FROM` | All email | No email is sent |
+| `TWE_NOTIFICATION_WORKER_ENABLED` | Worker start | The hosted worker refuses to start (only the worker reads it) |
+| `TWE_ENQUIRY_CONTINUATION_SECRET` (secret) | Questionnaire links | No questionnaire links |
+| `TWE_INVITATION_DELIVERY_ENABLED`, `TWE_INVITATION_DELIVERY_SECRET` (secret), `TWE_INVITATION_PORTAL_ORIGIN` | Staff invitation emails | Invitations are created but not emailed |
+| `TWE_PROPOSAL_SHARING_ENABLED`, `TWE_PROPOSAL_SHARING_SECRET` (secret) | Private client links for **proposals and Travel Packs** | No client links of either kind. Required for packs too. |
+| `TWE_PROPOSAL_CLIENT_ENABLED`, `TWE_PROPOSAL_TERMS_VERSION`, `TWE_PROPOSAL_TERMS_TEXT` | Client proposal page and replies | Proposal links don't open |
+| `TWE_PROPOSAL_DELIVERY_ENABLED` | Proposal emails | "Send" is not offered. Needs the two rows above. |
+| `TWE_PACK_CLIENT_ENABLED`, `TWE_PACK_DELIVERY_ENABLED` | Travel Pack links and emails | Packs can't be sent. Both must be `true`, together with proposal sharing. |
+| `TWE_PACK_STAGING_ACCEPTANCE_ENABLED` | Staging only | Pack sending stays off on staging |
+| `TWE_FEEDBACK_ENABLED`, `TWE_FEEDBACK_LINK_SECRET` (secret) | Post-trip feedback | Feedback links and emails are off |
+| `TWE_RETENTION_ENABLED` | Data retention | The daily run only counts. The API value only changes the CMS label. To remove booking attachments the worker also needs the `TWE_R2_*` names. |
+| `TWE_TRIP_AUTOCOMPLETE_ENABLED` | Automatic trip completion | The daily run only counts. The API value only changes the CMS label. |
+| `TWE_VERIFICATION_RETENTION_ENABLED` | Worker only | Expired access codes are counted, not cleared |
+
+The link secrets (proposal, enquiry, invitation, feedback) must all be
+different. Startup refuses a reused secret.
+
+### Publication worker only
+
+| Variable | If unset |
+| --- | --- |
+| `TWE_PUBLICATION_WORKER_ENABLED` | The worker refuses to start |
+| `TWE_PAGES_ACCOUNT_ID`, `TWE_PAGES_PROJECT`, `TWE_PAGES_BRANCH`, `TWE_PAGES_API_TOKEN` (secret) | The worker refuses to start. The branch and origin must match the environment. |
+| `TWE_PUBLIC_API_ORIGIN`, `TWE_PUBLIC_TURNSTILE_SITE_KEY` | The worker refuses to start. A build without the site key would break the enquiry form. |
+| `TWE_PUBLIC_SITE_INDEXABLE` | Production only: must be `true` for search indexing |
+| `TWE_PUBLIC_GOOGLE_SITE_VERIFICATION` | No Search Console tag |
+| `TWE_PUBLICATION_POLL_INTERVAL_MS` | Checks every 15 seconds |
+
+Railway supplies `RAILWAY_GIT_COMMIT_SHA` itself. The public build sets
+`TWE_RELEASE_SHA`, `TWE_CONTENT_SNAPSHOT` and `TWE_BUILD_*` internally; never
+set them by hand.
+
+### Not read by any code
+
+Don't add these. They can be removed wherever they are set:
+
+- `TWE_EMAIL_RECIPIENT`, `TWE_EMAIL_TEST_RECIPIENTS`, `TWE_EMAIL_NOTIFICATION_TO`, `TWE_EMAIL_REPLY_TO`
+- `TWE_DEMO_ORIGIN`, `TWE_STAGING_PORTAL_DEMO_ENABLED`, a hand-set `TWE_RELEASE_SHA`
+- `TWE_AGENT_API_TOKEN` and `TWE_LOCAL_DATA_FILE` (hosted preflight refuses both)
+- Any `TWE_OIDC_*` name (startup refuses these)
+
+There is no payment, WhatsApp, AI or field-encryption variable: none of those
+features exist.
+
 ## Configuration inventory
 
-The table records current/future variable names, not implemented capabilities. Public origins, API URLs, exact allowed origins and database credentials are required independently for both deployed environments once supported. Future payment/AI/currency capabilities remain subject to the October scope exclusions; their presence here does not approve launch use. The approved exception is [website display-only currency conversion](./display-currency-2026-11-06.md), which does not enable payments, invoicing or quote conversion.
+Older inventory, kept for its notes. The [service checklist](#service-checklist-113) above is the current contract. Public origins, API URLs, exact allowed origins and database credentials are required independently for both deployed environments. The approved currency exception is [website display-only currency conversion](./display-currency-2026-11-06.md), which does not enable payments, invoicing or quote conversion.
 
 | Variable | Consumer | Required | Secret | Purpose |
 | --- | --- | --- | --- | --- |
@@ -77,12 +174,6 @@ The table records current/future variable names, not implemented capabilities. P
 | `EXCHANGE_RATE_API_KEY` | API | Provider-dependent | Yes | Server-only provider credential |
 | `EXCHANGE_RATE_CACHE_TTL_SECONDS` | API | No | No | Fresh cache duration |
 | `EXCHANGE_RATE_TIMEOUT_MS` | API | No | No | Provider request timeout |
-| `FIELD_ENCRYPTION_KEY_V1` | Future API | Before sensitive fields | Yes | Versioned application encryption key |
-| `PRIVATE_DOCUMENT_BUCKET` | Future API | Before documents | No | Private object bucket name |
-| `PAYSTACK_SECRET_KEY` | Future API | Before payments | Yes | Server initialise/verify/webhooks |
-| `PAYSTACK_PUBLIC_KEY` | Payment UI | Before payments | No | Paystack client bootstrap only |
-| `WHATSAPP_ACCESS_TOKEN` / `WHATSAPP_APP_SECRET` | Future API | Before WhatsApp | Yes | Messaging/webhook verification |
-| `AI_PROVIDER_API_KEY` | Future API | Before AI | Yes | Sanitised draft-generation requests |
 
 Only variables intentionally prefixed `PUBLIC_` or `VITE_` enter browser builds. Provider secrets are API-only.
 
