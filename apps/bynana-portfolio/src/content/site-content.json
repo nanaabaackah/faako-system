@@ -1,0 +1,3437 @@
+{
+  "version": 1,
+  "home": {
+    "heroTitle": "Hi, I'm Nana Aba Ackah",
+    "heroSubtitle": "Business Analyst & Product Engineer",
+    "blurbTitle": "i am Nana Aba Ackah, a Business Analyst and Product Engineer improving how teams work through process analysis, automation, and reliable digital systems.",
+    "blurbBody": "i translate business needs into clearer workflows, practical requirements, and ERP or SaaS solutions that reduce manual work and support confident delivery.",
+    "portraitImage": "/imgs/IMG_6668.JPG",
+    "experienceStart": {
+      "year": 2022,
+      "monthIndex": 8
+    },
+    "statsHeadline": "Driving measurable growth and engagement through thoughtful product design and engineering.",
+    "statsIntro": "Every product I build starts with user goals, then translates them into clear flows and reliable systems with measurable business impact.",
+    "stats": [
+      {
+        "dynamicValue": "experience",
+        "label": "Years of experience"
+      },
+      {
+        "value": "80%",
+        "label": "Workflow Automation Gains"
+      },
+      {
+        "value": "90%",
+        "label": "Adoption within the first 3 months"
+      },
+      {
+        "dynamicValue": "organizations",
+        "label": "Live Systems in Production"
+      }
+    ],
+    "services": [
+      {
+        "number": "01",
+        "title": "ERP-Backed Product Development",
+        "description": "I build full-stack platforms that connect bookings, inventory, payments, and operations into one reliable workflow.",
+        "icon": "HiOutlineMap"
+      },
+      {
+        "number": "02",
+        "title": "Odoo Automation & Customization",
+        "description": "I customize Odoo modules and automate cross-team processes using Python, XML, and QWeb to reduce repetitive manual work.",
+        "icon": "HiOutlineSwatch"
+      },
+      {
+        "number": "03",
+        "title": "Operational UX & Frontend Systems",
+        "description": "I design and ship task-first interfaces that improve adoption, speed up onboarding, and support day-to-day execution.",
+        "icon": "HiOutlineCubeTransparent"
+      },
+      {
+        "number": "04",
+        "title": "Business Process Analysis & Automation",
+        "description": "I map current workflows, define requirements and acceptance criteria, and help teams automate repeatable processes with clear ownership and controls.",
+        "icon": "HiOutlineCircleStack"
+      }
+    ],
+    "experience": [
+      {
+        "company": "MTN Ghana",
+        "role": "Business Analyst",
+        "summary": "Analyze business processes, clarify requirements, and help automate repeatable workflows so teams can reduce manual effort and operate more consistently.",
+        "date": "2026 - Present"
+      },
+      {
+        "company": "IBW Surveyors Ltd",
+        "role": "IT Technician & Front-End Developer",
+        "summary": "Rebuilt internal portals, delivered reporting workflows with BigQuery and Looker Studio, and automated onboarding and document routing.",
+        "date": "Oct 2024 - Jul 2025"
+      },
+      {
+        "company": "IN Engineering + Surveying Ltd",
+        "role": "ERP Systems Manager",
+        "summary": "Led Odoo ERP rollout across five departments and shipped custom operations and finance workflows using Python, JavaScript, QWeb, and XML.",
+        "date": "Sep 2022 - Oct 2024"
+      },
+      {
+        "company": "IN Engineering + Surveying Ltd",
+        "role": "Digital Experience Lead",
+        "summary": "Improved the full digital touchpoint ecosystem across website, intranet, ERP, and client workflows while driving UX, SEO, and engagement improvements.",
+        "date": "Sep 2022 - Oct 2024"
+      },
+      {
+        "company": "IN Engineering + Surveying Ltd",
+        "role": "Research Administrator",
+        "summary": "Supported research operations, reporting, and documentation workflows to improve team visibility and decision-making.",
+        "date": "Sep 2022 - Oct 2024"
+      }
+    ],
+    "skills": [
+      {
+        "label": "React",
+        "icon": "SiReact"
+      },
+      {
+        "label": "Vue 3",
+        "icon": "SiVuedotjs"
+      },
+      {
+        "label": "Tailwind CSS",
+        "icon": "SiTailwindcss"
+      },
+      {
+        "label": "HTML",
+        "icon": "SiHtml5"
+      },
+      {
+        "label": "CSS",
+        "icon": "FaCss3Alt"
+      },
+      {
+        "label": "Figma",
+        "icon": "SiFigma"
+      },
+      {
+        "label": "Node.js",
+        "icon": "SiNodedotjs"
+      },
+      {
+        "label": "Express",
+        "icon": "SiExpress"
+      },
+      {
+        "label": "PostgreSQL",
+        "icon": "SiPostgresql"
+      },
+      {
+        "label": "Prisma",
+        "icon": "SiPrisma"
+      },
+      {
+        "label": "Odoo",
+        "icon": "SiOdoo"
+      },
+      {
+        "label": "Python",
+        "icon": "SiPython"
+      },
+      {
+        "label": "JavaScript",
+        "icon": "SiJavascript"
+      },
+      {
+        "label": "OpenAI",
+        "icon": "SiOpenai"
+      }
+    ],
+    "projects": [
+      {
+        "title": "Kids Party Shop + Rental Portal ERP",
+        "summary": "Live storefront and operations ERP spanning CRM intake, POS, orders, bookings, inventory, finance, fulfillment, role-aware workflows, and decision-ready dashboard analytics.",
+        "stack": "React · Vite · Express · Prisma · PostgreSQL",
+        "category": "Website + ERP Portal",
+        "href": "/projects/kids-party-shop-rental",
+        "image": "/imgs/mockups/reebs/REEBS_4.png",
+        "cta": "View case study"
+      },
+      {
+        "title": "Odoo ERP Customization",
+        "summary": "Automated cross-department workflows with Python, QWeb, and XML.",
+        "stack": "Python · Odoo · QWeb · XML",
+        "category": "ERP",
+        "href": "/projects/odoo",
+        "image": "/imgs/mockups/ineng/INENG_8.png",
+        "cta": "View project"
+      },
+      {
+        "title": "Intranet Website Redesign",
+        "summary": "Merged intranet redesign and learning portal into one simpler, accessibility-first internal platform.",
+        "stack": "Google Sites · HTML/CSS · Figma",
+        "category": "Intranet",
+        "href": "/projects/reconstruction",
+        "image": "/imgs/mockups/ibw/IBW_5.png",
+        "cta": "View project"
+      },
+      {
+        "title": "Development Operations System",
+        "summary": "Dev ERP workspace covering projects and tasks, proposals, intake review, rent, finance, appointments, reporting, access control, automation, audit activity, and system health.",
+        "stack": "React · Express · Prisma · PostgreSQL",
+        "category": "Dev ERP",
+        "href": "/projects/development-tracker",
+        "image": "/imgs/mockups/dev/DEV_6.png",
+        "cta": "View case study"
+      }
+    ]
+  },
+  "about": {
+    "services": [
+      "Business analysis and requirements definition",
+      "Business process mapping and automation",
+      "ERP implementation and customization",
+      "Digital experience strategy (web + intranet + client workflows)",
+      "Frontend product development",
+      "API integrations and reporting systems",
+      "UX audits, content refinement, and SEO improvements"
+    ],
+    "stackColumns": [
+      [
+        "React",
+        "Vue 3",
+        "JavaScript",
+        "Tailwind CSS",
+        "HTML/CSS",
+        "Node.js"
+      ],
+      [
+        "Express",
+        "PostgreSQL",
+        "Prisma",
+        "REST APIs",
+        "Python",
+        "QWeb/XML"
+      ]
+    ],
+    "blogPosts": [
+      "Shipping ERP changes without stalling operations",
+      "Building Smarter Workflows with Odoo",
+      "Launching a Live Kids Party Shop + Rental Portal ERP",
+      "Rebuilding a Company Intranet"
+    ],
+    "projects": [
+      {
+        "label": "Kids Party Shop + Rental Portal ERP (Storefront, CRM, POS, Bookings, Inventory, Finance, Analytics)",
+        "href": "/projects/kids-party-shop-rental"
+      },
+      {
+        "label": "Development Operations System (Projects, Proposals, Rent, Finance, Appointments, System Health)",
+        "href": "/projects/development-tracker"
+      },
+      {
+        "label": "Odoo ERP Customization",
+        "href": "/projects/odoo"
+      },
+      {
+        "label": "Intranet Website Redesign (including Internal Learning System)",
+        "href": "/projects/reconstruction"
+      }
+    ],
+    "skills": [
+      "Business process analysis, requirements gathering, and workflow design",
+      "Process automation discovery and implementation planning",
+      "Stakeholder alignment, acceptance criteria, and UAT coordination",
+      "Digital product strategy across website, intranet, ERP, and client workflows",
+      "Workflow mapping and operational process optimization",
+      "Rollout enablement, onboarding, and team training",
+      "UX audits, accessibility reviews, and design-system consistency",
+      "SEO optimization, content refinement, and lead-focused improvements",
+      "Analytics reporting, KPI tracking, and data-informed iteration",
+      "Documentation automation, QA planning, and delivery coordination",
+      "Cross-functional stakeholder collaboration and change management",
+      "Odoo.sh and Odoo Studio administration"
+    ],
+    "certificates": [
+      "Web Development with HTML, CSS, JavaScript",
+      "Developing Front-End Apps with React",
+      "Developing Back-End Apps with Node.js and Express",
+      "Python for Data Science, AI & Development",
+      "Database Management Essentials",
+      "Developing AI Applications with Python and Flask"
+    ],
+    "education": [
+      "Trent university",
+      " Bachelor of Arts Honours (BAH)",
+      " Business and Computer Science"
+    ],
+    "clarity": {
+      "leftLines": [
+        "Blah!",
+        "blah!",
+        "blah!"
+      ],
+      "rightTop": "What does",
+      "rightBottom": "this mean?",
+      "centerLine": [
+        "I make digital experiences easy",
+        "With a lot of knowledge and yes, AI."
+      ]
+    },
+    "rows": [
+      {
+        "label": "Bio",
+        "content": "Business Analyst and Product Engineer. I turn operational needs into clear requirements, automated workflows, and reliable digital systems.",
+        "sideTitle": "Services",
+        "sideType": "list",
+        "sideList": "services"
+      },
+      {
+        "label": "Currently",
+        "content": "Working as a Business Analyst at MTN Ghana, with a current focus on analyzing and automating business processes.",
+        "sideTitle": "Stack",
+        "sideType": "stack",
+        "sideList": "stackColumns"
+      },
+      {
+        "label": "Formerly",
+        "content": [
+          "IT Technician & Front-End Developer, IBW Surveyors Ltd (Oct 2024 - Jul 2025)",
+          "Digital Experience Lead, ERP Systems Manager, and Research Administrator, IN Engineering + Surveying Ltd (Sep 2022 - Oct 2024)"
+        ],
+        "contentType": "list"
+      },
+      {
+        "label": "Projects",
+        "contentList": "projects",
+        "contentType": "projectLinks"
+      },
+      {
+        "label": "Skills",
+        "contentList": "skills",
+        "contentType": "list"
+      },
+      {
+        "label": "Blog Posts",
+        "contentList": "blogPosts",
+        "contentType": "links"
+      },
+      {
+        "label": "Certificates",
+        "contentList": "certificates",
+        "contentType": "list"
+      },
+      {
+        "label": "Education",
+        "contentList": "education",
+        "contentType": "list"
+      }
+    ]
+  },
+  "resume": {
+    "stats": [
+      {
+        "value": "80%",
+        "label": "Workflow automation across custom ERP delivery"
+      },
+      {
+        "value": "90%",
+        "label": "Team adoption after rollout and onboarding"
+      },
+      {
+        "value": "200+",
+        "label": "Projects supported across research + operations"
+      },
+      {
+        "value": "20+",
+        "label": "Team members enabled through docs and office hours"
+      }
+    ],
+    "experience": [
+      {
+        "role": "Business Analyst",
+        "company": "MTN Ghana",
+        "meta": "Accra, Ghana · 2026 to Present",
+        "highlights": [
+          "Analyze current-state business processes and identify practical opportunities for automation.",
+          "Translate operational needs into clear requirements, workflow definitions, and implementation priorities.",
+          "Work with business and technical stakeholders to align process changes with reliable system behavior.",
+          "Support validation and adoption so automated workflows remain usable, traceable, and sustainable."
+        ]
+      },
+      {
+        "role": "IT Technician & Front-End Developer",
+        "company": "IBW Surveyors Ltd",
+        "meta": "Remote · Oct 2024 to Jul 2025",
+        "highlights": [
+          "Rebuilt internal portals with responsive UI patterns and clearer navigation.",
+          "Delivered reporting workflows using BigQuery, Looker Studio, and SQL Server.",
+          "Automated onboarding + document routing flows to reduce manual effort.",
+          "Improved security coordination with MSP partners and reduced downtime."
+        ]
+      },
+      {
+        "role": "Digital Experience Lead & ERP Systems Manager",
+        "company": "IN Engineering + Surveying Ltd",
+        "meta": "Hybrid · Sep 2022 to Oct 2024",
+        "highlights": [
+          "Improved the company's full digital touchpoint ecosystem (website, intranet, ERP, client workflows), ensuring consistency, performance, and improved engagement across platforms.",
+          "Conducted UX audits, refreshed content strategy, and implemented SEO improvements that increased lead generation by 10%.",
+          "Managed analytics reporting and monitored user behavior to guide UI changes and workflow optimization.",
+          "Led end-to-end Odoo ERP deployment and customization across five departments.",
+          "Built custom modules with Python, JavaScript, QWeb, and XML for operations + finance."
+        ]
+      }
+    ],
+    "projectHighlights": [
+      {
+        "name": "Kids Party Shop + Rental Portal ERP",
+        "stack": "React/Vite · Express · Prisma · PostgreSQL",
+        "summary": "Live storefront and role-aware ERP for CRM intake, POS, orders, bookings, inventory, finance, fulfillment, workforce workflows, and operational analytics.",
+        "image": "/imgs/projects/dashboard-case.png",
+        "href": "/projects/kids-party-shop-rental"
+      },
+      {
+        "name": "Faako Platform Foundation",
+        "stack": "React/Vite · Express · Shared Platform Packages",
+        "summary": "Public brand and onboarding surfaces backed by an API foundation and a shared ERP shell for future operational modules.",
+        "image": "/imgs/projects/erp-case.png",
+        "href": "https://faako.nanaabaackah.com",
+        "external": true
+      },
+      {
+        "name": "Development Operations System",
+        "stack": "React · Express · Prisma · PostgreSQL",
+        "summary": "Internal ERP for projects and tasks, proposals, intake review, rent, finance, appointments, reporting, access control, automation, audit activity, and system health.",
+        "image": "/imgs/10.png",
+        "href": "/projects/development-tracker"
+      }
+    ],
+    "skillGroups": [
+      {
+        "title": "Business Analysis + Automation",
+        "items": [
+          "Business process analysis",
+          "Requirements gathering",
+          "Process mapping",
+          "Workflow automation",
+          "Acceptance criteria",
+          "UAT coordination",
+          "Stakeholder alignment"
+        ]
+      },
+      {
+        "title": "Frontend + UX",
+        "items": [
+          "React",
+          "Vue 3",
+          "Tailwind CSS",
+          "HTML/CSS",
+          "Figma",
+          "Accessibility",
+          "Design systems"
+        ]
+      },
+      {
+        "title": "Backend + Data",
+        "items": [
+          "Node.js",
+          "Express",
+          "PostgreSQL",
+          "Prisma",
+          "REST APIs",
+          "ETL",
+          "SQL reporting"
+        ]
+      },
+      {
+        "title": "ERP + Product Ops",
+        "items": [
+          "Odoo.sh",
+          "Odoo Studio",
+          "Operational workflows",
+          "Rollout enablement",
+          "QA planning",
+          "Analytics"
+        ]
+      },
+      {
+        "title": "AI + Delivery",
+        "items": [
+          "Prompt engineering",
+          "LLM-assisted prototyping",
+          "Documentation automation",
+          "Testing support"
+        ]
+      }
+    ],
+    "certifications": [
+      "Web Development with HTML, CSS, JavaScript",
+      "Developing Front-End Apps with React",
+      "Developing Back-End Apps with Node.js and Express",
+      "Python for Data Science, AI & Development",
+      "Database Management Essentials",
+      "Developing AI Applications with Python and Flask"
+    ],
+    "meta": [
+      {
+        "label": "Location",
+        "value": "Accra, Ghana"
+      },
+      {
+        "label": "Current role",
+        "value": "Business Analyst at MTN Ghana"
+      },
+      {
+        "label": "Focus",
+        "value": "Business-process automation, ERP, and product engineering"
+      }
+    ]
+  },
+  "projectsPage": {
+    "projects": [
+      {
+        "title": "Kids Party Shop + Rental Portal ERP",
+        "summary": "Live storefront and role-aware operations ERP for CRM intake, POS, orders, rental bookings, inventory, finance, fulfillment, workforce workflows, and dashboard analytics.",
+        "stack": "React · Vite · Express · Prisma · PostgreSQL",
+        "impact": "Live website + portal",
+        "href": "/projects/kids-party-shop-rental",
+        "image": "/imgs/mockups/reebs/REEBS_1.png",
+        "badge": "Website + Portal",
+        "track": "flagship",
+        "cta": "View case study"
+      },
+      {
+        "title": "Odoo ERP Customization",
+        "summary": "Automated cross-department workflows with Python, QWeb, and XML.",
+        "stack": "Python · Odoo · QWeb · XML",
+        "impact": "80% workflow gain",
+        "href": "/projects/odoo",
+        "image": "/imgs/mockups/ineng/INENG_1.png",
+        "badge": "ERP System",
+        "track": "enablement",
+        "cta": "Read case"
+      },
+      {
+        "title": "Intranet Website Redesign",
+        "summary": "Unified intranet redesign that also embedded an internal learning system for onboarding and self-serve training.",
+        "stack": "Google Sites · HTML/CSS · Figma",
+        "impact": "UX refresh",
+        "href": "/projects/reconstruction",
+        "image": "/imgs/mockups/ibw/IBW_1.png",
+        "badge": "UX refresh",
+        "track": "ux_refresh",
+        "cta": "Open project"
+      },
+      {
+        "title": "Development Operations System (Dev ERP)",
+        "summary": "Internal ERP for projects and tasks, proposals, form intake, rent, accounting, invoicing, appointments, reports, access control, automation, audit activity, and system health.",
+        "stack": "React · Express · Prisma · PostgreSQL",
+        "impact": "Ops + finance portal",
+        "href": "/projects/development-tracker",
+        "image": "/imgs/mockups/dev/DEV_2.png",
+        "badge": "Dev ERP",
+        "track": "systems",
+        "cta": "View case study"
+      },
+      {
+        "title": "Portfolio Website (Astro + React)",
+        "summary": "Static-first portfolio with crawlable project and article routes, structured data, optimized media, React interactions, accessibility checks, and Cloudflare-ready delivery.",
+        "stack": "Astro · React · CSS3",
+        "impact": "Case + repo",
+        "href": "/projects/portfolio",
+        "image": "/imgs/mockups/portfolio/PORTFOLIO_6.png",
+        "badge": "Web Development",
+        "track": "public",
+        "cta": "View case study"
+      }
+    ]
+  },
+  "contact": {
+    "email": "nanaabaackah@gmail.com",
+    "links": [
+      {
+        "href": "https://dev.nanaabaackah.com/book",
+        "label": "Book a session",
+        "icon": "CalendarTick"
+      },
+      {
+        "href": "mailto:nanaabaackah@gmail.com",
+        "label": "Email",
+        "icon": "SiGmail"
+      },
+      {
+        "href": "https://www.linkedin.com/in/nana-aba-ackah/",
+        "label": "LinkedIn",
+        "icon": "BsLinkedin"
+      },
+      {
+        "href": "https://github.com/nanaabaackah/",
+        "label": "GitHub",
+        "icon": "SiGithub"
+      },
+      {
+        "href": "/documents/Nana Aba Ackah Resume.pdf",
+        "label": "Resume",
+        "icon": "DocumentDownload",
+        "iconVariant": "Bold"
+      }
+    ],
+    "focusAreas": [
+      "Product strategy",
+      "ERP modernization",
+      "Internal tools",
+      "Frontend systems",
+      "Automation",
+      "Technical advisory"
+    ]
+  },
+  "caseStudies": [
+    {
+      "slug": "reconstruction",
+      "seo": {
+        "title": "Projects | Intranet Website Redesign | By Nana",
+        "description": "Case study: intranet redesign + internal learning system built for simple, accessible workflows across a mixed-age workforce.",
+        "path": "/projects/reconstruction"
+      },
+      "eyebrow": "Case study",
+      "title": "Intranet Website Redesign",
+      "summary": "A cluttered intranet and separate learning resources were unified into one simple, accessible internal platform designed for cross-department staff, including older team members.",
+      "heroImage": "/imgs/mockups/ibw/IBW_1.png",
+      "supportingImages": [
+        "/imgs/mockups/ibw/IBW_3.png",
+        "/imgs/mockups/ibw/IBW_2.png"
+      ],
+      "discoveryImage": "/imgs/mockups/ibw/IBW_4.png",
+      "pills": [
+        "Intranet redesign",
+        "Learning system",
+        "Accessibility-first",
+        "Google Workspace",
+        "Enablement"
+      ],
+      "heroFacts": [
+        {
+          "label": "Deliverables",
+          "value": "Intranet Website + Internal Learning Hub"
+        },
+        {
+          "label": "Stack",
+          "value": "Google Sites, HTML/CSS/JS, Figma, Google Drive"
+        },
+        {
+          "label": "Role",
+          "value": "Front-End Developer"
+        },
+        {
+          "label": "Service",
+          "value": "UX Audit + IA + Accessibility-led Redesign"
+        }
+      ],
+      "atAGlance": [
+        {
+          "label": "Product",
+          "value": "Intranet website + integrated internal learning system"
+        },
+        {
+          "label": "Users",
+          "value": "Cross-department staff, including older and non-technical users"
+        },
+        {
+          "label": "Goal",
+          "value": "Simple navigation, clearer onboarding, and lower support dependency"
+        },
+        {
+          "label": "Tools",
+          "value": "Google Sites, HTML/CSS/JS, Figma, Google Drive"
+        }
+      ],
+      "stats": [
+        {
+          "value": "30%",
+          "label": "Support requests reduced"
+        },
+        {
+          "value": "2",
+          "label": "Internal systems merged into one platform"
+        },
+        {
+          "value": "Task-first",
+          "label": "Navigation model across key workflows"
+        },
+        {
+          "value": "Self-serve",
+          "label": "Content updates enabled"
+        }
+      ],
+      "challenges": [
+        "Intranet content was scattered across duplicate pages, outdated files, and inconsistent link structures, making routine task lookup slow and frustrating.",
+        "A large part of the intranet audience was older staff, so dense layouts, small text, and deep navigation trees caused avoidable confusion and support dependency.",
+        "The internal learning resources were disconnected from the intranet, which fragmented onboarding and made it harder for teams to follow one consistent training path."
+      ],
+      "storefrontShowcase": {
+        "label": "[Intranet + Learning Hub]",
+        "headline": "THE REDESIGNED INTRANET NOW GUIDES STAFF INTO TASKS AND TRAINING WITH MINIMAL COGNITIVE LOAD.",
+        "paragraphs": [
+          "The experience was simplified into clear, high-contrast entry points so staff can move from homepage to key operational actions without getting lost in nested pages.",
+          "Learning modules were brought into the same ecosystem, so onboarding and daily references now live in one predictable interface with consistent labels and structure."
+        ],
+        "image": "/imgs/mockups/ibw/IBW_7.png"
+      },
+      "sections": [
+        {
+          "id": "problem",
+          "title": "Problem and Constraints",
+          "image": "/imgs/mockups/ibw/IBW_4.png",
+          "list": [
+            "Google Sites platform constraints limited how far layout and interaction patterns could go.",
+            "Content sprawl from duplicate links and outdated documents.",
+            "The user base included many older staff, so readability and ease of use were non-negotiable.",
+            "Adoption risk required training and documentation alongside launch."
+          ]
+        },
+        {
+          "id": "design-strategy",
+          "title": "Design Strategy for Older and Non-Technical Users",
+          "image": "/imgs/mockups/ibw/IBW_5.png",
+          "list": [
+            "Simplified information architecture to reduce decision fatigue and click depth.",
+            "Larger typography, stronger visual hierarchy, and higher contrast for easier scanning.",
+            "Plain-language labels and descriptive navigation names instead of internal jargon.",
+            "Clear task grouping (forms, reports, policies, onboarding) with consistent page templates.",
+            "Accessibility checks for keyboard navigation, readable spacing, and predictable interaction patterns."
+          ]
+        },
+        {
+          "id": "learning-system",
+          "title": "Integrated Internal Learning System",
+          "image": "/imgs/mockups/ibw/IBW_8.png",
+          "cards": [
+            {
+              "title": "Single learning entry point",
+              "detail": "Training materials moved into one structured path from the intranet."
+            },
+            {
+              "title": "Role-based module grouping",
+              "detail": "New hires, managers, and content owners follow clearer tracks."
+            },
+            {
+              "title": "Drive-native maintenance",
+              "detail": "Content owners update training resources without engineering support."
+            },
+            {
+              "title": "Onboarding consistency",
+              "detail": "Teams get one reliable source for SOPs, videos, and reference docs."
+            }
+          ]
+        },
+        {
+          "id": "before-after",
+          "title": "Before and After",
+          "image": "/imgs/mockups/ibw/IBW_9.png",
+          "compare": {
+            "beforeLabel": "Before",
+            "before": [
+              "Fragmented intranet and learning resources",
+              "Deep navigation and inconsistent naming",
+              "Harder usability for older staff",
+              "High support requests for routine tasks"
+            ],
+            "afterLabel": "After",
+            "after": [
+              "One intranet hub for tasks and training",
+              "Task-first routes with simplified labels",
+              "Accessible, readable interface patterns",
+              "Lower support load via self-serve usage"
+            ]
+          }
+        },
+        {
+          "id": "rollout",
+          "title": "Delivery and Rollout",
+          "image": "/imgs/mockups/ibw/IBW_10.png",
+          "cards": [
+            {
+              "title": "Plan",
+              "detail": "Content inventory, IA cleanup, and stakeholder walkthroughs."
+            },
+            {
+              "title": "Build",
+              "detail": "Responsive HTML/CSS/JS components embedded in Google Sites."
+            },
+            {
+              "title": "Enable",
+              "detail": "Training, quick guides, and update ownership for continuity."
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "label": "Back to projects",
+          "href": "/projects"
+        },
+        {
+          "label": "Book a working session",
+          "href": "https://dev.nanaabaackah.com/book",
+          "external": true
+        }
+      ]
+    },
+    {
+      "slug": "development-tracker",
+      "seo": {
+        "title": "Projects | Development Operations System | By Nana",
+        "description": "Case study: Dev ERP for projects and tasks, proposals, intake, rent, finance, appointments, reporting, access control, automation, audit activity, and system monitoring.",
+        "path": "/projects/development-tracker"
+      },
+      "eyebrow": "Case study",
+      "title": "Development Operations System (Dev ERP)",
+      "summary": "A live internal ERP that brings projects and task delivery, proposals, onboarding intake review, rent, accounting, invoicing, appointments, reporting, access control, automation, audit activity, and system-health monitoring into one workspace.",
+      "heroImage": "/imgs/mockups/dev/DEV_1.png",
+      "supportingImages": [
+        "/imgs/mockups/dev/DEV_4.png",
+        "/imgs/mockups/dev/DEV_2.png"
+      ],
+      "discoveryImage": "/imgs/mockups/dev/DEV_3.png",
+      "pills": [
+        "Dev ERP",
+        "Projects + tasks",
+        "Proposals + intake",
+        "Prisma + PostgreSQL",
+        "Capability-based access"
+      ],
+      "heroFacts": [
+        {
+          "label": "Deliverables",
+          "value": "Internal Operations Portal"
+        },
+        {
+          "label": "Stack",
+          "value": "React/Vite, Express, Prisma, PostgreSQL"
+        },
+        {
+          "label": "Role",
+          "value": "Full-Stack Product Engineer"
+        },
+        {
+          "label": "Service",
+          "value": "Architecture + ERP Product Delivery"
+        }
+      ],
+      "atAGlance": [
+        {
+          "label": "Product",
+          "value": "Dev ERP operations portal + backend"
+        },
+        {
+          "label": "Users",
+          "value": "Admin, operations, finance, rent-only users, contributors"
+        },
+        {
+          "label": "Scope",
+          "value": "Projects, tasks, proposals, intake, dashboard, rent, accounting, invoicing, appointments, organizations, users, reports, audit logs, settings, and system health"
+        },
+        {
+          "label": "Tools",
+          "value": "React/Vite, Express route slices, Prisma schema + migrations, PostgreSQL, Cloudflare API routing"
+        }
+      ],
+      "stats": [
+        {
+          "value": "Registry-driven",
+          "label": "ERP module navigation and access metadata"
+        },
+        {
+          "value": "Vertical slices",
+          "label": "Auth, users, dashboard, jobs, productivity, security, and org scope"
+        },
+        {
+          "value": "Cookie + CSRF",
+          "label": "Session security model"
+        },
+        {
+          "value": "Org-scoped",
+          "label": "Organization hierarchy and capability-based access model"
+        }
+      ],
+      "challenges": [
+        "Project delivery, proposals, intake submissions, rent, finance, appointments, reporting, and system status needed to live in one workspace without flattening user roles or organization boundaries.",
+        "The backend had to move toward focused vertical route slices while preserving secure session handling, CSRF checks, capability enforcement, and database isolation safeguards.",
+        "Public appointment booking, Google Calendar sync, report delivery, email/SMS alerts, and system-health checks needed to coexist with a maintainable Express and Prisma architecture."
+      ],
+      "storefrontShowcase": {
+        "label": "[Dev ERP Workspace]",
+        "headline": "DEV ERP NOW CONNECTS PROJECT DELIVERY, CLIENT INTAKE, OPERATIONS, FINANCE, ACCESS CONTROL, AND SYSTEM HEALTH.",
+        "paragraphs": [
+          "The interface gives admins and role-scoped users one control center for project boards and tasks, proposals, form submissions, rent, finance, appointments, reports, audit logs, and system health.",
+          "Behind the UI, modular Express route slices and a Prisma-backed Postgres schema keep each workflow connected through shared session, CSRF, capability, and organization-scope rules."
+        ],
+        "image": "/imgs/mockups/dev/DEV_11.png"
+      },
+      "diagrams": [
+        {
+          "id": "dev-tracker-system-layout",
+          "type": "architecture",
+          "title": "Architecture Diagram",
+          "caption": "React/Vite frontend modules, modular Express API slices, Prisma data model, and external operations integrations.",
+          "ariaLabel": "System architecture for Dev ERP showing Vite admin portal, public appointment booking, auth and capability middleware, modular Express API, Prisma Postgres, Google Calendar, and alerts.",
+          "nodes": [
+            {
+              "id": "ui",
+              "label": "React/Vite Admin Portal",
+              "detail": "Role-aware ERP modules",
+              "x": 15,
+              "y": 18,
+              "tone": "accent"
+            },
+            {
+              "id": "public-book",
+              "label": "Public Appointment",
+              "detail": "Org-scoped booking page",
+              "x": 49,
+              "y": 10,
+              "tone": "light"
+            },
+            {
+              "id": "auth",
+              "label": "Auth Sessions",
+              "detail": "Secure cookie flow",
+              "x": 78,
+              "y": 18,
+              "tone": "light"
+            },
+            {
+              "id": "capabilities",
+              "label": "Capability Rules",
+              "detail": "Role and module checks",
+              "x": 83,
+              "y": 38,
+              "tone": "light"
+            },
+            {
+              "id": "api",
+              "label": "Modular Express API",
+              "detail": "Route slices and middleware",
+              "x": 50,
+              "y": 46,
+              "tone": "accent"
+            },
+            {
+              "id": "prisma",
+              "label": "Prisma ORM",
+              "detail": "Schema and migrations",
+              "x": 42,
+              "y": 74,
+              "tone": "light"
+            },
+            {
+              "id": "db",
+              "label": "PostgreSQL Database",
+              "detail": "Ops, finance, rent data",
+              "x": 58,
+              "y": 84,
+              "tone": "light"
+            },
+            {
+              "id": "google",
+              "label": "Google Calendar",
+              "detail": "Appointment sync",
+              "x": 17,
+              "y": 87,
+              "tone": "base"
+            },
+            {
+              "id": "email",
+              "label": "Email Alerts",
+              "detail": "Reports and notices",
+              "x": 77,
+              "y": 77,
+              "tone": "base"
+            },
+            {
+              "id": "sms",
+              "label": "SMS Alerts",
+              "detail": "Operational notices",
+              "x": 88,
+              "y": 87,
+              "tone": "base"
+            },
+            {
+              "id": "jobs",
+              "label": "Scheduled Jobs",
+              "detail": "Reports and system tasks",
+              "x": 75,
+              "y": 92,
+              "tone": "base"
+            }
+          ],
+          "edges": [
+            {
+              "from": "ui",
+              "to": "api",
+              "label": "module APIs",
+              "labelT": 0.6,
+              "labelOffset": -1.6
+            },
+            {
+              "from": "public-book",
+              "to": "api",
+              "label": "appointment APIs",
+              "labelT": 0.4,
+              "labelOffset": -2.2
+            },
+            {
+              "from": "auth",
+              "to": "api",
+              "label": "capability checks",
+              "labelT": 0.62,
+              "labelOffset": 1.6
+            },
+            {
+              "from": "capabilities",
+              "to": "api",
+              "label": "allow or deny"
+            },
+            {
+              "from": "api",
+              "to": "prisma",
+              "label": "data access"
+            },
+            {
+              "from": "prisma",
+              "to": "db",
+              "label": "SQL queries"
+            },
+            {
+              "from": "api",
+              "to": "google",
+              "label": "calendar sync"
+            },
+            {
+              "from": "api",
+              "to": "email",
+              "label": "email notices"
+            },
+            {
+              "from": "api",
+              "to": "sms",
+              "label": "text notices"
+            },
+            {
+              "from": "api",
+              "to": "jobs",
+              "label": "scheduled jobs"
+            }
+          ]
+        },
+        {
+          "id": "dev-tracker-db-layout",
+          "type": "class",
+          "title": "Database Class Diagram",
+          "caption": "Key entities, attributes, and relationships from the Dev ERP Prisma schema.",
+          "ariaLabel": "Database class diagram for Dev ERP with organization hierarchy, roles, users, appointments, accounting, invoices, rent tenants, rent payments, productivity, and calendar settings.",
+          "nodes": [
+            {
+              "id": "org",
+              "label": "Organization",
+              "tone": "accent",
+              "x": 13,
+              "y": 18,
+              "attributes": [
+                "id: uuid",
+                "name: string",
+                "slug: string",
+                "status: enum",
+                "settings: json"
+              ]
+            },
+            {
+              "id": "role",
+              "label": "Role",
+              "tone": "light",
+              "x": 34,
+              "y": 18,
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "name: string",
+                "permissions: json"
+              ]
+            },
+            {
+              "id": "user",
+              "label": "User",
+              "tone": "light",
+              "x": 55,
+              "y": 18,
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "roleId: fk",
+                "email: string",
+                "status: enum"
+              ]
+            },
+            {
+              "id": "booking",
+              "label": "Appointment",
+              "tone": "accent",
+              "x": 79,
+              "y": 18,
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "customerName: string",
+                "scheduledAt: datetime",
+                "calendarEventId: string"
+              ]
+            },
+            {
+              "id": "invoice",
+              "label": "Invoice",
+              "tone": "base",
+              "x": 21,
+              "y": 49,
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "clientName: string",
+                "status: enum",
+                "total: decimal"
+              ]
+            },
+            {
+              "id": "invoiceLineItem",
+              "label": "InvoiceLineItem",
+              "tone": "base",
+              "x": 31,
+              "y": 49,
+              "attributes": [
+                "id: uuid",
+                "invoiceId: fk",
+                "description: string",
+                "quantity: int",
+                "unitPrice: decimal"
+              ]
+            },
+            {
+              "id": "accounting",
+              "label": "AccountingEntry",
+              "tone": "light",
+              "x": 43,
+              "y": 49,
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "type: enum",
+                "amount: decimal",
+                "postedAt: datetime"
+              ]
+            },
+            {
+              "id": "rentTenant",
+              "label": "RentTenant",
+              "tone": "light",
+              "x": 66,
+              "y": 49,
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "tenantName: string",
+                "unit: string",
+                "status: enum"
+              ]
+            },
+            {
+              "id": "rentPayment",
+              "label": "RentPayment",
+              "tone": "light",
+              "x": 76,
+              "y": 49,
+              "attributes": [
+                "id: uuid",
+                "tenantId: fk",
+                "amount: decimal",
+                "paidAt: datetime",
+                "method: enum"
+              ]
+            },
+            {
+              "id": "calendar",
+              "label": "CalendarSettings",
+              "tone": "base",
+              "x": 86,
+              "y": 49,
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "provider: string",
+                "oauthState: json",
+                "bookingConfig: json"
+              ]
+            },
+            {
+              "id": "productivity",
+              "label": "ProductivityEntry",
+              "tone": "base",
+              "x": 50,
+              "y": 81,
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "userId: fk",
+                "status: enum",
+                "dueAt: datetime"
+              ]
+            }
+          ],
+          "edges": [
+            {
+              "from": "org",
+              "to": "role",
+              "label": "1 -> many"
+            },
+            {
+              "from": "org",
+              "to": "user",
+              "label": "1 -> many"
+            },
+            {
+              "from": "org",
+              "to": "booking",
+              "label": "1 -> many"
+            },
+            {
+              "from": "org",
+              "to": "invoice",
+              "label": "1 -> many"
+            },
+            {
+              "from": "org",
+              "to": "rentTenant",
+              "label": "1 -> many"
+            },
+            {
+              "from": "org",
+              "to": "calendar",
+              "label": "1 -> 1"
+            },
+            {
+              "from": "org",
+              "to": "accounting",
+              "label": "1 -> many"
+            },
+            {
+              "from": "org",
+              "to": "productivity",
+              "label": "1 -> many"
+            },
+            {
+              "from": "role",
+              "to": "user",
+              "label": "1 -> many"
+            },
+            {
+              "from": "invoice",
+              "to": "invoiceLineItem",
+              "label": "1 -> many"
+            },
+            {
+              "from": "rentTenant",
+              "to": "rentPayment",
+              "label": "1 -> many"
+            },
+            {
+              "from": "user",
+              "to": "productivity",
+              "label": "1 -> many"
+            },
+            {
+              "from": "booking",
+              "to": "calendar",
+              "label": "syncs with"
+            }
+          ]
+        }
+      ],
+      "sections": [
+        {
+          "id": "workspace-modules",
+          "title": "Workspace Modules",
+          "image": "/imgs/mockups/dev/DEV_6.png",
+          "cards": [
+            {
+              "title": "Dashboard",
+              "detail": "KPI, availability, site status, and operational health overview."
+            },
+            {
+              "title": "Projects + Tasks",
+              "detail": "Org-scoped project records, delivery stages, progress, task ownership, activity, and optional external-project synchronization."
+            },
+            {
+              "title": "Rent",
+              "detail": "Tenant records, rent payment history, balances, and rent-only user paths."
+            },
+            {
+              "title": "Accounting + Invoicing",
+              "detail": "Revenue/expense entries, invoice records, line items, due dates, and payment state."
+            },
+            {
+              "title": "Proposals + Intake",
+              "detail": "Editable proposal canvas, secure client response links, and Faako onboarding submission review."
+            },
+            {
+              "title": "Appointments",
+              "detail": "Manual + public appointment booking with Google Calendar sync support."
+            },
+            {
+              "title": "Admin + Insights",
+              "detail": "Organizations, user control, reports, audit logs, settings, alerts, and system health."
+            }
+          ]
+        },
+        {
+          "id": "security",
+          "title": "Security and Access Strategy",
+          "image": "/imgs/mockups/dev/DEV_7.png",
+          "list": [
+            "Session security with HttpOnly auth cookies and CSRF token validation.",
+            "Capability middleware maps route groups to user module access before backend actions run.",
+            "Frontend module registries keep navigation, labels, grouping, state badges, and route metadata aligned while database-backed module toggles are planned.",
+            "Organization scoping helpers block cross-organization reads and writes for local admins.",
+            "Environment exposure tests keep browser-visible VITE variables intentionally allowlisted.",
+            "Secret encryption supports Google Calendar OAuth tokens and hosted runtime safeguards."
+          ]
+        },
+        {
+          "id": "data-architecture",
+          "title": "Data Architecture",
+          "image": "/imgs/mockups/dev/DEV_8.png",
+          "cards": [
+            {
+              "title": "Organization-first model",
+              "detail": "Core entities are scoped by organization, with hierarchy support for parent and child organizations."
+            },
+            {
+              "title": "Relational role mapping",
+              "detail": "Roles and users map permissions and operational ownership."
+            },
+            {
+              "title": "ERP domain entities",
+              "detail": "Bookings, accounting entries, invoices, invoice line items, rent tenants, rent payments, productivity entries, and todos share consistent indexing."
+            },
+            {
+              "title": "Prisma migrations",
+              "detail": "Schema evolution maintained with migration history in version control."
+            }
+          ]
+        },
+        {
+          "id": "integrations",
+          "title": "Integrations and Automations",
+          "image": "/imgs/mockups/dev/DEV_9.png",
+          "list": [
+            "Project delivery combines org-scoped records, Kanban stages, task tracking, activity history, and bounded external-project synchronization.",
+            "Proposal workflows cover reusable templates, internal review, secure client responses, and approved-proposal handoff into invoice drafts.",
+            "Google Calendar OAuth flow for booking sync, callback processing, and disconnect actions.",
+            "Productivity coach endpoint connected to OpenAI Responses API for planning guidance.",
+            "Scheduled report and reminder jobs support rent summaries, accounting reminders, invoice email delivery, and alerts.",
+            "Live job-board aggregation from Remotive and Arbeitnow for opportunity tracking.",
+            "Trust and site-status checks across related platforms for operational visibility."
+          ]
+        },
+        {
+          "id": "results",
+          "title": "Implementation Outcomes",
+          "image": "/imgs/mockups/dev/DEV_10.png",
+          "compare": {
+            "beforeLabel": "Before",
+            "before": [
+              "Ops, rent, finance, appointments, and reporting tracked across disconnected surfaces",
+              "Backend routing concentrated in broad handlers",
+              "Limited module-level access boundaries for non-admin roles",
+              "Manual checks for reports, reminders, and system status"
+            ],
+            "afterLabel": "After",
+            "after": [
+              "One Dev ERP workspace for projects, proposals, intake, operations, finance, appointments, and monitoring",
+              "Modular Express route slices composed by the runtime app",
+              "Cookie + CSRF + capability-gated API access model",
+              "Centralized automation, reports, cross-app audit activity, alerts, and system-health visibility"
+            ]
+          }
+        }
+      ],
+      "actions": [
+        {
+          "label": "View live Dev ERP",
+          "href": "https://dev.nanaabaackah.com",
+          "external": true
+        },
+        {
+          "label": "Back to projects",
+          "href": "/projects"
+        }
+      ]
+    },
+    {
+      "slug": "odoo",
+      "seo": {
+        "title": "Projects | Odoo ERP Customization | By Nana",
+        "description": "Case study: Odoo customization and workflow automation across CRM, projects, finance, and operations.",
+        "path": "/projects/odoo"
+      },
+      "eyebrow": "Case study",
+      "title": "Odoo ERP Customization",
+      "summary": "Cross-department Odoo delivery focused on safe automation, strong adoption, and clearer reporting across the delivery lifecycle.",
+      "heroImage": "/imgs/mockups/ineng/INENG_1.png",
+      "supportingImages": [
+        "/imgs/mockups/ineng/INENG_2.png",
+        "/imgs/mockups/ineng/INENG_3.png"
+      ],
+      "discoveryImage": "/imgs/mockups/ineng/INENG_4.png",
+      "pills": [
+        "ERP automation",
+        "Python + ORM",
+        "QWeb/XML",
+        "Odoo Studio",
+        "Odoo.sh"
+      ],
+      "heroFacts": [
+        {
+          "label": "Deliverables",
+          "value": "ERP Workflow Customization"
+        },
+        {
+          "label": "Stack",
+          "value": "Python/ORM, QWeb/XML, Studio, Odoo.sh, GitHub"
+        },
+        {
+          "label": "Role",
+          "value": "ERP Systems Manager & Developer"
+        },
+        {
+          "label": "Service",
+          "value": "Automation + Odoo Development"
+        }
+      ],
+      "atAGlance": [
+        {
+          "label": "Role",
+          "value": "ERP systems manager (product + delivery lead)"
+        },
+        {
+          "label": "Users",
+          "value": "Ops, Finance, Project leads, Sales, HR"
+        },
+        {
+          "label": "Scope",
+          "value": "CRM to delivery to accounting workflows"
+        },
+        {
+          "label": "Tools",
+          "value": "Python/ORM, QWeb/XML, Studio, Odoo.sh, GitHub"
+        }
+      ],
+      "stats": [
+        {
+          "value": "80%",
+          "label": "Workflow automation gains"
+        },
+        {
+          "value": "90%",
+          "label": "Adoption in first 3 months"
+        },
+        {
+          "value": "5 depts",
+          "label": "Cross-functional rollout coverage"
+        },
+        {
+          "value": "1 playbook",
+          "label": "Training + office-hours enablement"
+        }
+      ],
+      "challenges": [
+        "Before automation, teams repeatedly re-entered the same records across CRM, project, and accounting workflows, creating unnecessary handoffs and introducing avoidable data errors.",
+        "Status updates and notifications were handled manually across departments, so follow-ups depended heavily on individual habits rather than consistent process rules.",
+        "Reporting required frequent cleanup because naming conventions, record ownership, and state transitions were not standardized between operations, sales, and finance."
+      ],
+      "storefrontShowcase": {
+        "label": "[Operations Workspace]",
+        "headline": "A CLEAN OPERATIONAL FRONTEND NOW SITS ON TOP OF CORE ERP AUTOMATIONS.",
+        "paragraphs": [
+          "The interface gives operations, sales, and finance teams a unified workspace where day-to-day actions are clear, consistent, and easier to execute.",
+          "Each screen is connected to backend ERP workflows for records, states, and notifications, so frontend updates and business logic stay synchronized across the full system."
+        ],
+        "image": "/imgs/mockups/ineng/INENG_5.png"
+      },
+      "sections": [
+        {
+          "id": "constraints",
+          "title": "Delivery Constraints",
+          "image": "/imgs/mockups/ineng/INENG_6.png",
+          "list": [
+            "High-stakes workflows required safe, reversible, audit-friendly changes.",
+            "Mixed user comfort levels across power and occasional users.",
+            "Data consistency issues around naming and state ownership.",
+            "Adoption risk required docs and training to ship with features."
+          ]
+        },
+        {
+          "id": "approach",
+          "title": "Approach",
+          "image": "/imgs/mockups/ineng/INENG_7.png",
+          "cards": [
+            {
+              "title": "Discovery",
+              "detail": "Interviews, workflow mapping, and data audits."
+            },
+            {
+              "title": "Build",
+              "detail": "Python logic, QWeb/XML views, and Studio configuration in sprints."
+            },
+            {
+              "title": "Enable",
+              "detail": "Staged QA on Odoo.sh, training, docs, and adoption tracking."
+            }
+          ]
+        },
+        {
+          "id": "workflow-shift",
+          "title": "Workflow Shift",
+          "image": "/imgs/mockups/ineng/INENG_8.png",
+          "compare": {
+            "beforeLabel": "Before",
+            "before": [
+              "Manual handoffs across sales, projects, and finance",
+              "Inconsistent project naming and identifiers",
+              "Duplicate or missed notifications",
+              "Invoice states checked manually"
+            ],
+            "afterLabel": "After",
+            "after": [
+              "Automated CRM → Project → Accounting transitions",
+              "Standardized project IDs and naming",
+              "Deduplicated notifications with fallbacks",
+              "Automated invoice status alerts"
+            ]
+          }
+        },
+        {
+          "id": "highlights",
+          "title": "Automation Highlights",
+          "image": "/imgs/mockups/ineng/INENG_9.png",
+          "cards": [
+            {
+              "title": "Email deduplication",
+              "detail": "Grouped recipients and added team-level fallbacks to reduce noise and misses."
+            },
+            {
+              "title": "Invoice status alerts",
+              "detail": "Template-driven payment-state notifications for finance without manual checks."
+            },
+            {
+              "title": "Project numbering",
+              "detail": "Auto-generated IDs/names for cleaner reporting and traceability."
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "label": "Back to projects",
+          "href": "/projects"
+        },
+        {
+          "label": "Book a working session",
+          "href": "https://dev.nanaabaackah.com/book",
+          "external": true
+        }
+      ]
+    },
+    {
+      "slug": "kids-party-shop-rental",
+      "seo": {
+        "title": "Projects | Kids Party Shop + Rental Portal ERP | By Nana",
+        "description": "Case study: live party storefront and operations ERP for CRM, POS, orders, bookings, inventory, finance, fulfillment, workforce workflows, and dashboard analytics.",
+        "path": "/projects/kids-party-shop-rental"
+      },
+      "eyebrow": "Flagship case study",
+      "title": "Kids Party Shop + Rental Portal ERP",
+      "summary": "A live React/Vite storefront paired with a role-aware operations ERP and Express/Prisma backend for CRM intake, POS, orders, rental bookings, inventory, finance, fulfillment, maintenance, workforce workflows, and decision-ready analytics.",
+      "heroImage": "/imgs/mockups/reebs/REEBS_2.png",
+      "supportingImages": [
+        "/imgs/mockups/reebs/REEBS_3.png",
+        "/imgs/mockups/reebs/REEBS_7.png"
+      ],
+      "discoveryImage": "/imgs/mockups/reebs/REEBS_5.png",
+      "pills": [
+        "Live storefront",
+        "Operations ERP",
+        "CRM + POS",
+        "Inventory + Finance",
+        "Dashboard analytics"
+      ],
+      "heroFacts": [
+        {
+          "label": "Deliverables",
+          "value": "Public Website + Admin Portal ERP"
+        },
+        {
+          "label": "Stack",
+          "value": "React/Vite, Express API handlers, PostgreSQL, Prisma, Shared Workspace Packages"
+        },
+        {
+          "label": "Role",
+          "value": "Full-Stack Product Engineer"
+        },
+        {
+          "label": "Service",
+          "value": "Architecture + Product Delivery"
+        }
+      ],
+      "atAGlance": [
+        {
+          "label": "Platform",
+          "value": "Kids party shop and rental business website + portal backend/admin ERP"
+        },
+        {
+          "label": "Users",
+          "value": "Customers, admin, managers, delivery crew, finance, HR, operations staff"
+        },
+        {
+          "label": "Scope",
+          "value": "Storefront, shop, rentals, cart, checkout, CRM, POS, bookings, orders, inventory, finance, receipts, delivery, maintenance, team access, reports, and dashboard analytics"
+        },
+        {
+          "label": "Stack",
+          "value": "React + Vite, Express API handlers, PostgreSQL (Railway), Prisma schema and migrations, shared shell/runtime packages"
+        }
+      ],
+      "stats": [
+        {
+          "value": "2 deploy targets",
+          "label": "Public website and portal/backend split"
+        },
+        {
+          "value": "40+ functions",
+          "label": "Portal-owned backend endpoints"
+        },
+        {
+          "value": "3 sales paths",
+          "label": "Website checkout, staff POS orders, and rental bookings"
+        },
+        {
+          "value": "Decision-ready",
+          "label": "Windowed KPIs, revenue trends, workflow queues, and stock risk"
+        }
+      ],
+      "challenges": [
+        "The customer-facing website and internal ERP needed clearer ownership so public pages could stay lightweight while admin workflows, functions, and Prisma migrations lived in the portal app.",
+        "Retail sales, staff-created POS orders, and rental reservations shared inventory but followed different workflows, creating overbooking risk and inconsistent stock state transitions.",
+        "Delivery, documents, accounting, CRM follow-up, marketing, maintenance, HR, timesheets, and newer operations workflows needed to stay visible in the portal without leaking admin concerns back into the public website."
+      ],
+      "storefrontShowcase": {
+        "label": "[Website + Portal ERP]",
+        "headline": "THE PUBLIC WEBSITE NOW HANDS OPERATIONAL WORK TO A DEDICATED PORTAL BACKEND.",
+        "paragraphs": [
+          "Customers move through shopping, rentals, booking, checkout, and support/contact pages while staff and managers use a role-aware portal for CRM, POS, inventory, bookings, finance, fulfillment, and team workflows.",
+          "Portal-owned Express API handlers write to shared order, booking, inventory, delivery, document, accounting, HR, and operations services, while shared organization utilities keep requests aligned across the split apps."
+        ],
+        "image": "/imgs/mockups/reebs/REEBS_1.png"
+      },
+      "diagrams": [
+        {
+          "id": "system-layout",
+          "type": "architecture",
+          "title": "Architecture Diagram",
+          "caption": "Public website, admin portal, portal-owned functions, data layer, shared packages, and external integrations.",
+          "ariaLabel": "System architecture showing a kids party shop and rental business public website, admin portal, POS order builder, shared workspace packages, portal API handlers, PostgreSQL, WhatsApp and push notifications, and geocoding services.",
+          "nodes": [
+            {
+              "id": "website",
+              "label": "Public Website",
+              "detail": "Shop, rentals, book, cart",
+              "x": 13,
+              "y": 18,
+              "tone": "accent"
+            },
+            {
+              "id": "checkout",
+              "label": "Checkout Flow",
+              "detail": "Customer orders",
+              "x": 43,
+              "y": 5,
+              "tone": "light"
+            },
+            {
+              "id": "booking-flow",
+              "label": "Booking Flow",
+              "detail": "Rental intake",
+              "x": 57,
+              "y": 5,
+              "tone": "light"
+            },
+            {
+              "id": "portal",
+              "label": "Admin Portal",
+              "detail": "ERP and staff routes",
+              "x": 87,
+              "y": 18,
+              "tone": "accent"
+            },
+            {
+              "id": "shared",
+              "label": "Shared Packages",
+              "detail": "Shell, org, template config",
+              "x": 50,
+              "y": 31,
+              "tone": "light"
+            },
+            {
+              "id": "pos",
+              "label": "POS Order Builder",
+              "detail": "Search, SKU, barcode input",
+              "x": 86,
+              "y": 42,
+              "tone": "light"
+            },
+            {
+              "id": "scan",
+              "label": "Future Camera Scan",
+              "detail": "Planned item lookup flow",
+              "x": 18,
+              "y": 43,
+              "tone": "base"
+            },
+            {
+              "id": "api",
+              "label": "Portal Functions API",
+              "detail": "Auth, rules, writes",
+              "x": 50,
+              "y": 56,
+              "tone": "accent"
+            },
+            {
+              "id": "prisma",
+              "label": "Prisma ORM",
+              "detail": "Schema and migrations",
+              "x": 42,
+              "y": 75,
+              "tone": "light"
+            },
+            {
+              "id": "db",
+              "label": "PostgreSQL Database",
+              "detail": "Operational source of truth",
+              "x": 58,
+              "y": 84,
+              "tone": "light"
+            },
+            {
+              "id": "whatsapp",
+              "label": "WhatsApp Alerts",
+              "detail": "Manager messages",
+              "x": 14,
+              "y": 87,
+              "tone": "base"
+            },
+            {
+              "id": "push",
+              "label": "Push Notifications",
+              "detail": "Manager alerts",
+              "x": 28,
+              "y": 87,
+              "tone": "base"
+            },
+            {
+              "id": "geocode",
+              "label": "Geocoding Services",
+              "detail": "Nominatim with Google fallback",
+              "x": 82,
+              "y": 87,
+              "tone": "base"
+            }
+          ],
+          "edges": [
+            {
+              "from": "website",
+              "to": "api",
+              "label": "public APIs",
+              "labelT": 0.48,
+              "labelOffset": -1.4
+            },
+            {
+              "from": "checkout",
+              "to": "api",
+              "label": "orders",
+              "labelT": 0.54,
+              "labelOffset": -1.8
+            },
+            {
+              "from": "booking-flow",
+              "to": "api",
+              "label": "bookings"
+            },
+            {
+              "from": "portal",
+              "to": "api",
+              "label": "staff APIs",
+              "labelT": 0.52,
+              "labelOffset": 1.6
+            },
+            {
+              "from": "portal",
+              "to": "pos",
+              "label": "walk-in sales"
+            },
+            {
+              "from": "pos",
+              "to": "api",
+              "label": "create order"
+            },
+            {
+              "from": "scan",
+              "to": "pos",
+              "label": "planned scan input"
+            },
+            {
+              "from": "website",
+              "to": "shared",
+              "label": "runtime helpers",
+              "labelT": 0.5,
+              "labelOffset": 1.4
+            },
+            {
+              "from": "portal",
+              "to": "shared",
+              "label": "shell and org scope",
+              "labelT": 0.5,
+              "labelOffset": -1.4
+            },
+            {
+              "from": "shared",
+              "to": "api",
+              "label": "headers and config"
+            },
+            {
+              "from": "api",
+              "to": "prisma",
+              "label": "data access"
+            },
+            {
+              "from": "prisma",
+              "to": "db",
+              "label": "SQL queries"
+            },
+            {
+              "from": "api",
+              "to": "whatsapp",
+              "label": "WhatsApp notices"
+            },
+            {
+              "from": "api",
+              "to": "push",
+              "label": "push notices"
+            },
+            {
+              "from": "api",
+              "to": "geocode",
+              "label": "address lookup"
+            }
+          ]
+        },
+        {
+          "id": "database-layout",
+          "type": "class",
+          "title": "Database Class Diagram",
+          "caption": "Core portal-owned classes and relationships behind customer flows, operations, inventory, and finance.",
+          "ariaLabel": "Database class diagram showing organization, users, customers, products, orders and bookings, stock movements, documents, financials, maintenance, vendors, timesheets, roles, and marketing records.",
+          "nodes": [
+            {
+              "id": "org",
+              "label": "Organization",
+              "tone": "accent",
+              "attributes": [
+                "id: uuid",
+                "name: string",
+                "slug: string",
+                "settings: json",
+                "status: enum"
+              ]
+            },
+            {
+              "id": "user",
+              "label": "User",
+              "tone": "light",
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "roleId: fk",
+                "email: string",
+                "status: enum"
+              ]
+            },
+            {
+              "id": "employeeProfile",
+              "label": "EmployeeProfile",
+              "tone": "light",
+              "attributes": [
+                "id: uuid",
+                "userId: fk",
+                "name: string",
+                "phone: string",
+                "position: string"
+              ]
+            },
+            {
+              "id": "role",
+              "label": "Role",
+              "tone": "light",
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "name: string",
+                "permissions: json"
+              ]
+            },
+            {
+              "id": "customers",
+              "label": "Customer",
+              "tone": "light",
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "name: string",
+                "phone: string",
+                "address: json"
+              ]
+            },
+            {
+              "id": "contactRequest",
+              "label": "ContactRequest",
+              "tone": "light",
+              "attributes": [
+                "id: serial",
+                "customerId: fk",
+                "status: string",
+                "followUpDueAt: datetime"
+              ]
+            },
+            {
+              "id": "customerActivity",
+              "label": "CustomerActivity",
+              "tone": "light",
+              "attributes": [
+                "id: serial",
+                "customerId: fk",
+                "type: string",
+                "status: string",
+                "dueAt: datetime"
+              ]
+            },
+            {
+              "id": "products",
+              "label": "Product",
+              "tone": "accent",
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "sku: string",
+                "barcode: string",
+                "stockType: enum"
+              ]
+            },
+            {
+              "id": "order",
+              "label": "Order",
+              "tone": "accent",
+              "attributes": [
+                "id: uuid",
+                "customerId: fk",
+                "channel: enum",
+                "status: enum",
+                "total: decimal"
+              ]
+            },
+            {
+              "id": "booking",
+              "label": "Booking",
+              "tone": "accent",
+              "attributes": [
+                "id: uuid",
+                "customerId: fk",
+                "eventDate: datetime",
+                "status: enum",
+                "total: decimal"
+              ]
+            },
+            {
+              "id": "orderItem",
+              "label": "OrderItem",
+              "tone": "light",
+              "attributes": [
+                "id: uuid",
+                "orderId: fk",
+                "productId: fk",
+                "quantity: int",
+                "unitPrice: decimal"
+              ]
+            },
+            {
+              "id": "bookingItem",
+              "label": "BookingItem",
+              "tone": "light",
+              "attributes": [
+                "id: uuid",
+                "bookingId: fk",
+                "productId: fk",
+                "quantity: int",
+                "rentalPrice: decimal"
+              ]
+            },
+            {
+              "id": "stock",
+              "label": "StockMovement",
+              "tone": "light",
+              "attributes": [
+                "id: uuid",
+                "productId: fk",
+                "sourceType: enum",
+                "quantityDelta: int",
+                "createdAt: datetime"
+              ]
+            },
+            {
+              "id": "delivery",
+              "label": "Delivery",
+              "tone": "light",
+              "attributes": [
+                "id: uuid",
+                "orderId: fk",
+                "bookingId: fk",
+                "status: enum",
+                "scheduledAt: datetime"
+              ]
+            },
+            {
+              "id": "document",
+              "label": "Document",
+              "tone": "light",
+              "attributes": [
+                "id: uuid",
+                "orderId: fk",
+                "bookingId: fk",
+                "type: enum",
+                "fileUrl: string"
+              ]
+            },
+            {
+              "id": "expense",
+              "label": "Expense",
+              "tone": "base",
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "category: string",
+                "amount: decimal",
+                "postedAt: datetime"
+              ]
+            },
+            {
+              "id": "financialRecord",
+              "label": "FinancialRecord",
+              "tone": "base",
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "sourceType: enum",
+                "amount: decimal",
+                "postedAt: datetime"
+              ]
+            },
+            {
+              "id": "maintenance",
+              "label": "Maintenance",
+              "tone": "base",
+              "attributes": [
+                "id: uuid",
+                "productId: fk",
+                "vendorId: fk",
+                "status: enum",
+                "scheduledAt: datetime"
+              ]
+            },
+            {
+              "id": "vendor",
+              "label": "Vendor",
+              "tone": "base",
+              "attributes": [
+                "id: uuid",
+                "organizationId: fk",
+                "name: string",
+                "phone: string",
+                "serviceType: string"
+              ]
+            },
+            {
+              "id": "timesheet",
+              "label": "Timesheet",
+              "tone": "base",
+              "attributes": [
+                "id: uuid",
+                "userId: fk",
+                "clockIn: datetime",
+                "clockOut: datetime",
+                "status: enum"
+              ]
+            }
+          ],
+          "edges": [
+            {
+              "from": "org",
+              "to": "user",
+              "label": "1 -> many"
+            },
+            {
+              "from": "org",
+              "to": "role",
+              "label": "1 -> many"
+            },
+            {
+              "from": "org",
+              "to": "customers",
+              "label": "1 -> many"
+            },
+            {
+              "from": "org",
+              "to": "products",
+              "label": "1 -> many"
+            },
+            {
+              "from": "org",
+              "to": "expense",
+              "label": "1 -> many"
+            },
+            {
+              "from": "org",
+              "to": "vendor",
+              "label": "1 -> many"
+            },
+            {
+              "from": "role",
+              "to": "user",
+              "label": "1 -> many"
+            },
+            {
+              "from": "user",
+              "to": "employeeProfile",
+              "label": "1 -> 1"
+            },
+            {
+              "from": "user",
+              "to": "timesheet",
+              "label": "1 -> many"
+            },
+            {
+              "from": "customers",
+              "to": "order",
+              "label": "1 -> many"
+            },
+            {
+              "from": "customers",
+              "to": "booking",
+              "label": "1 -> many"
+            },
+            {
+              "from": "customers",
+              "to": "contactRequest",
+              "label": "1 -> many"
+            },
+            {
+              "from": "customers",
+              "to": "customerActivity",
+              "label": "1 -> many"
+            },
+            {
+              "from": "order",
+              "to": "orderItem",
+              "label": "1 -> many"
+            },
+            {
+              "from": "booking",
+              "to": "bookingItem",
+              "label": "1 -> many"
+            },
+            {
+              "from": "products",
+              "to": "orderItem",
+              "label": "1 -> many"
+            },
+            {
+              "from": "products",
+              "to": "bookingItem",
+              "label": "1 -> many"
+            },
+            {
+              "from": "orderItem",
+              "to": "stock",
+              "label": "creates"
+            },
+            {
+              "from": "bookingItem",
+              "to": "stock",
+              "label": "creates"
+            },
+            {
+              "from": "order",
+              "to": "delivery",
+              "label": "1 -> many"
+            },
+            {
+              "from": "booking",
+              "to": "delivery",
+              "label": "1 -> many"
+            },
+            {
+              "from": "order",
+              "to": "document",
+              "label": "1 -> many"
+            },
+            {
+              "from": "booking",
+              "to": "document",
+              "label": "1 -> many"
+            },
+            {
+              "from": "order",
+              "to": "financialRecord",
+              "label": "rolls into"
+            },
+            {
+              "from": "booking",
+              "to": "financialRecord",
+              "label": "rolls into"
+            },
+            {
+              "from": "products",
+              "to": "maintenance",
+              "label": "1 -> many"
+            },
+            {
+              "from": "vendor",
+              "to": "maintenance",
+              "label": "1 -> many"
+            }
+          ]
+        }
+      ],
+      "sections": [
+        {
+          "id": "operations-dashboard",
+          "title": "Operational Dashboard and Analytics",
+          "image": "/imgs/mockups/reebs/REEBS_2.png",
+          "summary": "The portal home turns live operational records into role-aware priorities, trend context, and direct routes into the work that needs attention.",
+          "cards": [
+            {
+              "title": "Windowed KPIs",
+              "detail": "Orders, bookings, revenue, stock value, and average order value can be reviewed across practical time windows."
+            },
+            {
+              "title": "Revenue mix + trend",
+              "detail": "Retail and rental revenue are compared with operating expenses and net-profit context."
+            },
+            {
+              "title": "Assigned work",
+              "detail": "Due-today, overdue, and personally assigned orders or bookings are surfaced without searching across modules."
+            },
+            {
+              "title": "Inventory risk",
+              "detail": "Low-stock items, booking conflicts, reorder pressure, and operational exceptions become actionable dashboard signals."
+            }
+          ]
+        },
+        {
+          "id": "commerce-layer",
+          "title": "Commerce Layer (Public Website)",
+          "image": "/imgs/mockups/reebs/REEBS_14.png",
+          "summary": "The public layer stays focused on the kids party shop and rental customer journey: informational pages, product discovery, rentals, cart, checkout, and booking forms.",
+          "cards": [
+            {
+              "title": "Shop + rentals",
+              "detail": "Public browsing for retail items and rental inventory without exposing admin routes."
+            },
+            {
+              "title": "Checkout path",
+              "detail": "Customer capture and order creation through the portal-owned createOrder function."
+            },
+            {
+              "title": "Booking intake",
+              "detail": "Event details and rental items posted from the website into the bookings function."
+            },
+            {
+              "title": "Support content",
+              "detail": "FAQ, contact, delivery, refund, privacy, and terms pages reduce pre-booking friction."
+            },
+            {
+              "title": "CRM requests",
+              "detail": "Contact briefs create CRM customer records, request rows, and follow-up activity for staff."
+            }
+          ]
+        },
+        {
+          "id": "crm-lead-flow",
+          "title": "CRM and Lead Follow-up Module",
+          "image": "/imgs/mockups/reebs/REEBS_4.png",
+          "summary": "The contact form is no longer only an email path. Planning briefs are persisted into the portal CRM, linked to customers, and given follow-up activity so the team can track requests from intake to conversion.",
+          "cards": [
+            {
+              "title": "Customer linking",
+              "detail": "Incoming briefs match or create CRM customers by email, phone, or normalized name."
+            },
+            {
+              "title": "Request inbox foundation",
+              "detail": "Each brief stores topic, date, venue, status, source, message, and follow-up due date."
+            },
+            {
+              "title": "Activity timeline",
+              "detail": "Customer detail now shows planning requests and follow-up tasks alongside orders and bookings."
+            },
+            {
+              "title": "Email as notification",
+              "detail": "Email alerts still go out, but the CRM record becomes the operational source of truth."
+            }
+          ]
+        },
+        {
+          "id": "pos-module",
+          "title": "POS and In-Store Sales Module",
+          "image": "/imgs/mockups/reebs/REEBS_15.png",
+          "summary": "The portal includes a POS/order builder path for staff-created sales, with a future camera scanning workflow scoped for faster item lookup.",
+          "cards": [
+            {
+              "title": "Order builder",
+              "detail": "Staff can build walk-in sales from portal inventory and submit order records through the backend."
+            },
+            {
+              "title": "SKU and barcode lookup",
+              "detail": "Product search supports name, SKU, and barcode-style lookup so counter sales stay tied to catalog data."
+            },
+            {
+              "title": "Stock-aware cart lines",
+              "detail": "Selected products feed order totals while staying aligned with available inventory and downstream stock movement logic."
+            },
+            {
+              "title": "Future camera scanning",
+              "detail": "Next POS iteration can add camera-based barcode scanning for faster item capture on mobile or tablet devices."
+            }
+          ]
+        },
+        {
+          "id": "booking-orders",
+          "title": "Booking and Order Operations Module",
+          "image": "/imgs/mockups/reebs/REEBS_9.png",
+          "summary": "Retail orders, POS-created orders, and rental bookings are handled as dedicated flows but consolidated inside the portal-owned operational system.",
+          "compare": {
+            "beforeLabel": "Before",
+            "before": [
+              "Bookings, counter sales, and online orders managed across separate surfaces",
+              "Manual availability checks",
+              "No fast scan path for in-store item capture",
+              "No shared lifecycle status model"
+            ],
+            "afterLabel": "With Portal ERP",
+            "after": [
+              "Unified POS order + booking records under one platform",
+              "Product search and barcode/SKU lookup for staff sales",
+              "Future camera scanning planned for faster item capture",
+              "Availability-aware validations at API level"
+            ]
+          }
+        },
+        {
+          "id": "inventory-control",
+          "title": "Inventory and Stock Movement Module",
+          "image": "/imgs/mockups/reebs/REEBS_11.png",
+          "summary": "Inventory is managed as a portal-owned core service with stock movement logs, counts, and availability support for website, POS, and rental workflows.",
+          "cards": [
+            {
+              "title": "Stock endpoint",
+              "detail": "Controlled stock in/out operations with user attribution."
+            },
+            {
+              "title": "Activity logs",
+              "detail": "Historical movement trail for audits and variance checks."
+            },
+            {
+              "title": "Inventory counts",
+              "detail": "Count snapshots and stock valuation support."
+            },
+            {
+              "title": "Unified catalog",
+              "detail": "Products supporting website sales, POS order building, and rental workflows."
+            }
+          ]
+        },
+        {
+          "id": "financials-accounting",
+          "title": "Accounting and Financials Module",
+          "image": "/imgs/mockups/reebs/REEBS_8.png",
+          "summary": "Financial reporting, expense capture, invoicing, and P&L visibility are connected directly to live order and booking data in the portal backend.",
+          "cards": [
+            {
+              "title": "Integer-based money model",
+              "detail": "Values stored in integer cents to avoid floating-point drift."
+            },
+            {
+              "title": "Financials endpoint",
+              "detail": "Revenue split, expense totals, and profitability windows."
+            },
+            {
+              "title": "Expenses module",
+              "detail": "Category-driven operational expenses tied to users and dates."
+            },
+            {
+              "title": "Accounting view",
+              "detail": "Receipts, invoices, trends, and finance-oriented KPIs."
+            }
+          ]
+        },
+        {
+          "id": "delivery-logistics",
+          "title": "Delivery and Logistics Module",
+          "image": "/imgs/mockups/reebs/REEBS_6.png",
+          "summary": "Delivery planning and operational fulfillment are tracked from booking context through dispatch updates.",
+          "list": [
+            "Delivery board tracks route ownership and status progression.",
+            "Geocoding support maps venue addresses for planning.",
+            "Operational handoffs are visible to admin and manager roles.",
+            "Delivery context links back to order/booking records for clarity."
+          ]
+        },
+        {
+          "id": "documents-invoicing",
+          "title": "Documents and Invoicing Module",
+          "image": "/imgs/mockups/reebs/REEBS_11.png",
+          "cards": [
+            {
+              "title": "Document service",
+              "detail": "Centralized storage for operational and finance files."
+            },
+            {
+              "title": "Invoice generation",
+              "detail": "Branded invoice creation from transaction context."
+            },
+            {
+              "title": "Invoice retrieval",
+              "detail": "Detail endpoint supports review and downstream sharing."
+            },
+            {
+              "title": "Close-ready records",
+              "detail": "Receipts and invoices connected to accounting workflows."
+            }
+          ]
+        },
+        {
+          "id": "maintenance-asset-health",
+          "title": "Maintenance and Asset Health Module",
+          "image": "/imgs/mockups/reebs/REEBS_12.png",
+          "list": [
+            "Maintenance logs track service events against equipment and assets.",
+            "Vendor records support supplier contacts and lead-time context.",
+            "Asset lifecycle activity links maintenance events to operations reliability.",
+            "Operational visibility improves readiness before booking allocation."
+          ]
+        },
+        {
+          "id": "workforce-and-access",
+          "title": "HR, Timesheets, Roles, and Access",
+          "image": "/imgs/mockups/reebs/REEBS_4.png",
+          "cards": [
+            {
+              "title": "Staff authentication",
+              "detail": "Role-aware login and token-based API access."
+            },
+            {
+              "title": "HR profiles",
+              "detail": "Employee records with contact and job details."
+            },
+            {
+              "title": "Timesheets",
+              "detail": "Clock-in/out workflow support for operational crews."
+            },
+            {
+              "title": "Roles and permissions",
+              "detail": "Admin/manager/staff access control by route and module."
+            }
+          ]
+        },
+        {
+          "id": "platform-infrastructure",
+          "title": "Platform Infrastructure and Integrations",
+          "image": "/imgs/mockups/reebs/REEBS_13.png",
+          "summary": "The backend is built as portal-owned Express API handlers with organization-level scoping, shared workspace utilities, and optional third-party integrations.",
+          "list": [
+            "Functions layer covers auth, inventory, bookings, orders, delivery, documents, HR, marketing, maintenance, and financial services.",
+            "Organization scoping supports multi-tenant-ready behavior and data isolation.",
+            "WhatsApp and push-notification hooks keep managers informed on transactional events.",
+            "Module registry metadata drives admin navigation grouping and is ready for future database-backed module toggles.",
+            "Editable configuration is being moved gradually into settings/config modules, starting with finance and CRM foundations rather than hardcoded operational text.",
+            "Prisma schema and migrations maintain consistent data contracts across releases.",
+            "Public website and admin portal routes stay separated while sharing one operational source of truth through the backend."
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "label": "Read launch recap",
+          "href": "/blog/kids-party-shop-rental"
+        },
+        {
+          "label": "Book a working session",
+          "href": "https://dev.nanaabaackah.com/book",
+          "external": true
+        }
+      ]
+    },
+    {
+      "slug": "portfolio",
+      "seo": {
+        "title": "Projects | Portfolio Website (Astro + React) | By Nana",
+        "description": "Case study: Astro and React portfolio built for crawlable project storytelling, structured data, accessibility, performance, and conversion.",
+        "path": "/projects/portfolio"
+      },
+      "eyebrow": "Case study",
+      "title": "Portfolio Website (Astro + React)",
+      "summary": "A custom portfolio platform built to present projects, blog content, and service positioning in a clear narrative structure that balances brand expression with technical credibility.",
+      "heroImage": "/imgs/mockups/portfolio/PORTFOLIO_8.png",
+      "supportingImages": [
+        "/imgs/mockups/portfolio/PORTFOLIO_5.png",
+        "/imgs/mockups/portfolio/PORTFOLIO_4.png"
+      ],
+      "discoveryImage": "/imgs/mockups/portfolio/PORTFOLIO_1.png",
+      "pills": [
+        "Astro static output",
+        "React islands",
+        "Structured data",
+        "Accessibility-aware",
+        "Cloudflare-ready"
+      ],
+      "heroFacts": [
+        {
+          "label": "Deliverables",
+          "value": "Portfolio Website + Case Study Pages"
+        },
+        {
+          "label": "Stack",
+          "value": "Astro, React, React Router, Custom CSS"
+        },
+        {
+          "label": "Role",
+          "value": "Product Designer + Front-End Engineer"
+        },
+        {
+          "label": "Service",
+          "value": "Brand Experience + Front-End Delivery"
+        }
+      ],
+      "atAGlance": [
+        {
+          "label": "Product",
+          "value": "Professional portfolio and thought-leadership website"
+        },
+        {
+          "label": "Users",
+          "value": "Potential clients, hiring teams, and collaborators"
+        },
+        {
+          "label": "Goal",
+          "value": "Showcase capability through detailed case studies and clear conversion paths"
+        },
+        {
+          "label": "Tools",
+          "value": "Astro, React, React Router, Custom CSS, sitemap and static deployment workflow"
+        }
+      ],
+      "stats": [
+        {
+          "value": "5+",
+          "label": "Featured project case studies"
+        },
+        {
+          "value": "2 content types",
+          "label": "Project + blog architecture"
+        },
+        {
+          "value": "Mobile-first",
+          "label": "Responsive layout strategy"
+        },
+        {
+          "value": "Reusable",
+          "label": "Structured detail-page framework"
+        }
+      ],
+      "challenges": [
+        "The portfolio needed to communicate both design thinking and engineering depth without overwhelming first-time visitors with dense technical content.",
+        "Project narratives had to be modular and reusable so new case studies could be added quickly while maintaining consistent quality and structure.",
+        "The website needed to feel distinctive in presentation but still stay readable, performant, and accessible across desktop and mobile devices."
+      ],
+      "storefrontShowcase": {
+        "label": "[Portfolio Experience]",
+        "headline": "THE WEBSITE COMBINES BRAND STORYTELLING WITH STRUCTURED TECHNICAL BREAKDOWNS.",
+        "paragraphs": [
+          "Each section is intentionally sequenced to guide visitors from context to implementation details, helping them understand both outcomes and process.",
+          "Under the visual layer, reusable page patterns and content blocks make it easy to scale project and blog content without redesigning the site structure for every update."
+        ],
+        "image": "/imgs/mockups/portfolio/PORTFOLIO_10.png"
+      },
+      "sections": [
+        {
+          "id": "strategy",
+          "title": "Content and Narrative Strategy",
+          "image": "/imgs/mockups/portfolio/PORTFOLIO_6.png",
+          "list": [
+            "Mapped audience intent into clear paths for services, projects, and contact.",
+            "Built case-study storytelling around context, constraints, decisions, and outcomes.",
+            "Created consistent section architecture so every project page remains easy to scan.",
+            "Balanced visual personality with direct, evidence-based technical writing."
+          ]
+        },
+        {
+          "id": "information-architecture",
+          "title": "Information Architecture",
+          "image": "/imgs/mockups/portfolio/PORTFOLIO_7.png",
+          "cards": [
+            {
+              "title": "Route system",
+              "detail": "Dedicated routes for Home, About, Projects, Contact, Blog, and dynamic detail pages."
+            },
+            {
+              "title": "Project data model",
+              "detail": "Astro generates a crawlable route for each case study from structured content objects."
+            },
+            {
+              "title": "Blog structure",
+              "detail": "Article routes reuse shared metadata, structured data, and body sections."
+            },
+            {
+              "title": "Navigation clarity",
+              "detail": "Global navigation and page hierarchy reduce click uncertainty."
+            }
+          ]
+        },
+        {
+          "id": "frontend-execution",
+          "title": "Frontend Execution",
+          "image": "/imgs/mockups/portfolio/PORTFOLIO_9.png",
+          "cards": [
+            {
+              "title": "Component reuse",
+              "detail": "Shared UI blocks for CTAs, image handling, metadata, and page sections."
+            },
+            {
+              "title": "Animation layer",
+              "detail": "Scroll-reveal and motion accents support hierarchy without distracting from content."
+            },
+            {
+              "title": "Theme support",
+              "detail": "Light and dark modes are coordinated through global design tokens."
+            },
+            {
+              "title": "Media handling",
+              "detail": "Mockups and visuals are mapped per project for clear contextual storytelling."
+            }
+          ]
+        },
+        {
+          "id": "quality",
+          "title": "Performance, Accessibility, and SEO",
+          "image": "/imgs/mockups/portfolio/PORTFOLIO_2.png",
+          "list": [
+            "Route-level titles, descriptions, canonicals, Open Graph data, schema markup, robots rules, and sitemap output.",
+            "Semantic headings, readable type scaling, and keyboard-friendly interaction patterns.",
+            "Build-time media optimization and lazy loading reduce image delivery cost below the fold.",
+            "Astro emits crawlable route-specific HTML while a focused React island preserves the interactive experience.",
+            "Automated SEO, local-link, asset, duplicate-ID, security-header, and performance-budget checks protect each release."
+          ]
+        },
+        {
+          "id": "outcomes",
+          "title": "Outcome and Ongoing Iteration",
+          "image": "/imgs/mockups/portfolio/PORTFOLIO_3.png",
+          "compare": {
+            "beforeLabel": "Before",
+            "before": [
+              "Portfolio content existed in fragmented or static formats",
+              "Limited space for process-level project storytelling",
+              "Harder to maintain consistency across new case studies",
+              "Fewer structured pathways to contact and conversion"
+            ],
+            "afterLabel": "After",
+            "after": [
+              "Unified website with scalable project and blog architecture",
+              "Detailed case-study format that shows decision-making and implementation",
+              "Reusable content model for faster ongoing updates",
+              "Clear conversion routes through CTAs and contact flows"
+            ]
+          }
+        }
+      ],
+      "actions": [
+        {
+          "label": "View GitHub profile",
+          "href": "https://github.com/nanaabaackah/",
+          "external": true
+        },
+        {
+          "label": "Visit live website",
+          "href": "https://nanaabaackah.com",
+          "external": true
+        },
+        {
+          "label": "Back to projects",
+          "href": "/projects"
+        }
+      ]
+    }
+  ],
+  "articles": {
+    "featured": {
+      "title": "Shipping ERP changes without stalling operations",
+      "date": "2025-01-10",
+      "readTime": "7 min read",
+      "summary": "How I blend discovery, change management, and incremental releases so teams keep moving while the stack evolves.",
+      "highlights": [
+        "Start with a one-week intake to map workflows, owners, and quick automation wins.",
+        "Ship behind feature flags with tight release notes so nothing surprises finance or ops.",
+        "Pair adoption reviews with office hours to keep usage high long after launch."
+      ],
+      "tags": [
+        "ERP delivery",
+        "Change management",
+        "Product ops"
+      ]
+    },
+    "cards": [
+      {
+        "title": "Building Smarter Workflows with Odoo: My Journey Customising a Full ERP for Real Operations",
+        "date": "2024-04-20",
+        "readTime": "6 min read",
+        "image": "/imgs/projects/erp-case.png",
+        "summary": "How I turned a standard Odoo install into a tailored operations engine—automating approvals, connecting CRM to projects, and giving leaders clearer visibility.",
+        "takeaways": [
+          "Built end-to-end project workflows across Surveying, Engineering, and Construction with automated approvals.",
+          "Shipped director/admin reporting views, branded QWeb PDFs, and notification rules that matched real processes.",
+          "Kept migrations and performance stable while extending models, fields, and API integrations via GitHub Actions."
+        ],
+        "tags": [
+          "ERP",
+          "Odoo",
+          "Automation"
+        ],
+        "cta": {
+          "label": "Read Odoo ERP customisation story",
+          "href": "/projects/odoo"
+        }
+      },
+      {
+        "title": "Rebuilding a Company Intranet: From Static Pages to a Modern Internal Hub",
+        "date": "2025-01-15",
+        "readTime": "5 min read",
+        "image": "/imgs/article2.png",
+        "summary": "How I rebuilt IBW Surveyors’ intranet from a cluttered Google Site into a structured, branded hub with searchable resources and embedded tools.",
+        "takeaways": [
+          "Restructured navigation, onboarding, and policy libraries to cut page sprawl and duplicate content.",
+          "Shipped branded layouts with custom HTML/CSS/JS, reporting views, and interactive forms that teams can maintain.",
+          "Worked around Google Sites limits while integrating BigQuery reporting and Google Workspace tools."
+        ],
+        "tags": [
+          "Intranet",
+          "UX",
+          "Enablement"
+        ],
+        "cta": {
+          "label": "Read the intranet reconstruction story",
+          "href": "/projects/reconstruction"
+        }
+      },
+      {
+        "title": "Creating an Internal Learning Portal to Support Organizational Growth",
+        "date": "2025-02-05",
+        "readTime": "5 min read",
+        "image": "/imgs/article.png",
+        "summary": "I built an internal learning portal so staff could find training videos, SOPs, and role-based paths in one accessible, structured place.",
+        "takeaways": [
+          "Designed topic-based sections with visual lesson cards and embedded videos/docs.",
+          "Organized tracks from beginner to advanced plus role-specific paths to reduce overwhelm.",
+          "Used Google Sites/Notion patterns with simple forms/quizzes so teams could self-serve."
+        ],
+        "tags": [
+          "Learning",
+          "Enablement",
+          "UX"
+        ],
+        "cta": {
+          "label": "Read the intranet redesign story",
+          "href": "/projects/reconstruction"
+        }
+      },
+      {
+        "title": "Rebuilding My Portfolio: A Blend of Creativity, Code, and Continuous Iteration",
+        "date": "2025-02-25",
+        "readTime": "6 min read",
+        "image": "/imgs/projects/website-case.png",
+        "summary": "A look at how I evolved my portfolio from a static page into a React/Vite build with motion, accessibility, automation, and a plan for a full build-series.",
+        "takeaways": [
+          "Built a React/Vite SPA with animated hero, dynamic projects grid, and light, intentional styling.",
+          "Kept performance and accessibility front and center with Lighthouse goals, Playwright + axe tests, and SEO tweaks.",
+          "Automated content touches (Zapier → Sheets for Instagram pulls) and scoped next steps for blog + interactive case studies."
+        ],
+        "tags": [
+          "Portfolio",
+          "Frontend",
+          "Accessibility"
+        ],
+        "cta": {
+          "label": "Follow the portfolio build series",
+          "href": "/blog/portfolio"
+        }
+      },
+      {
+        "title": "Launching a Live Kids Party Shop + Rental Portal ERP",
+        "date": "2025-03-05",
+        "readTime": "7 min read",
+        "image": "/imgs/projects/dashboard-case.png",
+        "summary": "How I split a kids party shop and rental business into a live customer website, dedicated portal backend, and admin ERP for rentals, sales, finance, and operations.",
+        "takeaways": [
+          "Public website routes shoppers and rental customers through discovery, cart, checkout, and booking flows.",
+          "POS/order builder supports staff-created sales with product search, SKU/barcode lookup, and stock-aware cart lines.",
+          "Portal-owned Express API handlers centralize orders, bookings, inventory, accounting, documents, and delivery.",
+          "Future camera scanning is scoped as the next step for faster in-store item capture."
+        ],
+        "tags": [
+          "Full-stack",
+          "ERP",
+          "E-commerce"
+        ],
+        "cta": {
+          "label": "Read the launch recap",
+          "href": "/blog/kids-party-shop-rental"
+        }
+      },
+      {
+        "title": "Setting Up a Stock Management System That Stays Accurate",
+        "date": "2025-04-02",
+        "readTime": "5 min read",
+        "image": "/imgs/projects/case-study-mobdesk.png",
+        "summary": "A setup playbook for unified inventory: item masters, movement logs, vendor context, and reporting that keeps retail and rentals aligned.",
+        "takeaways": [
+          "Standardize the catalog for retail and rental items with clear availability rules.",
+          "Use audit logs and movement reasons to keep stock trustworthy across teams.",
+          "Connect vendors, maintenance checks, and delivery schedules to inventory."
+        ],
+        "tags": [
+          "Inventory",
+          "Operations",
+          "ERP"
+        ],
+        "cta": {
+          "label": "Read the stock setup playbook",
+          "href": "/blog/stock-management"
+        }
+      },
+      {
+        "title": "Snowflake World Tour Toronto: data apps & AI, responsibly",
+        "date": "2025-09-15",
+        "readTime": "4 min read",
+        "image": "/imgs/snowflake/IMG_4979.PNG",
+        "summary": "Governance-first takeaways from Snowflake World Tour—Native Apps, AI workloads, and telemetry to keep data products reliable.",
+        "takeaways": [
+          "Ship AI features with clear SLIs—latency, cost, and model drift thresholds.",
+          "Use Native App-style packaging for safer data sharing and rollbacks.",
+          "Tie reporting to ownership, access controls, and observability before adding data."
+        ],
+        "tags": [
+          "Data",
+          "AI",
+          "Governance"
+        ],
+        "cta": {
+          "label": "Read the Snowflake recap",
+          "href": "/blog/snowflake"
+        }
+      },
+      {
+        "title": "GDG DevFest Toronto: weekend of AI, mobile, and cloud",
+        "date": "2025-11-18",
+        "readTime": "3 min read",
+        "image": "/imgs/devfest/IMG_6445.jpg",
+        "summary": "Notes from DevFest Toronto—sessions on AI, mobile, and cloud that sparked ideas for faster onboarding and team enablement.",
+        "takeaways": [
+          "Rapid prototyping with LLMs: ship draft flows, then validate with real data and guardrails.",
+          "Mobile-first isn’t optional: performance budgets and offline-first patterns keep experiences resilient.",
+          "Enablement matters: bring talks home as playbooks, not just slides."
+        ],
+        "tags": [
+          "Community",
+          "AI",
+          "Cloud"
+        ],
+        "cta": {
+          "label": "Read the DevFest recap",
+          "href": "/blog/devfest"
+        }
+      }
+    ],
+    "quickNotes": [
+      "Keep a running changelog in the same place as your meeting notes.",
+      "Define “done” with a single screenshot or Loom per feature—no walls of text.",
+      "Adoption > features: I’d rather ship one sticky workflow than five unused ones.",
+      "Accessibility checks belong in the definition of done, not a retro.",
+      "Reporting needs an owner; otherwise it turns into wallpaper."
+    ],
+    "readingList": [
+      {
+        "title": "Building better release trains for SaaS teams",
+        "source": "LeadDev Live",
+        "href": "https://leaddev.com"
+      },
+      {
+        "title": "Operational analytics with Snowflake Native Apps",
+        "source": "Snowflake Blog",
+        "href": "https://www.snowflake.com/blog/"
+      },
+      {
+        "title": "Practical systems thinking for product teams",
+        "source": "Systems School",
+        "href": "https://systemsschool.org"
+      }
+    ]
+  },
+  "articlePages": [
+    {
+      "slug": "devfest",
+      "seo": {
+        "title": "GDG DevFest Toronto Recap | By Nana",
+        "description": "Highlights from DevFest Toronto across AI, mobile, and cloud delivery and what I applied after the event.",
+        "path": "/blog/devfest"
+      },
+      "eyebrow": "Conference recap",
+      "title": "GDG DevFest Toronto: AI, mobile, and cloud takeaways",
+      "summary": "A weekend of talks and workshops that sparked practical ideas for LLM prototyping, mobile reliability, and team enablement.",
+      "tags": [
+        "AI & LLMs",
+        "Mobile UX",
+        "Cloud delivery"
+      ],
+      "quickFacts": [
+        {
+          "label": "Format",
+          "value": "Conference recap"
+        },
+        {
+          "label": "Location",
+          "value": "Toronto"
+        },
+        {
+          "label": "Focus",
+          "value": "AI, mobile, and cloud delivery"
+        }
+      ],
+      "sections": [
+        {
+          "id": "devfest-highlights",
+          "title": "Quick highlights",
+          "list": [
+            "LLM-assisted prototyping works when paired with guardrails and real data checks.",
+            "Mobile-first delivery needs explicit performance budgets and offline behavior.",
+            "Enablement beats hype: talks should become playbooks teams can run next week."
+          ]
+        },
+        {
+          "id": "devfest-sessions",
+          "title": "Sessions that stuck",
+          "cards": [
+            {
+              "title": "Building AI features responsibly",
+              "detail": "Guardrails, evals, and user education matter more than novelty.",
+              "tag": "AI / Responsible AI"
+            },
+            {
+              "title": "Modern Android & Flutter UX",
+              "detail": "Motion, accessibility, and state discipline keep mobile experiences trustworthy.",
+              "tag": "Mobile / UI"
+            },
+            {
+              "title": "Cloud-native delivery",
+              "detail": "Smaller services and clear SLIs improve post-release learning loops.",
+              "tag": "Cloud / Delivery"
+            }
+          ]
+        },
+        {
+          "id": "devfest-apply",
+          "title": "What I am applying",
+          "list": [
+            "Run one-week LLM spikes for onboarding drafts, then validate before rollout.",
+            "Add mobile performance budgets and low-bandwidth tests before release.",
+            "Package launch learnings into Loom + checklist + rollback notes."
+          ]
+        },
+        {
+          "id": "devfest-gallery",
+          "title": "Scenes from DevFest",
+          "gallery": [
+            {
+              "src": "/imgs/devfest/IMG_6443.jpg",
+              "alt": "DevFest Toronto stage and audience"
+            },
+            {
+              "src": "/imgs/devfest/IMG_6445.jpg",
+              "alt": "Speaker session at DevFest Toronto"
+            },
+            {
+              "src": "/imgs/devfest/IMG_6459.jpg",
+              "alt": "Workshop seating and participants"
+            },
+            {
+              "src": "/imgs/devfest/IMG_6449.jpg",
+              "alt": "Attendees networking at DevFest"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "snowflake",
+      "seo": {
+        "title": "Snowflake World Tour Toronto Recap | By Nana",
+        "description": "Governance-first notes from Snowflake World Tour on Native Apps, AI workloads, and reliable data delivery.",
+        "path": "/blog/snowflake"
+      },
+      "eyebrow": "Conference recap",
+      "title": "Snowflake World Tour Toronto: Data Apps, AI, and Governance",
+      "summary": "What clicked most: shipping AI/data features with clear SLIs, stronger access controls, and repeatable release patterns.",
+      "tags": [
+        "Data platforms",
+        "AI workloads",
+        "Governance"
+      ],
+      "quickFacts": [
+        {
+          "label": "Format",
+          "value": "Conference recap"
+        },
+        {
+          "label": "Event",
+          "value": "Snowflake World Tour"
+        },
+        {
+          "label": "Focus",
+          "value": "Data apps, AI, governance"
+        }
+      ],
+      "sections": [
+        {
+          "id": "snowflake-highlights",
+          "title": "Quick highlights",
+          "list": [
+            "Native App patterns help package data products safely.",
+            "LLM workloads need latency/cost/drift thresholds defined up front.",
+            "Observability + least-privilege access are core to trusted reporting systems."
+          ]
+        },
+        {
+          "id": "snowflake-sessions",
+          "title": "Sessions that stuck",
+          "cards": [
+            {
+              "title": "Snowflake Native Apps",
+              "detail": "Packaged distribution + access controls for safer external/internal data delivery.",
+              "tag": "Native Apps / Governance"
+            },
+            {
+              "title": "LLM workloads on Snowflake",
+              "detail": "Telemetry and budget controls keep AI-assisted features reliable.",
+              "tag": "AI / Observability"
+            },
+            {
+              "title": "Secure data sharing",
+              "detail": "Lineage and audit trails are mandatory for regulated or high-risk reporting.",
+              "tag": "Security / Compliance"
+            }
+          ]
+        },
+        {
+          "id": "snowflake-apply",
+          "title": "What I am applying",
+          "list": [
+            "Define SLIs for AI-assisted reporting: latency, cost per request, drift thresholds.",
+            "Strengthen data lineage and access controls before adding new data feeds.",
+            "Pilot versioned package + rollback patterns for internal data products."
+          ]
+        },
+        {
+          "id": "snowflake-gallery",
+          "title": "Scenes from the tour",
+          "gallery": [
+            {
+              "src": "/imgs/snowflake/IMG_4980.PNG",
+              "alt": "Snowflake Toronto event venue"
+            },
+            {
+              "src": "/imgs/snowflake/IMG_4981.PNG",
+              "alt": "Snowflake session slide"
+            },
+            {
+              "src": "/imgs/snowflake/IMG_4982.PNG",
+              "alt": "Snowflake workshop in progress"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "portfolio",
+      "seo": {
+        "title": "Rebuilding My Portfolio | By Nana",
+        "description": "Build-series notes on evolving a portfolio into a high-performance, accessible React/Vite experience.",
+        "path": "/blog/portfolio"
+      },
+      "eyebrow": "Build series",
+      "title": "Rebuilding my portfolio: creativity, code, and iteration",
+      "summary": "From static page to animated React/Vite experience, this documents how I balance personality, performance, and accessibility.",
+      "tags": [
+        "Frontend",
+        "Accessibility",
+        "Performance"
+      ],
+      "quickFacts": [
+        {
+          "label": "Format",
+          "value": "Build series"
+        },
+        {
+          "label": "Stack",
+          "value": "React + Vite"
+        },
+        {
+          "label": "Focus",
+          "value": "Motion, a11y, performance"
+        }
+      ],
+      "sections": [
+        {
+          "id": "portfolio-pillars",
+          "title": "Approach pillars",
+          "list": [
+            "Ship in slices: design → scaffold → animate → test.",
+            "Accessibility first: focus, contrast, and test coverage.",
+            "Measure and tune with Lighthouse and bundle/perf checks."
+          ]
+        },
+        {
+          "id": "portfolio-built",
+          "title": "What I have built so far",
+          "cards": [
+            {
+              "title": "React/Vite SPA",
+              "detail": "Fast dev loop with route-driven rendering."
+            },
+            {
+              "title": "Animated hero",
+              "detail": "Intentional motion and scrolling cues."
+            },
+            {
+              "title": "Dynamic projects",
+              "detail": "Data-driven cards and case-study routing."
+            },
+            {
+              "title": "Automation",
+              "detail": "Content experiments via Zapier and Sheets."
+            },
+            {
+              "title": "Tests + SEO",
+              "detail": "Playwright + metadata + performance guardrails."
+            }
+          ]
+        },
+        {
+          "id": "portfolio-challenges",
+          "title": "Challenges and solutions",
+          "cards": [
+            {
+              "title": "Personality vs performance",
+              "detail": "Scoped motion and reused primitives to keep interactions expressive but fast."
+            },
+            {
+              "title": "Lighthouse consistency",
+              "detail": "Tuned image formats, loading behavior, and route prefetch strategy."
+            },
+            {
+              "title": "Iteration speed",
+              "detail": "Tokenized spacing/type/color and kept components composable."
+            }
+          ]
+        },
+        {
+          "id": "portfolio-next",
+          "title": "What is next in the series",
+          "list": [
+            "Publish deeper posts on layout, motion, automation, and accessibility.",
+            "Add interactive case studies with process toggles.",
+            "Refine analytics around inquiries, not vanity pageviews."
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "kids-party-shop-rental",
+      "seo": {
+        "title": "Kids Party Shop + Rental Launch Recap | By Nana",
+        "description": "Launch recap for a kids party shop and rental business public website, admin portal, and Express API handlers ERP backend spanning commerce, bookings, finance, and operations.",
+        "path": "/blog/kids-party-shop-rental"
+      },
+      "eyebrow": "Launch recap",
+      "title": "Kids party shop and rental business: live website + portal ERP",
+      "summary": "A live React/Vite storefront now works with a dedicated portal and Express API handlers backend for inventory, bookings, delivery, accounting, and operations.",
+      "tags": [
+        "Full-stack",
+        "E-commerce",
+        "ERP"
+      ],
+      "quickFacts": [
+        {
+          "label": "Format",
+          "value": "Launch recap"
+        },
+        {
+          "label": "Stack",
+          "value": "React/Vite, Express API handlers, PostgreSQL"
+        },
+        {
+          "label": "Outcome",
+          "value": "Live website + portal ERP"
+        }
+      ],
+      "sections": [
+        {
+          "id": "kids-party-shop-rental-pillars",
+          "title": "Approach pillars",
+          "list": [
+            "Public website stays focused on shopping, rentals, booking, checkout, and policy content.",
+            "POS/order builder gives staff a faster path for in-store sales while staying tied to inventory and order records.",
+            "Portal app owns admin workflows, Express API handlers, Prisma migrations, and operational data.",
+            "Shared organization/auth helpers keep website and portal requests aligned without collapsing app ownership.",
+            "Future camera scanning is planned for quicker item lookup at the point of sale."
+          ]
+        },
+        {
+          "id": "kids-party-shop-rental-website",
+          "title": "Customer website highlights",
+          "cards": [
+            {
+              "title": "Shop + rental discovery",
+              "detail": "Public pages for products, rental items, cart, checkout, and booking intake."
+            },
+            {
+              "title": "Portal redirects",
+              "detail": "Staff/admin routes redirect into the dedicated portal app instead of living in the website bundle."
+            },
+            {
+              "title": "Customer support paths",
+              "detail": "FAQ, contact, delivery, refund, privacy, and terms pages stay in the customer-facing app."
+            },
+            {
+              "title": "Backend handoff",
+              "detail": "Website requests point to the deployed portal/functions host for operational writes."
+            }
+          ]
+        },
+        {
+          "id": "kids-party-shop-rental-portal",
+          "title": "Internal ERP capabilities",
+          "cards": [
+            {
+              "title": "Inventory + movement logs",
+              "detail": "Portal-owned functions manage catalog data, stock movements, counts, and activity history."
+            },
+            {
+              "title": "POS + order builder",
+              "detail": "Staff can build walk-in sales through product search, SKU/barcode lookup, stock-aware cart lines, and order submission."
+            },
+            {
+              "title": "Orders + bookings + scheduler",
+              "detail": "Retail orders, rental reservations, customer records, and schedule views run from the admin workspace."
+            },
+            {
+              "title": "Accounting + documents",
+              "detail": "Financials, expenses, invoice documents, and branded invoice generation stay tied to live transactions."
+            },
+            {
+              "title": "Ops suite",
+              "detail": "Delivery, maintenance, HR, timesheets, vendors, marketing, roles, settings, and operations workflows live in the portal."
+            }
+          ]
+        },
+        {
+          "id": "kids-party-shop-rental-challenges",
+          "title": "Challenges and solutions",
+          "cards": [
+            {
+              "title": "Hybrid inventory complexity",
+              "detail": "Handled with a unified catalog, reservations, and movement audit trails."
+            },
+            {
+              "title": "In-store sales speed",
+              "detail": "Handled with a POS/order builder now, with camera-based item scanning scoped as a future workflow."
+            },
+            {
+              "title": "Permissions + scoping",
+              "detail": "Kept organization headers, auth tokens, and role-aware portal routes explicit across the split apps."
+            },
+            {
+              "title": "Financial consistency",
+              "detail": "Kept integer-safe money handling and financial views on the backend side of the portal boundary."
+            }
+          ]
+        },
+        {
+          "id": "kids-party-shop-rental-outcomes",
+          "title": "Live outcomes",
+          "list": [
+            "Live customer website for product discovery, rentals, booking, checkout, and support pages.",
+            "POS/order builder supports staff-created sales with product search, barcode/SKU lookup, and stock-aware order lines.",
+            "Dedicated portal/backend for orders, bookings, inventory, accounting, documents, delivery, and staff workflows.",
+            "Future camera scanning is planned for faster item capture from the POS workflow.",
+            "Shared workspace utilities reduce duplication while keeping website and portal responsibilities separate."
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "stock-management",
+      "seo": {
+        "title": "Stock Management Setup Playbook | By Nana",
+        "description": "Practical playbook for setting up inventory foundations that stay accurate across retail and rentals.",
+        "path": "/blog/stock-management"
+      },
+      "eyebrow": "Inventory playbook",
+      "title": "Setting up a stock management system that stays accurate",
+      "summary": "A practical blueprint for inventory foundations: item masters, movement logs, maintenance checks, and reporting that drives action.",
+      "tags": [
+        "Inventory",
+        "Operations",
+        "ERP setup"
+      ],
+      "quickFacts": [
+        {
+          "label": "Format",
+          "value": "Inventory playbook"
+        },
+        {
+          "label": "Focus",
+          "value": "Item master + stock rules"
+        },
+        {
+          "label": "Best for",
+          "value": "Ops leads and founders"
+        }
+      ],
+      "sections": [
+        {
+          "id": "stock-signals",
+          "title": "Signals you need a formal stock system",
+          "list": [
+            "Stock tracked mainly in spreadsheets or chat.",
+            "Retail and rental items mixed without availability rules.",
+            "Delivery and pickup not tied back to inventory.",
+            "Counts drifting due to weak cycle-count routines."
+          ]
+        },
+        {
+          "id": "stock-setup",
+          "title": "Setup blueprint",
+          "cards": [
+            {
+              "title": "1) Unified item master",
+              "detail": "Standardize SKU naming, required fields, and item type."
+            },
+            {
+              "title": "2) Locations + dispatch map",
+              "detail": "Define receiving/storage/delivery zones for every movement."
+            },
+            {
+              "title": "3) Movement audit logging",
+              "detail": "Track receipts, transfers, adjustments, and returns with reasons."
+            },
+            {
+              "title": "4) Vendor + lead time linking",
+              "detail": "Connect reorder logic to supplier reality."
+            },
+            {
+              "title": "5) Maintenance safeguards",
+              "detail": "Block availability for assets flagged for service."
+            }
+          ]
+        },
+        {
+          "id": "stock-reporting",
+          "title": "Reporting views to keep stock honest",
+          "list": [
+            "Stock on hand vs committed (orders + bookings)",
+            "Stock movement audit timeline",
+            "Maintenance due + asset health",
+            "Upcoming deliveries/pickups tied to inventory"
+          ]
+        },
+        {
+          "id": "stock-takeaways",
+          "title": "Key takeaways",
+          "list": [
+            "Unified catalogs reduce double-booking and data drift.",
+            "Audit logs build trust across operations and finance.",
+            "Maintenance checks protect customer-facing availability.",
+            "Reporting should always answer: committed, at risk, and next action."
+          ]
+        }
+      ]
+    }
+  ],
+  "pageSeo": {
+    "/": {
+      "title": "Nana Aba Ackah | Business Analyst, ERP & Automation",
+      "description": "Nana Aba Ackah analyzes and automates business processes and builds ERP, SaaS, and operational web products. Explore selected systems, case studies, and practical writing."
+    },
+    "/about": {
+      "title": "About Nana Aba Ackah | Business Analyst & Product Engineer",
+      "description": "Meet Nana Aba Ackah, a Business Analyst and Product Engineer combining process analysis, automation, ERP customization, UX, and operational systems thinking.",
+      "schemaType": "ProfilePage"
+    },
+    "/resume": {
+      "title": "Business Analyst & Product Engineer Resume | Nana Aba Ackah",
+      "description": "Experience, capabilities, and selected outcomes from Nana Aba Ackah across business analysis, process automation, product engineering, ERP, UX, and technical delivery."
+    },
+    "/projects": {
+      "title": "ERP, Automation & Product Engineering Projects | By Nana",
+      "description": "Case studies covering ERP systems, operational tools, automation, ecommerce, internal platforms, and frontend product engineering by Nana Aba Ackah."
+    },
+    "/blog": {
+      "title": "Product Engineering, ERP & Automation Writing | By Nana",
+      "description": "Practical articles and field notes from Nana Aba Ackah on ERP delivery, automation, product engineering, UX, data, and reliable operations."
+    },
+    "/contact": {
+      "title": "Work With Nana Aba Ackah | Product Engineering & ERP",
+      "description": "Discuss a product, ERP, automation, operational workflow, or frontend engineering project with Nana Aba Ackah."
+    },
+    "/privacy": {
+      "title": "Privacy | By Nana",
+      "description": "How nanaabaackah.com handles contact information, browser storage, cookies, and analytics preferences."
+    },
+    "/404": {
+      "title": "Page Not Found | By Nana",
+      "description": "The requested page could not be found.",
+      "noIndex": true
+    }
+  }
+}
