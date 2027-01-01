@@ -48,7 +48,7 @@ test("the menu has a Content group with Portfolio and its two pages", async ({ p
   await page.goto("/portfolio", { waitUntil: "domcontentloaded" });
   const menu = page.getByRole("navigation", { name: "Main module navigation" });
   await expect(menu.getByRole("group", { name: "Content" }).getByRole("link", { name: "Portfolio" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Portfolio sections" }).getByRole("link")).toHaveText(["Overview", "Profile", "Experience & Skills"]);
+  await expect(page.getByRole("navigation", { name: "Portfolio sections" }).getByRole("link")).toHaveText(["Overview", "Profile", "Experience & Skills", "Projects & Case Studies"]);
 });
 
 test("with no draft, Overview checks the site first and imports only when asked", async ({ page }, testInfo) => {
@@ -121,6 +121,40 @@ test("Experience & Skills edits timeline roles, nested highlights and lists, and
   await expect.poll(() => state.saves.length).toBe(3);
   expect(state.saves[2].content.about.certificates).toEqual(["React", "Prisma Essentials"]);
 });
+
+test("Projects & Case Studies edits cards and a case study, and keeps its address fixed", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await mockApi(page);
+  await page.goto("/portfolio/projects", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Address: /projects/odoo")).toBeVisible();
+  await page.getByRole("textbox", { name: /^Badge/ }).fill("Featured");
+  await expect.poll(() => state.saves.length).toBe(1);
+  expect(state.saves[0].content.projectsPage.projects[0].badge).toBe("Featured");
+  await page.getByRole("textbox", { name: /^Point 1/ }).fill("A clearer problem statement.");
+  await expect.poll(() => state.saves.length).toBe(2);
+  expect(state.saves[1].content.caseStudies[0].sections[0].list).toEqual(["A clearer problem statement."]);
+  await page.getByRole("checkbox", { name: "Opens another site" }).last().check();
+  await expect.poll(() => state.saves.length).toBe(3);
+  expect(state.saves[2].content.caseStudies[0].actions[0].external).toBe(true);
+  await page.getByRole("checkbox", { name: "Opens another site" }).last().uncheck();
+  await expect.poll(() => state.saves.length).toBe(4);
+  expect("external" in state.saves[3].content.caseStudies[0].actions[0]).toBe(false);
+  await page.getByRole("textbox", { name: /^Address/ }).first().fill("/projects/missing");
+  await expect(page.getByText("/projects/missing is not a page on the site.")).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(state.saves.length).toBe(4);
+});
+
+for (const width of [390, 1440]) {
+  test(`Projects & Case Studies fits at ${width}px without sideways scrolling`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockApi(page);
+    await page.goto("/portfolio/projects", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "Projects & Case Studies" })).toBeVisible();
+    expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: testInfo.outputPath(`projects-${width}.png`), fullPage: true });
+  });
+}
 
 for (const width of [390, 1440]) {
   test(`Experience & Skills fits at ${width}px without sideways scrolling`, async ({ page }, testInfo) => {
