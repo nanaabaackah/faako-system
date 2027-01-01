@@ -1,5 +1,13 @@
 # Dev ERP Progress Log
 
+### 2027-01-01 — Release 1.1.0
+
+What changed: The portfolio editor and publishing (steps 1–6) released to main through #467 and tagged `dev-erp-v1.1.0`. Only the portfolio changes went; the Railway cost changes (health-check index drop, audit-log query, start command) and the dependency updates stay on develop for a later release.
+
+Data impact: Four additive migrations (`20261231120000_portfolio_content`, `20261231130000_portfolio_revision_updated_at`, `20270101120000_portfolio_documents`, `20270101130000_portfolio_publications`), applied at start-up after a production backup.
+
+Rollback notes: Revert #467. The new tables stay, unused. Publishing is off until `docs/apps/dev-erp/portfolio-publishing-setup.md` is followed.
+
 ### 2027-01-01 — Portfolio editor step 6: privacy check before publishing
 
 What changed: `backend/portfolio/privacyCheck.js` scans the draft before every publish or preview.
