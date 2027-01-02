@@ -51,6 +51,7 @@ import { feedbackChecks } from "./feedback-checks.js";
 import { retentionChecks } from "./retention-checks.js";
 import { tripTypeChecks } from "./trip-type-checks.js";
 import { publishTerms } from "./terms-fixture.js";
+import { deliveryJourneyChecks } from "./delivery-journey-checks.js";
 import { answerCorrectionChecks } from "./answer-correction-checks.js";
 import { questionnaireInvitationChecks } from "./questionnaire-invitation-checks.js";
 import { overpaymentNoticeChecks } from "./overpayment-notice-checks.js";
@@ -2178,5 +2179,9 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
 
   await context.test("archived and anonymised trips stay untouched; cancel, restore and reopen work after finishing or automatic completion", async () => {
     await closeoutEdgeChecks({ pool, organisationId, staffId: preservedUser });
+  });
+
+  await context.test("clients receive, verify, open and answer proposals, packs and feedback; staff resend, regenerate and revoke; links expire", async () => {
+    await deliveryJourneyChecks({ pool, organisationId, staffId: preservedUser });
   });
 });

@@ -105,8 +105,10 @@ export function assertPackDeposit(plan, summary) {
   }
 }
 
-export function assertPackDelivery(plan, summary) {
-  if (plan.stage !== "pack" || plan.status !== "approved" || !plan.approved_revision_id) {
+// A first send needs an approved pack. Resending or replacing a link also
+// works once the first email has marked it delivered.
+export function assertPackDelivery(plan, summary, statuses = ["approved"]) {
+  if (plan.stage !== "pack" || !statuses.includes(plan.status) || !plan.approved_revision_id) {
     throw conflict("Approve the travel pack before delivery.");
   }
   if (!summary?.fullyPaid) throw conflict("Confirm the outstanding planning balance before delivery.");
