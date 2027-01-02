@@ -1,5 +1,13 @@
 # Dev ERP Progress Log
 
+### 2027-01-02 — Release 1.2.0
+
+What changed: Portfolio image uploads (#469) released to main through #470 and tagged `dev-erp-v1.2.0`. As with 1.1.0, the Railway cost changes and dependency updates stay on develop.
+
+Data impact: Migration `20270102120000_portfolio_images` (additive), applied at start-up.
+
+Rollback notes: Revert #470. The table and column stay unused. A publication that uses uploaded images needs this code to build, so republish one without uploads first.
+
 ### 2027-01-01 — Portfolio image uploads
 
 What changed: Image fields can use uploaded images as well as the site's own (owner decision, 1 Jan: store in Dev ERP's database, remove photo details on upload).
