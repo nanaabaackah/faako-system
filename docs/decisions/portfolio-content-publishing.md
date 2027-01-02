@@ -35,6 +35,15 @@ Dev ERP. The repository is public, so unpublished drafts must never be committed
   snapshot. `apps/bynana-portfolio/src/content/site-content.json` in the repository stays
   the fallback: it is built when publishing is not set up, before the first publish,
   and for branches other than `main` and the preview branch.
+- **Images (added 2027-01-01).** Image fields choose a site image from the repository or
+  an image uploaded in Dev ERP. Uploads are stored in Dev ERP's database
+  (`PortfolioImage`), re-saved as WebP at most 2400 px with every photo detail (such as
+  location and camera) removed, and never changed afterwards: each address includes
+  part of the image's checksum. A publication records the uploaded images it uses; the
+  build downloads exactly those into `public/imgs/uploads/` (never committed) and checks
+  each against its checksum. An image the draft or any publication uses cannot be
+  deleted, so a rollback always has its images. Uploads are capped at 15 MB each and
+  200 MB in total.
 
 ## Alternatives considered
 
@@ -44,6 +53,10 @@ Dev ERP. The repository is public, so unpublished drafts must never be committed
   the public site.
 - **A hosted CMS.** It adds a paid service and a second admin surface; Dev ERP is
   already the admin centre.
+- **Uploaded images in Cloudflare R2.** Cheaper for a large library, but it adds a
+  service and credentials to Dev ERP. The owner chose database storage for now; the
+  200 MB cap keeps it small, and moving to R2 later only changes where the build
+  downloads from.
 
 ## Consequences
 
@@ -63,3 +76,7 @@ Dev ERP. The repository is public, so unpublished drafts must never be committed
   served with `X-Robots-Tag: noindex` and left out of the sitemap.
 - Drafts and revisions stay in Dev ERP's database; the deploy-hook URLs and the build
   secret are server or build settings, never in a browser bundle.
+- Uploaded images are checked by their bytes (JPEG, PNG or WebP only; no SVG) and
+  re-encoded, so no photo details, scripts or extra data survive. Dev ERP serves them
+  only to signed-in Admins of the same organisation, and to the build only when the
+  latest snapshot for that target lists them.
