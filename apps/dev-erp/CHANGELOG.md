@@ -1,6 +1,6 @@
 # Dev ERP changelog
 
-## Unreleased
+## 1.2.0 (2 January 2027)
 
 **Added**
 - Portfolio image uploads: upload JPEG, PNG or WebP images (up to 15 MB each, 200 MB in total) in Media & Documents or straight from any image field's picker. Each is saved as WebP, at most 2400 px, with location and camera details removed. Uploaded images reach the site when you preview or publish; an image the draft or a publication uses can't be deleted.
