@@ -7,6 +7,7 @@ import { amendmentTransition,proposalAmendmentImpact } from "./amendments.js";
 import { travelPackExpiresAt } from "./pack-access-policy.js";
 import { TravelPlanError,travelPlanBodySchema } from "./schema.js";
 import { assertTripOpen } from "./lifecycle.js";
+import { publishedProposalTerms } from "./proposal-terms.js";
 
 const conflict=message=>new TravelPlanError(409,"conflict",message);
 
@@ -89,7 +90,11 @@ export class TravelPlanAmendmentPublication {
         (id,organisation_id,plan_id,revision_id,participant_id,decision,selected_option_id,terms_version,comment,carried_from_decision_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[randomUUID(),this.organisationId,plan.id,plan.draft_revision_id,participantId,item.decision,item.selected_option_id,item.terms_version,item.comment,item.decision_id]);
     }
-    const terms=this.proposalDelivery.config.terms;
+    // A carried acceptance keeps the terms the clients accepted; otherwise the
+    // updated proposal takes the Terms page as it is published now.
+    const accepted=carry?(await client.query("SELECT terms_version AS version,terms_text AS text FROM twe.proposal_terms_snapshots WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3",
+      [this.organisationId,plan.id,plan.approved_revision_id])).rows[0]:null;
+    const terms=accepted||await publishedProposalTerms(client,this.organisationId);
     await client.query("INSERT INTO twe.proposal_terms_snapshots(organisation_id,plan_id,revision_id,terms_version,terms_text) VALUES($1,$2,$3,$4,$5)",[this.organisationId,plan.id,plan.draft_revision_id,terms.version,terms.text]);
     const published={...plan,status,approved_revision_id:plan.draft_revision_id,destination:next.trip.destination};
     const environment=this.proposalDelivery.config.environment;

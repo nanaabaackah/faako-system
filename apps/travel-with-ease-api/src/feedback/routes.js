@@ -12,6 +12,7 @@ import { ContentError } from "../content/schema.js";
 import { randomUUID } from "node:crypto";
 import { TripCloseout } from "../travel-plans/closeout.js";
 import { TravelPlanError } from "../travel-plans/schema.js";
+import { requestFailureFields } from "../security/safe-error-log.js";
 
 const token = z.string().regex(feedbackTokenPattern);
 const tokenSchema = z.object({ token }).strict();
@@ -50,7 +51,7 @@ export function feedbackPublicRoutes({ repository, allowedOrigins, limiter, logg
         if (error.status === 410) logger?.info?.({ eventName: "feedback.link_refused", requestId: req.requestId }, "Feedback link refused");
         return failure(res, req, error.status, error.code, error.message);
       }
-      logger?.error?.({ eventName: "feedback.public_request_failed", requestId: req.requestId }, "Feedback request failed");
+      logger?.error?.({ ...requestFailureFields(req, error), eventName: "feedback.public_request_failed" }, "Feedback request failed");
       return failure(res, req, 503, "service_unavailable", "Feedback is temporarily unavailable.");
     }
   };

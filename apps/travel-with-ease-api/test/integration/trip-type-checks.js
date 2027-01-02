@@ -4,6 +4,7 @@ import { TravelPlanRepository } from "../../src/travel-plans/repository.js";
 import { ProposalParticipants } from "../../src/travel-plans/participants.js";
 import { ProposalDelivery } from "../../src/travel-plans/proposal-delivery.js";
 import { auditProposalRefusal, PROPOSAL_GROUP_ONLY } from "../../src/travel-plans/trip-type.js";
+import { publishTerms } from "./terms-fixture.js";
 
 // Proposals are for group trips only. Non-group enquiries get a travel plan,
 // delivered as a Travel Pack. Older plans keep opening and delivering.
@@ -54,7 +55,8 @@ export async function tripTypeChecks({ pool, organisationId, staffId }) {
   const participants = new ProposalParticipants(pool, organisationId);
   const roster = (prefix) => ({ expectedVersion: 1, participants: [{ name: "A", email: `${prefix}-a@example.invalid` }, { name: "B", email: `${prefix}-b@example.invalid` }] });
   await assert.rejects(participants.lockRoster(legacy.reference, roster("legacy"), owner, "trip-legacy-roster"), groupOnly);
-  const config = { environment: "test", portalOrigin: "https://portal.example.invalid", terms: { version: "trip-type-v1", text: "Synthetic proposal terms." } };
+  const config = { environment: "test", portalOrigin: "https://portal.example.invalid" };
+  const terms = await publishTerms(pool, organisationId, staffId, "Synthetic proposal terms.");
   const delivery = new ProposalDelivery(pool, organisationId, config);
   await assert.rejects(delivery.queue(legacy.reference, 1, owner, "trip-legacy-send"), groupOnly);
   await assert.rejects(repository.startAmendment(legacy.reference, 1, editor, "trip-legacy-update"), groupOnly);
@@ -89,7 +91,7 @@ export async function tripTypeChecks({ pool, organisationId, staffId }) {
   const approved = await repository.get(sent.reference);
   for (const item of locked.items) {
     await pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted',$6)",
-      [randomUUID(), organisationId, sent.id, approved.approved_revision_id, item.id, config.terms.version]);
+      [randomUUID(), organisationId, sent.id, approved.approved_revision_id, item.id, terms.version]);
   }
   await pool.query("UPDATE twe.travel_plans SET status='accepted' WHERE organisation_id=$1 AND id=$2", [organisationId, sent.id]);
   assert.equal((await repository.convertAcceptedProposal(sent.reference, 1, owner, "trip-sent-convert")).stage, "pack");

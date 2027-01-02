@@ -50,10 +50,12 @@ import { WebsiteReviews } from "../../src/feedback/reviews.js";
 import { feedbackChecks } from "./feedback-checks.js";
 import { retentionChecks } from "./retention-checks.js";
 import { tripTypeChecks } from "./trip-type-checks.js";
+import { publishTerms } from "./terms-fixture.js";
+import { deliveryJourneyChecks } from "./delivery-journey-checks.js";
 import { answerCorrectionChecks } from "./answer-correction-checks.js";
 import { questionnaireInvitationChecks } from "./questionnaire-invitation-checks.js";
 import { overpaymentNoticeChecks } from "./overpayment-notice-checks.js";
-import { closeoutActionChecks, closeoutAutoCompleteChecks, closeoutChecks } from "./closeout-checks.js";
+import { closeoutActionChecks, closeoutAutoCompleteChecks, closeoutChecks, closeoutEdgeChecks } from "./closeout-checks.js";
 
 function progressiveAnswers(contact) {
   const answers = { "1428564940": "I want full trip planning (itinerary, accommodation, activities, bookings)" };
@@ -574,7 +576,10 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     const editor={id:preservedUser,role:"editor",organisationId};
     const owner={...editor,role:"owner"};
     const repository=new TravelPlanRepository(pool,organisationId);
-    const proposalConfig={environment:"test",portalOrigin:"https://portal.example.invalid",terms:{version:"synthetic-amendment-v1",text:"Synthetic proposal terms for isolated testing."}};
+    const proposalConfig={environment:"test",portalOrigin:"https://portal.example.invalid"};
+    // Terms come from the published Terms page; each send keeps its own copy.
+    const snapshotFor=async revisionId=>(await pool.query("SELECT terms_version AS version,terms_text AS text FROM twe.proposal_terms_snapshots WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3",[organisationId,created.id,revisionId])).rows[0];
+    const firstTerms=await publishTerms(pool,organisationId,preservedUser,"The planning fee is paid before planning starts.");
     const delivery=new ProposalDelivery(pool,organisationId,proposalConfig);
     const body={schemaVersion:1,trip:{title:"Material proposal",destination:"Accra",startDate:"2028-01-10",endDate:"2028-01-15",currency:"USD"},cover:{layout:"editorial",headline:"Material proposal",heroMediaId:null},sections:[],closing:{visible:true,heading:"Ready",message:"Synthetic closing",action:"confirm",mediaId:null}};
     const created=await repository.create({sourceKind:"scratch",sourceId:null,body},editor,"material-create");
@@ -583,19 +588,21 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     const participants=new ProposalParticipants(pool,organisationId);
     const roster=await participants.lockRoster(created.reference,{expectedVersion:1,participants:[{name:"Material A",email:"material-a@example.invalid"},{name:"Material B",email:"material-b@example.invalid"}]},owner,"material-roster");
     await delivery.queue(created.reference,1,owner,"material-send");
+    assert.deepEqual(await snapshotFor(approved.approved_revision_id),firstTerms,"The proposal carries the published Terms page");
+    assert.match(firstTerms.text,/^Read these terms alongside your proposal\.\n\nSection A\n\nPlanning fee\nThe planning fee is paid before planning starts\.$/);
     // One plain acceptance, then a change request made through the client's link.
-    await pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted',$6)",[randomUUID(),organisationId,created.id,approved.approved_revision_id,roster.items[0].id,proposalConfig.terms.version]);
+    await pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted',$6)",[randomUUID(),organisationId,created.id,approved.approved_revision_id,roster.items[0].id,firstTerms.version]);
     await pool.query("UPDATE twe.travel_plans SET status='sent' WHERE organisation_id=$1 AND id=$2",[organisationId,created.id]);
     const ownerId=randomUUID();
     await pool.query("INSERT INTO twe.staff_users(id,organisation_id,issuer,subject,role,active) VALUES($1,$2,'https://synthetic.invalid',$3,'owner',true)",[ownerId,organisationId,"response-owner-"+ownerId]);
     const requestKeys=createProposalCapabilities({environment:"test",key:Buffer.alloc(32,9)});
     const requestShare=(await pool.query("SELECT * FROM twe.proposal_shares WHERE organisation_id=$1 AND plan_id=$2 AND participant_id=$3",[organisationId,created.id,roster.items[1].id])).rows[0];
-    const answer={decision:"changes_requested",comment:"Could we fly on the Friday?\nAnd a hotel with a pool.",termsVersion:proposalConfig.terms.version};
+    const answer={decision:"changes_requested",comment:"Could we fly on the Friday?\nAnd a hotel with a pool.",termsVersion:firstTerms.version};
     const answering=await pool.connect();
     try{
       await answering.query("SET ROLE twe_test_runtime");
       const query=(...args)=>answering.query(...args);
-      const decisions=new ProposalDecisions({query,connect:async()=>({query,release(){}})},organisationId,"test",requestKeys,proposalConfig.terms.version);
+      const decisions=new ProposalDecisions({query,connect:async()=>({query,release(){}})},organisationId,"test",requestKeys,firstTerms.version);
       // Repeating the same answer must not notify staff twice.
       for(let attempt=0;attempt<2;attempt++)assert.equal((await decisions.decide(requestKeys.issueLink(requestShare),requestKeys.issueVerifiedRecipient(requestShare),answer,"material-request")).decision,"changes_requested");
     }finally{await answering.query("RESET ROLE");answering.release();}
@@ -641,6 +648,10 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     // Publication runs as the hosted API role. Revision history is immutable,
     // so reading it must not rely on UPDATE privilege through a row-lock clause.
     const runtimeClient=await pool.connect();
+    // The Terms page changes before the update is published: the sent proposal keeps
+    // its copy and the material update, which needs a fresh acceptance, takes the new one.
+    const updatedTerms=await publishTerms(pool,organisationId,preservedUser,"The planning fee is paid in two parts.");
+    assert.notEqual(updatedTerms.version,firstTerms.version);
     let published;
     try {
       await runtimeClient.query("SET ROLE twe_test_runtime");
@@ -656,6 +667,8 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.equal(published.status,"approved");
     assert.equal(published.acceptanceRequired,true);
     assert.equal(published.notificationsQueued,2);
+    assert.deepEqual(await snapshotFor(approved.approved_revision_id),firstTerms,"An earlier copy never changes");
+    assert.deepEqual(await snapshotFor(published.approved_revision_id),updatedTerms);
     const current=await repository.get(created.reference);
     assert.equal(current.approved_revision_id,published.approved_revision_id);
     assert.equal(current.start_date instanceof Date?current.start_date.toISOString().slice(0,10):String(current.start_date).slice(0,10),"2028-02-10");
@@ -689,12 +702,15 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
     assert.deepEqual(await asRequested(),[{...request,current:false}]);
     assert.equal(current.changes_requested,false);
     const currentRoster=await participants.get(created.reference);
-    for(const item of currentRoster.items)await pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted',$6)",[randomUUID(),organisationId,created.id,current.approved_revision_id,item.id,proposalConfig.terms.version]);
+    for(const item of currentRoster.items)await pool.query("INSERT INTO twe.proposal_participant_decisions(id,organisation_id,plan_id,revision_id,participant_id,decision,terms_version) VALUES($1,$2,$3,$4,$5,'accepted',$6)",[randomUUID(),organisationId,created.id,current.approved_revision_id,item.id,updatedTerms.version]);
     await pool.query("UPDATE twe.travel_plans SET status='accepted' WHERE organisation_id=$1 AND id=$2",[organisationId,created.id]);
     const nextStarted=await repository.startAmendment(created.reference,current.version,editor,"nonmaterial-start");
     const nextSaved=await repository.save(created.reference,{...nextStarted.body,trip:{...nextStarted.body.trip,title:"Editorial title correction"}},nextStarted.version,editor,"nonmaterial-save");
     await repository.changeAmendment(created.reference,nextSaved.version,"approve",owner,"nonmaterial-approve");
+    // Published again before a small correction: the carried acceptances keep the terms they accepted.
+    await publishTerms(pool,organisationId,preservedUser,"The planning fee is paid in three parts.");
     const carried=await new TravelPlanAmendmentPublication(repository,{proposalDelivery:delivery}).publish(created.reference,nextSaved.version,owner,"nonmaterial-publish");
+    assert.deepEqual(await snapshotFor(carried.approved_revision_id),updatedTerms,"Carried acceptances keep the accepted terms");
     assert.equal(carried.status,"accepted");
     assert.equal(carried.acceptanceRequired,false);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM twe.proposal_participant_decisions WHERE organisation_id=$1 AND plan_id=$2 AND revision_id=$3 AND carried_from_decision_id IS NOT NULL",[organisationId,created.id,carried.approved_revision_id])).rows[0].n,2);
@@ -2159,5 +2175,13 @@ test("isolated PostgreSQL migrations, constraints, scope and atomic enquiry/outb
 
   await context.test("trips complete automatically once a day when nothing blocks them, counting only until enabled", async () => {
     await closeoutAutoCompleteChecks({ pool, organisationId, staffId: preservedUser });
+  });
+
+  await context.test("archived and anonymised trips stay untouched; cancel, restore and reopen work after finishing or automatic completion", async () => {
+    await closeoutEdgeChecks({ pool, organisationId, staffId: preservedUser });
+  });
+
+  await context.test("clients receive, verify, open and answer proposals, packs and feedback; staff resend, regenerate and revoke; links expire", async () => {
+    await deliveryJourneyChecks({ pool, organisationId, staffId: preservedUser });
   });
 });

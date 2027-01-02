@@ -10,6 +10,7 @@ import { CurrencyService } from "./currency/service.js";
 import { FileLeadRepository } from "./crm/repository.js";
 import { EstimatorService } from "./estimator/service.js";
 import { createLogger } from "@faako/logger";
+import { installProcessFailureHandlers } from "./security/process-failure.js";
 import { readConfig, assertLocalFoundation } from "./config.js";
 import { createDatabase } from "./db/database.js";
 import { PostgresLeadRepository } from "./db/repository.js";
@@ -55,6 +56,7 @@ const { environment, deployed, allowedOrigins, port, trustedProxyHops } = readCo
 if (deployed) readHostedPrerequisites(process.env);
 else assertLocalFoundation(environment);
 const logger = createLogger("travel-with-ease-api", { environment });
+installProcessFailureHandlers({ logger, service: "api" });
 
 const configuration = JSON.parse(readFileSync(path.join(directory, "config", "estimator.json"), "utf8"));
 const currencies = JSON.parse(readFileSync(path.join(directory, "config", "currencies.json"), "utf8"));

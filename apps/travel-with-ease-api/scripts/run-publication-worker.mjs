@@ -1,5 +1,7 @@
 import { createDatabase, verifyDatabaseIdentity } from "../src/db/database.js";
 import { createLogger } from "@faako/logger";
+import { installProcessFailureHandlers } from "../src/security/process-failure.js";
+import { safeErrorFields } from "../src/security/safe-error-log.js";
 import { PublicationRepository } from "../src/content/publication.js";
 import { PagesProvider, readPagesConfiguration } from "../src/content/pages-provider.js";
 import { publishOne } from "../src/content/publication-worker.js";
@@ -13,6 +15,7 @@ import { activeApiSourceMatches } from "../src/content/source-identity.js";
 
 const settings = readPagesConfiguration();
 const logger = createLogger("twe-publication-worker", { environment: settings.environment });
+installProcessFailureHandlers({ logger, service: "publication_worker" });
 const pool = createDatabase();
 const continuous = process.argv.includes("--continuous");
 const controller = new AbortController();
@@ -49,7 +52,7 @@ try {
 } catch (error) {
   // A deploy that replaces a waiting worker is an ordinary stop.
   if (!controller.signal.aborted) {
-    logger.error({ eventName: "publication.worker_failed", ...(error instanceof ReadinessError ? { reason: error.code } : {}) }, "Publication worker needs configuration or recovery review.");
+    logger.error({ eventName: "publication.worker_failed", ...safeErrorFields(error), ...(error instanceof ReadinessError ? { reason: error.code } : {}) }, "Publication worker needs configuration or recovery review.");
     process.exitCode = 1;
   }
 } finally { await pool.end(); }

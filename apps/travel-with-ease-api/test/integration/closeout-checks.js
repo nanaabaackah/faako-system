@@ -436,3 +436,62 @@ export async function closeoutAutoCompleteChecks({ pool, organisationId, staffId
     assert.equal((await events(clean)).length, 1);
   } finally { await release(); }
 }
+
+// Archived and anonymised trips, cancelling a finished trip, restoring then
+// completing, and reopening an automatic completion, as the runtime role.
+export async function closeoutEdgeChecks({ pool, organisationId, staffId }) {
+  const { owner, runtime, repository, closeout, plan, release } = await setup({ pool, organisationId, staffId });
+  const { TripAutoComplete } = await import("../../src/travel-plans/autocomplete.js");
+  const row = async created => (await pool.query("SELECT *,start_date::text AS start_date,end_date::text AS end_date FROM twe.travel_plans WHERE id=$1", [created.id])).rows[0];
+  const change = async (created, extra = {}) => ({ expectedVersion: (await row(created)).version, idempotencyKey: randomUUID(), ...extra });
+  const listed = async (created, filter) => (await repository.list({ ...filter, limit: 100 })).some(item => item.reference === created.reference);
+  try {
+    // Archived: out of every list, count and attention group; no checklist or
+    // action; never completed automatically.
+    const before = (await repository.summary()).lifecycle;
+    const archived = await plan("Edge archived", -25, -20, { status: "delivered" });
+    await pool.query("UPDATE twe.travel_plans SET archived_at=now() WHERE id=$1", [archived.id]);
+    assert.deepEqual((await repository.summary()).lifecycle, before, "Archived trips are not counted");
+    for (const filter of [{}, { trips: true }, { lifecycle: "awaiting_closeout" }, { overdue: true }]) assert.equal(await listed(archived, filter), false, JSON.stringify(filter));
+    assert.equal((await repository.attention({ limit: 100 })).closeout.items.some(item => item.reference === archived.reference), false);
+    assert.equal(tripLifecycle(await row(archived)), "archived", "Archived wins over every other state");
+    await assert.rejects(closeout.checklist(archived.reference, owner), { status: 404 });
+    for (const action of ["complete", "cancel", "reopen", "restore"])
+      await assert.rejects(closeout[action](archived.reference, await change(archived, action === "complete" ? {} : { reason: "Archived" }), owner, "edge-archived-" + action), { status: 404 }, action);
+
+    // Anonymised: the checklist still reads, but nothing can change it.
+    const anonymised = await plan("Edge anonymised", -25, -20, { status: "delivered" });
+    await pool.query("UPDATE twe.travel_plans SET anonymised_at=now() WHERE id=$1", [anonymised.id]);
+    assert.equal((await closeout.checklist(anonymised.reference, owner)).lifecycle, "awaiting_closeout");
+    await assert.rejects(closeout.complete(anonymised.reference, await change(anonymised), owner, "edge-anon-complete"), /removed under the retention policy/);
+    await assert.rejects(closeout.cancel(anonymised.reference, await change(anonymised, { reason: "Gone" }), owner, "edge-anon-cancel"), /removed under the retention policy/);
+
+    // A finished trip can be cancelled; restoring puts it back awaiting closeout,
+    // and it can then be completed.
+    const finished = await plan("Edge finished", -25, -20, { status: "delivered" });
+    const cancelled = await closeout.cancel(finished.reference, await change(finished, { reason: "Client never travelled" }), owner, "edge-cancel-finished");
+    assert.deepEqual([cancelled.lifecycle, cancelled.cancellation.reason, cancelled.autoCompleteAt], ["cancelled", "Client never travelled", null]);
+    assert.equal(await listed(finished, { lifecycle: "awaiting_closeout" }), false);
+    const restored = await closeout.restore(finished.reference, await change(finished, { reason: "Travelled after all" }), owner, "edge-restore");
+    assert.deepEqual([restored.lifecycle, restored.cancellation, restored.overdue], ["awaiting_closeout", null, true]);
+    assert.deepEqual([(await row(finished)).cancellation_reason, (await row(finished)).cancelled_by], [null, null], "Restoring clears the reason with the date");
+    const completed = await closeout.complete(finished.reference, await change(finished, { note: "Closed after restore" }), owner, "edge-complete-restored");
+    assert.deepEqual([completed.lifecycle, completed.completion.method, completed.completion.note], ["completed", "manual", "Closed after restore"]);
+    assert.deepEqual(completed.events.map(event => event.event), ["trip_completed", "trip_restored", "trip_cancelled"]);
+
+    // The daily run (another environment's run record, so it runs today) skips
+    // archived and anonymised trips; an Owner can reopen what it completed, and
+    // the hold keeps the next run away.
+    const auto = await plan("Edge automatic", -25, -20, { status: "delivered" });
+    const run = await new TripAutoComplete(runtime, organisationId, "staging", { enabled: true }).run();
+    assert.deepEqual([run.dryRun, run.failed], [false, 0], "Archived and anonymised trips are never picked up, so nothing fails");
+    for (const skipped of [archived, anonymised]) assert.equal((await row(skipped)).completed_at, null, skipped.reference);
+    assert.equal((await row(auto)).completion_method, "auto");
+    const reopened = await closeout.reopen(auto.reference, await change(auto, { reason: "Refund still being agreed" }), owner, "edge-reopen-auto");
+    assert.deepEqual([reopened.lifecycle, reopened.completion, reopened.overdue], ["awaiting_closeout", null, false], "Reopened and held");
+    assert.deepEqual(reopened.events.map(event => [event.event, event.method]), [["trip_reopened", "manual"], ["trip_completed", "auto"]]);
+    const again = await new TripAutoComplete(runtime, organisationId, "development", { enabled: true }).run();
+    assert.equal(again.dryRun, false);
+    assert.equal((await row(auto)).completed_at, null, "The 30-day hold keeps the next run away");
+  } finally { await release(); }
+}

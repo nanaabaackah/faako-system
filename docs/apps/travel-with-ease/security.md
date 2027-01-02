@@ -177,6 +177,13 @@ Tokens are excluded from portal projections, structured logs and audit events.
 
 These controls treat Ghana's Data Protection Act, 2012 (Act 843) as an architecture constraint; launch still requires a Ghana-qualified privacy/legal review.
 
+### Error logs and process failures — 1.1.3
+
+- A failed API request logs `request.failed` with the request ID, method, route pattern (for example `/api/agent/travel-plans/:reference`), status, the response code (`server_error` or `validation_error`), the error class and, when it is a short machine code, the error code (for example a PostgreSQL SQLSTATE or `ECONNREFUSED`). Server errors (5xx) log at `error`; rejected requests (4xx) log at `warn`.
+- Error messages, stacks, raw URLs, query strings and request bodies are never logged, because they can hold names, email addresses, amounts or link secrets. A route segment that is not a fixed mount word is dropped. The helper is `src/security/safe-error-log.js`.
+- Public link routes, the enquiry form, readiness and the Resend webhook log the same safe cause when they answer 503.
+- The API and both workers install `unhandledRejection` and `uncaughtException` handlers (`src/security/process-failure.js`). Each logs `process.unhandled_rejection` or `process.uncaught_exception` with the service name and error class only, then exits with code 1 so Railway restarts the service. The API's `railway.json` allows 10 restarts after failure; the workers' restart policy is set in each Railway service.
+
 ## Threat summary
 
 | Threat | Principal mitigations | Residual action |

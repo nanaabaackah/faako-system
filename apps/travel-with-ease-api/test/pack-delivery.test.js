@@ -9,6 +9,9 @@ test("delivery requires approved pack and confirmed full payment and derives exp
   assert.equal(validatePackDelivery(plan,{fullyPaid:true},body,now).expiresAt,"2027-01-28T00:00:00.000Z");
   assert.throws(()=>validatePackDelivery(plan,{fullyPaid:false},body,now),{status:409});
   assert.throws(()=>validatePackDelivery({...plan,status:"draft"},{fullyPaid:true},body,now),{status:409});
+  // A first send needs approval; resend and regenerate also accept a delivered pack.
+  assert.throws(()=>validatePackDelivery({...plan,status:"delivered"},{fullyPaid:true},body,now),{status:409});
+  assert.equal(validatePackDelivery({...plan,status:"delivered"},{fullyPaid:true},body,now,["approved","delivered"]).expiresAt,"2027-01-28T00:00:00.000Z");
   assert.throws(()=>validatePackDelivery(plan,{fullyPaid:true},body,Date.parse("2027-01-28T00:00:00Z")),{status:409});
 });
 test("converted groups use accepted immutable roster and manual packs use confirmed recipient",()=>{

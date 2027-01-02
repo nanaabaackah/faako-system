@@ -4,6 +4,7 @@ import { createErrorResponse,createSuccessResponse } from "@faako/api-contracts"
 import { TravelPlanError } from "./schema.js";
 import { logRefusedLink } from "./proposal-access.js";
 import { clientLimits } from "./public-limits.js";
+import { requestFailureFields } from "../security/safe-error-log.js";
 
 const token=z.string().min(80).max(128);
 const linkSchema=z.object({link:token}).strict();
@@ -41,7 +42,7 @@ export function proposalPublicRoutes({service,allowedOrigins,limiter,logger}) {
       if (error instanceof z.ZodError) return res.status(400).json(createErrorResponse({code:"validation_error",message:"Check the submitted fields."},{requestId:req.requestId}));
       if (error instanceof TravelPlanError) logRefusedLink(logger,"proposal.link_refused",error,req.requestId);
       if (error instanceof TravelPlanError) return res.status(error.status).json(createErrorResponse({code:error.code,message:error.message},{requestId:req.requestId}));
-      logger?.error?.({eventName:"proposal.public_request_failed",requestId:req.requestId},"Private proposal request failed");
+      logger?.error?.({...requestFailureFields(req,error),eventName:"proposal.public_request_failed"},"Private proposal request failed");
       return res.status(503).json(createErrorResponse({code:"service_unavailable",message:"Proposal service is temporarily unavailable."},{requestId:req.requestId}));
     }
   };

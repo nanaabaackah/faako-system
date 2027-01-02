@@ -4,6 +4,7 @@ import { createErrorResponse,createSuccessResponse } from "@faako/api-contracts"
 import { TravelPlanError } from "./schema.js";
 import { logRefusedLink } from "./proposal-access.js";
 import { clientLimits } from "./public-limits.js";
+import { requestFailureFields } from "../security/safe-error-log.js";
 import { packTokenPattern } from "./pack-capabilities.js";
 import { FeedbackError, feedbackSubmissionSchema } from "../feedback/schema.js";
 
@@ -35,7 +36,7 @@ export function packPublicRoutes({service,allowedOrigins,limiter,logger}) {
       if(error instanceof TravelPlanError)logRefusedLink(logger,"travel_pack.link_refused",error,req.requestId);
       if(error instanceof TravelPlanError)return res.status(error.status).json(createErrorResponse({code:error.code,message:error.message},{requestId:req.requestId}));
       if(error instanceof FeedbackError)return res.status(error.status).json(createErrorResponse({code:error.code,message:error.message},{requestId:req.requestId}));
-      logger?.error?.({eventName:"travel_pack.public_request_failed",requestId:req.requestId},"Private travel pack request failed");
+      logger?.error?.({...requestFailureFields(req,error),eventName:"travel_pack.public_request_failed"},"Private travel pack request failed");
       return res.status(503).json(createErrorResponse({code:"service_unavailable",message:"Travel pack temporarily unavailable."},{requestId:req.requestId}));
     }
   };
@@ -58,6 +59,7 @@ export function packPublicRoutes({service,allowedOrigins,limiter,logger}) {
       return res.send(file.bytes);
     }catch(error){
       const status=error instanceof z.ZodError?400:error instanceof TravelPlanError?error.status:503;
+      if(status===503)logger?.error?.({...requestFailureFields(req,error),eventName:"travel_pack.public_request_failed"},"Private travel pack request failed");
       return res.status(status).json(createErrorResponse({code:status===400?"validation_error":error instanceof TravelPlanError?error.code:"service_unavailable",message:status===401?"Verify your email to open this travel pack.":"Document unavailable."},{requestId:req.requestId}));
     }
   });
@@ -70,6 +72,7 @@ export function packPublicRoutes({service,allowedOrigins,limiter,logger}) {
       return res.type("image/webp").send(bytes);
     }catch(error){
       const status=error instanceof z.ZodError?400:error instanceof TravelPlanError?error.status:503;
+      if(status===503)logger?.error?.({...requestFailureFields(req,error),eventName:"travel_pack.public_request_failed"},"Private travel pack request failed");
       return res.status(status).json(createErrorResponse({code:status===400?"validation_error":error instanceof TravelPlanError?error.code:"service_unavailable",message:status===401?"Verify your email to open this travel pack.":"Photo unavailable."},{requestId:req.requestId}));
     }
   });

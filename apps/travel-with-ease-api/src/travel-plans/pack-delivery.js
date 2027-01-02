@@ -40,8 +40,8 @@ export function packRecipients(groupRows,manualRecipient,isGroup) {
   if (!manualRecipient) throw conflict("Confirm the traveller's name and email.");
   return [recipient.parse(manualRecipient)];
 }
-export function validatePackDelivery(plan,summary,approvedBody,now=Date.now()) {
-  assertPackDelivery(plan,summary);
+export function validatePackDelivery(plan,summary,approvedBody,now=Date.now(),statuses=["approved"]) {
+  assertPackDelivery(plan,summary,statuses);
   const body=travelPlanBodySchema.parse(approvedBody);
   if(visiblePackDocuments(body).length)throw conflict("Remove booking attachments before sending a test Travel Pack. Secure attachments are not enabled.");
   const expiresAt=travelPackExpiresAt(body.trip.endDate);
@@ -131,7 +131,7 @@ export class TravelPackDelivery {
         if(!summary.fullyPaid)throw conflict("Confirm the outstanding balance.");
         revision=(await client.query("SELECT body,created_at FROM twe.travel_plan_revisions WHERE organisation_id=$1 AND plan_id=$2 AND id=$3",[this.organisationId,plan.id,share.revision_id])).rows[0];
         if(!revision)throw conflict("Approved travel pack not found.");
-        validatePackDelivery(plan,summary,revision.body);
+        validatePackDelivery(plan,summary,revision.body,Date.now(),["approved","delivered"]);
       }
       await client.query("UPDATE twe.communication_messages SET status='suppressed',last_error_code='link_replaced',status_updated_at=now(),updated_at=now() WHERE organisation_id=$1 AND id IN ($2,$3) AND status='queued' AND provider_id IS NULL",[this.organisationId,share.client_message_id,share.staff_message_id]);
       if(value.action!=="resend"){

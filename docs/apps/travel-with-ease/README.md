@@ -14,6 +14,7 @@ hosted operational acceptance are separate evidence sets.
 - [Worker startup during a deploy](./worker-startup.md)
 - [Security](./security.md), [implementation plan](./implementation-plan.md) and [progress log](./progress-log.md)
 - [Trip lifecycle, closeout and automatic completion](./trip-lifecycle-closeout.md)
+- [Delivery acceptance](./delivery-acceptance.md): staging script and Owner production check for proposals, Travel Packs and feedback
 - [Travel Plans v1.1.0 implementation record](./travel-plans-v1.1.md) and
   [accepted domain/security ADR](../../decisions/travel-with-ease-travel-plans.md)
 

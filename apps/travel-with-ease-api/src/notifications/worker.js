@@ -1,6 +1,8 @@
 import { readConfig } from "../config.js";
 import { createDatabase, verifyDatabaseIdentity } from "../db/database.js";
 import { createLogger } from "@faako/logger";
+import { installProcessFailureHandlers } from "../security/process-failure.js";
+import { safeErrorFields } from "../security/safe-error-log.js";
 import { readNotificationConfig, ResendSender } from "./resend.js";
 import { NotificationOutbox, deliverOne } from "./outbox.js";
 import { ReviewNotificationOutbox, deliverOneReviewNotification } from "./review-notifications.js";
@@ -38,6 +40,7 @@ const continuationSettings = readContinuationConfig(process.env);
 if (!continuationSettings) throw new Error("Enquiry continuation links are not configured.");
 const continuationLinks = createContinuationLinks(continuationSettings);
 const logger = createLogger("twe-notification-worker", { environment });
+installProcessFailureHandlers({ logger, service: "notification_worker" });
 let invitationConfig = null;
 let invitationPortalOrigin = null;
 try {
@@ -230,7 +233,7 @@ try {
 } catch (error) {
   // A deploy that replaces a waiting worker is an ordinary stop.
   if (!shutdown.signal.aborted) {
-    logger.error({ eventName: "notification.worker_failed", ...(error instanceof ReadinessError ? { reason: error.code } : {}) }, "Notification worker needs operator review");
+    logger.error({ eventName: "notification.worker_failed", ...safeErrorFields(error), ...(error instanceof ReadinessError ? { reason: error.code } : {}) }, "Notification worker needs operator review");
     process.exitCode = 1;
   }
 } finally {

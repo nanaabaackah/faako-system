@@ -29,6 +29,8 @@ import { feedbackPublicRoutes, feedbackStaffRoutes } from "./feedback/routes.js"
 import { retentionRoutes } from "./retention/routes.js";
 import { communicationRoutes } from "./notifications/communication-routes.js";
 import packageManifest from "../package.json" with { type: "json" };
+import { forwardedShapeLogger } from "./security/forwarded-shape.js";
+import { requestFailureFields } from "./security/safe-error-log.js";
 
 const safeEqual = (left, right) => {
   const a = Buffer.from(String(left));
@@ -85,6 +87,8 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     next();
   });
+  // Staging only: header evidence for choosing TWE_TRUST_PROXY_HOPS (counts, never addresses).
+  if (environment === "staging") app.use(forwardedShapeLogger({ logger, trustedHops: trustedProxyHops }));
   app.use(createSecurityHeaders({ allowedOrigins }));
   const inlinePortal = portal ? createInlinePortal({ ...portal, logger }) : null;
   if (inlinePortal) app.use(inlinePortal.guard);
@@ -128,7 +132,8 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
     try {
       if (!intakeConfiguration) throw new Error("Form configuration unavailable.");
       return res.json(createSuccessResponse(await intakeConfiguration.active(), { requestId: req.requestId }));
-    } catch {
+    } catch (error) {
+      logger.error?.({ ...requestFailureFields(req, error), eventName: "enquiry.intake_form_failed" }, "Enquiry form could not be loaded");
       return res.status(503).json(createErrorResponse({ code: "service_unavailable", message: "The enquiry form is temporarily unavailable." }, { requestId: req.requestId }));
     }
   });
@@ -146,7 +151,8 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
       if (typeof repository?.ready !== "function") throw new Error("Persistent storage not configured");
       await repository.ready();
       return res.json(createSuccessResponse({ ready: true }, { requestId: req.requestId }));
-    } catch {
+    } catch (error) {
+      logger.error?.({ ...requestFailureFields(req, error), eventName: "readiness.failed" }, "Persistent storage is not ready");
       return res.status(503).json(createErrorResponse({ code: "service_unavailable", message: "Persistent storage is not ready." }, { requestId: req.requestId }));
     }
   });
@@ -184,8 +190,8 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
         expiresAt: verified.expiresAt,
         ...(context.questionnaireVersion?.startsWith("cms.") ? { questionnaire: await detailedConfiguration.version(Number(context.questionnaireVersion.slice(4))) } : {}),
       }, { requestId: req.requestId }));
-    } catch {
-      logger.error?.({ requestId: req.requestId, eventName: "enquiry.continuation_context_failed" }, "Enquiry continuation could not be opened");
+    } catch (error) {
+      logger.error?.({ ...requestFailureFields(req, error), eventName: "enquiry.continuation_context_failed" }, "Enquiry continuation could not be opened");
       return res.status(503).json(createErrorResponse({ code: "service_unavailable", message: "We could not open the questionnaire. Please try again shortly." }, { requestId: req.requestId }));
     }
   });
@@ -212,6 +218,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
         schema = configuredSmartEnquirySchema(definition, version);
       } catch (error) {
         if (error.status === 404 || error instanceof z.ZodError) return continuationUnavailable(req, res);
+        logger.error?.({ ...requestFailureFields(req, error), eventName: "enquiry.questionnaire_schema_failed" }, "Questionnaire definition could not be loaded");
         return res.status(503).json(createErrorResponse({ code: "service_unavailable", message: "The questionnaire is temporarily unavailable." }, { requestId: req.requestId }));
       }
     }
@@ -228,7 +235,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
     } catch (error) {
       if (error instanceof TurnstileError) return res.status(error.status).json(createErrorResponse({ code: error.code, message: error.message }, { requestId: req.requestId }));
       if (["enquiry_continuation_conflict", "enquiry_continuation_unavailable"].includes(error.code)) return continuationUnavailable(req, res);
-      logger.error?.({ requestId: req.requestId, eventName: "enquiry.continuation_failed" }, "Enquiry continuation could not be saved");
+      logger.error?.({ ...requestFailureFields(req, error), eventName: "enquiry.continuation_failed" }, "Enquiry continuation could not be saved");
       return res.status(503).json(createErrorResponse({ code: "service_unavailable", message: "We could not save the questionnaire. Your answers remain here so you can try again." }, { requestId: req.requestId }));
     }
   });
@@ -288,7 +295,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
       if (error.code === "enquiry_submission_conflict") return res.status(409).json(createErrorResponse({
         code: "conflict", message: "This submission reference was already used for different details. Start a new enquiry.",
       }, { requestId: req.requestId }));
-      logger.error?.({ requestId: req.requestId, eventName: "enquiry.creation_failed" }, "Enquiry could not be saved");
+      logger.error?.({ ...requestFailureFields(req, error), eventName: "enquiry.creation_failed" }, "Enquiry could not be saved");
       return res.status(503).json(createErrorResponse({
         code: "service_unavailable", message: "We could not confirm your enquiry. Keep this form open and try again, or contact us on WhatsApp.",
       }, { requestId: req.requestId }));
@@ -299,8 +306,8 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
     if (!parsed.success) return res.status(400).json(createErrorResponse({ code: "validation_error", message: "Check the trip details.", issues: issuesFor(parsed.error) }, { requestId: req.requestId }));
     try {
       return res.json(createSuccessResponse(await estimatorService.estimate(parsed.data), { requestId: req.requestId }));
-    } catch {
-      logger.error?.({ requestId: req.requestId, eventName: "estimate.failed" }, "Currency estimate unavailable");
+    } catch (error) {
+      logger.error?.({ ...requestFailureFields(req, error), eventName: "estimate.failed" }, "Currency estimate unavailable");
       return res.status(503).json(createErrorResponse({ code: "service_unavailable", message: "Live estimate rates are temporarily unavailable. Please try again." }, { requestId: req.requestId }));
     }
   });
@@ -330,7 +337,7 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
       if (error instanceof TurnstileError) return res.status(error.status).json(createErrorResponse({
         code: error.code, message: error.message,
       }, { requestId: req.requestId }));
-      logger.error?.({ requestId: req.requestId, eventName: "inquiry.failed" }, "Inquiry creation failed");
+      logger.error?.({ ...requestFailureFields(req, error), eventName: "inquiry.failed" }, "Inquiry creation failed");
       return res.status(503).json(createErrorResponse({ code: "service_unavailable", message: "We could not save your inquiry. Please try again." }, { requestId: req.requestId }));
     }
   });
@@ -348,9 +355,12 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
     const status = error.type === "entity.too.large" ? 413
       : error.type === "entity.parse.failed" ? 400
         : error.status === 415 ? 415 : 500;
-    logger.error?.({ requestId: req.requestId, eventName: "request.failed", status }, "Request failed");
+    const code = status < 500 ? "validation_error" : "server_error";
+    const fields = { ...requestFailureFields(req, error), eventName: "request.failed", status, code };
+    if (status >= 500) logger.error?.(fields, "Request failed");
+    else logger.warn?.(fields, "Request rejected");
     return res.status(status).json(createErrorResponse({
-      code: status < 500 ? "validation_error" : "server_error",
+      code,
       message: status === 413 ? "Request body is too large." : status < 500 ? "Request body is invalid." : "The service could not complete the request.",
     }, { requestId: req.requestId }));
   });
