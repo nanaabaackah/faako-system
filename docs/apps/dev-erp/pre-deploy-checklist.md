@@ -61,6 +61,7 @@
 
 - Compare required values against `apps/dev-erp/.env.example`.
 - Deploy the portfolio migrations in order (`20261231120000_portfolio_content`, `20261231130000_portfolio_revision_updated_at`, `20270101120000_portfolio_documents`, `20270101130000_portfolio_publications`); all are additive.
+- Deploy `20270102120000_portfolio_images` (additive: the `PortfolioImage` table and `PortfolioPublication.images`) before the image upload code.
 - Portfolio publishing stays off until `docs/apps/dev-erp/portfolio-publishing-setup.md` is followed: deploy hooks and build secret on Railway, snapshot address and secret on Cloudflare Pages.
 - `PORTFOLIO_SITE_URL` defaults to `https://nanaabaackah.com`. The import needs the portfolio build that publishes `/portfolio-content.json` to be live there first.
 - Keep local/non-production `EMAIL_FORCE_TO=dev@nanaabaackah.com` so test emails do not go to customer or input addresses.
