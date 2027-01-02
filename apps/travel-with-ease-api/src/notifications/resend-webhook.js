@@ -2,6 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { Router, raw } from "express";
 import { z } from "zod";
 import { transaction } from "../db/database.js";
+import { requestFailureFields } from "../security/safe-error-log.js";
 
 const eventTypes = {
   "email.sent": "sent",
@@ -149,8 +150,8 @@ export function resendWebhookRoutes({ secret, delivery, logger, clock = Date.now
         return res.sendStatus(204);
       }
       return res.sendStatus(204);
-    } catch {
-      logger?.error?.({ eventName: "resend.webhook_failed", providerEventId: id }, "Resend event could not be recorded");
+    } catch (error) {
+      logger?.error?.({ ...requestFailureFields(req, error), eventName: "resend.webhook_failed", providerEventId: id }, "Resend event could not be recorded");
       return res.sendStatus(503);
     }
   });
