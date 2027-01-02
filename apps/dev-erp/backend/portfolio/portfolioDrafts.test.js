@@ -93,11 +93,11 @@ test("version history lists newest first with who saved it, and opens one versio
 
 test("routes save drafts, list and open versions, and audit only restores", async () => {
   const routes = {};
-  const app = Object.fromEntries(["get", "post", "put"].map((method) => [method, (path, ...handlers) => { routes[`${method.toUpperCase()} ${path}`] = handlers; }]));
+  const app = Object.fromEntries(["get", "post", "put", "delete"].map((method) => [method, (path, ...handlers) => { routes[`${method.toUpperCase()} ${path}`] = handlers; }]));
   const audits = [];
   const { store } = setup();
   registerPortfolioRoutes(app, { authMiddleware: "auth", requireAdmin: "admin", portfolioStore: store, auditAdminChange: async (req, entry) => audits.push(entry) });
-  for (const key of ["PUT /api/portfolio/draft", "GET /api/portfolio/revisions", "GET /api/portfolio/revisions/:revision", "POST /api/portfolio/revisions/:revision/restore"]) {
+  for (const key of ["PUT /api/portfolio/draft", "GET /api/portfolio/revisions", "GET /api/portfolio/revisions/:revision", "POST /api/portfolio/revisions/:revision/restore", "GET /api/portfolio/images", "POST /api/portfolio/images", "GET /api/portfolio/images/:id/file", "DELETE /api/portfolio/images/:id"]) {
     assert.deepEqual(routes[key].slice(0, 2), ["auth", "admin"], key);
   }
   const call = async (key, { body, params = {}, query = {} } = {}) => {

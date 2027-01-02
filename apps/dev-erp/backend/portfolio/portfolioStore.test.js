@@ -93,7 +93,7 @@ test("an import never overwrites a draft that differs from the site", async () =
 
 test("the import route previews first, stores on request, and audits only a real import", async () => {
   const routes = {};
-  const app = Object.fromEntries(["get", "post", "put"].map((method) => [method, (path, ...handlers) => { routes[`${method.toUpperCase()} ${path}`] = handlers; }]));
+  const app = Object.fromEntries(["get", "post", "put", "delete"].map((method) => [method, (path, ...handlers) => { routes[`${method.toUpperCase()} ${path}`] = handlers; }]));
   const audits = [];
   const { db, prisma } = fakeDatabase();
   registerPortfolioRoutes(app, {

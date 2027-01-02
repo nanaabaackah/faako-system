@@ -44,6 +44,7 @@ model Organization {
   portfolioRevisions       PortfolioRevision[]
   portfolioDocuments       PortfolioDocument[]
   portfolioPublications    PortfolioPublication[]
+  portfolioImages          PortfolioImage[]
   projects                 Project[]
   projectTasks             ProjectTask[]
   trelloConnection         TrelloConnection?
@@ -1147,6 +1148,8 @@ model PortfolioPublication {
   checksum          String
   resumePdf         Bytes?
   resumePdfChecksum String?
+  // The uploaded images this snapshot uses: [{ path, checksum }].
+  images            Json?
   restoredFromId    Int?
   hookStatus        String
   hookError         String?
@@ -1154,6 +1157,26 @@ model PortfolioPublication {
   createdAt         DateTime     @default(now())
 
   @@index([organizationId, target, createdAt])
+}
+
+// Images uploaded for the portfolio, re-saved as WebP without photo details (such as location),
+// with a small thumbnail. Never changed after upload; the path includes part of the checksum.
+model PortfolioImage {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  path           String
+  fileName       String
+  width          Int
+  height         Int
+  size           Int
+  bytes          Bytes
+  thumbnail      Bytes
+  checksum       String
+  uploadedById   Int?
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, path])
 }
 
 // One row per email handed to the provider. Never the subject or the message.

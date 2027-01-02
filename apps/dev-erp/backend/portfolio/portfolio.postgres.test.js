@@ -7,6 +7,8 @@ import { minimal } from "./portfolioTestContent.js";
 import { createPortfolioStore } from "./portfolioStore.js";
 import { createPortfolioDocuments } from "./portfolioDocuments.js";
 import { createPortfolioPublishing, resolvePublishingConfig } from "./portfolioPublishing.js";
+import { createPortfolioImages } from "./portfolioImages.js";
+import sharp from "sharp";
 
 const databaseUrl = process.env.DEV_ERP_TEST_DATABASE_URL || "";
 if (databaseUrl) {
@@ -84,6 +86,34 @@ test("portfolio imports hold on disposable PostgreSQL", { skip: !databaseUrl, ti
     assert.ok(Buffer.from(live.resumePdf).subarray(0, 5).equals(Buffer.from("%PDF-")));
     assert.equal((await publishing.latestForBuild("preview", "secret")).target, "PREVIEW");
     await assert.rejects(publishing.publish({ organizationId: beta.id, userId: null }, "live", 1), { status: 403 });
+  });
+
+  await t.test("uploaded images are stored once, published with their list, and kept while used", async () => {
+    const images = createPortfolioImages({ prisma });
+    const photo = await sharp({ create: { width: 64, height: 48, channels: 3, background: "#336699" } }).jpeg().toBuffer();
+    const results = await Promise.all([1, 2, 3].map(() => images.save({ organizationId: alpha.id, userId: null }, photo, "Team photo.jpg")));
+    assert.equal(results.filter((item) => item.created).length, 1);
+    assert.equal(await prisma.portfolioImage.count({ where: { organizationId: alpha.id } }), 1);
+    const { image } = results[0];
+    const stored = await images.read(alpha.id, image.id);
+    assert.equal((await sharp(stored).metadata()).format, "webp");
+    assert.equal((await images.list(beta.id)).images.length, 0);
+
+    const hook = "https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/abc-123";
+    const config = resolvePublishingConfig({ PORTFOLIO_ORGANIZATION_SLUG: alpha.slug, PORTFOLIO_DEPLOY_HOOK_LIVE: hook, PORTFOLIO_BUILD_TOKEN: "secret" });
+    const publishing = createPortfolioPublishing({ prisma, config, fetchImpl: async () => ({ ok: true, status: 200 }), portfolioImages: images });
+    const draftRow = await prisma.portfolioContent.findUniqueOrThrow({ where: { organizationId: alpha.id } });
+    const content = structuredClone(draftRow.draft);
+    content.home.portraitImage = image.path;
+    await prisma.portfolioContent.update({ where: { organizationId: alpha.id }, data: { draft: content } });
+    await publishing.publish({ organizationId: alpha.id, userId: null }, "live", draftRow.revision);
+    const live = await publishing.latestForBuild("live", "secret");
+    assert.deepEqual(live.images, [{ path: image.path, checksum: image.checksum }]);
+    assert.deepEqual(await publishing.imageForBuild("live", "secret", image.path), stored);
+
+    await assert.rejects(images.remove(alpha.id, image.id), { status: 409, message: /draft uses/ });
+    await prisma.portfolioContent.update({ where: { organizationId: alpha.id }, data: { draft: draftRow.draft } });
+    await assert.rejects(images.remove(alpha.id, image.id), { status: 409, message: /publication uses/ });
   });
 
   await t.test("each organisation has its own draft", async () => {
