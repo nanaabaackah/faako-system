@@ -29,6 +29,7 @@ import { feedbackPublicRoutes, feedbackStaffRoutes } from "./feedback/routes.js"
 import { retentionRoutes } from "./retention/routes.js";
 import { communicationRoutes } from "./notifications/communication-routes.js";
 import packageManifest from "../package.json" with { type: "json" };
+import { forwardedShapeLogger } from "./security/forwarded-shape.js";
 
 const safeEqual = (left, right) => {
   const a = Buffer.from(String(left));
@@ -85,6 +86,8 @@ export const createApp = ({ repository, estimatorService, currencyService, conte
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     next();
   });
+  // Staging only: header evidence for choosing TWE_TRUST_PROXY_HOPS (counts, never addresses).
+  if (environment === "staging") app.use(forwardedShapeLogger({ logger, trustedHops: trustedProxyHops }));
   app.use(createSecurityHeaders({ allowedOrigins }));
   const inlinePortal = portal ? createInlinePortal({ ...portal, logger }) : null;
   if (inlinePortal) app.use(inlinePortal.guard);

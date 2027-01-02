@@ -82,7 +82,7 @@ worker never sends it.
 | --- | --- |
 | `ALLOWED_ORIGINS` | Hosted startup fails |
 | `TWE_AUTH_MODE`, `TWE_ACCESS_TEAM_DOMAIN`, `TWE_ACCESS_AUDIENCE`, `TWE_PORTAL_ORIGIN` | No staff sign-in; hosted startup fails. The worker also reads `TWE_PORTAL_ORIGIN` for staff links in emails. |
-| `TWE_TRUST_PROXY_HOPS` | `0`: every visitor shares one rate-limit bucket. The value is set in Step 4 of 1.1.3 from header evidence. |
+| `TWE_TRUST_PROXY_HOPS` | `0`: every visitor shares one rate-limit bucket. Set **`1`**. The `api.` hostnames reach Railway directly (one hop). The CMS `portal.` hostnames come through Cloudflare Access (two hops), so CMS visitors appear as Cloudflare's address; staff routes limit by staff ID instead. Never `2`: on the `api.` hostnames that would let a visitor choose their own address. `CF-Connecting-IP` is never trusted. Staging logs `proxy.forwarded_shape` (counts only) as evidence. |
 | `TWE_MIGRATION_DATABASE_URL` (secret), `TWE_MIGRATION_APPROVED_ENV` | The pre-deploy migration step refuses to run |
 | `TWE_DB_INITIALISE`, `TWE_ORGANISATION_NAME` | Normal: only for first-time setup |
 | `TWE_TURNSTILE_SECRET_KEY` (secret) | Website enquiries are refused |
@@ -220,7 +220,10 @@ Additional implemented names (values belong in provider secret stores):
   append-only delivery events. Subscribe only to sent, delivered, delayed,
   bounced, failed, suppressed and complained events for v1.1.0; open/click
   tracking remains off. A valid event whose provider message has not yet been
-  committed returns a temporary failure so Resend retries it; there is no polling.
+  committed returns a temporary failure so Resend retries it, for 15 minutes
+  after the event. After that the event is acknowledged and kept in
+  `webhook_unrecorded_events` (migration 055, identifiers and times only), so
+  Resend stops retrying; there is no polling.
 - Progressive enquiry: `TWE_ENQUIRY_CONTINUATION_SECRET` is an environment-specific,
   server-only base64url secret containing at least 32 random bytes. The API and
   notification worker use it to sign and verify 14-day questionnaire links.

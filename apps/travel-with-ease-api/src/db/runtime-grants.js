@@ -55,6 +55,8 @@ export async function grantRuntimeAccess(client, role) {
   await client.query(`GRANT SELECT, INSERT, UPDATE ON twe.trip_closeout_settings TO ${identifier}`);
   // Automatic completion: the daily run record and the Owner summary queue.
   await client.query(`GRANT SELECT, INSERT, UPDATE ON twe.trip_autocomplete_runs, twe.trip_closeout_digests TO ${identifier}`);
+  // Delivery events acknowledged without a matching email: counted for alerts.
+  await client.query(`GRANT SELECT, INSERT, UPDATE ON twe.webhook_unrecorded_events TO ${identifier}`);
   // Data retention: only the entry points, which decide eligibility and holds
   // themselves. The redaction helpers are never granted.
   await client.query(`GRANT EXECUTE ON FUNCTION twe.retention_anonymise_enquiry(UUID,TEXT,UUID,TEXT), twe.retention_anonymise_plan(UUID,TEXT,UUID,TEXT),

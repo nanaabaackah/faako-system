@@ -21,6 +21,7 @@ import { FeedbackOutbox, deliverOneFeedback } from "../../src/feedback/outbox.js
 import { createFeedbackCapabilities } from "../../src/feedback/capabilities.js";
 import { feedbackPublicRoutes } from "../../src/feedback/routes.js";
 import { publishTerms } from "./terms-fixture.js";
+import { ResendDeliveryEvents } from "../../src/notifications/resend-webhook.js";
 
 // What a client does with each email, end to end: the real outboxes send
 // through a capturing sender, and the client uses the real public HTTP routes
@@ -185,6 +186,22 @@ export async function deliveryJourneyChecks({ pool, organisationId, staffId }) {
     await pool.query("UPDATE twe.feedback_requests SET sent_at=now()-interval '40 days',expires_at=now()-interval '1 minute' WHERE organisation_id=$1 AND id=$2", [organisationId, request.id]);
     assert.equal((await post("/api/public/feedback/context", { token })).status, 410, "An expired feedback link is refused");
     assert.equal((await post("/api/public/feedback/context", { token: token.slice(0, -2) + "xx" })).status, 410, "A tampered link is refused");
+
+    // RESEND EVENTS: a sent email's event updates it; an unknown one is counted,
+    // then acknowledged, and never matched to anything else.
+    const events = new ResendDeliveryEvents(runtime, organisationId, "test");
+    const providerId = (await pool.query("SELECT provider_id FROM twe.communication_messages WHERE organisation_id=$1 AND id=$2", [organisationId, shareA.client_message_id])).rows[0].provider_id;
+    assert.ok(providerId, "The worker saved the provider's email ID");
+    const delivered = { type: "email.delivered", created_at: new Date().toISOString(), data: { email_id: providerId } };
+    assert.deepEqual(await events.record("evt_journey_delivered", delivered), { matched: true, duplicate: false });
+    assert.equal((await pool.query("SELECT status FROM twe.communication_messages WHERE organisation_id=$1 AND id=$2", [organisationId, shareA.client_message_id])).rows[0].status, "delivered");
+    const unknown = { type: "email.sent", created_at: new Date(Date.now() - 20 * 60_000).toISOString(), data: { email_id: "provider-unknown" } };
+    assert.deepEqual(await events.record("evt_journey_unknown", unknown), { matched: false, duplicate: false });
+    await events.unrecorded("evt_journey_unknown", unknown, false);
+    await events.unrecorded("evt_journey_unknown", unknown, true);
+    await events.unrecorded("evt_journey_unknown", unknown, false);
+    const kept = (await pool.query("SELECT attempts,acknowledged_at IS NOT NULL AS acknowledged,provider_message_id,event_type FROM twe.webhook_unrecorded_events WHERE organisation_id=$1 AND provider_event_id=$2", [organisationId, "evt_journey_unknown"])).rows[0];
+    assert.deepEqual(kept, { attempts: 3, acknowledged: true, provider_message_id: "provider-unknown", event_type: "email.sent" }, "Counted once per retry; acknowledgement is kept");
 
     // Nothing the client typed, and no link or code, reaches an audit record.
     const audit = JSON.stringify((await pool.query("SELECT * FROM twe.audit_records WHERE organisation_id=$1 AND created_at>now()-interval '10 minutes'", [organisationId])).rows);

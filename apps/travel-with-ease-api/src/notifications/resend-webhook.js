@@ -22,6 +22,11 @@ const payloadSchema = z.object({
   }).passthrough(),
 }).passthrough();
 
+// How long Resend is asked to retry an event whose email we haven't recorded
+// yet. The worker saves the provider's email ID within seconds of sending, so
+// an event still unmatched after this is acknowledged and recorded instead.
+export const UNMATCHED_RETRY_WINDOW_MS = 15 * 60_000;
+
 export function readResendWebhookSecret(env = process.env) {
   const value = String(env.TWE_RESEND_WEBHOOK_SECRET || "").trim();
   if (!value) return null;
@@ -97,6 +102,19 @@ export class ResendDeliveryEvents {
       return { matched: true, duplicate: false };
     });
   }
+  // Notes an event with no matching email: each retry counts, and the last
+  // one is marked acknowledged. Stores identifiers and times only.
+  async unrecorded(providerEventId, payload, acknowledged) {
+    await this.pool.query(
+      `INSERT INTO twe.webhook_unrecorded_events
+         (organisation_id,environment,provider,provider_event_id,provider_message_id,event_type,event_created_at,acknowledged_at)
+       VALUES ($1,$2,'resend',$3,$4,$5,$6,CASE WHEN $7 THEN now() END)
+       ON CONFLICT (organisation_id,environment,provider,provider_event_id) DO UPDATE
+         SET attempts=twe.webhook_unrecorded_events.attempts+1,last_seen_at=now(),
+             acknowledged_at=COALESCE(twe.webhook_unrecorded_events.acknowledged_at,EXCLUDED.acknowledged_at)`,
+      [this.organisationId, this.environment, providerEventId, payload.data.email_id, payload.type, new Date(payload.created_at), acknowledged === true],
+    );
+  }
 }
 
 export function resendWebhookRoutes({ secret, delivery, logger, clock = Date.now }) {
@@ -118,10 +136,17 @@ export function resendWebhookRoutes({ secret, delivery, logger, clock = Date.now
     try {
       const result = await delivery.record(id, parsed.data);
       if (!result.matched) {
-        logger?.warn?.({ eventName: "resend.webhook_unmatched", providerEventId: id }, "Resend event is waiting for its communication message");
         // The provider can deliver email.sent before the worker commits the
-        // returned email ID. A retry closes that bounded race without polling.
-        return res.sendStatus(503);
+        // returned email ID. Retries close that race for a short window; after
+        // it the event is acknowledged so Resend stops retrying, and kept.
+        const waiting = clock() - Date.parse(parsed.data.created_at) < UNMATCHED_RETRY_WINDOW_MS;
+        await delivery.unrecorded(id, parsed.data, !waiting);
+        if (waiting) {
+          logger?.warn?.({ eventName: "resend.webhook_unmatched", providerEventId: id }, "Resend event is waiting for its communication message");
+          return res.sendStatus(503);
+        }
+        logger?.warn?.({ eventName: "resend.webhook_unrecorded", providerEventId: id }, "Resend event acknowledged without a matching message");
+        return res.sendStatus(204);
       }
       return res.sendStatus(204);
     } catch {

@@ -35,7 +35,7 @@ test("Resend webhook verifies exact raw bytes, freshness and supported events", 
   const app = createApp({ resendWebhook: {
     secret,
     clock: () => Number(timestamp) * 1000,
-    delivery: { async record(id, payload) { recorded.push({ id, payload }); return { matched: id !== "msg_unmatched" }; } },
+    delivery: { async record(id, payload) { recorded.push({ id, payload }); return { matched: id !== "msg_unmatched" }; }, async unrecorded() {} },
   } });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -50,6 +50,27 @@ test("Resend webhook verifies exact raw bytes, freshness and supported events", 
   assert.equal(await post(server, unsupported, signed(unsupported, "msg_event_4", timestamp)), 204);
   assert.equal(recorded.length, 1);
   assert.equal(await post(server, body, signed(body, "msg_unmatched", timestamp)), 503);
+});
+
+test("an unmatched event is retried for 15 minutes, then acknowledged and kept", async context => {
+  const timestamp = "1797165000", now = Number(timestamp) * 1000;
+  const noted = [];
+  const app = createApp({ resendWebhook: {
+    secret, clock: () => now,
+    delivery: { async record() { return { matched: false }; }, async unrecorded(id, payload, acknowledged) { noted.push({ id, type: payload.type, acknowledged }); } },
+  } });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  context.after(() => server.close());
+  const at = minutesAgo => JSON.stringify({ ...event, created_at: new Date(now - minutesAgo * 60_000).toISOString() });
+  assert.equal(await post(server, at(1), signed(at(1), "msg_fresh", timestamp)), 503, "A new event may still be waiting for the worker");
+  assert.equal(await post(server, at(14), signed(at(14), "msg_fourteen", timestamp)), 503);
+  assert.equal(await post(server, at(16), signed(at(16), "msg_late", timestamp)), 204, "After the window Resend stops retrying");
+  assert.deepEqual(noted, [
+    { id: "msg_fresh", type: "email.delivered", acknowledged: false },
+    { id: "msg_fourteen", type: "email.delivered", acknowledged: false },
+    { id: "msg_late", type: "email.delivered", acknowledged: true },
+  ]);
 });
 
 test("delivery events are idempotent and older events cannot regress message status", async () => {
