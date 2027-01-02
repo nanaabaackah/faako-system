@@ -1,5 +1,17 @@
 # Dev ERP Progress Log
 
+### 2027-01-01 — Portfolio image uploads
+
+What changed: Image fields can use uploaded images as well as the site's own (owner decision, 1 Jan: store in Dev ERP's database, remove photo details on upload).
+- **Storage.** `PortfolioImage` (migration `20270102120000_portfolio_images`). Uploads are checked by their bytes (JPEG, PNG, WebP), re-saved with sharp as WebP, turned the right way up, at most 2400 px, plus a 320 px thumbnail. Re-saving removes every photo detail (GPS, camera, owner). 15 MB each, 200 MB in total; the same picture is stored once. Addresses are `/imgs/uploads/<name>-<checksum prefix>.webp`.
+- **Routes.** `GET/POST /api/portfolio/images`, `GET /api/portfolio/images/:id/file[?size=thumbnail]`, `DELETE /api/portfolio/images/:id`, Admin and `portfolio` permission, organisation-scoped, audited (`PORTFOLIO_IMAGE_UPLOADED`, `PORTFOLIO_IMAGE_DELETED`). Images in the draft or any publication can't be deleted.
+- **Publishing.** Each publication records its uploaded images (`PortfolioPublication.images`); a draft using a missing upload can't be published. The build downloads exactly those images from `/api/public/portfolio/snapshot/image` behind the build secret, checks address, format and checksum, and writes them to `public/imgs/uploads/` (git-ignored).
+- **UI.** Media & Documents: an Uploaded images panel (storage used, several files at once, where each is used, delete after asking). Image pickers: upload and choose in one step; uploaded images listed first.
+
+Data impact: One new table and one nullable column, both additive. No existing rows change.
+
+Rollback notes: Revert the code; the table and column stay unused. A publication that uses uploaded images needs this code to build, so republish an earlier publication without uploads before reverting.
+
 ### 2027-01-01 — Release 1.1.0
 
 What changed: The portfolio editor and publishing (steps 1–6) released to main through #467 and tagged `dev-erp-v1.1.0`. Only the portfolio changes went; the Railway cost changes (health-check index drop, audit-log query, start command) and the dependency updates stay on develop for a later release.

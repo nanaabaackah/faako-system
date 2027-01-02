@@ -5,8 +5,8 @@ import { minimal } from "../../backend/portfolio/portfolioTestContent.js";
 const user = { id: 1, organizationId: 7, organization: { id: 7, name: "By Nana" }, fullName: "Ama Owusu", role: { name: "Admin", permissions: { modules: [] } }, disabledModules: [] };
 const summary = { caseStudies: 1, articles: 1, homeProjects: 1, experience: 1, services: 1, pagesWithSeo: 8 };
 
-async function mockApi(page, { imported = true, conflict = false, resume = null, privacy = { blocking: [], warnings: [] }, publishing = { portfolioOrganization: true, live: true, preview: true, previewUrl: "https://portfolio-preview.example.pages.dev" } } = {}) {
-  const state = { draft: imported ? minimal() : null, revision: imported ? 1 : 0, saves: [], imports: [], restores: [], resume, uploads: [], publishing, publications: [], publishes: [], privacy };
+async function mockApi(page, { imported = true, conflict = false, resume = null, images = [], privacy = { blocking: [], warnings: [] }, publishing = { portfolioOrganization: true, live: true, preview: true, previewUrl: "https://portfolio-preview.example.pages.dev" } } = {}) {
+  const state = { draft: imported ? minimal() : null, revision: imported ? 1 : 0, saves: [], imports: [], restores: [], resume, uploads: [], images: structuredClone(images), imageUploads: [], imageDeletes: [], publishing, publications: [], publishes: [], privacy };
   await page.addInitScript((stored) => localStorage.setItem("faako_user", JSON.stringify(stored)), user);
   // Thumbnails come from the portfolio site; a 1x1 PNG stands in for each.
   const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
@@ -41,6 +41,18 @@ async function mockApi(page, { imported = true, conflict = false, resume = null,
       return reply({ document: state.resume });
     }
     if (pathname === "/api/portfolio/documents/resume") return reply({ document: state.resume });
+    if (pathname === "/api/portfolio/images" && method === "POST") {
+      const headers = route.request().headers();
+      state.imageUploads.push({ type: headers["content-type"], name: headers["x-file-name"], size: route.request().postDataBuffer()?.length });
+      const id = state.images.length + 10;
+      const image = { id, path: `/imgs/uploads/${headers["x-file-name"].toLowerCase().replace(/\.[a-z]+$/, "").replace(/[^a-z0-9]+/g, "-")}-0123456789.webp`, fileName: headers["x-file-name"], width: 1200, height: 800, size: 120_000, checksum: "c".repeat(64), uploadedAt: "2027-01-02T10:00:00Z", uploadedBy: "Ama Owusu", uses: 0, published: false };
+      state.images.unshift(image);
+      return reply({ image, created: true }, 201);
+    }
+    if (pathname === "/api/portfolio/images") return reply({ images: state.images, storage: { used: state.images.reduce((sum, image) => sum + image.size, 0), limit: 200 * 1024 * 1024 } });
+    if (/^\/api\/portfolio\/images\/\d+\/file$/.test(pathname)) return route.fulfill({ status: 200, contentType: "image/png", body: pixel });
+    const imageId = pathname.match(/^\/api\/portfolio\/images\/(\d+)$/);
+    if (imageId && method === "DELETE") { state.imageDeletes.push(Number(imageId[1])); state.images = state.images.filter((image) => image.id !== Number(imageId[1])); return reply({ deleted: true }); }
     if (pathname === "/api/portfolio/media") return reply({ siteUrl: "https://site.example", images: ["/imgs/me.jpg", "/imgs/odoo.png", "/imgs/team.png"] });
     if (pathname === "/api/portfolio/import") {
       const { apply } = route.request().postDataJSON();
@@ -264,12 +276,72 @@ test("an image is chosen from the site's images, not typed", async ({ page }) =>
   await expect(page.getByText("/imgs/me.jpg")).toBeVisible();
   await page.getByRole("button", { name: "Choose portrait image" }).click();
   const picker = page.getByRole("dialog", { name: "Choose an image" });
-  await picker.getByRole("searchbox", { name: "Search images by file name" }).fill("odoo");
-  await expect(picker.getByRole("button")).toContainText(["odoo.png"]);
+  await picker.getByRole("searchbox", { name: "Search images by name" }).fill("odoo");
+  await expect(picker.getByRole("list", { name: "Site images" }).getByRole("button")).toContainText(["odoo.png"]);
   await picker.getByRole("button", { name: /odoo\.png/ }).click();
   await expect(picker).toHaveCount(0);
   await expect.poll(() => state.saves.length, { timeout: 30_000 }).toBe(1);
   expect(state.saves[0].content.home.portraitImage).toBe("/imgs/odoo.png");
+});
+
+test("an image uploaded from the picker is chosen and saved by its upload address", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await mockApi(page);
+  await page.goto("/portfolio/profile", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Choose portrait image" }).click();
+  const picker = page.getByRole("dialog", { name: "Choose an image" });
+  await expect(picker.getByText("Location and camera details are removed.", { exact: false })).toBeVisible();
+  await picker.getByLabel("Upload an image").setInputFiles({ name: "animation.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a") });
+  await expect(picker.getByText("animation.gif: upload a JPEG, PNG or WebP image.")).toBeVisible();
+  expect(state.imageUploads).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("picker-upload-1440.png") });
+  const photo = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]);
+  await picker.getByLabel("Upload an image").setInputFiles({ name: "Team photo.jpg", mimeType: "image/jpeg", buffer: photo });
+  await expect(picker).toHaveCount(0);
+  expect(state.imageUploads).toEqual([{ type: "image/jpeg", name: "Team photo.jpg", size: photo.length }]);
+  await expect.poll(() => state.saves.length, { timeout: 30_000 }).toBe(1);
+  expect(state.saves[0].content.home.portraitImage).toBe("/imgs/uploads/team-photo-0123456789.webp");
+  await expect(page.getByText("Team photo.jpg", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Choose portrait image" }).click();
+  await expect(picker.getByRole("list", { name: "Uploaded images" }).getByRole("button", { name: /Team photo\.jpg/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Media & Documents uploads images, says why one is kept, and deletes an unused one after asking", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const draft = minimal();
+  const inUse = { id: 1, path: draft.home.portraitImage = "/imgs/uploads/portrait-aaaaaaaaaa.webp", fileName: "Portrait.jpg", width: 800, height: 1000, size: 90_000, checksum: "a".repeat(64), uploadedAt: "2027-01-02T10:00:00Z", uploadedBy: "Ama Owusu", uses: 1, published: true };
+  const published = { ...inUse, id: 2, path: "/imgs/uploads/old-bbbbbbbbbb.webp", fileName: "Old banner.png", uses: 0, published: true };
+  const unused = { ...inUse, id: 3, path: "/imgs/uploads/spare-cccccccccc.webp", fileName: "Spare.webp", uses: 0, published: false };
+  const state = await mockApi(page, { images: [inUse, published, unused] });
+  state.draft = draft;
+  await page.goto("/portfolio/media", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Uploaded images (3)" })).toBeVisible();
+  await expect(page.getByText("264 KB of 200.0 MB used.", { exact: false })).toBeVisible();
+  const uploaded = page.getByRole("list", { name: "Uploaded images" });
+  await expect(uploaded.getByRole("listitem").filter({ hasText: "Portrait.jpg" })).toContainText("In use, so it can't be deleted.");
+  await expect(uploaded.getByRole("listitem").filter({ hasText: "Old banner.png" })).toContainText("Kept for putting an earlier publication back.");
+  await expect(uploaded.getByRole("button", { name: "Delete Portrait.jpg" })).toHaveCount(0);
+  await expect(uploaded.getByRole("listitem").filter({ hasText: "Spare.webp" })).toContainText("800 × 1000");
+  expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: testInfo.outputPath("media-uploads-390.png"), fullPage: true });
+
+  await page.getByLabel("Upload images").setInputFiles([
+    { name: "One.png", mimeType: "image/png", buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]) },
+    { name: "Two.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff]) },
+    { name: "Three.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a") },
+  ]);
+  await expect(page.getByRole("heading", { name: "Uploaded images (5)" })).toBeVisible();
+  await expect(page.getByText("Three.gif: upload a JPEG, PNG or WebP image.")).toBeVisible();
+  expect(state.imageUploads.map((item) => item.name)).toEqual(["One.png", "Two.jpg"]);
+
+  await uploaded.getByRole("button", { name: "Delete Spare.webp" }).click();
+  const confirmDialog = page.getByRole("alertdialog", { name: "Delete this image?" });
+  await confirmDialog.getByRole("button", { name: "Keep image" }).click();
+  expect(state.imageDeletes).toEqual([]);
+  await uploaded.getByRole("button", { name: "Delete Spare.webp" }).click();
+  await confirmDialog.getByRole("button", { name: "Delete image" }).click();
+  await expect(uploaded.getByRole("listitem").filter({ hasText: "Spare.webp" })).toHaveCount(0);
+  expect(state.imageDeletes).toEqual([3]);
 });
 
 test("Media & Documents lists the site's images and how often the draft uses each", async ({ page }, testInfo) => {

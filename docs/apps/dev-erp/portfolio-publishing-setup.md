@@ -72,6 +72,18 @@ In Cloudflare: **portfolio → Settings → Environment variables**. Add both va
 3. Make one small edit, press **Preview** again, and check the change appears.
 4. Press **Publish to the live site**.
 
+## Images
+
+Image fields can use the site's own images or images you upload, from **Media & Documents**
+or from **Upload an image** in any image picker. JPEG, PNG and WebP are accepted, up to 15 MB
+each and 200 MB in total. iPhone photos in HEIC format need saving as JPEG first (Safari
+usually does this when uploading).
+
+Each upload is saved as WebP, at most 2400 px wide or tall, with location, camera and other
+photo details removed. It reaches the site when you preview or publish. An image the draft
+or any publication uses can't be deleted, so putting an earlier publication back always has
+its images.
+
 ## If something goes wrong
 
 - **A build fails:** Cloudflare keeps serving the last good version. The build log says why;
